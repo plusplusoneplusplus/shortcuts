@@ -144,7 +144,7 @@ import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
-import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-manager';
+import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-watches';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';

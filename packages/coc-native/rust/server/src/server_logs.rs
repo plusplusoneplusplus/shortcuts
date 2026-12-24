@@ -1,4 +1,4 @@
-//! The server's recent log lines (`COC_STORE_OWNER_LOGS=server`) and the live
+//! The server's recent log lines, which only this process keeps, and the live
 //! stream of them, `ServerService.WatchLogs`. The log files stay Node's; without a Node server
 //! this process keeps its own lines ([`crate::log_lines`]).
 //!

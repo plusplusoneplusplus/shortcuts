@@ -9,9 +9,8 @@
  * so no crash or output occurs when used without configuration.
  *
  * When a logger is injected via setServerLogger(), it is wrapped in a lightweight
- * proxy that intercepts log calls and feeds them into the in-process log capture
- * ring buffer (server-log-capture.ts). This enables ServerService.WatchLogs without
- * requiring log files to be configured.
+ * proxy that intercepts log calls and feeds them to server-log-capture.ts, so
+ * ServerService.WatchLogs works without log files.
  */
 
 import pino from 'pino';
@@ -50,7 +49,7 @@ function wrapForCapture(
                 return (...args: unknown[]) => {
                     // Call original first
                     (target as any)[prop as string](...args);
-                    // Capture for ring buffer
+                    // Capture for the live log
                     try {
                         const entry = buildLogEntry(levelNum, bindings, args);
                         if (entry) captureEntry(entry);

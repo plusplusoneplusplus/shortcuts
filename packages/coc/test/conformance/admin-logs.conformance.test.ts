@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LogLevel, ServerService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 
-describe.each(conformanceTargets())('Admin logs ($name)', (factory) => {
+// Only coc-server keeps the lines; the refusal of a Node server without it is in rpc-admin-service.test.ts.
+describe.each(conformanceTargets().filter(target => target.name !== 'node server'))('Admin logs ($name)', (factory) => {
     let t: ConformanceTarget;
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });

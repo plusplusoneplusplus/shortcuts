@@ -5,7 +5,7 @@ import {
     CreateMcpAuthRequestRequestSchema, DeleteMcpAuthRequestRequestSchema, GetMcpAuthRequestRequestSchema,
     ListMcpAuthRequestsRequestSchema, McpAuthStatus, UpdateMcpAuthRequestRequestSchema,
 } from '@plusplusoneplusplus/coc-api';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { createSignIns } from '../../helpers/sign-ins';
 import { createMcpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
 import { createMcpAuthRpcs } from '../../../src/server/rpc/mcp-auth';
 
@@ -13,7 +13,7 @@ const ctx = {} as never;
 const code = (p: Promise<unknown>) => p.then(() => Code.Ok, e => ConnectError.from(e).code);
 
 function setup(extra: Partial<Parameters<typeof createMcpOauthOps>[0]> = {}) {
-    const manager = new McpOauthManager();
+    const manager = createSignIns();
     return { manager, rpcs: createMcpAuthRpcs(createMcpOauthOps({ manager, ...extra })) };
 }
 

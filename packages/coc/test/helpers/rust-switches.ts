@@ -44,7 +44,7 @@ export function defaultsInNode(): Record<string, string> {
     const source = fs.readFileSync(path.join(RUST, 'server/src/owner_defaults.rs'), 'utf-8').split('pub fn take')[0];
     const owners = fs.readFileSync(path.join(RUST, 'base/src/store_owner.rs'), 'utf-8');
     const names = (code: string) => [...code.matchAll(/\bStoreId::(\w+)/g)].map(match => match[1]);
-    const onlyInServer = names(/ONLY_IN_SERVER: &\[StoreId\] = &\[([^\]]*)\]/.exec(owners)![1]);
+    const onlyInServer = names(/ONLY_IN_SERVER: &\[StoreId\] =\s*&\[([^\]]*)\]/.exec(owners)![1]);
     const stores = names(source).filter(store => !onlyInServer.includes(store)).map(store => `STORE_OWNER_${snake(store)}`);
     const services = [...source.matchAll(/"(\w+Service)"/g)].map(match => `SERVICE_OWNER_${snake(match[1])}`);
     return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'node']));

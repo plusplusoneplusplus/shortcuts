@@ -1,14 +1,13 @@
 /**
- * Shared timer-arming lifecycle kernel for persisted periodic work. Crons and
- * triggers are both long-lived background automation surfaces that drive off the
- * same contract: load active entries, compute a `nextTickAt` delay, clamp overdue
+ * Shared timer-arming lifecycle kernel for persisted periodic work. Crons
+ * drive off this contract: load active entries, compute a `nextTickAt` delay, clamp overdue
  * entries to immediate execution, register a one-shot job with the shared
  * `BackgroundScheduler`, disarm individual jobs, cancel this family on shutdown,
  * and re-arm after persisting the next tick. Centralizing that policy here keeps missed-run, overdue-run,
- * shutdown, and restart behavior identical across the two features.
+ * shutdown, and restart behavior in one place.
  *
  * Domain-specific concerns — tick execution, status transitions, expiration, and
- * store semantics — stay in `CronExecutor` / `TriggerManager`. This kernel owns
+ * store semantics — stay in `CronExecutor`. This kernel owns
  * only the timer mechanics and the arm-after-persist ordering.
  */
 
@@ -32,8 +31,7 @@ export interface PeriodicEntrySchedulerDeps<TEntry extends PeriodicEntry> {
     idPrefix: string;
     /**
      * Fallback delay (ms) when an entry has no usable `nextTickAt` (fresh arm or
-     * a corrupt timestamp). Crons use their fixed interval; triggers use the
-     * event's poll cadence.
+     * a corrupt timestamp). Crons use their fixed interval.
      */
     getFallbackIntervalMs: (entry: TEntry) => number;
     /**

@@ -16,8 +16,6 @@ export type NativeClaudeMcpOAuthStoreOptions = Bindings.ClaudeMcpOAuthStoreOptio
 export type NativeCodexMcpOAuthStoreOptions = Bindings.CodexMcpOAuthStoreOptions;
 export type NativeClaudeMcpOAuthStore = Bindings.ClaudeMcpOAuthStore;
 export type NativeCodexMcpOAuthStore = Bindings.CodexMcpOAuthStore;
-export type NativeMcpOauthManager = Bindings.McpOauthManager;
-
 export type McpServerAuthStatus = 'authenticated' | 'expired' | 'required' | 'not-required' | 'unknown';
 export type McpOAuthProvider = 'copilot' | 'claude' | 'codex';
 export type PendingMcpOAuthStatus = 'pending' | 'completed' | 'failed';
@@ -47,6 +45,7 @@ export interface McpOAuthTokenStore {
     maintain?(options?: { skipServerUrls?: Iterable<string | undefined> }): Promise<MaintenancePassResult>;
 }
 
+/** An MCP sign-in that waits for somebody, as coc-server keeps it. */
 export interface PendingMcpOAuth {
     id: string;
     serverName: string;
@@ -73,13 +72,6 @@ export interface RegisterMcpOAuthInput {
     originalTurnIndex?: number;
 }
 
-export interface McpOauthManagerOptions {
-    ttlMs?: number;
-    now?: () => number;
-}
-
-export const DEFAULT_MCP_OAUTH_TTL_MS = 10 * 60 * 1000;
-
 /** The exact addon slice the MCP OAuth capability requires. */
 export interface NativeMcpOAuthAddon {
     readOsSecret: typeof Bindings.readOsSecret;
@@ -91,7 +83,6 @@ export interface NativeMcpOAuthAddon {
     aadTokenEndpoint: typeof Bindings.aadTokenEndpoint;
     composeRefreshScope: typeof Bindings.composeRefreshScope;
     sanitizeRequestScope: typeof Bindings.sanitizeRequestScope;
-    McpOauthManager: typeof Bindings.McpOauthManager;
     ClaudeMcpOAuthStore: typeof Bindings.ClaudeMcpOAuthStore;
     CodexMcpOAuthStore: typeof Bindings.CodexMcpOAuthStore;
 }
@@ -115,7 +106,6 @@ function isMcpOAuthAddon(addon: unknown): addon is NativeMcpOAuthAddon {
         FUNCTIONS.every(name => typeof candidate[name] === 'function') &&
         typeof candidate.ClaudeMcpOAuthStore?.prototype?.getAuthInfo === 'function' &&
         typeof candidate.CodexMcpOAuthStore?.prototype?.getAuthInfo === 'function'
-        && typeof candidate.McpOauthManager?.prototype?.getPending === 'function'
     );
 }
 
@@ -378,75 +368,4 @@ export function createCodexMcpOAuthStore(options: CodexMcpOAuthStoreOptions = {}
             store().getAccessToken(now(), serverUrl, server?.name) ?? undefined,
         clear: (serverUrl, server) => store().clear(serverUrl, server?.name),
     };
-}
-
-function toPending(entry: Bindings.PendingMcpOAuth): PendingMcpOAuth {
-    return {
-        id: entry.id,
-        serverName: entry.serverName,
-        serverUrl: entry.serverUrl,
-        authorizationUrl: entry.authorizationUrl ?? undefined,
-        processId: entry.processId ?? undefined,
-        workspaceId: entry.workspaceId ?? undefined,
-        status: entry.status as PendingMcpOAuthStatus,
-        createdAt: entry.createdAt,
-        updatedAt: entry.updatedAt,
-        error: entry.error ?? undefined,
-        originalMessage: entry.originalMessage ?? undefined,
-        originalTurnIndex: entry.originalTurnIndex ?? undefined,
-    };
-}
-
-export class McpOauthManager {
-    private readonly inner: NativeMcpOauthManager;
-    private readonly now: () => number;
-
-    constructor(options: McpOauthManagerOptions = {}) {
-        this.now = options.now ?? Date.now;
-        this.inner = new (loadNativeMcpOAuth().McpOauthManager)(options.ttlMs, this.now());
-    }
-
-    addPending(input: RegisterMcpOAuthInput): PendingMcpOAuth {
-        return toPending(this.inner.addPending({
-            requestId: input.requestId,
-            serverName: input.serverName,
-            serverUrl: input.serverUrl,
-            authorizationUrl: input.authorizationUrl,
-            processId: input.processId,
-            workspaceId: input.workspaceId,
-            originalMessage: input.originalMessage,
-            originalTurnIndex: input.originalTurnIndex,
-        }, this.now()));
-    }
-
-    getPending(id: string): PendingMcpOAuth | undefined {
-        const entry = this.inner.getPending(id, this.now());
-        return entry ? toPending(entry) : undefined;
-    }
-
-    listPending(filter?: { status?: PendingMcpOAuthStatus; processId?: string; workspaceId?: string }): PendingMcpOAuth[] {
-        return this.inner.listPending(
-            filter?.status,
-            filter?.processId,
-            filter?.workspaceId,
-            this.now(),
-        ).map(toPending);
-    }
-
-    resolve(id: string, status: 'completed' | 'failed', error?: string): PendingMcpOAuth | undefined {
-        const entry = this.inner.resolve(id, status, error, this.now());
-        return entry ? toPending(entry) : undefined;
-    }
-
-    remove(id: string): boolean {
-        return this.inner.remove(id);
-    }
-
-    clear(): void {
-        this.inner.clear();
-    }
-
-    sweepExpired(): void {
-        this.inner.sweepExpired(this.now());
-    }
 }

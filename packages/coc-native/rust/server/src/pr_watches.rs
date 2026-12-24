@@ -1,6 +1,5 @@
-//! The pull request watches (CI auto-fix), when this front owns them
-//! (`COC_STORE_OWNER_PR_WATCHES=server`). For `node` they are coc's
-//! `server/triggers/trigger-manager.ts`.
+//! The pull request watches (CI auto-fix). Only this process has them: a Node
+//! server alone refuses a new one and lets the stored ones wait.
 //!
 //! Both processes write the rows (`store::trigger`): each adds, pauses, resumes
 //! and deletes them for the requests it answers, and Node then says which one

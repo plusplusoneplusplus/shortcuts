@@ -1,6 +1,5 @@
 import {
     startMcpOauthMaintenanceTimer,
-    type McpOauthManagerOptions,
     type MaintenanceTimerHandle,
     type MaintenanceTimerOptions,
 } from '@plusplusoneplusplus/coc-native';
@@ -14,7 +13,7 @@ export interface McpOauthInfrastructure {
     dispose: () => void;
 }
 
-export interface CreateMcpOauthInfrastructureOptions extends McpOauthManagerOptions {
+export interface CreateMcpOauthInfrastructureOptions {
     autoRefresh?: { enabled: boolean } & Omit<MaintenanceTimerOptions, 'logger' | 'exchangeRefreshToken' | 'now' | 'skipServerUrls'>;
 }
 
@@ -31,8 +30,8 @@ export function nativeTeamsMcpServerUrls(): string[] {
 export function createMcpOauthInfrastructure(
     options: CreateMcpOauthInfrastructureOptions = {},
 ): McpOauthInfrastructure {
-    const { autoRefresh, ...managerOptions } = options;
-    const manager = pendingSignIns(managerOptions);
+    const { autoRefresh } = options;
+    const manager = pendingSignIns();
     const refreshTimer = autoRefresh?.enabled
         ? startMcpOauthMaintenanceTimer({
             homeDir: autoRefresh.homeDir,

@@ -41,7 +41,7 @@ export interface CLIPinoLoggers {
  * from under us, disk full, permissions), SonicBoom emits an `error` event —
  * and with no listener Node re-throws it as an uncaught exception that would
  * crash the server. Log files are best-effort, so swallow the error rather than
- * take the process down; stderr (and the in-process ring buffer) keep working.
+ * take the process down; stderr (and the live log) keep working.
  */
 function fileDestination(dest: string): pino.DestinationStream {
     const stream = pino.destination({ dest, sync: false });

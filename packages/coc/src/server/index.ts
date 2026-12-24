@@ -82,7 +82,6 @@ import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
 import { createCiChecksFetcher, createCiRepoScope } from './triggers/ci-checks-fetcher';
-import { createCiInfraRerunner, createCiLogFetcher } from './triggers/ci-log-fetcher';
 import { createMcpOauthInfrastructure } from './mcp-oauth';
 import type { CronInfrastructure } from './infrastructure/cron-infrastructure';
 import type { TriggerInfrastructure } from './infrastructure/trigger-infrastructure';
@@ -790,11 +789,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Trigger infrastructure — generic event → action framework (CI auto-fix
     // monitors). Always wired; individual
-    // triggers are armed only by explicit authorization. Mirrors the cron infra
-    // wiring; re-arms active triggers on startup.
+    // triggers are armed only by explicit authorization.
     triggerInfra = await createTriggerInfrastructure({
         dataDir,
-        scheduler: backgroundScheduler,
         queueFacade,
         deliveryBridge: bridge,
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
@@ -813,8 +810,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         ciChecksFetcher: createCiChecksFetcher({ dataDir, store }),
         ciRepoScope: createCiRepoScope({ dataDir, store }),
-        ciLogFetcher: createCiLogFetcher({ dataDir }),
-        ciInfraRerunner: createCiInfraRerunner({ dataDir }),
         // A thread waiting on its PR (a pending wake-up) continues as soon as it merges.
         onPrSettled: (trigger, settled) => {
             if (cronInfra) wakeOwnerOnPrSettled({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }, trigger.action.processId, settled);
@@ -1581,7 +1576,7 @@ export { discoverPromptFiles, readPromptFileContent } from './prompts/prompt-uti
 export type { PromptFileInfo } from './prompts/prompt-utils';
 
 // Logging
-export { captureEntry, clearLogBuffer } from './logging/server-log-capture';
+export { captureEntry } from './logging/server-log-capture';
 // Shared logger wiring, reused by both `coc serve` and the desktop-forked
 // server (which reaches it via `require('@plusplusoneplusplus/coc/server')`).
 export { setupServerLogging } from './logging/setup-server-logging';

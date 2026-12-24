@@ -1,6 +1,5 @@
-//! The sign-ins to MCP servers that somebody still has to finish, in memory
-//! (`COC_STORE_OWNER_MCP_SIGN_INS=server`); for `node` they are in coc's
-//! `server/mcp-oauth`. ExtensionService's sign-in calls (`services/mcp_auth.rs`)
+//! The sign-ins to MCP servers that somebody still has to finish, in memory.
+//! Only this process keeps them. ExtensionService's sign-in calls (`services/mcp_auth.rs`)
 //! work on them. [`login`] starts one through Copilot's CLI, and [`teams`] one
 //! to the Microsoft Teams server with CoC's own account.
 //!

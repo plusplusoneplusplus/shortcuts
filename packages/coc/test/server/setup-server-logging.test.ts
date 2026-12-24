@@ -4,7 +4,7 @@
  *
  * The critical guarantee: after calling setupServerLogging(), the server
  * capture proxy is wired so that getServerLogger().info(...) (and its child
- * loggers) land in the in-process ring buffer that feeds ServerService.WatchLogs.
+ * loggers) land in the in-process captured that feeds ServerService.WatchLogs.
  * This is what makes the in-app Logs viewer non-empty when the desktop app
  * runs its own forked server.
  */
@@ -15,7 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { setupServerLogging, type SetupServerLoggingOptions } from '../../src/server/logging/setup-server-logging';
 import { getServerLogger } from '../../src/server/logging/server-logger';
-import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
+import { capturedLogs, clearCapturedLogs } from '../helpers/captured-logs';
 import { getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/coc-core';
 import { getSDKLogger, resetSDKLogger } from '../../src/agents';
 import { getAIServiceLogger } from '@plusplusoneplusplus/forge';
@@ -28,7 +28,7 @@ function makeTempLogDir(): string {
  * Wire the server logging stack with the per-store `.ndjson` file destinations
  * turned off.
  *
- * These tests assert only on the in-process ring-buffer capture proxy and on
+ * These tests assert only on the in-process capture proxy and on
  * logger levels — never on file output. Left enabled, the real SonicBoom file
  * destinations (opened with `sync: false`) leak across the many setup calls in
  * this file; when the vitest worker exits before their fds finish opening,
@@ -59,7 +59,7 @@ describe('setupServerLogging', () => {
     let logDir: string;
 
     beforeEach(() => {
-        clearLogBuffer();
+        clearCapturedLogs();
         logDir = makeTempLogDir();
     });
 
@@ -69,12 +69,12 @@ describe('setupServerLogging', () => {
         try { fs.rmSync(logDir, { recursive: true, force: true }); } catch { /* ignore */ }
     });
 
-    it('wires the capture proxy so getServerLogger().info() lands in the ring buffer', () => {
+    it('wires the capture proxy so getServerLogger().info() lands in the capture', () => {
         setup({ logLevel: 'debug', logDir });
 
         getServerLogger().info({ route: '/api/x' }, 'request handled');
 
-        const history = getLogHistory({});
+        const history = capturedLogs();
         expect(history.some(e => e.msg === 'request handled')).toBe(true);
         const entry = history.find(e => e.msg === 'request handled');
         expect(entry?.route).toBe('/api/x');
@@ -85,34 +85,34 @@ describe('setupServerLogging', () => {
 
         getServerLogger().info('single-capture-check');
 
-        const matches = getLogHistory({}).filter(e => e.msg === 'single-capture-check');
+        const matches = capturedLogs().filter(e => e.msg === 'single-capture-check');
         expect(matches).toHaveLength(1);
     });
 
-    it('routes AI-service child logger through the ring buffer', () => {
+    it('routes AI-service child logger through the capture', () => {
         setup({ logLevel: 'debug', logDir });
 
         getServerLogger().child({ component: 'ai-service' }).info('ai child log');
 
-        const history = getLogHistory({ component: 'ai-service' });
+        const history = capturedLogs({ component: 'ai-service' });
         expect(history.some(e => e.msg === 'ai child log')).toBe(true);
     });
 
-    it('routes forge getLogger() through the ring buffer (MCP/AI dashboard logs)', () => {
+    it('routes forge getLogger() through the capture (MCP/AI dashboard logs)', () => {
         setup({ logLevel: 'debug', logDir });
 
         getLogger().info(LogCategory.MCP, '[McpOauthManager] wired via setupServerLogging');
 
-        const msgs = getLogHistory({}).map(e => e.msg);
+        const msgs = capturedLogs().map(e => e.msg);
         expect(msgs.some(m => m.includes('[McpOauthManager] wired via setupServerLogging'))).toBe(true);
     });
 
-    it('routes the agent providers getSDKLogger() through the ring buffer (claude-sdk logs)', () => {
+    it('routes the agent providers getSDKLogger() through the capture (claude-sdk logs)', () => {
         setup({ logLevel: 'debug', logDir });
 
         getSDKLogger().info('sdk debug line');
 
-        const history = getLogHistory({ component: 'claude-sdk' });
+        const history = capturedLogs({ component: 'claude-sdk' });
         expect(history.some(e => e.msg === 'sdk debug line')).toBe(true);
     });
 
@@ -167,8 +167,8 @@ describe('setupServerLogging', () => {
             expect(JSON.parse(cocLines[0]).store).toBe('coc-service');
             expect(aiLines.every(l => JSON.parse(l).store === 'ai-service')).toBe(true);
 
-            // AI logs still reach the WatchLogs ring buffer.
-            const msgs = getLogHistory({}).map(e => e.msg);
+            // AI logs still reach the WatchLogs captured.
+            const msgs = capturedLogs().map(e => e.msg);
             expect(msgs).toEqual(expect.arrayContaining(['server line', 'core getLogger line', 'sdk line', 'ai service line']));
         } finally {
             stderrSpy.mockRestore();
@@ -177,7 +177,7 @@ describe('setupServerLogging', () => {
 
     it('honors fileConfig.logging level over the default', () => {
         // The resolved level flows into pino's output threshold (stderr/file);
-        // the returned logger reflects it. (The capture ring buffer records all
+        // the returned logger reflects it. (The capture captured records all
         // levels by design, so we assert on the logger's level, not the buffer.)
         const { coc } = setup({ logDir, fileConfig: { logging: { level: 'warn' } } });
         expect(coc.level).toBe('warn');

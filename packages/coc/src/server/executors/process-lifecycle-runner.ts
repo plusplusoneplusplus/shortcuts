@@ -188,7 +188,7 @@ export interface LifecycleRunnerOptions {
     onCronTickComplete?: (cronId: string, success: boolean) => Promise<void> | void;
     /**
      * Called after a trigger-originated follow-up task finishes (success or
-     * failure). The bridge uses this to invoke `TriggerManager.onActionComplete()`
+     * failure). The bridge uses this to invoke `TriggerWatches.onActionComplete()`
      * so the trigger's in-flight suppression guard clears and the next failing
      * transition can fire again.
      *

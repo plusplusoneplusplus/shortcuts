@@ -310,7 +310,8 @@ impl fmt::Display for StoreId {
 /// The stores that only `coc-server` can open: the Node server has no code for
 /// them, so `=node` is refused, and one that runs alone says that it needs
 /// `coc-server` (coc's `needs-rust-server.ts`).
-pub const ONLY_IN_SERVER: &[StoreId] = &[StoreId::Voice, StoreId::Terminals];
+pub const ONLY_IN_SERVER: &[StoreId] =
+    &[StoreId::Voice, StoreId::Terminals, StoreId::Logs, StoreId::McpSignIns, StoreId::PrWatches];
 
 /// A bad `COC_STORE_OWNER_*` value.
 #[derive(Clone, Debug, PartialEq, Eq)]

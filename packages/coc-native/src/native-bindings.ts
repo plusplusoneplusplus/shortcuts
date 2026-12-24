@@ -224,17 +224,6 @@ export declare class GitPatchStore {
   dispose(): void
 }
 
-export declare class McpOauthManager {
-  constructor(ttlMs?: number | undefined | null, nowMs?: number | undefined | null)
-  addPending(input: RegisterMcpOAuthInput, nowMs?: number | undefined | null): PendingMcpOAuth
-  getPending(id: string, nowMs?: number | undefined | null): PendingMcpOAuth | null
-  listPending(status?: string | undefined | null, processId?: string | undefined | null, workspaceId?: string | undefined | null, nowMs?: number | undefined | null): Array<PendingMcpOAuth>
-  resolve(id: string, status: string, error?: string | undefined | null, nowMs?: number | undefined | null): PendingMcpOAuth | null
-  remove(id: string): boolean
-  clear(): void
-  sweepExpired(nowMs?: number | undefined | null): void
-}
-
 /**
  * One turn on a fresh agent process: started by the constructor, which
  * opens the session; the agent is killed when the turn ends.
@@ -2970,13 +2959,6 @@ export interface BrowserTakeoverState {
   error?: string
 }
 
-/** `mode` is `mixed`, `rerun-unavailable` or `already-rerun`. */
-export declare function buildCiInfraSection(prNumber: string, mode: string, jobs: Array<NativeCiInfraFailedJob>): string
-
-export declare function buildConflictGaveUpNotice(args: NativeConflictGaveUpArgs): string
-
-export declare function buildConflictHeadsUp(args: NativeConflictHeadsUpArgs): string
-
 /** The AI pass's prompt for `text`. */
 export declare function buildDictationFixPrompt(text: string, context: string | undefined | null, terms: Array<string>): string
 
@@ -2985,8 +2967,6 @@ export declare function buildDiffResolvePrompt(files: Array<ResolveCommentFile>,
 
 /** Revise one document; the model outputs the whole revised document. */
 export declare function buildDocumentResolvePrompt(displayPath: string, absolutePath: string | undefined | null, documentContent: string | undefined | null, items: Array<ResolveCommentItem>, userContext?: string | undefined | null): string
-
-export declare function buildInfraRerunNote(jobs: Array<NativeCiInfraFailedJob>): string
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
@@ -3394,9 +3374,6 @@ export interface ChecklistToolCall {
  */
 export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
 
-/** Whether the job's first failed step ran before its code was checked out. */
-export declare function ciFailedBeforeCheckout(steps?: Array<NativeCiJobStep> | undefined | null): boolean
-
 export interface CiFixCheck {
   name: string
   detailsUrl?: string
@@ -3406,12 +3383,6 @@ export interface CiFixOtherChecks {
   cancelledChecks?: readonly CiFixCheck[]
   pendingChecks?: readonly CiFixCheck[]
 }
-
-/** Stable key of a workflow run across attempts. */
-export declare function ciRunKey(run: NativeGithubActionsRun): string
-
-/** The short CI infrastructure reason of a failed job, or undefined for a real failure. */
-export declare function classifyCiInfraFailure(evidence: NativeCiJobFailureEvidence): string | null
 
 /** The account info (JSON text) as a full, unused quota window. */
 export declare function claudeAccountInfoQuota(infoJson: string): Array<ClaudeQuotaEntry>
@@ -3897,9 +3868,6 @@ export interface CodexTurnInput {
   text: string
   imagePaths: Array<string>
 }
-
-/** The de-duplicated workflow runs the failing checks' `detailsUrl`s name, in order. */
-export declare function collectFailingCiRuns(detailsUrls: Array<string | undefined | null>): Array<NativeGithubActionsRun>
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
@@ -4600,12 +4568,6 @@ export declare function escapeTeamsMarkdown(text: string): string
 export declare function estimateCopilotTokenCost(modelId: string, usage: CopilotTokenCounts): CopilotTokenCostBreakdown | null
 
 /**
- * Evaluate one tick of a `ci-failure` monitor: the decision, or the one
- * fact it needs first (see `core::triggers::evaluator`).
- */
-export declare function evaluateCiFailure(input: NativeCiEvaluationInput): NativeCiEvaluationStep
-
-/**
  * Whether a file can go to Claude as a base64 image block (content first,
  * extension as the fallback, 10 MB limit); `null` when it is not an image at
  * all.
@@ -4881,15 +4843,6 @@ export declare function extractLinks(text: string): Array<MarkdownLink>
 
 /** Extract a 1-based selection. UTF-16, including lone surrogate units. */
 export declare function extractTextFromSelection(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number): string
-
-/** The index in `jobs` of the failed job behind a failing check, if any. */
-export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array<NativeCiFailedJob>): number | null
-
-/**
- * Download the failed-job logs of each run, classify the jobs and cut the
- * excerpt. Never rejects: a failing run is skipped and named in `debug`.
- */
-export declare function fetchCiFailureLogs(runs: NativeCiRunToken[], maxLines: number, maxJobLines: number, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<NativeCiLogsFetch>
 
 /**
  * Whether a file is an image, text, or opaque bytes. Without a MIME type the
@@ -6126,8 +6079,6 @@ export declare function isWslPath(pathLike: string): boolean
 
 export declare function isWslUncPath(p: string): boolean
 
-export declare function jobFailureExcerpt(log: string, maxLines: number): string
-
 /** Indexes of the ledger rows that stay when one is added at `now`. */
 export declare function jobNoticesToKeep(created: Array<number>, now: number): Array<number>
 
@@ -6401,9 +6352,6 @@ export interface MarkdownHighlightResult {
   isCodeFenceStart?: boolean
   isCodeFenceEnd?: boolean
 }
-
-/** The reason of the first known infrastructure signature in `text`. */
-export declare function matchCiInfraSignature(text?: string | undefined | null): string | null
 
 /**
  * Screen one shell command against the built-in disallow list.
@@ -6802,177 +6750,6 @@ export interface NativeChatWorkspace {
   rootPath?: string
 }
 
-export interface NativeCiCheck {
-  id: string
-  name: string
-  status: string
-  detailsUrl?: string
-}
-
-export interface NativeCiCountEntry {
-  key: string
-  value: number
-}
-
-export interface NativeCiEvaluationInput {
-  state: NativeCiMonitorState
-  snapshot: NativeCiSnapshot
-  inFlight: boolean
-  manualCi: boolean
-  now: number
-  hasLogFetcher: boolean
-  hasRerunner: boolean
-  /** The log fetcher answered (`logs` is what it found, if anything). */
-  logsFetched: boolean
-  logs?: NativeCiFailureLogs
-  /** Whether each requested run was re-run, in request order. */
-  reruns?: Array<boolean>
-}
-
-export interface NativeCiEvaluationOutcome {
-  fire: boolean
-  next?: NativeCiNextState
-  changed?: boolean
-  /** `merged` or `closed`: disarm. */
-  settled?: string
-  actionPrompt?: string
-  repairKind?: string
-  prAutoFix?: NativeCiPrAutoFix
-  retryLimitReached: boolean
-  notice?: NativeCiKeyedText
-  headsUp?: NativeCiKeyedText
-}
-
-/**
- * `outcome`, or a request: `fetchLogs` (indexes of the failing checks) or
- * `rerun` (the runs to re-run, in order).
- */
-export interface NativeCiEvaluationStep {
-  kind: string
-  outcome?: NativeCiEvaluationOutcome
-  failingChecks?: Array<number>
-  runs?: Array<NativeCiRunRef>
-}
-
-export interface NativeCiFailedJob {
-  name: string
-  jobId?: string
-  run: NativeCiRunRef
-  infraReason?: string
-}
-
-export interface NativeCiFailureLogs {
-  excerpt?: string
-  jobs: Array<NativeCiFailedJob>
-}
-
-export interface NativeCiInfraFailedJob {
-  name: string
-  reason: string
-}
-
-export interface NativeCiInfraReruns {
-  sha: string
-  runs: Array<NativeCiCountEntry>
-  note?: string
-}
-
-/** What the classifier looks at for one failed job. */
-export interface NativeCiJobFailureEvidence {
-  steps?: Array<NativeCiJobStep>
-  log?: string
-  annotations?: Array<string>
-}
-
-/** One step of a GitHub Actions job. */
-export interface NativeCiJobStep {
-  name?: string
-  conclusion?: string
-  number?: number
-}
-
-export interface NativeCiKeyedText {
-  key: string
-  text: string
-}
-
-/** The failed jobs found (undefined when none) and the lines for the debug log. */
-export interface NativeCiLogsFetch {
-  logs?: NativeCiFailureLogs
-  debug: Array<string>
-}
-
-export interface NativeCiMergeability {
-  state: string
-  blockedReason?: string
-}
-
-/** The monitor fields the evaluator reads and writes; records are entry lists. */
-export interface NativeCiMonitorState {
-  lastSeenChecks: Array<NativeCiStatusEntry>
-  repairScope?: string
-  prKey?: string
-  repairStatus?: string
-  conflictAttempts?: Array<NativeCiCountEntry>
-  conflictAttemptKey?: string
-  conflictAwaitingHead?: string
-  conflictBlocked?: string
-  conflictNoticeKey?: string
-  conflictSteerKey?: string
-  attemptSha?: string
-  attemptCount?: number
-  attemptNotified?: boolean
-  ciFailureWaitSince?: number
-  infraReruns?: NativeCiInfraReruns
-}
-
-export interface NativeCiNextState {
-  /** The event keys assigned, in first-assignment order. */
-  assigned: Array<string>
-  state: NativeCiMonitorState
-}
-
-export interface NativeCiPrAutoFix {
-  kind: string
-  prNumber: string
-  prUrl?: string
-  failingChecks?: number
-}
-
-export interface NativeCiRunRef {
-  host: string
-  owner: string
-  repo: string
-  runId: string
-  attempt?: number
-  completed?: boolean
-}
-
-/** A failing workflow run and the token to read it with. */
-export interface NativeCiRunToken {
-  run: NativeGithubActionsRun
-  token: string
-}
-
-export interface NativeCiSnapshot {
-  prStatus: string
-  prNumber: string
-  prUrl?: string
-  headRef?: string
-  headSha?: string
-  baseSha?: string
-  baseRef?: string
-  prKey?: string
-  checksHeadSha?: string
-  mergeability?: NativeCiMergeability
-  checks: Array<NativeCiCheck>
-}
-
-export interface NativeCiStatusEntry {
-  key: string
-  value: string
-}
-
 /**
  * A registration: send `token` as a bearer header to `mcpUrl` (HTTP MCP) or
  * give `endpoint` and `token` to the stdio bridge child.
@@ -6991,21 +6768,6 @@ export interface NativeCompactionBatch {
   bytesAfter: number
   /** The cursor for the next batch. */
   lastId: number
-}
-
-export interface NativeConflictGaveUpArgs {
-  prNumber: string
-  reason: string
-  headRef?: string
-  baseRef?: string
-}
-
-export interface NativeConflictHeadsUpArgs {
-  prNumber: string
-  headRef?: string
-  baseRef?: string
-  headSha?: string
-  baseSha?: string
 }
 
 export interface NativeConversationSearchFilter {
@@ -7168,14 +6930,6 @@ export interface NativeForkOptions {
   workspaceId?: string
   workingDirectory?: string
   keepTitle?: boolean
-}
-
-/** A GitHub Actions workflow run named by a check URL. */
-export interface NativeGithubActionsRun {
-  host: string
-  owner: string
-  repo: string
-  runId: string
 }
 
 /** A help entry supplied by a consumer with its own grammar. */
@@ -8217,25 +7971,6 @@ export interface NativeTriggerActionRoute {
   durable: boolean
 }
 
-/** What the tick expected the stored trigger to still be. */
-export interface NativeTriggerClaimExpectation {
-  status: string
-  revision: number
-  lastTickAt?: string
-}
-
-export interface NativeTriggerDeliveryAdmitted {
-  patch: Array<NativeTriggerPatchOp>
-  /** Cancel the timer (a paused watch ends with this repair). */
-  disarm: boolean
-}
-
-/** Before one delivery attempt: `skip`, `exhausted` or `attempt`, with its patch. */
-export interface NativeTriggerDeliveryStart {
-  kind: string
-  patch: Array<NativeTriggerPatchOp>
-}
-
 export interface NativeTriggerMonitorReuse {
   index: number
   error?: string
@@ -8256,11 +7991,6 @@ export interface NativeTriggerPatchOp {
 export interface NativeTriggerPrHead {
   prStatus: string
   headSha?: string
-}
-
-export interface NativeTriggerRecheck {
-  id: string
-  nextTickAt: string
 }
 
 /** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
@@ -8300,22 +8030,6 @@ export interface NativeTriggerStatusChange {
   patch: Array<NativeTriggerPatchOp>
   arm: boolean
   emit: string
-  error?: string
-}
-
-export interface NativeTriggerTermination {
-  patch: Array<NativeTriggerPatchOp>
-  /** `trigger-expired` or `trigger-disarmed`. */
-  emit: string
-}
-
-/** What a tick does with the evaluator's outcome. */
-export interface NativeTriggerTickRoute {
-  /** `deliverPending`, `releaseStale`, `wait`, `fire`, `suppress` or `observe`. */
-  route: string
-  deliveryId?: string
-  reason?: string
-  /** Thrown by a manual repair. */
   error?: string
 }
 
@@ -8903,8 +8617,6 @@ export declare function parseFreehandJournalUsage(text: string, tokenLimit?: num
  */
 export declare function parseGitBranchStatus(output: string): Promise<GitRepositoryStatus>
 
-export declare function parseGithubActionsRun(detailsUrl?: string | undefined | null): NativeGithubActionsRun | null
-
 /**
  * Parse supplied host, WSL or remote unified-patch text on a libuv worker.
  * No Git execution, repository lookup, authentication or cached state is involved.
@@ -8978,23 +8690,6 @@ export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, re
 export declare function peerChannelRun(opJson: string): string
 
 export declare function pendingImageRules(): NativePendingImageRules
-
-export interface PendingMcpOAuth {
-  id: string
-  serverName: string
-  serverUrl: string
-  authorizationUrl?: string
-  processId?: string
-  workspaceId?: string
-  status: string
-  createdAt: number
-  updatedAt: number
-  error?: string
-  originalMessage?: string
-  originalTurnIndex?: number
-}
-
-export declare function perJobLineBudget(jobCount: number, maxLines: number, maxJobLines: number): number
 
 /** Indexes of the topics the local list shows, in order. */
 export declare function pickLocalChatTopics(topics: Array<NativeChatTopic>, workspaceIds: Array<string>, now: number): Array<number>
@@ -9996,17 +9691,6 @@ export declare function referenceThreadPayload(content: string): string | null
 
 export declare function referenceThreadSearchText(title: string, reason: string, summary: string): string
 
-export interface RegisterMcpOAuthInput {
-  requestId?: string
-  serverName: string
-  serverUrl: string
-  authorizationUrl?: string
-  processId?: string
-  workspaceId?: string
-  originalMessage?: string
-  originalTurnIndex?: number
-}
-
 /**
  * The failure text safe to send to a chat: one of `safeTexts`, a provider
  * limit with its reset time, or the fixed text. Never the raw error.
@@ -10241,12 +9925,6 @@ export declare function repoScheduleId(file: string): string
  * `null`.
  */
 export declare function repoScheduleOnBlockError(eventsJson?: string | undefined | null): string | null
-
-/**
- * Re-run the failed jobs of a run. Resolves the failure message, or
- * undefined once GitHub accepted it.
- */
-export declare function rerunCiFailedJobs(run: NativeGithubActionsRun, token: string, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<string | undefined>
 
 export interface ResidualTask {
   type?: string
@@ -11624,40 +11302,6 @@ export declare function translatePathForHostFilesystemAsync(targetPath: string, 
 
 export declare function triggerActionRoute(triggerJson: string, hasDurableAdmission: boolean): NativeTriggerActionRoute
 
-export declare function triggerBeginDelivery(triggerJson: string, now: number): NativeTriggerDeliveryStart
-
-/** Writer admission: `null` when claimed, else the blocker text. */
-export declare function triggerClaimWriter(id: string, latestJson: string | undefined | null, expected: NativeTriggerClaimExpectation, eventJson: string, repairKind: string | undefined | null, allJson: Array<string>): string | null
-
-export declare function triggerCompleteAction(triggerJson: string, success: boolean, deliveryId?: string | undefined | null): Array<NativeTriggerPatchOp> | null
-
-export declare function triggerDeliveryAdmitted(currentJson: string, receiptId: string): NativeTriggerDeliveryAdmitted | null
-
-export declare function triggerDeliveryFailed(currentJson: string, receiptId: string, attempts: number, now: number): Array<NativeTriggerPatchOp> | null
-
-/** `skip`, `stale` or `continue`, for the trigger re-read after evaluating. */
-export declare function triggerEvaluatedGate(currentJson: string | undefined | null, revision: number, manualCi: boolean): string
-
-/** A paused monitor whose repair receipt still waits to be delivered. */
-export declare function triggerHasPendingRepair(triggerJson: string): boolean
-
-/** Whether a trigger's TTL has elapsed (`null` never expires). */
-export declare function triggerIsExpired(expiresAt: string | undefined | null, now: number): boolean
-
-/** Whether the manager keeps a timer for the trigger. */
-export declare function triggerIsWatched(triggerJson: string): boolean
-
-/** JSON text of a fresh durable repair receipt (random id). */
-export declare function triggerNewRepairDelivery(prompt: string, prAutoFixJson?: string | undefined | null, attemptSha?: string | undefined | null): string
-
-/** The trigger's poll cadence (undefined for a monitor without one). */
-export declare function triggerPollInterval(triggerJson: string): number | null
-
-/** `<prefix>:<triggerId>:<first 16 hex of sha256(key)>`. */
-export declare function triggerReceiptId(prefix: string, triggerId: string, key: string): string
-
-export declare function triggerReleaseStaleRepair(triggerJson: string, deliveryId: string, reason: string): Array<NativeTriggerPatchOp> | null
-
 export declare function triggerRemove(triggerJson: string): NativeTriggerRemoval
 
 /**
@@ -11666,21 +11310,9 @@ export declare function triggerRemove(triggerJson: string): NativeTriggerRemoval
  */
 export declare function triggerSetStatus(triggerJson: string, target: string, now: number): NativeTriggerStatusChange
 
-/** After a monitored PR merged: sibling monitors to re-check soon. */
-export declare function triggerSettledRechecks(triggerJson: string, merged: boolean, allJson: Array<string>, now: number): Array<NativeTriggerRecheck>
-
 export declare function triggerStaleRepairCheck(triggerJson: string | undefined | null, deliveryId: string, canRead: boolean, pr?: NativeTriggerPrHead | undefined | null): NativeTriggerStaleCheck
 
-export declare function triggerTerminate(triggerJson: string, status: string, reason: string, outcome?: string | undefined | null): NativeTriggerTermination
-
-/** `skip`, `expire` or `evaluate`. */
-export declare function triggerTickGate(triggerJson: string, manualCi: boolean, now: number): string
-
-export declare function triggerTickRoute(currentJson: string, fire: boolean, seenHead: string | undefined | null, manualCi: boolean): NativeTriggerTickRoute
-
 export declare function trimTrailingPathSeparators(p: string): string
-
-export declare function truncateToLastLines(text: string, maxLines?: number | undefined | null): string
 
 /** One provider and the process that runs its turns (`node` or `server`). */
 export interface TurnOwnerEntry {
@@ -11942,8 +11574,6 @@ export interface WindowsExecutionContext {
 }
 
 export declare function windowsPathToWslPath(p: string): string | null
-
-export declare function withCiInfraSection(promptText: string, section: string): string
 
 /** Markdown without its top-level quotations. */
 export declare function withoutMarkdownBlockquotes(text: string): string
