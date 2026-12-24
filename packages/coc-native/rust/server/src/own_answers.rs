@@ -36,6 +36,7 @@ use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
+use crate::restart_recovery::RestartRecovery;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
@@ -82,6 +83,7 @@ pub struct OwnAnswers {
     providers: OwnProviders,
     skills: Option<OwnSkills>,
     turns: Option<TurnStarts>,
+    recovery: Option<RestartRecovery>,
     /// What the live pages hear.
     pub(crate) changes: OwnChanges,
 }
@@ -113,6 +115,7 @@ impl OwnAnswers {
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
             turns: TurnStarts::new(&stores, &data_dir),
+            recovery: RestartRecovery::new(&stores, &data_dir),
             stores,
             served,
             changes: OwnChanges::new(data_dir.clone()),
@@ -125,7 +128,12 @@ impl OwnAnswers {
     /// Bring back what the last run left. The queues start nothing before
     /// [`Self::begin`].
     pub fn restore(&self) -> Result<(), String> {
-        self.queues.as_ref().map_or(Ok(()), OwnQueues::restore)
+        let mut continued = Default::default();
+        if let Some(queues) = &self.queues {
+            queues.restore()?;
+            continued = queues.continued(false);
+        }
+        self.recovery.as_ref().map_or(Ok(()), |recovery| recovery.settle(&continued))
     }
 
     /// Go on with what was brought back, now that this server is ready.
@@ -134,6 +142,14 @@ impl OwnAnswers {
             if let Err(error) = queues.begin().await {
                 eprintln!("[Queue] the queues of the last run do not start: {error}");
             }
+            if let Some(recovery) = &self.recovery {
+                if let Err(error) = recovery.hand_over_answers(queues).await {
+                    eprintln!("[coc-server] cannot hand chats the answers they got: {error}");
+                }
+            }
+        }
+        if let Some(recovery) = &self.recovery {
+            recovery.resume().await;
         }
     }
 
@@ -172,6 +188,19 @@ impl OwnAnswers {
                 let config = self.stores.settings.as_ref()?.snapshot()?.config;
                 let plugins = config.prop("plugins").prop("enabled") == Js::Bool(true);
                 return self.skills.as_ref()?.answer(body, plugins).await.transpose();
+            }
+            "chat-timers-on" => {
+                let config = self.stores.settings.as_ref()?.snapshot()?.config;
+                Ok(json!(config.prop("cron").prop("enabled") == Js::Bool(true)))
+            }
+            "chat-act" => {
+                let (recovery, chat) = (self.recovery.as_ref()?, body["chatId"].as_str()?);
+                let done = match body["act"].as_str()? {
+                    "resume-restart" => recovery.resume_now(chat).await,
+                    "cancel-restart-resume" => recovery.cancel(chat).await,
+                    _ => return None,
+                };
+                done.map(|done| json!({ "done": done }))
             }
             "wipe-end" => {
                 self.hear(name, body).await;
@@ -262,6 +291,11 @@ impl OwnAnswers {
             if let Err(error) = queues.renamed(chat).await {
                 eprintln!("[Queue] could not rename the task of a chat: {error}");
             }
+        }
+        if let ("chat-changed", Some(chat), Some(recovery)) =
+            (name, body["chatId"].as_str(), &self.recovery)
+        {
+            recovery.changed(chat).await;
         }
         let told = self.changes.tell(name, body);
         accounts || (told && !MORE_IN_NODE.contains(&name))

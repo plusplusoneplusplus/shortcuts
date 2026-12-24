@@ -409,12 +409,12 @@ enum Settle {
     Unless,
 }
 
-fn head(database: &Database, chat: &str) -> Result<Option<Js>, SqliteError> {
+pub(crate) fn head(database: &Database, chat: &str) -> Result<Option<Js>, SqliteError> {
     let head = get_process_head_json(database, chat, false)?;
     Ok(head.and_then(|head| Js::parse(&head)))
 }
 
-fn update(
+pub(crate) fn update(
     database: &Database,
     chat: &str,
     fields: Vec<(&'static str, Js)>,
@@ -438,7 +438,7 @@ fn fail_chat(
     }
     let now = iso_from_millis(now_millis());
     if how != Settle::Status {
-        end_reply(database, chat, reason, &now)?;
+        end_reply(database, chat, &format!("Error: {reason}"), reason, &now)?;
     }
     update(
         database,
@@ -453,8 +453,14 @@ fn fail_chat(
 }
 
 /// Put what there is of a reply that was still being written in its place, as
-/// cut off by `reason`.
-fn end_reply(database: &Database, chat: &str, reason: &str, now: &str) -> Result<(), SqliteError> {
+/// cut off by `reason`; with `empty` when nothing was written yet.
+pub(crate) fn end_reply(
+    database: &Database,
+    chat: &str,
+    empty: &str,
+    reason: &str,
+    now: &str,
+) -> Result<(), SqliteError> {
     let Some(Js::Arr(turns)) = Js::parse(&get_turns_json(database, chat)?) else { return Ok(()) };
     let writing = |turn: &&Js| {
         turn.prop("role").js_string() == "assistant" && turn.prop("streaming").truthy()
@@ -464,7 +470,7 @@ fn end_reply(database: &Database, chat: &str, reason: &str, now: &str) -> Result
     let index = claim_turn_index(database, chat, true)?;
     let turn = Js::obj(vec![
         ("role", Js::str("assistant")),
-        ("content", if content.truthy() { content } else { Js::str(format!("Error: {reason}")) }),
+        ("content", if content.truthy() { content } else { Js::str(empty) }),
         ("timestamp", Js::str(now)),
         ("turnIndex", Js::Num(index as f64)),
         ("timeline", if timeline.is_nullish() { Js::Arr(vec![]) } else { timeline }),
@@ -478,7 +484,7 @@ fn end_reply(database: &Database, chat: &str, reason: &str, now: &str) -> Result
 /// Rewrite, or without `commands` take off, the line of an idle chat that names
 /// what still runs; whether it changed. A running chat's line is its turn's,
 /// and any other line is left alone.
-fn write_status_line(
+pub(crate) fn write_status_line(
     database: &Database,
     chat: &str,
     commands: &Value,

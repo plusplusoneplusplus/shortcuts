@@ -10,6 +10,7 @@
 //!
 //! These answers never wait for a chat's lock: who asks may hold it.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -40,7 +41,7 @@ use crate::services::extension_service::disabled_tools;
 use crate::services::project_changes::claim_orchestrator;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::stores::Stores;
-use crate::task_queues::TaskQueues;
+use crate::task_queues::{RepoQueue, TaskQueues};
 
 /// How many tasks of a repo run at once: those that may share it, and the others.
 const SHARED: f64 = 5.0;
@@ -145,6 +146,22 @@ impl OwnQueues {
     /// refused it.
     pub async fn add(&self, task: Js) -> Result<Result<String, String>, String> {
         self.blocking(move |inner| inner.add(task)).await
+    }
+
+    /// The chats that a waiting task goes on with; with `answers`, only those
+    /// that it hands a person's answer.
+    pub fn continued(&self, answers: bool) -> HashSet<String> {
+        let chat = |task: &Js| {
+            let payload = task.prop("payload");
+            let goes_on = match text(&payload, "kind") {
+                "chat" => !answers || payload.prop("context").prop("askUserResume").truthy(),
+                "compact" => !answers,
+                _ => false,
+            };
+            goes_on.then(|| text(&payload, "processId").to_owned()).filter(|id| !id.is_empty())
+        };
+        let of = |queue: RepoQueue| queue.tasks.items().filter_map(chat).collect::<Vec<_>>();
+        self.0.queues.read(None, of).into_iter().flatten().collect()
     }
 
     /// Show the new title of `chat` on its task.
