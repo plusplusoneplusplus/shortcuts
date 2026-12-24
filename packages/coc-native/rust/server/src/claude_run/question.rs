@@ -31,7 +31,11 @@ impl Runs {
             let result = &line["result"];
             let text = |key: &str| result[key].as_str().unwrap_or_default().to_owned();
             return match result["success"] == true {
-                true => Ok(Reply { text: text("response"), session_id: text("sessionId") }),
+                true => Ok(Reply {
+                    text: text("response"),
+                    session_id: text("sessionId"),
+                    ..Reply::default()
+                }),
                 false => Err((text("error"), line["retry"] == true)),
             };
         }

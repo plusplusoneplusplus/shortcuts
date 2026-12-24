@@ -17,6 +17,7 @@ import { handleAPIError, notFound } from '../errors';
 import { sendError } from '../core/api-handler';
 import { FilePreviewError, isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { registerRawRoot } from '../raw/raw-route';
+import { SVG_CONTENT_SECURITY_POLICY } from '../shared/router';
 import type { Route } from '../types';
 import { createFilePreviewOps } from './file-preview-ops';
 
@@ -133,8 +134,7 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
                 'Content-Length': stat.size,
                 'Cache-Control': 'private, max-age=3600',
                 'X-Content-Type-Options': 'nosniff',
-                // An SVG opened as a page must not run its scripts with the dashboard's origin.
-                ...(ext === '.svg' ? { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" } : {}),
+                ...(ext === '.svg' ? { 'Content-Security-Policy': SVG_CONTENT_SECURITY_POLICY } : {}),
             });
             await pipeline(fs.createReadStream(resolved), res);
         } catch (err: any) {
