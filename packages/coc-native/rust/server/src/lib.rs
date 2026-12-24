@@ -66,6 +66,7 @@ pub mod mcp_sign_ins;
 pub mod messaging;
 pub mod messaging_channel;
 pub mod messaging_commands;
+pub mod notes_sync;
 mod one_shot;
 pub mod own_answers;
 pub mod own_start;
@@ -182,6 +183,8 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::Dreams, StoreId::Queue, "it runs them"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::NotesSync, StoreId::Settings, "it changes a repo's notes settings there"),
+        (StoreId::NotesSync, StoreId::AgentCatalog, "a model combines notes that conflict"),
         (StoreId::WebPages, StoreId::Settings, "the dashboard's page holds some of them"),
         (StoreId::Messaging, StoreId::Whatsapp, "its messages come from there"),
         (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
@@ -767,6 +770,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(messaging) = stores.messaging.clone() {
                         tokio::spawn(messaging.start(node.clone()));
+                    }
+                    if let Some(notes) = stores.notes_sync.clone() {
+                        tokio::spawn(notes.start(node.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });
