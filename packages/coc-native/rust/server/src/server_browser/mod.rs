@@ -27,6 +27,7 @@ mod page;
 mod pins;
 mod screencast;
 mod signed_in;
+mod simulator;
 mod tab;
 mod viewers;
 

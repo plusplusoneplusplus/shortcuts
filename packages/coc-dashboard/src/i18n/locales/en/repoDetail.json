@@ -828,7 +828,7 @@
     "app_stopped": "Stopped",
     "app_failed": "Failed",
     "appCommand": "Command that starts the app",
-    "appCommandHelp": "Type the command that starts this app. It gets a free port in the PORT variable; write {port} where the command takes the port as an option.",
+    "appCommandHelp": "Type the command that starts this app. It gets a free port in the PORT variable; write {port} where the command takes the port as an option. For an iPhone app on a Mac, write {simulator} where the command that builds, installs and launches it takes the simulator's id.",
     "appRun": "Run",
     "appRestart": "Restart",
     "appOutput": "Output",
