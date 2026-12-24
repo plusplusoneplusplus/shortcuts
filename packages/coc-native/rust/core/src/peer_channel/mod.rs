@@ -476,6 +476,7 @@ impl PeerChannel {
 
     /// Stop every link and the channel's thread.
     pub fn close(&self) {
+        self.shared.store.request_stop();
         let _ = self.commands.send(Command::Shutdown);
         if let Some(thread) = self.thread.lock().take() {
             let _ = thread.join();
@@ -594,26 +595,36 @@ async fn finish_data(shared: &Shared, sender: Option<&str>) {
 
 fn expire(shared: &Shared) -> Result<Vec<DeadEvent>, String> {
     let mut dead = shared.store.expire(now_ms())?;
-    let (out, gone) = shared.store.expire_data(now_ms())?;
-    for data in out {
-        shared.data.remove_out(&data.id);
-        dead.push(DeadEvent {
-            peer: data.peer,
-            id: data.id,
-            event_type: data::DATA_READY.to_owned(),
-            created_at: String::new(),
-            reason: format!("shared data ({} bytes) not fetched within 24 h", data.size),
-        });
-    }
-    for (sender, id) in gone {
-        shared.data.remove_in(&sender, &id);
+    while !shared.store.is_stopping() {
+        let (out, gone) = shared.store.expire_data_batch(now_ms())?;
+        if out.is_empty() && gone.is_empty() {
+            break;
+        }
+        for data in out {
+            shared.data.remove_out(&data.id);
+            dead.push(DeadEvent {
+                peer: data.peer,
+                id: data.id,
+                event_type: data::DATA_READY.to_owned(),
+                created_at: String::new(),
+                reason: format!("shared data ({} bytes) not fetched within 24 h", data.size),
+            });
+        }
+        for (sender, id) in gone {
+            shared.data.remove_in(&sender, &id);
+        }
+        std::thread::yield_now();
     }
     if !dead.is_empty() {
         shared.inbound.given_up(dead.clone());
     }
     // Failure to reclaim free pages must not stop delivery or expiry.
-    if let Err(e) = shared.store.compact() {
-        eprintln!("[peer-channel] compaction skipped; will retry after cleanup or restart: {e}");
+    if !shared.store.is_stopping() {
+        if let Err(e) = shared.store.compact() {
+            eprintln!(
+                "[peer-channel] compaction skipped; will retry after cleanup or restart: {e}"
+            );
+        }
     }
     Ok(dead)
 }
@@ -639,7 +650,10 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
     loop {
         tokio::select! {
             command = commands.recv() => match command {
-                None | Some(Command::Shutdown) => break,
+                None | Some(Command::Shutdown) => {
+                    shared.store.request_stop();
+                    break;
+                },
                 Some(Command::SetPeers(peers)) => {
                     let wanted: HashMap<String, String> = peers.into_iter().map(|p| (p.identity, p.url)).collect();
                     let stale: Vec<String> = links.iter().filter(|(id, link)| wanted.get(*id) != Some(&link.url)).map(|(id, _)| id.clone()).collect();

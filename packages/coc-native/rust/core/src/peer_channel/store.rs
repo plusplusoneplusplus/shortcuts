@@ -19,6 +19,8 @@
 //! kept) are `coc_api_core::peer_delivery`, proved with Verus.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use coc_api::v1::PeerEvent;
@@ -27,7 +29,7 @@ use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension};
 
 #[cfg(test)]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 
 #[cfg(test)]
 struct LockTimer<'a> {
@@ -79,8 +81,6 @@ CREATE TABLE IF NOT EXISTS inbox (
     seq INTEGER NOT NULL,
     seen_ms INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS seen_seen_ms ON seen(seen_ms);
-CREATE INDEX IF NOT EXISTS inbox_seen_ms ON inbox(seen_ms);
 DROP TABLE IF EXISTS cursor;
 CREATE TABLE IF NOT EXISTS data_out (
     id TEXT PRIMARY KEY,
@@ -112,6 +112,11 @@ CREATE TABLE IF NOT EXISTS dead (
     reason TEXT NOT NULL,
     dead_ms INTEGER NOT NULL
 );
+"#;
+
+const EXPIRY_INDEXES: &str = r#"
+CREATE INDEX IF NOT EXISTS seen_seen_ms ON seen(seen_ms);
+CREATE INDEX IF NOT EXISTS inbox_seen_ms ON inbox(seen_ms);
 CREATE INDEX IF NOT EXISTS data_in_created_ms ON data_in(created_ms);
 CREATE INDEX IF NOT EXISTS data_out_created_ms ON data_out(created_ms);
 CREATE INDEX IF NOT EXISTS dead_dead_ms ON dead(dead_ms);
@@ -144,8 +149,12 @@ pub struct Store {
     conn: Mutex<Connection>,
     epoch: String,
     path: Option<PathBuf>,
+    stopping: Arc<AtomicBool>,
+    indexed: AtomicBool,
     #[cfg(test)]
     max_maintenance_lock_us: AtomicU64,
+    #[cfg(test)]
+    after_maintenance_batch: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 /// Milliseconds for the proved rules, which count from 0.
@@ -183,9 +192,55 @@ impl Store {
             conn: Mutex::new(conn),
             epoch,
             path: None,
+            stopping: Arc::new(AtomicBool::new(false)),
+            indexed: AtomicBool::new(false),
             #[cfg(test)]
             max_maintenance_lock_us: AtomicU64::new(0),
+            #[cfg(test)]
+            after_maintenance_batch: Mutex::new(None),
         })
+    }
+
+    pub(super) fn request_stop(&self) {
+        self.stopping.store(true, Ordering::Relaxed);
+    }
+
+    pub(super) fn is_stopping(&self) -> bool {
+        self.stopping.load(Ordering::Relaxed)
+    }
+
+    /// Run on the maintenance worker, never in the constructor. An old file
+    /// can require reading GB to find timestamps after the stored answers.
+    pub fn prepare_maintenance(&self) -> Result<bool, String> {
+        if self.is_stopping() {
+            return Ok(false);
+        }
+        if self.indexed.load(Ordering::Relaxed) {
+            return Ok(true);
+        }
+        let conn = self.conn.lock();
+        #[cfg(test)]
+        let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
+        if self.is_stopping() {
+            return Ok(false);
+        }
+        let stopping = self.stopping.clone();
+        conn.progress_handler(1_000, Some(move || stopping.load(Ordering::Relaxed)));
+        let result = conn.execute_batch(EXPIRY_INDEXES);
+        conn.progress_handler(0, None::<fn() -> bool>);
+        match result {
+            Ok(()) => {
+                self.indexed.store(true, Ordering::Relaxed);
+                Ok(!self.is_stopping())
+            }
+            Err(rusqlite::Error::SqliteFailure(error, _))
+                if self.is_stopping()
+                    && error.code == rusqlite::ErrorCode::OperationInterrupted =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(err(error)),
+        }
     }
 
     /// This open database's id, sent with every queued event.
@@ -196,6 +251,7 @@ impl Store {
     /// Close the database file now (Windows can't delete an open file).
     /// Later calls fail: the store is left with an empty in-memory database.
     pub fn close(&self) {
+        self.request_stop();
         if let Ok(empty) = Connection::open_in_memory() {
             drop(std::mem::replace(&mut *self.conn.lock(), empty));
         }
@@ -322,16 +378,24 @@ impl Store {
     /// given up on. Only time gives an event up, never a count of tries.
     pub fn expire(&self, now_ms: i64) -> Result<Vec<DeadEvent>, String> {
         let mut dead = Vec::new();
-        loop {
+        if !self.prepare_maintenance()? {
+            return Ok(dead);
+        }
+        while !self.is_stopping() {
             let (given_up, changed) = self.expire_batch(now_ms)?;
             dead.extend(given_up);
             if changed == 0 {
                 return Ok(dead);
             }
+            #[cfg(test)]
+            if let Some(after_batch) = self.after_maintenance_batch.lock().take() {
+                after_batch();
+            }
             // Release the connection between bounded transactions, including
             // while draining a database with several GB of legacy answers.
             std::thread::yield_now();
         }
+        Ok(dead)
     }
 
     fn expire_batch(&self, now_ms: i64) -> Result<(Vec<DeadEvent>, usize), String> {
@@ -430,10 +494,16 @@ impl Store {
         &self,
         space: impl FnOnce(&Path) -> Result<f64, String>,
     ) -> Result<bool, String> {
+        if self.is_stopping() {
+            return Ok(false);
+        }
         let Some(path) = &self.path else { return Ok(false) };
         let conn = self.conn.lock();
         #[cfg(test)]
         let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
+        if self.is_stopping() {
+            return Ok(false);
+        }
         let page_size: i64 = conn.query_row("PRAGMA page_size", [], |r| r.get(0)).map_err(err)?;
         let pages: i64 = conn.query_row("PRAGMA page_count", [], |r| r.get(0)).map_err(err)?;
         let free: i64 = conn.query_row("PRAGMA freelist_count", [], |r| r.get(0)).map_err(err)?;
@@ -456,6 +526,9 @@ impl Store {
             return Ok(false);
         }
         let started = Instant::now();
+        if self.is_stopping() {
+            return Ok(false);
+        }
         conn.execute_batch("VACUUM").map_err(err)?;
         // A busy reader can defer truncation; later cleanup passes retry it.
         conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(err)?;
@@ -699,18 +772,29 @@ impl Store {
     /// removes their files.
     pub fn expire_data(&self, now_ms: i64) -> Result<ExpiredData, String> {
         let (mut out, mut gone) = (Vec::new(), Vec::new());
-        loop {
+        if !self.prepare_maintenance()? {
+            return Ok((out, gone));
+        }
+        while !self.is_stopping() {
             let (batch_out, batch_gone) = self.expire_data_batch(now_ms)?;
             if batch_out.is_empty() && batch_gone.is_empty() {
                 return Ok((out, gone));
             }
             out.extend(batch_out);
             gone.extend(batch_gone);
+            #[cfg(test)]
+            if let Some(after_batch) = self.after_maintenance_batch.lock().take() {
+                after_batch();
+            }
             std::thread::yield_now();
         }
+        Ok((out, gone))
     }
 
-    fn expire_data_batch(&self, now_ms: i64) -> Result<ExpiredData, String> {
+    pub(super) fn expire_data_batch(&self, now_ms: i64) -> Result<ExpiredData, String> {
+        if !self.prepare_maintenance()? {
+            return Ok((Vec::new(), Vec::new()));
+        }
         let mut conn = self.conn.lock();
         #[cfg(test)]
         let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
@@ -949,6 +1033,7 @@ mod tests {
     #[test]
     fn expiry_finds_old_rows_through_covering_timestamp_indexes() {
         let store = Store::open_in_memory().unwrap();
+        assert!(store.prepare_maintenance().unwrap());
         let conn = store.conn.lock();
         for (table, column, index) in [
             ("seen", "seen_ms", "seen_seen_ms"),
@@ -1025,6 +1110,21 @@ mod tests {
         let opened = Instant::now();
         let store = Store::open(&path).unwrap();
         let open_time = opened.elapsed();
+        let indexes: i64 = store
+            .conn
+            .lock()
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'seen_seen_ms'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(indexes, 0, "opening must not build the legacy timestamp index");
+        let indexing = Instant::now();
+        assert!(store.prepare_maintenance().unwrap());
+        let index_time = indexing.elapsed();
+        let index_lock =
+            Duration::from_micros(store.max_maintenance_lock_us.swap(0, Ordering::Relaxed));
         assert!(!store.compact().unwrap(), "must not copy the large live database");
         // A non-expired legacy answer must remain, whatever its shape.
         assert_eq!(
@@ -1042,7 +1142,9 @@ mod tests {
         let before_skip = std::fs::metadata(&path).unwrap().len();
         assert!(!store.compact_with_space(|_| Ok(0.0)).unwrap());
         assert_eq!(std::fs::metadata(&path).unwrap().len(), before_skip);
+        let vacuum = Instant::now();
         assert!(store.compact().unwrap());
+        let vacuum_time = vacuum.elapsed();
         let after = std::fs::metadata(&path).unwrap().len();
         assert!(after < before / 4, "{before} -> {after}");
         assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
@@ -1055,7 +1157,8 @@ mod tests {
         }
         let max_lock = Duration::from_micros(store.max_maintenance_lock_us.load(Ordering::Relaxed));
         eprintln!(
-            "peer-store benchmark: {rows} rows x 512 KiB; {before} -> {after} bytes; open={open_time:?}; cleanup={cleanup_time:?}; max maintenance lock held={max_lock:?}"
+            "peer-store benchmark: {rows} rows x 512 KiB; {before} -> {after} bytes; open={open_time:?}; indexes={index_time:?}; cleanup={cleanup_time:?}; vacuum_checkpoint={vacuum_time:?}; max cleanup lock held={max_lock:?}; max store lock including index build={:?}",
+            max_lock.max(index_lock)
         );
         assert!(max_lock < Duration::from_secs(1), "maintenance lock held {max_lock:?}");
         drop(store);
@@ -1071,6 +1174,114 @@ mod tests {
     #[test]
     fn an_old_large_file_shrinks_without_losing_waiting_events_or_live_records() {
         legacy_cleanup_and_compaction(64);
+    }
+
+    #[test]
+    fn stopping_during_cleanup_keeps_the_rest_for_the_next_start() {
+        use super::super::{HandleFuture, Inbound, Options, PeerChannel};
+        use std::sync::mpsc;
+
+        struct Noop;
+        impl Inbound for Noop {
+            fn handle(&self, _: &str, _: PeerEvent) -> HandleFuture {
+                Box::pin(async { Ok(None) })
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let mut options = Options::new("local", Some(path.clone()));
+        options.expire_every = Duration::from_millis(20);
+        let channel = Arc::new(PeerChannel::open(options, Arc::new(Noop)).unwrap());
+        let store = &channel.shared.store;
+        let now = jiff::Timestamp::now().as_millisecond();
+        let (batch_done, batch_wait) = mpsc::channel();
+        let (resume, paused) = mpsc::channel();
+        {
+            let mut conn = store.conn.lock();
+            let tx = conn.transaction().unwrap();
+            let answer = "x".repeat(512 * 1024);
+            for id in 0..128 {
+                tx.execute(
+                    "INSERT INTO seen (sender, id, result, seen_ms) VALUES ('remote', ?1, ?2, 0)",
+                    params![id.to_string(), answer],
+                )
+                .unwrap();
+            }
+            tx.execute(
+                "INSERT INTO seen (sender, id, result, seen_ms) VALUES ('remote', 'changing', 'first answer', ?1)",
+                [now],
+            ).unwrap();
+            tx.execute(
+                "INSERT INTO outbox (peer, id, type, payload, created_at, created_ms) VALUES ('remote', 'waiting', 'thread.start', '{}', 'x', ?1)",
+                [now],
+            ).unwrap();
+            tx.commit().unwrap();
+            *store.after_maintenance_batch.lock() = Some(Box::new(move || {
+                batch_done.send(()).unwrap();
+                paused.recv_timeout(Duration::from_secs(5)).unwrap();
+            }));
+        }
+        batch_wait.recv_timeout(Duration::from_secs(10)).unwrap();
+        let closing = {
+            let channel = channel.clone();
+            std::thread::spawn(move || {
+                let started = Instant::now();
+                channel.close();
+                started.elapsed()
+            })
+        };
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while !store.is_stopping() {
+            assert!(Instant::now() < deadline, "close did not request a maintenance stop");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        resume.send(()).unwrap();
+        let elapsed = closing.join().unwrap();
+        assert!(elapsed < Duration::from_secs(1), "close took {elapsed:?}");
+        assert!(!store.compact().unwrap(), "must not compact after a stop");
+        drop(channel);
+
+        let store = Store::open(&path).unwrap();
+        let remaining: i64 = store
+            .conn
+            .lock()
+            .query_row("SELECT count(*) FROM seen WHERE seen_ms = 0", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(remaining, 127);
+        assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
+        assert_eq!(
+            store.admit("remote", "", 0, "changing").unwrap(),
+            Received::Duplicate(Some("first answer".into()))
+        );
+        store.expire(now).unwrap();
+        assert_eq!(store.admit("remote", "", 0, "0").unwrap(), Received::Run);
+        assert_eq!(
+            store.admit("remote", "", 0, "changing").unwrap(),
+            Received::Duplicate(Some("first answer".into()))
+        );
+    }
+
+    #[test]
+    fn incoming_data_cleanup_also_stops_between_batches() {
+        let store = Store::open_in_memory().unwrap();
+        for id in 0..4 {
+            store.conn.lock().execute(
+                "INSERT INTO data_in (sender, id, type, meta, size, sha256, created_ms) VALUES ('remote', ?1, 'data', '{}', 0, '', 0)",
+                [id.to_string()],
+            ).unwrap();
+        }
+        let stopping = store.stopping.clone();
+        *store.after_maintenance_batch.lock() = Some(Box::new(move || {
+            stopping.store(true, Ordering::Relaxed);
+        }));
+        let (_, gone) = store.expire_data(SEEN_TTL_MS + 1).unwrap();
+        assert_eq!(gone.len(), 1);
+        let remaining: i64 = store
+            .conn
+            .lock()
+            .query_row("SELECT count(*) FROM data_in", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(remaining, 3);
     }
 
     #[test]
