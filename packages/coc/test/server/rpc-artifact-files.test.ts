@@ -204,8 +204,8 @@ describe('Connect RPC: FileService artifacts roots', () => {
                 expect((await files().listFiles({ root: root('', 'remote-chat'), path: 'art-remote', versions: true })).files.map(f => f.revision)).toEqual(['1']);
                 await expect(files().getFile({ root: root('', 'remote-chat'), path: 'art-gone' })).rejects.toMatchObject({ code: Code.NotFound });
             } finally {
-                channel.close();
-                remoteChannel.close();
+                await channel.close();
+                await remoteChannel.close();
                 remote.closeAllConnections();
                 await new Promise<void>(resolve => remote.close(() => resolve()));
                 remoteCanvases.dispose();

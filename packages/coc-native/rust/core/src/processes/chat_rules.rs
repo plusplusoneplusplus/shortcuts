@@ -24,7 +24,9 @@ pub fn run(op: &Js) -> Result<Js, String> {
         "compactGuard" => or_refusal(compact_guard(op)),
         "compactionUsage" => compaction_usage(op),
         "rewindGuard" => or_refusal(rewind_guard(op)),
-        "steerRefusal" => steer_refusal(op).map_or(Js::Null, Js::Str),
+        "steerRefusal" => {
+            steer_refusal(&op.prop("message"), &op.prop("provider")).map_or(Js::Null, Js::Str)
+        }
         "answers" => or_refusal(answers(&op.prop("answers"))),
         "chatPatch" => or_refusal(chat_patch(op)),
         "activeSession" => active_session(op),
@@ -165,9 +167,9 @@ fn rewind_guard(op: &Js) -> Result<Js, Refusal> {
 // Queued messages and answers
 // ---------------------------------------------------------------------------
 
-/// Why a queued message cannot join the running turn; `None` when it can.
-fn steer_refusal(op: &Js) -> Option<String> {
-    let (message, running) = (op.prop("message"), op.prop("provider"));
+/// Why a queued message cannot join the running turn of the provider `running`;
+/// `None` when it can.
+pub fn steer_refusal(message: &Js, running: &Js) -> Option<String> {
     let any = |key: &str| message.prop(key).prop("length").truthy();
     let set = |key: &str| message.prop(key).truthy();
     let relay = message.prop("relayRequestId");
@@ -187,7 +189,7 @@ fn steer_refusal(op: &Js) -> Option<String> {
         "is a server-owned review"
     } else if message.prop("context").prop("browserDemo").truthy() {
         "has a review context"
-    } else if running.truthy() && provider.truthy() && !provider.strict_eq(&running) {
+    } else if running.truthy() && provider.truthy() && !provider.strict_eq(running) {
         return Some(format!(
             "provider {} differs from the running turn's {}",
             provider.js_string(),

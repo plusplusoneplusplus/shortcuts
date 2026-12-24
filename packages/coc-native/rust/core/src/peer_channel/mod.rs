@@ -29,6 +29,8 @@
 //! record runs the handler again on the repeat, so handlers must be safe to
 //! run twice for one event id. Undelivered events are given up on after 24
 //! hours, by age only.
+//! Unqueued read-only RPC requests need no run-once record; their receiver
+//! identifies them using [`rpc`], never a flag supplied by the sender.
 //!
 //! Data over 256 KB goes with [`PeerChannel::share`] (see [`data`]).
 //!
@@ -40,6 +42,7 @@
 pub mod client;
 pub mod data;
 pub mod routing;
+pub mod rpc;
 pub mod store;
 pub mod wire;
 
@@ -473,6 +476,7 @@ impl PeerChannel {
 
     /// Stop every link and the channel's thread.
     pub fn close(&self) {
+        self.shared.store.request_stop();
         let _ = self.commands.send(Command::Shutdown);
         if let Some(thread) = self.thread.lock().take() {
             let _ = thread.join();
@@ -498,10 +502,10 @@ async fn receive(
     let _turn = lock.lock().await;
     let store = &shared.store;
     let (epoch, seq, id) = (event.epoch.clone(), event.seq, event.id.clone());
-    match store.admit(sender, &epoch, seq, &id)? {
+    match store.admit_event(sender, &event)? {
         Received::Duplicate(result) => {
             // Counted too, so a stream resumes after it.
-            store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
+            store.commit_event(sender, &event, result.as_deref(), now_ms())?;
             Ok(result)
         }
         Received::Run if event.r#type == data::DATA_READY => {
@@ -525,8 +529,9 @@ async fn receive(
             Ok(None)
         }
         Received::Run => {
+            let record = event.clone();
             let result = shared.inbound.handle(sender, event).await?;
-            store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
+            store.commit_event(sender, &record, result.as_deref(), now_ms())?;
             Ok(result)
         }
     }
@@ -590,22 +595,36 @@ async fn finish_data(shared: &Shared, sender: Option<&str>) {
 
 fn expire(shared: &Shared) -> Result<Vec<DeadEvent>, String> {
     let mut dead = shared.store.expire(now_ms())?;
-    let (out, gone) = shared.store.expire_data(now_ms())?;
-    for data in out {
-        shared.data.remove_out(&data.id);
-        dead.push(DeadEvent {
-            peer: data.peer,
-            id: data.id,
-            event_type: data::DATA_READY.to_owned(),
-            created_at: String::new(),
-            reason: format!("shared data ({} bytes) not fetched within 24 h", data.size),
-        });
-    }
-    for (sender, id) in gone {
-        shared.data.remove_in(&sender, &id);
+    while !shared.store.is_stopping() {
+        let (out, gone) = shared.store.expire_data_batch(now_ms())?;
+        if out.is_empty() && gone.is_empty() {
+            break;
+        }
+        for data in out {
+            shared.data.remove_out(&data.id);
+            dead.push(DeadEvent {
+                peer: data.peer,
+                id: data.id,
+                event_type: data::DATA_READY.to_owned(),
+                created_at: String::new(),
+                reason: format!("shared data ({} bytes) not fetched within 24 h", data.size),
+            });
+        }
+        for (sender, id) in gone {
+            shared.data.remove_in(&sender, &id);
+        }
+        std::thread::yield_now();
     }
     if !dead.is_empty() {
         shared.inbound.given_up(dead.clone());
+    }
+    // Failure to reclaim free pages must not stop delivery or expiry.
+    if !shared.store.is_stopping() {
+        if let Err(e) = shared.store.compact() {
+            eprintln!(
+                "[peer-channel] compaction skipped; will retry after cleanup or restart: {e}"
+            );
+        }
     }
     Ok(dead)
 }
@@ -627,10 +646,14 @@ impl Link {
 async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>) {
     let mut links: HashMap<String, Link> = HashMap::new();
     let mut expiry = tokio::time::interval(shared.options.expire_every);
+    let mut maintenance: Option<tokio::task::JoinHandle<()>> = None;
     loop {
         tokio::select! {
             command = commands.recv() => match command {
-                None | Some(Command::Shutdown) => break,
+                None | Some(Command::Shutdown) => {
+                    shared.store.request_stop();
+                    break;
+                },
                 Some(Command::SetPeers(peers)) => {
                     let wanted: HashMap<String, String> = peers.into_iter().map(|p| (p.identity, p.url)).collect();
                     let stale: Vec<String> = links.iter().filter(|(id, link)| wanted.get(*id) != Some(&link.url)).map(|(id, _)| id.clone()).collect();
@@ -676,8 +699,18 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
                 }
             },
             _ = expiry.tick() => {
-                if let Err(e) = expire(&shared) {
-                    eprintln!("[peer-channel] expiry failed: {e}");
+                if maintenance.as_ref().is_none_or(|task| task.is_finished()) {
+                    if let Some(task) = maintenance.take() {
+                        if let Err(e) = task.await {
+                            eprintln!("[peer-channel] maintenance worker failed: {e}");
+                        }
+                    }
+                    let shared = shared.clone();
+                    maintenance = Some(tokio::task::spawn_blocking(move || {
+                        if let Err(e) = expire(&shared) {
+                            eprintln!("[peer-channel] expiry failed: {e}");
+                        }
+                    }));
                 }
                 // Data whose handler failed, or that came in before a restart.
                 let shared = shared.clone();
@@ -687,6 +720,11 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
     }
     for (_, link) in links.drain() {
         link.stop();
+    }
+    if let Some(task) = maintenance {
+        if let Err(e) = task.await {
+            eprintln!("[peer-channel] maintenance worker failed: {e}");
+        }
     }
 }
 

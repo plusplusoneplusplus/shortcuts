@@ -56,16 +56,16 @@ export async function startThreadRuns(options: ThreadRunSenderOptions): Promise<
     /** What `threads.runSeen` keeps of each chat. */
     const kept = new Map<string, { sent: boolean }>();
 
-    const tell = (record: SandboxInfo, run: SeenRun) => {
+    const tell = async (record: SandboxInfo, run: SeenRun) => {
         const { origin, available: _available, startup: _startup, ...sandbox } = record;
         const { server, project } = origin!;
         const cut = (text: string) => text.slice(0, TEXT_MAX);
         const result = run.result && { reply: cut(run.result.reply), ...(run.result.error ? { error: cut(run.result.error) } : {}) };
         const ended: EndedRun = { sandbox: { ...sandbox, chats: [run.chat] }, ...(result ? { result } : {}) };
         if (record.local) options.local(project!, ended);
-        else options.channel?.send(server, THREAD_RUN, { project: project!, ...ended } satisfies ThreadRunPayload, { id: `${record.id}:${run.chat.processId}:${run.key}` });
+        else await options.channel?.send(server, THREAD_RUN, { project: project!, ...ended } satisfies ThreadRunPayload, { id: `${record.id}:${run.chat.processId}:${run.key}` });
     };
-    const see = (record: SandboxInfo, process: AIProcess, reply: string | undefined) => {
+    const see = async (record: SandboxInfo, process: AIProcess, reply: string | undefined) => {
         const { id, status, endTime, lastEventAt, error } = process;
         const next = runSandboxOpSync<{ kept?: { sent: boolean }; send?: SeenRun }>('threads.runSeen', {
             kept: kept.get(id), chat: sandboxChats([process])[0], process: { status, endTime, lastEventAt, error }, reply,
@@ -74,14 +74,14 @@ export async function startThreadRuns(options: ThreadRunSenderOptions): Promise<
         else kept.delete(id);
         if (!next.send) return;
         try {
-            tell(record, next.send);
+            await tell(record, next.send);
         } catch (error) {
             // Tried again at the chat's next change.
             if (next.kept) kept.set(id, { ...next.kept, sent: false });
             throw error;
         }
     };
-    const onChange = ({ type, process, turn }: ProcessEvent) => {
+    const onChange = async ({ type, process, turn }: ProcessEvent) => {
         if (!process) return;
         if (type === 'process-removed') {
             kept.delete(process.id);
@@ -90,18 +90,20 @@ export async function startThreadRuns(options: ThreadRunSenderOptions): Promise<
         const workspaceId = process.metadata?.workspaceId;
         if (typeof workspaceId !== 'string' || !isSandboxWorkspaceId(workspaceId)) return;
         const record = readSandboxRecordByWorkspace(store, workspaceId);
-        if (record?.origin?.project) see(record, process, turn && threadRunSummary({ conversationTurns: [turn] }));
+        if (record?.origin?.project) await see(record, process, turn && threadRunSummary({ conversationTurns: [turn] }));
     };
     const log = (error: unknown) => getServerLogger().child({ component: 'thread-runs' }).error({ err: error }, 'Could not tell that a thread finished a run');
+    let changes: Promise<void> = Promise.resolve();
+    const sequence = (work: () => Promise<void>) => {
+        const next = changes.then(work);
+        changes = next.catch(() => undefined);
+        return next;
+    };
 
     const previous = store.onProcessChange;
     store.onProcessChange = event => {
         previous?.(event);
-        try {
-            onChange(event);
-        } catch (error) {
-            log(error);
-        }
+        void sequence(() => onChange(event)).catch(log);
     };
 
     for (const record of readReadySandboxRecords(store)) {
@@ -109,12 +111,15 @@ export async function startThreadRuns(options: ThreadRunSenderOptions): Promise<
         try {
             for (const process of await store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })) {
                 const history = process.status === 'completed' ? await store.getProcessHistory(process.id, record.workspaceId, { limit: 4 }) : undefined;
-                if (!kept.has(process.id)) see(record, process, history && threadRunSummary({ conversationTurns: history.page.turns }));
+                await sequence(async () => {
+                    if (!kept.has(process.id)) await see(record, process, history && threadRunSummary({ conversationTurns: history.page.turns }));
+                });
             }
         } catch (error) {
             log(error);
         }
     }
+    await changes;
 }
 
 export interface ThreadRunHandlerOptions {
