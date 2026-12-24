@@ -19,7 +19,9 @@
 //! [`crate::repo_events`].
 //!
 //! The clocks start once Node is healthy ([`ScheduleRuns::start`]) and stop
-//! when it closes (`schedule_runs/stop`).
+//! when it closes (`schedule_runs/stop`). A run that an earlier process left
+//! going is followed on when its task is still in the queue; any other failed
+//! with that process, which does not stop its schedule.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
@@ -40,10 +42,13 @@ use coc_native_core::schedules::store_service::RepoSchedules;
 use coc_native_core::schedules::tasks::{
     execution_kind, follow_up_task, prompt, prompt_task, script_task,
 };
+use coc_native_core::sqlite::{Database, Value as SqlValue};
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::store::process_ops::get_process_head_json;
+use coc_native_core::store::queue::get_queue_task_row;
+use coc_native_core::store::queue_persistence::INTERRUPTED_BY_RESTART;
 use coc_native_core::store::schedule_run::{
-    trim_runs, upsert_run, ScheduleRunRow, MAX_RUNS_DEFAULT,
+    load_running_before, trim_runs, upsert_run, ScheduleRunRow, MAX_RUNS_DEFAULT,
 };
 use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
@@ -68,6 +73,7 @@ const MAX_WAITING: usize = 3;
 const QUEUE_PREFIX: &str = "queue_";
 const REPO_PREFIX: &str = "repo:";
 const CANCELLED: &str = "Task cancelled";
+const CUT_OFF: &str = "The server restarted during this run";
 
 #[derive(Clone)]
 pub struct ScheduleRuns(Arc<Shared>);
@@ -78,6 +84,8 @@ struct Shared {
     queues: TaskQueues,
     /// What time it is, in milliseconds.
     now: fn() -> f64,
+    /// When this process started: older runs are an earlier one's.
+    since: String,
     /// Set once Node is healthy; nothing starts before.
     node: OnceLock<Upstream>,
     clocks: Clocks<Key>,
@@ -210,6 +218,7 @@ impl ScheduleRuns {
             files,
             queues,
             now,
+            since: iso_from_ms(now()).unwrap_or_default(),
             node: OnceLock::new(),
             clocks: Clocks::new(now),
             reading: tokio::sync::Mutex::default(),
@@ -311,6 +320,10 @@ impl ScheduleRuns {
                 runs.ended(&task);
             }
         });
+        // Before any clock is set: a schedule runs once at a time.
+        if let Err(error) = self.take_over().await {
+            eprintln!("[coc-server] schedule runs from before the start not read: {error}");
+        }
         let workspaces: Vec<String> = self.state().workspaces.keys().cloned().collect();
         for workspace in &workspaces {
             self.read(workspace).await;
@@ -667,6 +680,58 @@ impl ScheduleRuns {
         shown
     }
 
+    /// Go on with the runs an earlier process left going.
+    async fn take_over(&self) -> Result<(), String> {
+        let since = self.0.since.clone();
+        let rows = self.0.chats.transaction(move |database| load_running_before(database, &since));
+        for row in rows.await? {
+            let key = Key { workspace: row.repo_id.clone(), schedule: row.schedule_id.clone() };
+            self.enter(&key, false);
+            // Listens before it looks, so that no end is missed in between.
+            let (ends, ended) = oneshot::channel();
+            let task = row.task_id.clone().unwrap_or_default();
+            self.state().tasks.insert(task.clone(), ends);
+            let known = self.known_end(&task).await.unwrap_or_else(|error| Some(Err(error)));
+            // A restart must not stop the schedule, so a run it cut off has none.
+            let schedule = match &known {
+                Some(Err(why)) if why == CUT_OFF => Js::Undef,
+                _ => self.schedule(&key).await?.unwrap_or(Js::Undef),
+            };
+            let run = Run { key, schedule, row, session: None, over: None };
+            let runs = self.clone();
+            if let Some(outcome) = known {
+                self.state().tasks.remove(&task);
+                runs.finish(run, outcome).await;
+                continue;
+            }
+            tokio::spawn(async move {
+                let outcome = ended.await.unwrap_or_else(|_| Err(CANCELLED.to_owned()));
+                runs.finish(run, outcome).await;
+            });
+        }
+        Ok(())
+    }
+
+    /// How the task of an earlier process's run ended; `None` while it still
+    /// waits or runs.
+    async fn known_end(&self, task: &str) -> Result<Option<Outcome>, String> {
+        let task = task.to_owned();
+        let row = self.0.chats.transaction(move |database| get_queue_task_row(database, &task));
+        let row = row.await?;
+        let text = |name: &str| match row.as_ref().and_then(|row| row.get(name)) {
+            Some(SqlValue::Text(text)) => Some(text.as_str()),
+            _ => None,
+        };
+        let error = text("error").filter(|error| *error != INTERRUPTED_BY_RESTART);
+        Ok(match (text("status"), error) {
+            (Some("queued" | "running"), _) => None,
+            (Some("completed"), _) => Some(Ok(())),
+            (Some("cancelled"), _) => Some(Err(CANCELLED.to_owned())),
+            (Some("failed"), Some(error)) => Some(Err(error.to_owned())),
+            _ => Some(Err(CUT_OFF.to_owned())),
+        })
+    }
+
     /// Queue a run's task and name it on the run; answers who hears its end.
     async fn queue(
         &self,
@@ -987,11 +1052,7 @@ fn item_of(event: &Js) -> Option<String> {
 }
 
 /// Whether a chat can take another turn now.
-fn continues(
-    database: &coc_native_core::sqlite::Database,
-    queues: &TaskQueues,
-    chat: &str,
-) -> bool {
+fn continues(database: &Database, queues: &TaskQueues, chat: &str) -> bool {
     let head = get_process_head_json(database, chat, false).ok().flatten();
     let Some(mut head) = head.as_deref().and_then(Js::parse) else { return false };
     let waiting = match head.prop("pendingMessages") {

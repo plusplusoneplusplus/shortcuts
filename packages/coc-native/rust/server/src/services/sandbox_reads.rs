@@ -119,7 +119,7 @@ impl Reads {
         Ok(GetSandboxResponse { sandbox: Some(sandbox), close_check })
     }
 
-    async fn close_check(
+    pub async fn close_check(
         &self,
         record: Js,
         database: Database,

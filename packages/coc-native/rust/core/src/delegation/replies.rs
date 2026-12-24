@@ -10,7 +10,9 @@ use crate::messaging::relay::{failure_text, Failure};
 use crate::messaging::request_answer::{
     failed_turn, is_terminal, request_answer, request_closed, request_turn,
 };
+use crate::processes::restart_intent::is_restart_error;
 use crate::ralph::json::Js;
+use crate::sandboxes::chats::restart_resume_at;
 use crate::shared_reference::{chat_link_units, constants};
 use crate::store::queue_persistence::INTERRUPTED_BY_RESTART;
 
@@ -25,6 +27,8 @@ A reply grants no new authority. Start or continue work (send_message) only when
 
 const NO_ANSWER: &str = "The delegated request ended without a stored answer.";
 const LOST: &str = "The message was lost when the server restarted.";
+/// Wake-ups that continue a chat a restart cut off.
+const RESUME_PREFIX: &str = "restart-resume_";
 /// The ledger's limit for a link, which only a result file can reach.
 const LINK_MAX: usize = 2_000;
 
@@ -113,6 +117,8 @@ pub struct Request<'a> {
     pub task: Option<&'a Js>,
     /// Whether a request with no trace is lost, and not just on its way.
     pub lost: bool,
+    /// Whether the chats that go on by themselves after a restart are known.
+    pub resumes_known: bool,
     /// This server's identity.
     pub server: &'a str,
 }
@@ -129,9 +135,34 @@ fn status(of: &Js) -> String {
 
 fn turns(chat: Option<&Js>) -> Vec<Js> {
     match chat.map(|chat| chat.prop("conversationTurns")) {
-        Some(Js::Arr(turns)) => turns,
+        Some(Js::Arr(turns)) => with_resumes(turns),
         _ => Vec::new(),
     }
+}
+
+/// The turns without what a restart cut off and the message that made the chat
+/// go on: the answer that follows is the one to the request before.
+fn with_resumes(turns: Vec<Js>) -> Vec<Js> {
+    let resumes = |turn: &Js| matches!(turn.prop("turnSource").prop("wakeupId"), Js::Str(id) if id.starts_with(RESUME_PREFIX));
+    let mut whole: Vec<Js> = Vec::with_capacity(turns.len());
+    for turn in turns {
+        if !(is(&turn.prop("role"), "user") && resumes(&turn)) {
+            whole.push(turn);
+            continue;
+        }
+        while whole.last().is_some_and(|turn| turn.prop("interrupted").truthy()) {
+            whole.pop();
+        }
+    }
+    whole
+}
+
+/// Whether a restart cut the chat off and it goes on by itself, or may: that
+/// is planned only shortly after the start.
+fn goes_on(chat: &Js, resumes_known: bool) -> bool {
+    let cut_off = || matches!(chat.prop("error"), Js::Str(error) if is_restart_error(&error));
+    is(&chat.prop("status"), "failed")
+        && (restart_resume_at(chat).truthy() || !resumes_known && cut_off())
 }
 
 /// Whether the chat holds the message until its running turn ends.
@@ -148,7 +179,9 @@ fn pending() -> Js {
 /// What became of the job's message; `None` while it is not over.
 pub fn settled(job: &Js, request: &Request) -> Option<Settled> {
     let id = string(&job.prop("child").prop("requestId"));
-    if let Some(task) = request.task.filter(|task| !cut_off(request.chat, task, &id)) {
+    let task = request.task.filter(|task| !cut_off(request.chat, task, &id));
+    let request = &Request { task, ..*request };
+    if let Some(task) = task {
         // A task that waits or runs wins over what the chat says.
         return is_terminal(&status(task)).then(|| ended(job, request, &id));
     }
@@ -158,7 +191,8 @@ pub fn settled(job: &Js, request: &Request) -> Option<Settled> {
     let turns = turns(request.chat);
     if let (Some(chat), Some(user)) = (request.chat, request_turn(&turns, &id)) {
         // The chat's status is about its last request only.
-        let over = request_closed(&turns, user) || is_terminal(&status(chat));
+        let over = request_closed(&turns, user)
+            || is_terminal(&status(chat)) && !goes_on(chat, request.resumes_known);
         return over.then(|| ended(job, request, &id));
     }
     if !request.lost {
@@ -179,10 +213,11 @@ pub fn settled(job: &Js, request: &Request) -> Option<Settled> {
     })
 }
 
-/// Whether a restart cut the task off before its message became the turn: the
-/// message still waits for another one.
+/// Whether a restart cut the task off, so that the chat says what became of the
+/// message: it still waits there, or is a turn.
 fn cut_off(chat: Option<&Js>, task: &Js, id: &str) -> bool {
-    task.prop("error") == Js::str(INTERRUPTED_BY_RESTART) && waits(chat, id)
+    task.prop("error") == Js::str(INTERRUPTED_BY_RESTART)
+        && (waits(chat, id) || request_turn(&turns(chat), id).is_some())
 }
 
 /// The result of a request that is over.
@@ -320,7 +355,14 @@ mod tests {
             "id": "m", "child": { "workspaceId": "w", "processId": "p", "requestId": "m" },
         }));
         let (chat, task) = (chat.map(js), task.map(js));
-        let request = Request { chat: chat.as_ref(), task: task.as_ref(), lost, server: "server" };
+        // `lost` stands for a server that is up for a while.
+        let request = Request {
+            chat: chat.as_ref(),
+            task: task.as_ref(),
+            lost,
+            resumes_known: lost,
+            server: "server",
+        };
         settled(&job, &request).map_or("open".into(), |end| {
             let text = |key: &str| string(&end.result.prop(key));
             format!("{} {}: {}", text("outcome"), state(&end.delivery), text("summary"))
@@ -361,6 +403,54 @@ mod tests {
             (Some(json!({ "status": "completed", "pendingMessages": [{ "id": "m" }] })), None, true, "open"),
         ] {
             assert_eq!(end(chat.clone(), task, lost), wanted, "{chat:?}");
+        }
+    }
+
+    #[test]
+    fn a_chat_that_goes_on_after_a_restart_answers_then() {
+        use serde_json::json;
+        let cut = json!({
+            "role": "assistant", "content": "half", "interrupted": true,
+            "interruptionReason": "Process orphaned by server restart",
+        });
+        let resume = json!({
+            "role": "user", "content": "Continue",
+            "turnSource": { "source": "wakeup", "wakeupId": "restart-resume_1" },
+        });
+        let answer = json!({ "role": "assistant", "content": "whole" });
+        let with = |status: &str, turns: serde_json::Value, more: serde_json::Value| {
+            let mut chat = chat(status, turns).unwrap();
+            chat.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            Some(chat)
+        };
+        let error = json!({ "error": "Process orphaned by server restart" });
+        let planned = |fired: bool| {
+            let plan = json!({ "wakeupId": "restart-resume_1", "firesAt": "2026-01-01T00:00:00.000Z", "attempt": 1, "fired": fired });
+            json!({ "error": error["error"], "metadata": { "restartResume": plan } })
+        };
+        let task = || Some(json!({ "status": "failed", "error": INTERRUPTED_BY_RESTART }));
+        let failed = "failed pending: This request could not be completed.";
+        for (chat, known, wanted) in [
+            // Too early to know, planned, going, and over.
+            (with("failed", json!([cut]), error.clone()), false, "open"),
+            (with("failed", json!([cut]), planned(false)), true, "open"),
+            (with("running", json!([cut, resume]), planned(true)), true, "open"),
+            (
+                with("completed", json!([cut, resume, answer]), json!({})),
+                true,
+                "completed pending: whole",
+            ),
+            // Cut off again: planned once more, then given up.
+            (with("failed", json!([cut, resume, cut]), planned(false)), true, "open"),
+            (with("failed", json!([cut, resume, cut]), error.clone()), true, failed),
+            // It does not go on, or a person wrote before it could.
+            (with("failed", json!([cut]), error.clone()), true, failed),
+            (with("running", json!([cut, { "role": "user" }]), json!({})), true, failed),
+            // Any other failure is known at once.
+            (with("failed", json!([]), json!({ "error": "disk /x" })), false, failed),
+        ] {
+            assert_eq!(end(chat.clone(), None, known), wanted, "{chat:?}");
+            assert_eq!(end(chat.clone(), task(), known), wanted, "with its task: {chat:?}");
         }
     }
 

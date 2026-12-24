@@ -49,6 +49,11 @@ pub fn is_stale_restart_error(error: Option<&str>) -> bool {
     error.is_some_and(|e| e.starts_with(RESTART_INTERRUPTED_ERROR))
 }
 
+/// Whether this is why a restart cut a chat's turn off.
+pub fn is_restart_error(error: &str) -> bool {
+    error.starts_with(RESTART_INTERRUPTED_ERROR) || error.starts_with(ORPHANED_ERROR)
+}
+
 fn intent_path(data_dir: &str) -> PathBuf {
     Path::new(data_dir).join(RESTART_INTENT_FILE)
 }

@@ -104,7 +104,7 @@ pub fn to_resolve(args: &Js) -> Js {
 }
 
 /// When an interrupted chat resumes on its own; undefined unless it will.
-fn restart_resume_at(chat: &Js) -> Js {
+pub(crate) fn restart_resume_at(chat: &Js) -> Js {
     let state = chat.prop("metadata").prop("restartResume");
     let text =
         |key: &str| matches!(state.prop(key), Js::Str(_)).then(|| state.prop(key).js_string());
