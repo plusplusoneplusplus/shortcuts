@@ -222,3 +222,4 @@ mod tests {
         }
     }
 }
+// sccache trial: a change to coc-server only
