@@ -105,7 +105,6 @@ export interface GlobalPreferences {
     theme?: 'light' | 'dark' | 'auto';
     /** Language of the dashboard and desktop app (coc-shared/i18n). Absent or 'auto' follows the device. */
     language?: 'auto' | 'en' | 'zh-Hans';
-    reposSidebarCollapsed?: boolean;
     /** Display order of repository groups (normalizedUrl or `workspace:{id}`). */
     gitGroupOrder?: string[];
     /** Display order of individual repository tabs by workspace ID. */
@@ -127,7 +126,6 @@ export interface GlobalPreferences {
     diffWordWrap?: boolean;
     /** Per-handler overrides; `true` or absent = enabled. */
     linkHandlers?: Record<string, boolean>;
-    htmlEmbed?: { enabled: boolean };
     promptAutocomplete?: {
         enabled: boolean;
         ai?: {

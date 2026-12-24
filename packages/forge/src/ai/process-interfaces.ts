@@ -588,6 +588,8 @@ export interface PendingMessage {
     relayFrom?: ChatRelaySource;
     /** Message content */
     content: string;
+    /** What the agent gets instead of `content` when no turn ran before this message: `content` with the text of its files. Only coc-server sets it. */
+    prompt?: string;
     /** Content with skill directives prepended (for the conversation bubble when drained) */
     displayContent?: string;
     /** Validated image data URIs */
@@ -708,6 +710,8 @@ export interface ProcessDecision {
     recommended: number;
     reason?: string;
     state: 'open' | 'answered' | 'closed';
+    /** What the first option starts, on the card of `propose_linked_pull_requests`. */
+    linkedPlan?: { projectId: string; plan: object };
     /** Index of the chosen option when answered. */
     chosen?: number;
     answeredBy?: 'user' | 'agent';

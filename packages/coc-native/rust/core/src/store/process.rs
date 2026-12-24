@@ -16,7 +16,7 @@ use crate::shared_runtime::RESIDUAL_PREFIX;
 use crate::sqlite::process_reads::{
     where_clause, ProcessFilter, FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM,
 };
-use crate::sqlite::{Database, Error, Result, Row, Value};
+use crate::sqlite::{Database, Error, Parameters, Result, Row, Value};
 use coc_api_core::chat_status::{self, Status};
 use std::time::{Duration, Instant};
 
@@ -218,6 +218,17 @@ pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
     database.prepare(process_by("processes.id = ?")).get(&positional(vec![text(id)]))
 }
 
+/// A chat's status and its metadata's JSON text.
+pub fn get_status_and_metadata(database: &Database, id: &str) -> Result<Option<(String, String)>> {
+    let row = database
+        .prepare("SELECT status, metadata FROM processes WHERE id = ?")
+        .get(&positional(vec![text(id)]))?;
+    Ok(row.map(|row| {
+        let column = |name| text_column(&row, name).unwrap_or_default().to_owned();
+        (column("status"), column("metadata"))
+    }))
+}
+
 /// Every turn of a process, soft-deleted ones included.
 pub fn get_turn_rows(database: &Database, process_id: &str) -> Result<Vec<Row>> {
     let rows = database.prepare(TURNS_BY_PROCESS).all(&positional(vec![text(process_id)]))?;
@@ -290,7 +301,8 @@ pub fn get_pending_ask_user_counts(
 /// newest), extended by one user turn when the page would otherwise start
 /// with its answer. `None` for a missing process or another workspace's.
 /// `light` leaves out the process's stored result and full prompt (NULL), which
-/// can be megabytes and which chat views never show.
+/// can be megabytes and which chat views never show. Soft-deleted turns are
+/// not part of the history: no page, count or `has_more` tells of them.
 pub fn get_process_history(
     database: &Database,
     id: &str,
@@ -311,7 +323,10 @@ pub fn get_process_history(
             return Ok(None);
         }
         let total_turns = database
-            .prepare("SELECT COUNT(*) AS total FROM conversation_turns WHERE process_id = ?")
+            .prepare(
+                "SELECT COUNT(*) AS total FROM conversation_turns \
+                 WHERE process_id = ? AND deleted_at IS NULL",
+            )
             .get(&positional(vec![text(id)]))?
             .and_then(|row| integer(&row, "total"))
             .unwrap_or(0);
@@ -326,7 +341,8 @@ pub fn get_process_history(
         values.push(Value::Integer(limit + 1));
         let mut rows = database
             .prepare(format!(
-                "SELECT * FROM conversation_turns WHERE process_id = ?{cursor} ORDER BY turn_index DESC LIMIT ?"
+                "SELECT * FROM conversation_turns WHERE process_id = ? AND deleted_at IS NULL{cursor} \
+                 ORDER BY turn_index DESC LIMIT ?"
             ))
             .all(&positional(values))?;
         let page_size = usize::try_from(limit).unwrap_or(0);
@@ -342,7 +358,10 @@ pub fn get_process_history(
         let rows = tool_output::unpack_turn_rows(rows);
         let has_more = match rows.first().and_then(|row| integer(row, "turn_index")) {
             Some(oldest) => database
-                .prepare("SELECT 1 FROM conversation_turns WHERE process_id = ? AND turn_index < ? LIMIT 1")
+                .prepare(
+                    "SELECT 1 FROM conversation_turns \
+                     WHERE process_id = ? AND turn_index < ? AND deleted_at IS NULL LIMIT 1",
+                )
                 .get(&positional(vec![text(id), Value::Integer(oldest)]))?
                 .is_some(),
             None => false,
@@ -520,6 +539,40 @@ fn guard_status_write(
         return Ok(None);
     }
     Ok(Some(assignments.iter().filter(|(column, _)| column != "status").cloned().collect()))
+}
+
+fn chat_ids(database: &Database, condition: &str) -> Result<Vec<String>> {
+    let sql = format!("SELECT id FROM processes WHERE {condition}");
+    let rows = database.prepare(sql).all(&Parameters::None)?;
+    Ok(rows.iter().filter_map(|row| text_column(row, "id")).map(str::to_owned).collect())
+}
+
+/// The chats marked as running or stopping.
+pub fn chats_marked_running(database: &Database) -> Result<Vec<String>> {
+    chat_ids(database, "status IN ('running', 'cancelling')")
+}
+
+/// The chats whose person answered a question that no turn took yet.
+pub fn chats_with_stored_answer(database: &Database) -> Result<Vec<String>> {
+    chat_ids(database, "json_extract(metadata, '$.__pendingAskUserAnswer') IS NOT NULL")
+}
+
+/// The finished chats with a plan to continue after a restart.
+pub fn chats_with_restart_plan(database: &Database) -> Result<Vec<String>> {
+    chat_ids(
+        database,
+        "status IN ('completed', 'cancelled') \
+         AND json_extract(metadata, '$.restartResume') IS NOT NULL",
+    )
+}
+
+/// The chats with a status line that are not running.
+pub fn idle_chats_with_status_line(database: &Database) -> Result<Vec<String>> {
+    chat_ids(
+        database,
+        "status NOT IN ('running', 'cancelling') \
+         AND json_extract(metadata, '$.liveStatus.text') IS NOT NULL",
+    )
 }
 
 /// Set or clear `pinned_at`.

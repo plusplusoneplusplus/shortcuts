@@ -6,13 +6,11 @@
  * `VirtualWorkspaceInlineHeader` so tab switching and the actions stay reachable.
  */
 
-import { useMemo } from 'react';
 import { NotesView } from '../features/notes/NotesView';
 import { RepoChatTab } from '../features/chat/RepoChatTab';
 import { NotesGitTab } from '../features/notes/NotesGitTab';
 import { RepoSettingsTab } from '../features/repo-settings/RepoSettingsTab';
 import { MyWorkTodayTab } from '../features/my-work/MyWorkTodayTab';
-import { useMyWorkTodayViewEnabled } from '../hooks/feature-flags/useMyWorkTodayViewEnabled';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useApp } from '../contexts/AppContext';
 import type { RepoData } from './repoGrouping';
@@ -25,16 +23,12 @@ import { tr } from '../../i18n';
 export { MY_WORK_WORKSPACE_ID };
 
 const MY_WORK_TABS: VirtualWorkspaceHeaderConfig['tabs'] = [
+    { key: 'today', label: tr('repos.today'), shortcut: 'Alt+T' },
     { key: 'notes', label: tr('repos.notes'), shortcut: 'Alt+N' },
     { key: 'activity', label: tr('repos.activity'), shortcut: 'Alt+A' },
     { key: 'git', label: tr('repos.git2'), shortcut: 'Alt+G' },
     { key: 'settings', label: tr('common.settings'), shortcut: 'Alt+C' },
 ];
-
-/** Today tab, prepended (as the default landing tab) only when the
- *  `myWork.todayView` flag is on. Kept off `MY_WORK_TABS` so the flag-off shape
- *  is byte-for-byte today's behavior. */
-const MY_WORK_TODAY_TAB: VirtualWorkspaceHeaderConfig['tabs'][number] = { key: 'today', label: tr('repos.today'), shortcut: 'Alt+T' };
 
 /** Header identity + tabs + actions for the My Work virtual workspace, shared by
  *  the TopBar (`VirtualWorkspaceShellHeader`) and in-body (`VirtualWorkspaceInlineHeader`)
@@ -45,21 +39,9 @@ export const MY_WORK_HEADER_CONFIG: VirtualWorkspaceHeaderConfig = {
     label: tr('repos.myWork'),
     testIdPrefix: 'my-work',
     tabs: MY_WORK_TABS,
+    defaultTab: 'today',
     actions: [],
 };
-
-/**
- * The My Work header config, gated by the `myWork.todayView` flag. When on, a Today tab is prepended and becomes the
- * default landing tab; when off the config is `MY_WORK_HEADER_CONFIG` unchanged (Notes stays the landing tab).
- */
-export function getMyWorkHeaderConfig(todayViewEnabled: boolean): VirtualWorkspaceHeaderConfig {
-    if (!todayViewEnabled) return MY_WORK_HEADER_CONFIG;
-    return {
-        ...MY_WORK_HEADER_CONFIG,
-        tabs: [MY_WORK_TODAY_TAB, ...MY_WORK_TABS],
-        defaultTab: 'today',
-    };
-}
 
 const VIRTUAL_REPO: RepoData = {
     workspace: { id: MY_WORK_WORKSPACE_ID, rootPath: '', color: undefined, description: undefined, remoteUrl: undefined },
@@ -73,34 +55,22 @@ export function MyWorkView() {
     // (`VirtualWorkspaceShellHeader`); render the in-body header everywhere else.
     const headerInTopBar = !isMobile;
 
-    // Today view (default-off flag): prepends a Today tab that becomes the
-    // landing tab. Off → tabs + default are byte-for-byte today's behavior.
-    const todayViewEnabled = useMyWorkTodayViewEnabled();
-    const headerConfig = useMemo(() => getMyWorkHeaderConfig(todayViewEnabled), [todayViewEnabled]);
-    const visibleTabs = headerConfig.tabs;
-
-    // Landing tab when the current sub-tab is not one of the visible My Work tabs. Mirrors useVirtualWorkspaceHeader
-    // so the highlighted header tab and the content pane always agree.
-    const fallbackTab = headerConfig.defaultTab && visibleTabs.some(t => t.key === headerConfig.defaultTab)
-        ? headerConfig.defaultTab
-        : 'notes';
-    const activeTab = visibleTabs.some(t => t.key === state.activeRepoSubTab)
+    // Mirrors useVirtualWorkspaceHeader so the highlighted header tab and the content pane always agree.
+    const activeTab = MY_WORK_TABS.some(t => t.key === state.activeRepoSubTab)
         ? state.activeRepoSubTab
-        : fallbackTab;
+        : 'today';
 
     return (
         <div className="flex flex-col h-full" data-testid="my-work-view">
             {isMobile
-                ? <VirtualWorkspaceMobileTabBar config={headerConfig} />
-                : !headerInTopBar && <VirtualWorkspaceInlineHeader config={headerConfig} />}
+                ? <VirtualWorkspaceMobileTabBar config={MY_WORK_HEADER_CONFIG} />
+                : !headerInTopBar && <VirtualWorkspaceInlineHeader config={MY_WORK_HEADER_CONFIG} />}
 
             {/* Tab content */}
             <div className="flex-1 min-h-0 overflow-hidden">
-                {todayViewEnabled && (
-                    <div style={{ display: activeTab === 'today' ? undefined : 'none' }} className="h-full min-w-0 overflow-hidden">
-                        <MyWorkTodayTab workspaceId={MY_WORK_WORKSPACE_ID} active={activeTab === 'today'} />
-                    </div>
-                )}
+                <div style={{ display: activeTab === 'today' ? undefined : 'none' }} className="h-full min-w-0 overflow-hidden">
+                    <MyWorkTodayTab workspaceId={MY_WORK_WORKSPACE_ID} active={activeTab === 'today'} />
+                </div>
                 <div style={{ display: activeTab === 'activity' ? undefined : 'none' }} className="h-full min-w-0 overflow-hidden">
                     <RepoChatTab workspaceId={MY_WORK_WORKSPACE_ID} />
                 </div>

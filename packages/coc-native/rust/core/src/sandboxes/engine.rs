@@ -43,7 +43,7 @@ use coc_base::paths::get_wsl_unc_root;
 use tokio::sync::{oneshot, watch, OwnedMutexGuard};
 use tokio::task::{spawn_blocking, JoinSet};
 
-use super::{local_files, worktrees};
+use super::{local_files, network_options, worktrees};
 use crate::forge_git::repo::{submodule_update_args, worktree_add_args};
 use crate::forge_skills::node_fs::{exists, node_error};
 use crate::forge_skills::node_path::{relative, resolve};
@@ -904,7 +904,8 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
     /// With `park`, a ready sandbox that holds work keeps it: uncommitted
     /// changes become a snapshot commit, the folder goes and the branches stay
     /// in the shared clone. Anything else is removed for good, branch
-    /// included; without `force`, uncommitted changes refuse that.
+    /// included; without `force`, uncommitted changes and commits that were
+    /// never pushed refuse that.
     async fn release(&self, id: &str, options: &ReleaseOptions) -> Done<Js> {
         let inner = &self.0;
         let record = inner.record(id).await?.filter(|record| status(record) != "removed");
@@ -937,6 +938,9 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         let location = dirname(&root);
         let host = CheckoutHost(&**inner);
         let with_record = Js::obj(vec![("record", record.clone())]);
+        if was == "parked" && options.park == "never" && !options.force {
+            self.refuse_unpushed(&record).await?;
+        }
         let saves_files = was == "ready" && options.park != "never";
         let mut unsaved = was == "ready"
             && options.park == "if-work"
@@ -1077,8 +1081,27 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
                 return Err(inner.keep_for_later(record, options, message).await?);
             }
         }
+        if status(record) == "ready" && options.park == "never" && !options.force {
+            self.refuse_unpushed(record).await?;
+        }
         self.discard_folder(record, options.automatic).await?;
         Ok(kept)
+    }
+
+    /// Refuse to remove a sandbox with commits that no remote branch has, or
+    /// where Git can't tell.
+    async fn refuse_unpushed(&self, record: &Js) -> Done<()> {
+        let args = Js::obj(vec![("record", record.clone())]);
+        let count = worktrees::unpushed_count(&args, &CheckoutHost(&*self.0)).await;
+        let holds = match count.map(|count| count.to_number()) {
+            Ok(0.0) => return Ok(()),
+            Ok(1.0) => "The sandbox has 1 commit that was never pushed".to_owned(),
+            Ok(count) => format!("The sandbox has {count} commits that were never pushed"),
+            Err(error) => {
+                format!("Git can't tell whether every commit was pushed ({})", error.message)
+            }
+        };
+        Err(refuse(409, format!("{holds}; discard with force to remove anyway")))
     }
 
     /// Save the sandbox's ignored files, or check that the last save still
@@ -1457,22 +1480,6 @@ impl<H: Host + Send + Sync> Inner<H> {
         Ok(self.ask_host("git", vec![args, Js::str(cwd), options]).await?.js_string())
     }
 
-    /// Clone, fetch: no time limit, this machine's own sign-in for `https` URLs.
-    async fn network(&self, parsed: &ParsedRepoUrl) -> Done<Js> {
-        let mut options = Js::obj(vec![("network", Js::Bool(true))]);
-        if rules::wants_auth_header(&parsed.url) {
-            let args = vec![Js::str(&parsed.host), Js::str(&parsed.url)];
-            if let Js::Str(header) = self.ask_host("credentialHeader", args).await? {
-                if !header.is_empty() {
-                    let env = rules::git_auth_env(&parsed.host, &header);
-                    let env = env.into_iter().map(|(key, value)| (key, Js::Str(value)));
-                    options.set("env", Js::Obj(env.collect()));
-                }
-            }
-        }
-        Ok(options)
-    }
-
     async fn free_bytes(&self, dir: &str) -> Option<f64> {
         match self.ask_host("freeBytes", vec![Js::str(dir)]).await {
             Ok(Js::Num(free)) => Some(free),
@@ -1580,7 +1587,7 @@ impl<H: Host + Send + Sync> Inner<H> {
     async fn ensure_clone(&self, location: &str, parsed: &ParsedRepoUrl) -> Done<String> {
         let clone = rules::clone_path(location, &parsed.url)?;
         let _lock = self.clone_locks.lock(&clone).await;
-        let network = self.network(parsed).await?;
+        let network = network_options(parsed, &self.host).await?;
         let fetch = ["fetch", "--quiet", "origin"];
         if !exists(&join(&clone, &["HEAD"])) {
             remove_tree(&clone).await?;
@@ -1766,7 +1773,7 @@ impl<H: Host + Send + Sync> Inner<H> {
         parsed: &ParsedRepoUrl,
     ) -> Done<()> {
         let Some(args) = submodule_update_args(checkout) else { return Ok(()) };
-        let mut options = match self.network(parsed).await {
+        let mut options = match network_options(parsed, &self.host).await {
             Ok(options) => options,
             Err(_) => Js::obj(vec![("network", Js::Bool(true))]),
         };

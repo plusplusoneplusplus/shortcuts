@@ -3,6 +3,7 @@
 
 use std::sync::{LazyLock, Mutex};
 
+use coc_native_core::linked_prs::plans::Plan;
 use coc_native_core::llm_tools::{definitions, run, run_ready, Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
 use regex::{Captures, Regex};
@@ -372,6 +373,114 @@ async fn changes_to_one_chats_decisions_do_not_overlap() {
     assert_eq!(chat.0.lock().unwrap().len(), 3);
 }
 
+/// A project chat's cards, and the plans that were started.
+#[derive(Default)]
+struct PlanChat {
+    cards: Mutex<Vec<Js>>,
+    started: Mutex<Vec<Vec<Js>>>,
+    /// Why a started plan can't be stored.
+    refuses: Mutex<Option<&'static str>>,
+}
+
+impl Host for PlanChat {
+    fn call<'a>(&'a self, op: &'a str, mut args: Vec<Js>) -> HostFuture<'a> {
+        let answer = match op {
+            "decisions.load" => Ok(Js::Arr(self.cards.lock().unwrap().clone())),
+            "decisions.save" => {
+                *self.cards.lock().unwrap() = items(args.remove(0));
+                Ok(Js::Undef)
+            }
+            "linkedPlans.repo" => {
+                assert_eq!(args, [Js::str("group-a"), Js::Undef]);
+                Ok(Js::parse(r#"{"repoUrl":"https://github.com/acme/app","mainBranch":"trunk"}"#)
+                    .unwrap())
+            }
+            "linkedPlans.add" => match *self.refuses.lock().unwrap() {
+                Some(why) => Err(ToolError::new(why)),
+                None => {
+                    self.started.lock().unwrap().push(args);
+                    Ok(Js::Undef)
+                }
+            },
+            _ => panic!("{op}"),
+        };
+        Box::pin(std::future::ready(answer))
+    }
+}
+
+impl PlanChat {
+    fn run(&self, tool: &str, args: &str) -> Result<Js, String> {
+        let ctx = r#"{"nowMs":0,"processId":"project-chat","projectId":"group-a"}"#;
+        let (args, ctx) = (Js::parse(args).unwrap(), Js::parse(ctx).unwrap());
+        run_ready(tool, &args, &ctx, self).unwrap().map_err(|error| error.message)
+    }
+
+    /// Proposes two parts, the second on the first; the card's id.
+    fn propose(&self) -> String {
+        let args = r#"{"title":" Export ","parts":[{"title":"Schema","brief":"Do the schema"},
+            {"title":"Screen","brief":"Do the screen","builds_on":1}]}"#;
+        let posted = self.run("propose_linked_pull_requests", args).unwrap();
+        assert_eq!(
+            posted.prop("question"),
+            Js::str("Build \"Export\" in app as 2 linked pull requests?")
+        );
+        let shown = posted.prop("options").prop("0").prop("consequence").js_string();
+        assert!(shown.starts_with("1. Schema\n2. Screen (builds on 1)\n"), "{shown}");
+        assert!(shown.contains("into trunk"), "{shown}");
+        posted.prop("decision_id").js_string()
+    }
+}
+
+#[test]
+fn proposed_linked_pull_requests_start_only_when_the_user_taps_start() {
+    let chat = PlanChat::default();
+    let (first, second) = (chat.propose(), chat.propose());
+    let tap = |id: &str, option: u8| {
+        chat.run("decisions.answer", &format!(r#"{{"id":"{id}","chosen":{option}}}"#))
+    };
+    tap(&second, 1).unwrap();
+    let by_words =
+        chat.run("close_decision", &format!(r#"{{"decision_id":"{first}","chose":0}}"#)).unwrap();
+    assert_eq!(by_words.prop("error"), Js::str("Only the user can start this, on the card"));
+    assert!(chat.started.lock().unwrap().is_empty());
+
+    // The card stays when the plan can't be stored.
+    *chat.refuses.lock().unwrap() = Some("it is off");
+    assert_eq!(tap(&first, 0), Err("it is off".into()));
+    *chat.refuses.lock().unwrap() = None;
+    assert!(tap(&first, 0).unwrap().js_string().ends_with("pull requests? → Start"));
+    assert!(tap(&first, 0).is_err(), "it is answered");
+
+    let started = chat.started.lock().unwrap();
+    let [started] = &started[..] else { panic!("{started:?}") };
+    assert_eq!(started[0], Js::str("group-a"));
+    let plan: Plan = serde_json::from_str(&started[1].to_json()).unwrap();
+    assert_eq!((plan.title.as_str(), plan.main_branch.as_str()), ("Export", "trunk"));
+    let parts: Vec<_> =
+        plan.parts.iter().map(|p| (&*p.id, &*p.brief, p.builds_on.as_deref())).collect();
+    assert_eq!(parts, [("1", "Do the schema", None), ("2", "Do the screen", Some("1"))]);
+}
+
+#[test]
+fn a_proposal_that_does_not_hold_posts_no_card() {
+    let chat = PlanChat::default();
+    let part = |more: &str| format!(r#"{{"title":"T","brief":"B"{more}}}"#);
+    let (plain, circular) = (part(""), part(r#","builds_on":2"#));
+    for (args, why) in [
+        (format!(r#"{{"parts":[{plain},{plain}]}}"#), "title is required"),
+        (format!(r#"{{"title":"T","parts":[{plain}]}}"#), "Give two parts or more"),
+        (r#"{"title":"T"}"#.into(), "Give two parts or more"),
+        (format!(r#"{{"title":"T","parts":[{plain},{{"title":"T"}}]}}"#), "Part 2 has no brief"),
+        (format!(r#"{{"title":"T","parts":[{plain},{{"brief":"B"}}]}}"#), "Part 2 has no title"),
+        (format!(r#"{{"title":"T","parts":[{plain},{circular}]}}"#), "not an earlier part"),
+    ] {
+        let refused = chat.run("propose_linked_pull_requests", &args).unwrap();
+        let error = refused.prop("error").js_string();
+        assert!(error.contains(why), "{args}: {error}");
+    }
+    assert!(chat.cards.lock().unwrap().is_empty());
+}
+
 #[test]
 fn definitions_fill_in_the_repos_a_sandbox_can_add() {
     let options = Js::parse(r#"{"repos":["docs","web"]}"#).unwrap();
@@ -430,10 +539,11 @@ fn a_scripts_description_lists_what_it_can_call() {
     assert!(called.contains("see their tools and tools.mcp_call({ server, tool, args }) to call"));
 }
 
-/// Tools that coc runs itself: scripts and MCP servers through JavaScript
+/// Tools that coc or coc-server runs itself: the app of a chat, scripts and MCP servers through JavaScript
 /// engines and clients, canvas extensions through its extension hosts, and pull
 /// request queries through `server/git`.
-const RUN_BY_COC: [&str; 8] = [
+const RUN_BY_COC: [&str; 9] = [
+    "app_preview",
     "query_pull_request",
     "run_tool_script",
     "mcp_list_tools",

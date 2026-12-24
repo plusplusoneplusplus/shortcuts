@@ -186,11 +186,17 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
             const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
             const facts = await serverFacts(deps, servedMethods(router), { dataStats: wants('data_stats'), voice: wants('voice'), chatCount: true });
             const runtime = deps.runtime?.();
+            // Another CoC server asking over the event channel (peers/peer-rpc.ts) never learns this
+            // server's paths; coc-server leaves them out the same way (rust/server/src/peer_rpc.rs).
+            if (ctx.requestHeader.get('x-coc-peer')) {
+                Object.assign(facts, { dataDir: '', voice: undefined });
+                if (facts.dataStats) {facts.dataStats.dbPath = '';}
+            }
             return create(GetServerResponseSchema, {
                 server: Object.assign(facts, {
                     name: deps.getName(),
                     usageLimitAutoRetry: deps.usageLimitAutoRetry?.() ?? true,
-                    configFilePath: deps.configFilePath?.() ?? '',
+                    configFilePath: ctx.requestHeader.get('x-coc-peer') ? '' : deps.configFilePath?.() ?? '',
                     // batchReadsGzip: CORS allows Connect-Accept-Encoding (rpc-handler), so a page on
                     // another origin may ask this server's batches for gzip.
                     features: { ...(runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : {}), batchReadsGzip: true },

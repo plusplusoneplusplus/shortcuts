@@ -11,6 +11,7 @@ import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
+import { createAppPreviewTool } from '../llm-tools/app-preview-tool';
 import { createBrowserTool, type BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { DEFAULT_DISABLED_LLM_TOOLS, filterDisabledLlmTools, isScriptableLlmTool } from '../llm-tools/llm-tool-registry';
 import { createRunToolScriptTool } from '../llm-tools/run-tool-script-tool';
@@ -86,6 +87,8 @@ export interface ChatToolBundleOptions {
     browserRuntime?: BrowserControlRuntime;
     browserInputAllowed?: boolean;
     browserState?: BrowserToolStateStore;
+    /** Offers `app_preview` while its setting is on. Pass it only for write-capable turns: it runs commands. */
+    appPreview?: boolean;
     /** Turn abort signal, shared by `browser` and `run_tool_script`. */
     browserSignal?: AbortSignal;
     /** Decision service + ledger wiring for `system_one`; absent → the tool is not offered. */
@@ -164,6 +167,16 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             tools: [tool],
             suffix: opensBuiltPages(options) ? `\n\n${TURN_CONTEXT_GUIDANCE.OPEN_PAGE_GUIDANCE}` : '',
         });
+        const { browserRuntime } = options;
+        if (options.appPreview && browserRuntime.getAppPreviewEnabled?.() && options.browserInputAllowed !== false) {
+            addons.push({
+                tools: [createAppPreviewTool({
+                    workspaceId: options.workspaceId, processId: options.processId, signal: options.browserSignal,
+                    runApp: (...args) => browserRuntime.runApp!(...args),
+                })],
+                suffix: `\n\n${TURN_CONTEXT_GUIDANCE.APP_PREVIEW_GUIDANCE}`,
+            });
+        }
     }
 
     if (options.includeFollowUpSuggestions !== false && options.followUpSuggestions) {

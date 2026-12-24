@@ -176,10 +176,15 @@ pub enum StoreId {
     /// failed (`rust/server/src/running_work.rs`). Needs `Sqlite` and `Queue`
     /// moved too.
     RunningWork,
+    /// What follows a chat turn that ran here: compacting the chat, the
+    /// messages that waited, the plan file and the crons and pull request
+    /// watches that started it (`rust/server/src/turn_after.rs`). Needs
+    /// `Sqlite`, `Queue`, `ChatDelivery`, `ChatTimers` and `PrWatches` moved too.
+    TurnAfter,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 41] = [
+    pub const ALL: [StoreId; 42] = [
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
@@ -221,6 +226,7 @@ impl StoreId {
         StoreId::Dreams,
         StoreId::NotesSync,
         StoreId::RunningWork,
+        StoreId::TurnAfter,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -267,6 +273,7 @@ impl StoreId {
             StoreId::Dreams => "dreams",
             StoreId::NotesSync => "notes_sync",
             StoreId::RunningWork => "running_work",
+            StoreId::TurnAfter => "turn_after",
         }
     }
 
@@ -480,7 +487,8 @@ mod tests {
                 "messaging",
                 "dreams",
                 "notes_sync",
-                "running_work"
+                "running_work",
+                "turn_after"
             ]
         );
     }

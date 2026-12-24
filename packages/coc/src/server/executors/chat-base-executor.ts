@@ -1042,6 +1042,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             browserSignal: signal,
             browserActivation: input.browserActivation,
             // Write-capable modes only: ask mode is read-only and never opens PRs.
+            appPreview: input.writes,
             createPullRequest: input.writes ? this.buildCreatePullRequestDeps(processId, workspaceId, workingDirectory) : undefined,
             includeToolScripting: input.provider !== 'codex',
             ...this.timelineNotes(processId, input.timelineElsewhere),

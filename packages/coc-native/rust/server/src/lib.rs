@@ -28,6 +28,7 @@ pub mod canvas_extensions;
 pub mod chat_database;
 pub mod chat_delivery;
 mod chat_messages;
+mod chat_plans;
 pub mod chat_runner;
 mod chat_scripts;
 pub mod chat_skills;
@@ -71,10 +72,14 @@ pub mod messaging_commands;
 pub mod notes_sync;
 mod one_shot;
 pub mod own_answers;
+mod own_cards;
 mod own_changes;
+mod own_projects;
 mod own_providers;
 mod own_queues;
+mod own_skills;
 pub mod own_start;
+mod own_stop;
 pub mod own_turn_tools;
 mod owner_defaults;
 pub mod page_sockets;
@@ -95,6 +100,7 @@ pub mod question_relay;
 pub mod queue_place;
 pub mod remote_servers;
 pub mod repo_events;
+mod restart_recovery;
 pub mod rpc;
 pub mod running_work;
 mod sandbox_checks;
@@ -124,14 +130,18 @@ pub mod thread_results;
 pub mod timer_lane;
 pub mod tool_scripts;
 pub mod transforms;
+pub mod turn_after;
+mod turn_context;
 pub mod turn_end;
 pub mod turn_goal;
 pub mod turn_guard;
 pub mod turn_prompt;
 pub mod turn_settings;
+mod turn_start;
 pub mod turn_tools;
 pub mod turn_writes;
 pub mod turns;
+mod usage_limits;
 pub mod voice;
 pub mod watch_checks;
 pub mod web_pages;
@@ -154,6 +164,7 @@ use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
 use tokio::process::Child;
 use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
@@ -163,6 +174,7 @@ use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
 use crate::dreams::Dreams;
+use crate::own_answers::OwnAnswers;
 use crate::phone_ports::PhonePorts;
 use crate::plan_pr_watches::PlanPrWatches;
 use crate::proxy::{Front, Readiness};
@@ -214,6 +226,11 @@ fn unmet_needs<'a>(
         (StoreId::Dreams, StoreId::Queue, "it runs them"),
         (StoreId::RunningWork, StoreId::Sqlite, "it says in the chats what still runs"),
         (StoreId::RunningWork, StoreId::Queue, "it ends the work of tasks there"),
+        (StoreId::TurnAfter, StoreId::Sqlite, "the chats are there"),
+        (StoreId::TurnAfter, StoreId::Queue, "it queues what follows a turn there"),
+        (StoreId::TurnAfter, StoreId::ChatDelivery, "it takes the chats' locks there"),
+        (StoreId::TurnAfter, StoreId::ChatTimers, "it tells the crons there"),
+        (StoreId::TurnAfter, StoreId::PrWatches, "it tells the pull request watches there"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
         (StoreId::NotesSync, StoreId::Settings, "it changes a repo's notes settings there"),
@@ -307,13 +324,17 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
     } else {
         None
     };
+    let turns = ChatTurns::new(
+        chats.clone(),
+        agent_tools.clone(),
+        prompt.clone(),
+        stores.shell_scripts.clone(),
+    );
+    if let Some(after) = &stores.turn_after {
+        turns.after_turns(after.clone());
+    }
     Ok(Some(TurnsHere {
-        turns: ChatTurns::new(
-            chats.clone(),
-            agent_tools.clone(),
-            prompt.clone(),
-            stores.shell_scripts.clone(),
-        ),
+        turns,
         copilot,
         codex,
         claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),
@@ -566,6 +587,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         None
     };
     let left = home.as_ref().map(|home| home.options_left()).unwrap_or_default();
+    let drain = home.as_ref().and_then(own_start::Home::drain);
 
     if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
         // A parent's control channel (the desktop app's shutdown requests):
@@ -624,19 +646,28 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let (mut ready, mut stopped) = (false, false);
     let (without_node, controlled) = (options.without_node, options.forward_stdin);
     // Else the Node child reads it.
-    let control = async move {
-        if !(without_node && controlled) {
-            return std::future::pending().await;
-        }
-        without_node::asked_to_stop(tokio::io::BufReader::new(tokio::io::stdin())).await;
-    };
-    tokio::pin!(control);
+    let (asked, mut control) = tokio::sync::mpsc::unbounded_channel();
+    if without_node && controlled {
+        tokio::spawn(own_stop::listen(tokio::io::BufReader::new(tokio::io::stdin()), asked));
+    }
+    // Without Node, what gets ready to stop, and the wait for it.
+    let mut own: Option<Arc<OwnAnswers>> = None;
+    let mut stopping: Option<JoinHandle<()>> = None;
 
     let code = loop {
         tokio::select! {
-            () = &mut control => {
+            Some(may_finish) = control.recv() => {
                 stopped = true;
+                if stops_at_once(&own, &mut stopping, may_finish.then_some(Duration::MAX)) {
+                    break 0;
+                }
+            }
+            () = async { drop(stopping.as_mut().expect("it is stopping").await) }, if stopping.is_some() => {
                 break 0;
+            }
+            () = async { own.as_ref().expect("it is ready").restart_asked().await }, if own.is_some() => {
+                eprintln!("[coc-server] restarting");
+                break own_stop::RESTART_EXIT;
             }
             status = exit_of(&mut node) => {
                 break match status {
@@ -779,6 +810,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
                     }
+                    if let Some(plans) = stores.linked_plans.clone() {
+                        tokio::spawn(plans.start(node.clone()));
+                    }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());
                     }
@@ -804,7 +838,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
-                    if options.without_node {
+                    if let Some(answers) = own_answers {
+                        answers.begin().await;
+                        own = Some(answers);
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
                         for line in missing(&left) {
                             eprintln!("[coc-server]   - {line}");
@@ -837,7 +873,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 stopped = true;
                 match &mut node {
                     Some(node) => child::forward_signal(node, signal),
-                    None => break 0,
+                    None if stops_at_once(&own, &mut stopping, drain) => break 0,
+                    None => {}
                 }
             }
         }
@@ -887,6 +924,22 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         turns.stop().await;
     }
     Ended { code, ready, stopped }
+}
+
+/// Have what stands in for Node get ready to stop, which `stopping` then waits
+/// for up to `limit`. True when nothing does, or when this was asked before.
+fn stops_at_once(
+    own: &Option<Arc<OwnAnswers>>,
+    stopping: &mut Option<JoinHandle<()>>,
+    limit: Option<Duration>,
+) -> bool {
+    let (Some(own), None) = (own, &stopping) else { return true };
+    if let Some(limit) = limit.filter(|limit| *limit < Duration::MAX) {
+        let seconds = limit.as_secs_f64();
+        eprintln!("[coc-server] waiting up to {seconds} s for the queues; ask again to stop now");
+    }
+    *stopping = Some(tokio::spawn(Arc::clone(own).stop(limit)));
+    false
 }
 
 /// How the Node child ends; without one, never.

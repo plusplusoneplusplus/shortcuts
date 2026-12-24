@@ -46,7 +46,7 @@ vi.mock('../../src/react/utils/config', () => ({
 
 // Mock useDisplaySettings
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
     invalidateDisplaySettings: vi.fn(),
 }));
 

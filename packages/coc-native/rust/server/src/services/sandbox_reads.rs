@@ -81,11 +81,8 @@ impl Reads {
     }
 
     pub fn store(&self) -> Result<Store, Answer> {
-        let (Some(database), Some(data_dir)) = (self.chats.get(), self.chats.data_dir()) else {
-            return Err(Answer::Decline);
-        };
-        let canvases = CanvasStore::new(&data_dir.to_string_lossy());
-        Ok(Store { database, canvases, previews: Arc::clone(&self.previews) })
+        let store = Store::open(&self.chats).ok_or(Answer::Decline)?;
+        Ok(Store { previews: Arc::clone(&self.previews), ..store })
     }
 
     pub async fn get(&self, request: GetSandboxRequest) -> Result<GetSandboxResponse, Answer> {
@@ -122,7 +119,7 @@ impl Reads {
         Ok(GetSandboxResponse { sandbox: Some(sandbox), close_check })
     }
 
-    async fn close_check(
+    pub async fn close_check(
         &self,
         record: Js,
         database: Database,
@@ -245,6 +242,12 @@ pub fn sandbox_record(database: &Database, id: &str) -> Result<Js, String> {
 }
 
 impl Store {
+    /// `None` until the chat database is open.
+    pub fn open(chats: &ChatDatabase) -> Option<Self> {
+        let canvases = CanvasStore::new(&chats.data_dir()?.to_string_lossy());
+        Some(Self { database: chats.get()?, canvases, previews: Arc::default() })
+    }
+
     /// The sandbox's record; `Undef` when there is none.
     pub fn record(&self, id: &str) -> Result<Js, String> {
         sandbox_record(&self.database, id)

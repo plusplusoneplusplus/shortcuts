@@ -83,7 +83,8 @@ pub fn repos(args: &Js) -> Js {
     // Folders with no remote stay on the project's computer: the thread is
     // told they are not in its sandbox.
     let mut folders: Vec<String> = Vec::new();
-    // The member repo the caller named, checked out first.
+    // The repo the caller named, checked out first: a member by its id, or any
+    // by its URL with the branch to start from (`mainRepo`).
     let mut main: Option<usize> = None;
     let explicit = request.prop("repos");
     if !items(&explicit).is_empty() {
@@ -154,6 +155,18 @@ pub fn repos(args: &Js) -> Js {
     }
     // Only the main repo (the one named, else the first writable one) is
     // checked out up front; the chat adds the others when it needs them.
+    let named = request.prop("mainRepo");
+    if named.truthy() {
+        let want = repo_key(&named.prop("url").js_string());
+        let is_it = |repo: &Repo| repo_key(&repo.request.prop("url").js_string()) == want;
+        main = repos.iter().position(|repo| is_it(repo) && !repo.request.prop("readOnly").truthy());
+        let Some(at) = main else {
+            return refusal(400, &format!("The project has no writable repo {want}"));
+        };
+        if named.prop("baseRef").truthy() {
+            repos[at].request.set("baseRef", named.prop("baseRef"));
+        }
+    }
     let main = main
         .or_else(|| repos.iter().position(|repo| !repo.request.prop("readOnly").truthy()))
         .unwrap_or(0);
@@ -284,6 +297,7 @@ pub fn new_link(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         set("parentProcessId"),
         set("repos"),
         set("mainWorkspaceId"),
+        set("mainRepo"),
         ("serverId", server.clone()),
     ]);
     let on_host = args.prop("firstChatOnHost").truthy();

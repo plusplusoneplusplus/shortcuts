@@ -125,6 +125,12 @@ pub const OPEN_PAGE_GUIDANCE: &str = concat!(
     "The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it."
 );
 
+/// Added to [`OPEN_PAGE_GUIDANCE`] where the server runs the chat's app.
+pub const APP_PREVIEW_GUIDANCE: &str = concat!(
+    "App preview: when you change an app with a web page, start it with `app_preview` instead of a shell command. ",
+    "The user then sees it beside the chat, and it stops with the chat. Click through what you changed with `browser` before you call it done."
+);
+
 /// What the chat of a commit is told of `add_diff_comment`.
 pub const ADD_DIFF_COMMENT_GUIDANCE: &str = concat!(
     "You have access to the `add_diff_comment` tool. ",
@@ -135,7 +141,7 @@ pub const ADD_DIFF_COMMENT_GUIDANCE: &str = concat!(
 );
 
 /// The guidance constants by their old export names, in declaration order.
-pub const GUIDANCE: [(&str, &str); 11] = [
+pub const GUIDANCE: [(&str, &str); 12] = [
     ("PROJECT_ARTIFACT_GUIDANCE", PROJECT_ARTIFACT_GUIDANCE),
     ("UI_SCREENSHOT_GUIDANCE", UI_SCREENSHOT_GUIDANCE),
     ("THREAD_BLOCKED_GUIDANCE", THREAD_BLOCKED_GUIDANCE),
@@ -146,6 +152,7 @@ pub const GUIDANCE: [(&str, &str); 11] = [
     ("THREAD_TESTS_GUIDANCE", THREAD_TESTS_GUIDANCE),
     ("THREAD_RESOLVE_GUIDANCE", THREAD_RESOLVE_GUIDANCE),
     ("OPEN_PAGE_GUIDANCE", OPEN_PAGE_GUIDANCE),
+    ("APP_PREVIEW_GUIDANCE", APP_PREVIEW_GUIDANCE),
     ("ADD_DIFF_COMMENT_GUIDANCE", ADD_DIFF_COMMENT_GUIDANCE),
 ];
 

@@ -241,7 +241,7 @@ fn shown(path: &Path) -> String {
 }
 
 /// The forge package's `resources`, installed where the coc package finds it.
-fn shipped(coc_dist: &Path) -> Option<PathBuf> {
+pub fn shipped(coc_dist: &Path) -> Option<PathBuf> {
     let forge = Path::new("node_modules").join("@plusplusoneplusplus").join("forge");
     let mut places = coc_dist.ancestors().map(|dir| dir.join(&forge).join("resources"));
     places.find(|dir| dir.is_dir())

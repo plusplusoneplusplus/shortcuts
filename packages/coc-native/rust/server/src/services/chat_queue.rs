@@ -43,6 +43,7 @@ use super::queue_rows::{
 };
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::json::json_struct;
+use crate::chat_delivery::ChatDelivery;
 use crate::chat_messages::values::{number, object, string, text, timestamp, Read};
 use crate::chats::Entry;
 use crate::rpc::{query_as, send_event};
@@ -66,7 +67,7 @@ pub(super) struct Context {
     global: Global,
     /// Chats with a command still running after their turn.
     commands: Vec<String>,
-    bot_control: bool,
+    pub(super) bot_control: bool,
 }
 
 /// The settings of all queues together, which new queues start with.
@@ -93,6 +94,8 @@ pub struct ChatQueue {
     pub reads: Arc<ChatReads>,
     pub queues: TaskQueues,
     pub sends: Sends,
+    /// Gives chats what people send; `None` when Node does, and where nothing is sent.
+    pub delivery: Option<ChatDelivery>,
 }
 
 pub(super) fn refuse(code: Code, message: impl Into<String>) -> Answer {
@@ -378,6 +381,46 @@ fn add_questions(database: &Database, running: &mut [Row]) -> Read<()> {
     Ok(())
 }
 
+/// What the rows of a queue say besides their tasks.
+fn complete(
+    database: &Database,
+    context: &Context,
+    one_repo: bool,
+    queued: &mut [Row],
+    running: &mut [Row],
+) -> Read<()> {
+    if context.bot_control {
+        add_bots(database, queued)?;
+        add_bots(database, running)?;
+    }
+    if one_repo {
+        add_modes(database, queued)?;
+        add_modes(database, running)?;
+    }
+    add_questions(database, running)
+}
+
+/// The running and the waiting tasks of `context`'s queue as rows, without
+/// its pause markers.
+pub(super) fn repo_rows(
+    database: &Database,
+    queues: &TaskQueues,
+    context: &Context,
+) -> Read<(Vec<Js>, Vec<Js>)> {
+    let Some(queue) = context.queue else { return Ok(Default::default()) };
+    let rows = queues.read(Some(queue), |queue| {
+        let tasks = &queue.tasks;
+        let queued = tasks.items().map(Row::of).filter(|row| !row.marker);
+        (tasks.running().map(Row::of).collect::<Vec<_>>(), queued.collect::<Vec<_>>())
+    });
+    let Some((mut running, mut queued)) = rows.into_iter().next() else {
+        return Ok(Default::default());
+    };
+    complete(database, context, true, &mut queued, &mut running)?;
+    let shown = |rows: Vec<Row>| rows.into_iter().map(|row| row.row).collect();
+    Ok((shown(running), shown(queued)))
+}
+
 /// Finished tasks, newest first: the queue's own, which hold the ones that
 /// never ran, then the stored chats.
 fn history(
@@ -454,15 +497,7 @@ fn read_queue(
     add_running_work(database, &mut stats, &running, repo, &context.commands)?;
     answer.stats = Some(stats);
     if !req.stats_only {
-        if context.bot_control {
-            add_bots(database, &mut queued)?;
-            add_bots(database, &mut running)?;
-        }
-        if !repo.is_empty() {
-            add_modes(database, &mut queued)?;
-            add_modes(database, &mut running)?;
-        }
-        add_questions(database, &mut running)?;
+        complete(database, context, !repo.is_empty(), &mut queued, &mut running)?;
         if let Some(kind) = &kind {
             queued.retain(|row| row.marker || row.is_type(kind));
             running.retain(|row| row.is_type(kind));

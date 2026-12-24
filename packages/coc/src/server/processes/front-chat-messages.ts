@@ -1,7 +1,7 @@
 /**
  * The queries of `coc-server`'s SendMessage (`rust/server/src/services/chat_send.rs`):
- * it checks a message and prepares its files, this server delivers it, where
- * the chat's other senders and its running turn are. The messages coc-server
+ * it checks a message and prepares its files, this server delivers it to a chat
+ * whose turn runs, and to any chat unless coc-server delivers messages. Those coc-server
  * sends itself (`chat_delivery.rs`) only come here to join a running turn.
  */
 import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
@@ -28,7 +28,8 @@ export function chatMessagesFrontRegistration({ chatMessages, queueLink }: Front
                     await chatMessages.prepareWorkspace(typeof workspaceId === 'string' ? workspaceId : undefined);
                     return {};
                 } catch (error) {
-                    return { refused: error instanceof Error ? error.message : String(error) };
+                    const refused = error instanceof Error ? error.message : String(error);
+                    return error instanceof APIError ? { refused, status: error.statusCode, code: error.code } : { refused };
                 }
             },
             /**

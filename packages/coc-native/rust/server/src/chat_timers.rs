@@ -36,8 +36,9 @@ use coc_native_core::schedules::cron_policy::{
 };
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::shared_runtime;
-use coc_native_core::sqlite::{Database, Error, Parameters, Value as SqlValue};
+use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
+use coc_native_core::store::process::get_status_and_metadata;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -151,11 +152,7 @@ impl ChatTimers {
                     success: bool,
                 }
                 let Done { id, success } = argument(body)?;
-                if timers.0.delivery.is_some() {
-                    // The message is followed here.
-                    return Ok(Value::Null);
-                }
-                timers.cron_done(id, success).await.map(|()| Value::Null).map_err(failed)
+                timers.turn_done(id, success).await.map(|()| Value::Null).map_err(failed)
             }
         });
         let timers = self.clone();
@@ -492,6 +489,16 @@ impl ChatTimers {
         Ok(tick)
     }
 
+    /// What Node's `cron_done` says: the turn of a cron's message ended
+    /// ([`crate::turn_after`] says so for a turn that ran here).
+    pub(crate) async fn turn_done(&self, id: String, success: bool) -> Result<(), String> {
+        if self.0.delivery.is_some() {
+            // The message is followed here.
+            return Ok(());
+        }
+        self.cron_done(id, success).await
+    }
+
     /// The turn of a cron's message ended.
     async fn cron_done(&self, id: String, success: bool) -> Result<(), String> {
         let (timers, cron_id) = (self.clone(), id.clone());
@@ -676,16 +683,8 @@ fn resumes(database: &Database, wakeup: &WakeupRecord) -> Result<bool, Error> {
 
 /// A chat's status and metadata.
 fn chat(database: &Database, id: &str) -> Result<Option<(String, Value)>, Error> {
-    let row = database
-        .prepare("SELECT status, metadata FROM processes WHERE id = ?")
-        .get(&Parameters::Positional(vec![SqlValue::Text(id.to_owned())]))?;
-    Ok(row.map(|row| {
-        let text = |name: &str| match row.get(name) {
-            Some(SqlValue::Text(text)) => text.as_str(),
-            _ => "",
-        };
-        (text("status").to_owned(), serde_json::from_str(text("metadata")).unwrap_or_default())
-    }))
+    Ok(get_status_and_metadata(database, id)?
+        .map(|(status, metadata)| (status, serde_json::from_str(&metadata).unwrap_or_default())))
 }
 
 /// Tell the open pages that a timer changed; `event` is the page's own name for it.

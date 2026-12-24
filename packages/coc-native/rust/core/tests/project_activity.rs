@@ -290,11 +290,12 @@ fn column(database: &Database, sql: &str) -> Vec<String> {
 fn project_message_search_uses_literal_terms_and_phrases() {
     let database = database();
     database.exec(
-        "CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, interrupted INTEGER);
+        "CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, interrupted INTEGER, deleted_at TEXT);
          CREATE VIRTUAL TABLE conversation_search USING fts5(content);
-         INSERT INTO conversation_turns VALUES (1, 'idle', 0, 0), (2, 'bare', 0, 0);
+         INSERT INTO conversation_turns VALUES
+            (1, 'idle', 0, 0, NULL), (2, 'bare', 0, 0, NULL), (3, 'left', 0, 0, '2026-01-01');
          INSERT INTO conversation_search(rowid, content) VALUES
-            (1, 'node.js alpha beta AND'), (2, 'node.js beta alpha');",
+            (1, 'node.js alpha beta AND'), (2, 'node.js beta alpha'), (3, 'node.js deleted');",
     ).unwrap();
     let chats = ProjectChats::new(database);
     let ids = |query: &str| {
@@ -303,7 +304,7 @@ fn project_message_search_uses_literal_terms_and_phrases() {
         ids.sort();
         ids
     };
-    assert_eq!(ids("node.js"), ["bare", "idle"]);
+    assert_eq!(ids("node.js"), ["bare", "idle"], "not the deleted message");
     assert_eq!(ids("\"alpha beta\""), ["idle"]);
     assert_eq!(ids("AND"), ["idle"]);
     assert_eq!(ids("\"alpha beta"), ["bare", "idle"]);

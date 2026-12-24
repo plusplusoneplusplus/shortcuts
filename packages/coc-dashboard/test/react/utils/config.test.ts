@@ -7,9 +7,7 @@ import {
     getBackendEndpointInfo,
     getConfiguredDefaultProvider,
     getDefaultProvider,
-    getCommitChatLensDormantMode,
     isAutoAgentProviderRoutingEnabled,
-    isCommitChatLensEnabled,
     isDreamsEnabled,
     isFeatureEnabled,
     getBrowserSearchEngine,
@@ -46,29 +44,19 @@ describe('chat history paging runtime flag', () => {
     });
 });
 
-describe('isCommitChatLensEnabled', () => {
-    it('returns false when commitChatLensEnabled is omitted from config', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        expect(isCommitChatLensEnabled()).toBe(false);
-    });
-
-    it('returns true when commitChatLensEnabled is explicitly true', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensEnabled: true };
-        expect(isCommitChatLensEnabled()).toBe(true);
-    });
-
+describe('applyRuntimeConfigPatch', () => {
     it('applies runtime patches and emits a config-updated event', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensEnabled: false };
+        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', dreamsEnabled: false };
         let eventDetail: unknown;
         window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, (event) => {
             eventDetail = (event as CustomEvent).detail;
         }, { once: true });
 
-        applyRuntimeConfigPatch({ commitChatLensEnabled: true });
+        applyRuntimeConfigPatch({ dreamsEnabled: true });
 
-        expect(isCommitChatLensEnabled()).toBe(true);
+        expect(isDreamsEnabled()).toBe(true);
         expect(eventDetail).toMatchObject({
-            patch: { commitChatLensEnabled: true },
+            patch: { dreamsEnabled: true },
         });
     });
 });
@@ -82,28 +70,6 @@ describe('isDreamsEnabled', () => {
     it('returns true when dreamsEnabled is explicitly true', () => {
         (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', dreamsEnabled: true };
         expect(isDreamsEnabled()).toBe(true);
-    });
-});
-
-describe('getCommitChatLensDormantMode', () => {
-    it('returns ghost when commitChatLensDormantMode is omitted', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        expect(getCommitChatLensDormantMode()).toBe('ghost');
-    });
-
-    it('returns pill when commitChatLensDormantMode is explicitly pill', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensDormantMode: 'pill' };
-        expect(getCommitChatLensDormantMode()).toBe('pill');
-    });
-
-    it('returns ghost-then-pill when commitChatLensDormantMode is explicitly ghost-then-pill', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensDormantMode: 'ghost-then-pill' };
-        expect(getCommitChatLensDormantMode()).toBe('ghost-then-pill');
-    });
-
-    it('returns ghost for unknown values', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensDormantMode: 'unknown' };
-        expect(getCommitChatLensDormantMode()).toBe('ghost');
     });
 });
 

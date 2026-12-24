@@ -19,7 +19,6 @@ export interface UseCommitChatPresentationReturn {
     isPinned: boolean;
     isMinimized: boolean;
     presentation: CommitChatPresentation;
-    lensEnabled: boolean;
     isDesktop: boolean;
 }
 

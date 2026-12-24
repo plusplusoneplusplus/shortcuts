@@ -14,9 +14,7 @@ import { useChatPaneNavigation } from '../../../../src/react/features/chat/hooks
 let mockVimEnabled = true;
 vi.mock('../../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => ({
-        showReportIntent: false,
         toolCompactness: 3 as const,
-        taskCardDensity: 'dense' as const,
         groupSingleLineMessages: true,
         terminalEnabled: true,
         myWorkEnabled: false,
