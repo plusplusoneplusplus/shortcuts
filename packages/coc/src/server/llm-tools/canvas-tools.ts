@@ -68,7 +68,8 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
     };
 
     const binding = {
-        context: () => ({ processId }),
+        served: true,
+        context: () => ({ workspaceId, processId }),
         host: {
             ...canvasHost(store, deps),
             'canvas.comments': (id: string) => store.readComments(workspaceId, id),

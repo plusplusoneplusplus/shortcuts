@@ -9,10 +9,15 @@
 //! timer that is due reads its row again before it does anything, so a change
 //! that comes late or twice is harmless.
 //!
-//! This process decides what a due timer does. Node still sends the message
-//! (the `cron-fire` and `wakeup-fire` queries), says when a cron's turn ended
-//! (`chat_timers/cron_done`), and tells the open pages (the `chat-timer-changed`
-//! event).
+//! This process decides what a due timer does, and Node tells the open pages
+//! (the `chat-timer-changed` event). Who sends the message is who owns that:
+//!
+//! - [`ChatDelivery`]: this process, once for each time a timer is due, also
+//!   when it or Node went away in between. A cron's receipt names the time it
+//!   was due, which its row keeps until the turn has ended.
+//! - else Node (the `cron-fire` and `wakeup-fire` queries), which says when a
+//!   cron's turn ended (`chat_timers/cron_done`). A wake-up whose turn a restart
+//!   cuts off is sent again.
 //!
 //! The clocks start once Node is healthy ([`ChatTimers::start`]) and stop when
 //! it closes (`chat_timers/stop`).
@@ -21,6 +26,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
+use coc_native_core::processes::waiting_message::{start_of, Note};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::cron_policy::{
     cancel_cron, complete_cron_tick, cron_tick_action, expire_cron, pause_active_cron, pause_cron,
@@ -35,6 +42,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::{ChatDelivery, Message, Outcome};
 use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
@@ -45,6 +53,8 @@ const WAKEUP_RETENTION_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// How long to wait before a due timer that could not read or write its row
 /// tries again.
 const TRY_AGAIN_MS: f64 = 60_000.0;
+/// How much of a cron's prompt names its task when it has no description.
+const NAME_LENGTH: usize = 40;
 /// Wake-ups that continue a chat a restart cut off.
 const RESTART_RESUME_PREFIX: &str = "restart-resume_";
 
@@ -53,6 +63,8 @@ pub struct ChatTimers(Arc<Shared>);
 
 struct Shared {
     chats: ChatDatabase,
+    /// Sends the messages; Node does when `None`.
+    delivery: Option<ChatDelivery>,
     /// Set once Node is healthy and has chat timers on; no clock runs before.
     node: OnceLock<Upstream>,
     clocks: Clocks<Timer>,
@@ -83,8 +95,8 @@ enum Tick {
     Tell(&'static str),
     /// Try again at this time.
     Wait(f64),
-    /// Send its message to this chat.
-    Send(String),
+    /// Send its message.
+    Send(Box<CronRecord>),
 }
 
 /// Node's answer to `wakeup-fire`, once the turn has ended.
@@ -104,9 +116,10 @@ pub enum CronChange {
 }
 
 impl ChatTimers {
-    pub fn new(chats: ChatDatabase) -> Self {
+    pub fn new(chats: ChatDatabase, delivery: Option<ChatDelivery>) -> Self {
         Self(Arc::new(Shared {
             chats,
+            delivery,
             node: OnceLock::new(),
             clocks: Clocks::new(now_ms),
             state: Mutex::default(),
@@ -134,6 +147,10 @@ impl ChatTimers {
                     success: bool,
                 }
                 let Done { id, success } = argument(body)?;
+                if timers.0.delivery.is_some() {
+                    // The message is followed here.
+                    return Ok(Value::Null);
+                }
                 timers.cron_done(id, success).await.map(|()| Value::Null).map_err(failed)
             }
         });
@@ -366,17 +383,47 @@ impl ChatTimers {
         let (timers, cron_id) = (self.clone(), id.clone());
         let tick =
             self.0.chats.transaction(move |database| timers.decide(database, &cron_id)).await;
-        let process_id = match tick {
+        let cron = match tick {
             Ok(Tick::Nothing) => return,
             Ok(Tick::Tell(event)) => return tell(node, event, &id).await,
             Ok(Tick::Wait(due_ms)) => return self.arm(Timer::Cron(id), due_ms),
-            Ok(Tick::Send(process_id)) => process_id,
+            Ok(Tick::Send(cron)) => cron,
             Err(error) => {
                 eprintln!("[coc-server] cron {id} could not tick: {error}");
                 return self.arm(Timer::Cron(id), now_ms() + TRY_AGAIN_MS);
             }
         };
-        *self.state().ticks.entry(process_id).or_default() += 1.0;
+        *self.state().ticks.entry(cron.process_id.clone()).or_default() += 1.0;
+        if let Some(delivery) = &self.0.delivery {
+            let what = filled(Some(&cron.description)).map(str::to_owned);
+            let what = what.unwrap_or_else(|| start_of(&cron.prompt, NAME_LENGTH));
+            let message = Message {
+                chat: &cron.process_id,
+                note: Note {
+                    receipt: &cron_receipt(&cron),
+                    text: &cron.prompt,
+                    model: filled(cron.model.as_deref()),
+                    source: source("cron", "cronId", &id),
+                    repair: false,
+                },
+                name: Some(&format!("[Cron] {what}")),
+            };
+            let sent = delivery.send(node, &message).await;
+            let done = match sent {
+                // Someone who takes the message back is not a failure.
+                Ok(outcome) => {
+                    let good = matches!(outcome, Outcome::Completed | Outcome::Removed);
+                    self.cron_done(id.clone(), good).await
+                }
+                Err(error) => Err(error),
+            };
+            if let Err(error) = done {
+                eprintln!("[coc-server] cron {id} could not send its message: {error}");
+                self.state().ticking.remove(&cron.process_id);
+                self.arm(Timer::Cron(id), now_ms() + TRY_AGAIN_MS);
+            }
+            return;
+        }
         if let Err(error) = rpc::slow_query(node, "cron-fire", &json!({ "id": id })).await {
             eprintln!("[coc-server] cron {id} could not send its message: {error}");
             if let Err(error) = self.cron_done(id.clone(), false).await {
@@ -410,7 +457,7 @@ impl ChatTimers {
         }
         let tick = match action {
             CronTickAction::SkipInactive => return Ok(Tick::Nothing),
-            CronTickAction::Enqueue => return Ok(Tick::Send(cron.process_id)),
+            CronTickAction::Enqueue => return Ok(Tick::Send(Box::new(cron))),
             CronTickAction::Expire => {
                 expire_cron(&mut cron);
                 Tick::Tell("cron-expired")
@@ -497,26 +544,45 @@ impl ChatTimers {
             if !wanted {
                 cron::cancel_wakeup(database, &wakeup_id)?;
             }
-            Ok(Some(wanted))
+            Ok(Some(wanted.then_some(wakeup)))
         });
-        match still_wanted.await? {
+        let wakeup = match still_wanted.await? {
             None => return Ok(None),
-            Some(false) => return Ok(Some("wakeup-cancelled")),
-            Some(true) => {}
-        }
-        let body = json!({ "id": id, "note": note });
-        let failure = match rpc::query_and_wait(node, "wakeup-fire", &body).await {
-            Ok(answer) => match serde_json::from_value::<Fired>(answer) {
-                Ok(fired) => fired.error,
-                Err(error) => Some(format!("undecodable response: {error}")),
-            },
-            Err(RpcError::Transport(error)) => {
-                eprintln!(
-                    "[coc-server] lost the Node server during the turn of wake-up {id}: {error}"
-                );
-                return Ok(None);
+            Some(None) => return Ok(Some("wakeup-cancelled")),
+            Some(Some(wakeup)) => wakeup,
+        };
+        let failure = if let Some(delivery) = &self.0.delivery {
+            let text = match note.as_deref().filter(|note| !note.is_empty()) {
+                Some(note) => format!("{note}\n\n{}", wakeup.prompt),
+                None => wakeup.prompt.clone(),
+            };
+            let message = Message {
+                chat: &wakeup.process_id,
+                note: Note {
+                    receipt: &format!("wakeup:{id}"),
+                    text: &text,
+                    model: filled(wakeup.model.as_deref()),
+                    source: source("wakeup", "wakeupId", id),
+                    repair: false,
+                },
+                name: None,
+            };
+            delivery.send(node, &message).await?.failure()
+        } else {
+            let body = json!({ "id": id, "note": note });
+            match rpc::query_and_wait(node, "wakeup-fire", &body).await {
+                Ok(answer) => match serde_json::from_value::<Fired>(answer) {
+                    Ok(fired) => fired.error,
+                    Err(error) => Some(format!("undecodable response: {error}")),
+                },
+                Err(RpcError::Transport(error)) => {
+                    eprintln!(
+                        "[coc-server] lost the Node server during the turn of wake-up {id}: {error}"
+                    );
+                    return Ok(None);
+                }
+                Err(error) => Some(error.to_string()),
             }
-            Err(error) => Some(error.to_string()),
         };
         let wakeup_id = id.to_owned();
         let recorded = self.0.chats.transaction(move |database| {
@@ -540,6 +606,20 @@ impl ChatTimers {
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn filled(text: Option<&str>) -> Option<&str> {
+    text.filter(|text| !text.is_empty())
+}
+
+fn source(kind: &str, key: &str, id: &str) -> Js {
+    Js::obj(vec![("source", Js::str(kind)), (key, Js::str(id))])
+}
+
+/// The same for as long as a tick is not over, which moves its time.
+fn cron_receipt(cron: &CronRecord) -> String {
+    let due = cron.next_tick_at.as_deref().unwrap_or_default();
+    format!("cron:{}:{}:{due}", cron.id, cron.tick_count)
 }
 
 /// Set a cron's next tick one interval after `now`, and answer it.

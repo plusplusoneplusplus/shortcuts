@@ -142,7 +142,7 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
     const getAnswerRelayEnabled = opts.getAnswerRelayEnabled ?? (() => DEFAULT_CONFIG.features.teamsAiAnswerRelay);
     const oauthFlow = opts.oauthManager
         ? new TeamsOAuthFlow(opts.oauthManager, serverUrl => serverUrl === TEAMS_MESSAGING_AUTH
-            ? manager.getMessagingCredential() : getTeamsOAuthCredential(opts.dataDir, serverUrl))
+            ? manager.getMessagingSignIn() : getTeamsOAuthCredential(opts.dataDir, serverUrl))
         : null;
     if (oauthFlow) manager.setOAuthFlow(oauthFlow);
 

@@ -52,6 +52,7 @@ use crate::teams_answers::requests::RequestConnection;
 use crate::teams_answers::{SendFailure as NotDelivered, Target, TeamsChannel};
 use crate::teams_chats::client::{ChatClient, Network, REQUEST_TIMEOUT};
 use crate::teams_chats::region;
+use crate::teams_sign_in::browser::BrowserSignIn;
 use crate::teams_sign_in::TeamsSignIn;
 use graph::{Failure, Graph, Message, Purpose, SendFailure};
 use history::{now_ms, History};
@@ -64,6 +65,7 @@ mod history;
 mod reader;
 mod settings;
 
+const NO_TENANT: &str = "Configure the Teams messaging tenant ID and sign in";
 /// Finding or making the team and channel.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(120);
 const POLL_TIMEOUT: Duration = Duration::from_secs(300);
@@ -155,10 +157,19 @@ struct State {
     /// Ends the connection's work.
     stop: CancellationToken,
     live: Option<Arc<Live>>,
+    signing_in: Option<SigningIn>,
     attempt: Option<String>,
     observe: bool,
     notifications: (&'static str, Option<&'static str>),
     revision: u64,
+}
+
+/// The latest sign-in in a browser. It ends with the connection.
+struct SigningIn {
+    id: String,
+    stop: CancellationToken,
+    /// How it ended, once it did.
+    ended: watch::Receiver<Option<Result<(), AuthCode>>>,
 }
 
 /// A connection that is up, or coming up.
@@ -228,6 +239,7 @@ impl TeamsConnection {
                 connection: 0,
                 stop: CancellationToken::new(),
                 live: None,
+                signing_in: None,
                 attempt: None,
                 observe: false,
                 notifications: ("disabled", None),
@@ -272,6 +284,9 @@ impl TeamsConnection {
             "image" => image,
             "event" => event,
             "attempts" => attempts,
+            "sign-in" => begin_sign_in,
+            "sign-in-done" => sign_in_done,
+            "cancel-sign-in" => cancel_sign_in,
         }
     }
 
@@ -314,6 +329,66 @@ impl TeamsConnection {
     fn sign_in(&self, state: &State) -> Option<Result<TeamsSignIn, auth::AuthError>> {
         let (tenant, data_dir) = (state.settings.tenant_id.as_ref()?, state.data_dir.as_ref()?);
         Some(TeamsSignIn::messaging(data_dir, tenant, state.settings.client_id.as_deref()))
+    }
+
+    /// Starts a sign-in in place of the one before it, and answers the page to
+    /// open. [`Self::sign_in_done`] waits for its end.
+    async fn begin_sign_in(&self, _: Value) -> Done {
+        let failed = |error: auth::AuthError| Refused::Failed(error.to_string());
+        let id = uuid::Uuid::new_v4().to_string();
+        let (tell, ended) = watch::channel(None);
+        let (sign_in, stop, earlier) = {
+            let mut state = self.state();
+            let sign_in = self.sign_in(&state).ok_or_else(|| Refused::Invalid(NO_TENANT.into()))?;
+            let stop = state.stop.child_token();
+            let latest = SigningIn { id: id.clone(), stop: stop.clone(), ended };
+            let earlier = state.signing_in.replace(latest);
+            (sign_in.map_err(failed)?, stop, earlier)
+        };
+        if let Some(mut earlier) = earlier {
+            earlier.stop.cancel();
+            // It may still be taking back what it stored.
+            let _ = earlier.ended.wait_for(Option::is_some).await;
+        }
+        let network = self.0.network.as_ref().and_then(|network| network.sign_in.clone());
+        let begun = tokio::select! {
+            begun = BrowserSignIn::begin(sign_in, network) => begun,
+            () = stop.cancelled() => Err(auth::AuthError::new(AuthCode::Cancelled)),
+        };
+        let begun = begun.map_err(failed)?;
+        let address = begun.address.clone();
+        let bridge = self.clone();
+        tokio::spawn(async move {
+            let done = begun.finish(&stop).await;
+            bridge.publish(&mut bridge.state());
+            tell.send_replace(Some(done.map(drop).map_err(|error| error.code)));
+        });
+        Ok(json!({ "id": id, "authorizationUrl": address }))
+    }
+
+    /// Answers once the sign-in `id` ended, with auth-sdk's code if it failed.
+    async fn sign_in_done(&self, body: Value) -> Done {
+        let ended = {
+            let state = self.state();
+            let latest = state.signing_in.as_ref().filter(|latest| body["id"] == *latest.id);
+            latest.map(|latest| latest.ended.clone())
+        };
+        let code = match ended {
+            Some(mut ended) => match ended.wait_for(Option::is_some).await.as_deref() {
+                Ok(Some(done)) => done.err(),
+                _ => Some(AuthCode::Cancelled),
+            },
+            None => Some(AuthCode::Cancelled),
+        };
+        Ok(json!({ "code": code.map(|code| format!("{code:?}")) }))
+    }
+
+    async fn cancel_sign_in(&self, body: Value) -> Done {
+        let state = self.state();
+        if let Some(latest) = state.signing_in.as_ref().filter(|latest| body["id"] == *latest.id) {
+            latest.stop.cancel();
+        }
+        Ok(Value::Null)
     }
 
     /// Whether the user is signed in, as far as can be said without a request.
@@ -578,7 +653,7 @@ impl TeamsConnection {
             let state = self.state();
             (self.sign_in(&state), state.settings.clone())
         };
-        let sign_in = sign_in.ok_or("Configure the Teams messaging tenant ID and sign in")?;
+        let sign_in = sign_in.ok_or(NO_TENANT)?;
         let sign_in = sign_in.map_err(auth)?;
         let network = self.0.network.clone().ok_or("Teams can't be reached from this system")?;
 
