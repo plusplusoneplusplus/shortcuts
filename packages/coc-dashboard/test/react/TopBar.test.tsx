@@ -150,7 +150,7 @@ describe('TopBar — My Work icon button', () => {
         act(() => {
             fireEvent.click(document.getElementById('my-work-toggle')!);
         });
-        expect(location.hash).toBe('#repos/my_work/notes');
+        expect(location.hash).toBe('#repos/my_work/today');
     });
 
     it('my-work-toggle becomes active after clicking it', () => {

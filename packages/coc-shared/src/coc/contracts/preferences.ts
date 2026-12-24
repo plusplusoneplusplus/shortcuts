@@ -3,7 +3,6 @@ import type { LanguageSetting } from '../../i18n';
 export interface GlobalPreferences {
   theme?: 'light' | 'dark' | 'auto';
   language?: LanguageSetting;
-  reposSidebarCollapsed?: boolean;
   gitGroupOrder?: string[];
   repoTabOrder?: string[];
   recentRemotes?: string[];
@@ -11,9 +10,6 @@ export interface GlobalPreferences {
   dismissedTips?: string[];
   /** Wrap long lines in Monaco diffs. Absent means false. */
   diffWordWrap?: boolean;
-  htmlEmbed?: {
-    enabled?: boolean;
-  };
   promptAutocomplete?: {
     enabled?: boolean;
     ai?: {

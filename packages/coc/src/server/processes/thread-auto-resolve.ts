@@ -19,7 +19,7 @@
  * (`rust/server/src/services/thread_resolves.rs`).
  */
 
-import { pullRequestResolveVerdict, threadResolveVerdict, ThreadResolveRequests, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { llmToolDefinition, pullRequestResolveVerdict, threadResolveVerdict, ThreadResolveRequests, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { defineTool, servedByCocServer, type Tool } from '../../agents';
 import { PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
 import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
@@ -64,15 +64,7 @@ export function createSetThreadResolvedTool(deps: {
 }): Tool<SetThreadResolvedArgs> {
     const context = () => ({ processId: deps.processId, ownThread: true });
     const tool = defineTool<SetThreadResolvedArgs>(SET_THREAD_RESOLVED_TOOL_NAME, {
-        description: 'Resolve this thread when its work is finished and nothing is left for the user: it leaves the project\'s open threads. '
-            + 'It resolves after this turn ends, once all of its pull requests have merged (a PR closed without merging keeps it open). '
-            + 'resolved: false cancels a request made earlier.',
-        parameters: {
-            type: 'object',
-            properties: {
-                resolved: { type: 'boolean', description: 'true (default) to resolve, false to cancel an earlier request.' },
-            },
-        },
+        ...llmToolDefinition(SET_THREAD_RESOLVED_TOOL_NAME, { ownThread: true }),
         handler: async (args): Promise<{ resolved: 'pending' | 'cancelled'; note: string } | { error: string }> => {
             const requests = requestsOf(deps.store);
             if (!requests) return { error: 'Resolving is unavailable on this server.' };

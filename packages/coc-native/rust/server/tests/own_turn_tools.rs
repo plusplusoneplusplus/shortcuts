@@ -8,6 +8,8 @@ use std::process::Command;
 use std::sync::Arc;
 
 use coc_base::store_owner::StoreOwners;
+use coc_native_core::remote_servers::identity::get_or_create;
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
     get_process_head_json, insert_process_json, update_process_json,
@@ -36,7 +38,8 @@ struct Setup {
 async fn setup(case: &Value) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().to_str().unwrap().to_owned();
-    let repo = dir.path().join("repos").join("ws");
+    let workspace = case["request"]["payload"]["workspaceId"].as_str().unwrap_or("ws");
+    let repo = dir.path().join("repos").join(workspace);
     std::fs::create_dir_all(&repo).unwrap();
     let config = dir.path().join("config.yaml");
     std::fs::write(&config, case["config"].to_string()).unwrap();
@@ -44,28 +47,29 @@ async fn setup(case: &Value) -> Setup {
         let file = repo.join("preferences.json");
         std::fs::write(file, case["preferences"].to_string()).unwrap();
     }
-    let stores = Stores::for_owners(
-        &StoreOwners::from_env(|name| {
-            // The one that needs all the others.
-            (name != "COC_STORE_OWNER_REMOTE_SERVERS").then(|| "server".to_owned())
-        })
-        .unwrap(),
-    );
+    let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
     let live = stores.settings.as_ref().unwrap();
     live.open(config.to_str().unwrap(), None).unwrap();
     let chats = stores.chats.as_ref().unwrap();
     chats.open(&data).unwrap();
-    let chat = json!({
+    let mut chat = json!({
         "id": CHAT, "type": "chat", "promptPreview": "Hi", "fullPrompt": "Hi", "status": "running",
         "startTime": "2026-01-01T00:00:00.000Z", "workingDirectory": data,
         "metadata": { "type": "chat", "mode": "ask", "workspaceId": "ws" },
     });
+    if let Some(more) = case["chat"].as_object() {
+        chat.as_object_mut().unwrap().extend(more.clone());
+    }
     let turns = json!([{
         "role": "user", "content": "Hi", "timestamp": "2026-01-01T00:00:00.000Z",
         "turnIndex": 0, "timeline": [],
     }]);
     let database = chats.get().unwrap();
     insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+    if case["sandbox"].is_object() {
+        let sandboxes = Documents::new(database, "sandboxes").unwrap();
+        sandboxes.put("_server", "s1", &case["sandbox"].to_string(), 0).unwrap();
+    }
     if case["browser"] == true {
         let pages = stores.page_sockets.clone().unwrap();
         pages.connect(&allowing_browsers().await);
@@ -172,6 +176,12 @@ async fn offers_what_node_offers() {
                 key[0] = json!("server");
                 context.insert("browserKey".into(), key);
                 context.insert("turnId".into(), json!("turn"));
+            }
+            for (own, node) in [("serverIdentity", "this"), ("serverName", "Lab")] {
+                if let Some(value) = context.get_mut(own) {
+                    assert!(!value.as_str().unwrap().is_empty(), "{name}");
+                    *value = json!(node);
+                }
             }
             if context.get("workingDirectory") == Some(&json!(folder)) {
                 context.insert("workingDirectory".into(), json!("$DIR"));
@@ -444,11 +454,6 @@ async fn says_why_a_turn_gets_no_tools() {
     let mut unknown = request(json!({}));
     unknown["chatId"] = json!("none");
     assert_eq!(server.open("t", &unknown).await, json!({ "error": "Process not found: none" }));
-    for repo in ["group-a", "sandbox-1"] {
-        let answer = server.open("t", &request(json!({ "workspaceId": repo }))).await;
-        let error = answer["error"].as_str().unwrap();
-        assert!(error.contains("projects and sandboxes"), "{error}");
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -473,4 +478,149 @@ async fn a_commit_chat_knows_the_parent_of_its_commit() {
     let tool = &answer["tools"][0];
     assert_eq!(tool["name"], "add_diff_comment");
     assert_eq!(tool["context"]["parentHash"], json!(one));
+}
+
+/// A turn of a chat of the project `group-app`.
+fn of_project(first: bool, carries: bool) -> Value {
+    let mut request = request(json!({ "workspaceId": "group-app", "relayRequestId": "r" }));
+    request["first"] = json!(first);
+    request["sessionCarriesHistory"] = json!(carries);
+    request
+}
+
+/// The project `group-app` with its own chat and three threads: a chat in its
+/// folder, one in a sandbox here, and one on a server that is not known.
+async fn project() -> Setup {
+    let head = json!({ "type": "chat", "workspaceId": "group-app", "orchestrator": true });
+    let server = setup(&json!({
+        "config": {
+            "models": { "providers": { "codex": { "effortTiers": {
+                "high": { "model": "gpt-5-codex", "reasoningEffort": "high" },
+            } } } },
+        },
+        "request": of_project(true, false),
+        "chat": { "metadata": head },
+    }))
+    .await;
+    let data = server.dir.path();
+    let file = json!({
+        "name": "App", "members": [], "orchestratorProcessId": CHAT,
+        "models": { "threads": { "provider": "codex" } }, "runOn": { "serverId": "far" },
+    });
+    std::fs::write(data.join("repos/group-app/group.json"), file.to_string()).unwrap();
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let now = chrono::Utc::now().to_rfc3339();
+    for (id, workspace, title) in
+        [("plain", "group-app", "Plain"), ("boxed", "sandbox-s1", "Boxed")]
+    {
+        let chat = json!({
+            "id": id, "type": "chat", "promptPreview": title, "title": title, "startTime": now,
+            "status": "running", "metadata": { "type": "chat", "workspaceId": workspace },
+        });
+        insert_process_json(&database, &chat.to_string(), "[]").unwrap();
+    }
+    let identity = get_or_create(data.to_str().unwrap()).unwrap();
+    let sandbox = json!({
+        "id": "s1", "workspaceId": "sandbox-s1", "status": "ready", "local": true, "repos": [],
+        "origin": { "server": identity, "project": "group-app" }, "createdAt": now,
+    });
+    let put = |collection: &'static str, scope: &str, id: &str, value: &Value| {
+        let documents = Documents::new(database.clone(), collection).unwrap();
+        documents.put(scope, id, &value.to_string(), 0).unwrap();
+    };
+    put("sandboxes", "_server", "s1", &sandbox);
+    for (id, on, sandbox, chat) in [("here", "local", "s1", "boxed"), ("away", "far", "s2", "gone")]
+    {
+        let link = json!({
+            "id": id, "projectId": "group-app", "serverId": on, "sandboxId": sandbox,
+            "workspaceId": format!("sandbox-{sandbox}"), "title": id, "state": "started",
+            "processId": chat, "parentProcessId": CHAT, "report": { "state": "watching" },
+            "createdAt": now, "updatedAt": now,
+        });
+        put("remote-project-chats", "group-app", id, &link);
+    }
+    server
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_projects_chat_starts_with_its_threads() {
+    let server = project().await;
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let digest = async |request: &Value| {
+        let answer = server.open("t", request).await;
+        answer["told"]["threadsDigest"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned()
+    };
+    let all = digest(&of_project(true, false)).await;
+    assert!(all.starts_with("[Project threads right now"), "{all}");
+    for thread in ["\"Plain\" (thread: plain; running", "(thread: boxed; ", "(thread: gone; "] {
+        assert!(all.contains(thread), "{thread} in {all}");
+    }
+    assert!(!all.contains(CHAT), "{all}");
+    // The session has the list already.
+    assert_eq!(digest(&of_project(false, true)).await, "");
+    let done = json!({ "status": "completed", "title": "Plain and done" }).to_string();
+    update_process_json(&database, "plain", &done, &["status".into(), "title".into()]).unwrap();
+    let changed = digest(&of_project(false, true)).await;
+    assert!(changed.starts_with("[Project threads that changed"), "{changed}");
+    assert!(changed.contains("Plain and done") && !changed.contains("boxed"), "{changed}");
+    assert_eq!(digest(&of_project(false, true)).await, "");
+    // A session without the earlier turns gets it whole.
+    assert!(digest(&of_project(false, false)).await.contains("boxed"));
+    // What else the chat's record holds is still there.
+    let head = get_process_head_json(&database, CHAT, true).unwrap().unwrap();
+    let head: Value = serde_json::from_str(&head).unwrap();
+    assert_eq!(head["metadata"]["orchestrator"], true, "{head}");
+    assert_eq!(head["metadata"]["projectThreadsDigest"]["entries"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn looks_up_what_the_tools_of_projects_ask() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let away = json!({ "serverId": "far", "workspaceId": "sandbox-s2", "processId": "gone" });
+    let mut reports = away.clone();
+    reports["parentProcessId"] = json!(CHAT);
+    let known = [
+        ("projects.threadModel", json!(["group-app"]), json!({ "provider": "codex" })),
+        ("projects.runOn", json!(["group-app"]), json!("far")),
+        ("servers.projectDefault", json!([]), json!("far")),
+        ("threads.remote", json!(["gone"]), away.clone()),
+        ("threads.remote", json!(["group-app", { "processId": "gone" }]), away),
+        ("threads.reporting", json!(["group-app", reports]), json!("away")),
+        ("providers.autoRouting", json!([]), json!(false)),
+        ("chats.autoCompactTokens", json!([]), json!(500_000)),
+    ];
+    for (op, args, expected) in known {
+        assert_eq!(server.operation("t", op, args).await, json!({ "ok": expected }), "{op}");
+    }
+    let none = [
+        ("projects.threadModel", json!(["group-other"])),
+        ("projects.orchestrator", json!(["group-app"])),
+        // This one is here, and nobody knows the other.
+        ("threads.remote", json!(["boxed"])),
+        ("threads.remote", json!(["group-app", { "processId": "gone", "serverId": "near" }])),
+        ("threads.reporting", json!(["group-app", { "processId": "gone" }])),
+        ("threads.projectChat", json!([])),
+        ("providers.tier", json!(["codex", "none"])),
+        ("messaging.origin", json!([])),
+        ("jobs.track", json!([{ "processId": "gone", "workspaceId": "group-app" }])),
+        ("dashboard.workspaces", json!([])),
+    ];
+    for (op, args) in none {
+        assert_eq!(server.operation("t", op, args).await, json!({}), "{op}");
+    }
+    let threads = server.operation("t", "threads.sandboxLinks", json!([])).await;
+    assert_eq!(threads["ok"].as_array().unwrap().len(), 2, "{threads}");
+    let tier = server.operation("t", "providers.tier", json!(["codex", "high"])).await;
+    assert_eq!(tier["ok"]["model"], "gpt-5-codex", "{tier}");
+    let off = server.operation("t", "providers.validate", json!(["codex"])).await;
+    assert!(off["error"]["message"].as_str().unwrap().contains("odex"), "{off}");
+    // Its repos and projects, for the prompt.
+    let entries = server.ask("repo-directory", json!({})).await;
+    assert!(entries["entries"].is_array(), "{entries}");
+
+    // Not yet without Node.
+    let start = server.operation("t", "threads.start", json!([{}])).await;
+    let error = start["error"]["message"].as_str().unwrap();
+    assert!(error.contains("runs without Node, which threads.start"), "{error}");
 }

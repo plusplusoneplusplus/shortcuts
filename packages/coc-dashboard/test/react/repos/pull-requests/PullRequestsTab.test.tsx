@@ -24,8 +24,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isEffortLevelsEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isSessionContextAttachmentsEnabled: () => false,
-    isCommitChatLensEnabled: () => false,
-    getCommitChatLensDormantMode: () => 'ghost' as const,
 }));
 
 // Mock AppContext to avoid full context setup.

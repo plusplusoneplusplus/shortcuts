@@ -94,7 +94,6 @@ describe('CommitChatPanel', () => {
         (window as any).__DASHBOARD_CONFIG__ = {
             apiBasePath: '/api',
             wsPath: '/ws',
-            commitChatLensEnabled: true,
             sessionContextAttachmentsEnabled: true,
         };
     });
@@ -461,7 +460,6 @@ describe('CommitChatPlacementFrame chat drop wiring', () => {
         (window as any).__DASHBOARD_CONFIG__ = {
             apiBasePath: '/api',
             wsPath: '/ws',
-            commitChatLensEnabled: true,
             sessionContextAttachmentsEnabled,
         };
     }

@@ -248,6 +248,8 @@ export interface FollowUpMessageInput {
     displayContent: string;
     /** Opaque origin request identifier; not derived from sender or message content. */
     relayRequestId?: string;
+    /** The name coc-server gave a person's message: what waits has it as its id, and a steered turn's receipt has it. */
+    messageId?: string;
     /**
      * Server-assigned stable request receipt (tracked posts). It becomes the
      * relay request ID, pending-message ID and queue task ID so results can be recovered.
@@ -750,7 +752,7 @@ export class ProcessMessageDeliveryService {
             buffered = true;
             path = 'buffered';
             const pendingMessage = {
-                id: reviewReceiptId ?? input.requestReceiptId ?? this.newId(),
+                id: reviewReceiptId ?? input.requestReceiptId ?? input.messageId ?? this.newId(),
                 ...requestCorrelation,
                 ...scheduling,
                 ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
@@ -914,6 +916,8 @@ export class ProcessMessageDeliveryService {
                     content: input.displayContent,
                     timestamp: this.now(),
                     turnIndex: idx,
+                    // As a waiting message's own turn is marked when it starts.
+                    ...(input.messageId ? { relayRequestId: `pending:${input.messageId}` } : {}),
                     ...requestCorrelation,
                     ...(input.turnSource ?? input.relayFrom ? { turnSource: input.turnSource ?? input.relayFrom } : {}),
                     timeline: steerSucceeded ? [{

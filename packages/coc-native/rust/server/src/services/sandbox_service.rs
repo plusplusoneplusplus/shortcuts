@@ -127,7 +127,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let transforms = &context.stores.transforms;
     let queue = context.stores.queue.clone().map(|queues| {
         let reads = ChatReads::new(reads.chats.clone(), reads.node.clone(), transforms.clone());
-        Arc::new(ChatQueue { reads, queues, sends: Sends::default() })
+        Arc::new(ChatQueue { reads, queues, sends: Sends::default(), delivery: None })
     });
     let writes = reads.clone();
     registry.register_unary(CREATE_SANDBOX, move |request: CreateSandboxRequest| {
@@ -320,8 +320,10 @@ pub fn overview(
         }
         let server = origin.prop("server");
         if !local && server.truthy() {
+            // A label saved here for that server, else the name it gave.
             let label = context.server_labels.get(&server.js_string());
-            entry.push(("serverLabel", label.map_or(Js::Undef, Js::from_value)));
+            let label = label.map_or_else(|| origin.prop("label"), Js::from_value);
+            entry.push(("serverLabel", Some(label).filter(Js::truthy).unwrap_or(Js::Undef)));
         }
         sandboxes.push(Js::obj(entry));
     }
@@ -410,6 +412,7 @@ fn chat_fact(process: &Js) -> Js {
         ("endTime", date("endTime")),
         ("pendingAskUser", pending),
         ("decisions", decisions),
+        ("pendingMessages", process.prop("pendingMessages")),
         (
             "metadata",
             Js::obj(vec![

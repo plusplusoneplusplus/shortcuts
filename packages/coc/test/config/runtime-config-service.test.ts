@@ -41,7 +41,6 @@ describe('RuntimeConfigService', () => {
             expect(svc.config.ralph.enabled).toBe(false);
             expect(svc.config.dreams.enabled).toBe(false);
             expect(svc.config).not.toHaveProperty('sentinel');
-            expect(svc.config.features.commitChatLens).toBe(true);
             expect(svc.config.features).not.toHaveProperty('sentinelTodoLedger');
             expect(svc.config.features).not.toHaveProperty('sentinelTodoScrubber');
             expect(svc.config.features.autoAgentProviderRouting).toBe(false);

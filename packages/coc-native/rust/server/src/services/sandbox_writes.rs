@@ -169,6 +169,7 @@ impl Reads {
             asked.extend(given(vec![
                 ("project", origin.project),
                 ("instructions", origin.instructions),
+                ("label", origin.label),
             ]));
             Js::obj(asked)
         });

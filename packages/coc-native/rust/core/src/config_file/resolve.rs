@@ -104,10 +104,10 @@ pub fn merge(base: &Js, file: Option<&Js>) -> Js {
             set_at(&mut config, &path, value);
         }
     }
-    for (section, keys) in [
-        ("queue", &["historyLimit", "restartPolicy", "restartPickupDelayMs"]),
-        ("models", &["enabled", "reasoningEfforts", "providers"]),
-    ] {
+    const QUEUE: &[&str] =
+        &["historyLimit", "restartPolicy", "restartPickupDelayMs", "quotaAutoPause"];
+    const MODELS: &[&str] = &["enabled", "reasoningEfforts", "providers"];
+    for (section, keys) in [("queue", QUEUE), ("models", MODELS)] {
         if file.prop(section).truthy() || base.prop(section).truthy() {
             let fields = keys
                 .iter()

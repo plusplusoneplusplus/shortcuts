@@ -172,6 +172,9 @@ message SandboxOrigin {
   string project = 2;
   // The project's instructions, added to every chat in the sandbox.
   string instructions = 3;
+  // The requesting server's machine name, for people to read. A label this
+  // server saved for that server comes first.
+  string label = 4;
 }
 
 // The first chat a new sandbox queues once it is ready.

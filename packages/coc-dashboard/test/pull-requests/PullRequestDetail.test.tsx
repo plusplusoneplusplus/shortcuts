@@ -33,7 +33,6 @@ const mocks = vi.hoisted(() => {
             isPinned: false,
             isMinimized: false,
             presentation: 'side-panel',
-            lensEnabled: false,
             isDesktop: true,
         },
     };

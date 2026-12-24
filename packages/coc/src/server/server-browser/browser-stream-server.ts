@@ -156,6 +156,8 @@ export class BrowserStreamServer {
             if (viewer.signedIn) await this.signedIn.end(viewer.signedIn);
             return;
         }
+        // Only coc-server runs apps; the tab list told the viewer so.
+        if (message.type === 'app') return;
         if (message.type === 'watch') this.unwatch(viewer);
         const tab = this.tabs(viewer).find(tab => tab.view === message.tab);
         if (!tab) return;

@@ -1,5 +1,6 @@
 ---
-'@plusplusoneplusplus/coc': patch
+"@plusplusoneplusplus/coc": patch
+"@plusplusoneplusplus/coc-native": patch
 ---
 
-Admin no longer lists switches for features that are always on: chat styles, switching a chat's provider, artifacts and Excalidraw previews, the pull request and tool script tools, and the browser tool's frames, rich paste, background pages and comments.
+Settings pages are shorter. Inline HTML previews and the review chat lens are always on, and My Work opens on its Today tab. The settings for a collapsed repos sidebar, intent announcements, task card density and the lens dormant mode are gone. Old values in `config.yaml` and saved preferences are ignored.

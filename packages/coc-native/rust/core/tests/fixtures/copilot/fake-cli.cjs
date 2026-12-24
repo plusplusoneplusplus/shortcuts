@@ -46,7 +46,8 @@
 // With FAKE_COPILOT_LAST_LINE set, only a prompt's last line picks the script:
 // what the user wrote, below what CoC adds.
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
-// as a JSON line (method and params, or the answer to a CLI request).
+// as a JSON line (method and params, or the answer to a CLI request), with
+// the process as `cli` when FAKE_COPILOT_LOG_CLI is set.
 'use strict';
 
 const { loopReply, withoutGoal } = require('../loop-replies.cjs');
@@ -132,6 +133,10 @@ function turn(sessionId, prompt) {
     }
     if (prompt === 'please fail') {
         event(sessionId, 'session.error', { errorType: 'model', message: 'the model failed' });
+        return;
+    }
+    if (prompt === 'hit the limit') {
+        event(sessionId, 'session.error', { errorType: 'quota', message: "You've hit your usage limit." });
         return;
     }
     if (prompt === 'use a tool') {
@@ -350,6 +355,7 @@ function onMessage(message) {
         const entry = message.method === undefined
             ? { answer: message.result ?? message.error }
             : { method: message.method, params: message.params };
+        if (process.env.FAKE_COPILOT_LOG_CLI) {entry.cli = `${process.pid} ${performance.timeOrigin}`;}
         require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, JSON.stringify(entry) + '\n');
     }
     if (message.method === undefined) {

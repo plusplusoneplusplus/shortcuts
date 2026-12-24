@@ -170,6 +170,17 @@ impl OwnQueues {
         }))
     }
 
+    pub(crate) fn tasks(&self) -> &TaskQueues {
+        &self.0.queues
+    }
+
+    /// The settings of all queues together.
+    pub fn global(&self) -> Map<String, Value> {
+        let mut state = self.0.lock();
+        end_pauses(&mut state.global, now_millis() as f64);
+        state.global.clone()
+    }
+
     /// The chats that a waiting task goes on with; with `answers`, only those
     /// that it hands a person's answer.
     pub fn continued(&self, answers: bool) -> HashSet<String> {

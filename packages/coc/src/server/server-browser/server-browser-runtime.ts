@@ -1,5 +1,5 @@
 import { isServerBrowserPageAllowed, serverBrowserPageRefusal } from '@plusplusoneplusplus/coc-native';
-import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AppPreviewArgs, BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { runBrowserPageCommand } from '../../browser-control';
 import { assertBrowserInputAllowed } from '../streaming/browser-control-relay';
 import { FrontServerBrowser } from './front-server-browser';
@@ -19,7 +19,7 @@ export function signedInWindowKey(chatKey: string, secret: string): string {
  * otherwise hands them to the desktop relay. No desktop window has to be open for the former.
  */
 export class ServerBrowserRuntime implements BrowserControlRuntime {
-    constructor(private readonly desktop: BrowserControlRuntime, private readonly browser: ServerBrowser | FrontServerBrowser, private readonly useServerBrowser: () => boolean) {}
+    constructor(private readonly desktop: BrowserControlRuntime, private readonly browser: ServerBrowser | FrontServerBrowser, private readonly useServerBrowser: () => boolean, private readonly appPreview: () => boolean = () => false) {}
 
     getEnabled(): boolean { return this.desktop.getEnabled(); }
     getGuidance(): string | undefined {
@@ -27,6 +27,12 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
     }
     getHumanTakeoverRevision(workspaceId: string, processId: string): number | Promise<number> {
         return this.desktop.getHumanTakeoverRevision?.(workspaceId, processId) ?? 0;
+    }
+
+    getAppPreviewEnabled(): boolean { return this.getEnabled() && this.appPreview(); }
+    async runApp(workspaceId: string, processId: string, args: AppPreviewArgs, signal?: AbortSignal): Promise<object> {
+        if (!(this.browser instanceof FrontServerBrowser)) throw new Error('App previews need the browser that coc-server runs (COC_STORE_OWNER_SERVER_BROWSER=server)');
+        return this.browser.runApp(workspaceId, processId, args, signal);
     }
 
     async execute(...args: Parameters<BrowserControlRuntime['execute']>): Promise<BrowserCommandResult> {

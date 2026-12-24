@@ -94,8 +94,8 @@ const SHARED: [&str; 4] = [
 ];
 /// The tools whose work is given up when their turn ends, so that a stopped
 /// turn keeps no late result.
-const END_WITH_TURN: [&str; 4] =
-    ["browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
+const END_WITH_TURN: [&str; 5] =
+    ["app_preview", "browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
 /// SQLite's code for a query it cannot parse.
 const SQLITE_ERROR: i32 = 1;
 
@@ -475,6 +475,13 @@ impl AgentTools {
             .map_err(|error| ToolError::new(error.to_string()))
     }
 
+    /// Every repo and project of this server and the registered ones, as the
+    /// tools list them.
+    pub(crate) async fn directory(&self) -> ToolResult {
+        let (host, context) = (ServerHost { tools: self, node_turn: None }, Js::obj(Vec::new()));
+        host.bound(&context).answer("directory.list", Vec::new()).await
+    }
+
     /// The operations Node calls.
     pub fn register_channel(&self, registry: &mut Registry) {
         let store = StoreId::AgentTools.as_str();
@@ -567,6 +574,11 @@ impl ServerHost<'_> {
         if tool == "reply_page_comment" {
             return self.tools.reply_page_comment(args, &context).await;
         }
+        if tool == "app_preview" {
+            let browsers = self.tools.0.browsers.get();
+            let browsers = browsers.ok_or_else(|| ToolError::new("no browser runs here"))?;
+            return browsers.server.app(&context, args).await.map_err(ToolError::new);
+        }
         let extension = text(&context, "canvasExtension");
         if extension.is_some() || CANVAS_TOOLS.contains(&tool) {
             let extensions = self.tools.0.canvas_extensions.get();
@@ -581,15 +593,19 @@ impl ServerHost<'_> {
         // As the model saw the page when it made the call, however long that waits.
         let takeovers = (self.tools.0.browsers.get().filter(|_| tool == "browser"))
             .map(|browsers| browsers.desktop.takeovers(&context));
-        let host = BoundHost {
+        let host = BoundHost { takeovers, ..self.bound(&context) };
+        llm_tools::run(tool, args, &context, &host).await
+    }
+
+    fn bound<'a>(&'a self, context: &'a Js) -> BoundHost<'a> {
+        BoundHost {
             host: self,
-            takeovers,
-            chat,
-            context: &context,
+            chat: context.prop("processId").js_string(),
+            context,
+            takeovers: None,
             shown_project: Mutex::default(),
             images: Mutex::default(),
-        };
-        llm_tools::run(tool, args, &context, &host).await
+        }
     }
 
     async fn node(&self, op: &str, args: Vec<Js>) -> ToolResult {
@@ -718,7 +734,7 @@ fn recent(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
     recent_json(database, &filter).map(|json| parsed(&json))
 }
 
-fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
+pub(crate) fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
     let filter = ProcessFilter {
         workspace_id: workspace(filter),
         process_type: text(filter, "type"),

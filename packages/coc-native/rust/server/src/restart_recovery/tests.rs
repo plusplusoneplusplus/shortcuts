@@ -2,6 +2,9 @@ use coc_native_core::processes::restart_intent::read_restart_intent;
 use coc_native_core::store::process_ops::{insert_process_json, insert_turn_json};
 
 use super::*;
+use crate::chat_database::ChatDatabase;
+use crate::chat_timers::ChatTimers;
+use crate::live_config::LiveConfig;
 
 struct Server {
     recovery: RestartRecovery,
@@ -18,9 +21,12 @@ impl Server {
         let config = Js::parse(config).unwrap();
         settings.open(&format!("{data_dir}/config.yaml"), Some(config)).unwrap();
         let recovery = RestartRecovery {
-            timers: Some(ChatTimers::new(chats.clone(), None)),
-            chats,
-            settings,
+            plans: ChatPlans {
+                timers: Some(ChatTimers::new(chats.clone(), None)),
+                chats,
+                settings,
+                kind: PLANS,
+            },
             data_dir,
             cut_off: Mutex::default(),
         };
@@ -28,7 +34,7 @@ impl Server {
     }
 
     fn database(&self) -> Database {
-        self.recovery.chats.get().unwrap()
+        self.recovery.plans.chats.get().unwrap()
     }
 
     /// A chat with a provider session, whose last message is from now.
@@ -60,7 +66,7 @@ impl Server {
     }
 
     fn state(&self, chat: &str) -> Js {
-        self.head(chat).prop("metadata").prop(PLAN)
+        self.head(chat).prop("metadata").prop(PLANS.key)
     }
 
     /// The status of the wake-up in the plan of `chat`.
@@ -77,7 +83,7 @@ impl Server {
 }
 
 fn plan(id: &str) -> Value {
-    json!({ PLAN: {
+    json!({ PLANS.key: {
         "interruptedAt": "2026-01-01T00:00:00.000Z", "firesAt": "2026-01-01T00:00:10.000Z",
         "attempt": 1, "wakeupId": id,
     } })
@@ -153,7 +159,7 @@ async fn a_chat_that_was_cut_off_continues() {
     let id = first.prop("wakeupId").js_string();
     assert_eq!(first.prop("attempt"), Js::Num(1.0));
     let wakeup = cron::get_wakeup(&server.database(), &id).unwrap().unwrap();
-    assert_eq!((&*wakeup.process_id, &*wakeup.prompt), ("cut", CONTINUE));
+    assert_eq!((&*wakeup.process_id, &*wakeup.prompt), ("cut", PLANS.message));
     assert_eq!(wakeup.workspace_id.as_deref(), Some("repo"));
 
     // Asked for now, it goes at once.

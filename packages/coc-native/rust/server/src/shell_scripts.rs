@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use coc_native_core::child_process::{self, is_switch, spawn_error_message};
-use coc_native_core::process_tree::{capture, terminate, SystemHost, DEFAULT_GRACE};
+use coc_native_core::process_tree::{capture, terminate, ProcessRow, SystemHost, DEFAULT_GRACE};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -46,7 +46,7 @@ const CLOSING: Duration = Duration::from_secs(5);
 pub struct Ran {
     pub stdout: String,
     pub stderr: String,
-    /// `None` when a signal ended it, or the time limit.
+    /// `None` when a signal ended it, a stop, or the time limit.
     pub code: Option<i32>,
     pub timed_out: bool,
     pub took: Duration,
@@ -159,7 +159,7 @@ impl ShellScripts {
                 None => std::future::pending().await,
             }
         };
-        let mut timed_out = false;
+        let (mut stopped, mut timed_out) = (false, false);
         let whole = tokio::select! {
             whole = &mut ended => whole,
             () = limit => {
@@ -168,6 +168,7 @@ impl ShellScripts {
                 ended.await
             }
             () = stop.cancelled() => {
+                stopped = true;
                 started_by.end().await;
                 ended.await
             }
@@ -184,7 +185,9 @@ impl ShellScripts {
         Ok(Ran {
             stdout,
             stderr,
-            code: status.code().filter(|_| !timed_out),
+            // Whatever its shell makes of the end of what it waited for: on
+            // Windows that ends first, and a script could seem to succeed.
+            code: status.code().filter(|_| !timed_out && !stopped),
             timed_out,
             took: started.elapsed(),
         })
@@ -198,7 +201,7 @@ impl ShellScripts {
 }
 
 /// Node's `shell: true`: the shell, and the command that has it run `script`.
-fn shell(script: &str) -> (String, Command) {
+pub(crate) fn shell(script: &str) -> (String, Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -226,7 +229,7 @@ async fn read(stream: Option<impl AsyncRead + Unpin>) -> String {
 }
 
 /// The processes of a script.
-struct Started {
+pub(crate) struct Started {
     pid: Option<u32>,
     #[cfg(windows)]
     job: Option<job::Job>,
@@ -234,7 +237,7 @@ struct Started {
 
 impl Started {
     /// What `child`, which began just now, starts.
-    fn by(child: &tokio::process::Child) -> Self {
+    pub(crate) fn by(child: &tokio::process::Child) -> Self {
         Self {
             pid: child.id(),
             // One that has ended has no job, and nothing to end.
@@ -247,10 +250,16 @@ impl Started {
     }
 
     /// Ends the script and every process it started.
-    async fn end(&self) {
+    pub(crate) async fn end(&self) {
         let Some(pid) = self.pid else { return };
         let ended = tokio::task::spawn_blocking(move || {
-            terminate(&capture(pid, &SystemHost), DEFAULT_GRACE, &SystemHost)
+            let mut tree = capture(pid, &SystemHost);
+            if tree.members.is_empty() && cfg!(unix) {
+                // It ended by itself; what it left behind is still in its group.
+                let row = ProcessRow { pid, ppid: 0, pgid: Some(pid), name: String::new() };
+                tree.members.push(row);
+            }
+            terminate(&tree, DEFAULT_GRACE, &SystemHost)
         });
         match ended.await {
             Ok(ended) if ended.survivors.is_empty() => {}
@@ -324,6 +333,22 @@ mod tests {
             run("echo begun; sleep 60 & sleep 60; echo not here", Some(Duration::from_millis(300)));
         let ran = tokio::time::timeout(Duration::from_secs(20), ran).await.unwrap();
         assert_eq!((ran.stdout.as_str(), ran.code, ran.timed_out), ("begun\n", None, true));
+    }
+
+    #[tokio::test]
+    async fn a_stopped_script_never_succeeds() {
+        let folder = tempfile::tempdir().unwrap();
+        let begun = folder.path().join("begun");
+        let script = format!("trap 'exit 0' TERM; echo > '{}'; sleep 60 & wait", begun.display());
+        let (scripts, stop) = (ShellScripts::default(), CancellationToken::new());
+        let ran = async {
+            while !begun.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            stop.cancel();
+        };
+        let (ran, ()) = tokio::join!(scripts.run(&script, None, None, &stop), ran);
+        assert_eq!(ran.unwrap().code, None);
     }
 
     #[tokio::test]
