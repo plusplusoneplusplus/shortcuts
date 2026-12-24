@@ -4,8 +4,8 @@
  *
  * Design notes (implementation vs spec differences):
  * - POST .../run returns { run: { processId: 'queue_<taskId>' } } — not { taskId }
- * - Task status is always 'completed' for both exit 0 and exit 1 scripts
- *   (the queue executor never rejects for script tasks; failure is in task.result.success)
+ * - Script tasks preserve stdout/stderr and exit details in task.result
+ * - A nonzero script exit fails the task with a short error reason
  * - ScheduleRunRecord has no exitCode/stdout fields — only queue task result does
  */
 
@@ -180,11 +180,11 @@ test.describe('Schedule Script', () => {
         expect(hist.history[0].status).toBe('completed');
     });
 
-    test('API: script with exit 1 marks task result failure (task.status stays completed)', async ({ serverUrl }) => {
+    test('API: script with exit 1 fails the task with a short reason', async ({ serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-sched-api3', 'sched-api3', '/ws/sched-api3');
         const schedule = await seedSchedule(serverUrl, {
             name: 'Failure Test',
-            target: 'node -e "process.exit(1)"',
+            target: 'node -e "console.log(\'partial output\'); console.error(\'failure details\'); process.exit(1)"',
             workspaceId: 'ws-sched-api3',
         });
 
@@ -197,16 +197,16 @@ test.describe('Schedule Script', () => {
         const run = (JSON.parse(runRes.body) as { run: Record<string, unknown> }).run;
         const taskId = (run.processId as string).replace('queue_', '');
 
-        // The queue executor always resolves (never throws) for run-script tasks:
-        // task.status === 'completed' even when the process exits with code 1.
         const task = await waitForTaskStatus(serverUrl, taskId, ['completed', 'failed']);
-        expect(task.status).toBe('completed');
+        expect(task.status).toBe('failed');
+        expect(task.error).toBe('Exit code 1');
 
-        // Failure is reflected via result.success and exitCode
         const result = task.result as Record<string, unknown>;
         expect(result.success).toBe(false);
         const inner = result.result as Record<string, unknown>;
-        expect(inner.exitCode).not.toBe(0);
+        expect(inner.exitCode).toBe(1);
+        expect(inner.stdout).toContain('partial output');
+        expect(inner.stderr).toContain('failure details');
     });
 
     test('API: script schedule captures stderr separately from stdout', async ({ serverUrl }) => {

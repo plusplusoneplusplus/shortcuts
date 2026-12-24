@@ -245,6 +245,45 @@ describe('CLITaskExecutor executor dispatch', () => {
                 expect.objectContaining({ status: 'failed' }),
             );
         });
+
+        it.each([
+            { timedOut: false, exitCode: 3, error: 'Exit code 3' },
+            { timedOut: true, exitCode: null, error: 'Timed out after 60 s' },
+        ])('keeps script output and fails the task with $error', async ({ timedOut, exitCode, error }) => {
+            mockShellExecute.mockResolvedValue({
+                success: false,
+                response: 'Script output',
+                result: { stdout: 'hello', stderr: '', exitCode },
+                durationMs: 100,
+                timedOut,
+            });
+            const executor = new CLITaskExecutor(store);
+            const task = { ...makeScriptTask(), config: { timeoutMs: 60_000 } };
+
+            const result = await executor.execute(task);
+            const process = store.processes.get('queue_sh-task-1');
+            expect(result.success).toBe(false);
+            expect(result.error?.message).toBe(error);
+            expect(result.result).toMatchObject({ success: false, result: { stdout: 'hello', stderr: '', exitCode } });
+            expect(task.result).toEqual(result.result);
+            expect(process).toMatchObject({ status: 'failed', error });
+            expect(process?.conversationTurns?.at(-1)?.content).toBe('Script output');
+        });
+
+        it('keeps a stopped script cancelled even if it exits non-zero', async () => {
+            let finish!: (value: object) => void;
+            mockShellExecute.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+            const executor = new CLITaskExecutor(store);
+            const task = makeScriptTask();
+            const running = executor.execute(task);
+            await vi.waitFor(() => expect(mockShellExecute).toHaveBeenCalledOnce());
+            executor.cancel(task.id);
+            finish({ success: false, response: 'Script output', result: { stdout: 'hello', stderr: '', exitCode: null }, durationMs: 10, timedOut: false });
+            await running;
+            const process = store.processes.get('queue_sh-task-1');
+            expect(process?.status).toBe('cancelled');
+            expect(process?.conversationTurns?.at(-1)?.content).toBe('Script output');
+        });
     });
 
     // ========================================================================
