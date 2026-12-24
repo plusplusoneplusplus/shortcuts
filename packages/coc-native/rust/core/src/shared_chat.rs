@@ -23,7 +23,9 @@ static ATTACHED_FILE: LazyLock<Regex> = LazyLock::new(|| {
     regex(r#"<attached_file((?:\s+[a-z]+="[^"]*")*)>\n([\s\S]*?)\n</attached_file>"#)
 });
 static TRAILING_FILES: LazyLock<Regex> = LazyLock::new(|| {
-    regex(r#"(?:\s*<attached_file(?:\s+[a-z]+="[^"]*")*>\n[\s\S]*?\n</attached_file>)+\s*$"#)
+    regex(
+        r#"(?:\s*<attached_file(?:\s+[a-z]+="[^"]*")*>\n(?:(?!\n</attached_file>)[\s\S])*\n</attached_file>)+\s*$"#,
+    )
 });
 static FIRST_FILE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?:^|\n\n)<attached_file\s"));
 static FILE_AT: LazyLock<Regex> = LazyLock::new(|| {

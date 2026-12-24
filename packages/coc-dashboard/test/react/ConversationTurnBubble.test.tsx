@@ -152,6 +152,19 @@ describe('ConversationTurnBubble — semantic hooks', () => {
         expect(spy).toHaveBeenCalledWith('Read this');
     });
 
+    it('keeps typed block text and words before real trailing attachments', async () => {
+        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const typed = '<attached_file name="x.txt" size="2">\nhi\n</attached_file>';
+        const content = `${typed}\nMY OWN WORDS\n\n<attached_file name="one.txt" type="text/plain" size="1">\n1\n</attached_file>`;
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
+        const visible = screen.getByTestId('user-plain-text').textContent ?? '';
+        expect(visible).toContain('<attached_file name="x.txt"');
+        expect(visible).toContain('MY OWN WORDS');
+        expect(screen.getAllByTestId('sent-file-chip')).toHaveLength(1);
+        await act(async () => { fireEvent.click(container.querySelector('.bubble-copy-btn') as HTMLButtonElement); });
+        expect(spy).toHaveBeenCalledWith(`${typed}\nMY OWN WORDS`);
+    });
+
     it('keeps middle and incomplete attachment-shaped text visible', () => {
         const content = '<attached_file name="typed.txt">\ncontent\n</attached_file>\n\nMore text';
         const { rerender } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
