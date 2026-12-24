@@ -275,6 +275,10 @@ fn limit_call(call: &mut TurnToolCall, max: usize, keep: &[String]) {
 /// events (`limit_turn_outputs` in coc-api's `tool-output.ts`). Args stay whole.
 pub fn limit_turn_outputs(turn: &mut Turn, max: Option<i32>, keep: &[String]) {
     let Some(max) = max else { return };
+    // A reply still streaming keeps its whole outputs: the live updates carry them whole too.
+    if turn.streaming {
+        return;
+    }
     let max = usize::try_from(max).unwrap_or(0);
     for call in &mut turn.tool_calls {
         limit_call(call, max, keep);

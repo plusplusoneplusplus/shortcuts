@@ -109,7 +109,8 @@ function limitedCall(call: TurnToolCall, cap: number, keepToolNames: readonly st
  * are built from them. Never mutates the input.
  */
 export function limitTurnToolOutputs(turn: Turn, maxBytes: number | undefined, keepToolNames: readonly string[] = []): Turn {
-    if (maxBytes === undefined) {return turn;}
+    // A reply still streaming keeps its whole outputs: the live updates carry them whole too.
+    if (maxBytes === undefined || turn.streaming) {return turn;}
     const cap = Math.max(0, maxBytes);
     const next = clone(TurnSchema, turn);
     let changed = false;

@@ -87,4 +87,10 @@ describe('limitTurnToolOutputs', () => {
         expect(limitTurnToolOutputs(t, undefined)).toBe(t);
         expect(limitTurnToolOutputs(t, 10_000)).toBe(t);
     });
+
+    it('leaves a streaming turn whole', () => {
+        const t = turn();
+        t.streaming = true;
+        expect(limitTurnToolOutputs(t, 11)).toBe(t);
+    });
 });
