@@ -1,6 +1,8 @@
 //! Bounded, transcript-free reads for relays and ownership checks.
 
 use super::sql::{integer, positional, text, text_column, truthy};
+use crate::ralph::json::Js;
+use crate::repo_groups::values::date_parse;
 use crate::sqlite::{Database, Result, Row, Value};
 
 /// `id`, `status`, `error`, and the metadata's `owner` (`$.workspaceId`) and
@@ -32,6 +34,32 @@ pub fn has_relay_user_turn(
          WHERE process_id = ? AND relay_request_id = ? AND role = 'user' LIMIT 1",
         vec![text(process_id), text(request_id)],
     )
+}
+
+/// The chat's user turns, oldest first, as `{at, turnSource, relayRequestId,
+/// content}`: the text only of those that hold `marker`, since it can be long.
+pub fn user_turns(database: &Database, process_id: &str, marker: &str) -> Result<Vec<Js>> {
+    let rows = database
+        .prepare(
+            "SELECT timestamp, turn_source, relay_request_id, \
+                CASE WHEN instr(content, ?) > 0 THEN content END AS content \
+             FROM conversation_turns WHERE process_id = ? AND role = 'user' ORDER BY turn_index",
+        )
+        .all(&positional(vec![text(marker), text(process_id)]))?;
+    let column = |row: &Row, name: &str| match row.get(name) {
+        Some(Value::Text(text)) => Js::str(&**text),
+        _ => Js::Undef,
+    };
+    let turn = |row: &Row| {
+        let at = date_parse(&column(row, "timestamp").js_string());
+        Js::obj(vec![
+            ("at", Js::Num(at)),
+            ("turnSource", column(row, "turn_source")),
+            ("relayRequestId", column(row, "relay_request_id")),
+            ("content", column(row, "content")),
+        ])
+    };
+    Ok(rows.iter().map(turn).collect())
 }
 
 /// A queued pending message carries the relay request.
