@@ -5,7 +5,7 @@
 //! `restart-resume.ts` and the start in its `server/index.ts`).
 //!
 //! The plan to continue a chat is its `metadata.restartResume`, which pages
-//! show; the message itself is a wake-up of [`ChatTimers`].
+//! show; the message itself is one of its [`ChatPlans`].
 
 use std::collections::HashSet;
 use std::sync::{Mutex, PoisonError};
@@ -20,34 +20,32 @@ use coc_native_core::provider_rules::{
     recently_active, resume_change, resume_plan, EarlierResume, ResumeChange, ResumePlan,
 };
 use coc_native_core::ralph::json::Js;
-use coc_native_core::repo_groups::values::date_parse;
 use coc_native_core::sqlite::{Database, Error as SqliteError, Parameters, Value as SqlValue};
-use coc_native_core::store::cron::{self, WakeupRecord};
+use coc_native_core::store::cron;
 use coc_native_core::store::process_ops::{get_turns_json, get_workspaces_json};
 use coc_native_core::transcripts::json::Json;
-use coc_native_core::triggers::lifecycle::random_uuid;
 use serde_json::{json, Value};
 
-use crate::chat_database::ChatDatabase;
-use crate::chat_timers::ChatTimers;
-use crate::live_config::LiveConfig;
+use crate::chat_plans::{text, time, ChatPlans, Kind};
 use crate::own_queues::OwnQueues;
 use crate::queue_place::SANDBOX_PREFIX;
 use crate::running_work::{end_reply, head, update, write_status_line};
 use crate::stores::Stores;
 
 const ORPHANED: &str = "Process orphaned by server restart";
-const CONTINUE: &str = "Continue where you left off. The CoC server restarted during your last turn, so it stopped partway. Check the current state of files and commands before repeating work.";
+/// The plans to continue a chat.
+const PLANS: Kind = Kind {
+    key: "restartResume",
+    prefix: "restart-resume_",
+    message: "Continue where you left off. The CoC server restarted during your last turn, so it stopped partway. Check the current state of files and commands before repeating work.",
+};
 /// Providers and connections to other servers are ready by then.
 const CONTINUE_AFTER_MS: f64 = 10_000.0;
-const PLAN: &str = "restartResume";
 
 type Stored<T> = Result<T, SqliteError>;
 
 pub struct RestartRecovery {
-    chats: ChatDatabase,
-    timers: Option<ChatTimers>,
-    settings: LiveConfig,
+    plans: ChatPlans,
     data_dir: String,
     cut_off: Mutex<CutOff>,
 }
@@ -64,9 +62,7 @@ struct CutOff {
 impl RestartRecovery {
     pub fn new(stores: &Stores, data_dir: &str) -> Option<Self> {
         Some(Self {
-            chats: stores.chats.clone()?,
-            timers: stores.chat_timers.clone(),
-            settings: stores.settings.clone()?,
+            plans: ChatPlans::new(stores, PLANS)?,
             data_dir: data_dir.to_owned(),
             cut_off: Mutex::default(),
         })
@@ -75,7 +71,7 @@ impl RestartRecovery {
     /// Settle the chats that the last run left in the middle of something.
     /// Those in `continued` have a task that goes on with them.
     pub fn settle(&self, continued: &HashSet<String>) -> Result<(), String> {
-        let database = self.chats.get().ok_or("the chat database is not open")?;
+        let database = self.plans.chats.get().ok_or("the chat database is not open")?;
         let failed = |error: SqliteError| error.to_string();
         let (mut chats, settled) = settle_chats(&database, continued).map_err(failed)?;
         if settled > 0 {
@@ -136,7 +132,7 @@ impl RestartRecovery {
             Ok(heads)
         };
         let queued = queues.continued(true);
-        for (chat, head) in self.chats.transaction(read).await? {
+        for (chat, head) in self.plans.chats.transaction(read).await? {
             if queued.contains(&chat) {
                 continue;
             }
@@ -169,13 +165,6 @@ impl RestartRecovery {
         Ok(())
     }
 
-    /// `chat` changed: its plan may be over.
-    pub async fn changed(&self, chat: &str) {
-        if let Err(error) = self.follow(chat).await {
-            eprintln!("[coc-server] cannot update the plan to continue the chat {chat}: {error}");
-        }
-    }
-
     /// `chat-act` for the plan to continue a chat; `None`: it is about
     /// something else.
     pub async fn act(&self, body: &Value) -> Option<Result<Value, String>> {
@@ -190,135 +179,114 @@ impl RestartRecovery {
 
     /// Continue `chat` now; false when it has no plan to.
     async fn resume_now(&self, chat: &str) -> Result<bool, String> {
-        let Some((head, plan)) = self.planned(chat).await? else { return Ok(false) };
-        let Some(timers) = self.timers().filter(|_| !plan.fired) else { return Ok(false) };
+        let Some(head) = self.plans.head(chat).await? else { return Ok(false) };
+        let Some(plan) = self.waiting(&head) else { return Ok(false) };
+        let Some(timers) = self.plans.timers() else { return Ok(false) };
         if text(&head, "status") != Some("failed") {
-            self.follow(chat).await?;
+            self.follow(chat, &head).await?;
             return Ok(false);
         }
-        timers.cancel_wakeup(plan.wakeup.clone()).await?;
-        let mut state = plan.state;
-        let wakeup = wakeup_id();
-        state.set("wakeupId", Js::str(&*wakeup));
-        state.set("firesAt", Js::str(iso_from_millis(now_millis())));
-        self.write(chat, Some(state)).await?;
-        timers.add_wakeup(message(chat, wakeup, &head), 0.0).await?;
+        self.plans.cancel_message(&plan).await?;
+        self.plans.make(timers, chat, plan, 0.0).await?;
         Ok(true)
     }
 
     /// Don't continue `chat`; false when it has no plan to.
     async fn cancel(&self, chat: &str) -> Result<bool, String> {
-        let Some((_, plan)) = self.planned(chat).await? else { return Ok(false) };
-        if plan.fired {
-            return Ok(false);
-        }
-        if let Some(timers) = &self.timers {
-            timers.cancel_wakeup(plan.wakeup).await?;
-        }
-        self.write(chat, None).await?;
+        let head = self.plans.head(chat).await?;
+        let Some(plan) = head.and_then(|head| self.waiting(&head)) else { return Ok(false) };
+        self.plans.cancel(chat, &plan).await?;
         Ok(true)
+    }
+
+    async fn follow(&self, chat: &str, head: &Js) -> Result<(), String> {
+        let Some(mut plan) = self.plan_of(head) else { return Ok(()) };
+        let (status, fired) = (text(head, "status").unwrap_or_default(), fired(&plan));
+        let now = now_millis() as f64;
+        match resume_change(status, fired, time(&plan.prop("firesAt")), now) {
+            ResumeChange::None => Ok(()),
+            ResumeChange::Cancel => self.plans.cancel(chat, &plan).await,
+            ResumeChange::Clear => self.plans.write(chat, None).await.map(drop),
+            ResumeChange::MarkFired => {
+                plan.set("fired", Js::Bool(true));
+                self.plans.write(chat, Some(plan)).await.map(drop)
+            }
+        }
+    }
+
+    fn plan_of(&self, head: &Js) -> Option<Js> {
+        self.plans.of(head).filter(|plan| matches!(plan.prop("attempt"), Js::Num(_)))
+    }
+
+    /// The plan whose message is still to come.
+    fn waiting(&self, head: &Js) -> Option<Js> {
+        self.plan_of(head).filter(|plan| !fired(plan))
     }
 
     fn cut_off(&self) -> std::sync::MutexGuard<'_, CutOff> {
         self.cut_off.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The timers, unless the settings turn them off.
-    fn timers(&self) -> Option<&ChatTimers> {
-        let on = |section: &str, key: &str| {
-            let config = self.settings.snapshot()?.config;
-            Some(config.prop(section).prop(key) == Js::Bool(true))
-        };
-        self.timers.as_ref().filter(|_| on("cron", "enabled") == Some(true))
-    }
-
-    fn enabled(&self) -> bool {
-        let config = self.settings.snapshot().map(|open| open.config);
-        config
-            .is_some_and(|config| config.prop("chat").prop("restartAutoResume") != Js::Bool(false))
-    }
-
     async fn plan(&self, chat: &str) -> Result<bool, String> {
-        let Some(timers) = self.timers().filter(|_| self.enabled()) else { return Ok(false) };
-        let id = chat.to_owned();
-        let now = now_millis() as f64;
-        let read = move |database: &Database| {
-            cron::ensure_wakeups_table(database)?;
-            let Some(head) = head(database, &id)? else { return Ok(None) };
-            let kind = head.prop("metadata").prop("type");
-            // Without a session there is nothing to continue.
-            if text(&head, "status") != Some("failed")
-                || head.prop("archived").truthy()
-                || !(kind.is_nullish() || kind == Js::str("chat"))
-                || !head.prop("sdkSessionId").truthy()
-            {
-                return Ok(None);
-            }
-            let turns = Js::parse(&get_turns_json(database, &id)?);
-            let last = match &turns {
-                Some(Js::Arr(turns)) => turns.last().map(|turn| turn.prop("timestamp")),
-                _ => None,
-            };
-            let times = [last.unwrap_or(Js::Undef), head.prop("endTime"), head.prop("startTime")];
-            let times: Vec<f64> = times.iter().filter_map(time).collect();
-            if !recently_active(&times, now) {
-                return Ok(None);
-            }
-            let earlier = Plan::of(&head);
-            let wakeup = match &earlier {
-                Some(plan) if !plan.fired => cron::get_wakeup(database, &plan.wakeup)?,
-                _ => None,
-            };
-            Ok(Some((head, earlier, wakeup.map(|wakeup| wakeup.status))))
+        let on = self.plans.setting("chat", "restartAutoResume") != Js::Bool(false);
+        let Some(timers) = self.plans.timers().filter(|_| on) else { return Ok(false) };
+        let (id, now) = (chat.to_owned(), now_millis() as f64);
+        let read = move |database: &Database| can_continue(database, &id, now);
+        let Some(head) = self.plans.chats.transaction(read).await? else { return Ok(false) };
+        let earlier = match self.plan_of(&head) {
+            Some(plan) => Some(self.earlier(plan).await?),
+            None => None,
         };
-        let Some((head, earlier, wakeup)) = self.chats.transaction(read).await? else {
-            return Ok(false);
-        };
-        // That of an earlier start must not fire beside the new one.
-        let waiting = wakeup.as_deref() == Some("pending");
-        if let Some(plan) = earlier.as_ref().filter(|_| waiting) {
-            timers.cancel_wakeup(plan.wakeup.clone()).await?;
-        }
-        let earlier = earlier.map(|plan| EarlierResume {
-            attempt: plan.attempt,
-            fired: plan.fired,
-            wakeup_cancelled: waiting,
-            wakeup_status: wakeup.filter(|_| !waiting),
-        });
         let attempt = match resume_plan(earlier.as_ref()) {
             ResumePlan::Skip => return Ok(false),
             ResumePlan::Schedule(attempt) => attempt,
             ResumePlan::GiveUp(attempt) => {
-                self.write(chat, None).await?;
+                self.plans.write(chat, None).await?;
                 eprintln!("[coc-server] the chat {chat} was cut off {attempt} times in a row, so it does not continue");
                 return Ok(false);
             }
         };
-        let wakeup = wakeup_id();
-        let state = Js::obj(vec![
+        let plan = Js::obj(vec![
             ("interruptedAt", Js::str(iso_from_millis(now as i64))),
-            ("firesAt", Js::str(iso_from_millis((now + CONTINUE_AFTER_MS) as i64))),
             ("attempt", Js::Num(attempt)),
-            ("wakeupId", Js::str(&*wakeup)),
         ]);
-        self.write(chat, Some(state)).await?;
-        timers.add_wakeup(message(chat, wakeup, &head), CONTINUE_AFTER_MS).await?;
+        self.plans.make(timers, chat, plan, CONTINUE_AFTER_MS).await?;
         Ok(true)
     }
 
-    async fn follow(&self, chat: &str) -> Result<(), String> {
-        let Some((head, plan)) = self.planned(chat).await? else { return Ok(()) };
-        let fires_at = time(&plan.state.prop("firesAt"));
-        let status = text(&head, "status").unwrap_or_default();
-        match resume_change(status, plan.fired, fires_at, now_millis() as f64) {
-            ResumeChange::None => Ok(()),
-            ResumeChange::Cancel => self.cancel(chat).await.map(drop),
-            ResumeChange::Clear => self.write(chat, None).await,
-            ResumeChange::MarkFired => {
-                let mut state = plan.state;
-                state.set("fired", Js::Bool(true));
-                self.write(chat, Some(state)).await
-            }
+    /// The plan of an earlier start, whose message must not go beside the new
+    /// one.
+    async fn earlier(&self, plan: Js) -> Result<EarlierResume, String> {
+        let (fired, id) = (fired(&plan), plan.prop("wakeupId").js_string());
+        let read = move |database: &Database| {
+            cron::ensure_wakeups_table(database)?;
+            cron::get_wakeup(database, &id)
+        };
+        let wakeup = match fired {
+            true => None,
+            false => self.plans.chats.transaction(read).await?.map(|wakeup| wakeup.status),
+        };
+        let waiting = wakeup.as_deref() == Some("pending");
+        if waiting {
+            self.plans.cancel_message(&plan).await?;
+        }
+        Ok(EarlierResume {
+            attempt: plan.prop("attempt").to_number(),
+            fired,
+            wakeup_cancelled: waiting,
+            wakeup_status: wakeup.filter(|_| !waiting),
+        })
+    }
+
+    /// `chat` changed: its plan may be over.
+    pub async fn changed(&self, chat: &str) {
+        let followed = match self.plans.head(chat).await {
+            Ok(Some(head)) => self.follow(chat, &head).await,
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = followed {
+            eprintln!("[coc-server] cannot update the plan to continue the chat {chat}: {error}");
         }
     }
 
@@ -331,88 +299,34 @@ impl RestartRecovery {
                     AND json_extract(metadata, '$.restartResume') IS NOT NULL",
             )
         };
-        self.chats.transaction(read).await
-    }
-
-    async fn planned(&self, chat: &str) -> Result<Option<(Js, Plan)>, String> {
-        let chat = chat.to_owned();
-        let read = move |database: &Database| {
-            let head = head(database, &chat)?;
-            Ok(head.and_then(|head| Plan::of(&head).map(|plan| (head, plan))))
-        };
-        self.chats.transaction(read).await
-    }
-
-    /// Store the plan `state`, or that there is none. A chat that ended well in
-    /// the meantime gets none, and its wake-up goes.
-    async fn write(&self, chat: &str, state: Option<Js>) -> Result<(), String> {
-        let id = chat.to_owned();
-        let wakeup = state.as_ref().map(|state| state.prop("wakeupId").js_string());
-        let write = move |database: &Database| {
-            let Some(head) = head(database, &id)? else { return Ok(false) };
-            let over = matches!(text(&head, "status"), Some("completed" | "cancelled"));
-            let refused = over && state.is_some();
-            let mut metadata = head.prop("metadata");
-            match state.filter(|_| !over) {
-                Some(state) => metadata.set(PLAN, state),
-                None if metadata.get(PLAN).is_some() => metadata.remove(PLAN),
-                None => return Ok(refused),
-            }
-            update(database, &id, vec![("metadata", metadata)])?;
-            Ok(refused)
-        };
-        let refused = self.chats.transaction(write).await?;
-        match (wakeup, &self.timers) {
-            (Some(wakeup), Some(timers)) if refused => timers.cancel_wakeup(wakeup).await,
-            _ => Ok(()),
-        }
+        self.plans.chats.transaction(read).await
     }
 }
 
-/// The plan to continue a chat.
-struct Plan {
-    state: Js,
-    wakeup: String,
-    attempt: f64,
-    fired: bool,
+fn fired(plan: &Js) -> bool {
+    plan.prop("fired").truthy()
 }
 
-impl Plan {
-    fn of(head: &Js) -> Option<Self> {
-        let state = head.prop("metadata").prop(PLAN);
-        let (Js::Str(wakeup), Js::Str(_), Js::Num(attempt)) =
-            (state.prop("wakeupId"), state.prop("firesAt"), state.prop("attempt"))
-        else {
-            return None;
-        };
-        Some(Self { wakeup, attempt, fired: state.prop("fired").truthy(), state })
+/// The record of `chat`, when it failed and is recent enough to continue.
+fn can_continue(database: &Database, chat: &str, now: f64) -> Stored<Option<Js>> {
+    let Some(head) = head(database, chat)? else { return Ok(None) };
+    let kind = head.prop("metadata").prop("type");
+    // Without a session there is nothing to continue.
+    if text(&head, "status") != Some("failed")
+        || head.prop("archived").truthy()
+        || !(kind.is_nullish() || kind == Js::str("chat"))
+        || !head.prop("sdkSessionId").truthy()
+    {
+        return Ok(None);
     }
-}
-
-fn wakeup_id() -> String {
-    let id = random_uuid().replace('-', "");
-    format!("restart-resume_{}", &id[..16])
-}
-
-/// The wake-up that has `chat` continue.
-fn message(chat: &str, id: String, head: &Js) -> WakeupRecord {
-    let workspace = head.prop("metadata").prop("workspaceId");
-    WakeupRecord {
-        id,
-        process_id: chat.to_owned(),
-        prompt: CONTINUE.to_owned(),
-        model: None,
-        status: "pending".to_owned(),
-        // Set when it is added.
-        created_at: String::new(),
-        fires_at: String::new(),
-        fired_at: None,
-        failure_reason: None,
-        workspace_id: match workspace {
-            Js::Str(workspace) => Some(workspace),
-            _ => None,
-        },
-    }
+    let turns = Js::parse(&get_turns_json(database, chat)?);
+    let last = match &turns {
+        Some(Js::Arr(turns)) => turns.last().map(|turn| turn.prop("timestamp")),
+        _ => None,
+    };
+    let times = [last.unwrap_or(Js::Undef), head.prop("endTime"), head.prop("startTime")];
+    let times: Vec<f64> = times.iter().filter_map(time).collect();
+    Ok(recently_active(&times, now).then_some(head))
 }
 
 /// Settle every chat that is still marked as running: the ones that failed so,
@@ -513,20 +427,6 @@ fn interrupted(database: &Database, intent: &Json) -> Stored<Vec<String>> {
         interrupted.push(chat.to_owned());
     }
     Ok(interrupted)
-}
-
-fn text<'a>(value: &'a Js, key: &str) -> Option<&'a str> {
-    match value.get(key) {
-        Some(Js::Str(text)) => Some(text),
-        _ => None,
-    }
-}
-
-fn time(value: &Js) -> Option<f64> {
-    match value {
-        Js::Str(text) if !text.is_empty() => Some(date_parse(text)).filter(|at| at.is_finite()),
-        _ => None,
-    }
 }
 
 fn ids(database: &Database, query: &str) -> Stored<Vec<String>> {

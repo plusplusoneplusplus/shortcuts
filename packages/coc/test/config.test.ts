@@ -728,6 +728,8 @@ timeout: 300
                 '  historyLimit: 25',
                 '  restartPolicy: requeue',
                 '  restartPickupDelayMs: 250',
+                '  quotaAutoPause:',
+                '    enabled: true',
                 'models:',
                 '  enabled:',
                 '    - gpt-4.1',
@@ -980,6 +982,9 @@ timeout: 300
                   },
                   "queue": {
                     "historyLimit": 25,
+                    "quotaAutoPause": {
+                      "enabled": true,
+                    },
                     "restartPickupDelayMs": 250,
                     "restartPolicy": "requeue",
                   },
