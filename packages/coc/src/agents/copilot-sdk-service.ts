@@ -20,7 +20,7 @@ import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
 import { copilotCompactResult, loadNativeCopilotCli, normalizeCopilotAccountQuota } from '@plusplusoneplusplus/coc-native';
 import { getAIServiceLogger } from './logger';
 import { copilotCatalogLaunch, copilotSpawnNote, createSdkClient, resolveCopilotCli } from './sdk-client-factory';
-import { agentCatalogInServer, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
+import { launchOrError, agentCatalogInServer, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { resolveCliStoredToken } from './cli-stored-token';
 import { readCopilotCredential } from './copilot-http/credentials';
 import { prepareWslAgent, wslAgentForCopilotSession, type WslAgent } from './wsl/wsl-agent';
@@ -373,6 +373,12 @@ export class CopilotSDKService implements ISDKService {
         const availability = await this.isAvailable();
         if (!availability.available) throw new Error(availability.error ?? 'Copilot SDK is not available');
         return { ...copilotCatalogLaunch(), entraClientId: DEFAULT_MICROSOFT_CLIENT_ID };
+    }
+
+    /** How coc-server runs a {@link transform} itself: over Copilot's endpoint, or on a CLI started like this. */
+    public async transformLaunch(): Promise<{ transport: 'direct' } | { transport: 'sdk'; launch: AgentLaunch | { error: string } }> {
+        validateTransport(this.transformTransport);
+        return this.transformTransport === 'direct' ? { transport: 'direct' } : { transport: 'sdk', launch: await launchOrError(this) };
     }
 
     public async getAccountQuota(gitHubToken?: string): Promise<IAccountQuotaResult> {

@@ -141,7 +141,7 @@ import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
-import { ChatPadStore } from './pad/pad-store';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import { PageCommentStore } from './comments/page-comments';
 
 // ============================================================================

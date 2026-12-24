@@ -16,7 +16,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
-import { ExtensionKind, ExtensionService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, ExtensionService, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { modelMetadataStore } from '../../src/agents';
 import { query } from '../../src/agents/claude-cli/query';
@@ -36,6 +36,7 @@ import { clearInstallStates, getInstallState, noteProviderInstall, providerInsta
 import { registerExtensionService } from '../../src/server/rpc/extension-service';
 import type { ProviderExtensionDeps } from '../../src/server/rpc/provider-extensions';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { fixDictationWithAI } from '../../src/server/voice/dictation-ai-fixes';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
@@ -141,7 +142,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             checkSdks: async () => ({ copilot: { available: true }, claude: { available: false, error: 'no Claude' } }),
         };
         const { events, queries } = agentProvidersFrontRegistration({ agentProviders: providers });
-        const answer = createFrontEventHandler([{ events, queries: { ...queries, 'provider-install': async body => {
+        const answer = createFrontEventHandler([{ events, queries: { ...queries, 'voice-context': async () => ({ dataDir: dir, config: {} }), 'provider-install': async body => {
             const plan = await queries!['provider-install'](body) as { status?: string };
             if (!missing || !plan.status) {return plan;}
             return { ...plan, status: getInstallState(String(body.provider)).status === 'installing' ? 'installing' : 'not-installed' };
@@ -159,6 +160,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             env: {
                 ...process.env, FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
                 COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server',
+                COC_STORE_OWNER_VOICE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server',
             },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
@@ -390,6 +392,18 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             }
             // Node waits for Claude as long as it takes.
             expect((await one({ provider: 'claude', prompt: 'please wait', timeoutMs: 1500 }, false)).answer.message).toBe('Request timed out after 1500ms');
+        }, 60_000);
+
+        it('Copilot fixes dictated words, asked the same', async () => {
+            extra.FAKE_COPILOT_SAYS = '[{"find":"sink","replace":"sync"}]';
+            const ask = async (prompt: string, timeoutMs: number) => (await tools.copilot.transform(prompt, { model: 'gpt-6-luna', timeoutMs })).text;
+            told();
+            expect(await fixDictationWithAI('sink it', { context: 'The PR is on GitHub.', terms: ['GitHub'], ask })).toBe('sync it');
+            const node = told();
+            const { text } = await createCocClient(ServerService, createCocTransport({ baseUrl })).fixDictation({ text: 'sink it', context: 'The PR is on GitHub.' });
+            expect(text).toBe('sync it');
+            expect(told()).toEqual(node);
+            expect(node.join('\n')).toContain('gpt-6-luna');
         }, 60_000);
 
         it('refuses the same questions', async () => {

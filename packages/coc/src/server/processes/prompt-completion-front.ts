@@ -5,6 +5,7 @@
  * ask it (Freehand).
  */
 import { ClaudeSDKService, CodexSDKService, CopilotSDKService, type ISDKService } from '../../agents';
+import { launchOrError } from '../../agents/server-agent-catalog';
 import type { FrontRegistration } from '../front-events';
 
 const AGENTS = [['copilot', CopilotSDKService], ['codex', CodexSDKService], ['claude', ClaudeSDKService]] as const;
@@ -16,7 +17,7 @@ export function promptCompletionFrontRegistration({ completionAi: ai }: { comple
                 for (const [provider, Service] of AGENTS) {
                     if (!(ai instanceof Service)) {continue;}
                     if (launch !== true) {return { provider };}
-                    return { provider, launch: await ai.catalogLaunch().catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) })) };
+                    return { provider, launch: await launchOrError(ai) };
                 }
                 return {};
             },

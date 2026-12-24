@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../../src/server/shared/router';
-import { ChatPadStore } from '../../../src/server/pad/pad-store';
+import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../../src/server/types';
 
 describe('Chat Pad process routes', () => {

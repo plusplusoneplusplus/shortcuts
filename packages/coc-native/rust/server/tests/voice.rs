@@ -119,6 +119,19 @@ async fn asks_nodes_ai_model_for_the_last_fixes() {
 }
 
 #[tokio::test]
+async fn asks_copilot_itself_when_it_starts_the_agents_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let reply = r#"[{"find":"sink","replace":"sync"}]"#;
+    let request = json!({ "text": "sink it to get hub", "context": "The PR is on GitHub." });
+    for (reply, text) in [(reply, "sync it to GitHub"), ("no idea", "sink it to GitHub")] {
+        let front = Front::with_voice_and_cli(offline(), context(&dir, json!({})), reply).await;
+        let fixed = front.rpc("ServerService/FixDictation", request.clone()).await;
+        assert_eq!(fixed, json!({ "text": text, "terms": ["GitHub"] }));
+        assert!(front.node_got().iter().all(|(path, _)| !path.ends_with("/dictation-ai")));
+    }
+}
+
+#[tokio::test]
 async fn installs_and_deletes_models_and_shows_node_the_same_state() {
     let dir = tempfile::tempdir().unwrap();
     let config = json!({ "enabled": true, "model": "tiny", "whisperPath": "/no/such/whisper" });
