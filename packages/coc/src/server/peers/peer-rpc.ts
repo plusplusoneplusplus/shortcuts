@@ -176,25 +176,20 @@ function connectTransport(channel: Pick<PeerChannel, 'request'>, peer: string, t
     });
 }
 
-/** Serve `rpc.call` from this server's own router. */
-export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => ConnectRouter | undefined): void {
+/** Runs one checked call against this server's own API. */
+export type PeerRpcRunner = (from: string, call: PeerRpcCall) => Promise<PeerRpcAnswer>;
+
+/** A {@link PeerRpcRunner} on `router`, once the server has one. */
+export function peerRpcRunner(router: () => ConnectRouter | undefined): PeerRpcRunner {
     let client: ReturnType<typeof createUniversalHandlerClient> | undefined;
-    channel.on<PeerRpcCall>(PEER_RPC, async event => {
-        const call = event.payload;
-        if (!call || typeof call.path !== 'string' || typeof call.body !== 'string') {throw new Error('malformed rpc call');}
-        if (!event.dialedIn) {
-            throw new Error(`server ${event.from} is connected to by this server and may not call it back`);
-        }
-        if (!PEER_RPC_METHODS.has(call.path) || !bodyAllowed(call)) {
-            throw new Error(`${call.path} ${REFUSED}`);
-        }
+    return async (from, call) => {
         if (!client) {
             const routes = router();
             if (!routes) {throw new Error('this server is still starting');}
             client = createUniversalHandlerClient(routes.handlers);
         }
         const header = new Headers(Object.entries(call.header ?? {}).filter(([key]) => HEADERS.includes(key.toLowerCase())));
-        header.set('x-coc-peer', event.from);
+        header.set('x-coc-peer', from);
         const response = await client({
             url: `https://peer${call.path}`,
             method: 'POST',
@@ -209,6 +204,27 @@ export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => 
             trailer: headerObject(response.trailer),
             body: body.toString('base64'),
         } satisfies PeerRpcAnswer;
+    };
+}
+
+/**
+ * Serve `rpc.call` from this server's own router while Node keeps the
+ * channel. With `COC_STORE_OWNER_PEER_CHANNEL=server`, `coc-server` checks
+ * each call by the same rules (`rust/server/src/peer_rpc.rs`: change both)
+ * and runs it with its own handler or, through `peer-rpc`, a {@link PeerRpcRunner}.
+ */
+export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => ConnectRouter | undefined): void {
+    const run = peerRpcRunner(router);
+    channel.on<PeerRpcCall>(PEER_RPC, async event => {
+        const call = event.payload;
+        if (!call || typeof call.path !== 'string' || typeof call.body !== 'string') {throw new Error('malformed rpc call');}
+        if (!event.dialedIn) {
+            throw new Error(`server ${event.from} is connected to by this server and may not call it back`);
+        }
+        if (!PEER_RPC_METHODS.has(call.path) || !bodyAllowed(call)) {
+            throw new Error(`${call.path} ${REFUSED}`);
+        }
+        return run(event.from, call);
     });
 }
 

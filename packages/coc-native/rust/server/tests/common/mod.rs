@@ -361,6 +361,9 @@ impl Front {
         if let (Some(providers), Some(store)) = (providers, &stores.accounts) {
             accounts::register(&mut registry, &node, store, providers);
         }
+        if let Some(links) = &stores.peer_channel {
+            links.answer_calls(&registry);
+        }
         let local = Arc::new(OnceLock::from(registry));
         tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
         Front { public, channel, seen, node_down, node: reached }
