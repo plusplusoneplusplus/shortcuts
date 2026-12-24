@@ -228,7 +228,12 @@ impl BoundHost<'_> {
         let tools = self.host.tools;
         let node = tools.node()?.clone();
         let reads = ChatReads::new(tools.0.chats.clone(), node, tools.0.transforms.clone());
-        let queue = Arc::new(ChatQueue { reads, queues: queues.clone(), sends: Sends::default() });
+        let queue = Arc::new(ChatQueue {
+            reads,
+            queues: queues.clone(),
+            sends: Sends::default(),
+            delivery: None,
+        });
         let id = match id {
             Js::Str(id) if !id.is_empty() => id.clone(),
             _ => uuid::Uuid::new_v4().to_string(),
