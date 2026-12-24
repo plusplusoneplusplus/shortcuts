@@ -41,6 +41,8 @@ Check an option against the installed SDK or CLI before relying on it, and test 
 
 Model ids are validated against the selected provider and never cross providers. Effort tiers (`very-low` to `high`) expand to a model and reasoning effort per provider. Catalogs come from the provider at run time; static metadata is only a fallback.
 
+Typing suggestions choose a fast, low-cost model from the provider's catalog unless one is set explicitly. Model failures appear in the suggestion settings, never as pop-ups in the composer. Node and coc-server use the same selection rule.
+
 ## Tools and MCP
 
 CoC's own tools reach every provider through one loopback MCP server, `coc_llm_tools`, with a random token per request. User MCP servers merge as described in [MCP settings](mcp-settings.md).

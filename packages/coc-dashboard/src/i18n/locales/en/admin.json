@@ -819,6 +819,7 @@
     "showGrayAutocompleteTextInThe": "Show gray autocomplete text in the message box.",
     "useAiForTypingSuggestions": "Use AI for typing suggestions",
     "writeTheSuggestionsWithAiFrom": "Write the suggestions with AI from your past messages in this workspace.",
+    "typingSuggestionModel": "Model: {{model}}",
     "marketplaces": "Marketplaces",
     "ownerRepoGitHubUrlOrFolder": "owner/repo, GitHub URL or folder",
     "marketplaceSource": "Marketplace source",

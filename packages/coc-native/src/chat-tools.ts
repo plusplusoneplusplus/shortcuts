@@ -149,11 +149,22 @@ export class ChatSideNotesManager {
 
 export interface PromptAutocompleteSettings {
     enabled: boolean;
+    /** Empty means choose from the provider's live catalog. */
     model: string;
     timeoutMs: number;
     maxHistoryItems: number;
     maxCompletionChars: number;
     includeGlobalHistory: boolean;
+}
+
+export interface PromptAutocompleteStatus {
+    model?: string;
+    error?: string;
+}
+
+/** An explicit available model, or a fast, low-cost model from this account's catalog. */
+export function promptAutocompleteModel(models: readonly { id: string }[], requested?: string): PromptAutocompleteStatus {
+    return run({ op: 'autocompleteModel', models, requested });
 }
 
 /** The saved `promptAutocomplete.ai` settings with their defaults; `force` turns AI on whatever they say. */

@@ -47,8 +47,84 @@ function makeContext() {
 }
 
 describe('PromptAutocompleteService', () => {
+    it('reads diagnostics from the completion owner, not the settings owner', async () => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'node-model', name: 'Node' }]),
+        };
+        const serverStatus = vi.fn()
+            .mockResolvedValueOnce({ model: 'server-model', error: 'Model "server-model" is not available.' })
+            .mockResolvedValueOnce(undefined);
+        const service = new PromptAutocompleteService({
+            store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any, serverStatus,
+        });
+        expect(await service.status()).toEqual({ model: 'server-model', error: 'Model "server-model" is not available.' });
+        expect(aiService.listModels).not.toHaveBeenCalled();
+        expect(await service.status()).toEqual({ model: 'node-model' });
+    });
+
+    it('does not replace an unavailable explicit model or expose errors while typing', async () => {
+        await writePrefs({ enabled: true, ai: { model: 'retired-model' } });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'available-model', name: 'Available' }]),
+            sendMessage: vi.fn(),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        expect(await service.getCompletion({ prefix: 'write a ', mode: 'ai' })).toEqual({ completion: null });
+        expect(aiService.sendMessage).not.toHaveBeenCalled();
+        expect(await service.status()).toEqual({ model: 'retired-model', error: 'Model "retired-model" is not available.' });
+    });
+
+    it('keeps inference errors in settings and clears them after a successful retry', async () => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'available-model', name: 'Available' }]),
+            sendMessage: vi.fn()
+                .mockResolvedValueOnce({ success: false, error: 'Model "available-model" is not available.' })
+                .mockResolvedValue({ success: true, response: '{"completion":"test"}' }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        expect(await service.getCompletion({ prefix: 'write a ', mode: 'ai' })).toEqual({ completion: null });
+        expect(await service.status()).toEqual({ model: 'available-model', error: 'Model "available-model" is not available.' });
+        expect(await service.getCompletion({ prefix: 'add a ', mode: 'ai' })).toEqual({ completion: 'test', source: 'ai' });
+        expect(await service.status()).toEqual({ model: 'available-model' });
+    });
+
+    it('discovers a replacement when an automatic model disappears', async () => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn()
+                .mockResolvedValueOnce([{ id: 'first', name: 'First' }])
+                .mockResolvedValue([{ id: 'second', name: 'Second' }]),
+            sendMessage: vi.fn().mockResolvedValue({ success: false, error: 'Model "first" is not available.' }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        await service.getCompletion({ prefix: 'write a ', mode: 'ai' });
+        expect(await service.status()).toEqual({ model: 'second' });
+    });
+
+    it('shows empty-catalog and discovery errors only in settings, and retries discovery', async () => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn().mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('Sign in required'))
+                .mockResolvedValue([{ id: 'recovered', name: 'Recovered' }]),
+            sendMessage: vi.fn(),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        expect(await service.getCompletion({ prefix: 'write a ', mode: 'ai' })).toEqual({ completion: null });
+        expect(await service.status()).toEqual({ error: 'No available model for typing suggestions.' });
+        const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31_000);
+        try {
+            expect(await service.status()).toEqual({ error: 'Sign in required' });
+            expect(await service.status()).toEqual({ model: 'recovered' });
+        } finally {
+            later.mockRestore();
+        }
+        expect(aiService.sendMessage).not.toHaveBeenCalled();
+    });
+
     it('does not prewarm a Copilot client while autocomplete is off', async () => {
-        const aiService = { sendMessage: vi.fn(), createClient: vi.fn(async () => ({})) };
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]), sendMessage: vi.fn(), createClient: vi.fn(async () => ({})) };
         const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
         await service.prewarm();
         await writePrefs({ enabled: false, ai: { enabled: true } });
@@ -62,7 +138,7 @@ describe('PromptAutocompleteService', () => {
     it('prewarms one client with a tiny request when AI autocomplete is on', async () => {
         await writePrefs({ enabled: true });
         const client = {};
-        const aiService = { sendMessage: vi.fn(async () => ({ success: true, response: '{"completion":null}' })), createClient: vi.fn(async () => client) };
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]), sendMessage: vi.fn(async () => ({ success: true, response: '{"completion":null}' })), createClient: vi.fn(async () => client) };
         const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
         await service.prewarm();
         expect(aiService.createClient).toHaveBeenCalledTimes(1);
@@ -73,7 +149,7 @@ describe('PromptAutocompleteService', () => {
         await writePrefs({ enabled: true, ai: { enabled: false } });
         const store = makeStore();
         store.getBestPromptCompletion.mockReturnValue({ completion: 'queue test', source: 'initial' });
-        const aiService = { sendMessage: vi.fn() };
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]), sendMessage: vi.fn() };
 
         const service = new PromptAutocompleteService({ store: store as any, dataDir: tmpDir, aiService: aiService as any });
         const result = await service.getCompletion({ prefix: 'fix the ', workspaceId: 'ws1' });
@@ -111,7 +187,7 @@ describe('PromptAutocompleteService', () => {
         const store = makeStore();
         store.getBestPromptCompletion.mockReturnValue({ completion: 'history suffix', source: 'initial' });
         store.getPromptAutocompleteContext.mockReturnValue(makeContext());
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'queue autocomplete tests' }),
@@ -123,7 +199,7 @@ describe('PromptAutocompleteService', () => {
 
         expect(result).toEqual({ completion: 'queue autocomplete tests', source: 'ai' });
         expect(aiService.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-            model: 'gpt-4.1',
+            model: 'available-fast',
             // Behind the 20 s after which the model is stopped.
             timeoutMs: 25000,
             loadDefaultMcpConfig: false,
@@ -137,7 +213,7 @@ describe('PromptAutocompleteService', () => {
         store.getBestPromptCompletion.mockReturnValue({ completion: 'history suffix', source: 'initial' });
         store.getPromptAutocompleteContext.mockReturnValue(makeContext());
         // Never answers, not even when it is stopped.
-        const aiService = { sendMessage: vi.fn(() => new Promise(() => {})) };
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]), sendMessage: vi.fn(() => new Promise(() => {})) };
 
         const service = new PromptAutocompleteService({ store: store as any, dataDir: tmpDir, aiService: aiService as any });
         const result = await service.getCompletion({ prefix: 'fix the ', workspaceId: 'ws1' });
@@ -153,7 +229,7 @@ describe('PromptAutocompleteService', () => {
         const store = makeStore();
         store.getBestPromptCompletion.mockReturnValue({ completion: 'history suffix', source: 'follow-up' });
         store.getPromptAutocompleteContext.mockReturnValue(makeContext());
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: 'Sure, I can help with that.',
@@ -170,7 +246,7 @@ describe('PromptAutocompleteService', () => {
         await writePrefs({ enabled: true, ai: { enabled: true, includeGlobalHistory: false } });
         const store = makeStore();
         store.getBestPromptCompletion.mockReturnValue({ completion: 'history suffix', source: 'initial' });
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'queue test' }),
@@ -191,7 +267,7 @@ describe('PromptAutocompleteService', () => {
         const store = makeStore();
         store.getBestPromptCompletion.mockReturnValue(null);
         store.getPromptAutocompleteContext.mockReturnValue(makeContext());
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'queue autocomplete tests' }),
@@ -215,7 +291,7 @@ describe('PromptAutocompleteService', () => {
             recentProcessTurns: [],
             historyFingerprint: '0::0',
         });
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'e' }),
@@ -239,7 +315,7 @@ describe('PromptAutocompleteService', () => {
             recentProcessTurns: [],
             historyFingerprint: '0::0',
         });
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'e' }),
@@ -254,7 +330,7 @@ describe('PromptAutocompleteService', () => {
     });
 
     it('honors the promptAutocomplete.ai.model preference override', async () => {
-        await writePrefs({ enabled: true, ai: { enabled: true, model: 'claude-haiku-4.5' } });
+        await writePrefs({ enabled: true, ai: { enabled: true, model: 'explicit-model' } });
         const store = makeStore();
         store.getBestPromptCompletion.mockReturnValue(null);
         store.getPromptAutocompleteContext.mockReturnValue({
@@ -263,7 +339,7 @@ describe('PromptAutocompleteService', () => {
             recentProcessTurns: [],
             historyFingerprint: '0::0',
         });
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'e' }),
@@ -274,7 +350,7 @@ describe('PromptAutocompleteService', () => {
         await service.getCompletion({ prefix: 'Hello, please rebas', workspaceId: 'ws1' });
 
         expect(aiService.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
-            model: 'claude-haiku-4.5',
+            model: 'explicit-model',
         }));
     });
 
@@ -283,7 +359,7 @@ describe('PromptAutocompleteService', () => {
         const store = {
             getBestPromptCompletion: vi.fn().mockReturnValue(null),
         };
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'e' }),
@@ -308,7 +384,7 @@ describe('PromptAutocompleteService', () => {
             recentProcessTurns: [],
             historyFingerprint: '0::0',
         });
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'e>' }),
@@ -332,7 +408,7 @@ describe('PromptAutocompleteService', () => {
         await writePrefs({ enabled: true });
         const store = makeStore();
         store.getBestPromptCompletion.mockReturnValue(null);
-        const aiService = {
+        const aiService = { listModels: vi.fn(async () => [{ id: "available-fast", name: "Fast" }, { id: "explicit-model", name: "Explicit" }]),
             sendMessage: vi.fn().mockResolvedValue({
                 success: true,
                 response: JSON.stringify({ completion: 'e' }),

@@ -63,7 +63,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         fs.rmSync(log(owner), { force: true });
         return lines.map(line => JSON.parse(line.replace(UUID, '<id>')) as { method?: string; params?: Record<string, unknown>; answer?: unknown })
             // Each client says hello in its own words, which its own tests cover.
-            .filter(line => line.method !== 'connect');
+            .filter(line => line.method !== 'connect' && line.method !== 'models.list');
     };
     const prefer = (promptAutocomplete: unknown) => fs.writeFileSync(path.join(dir, 'data', 'preferences.json'), JSON.stringify({ global: { promptAutocomplete } }));
 
@@ -202,13 +202,22 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     }, 60_000);
 
     it('asks the model with the closest prompts, and refuses it every permission', async () => {
-        prefer({ enabled: true, ai: { model: 'my-model' } });
+        prefer({ enabled: true, ai: { model: 'fake-large' } });
         const found = await both({ prefix: 'Fix the lo complete: gin form', workspaceId: 'ws-a', processId: 'one', surface: 'queue' });
         expect(found).toMatchObject({ completion: 'gin form', source: 'ai', historySource: '' });
         expect(found.prompts).toHaveLength(1);
         expect(found.prompts[0]).toContain('- and push it');
-        expect(found.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'my-model' });
+        expect(found.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-large' });
         expect(found.lines).toContainEqual(expect.objectContaining({ params: expect.objectContaining({ result: { kind: 'reject' } }) }));
+    }, 60_000);
+
+    it('chooses a model from the live catalog and never replaces an unavailable explicit model', async () => {
+        prefer({ enabled: true });
+        const found = await both({ prefix: 'Dynamic complete: model', mode: 'ai' });
+        expect(found.lines.find(line => line.method === 'session.create')!.params).toMatchObject({ model: 'fake-small' });
+        prefer({ enabled: true, ai: { model: 'retired-model' } });
+        expect(await both({ prefix: 'Unavailable complete: hidden', mode: 'ai' })).toMatchObject({ completion: '', prompts: [] });
+        prefer({ enabled: true });
     }, 60_000);
 
     it('keeps an answer for the same text, and asks again for another place', async () => {
@@ -261,9 +270,16 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     describe.each(['codex', 'claude'] as const)('a server that runs on %s', agent => {
         /** What the tool was told since the last look. */
         const heard = () => {
-            const lines = fs.existsSync(toolLog()) ? fs.readFileSync(toolLog(), 'utf8').replace(UUID, '<id>').replace(/"pid":\d+,/g, '') : '';
+            let text = fs.existsSync(toolLog()) ? fs.readFileSync(toolLog(), 'utf8') : '';
             fs.rmSync(toolLog(), { force: true });
-            return lines;
+            if (agent === 'claude') {
+                const records = text.split('\n').filter(Boolean).map(line => JSON.parse(line) as { pid: number; method?: string; params?: string[] });
+                // Standalone catalog reads have their own tests; compare inference only.
+                const discovery = new Set(records.filter(line => line.method === 'start'
+                    && line.params?.includes('--tools') && !line.params.includes('--model')).map(line => line.pid));
+                text = records.filter(line => !discovery.has(line.pid)).map(line => JSON.stringify(line)).join('\n') + '\n';
+            }
+            return text.replace(UUID, '<id>').replace(/"pid":\d+,/g, '');
         };
         /** Its lines; the JSON of each read, since only the order of its keys differs. */
         const lines = (text: string) => text.split('\n').map(line => { const at = line.indexOf('{'); return at < 0 ? line : [line.slice(0, at), JSON.parse(line.slice(at)) as unknown]; });
@@ -275,7 +291,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         });
 
         it('asks its model the same', async () => {
-            const model = agent === 'claude' ? 'claude-mine-1' : 'my-model';
+            const model = agent === 'claude' ? 'sonnet' : 'my-model';
             // Off while it is made: it would ask something small at the start.
             prefer({ enabled: false });
             const ours = createPromptSuggestionOps(store, path.join(dir, 'data'), service);

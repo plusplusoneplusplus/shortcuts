@@ -14,7 +14,7 @@
 //! Node says which agent that is, and asks Freehand itself.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use coc_api::v1::{CompletePromptRequest, CompletePromptResponse};
@@ -29,9 +29,10 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::time::Instant;
 
-use crate::agent_catalog::Launch;
+use crate::agent_catalog::{AgentCatalog, Launch};
 use crate::chat_database::ChatDatabase;
 use crate::copilot_cli::CopilotCli;
+use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::one_shot::{OneShots, Question, COPILOT_BACKSTOP};
 use crate::rpc::{self, Upstream};
 use crate::services::{failed, node_query_failed, Answer};
@@ -92,6 +93,9 @@ struct Inner {
     /// Held while it starts.
     cli: tokio::sync::Mutex<Option<Arc<CopilotCli>>>,
     models: OneShots,
+    catalog: AgentCatalog,
+    model_error: Mutex<Option<(String, String, String)>>,
+    served_by: OnceLock<Upstream>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -134,9 +138,79 @@ impl Inner {
 }
 
 impl PromptCompletion {
-    pub fn new(chats: ChatDatabase) -> Self {
+    pub fn new(chats: ChatDatabase, catalog: AgentCatalog) -> Self {
         let (answers, cli, models) = Default::default();
-        Self(Arc::new(Inner { chats, answers, cli, models }))
+        Self(Arc::new(Inner {
+            chats,
+            answers,
+            cli,
+            models,
+            catalog,
+            model_error: Mutex::new(None),
+            served_by: OnceLock::new(),
+        }))
+    }
+
+    pub fn serve(&self, node: Upstream) {
+        let _ = self.0.served_by.set(node);
+    }
+
+    /// Settings can still be Node's when this process completes prompts.
+    pub fn register(&self, registry: &mut Registry) {
+        let this = self.clone();
+        registry.register("prompt_completion", "status", move |_| {
+            let this = this.clone();
+            async move {
+                match this.served_status().await {
+                    Ok(Some(status)) => {
+                        let status: serde_json::Value = serde_json::from_str(&status.to_json())
+                            .map_err(|error| {
+                                ChannelError::new(ErrorCode::Internal, error.to_string())
+                            })?;
+                        Ok(json!({ "status": status }))
+                    }
+                    Ok(None) | Err(Answer::Decline) => Ok(json!({ "status": null })),
+                    Err(error) => Err(ChannelError::new(ErrorCode::Internal, format!("{error:?}"))),
+                }
+            }
+        });
+    }
+
+    pub async fn served_status(&self) -> Result<Option<Js>, Answer> {
+        let Some(node) = self.0.served_by.get() else { return Ok(None) };
+        self.status(node).await.map(Some)
+    }
+
+    /// Settings-only diagnostics; never sent to the typing surface.
+    pub async fn status(&self, node: &Upstream) -> Result<Js, Answer> {
+        let Some(saved) = self.0.preference() else { return Ok(Js::obj(vec![])) };
+        let ai = ai_settings(&saved, false);
+        if !ai.prop("enabled").truthy() {
+            return Ok(Js::obj(vec![]));
+        }
+        let provider = ask_node(node, false).await?.provider.ok_or(Answer::Decline)?;
+        let mut status = self.resolve_model(node, &provider, &ai.prop("model")).await;
+        if status.prop("error").is_nullish() {
+            if let Some((agent, model, error)) = &*lock(&self.0.model_error) {
+                if agent == &provider && text(&status.prop("model")) == model {
+                    status.set("error", Js::str(error));
+                }
+            }
+        }
+        Ok(status)
+    }
+
+    async fn resolve_model(&self, node: &Upstream, provider: &str, requested: &Js) -> Js {
+        let models = match launch(node).await {
+            Ok(launch) => Js::Arr(self.0.catalog.models(provider, &launch).await.as_ref().clone()),
+            Err(error) => {
+                let model = text(requested);
+                let error =
+                    if model.is_empty() { error } else { format!("Model \"{model}\": {error}") };
+                return Js::obj(vec![("model", requested.clone()), ("error", Js::str(error))]);
+            }
+        };
+        rule("autocompleteModel", vec![("models", models), ("requested", requested.clone())])
     }
 
     /// Start the CLI and ask it something small, when the user has this on.
@@ -149,7 +223,11 @@ impl PromptCompletion {
         let provider = ask_node(&node, false).await.ok().and_then(|agent| agent.provider);
         // Only Copilot's CLI is kept, so only that one gains by it.
         if provider.as_deref() == Some(COPILOT) {
-            let model = ai.prop("model");
+            let status = self.resolve_model(&node, COPILOT, &ai.prop("model")).await;
+            if !status.prop("error").is_nullish() {
+                return;
+            }
+            let model = status.prop("model");
             self.ask_model(&node, COPILOT, WARM_UP, text(&model), WARM_UP_TIMEOUT_MS).await;
         }
     }
@@ -190,7 +268,11 @@ impl PromptCompletion {
     ) -> Option<CompletePromptResponse> {
         let past = if mode == Mode::Ai { None } else { self.past_prompt(&req.prefix).await };
         let Some((provider, ai)) = ai else { return past };
-        let (model, everywhere) = (ai.prop("model"), ai.prop("includeGlobalHistory").truthy());
+        let status = self.resolve_model(node, &provider, &ai.prop("model")).await;
+        if !status.prop("error").is_nullish() {
+            return past;
+        }
+        let (model, everywhere) = (status.prop("model"), ai.prop("includeGlobalHistory").truthy());
         let given = |id: &str| Some(id.to_owned()).filter(|id| !id.is_empty());
         let options = AutocompleteOptions {
             workspace_id: given(&req.project_id),
@@ -211,6 +293,7 @@ impl PromptCompletion {
             if mode == Mode::Ai { "ai" } else { "hybrid" },
             trim_prefix(&req.prefix),
             &history.history_fingerprint,
+            &provider,
             text(&model),
         ]
         .join("\x1f");
@@ -309,9 +392,30 @@ impl PromptCompletion {
                 Err(error) => Err(error),
             }
         };
-        let reply = reply.inspect_err(|error| {
-            eprintln!("[coc-server] asking {provider} to complete a prompt: {error}");
-        });
+        match &reply {
+            Ok(_) => {
+                let mut error = lock(&self.0.model_error);
+                if error
+                    .as_ref()
+                    .is_some_and(|(agent, failed, _)| agent == provider && failed == model)
+                {
+                    *error = None;
+                }
+            }
+            Err(error) => {
+                *lock(&self.0.model_error) = Some((
+                    provider.to_owned(),
+                    model.to_owned(),
+                    if error.contains(&format!("\"{model}\"")) {
+                        error.clone()
+                    } else {
+                        format!("Model \"{model}\": {error}")
+                    },
+                ));
+                self.0.catalog.forget_models(Some(provider));
+                eprintln!("[coc-server] asking {provider} to complete a prompt: {error}");
+            }
+        }
         reply.ok().map(|reply| reply.text).filter(|text| !text.is_empty())
     }
 

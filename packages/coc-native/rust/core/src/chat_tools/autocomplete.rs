@@ -11,9 +11,6 @@ use crate::forge_utils::js_trim;
 use crate::ralph::json::Js;
 use crate::ralph::text::{advance_utf16, js_trim_end};
 
-/// The fastest model that reliably answers in JSON. `gpt-5-mini` spends
-/// seconds reasoning and `claude-haiku-4.5` answers in plain text.
-const DEFAULT_MODEL: &str = "gpt-4.1";
 /// Earlier prompts quoted as style hints; every token costs latency.
 const MAX_HINTS: usize = 3;
 
@@ -36,12 +33,49 @@ pub(super) fn settings(ai: &Js, force: bool) -> Js {
     };
     Js::obj(vec![
         ("enabled", if force { Js::Bool(true) } else { or("enabled", Js::Bool(true)) }),
-        ("model", or("model", Js::str(DEFAULT_MODEL))),
+        ("model", or("model", Js::str(""))),
         ("timeoutMs", or("timeoutMs", Js::Num(20_000.0))),
         ("maxHistoryItems", or("maxHistoryItems", Js::Num(12.0))),
         ("maxCompletionChars", or("maxCompletionChars", Js::Num(160.0))),
         ("includeGlobalHistory", or("includeGlobalHistory", Js::Bool(false))),
     ])
+}
+
+/// Choose only from this account's live catalog. Prefer models without a
+/// reasoning pass, then the lowest advertised request cost. Ties keep the
+/// provider's ordering; no model name is a fallback.
+pub(super) fn model(models: &Js, requested: &Js) -> Js {
+    let requested = js_trim(text(requested));
+    let available = |model: &&Js| {
+        !text(&model.prop("id")).is_empty()
+            && model.prop("policy").prop("state") != Js::str("disabled")
+    };
+    let models: Vec<_> = items(models).iter().filter(available).collect();
+    let reasoning = |model: &Js| {
+        model.prop("capabilities").prop("supports").prop("reasoningEffort").truthy()
+            || !items(&model.prop("supportedReasoningEfforts")).is_empty()
+    };
+    let cost = |model: &Js| match model.prop("billing").prop("multiplier") {
+        Js::Num(cost) if cost.is_finite() && cost >= 0.0 => cost,
+        _ => f64::INFINITY,
+    };
+    let chosen = if requested.is_empty() {
+        models.into_iter().min_by(|a, b| {
+            reasoning(a).cmp(&reasoning(b)).then_with(|| cost(a).total_cmp(&cost(b)))
+        })
+    } else {
+        models.into_iter().find(|model| text(&model.prop("id")) == requested)
+    };
+    match chosen {
+        Some(model) => Js::obj(vec![("model", model.prop("id"))]),
+        None if requested.is_empty() => {
+            Js::obj(vec![("error", Js::str("No available model for typing suggestions."))])
+        }
+        None => Js::obj(vec![
+            ("model", Js::str(requested)),
+            ("error", Js::str(format!("Model \"{requested}\" is not available."))),
+        ]),
+    }
 }
 
 /// What the model is asked, with the user's closest earlier prompts.

@@ -259,6 +259,10 @@ function onSession(id, method, params) {
     switch (method) {
         case 'session.create':
         case 'session.resume':
+            if (params.model && params.model === process.env.FAKE_COPILOT_UNAVAILABLE_MODEL) {
+                write({ jsonrpc: '2.0', id, error: { code: -32602, message: `Model "${params.model}" is not available.` } });
+                return;
+            }
             if (method === 'session.resume' && sessionId === 'missing') {
                 write({ jsonrpc: '2.0', id, error: { code: -32002, message: 'Session not found: missing' } });
                 return;

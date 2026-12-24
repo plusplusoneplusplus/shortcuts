@@ -16,6 +16,43 @@ use coc_native_core::store::schema;
 static GOLDEN: LazyLock<Js> =
     LazyLock::new(|| Js::parse(include_str!("fixtures/chat_tools/golden.json")).expect("golden"));
 
+#[test]
+fn autocomplete_chooses_only_available_catalog_models() {
+    let choose = |models: &str, requested: &str| {
+        chat_tools::run(&Js::obj(vec![
+            ("op", Js::str("autocompleteModel")),
+            ("models", Js::parse(models).unwrap()),
+            ("requested", Js::str(requested)),
+        ]))
+        .unwrap()
+    };
+    let models = r#"[
+        {"id":"disabled","policy":{"state":"disabled"},"billing":{"multiplier":0}},
+        {"id":"reasoning","supportedReasoningEfforts":["low"],"billing":{"multiplier":0}},
+        {"id":"large","billing":{"multiplier":2}},
+        {"id":"small","billing":{"multiplier":0.25}},
+        {"id":"unknown-cost"}
+    ]"#;
+    assert_eq!(choose(models, "").prop("model"), Js::str("small"));
+    assert_eq!(choose(models, " large ").prop("model"), Js::str("large"));
+    for model in ["disabled", "retired"] {
+        let status = choose(models, model);
+        assert_eq!(status.prop("model"), Js::str(model));
+        assert_eq!(status.prop("error"), Js::str(format!("Model \"{model}\" is not available.")));
+    }
+    assert_eq!(
+        choose("[]", "").prop("error"),
+        Js::str("No available model for typing suggestions.")
+    );
+    assert_eq!(choose(r#"[{"id":"new-model"}]"#, "").prop("model"), Js::str("new-model"));
+    assert_eq!(choose(r#"[{"id":"first"},{"id":"second"}]"#, "").prop("model"), Js::str("first"));
+    assert_eq!(
+        choose(r#"[{"id":"only-reasoning","supportedReasoningEfforts":["low"]}]"#, "")
+            .prop("model"),
+        Js::str("only-reasoning")
+    );
+}
+
 fn list(value: Js) -> Vec<Js> {
     match value {
         Js::Arr(items) => items,

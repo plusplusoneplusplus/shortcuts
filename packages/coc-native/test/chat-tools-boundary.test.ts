@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
     buildRegionAskPrompt, buildSideNotePrompt, chatImageAttachments, chatImageIdsBlock, ChatLayout, ChatLayoutError, ChatSideNotesManager,
-    initializeProcessDatabase, NativeDatabase, promptAutocompleteSettings, promptCompletionPrompt, pullRequestResolveVerdict, readPromptCompletion,
+    initializeProcessDatabase, NativeDatabase, promptAutocompleteModel, promptAutocompleteSettings, promptCompletionPrompt, pullRequestResolveVerdict, readPromptCompletion,
     ThreadResolveRequests, threadResolveVerdict,
 } from '../src';
 
@@ -50,6 +50,12 @@ describe('side notes', () => {
 });
 
 describe('prompt autocomplete', () => {
+    it('selects from the live catalog and reports a missing explicit model', () => {
+        expect(promptAutocompleteModel([{ id: 'current-model' }])).toEqual({ model: 'current-model' });
+        expect(promptAutocompleteModel([{ id: 'current-model' }], 'retired-model')).toEqual({
+            model: 'retired-model', error: 'Model "retired-model" is not available.',
+        });
+    });
     it('fills in settings, builds the prompt and reads the answer', () => {
         expect(promptAutocompleteSettings(undefined).enabled).toBe(true);
         expect(promptAutocompleteSettings({ enabled: false }, true).enabled).toBe(true);
