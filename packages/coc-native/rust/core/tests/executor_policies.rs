@@ -9,7 +9,7 @@ use std::path::Path;
 use coc_native_core::executors::{chat_image, tool_approval, tool_ledger, turn_policy};
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::transcripts::json::Json;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 fn golden() -> Value {
     serde_json::from_str(include_str!("fixtures/executor_policies/golden.json")).unwrap()
@@ -170,6 +170,7 @@ fn turn_reasoning_matches_the_typescript() {
             model_id: input.get("modelId").and_then(Value::as_str),
             model: present("model"),
             requested_effort: input.get("requestedEffort").and_then(Value::as_str),
+            chat_effort: None,
             lowest_effort: input["lowestEffort"] == Value::Bool(true),
             models: present("models"),
         });
@@ -184,6 +185,78 @@ fn turn_reasoning_matches_the_typescript() {
         );
         assert_eq!(out, case["out"].as_str(), "{case}");
     }
+}
+
+#[test]
+fn a_chat_keeps_its_own_effort() {
+    let model = json!({ "id": "m", "supportedReasoningEfforts": ["low", "medium", "high"], "defaultReasoningEffort": "high" });
+    let models = json!({ "providers": { "claude": { "reasoningEfforts": { "m": "medium" } } } });
+    let run = |requested, chat, lowest, models| {
+        let out = turn_policy::resolve_reasoning(&turn_policy::ReasoningInput {
+            provider: "claude",
+            model_id: Some("m"),
+            model: Some(&model),
+            requested_effort: requested,
+            chat_effort: chat,
+            lowest_effort: lowest,
+            models,
+        });
+        let turn_policy::ReasoningOutcome::Selected { selection, warning, .. } = out else {
+            panic!("{out:?}");
+        };
+        (selection.reasoning_effort.unwrap().as_str(), warning.is_some())
+    };
+    let saved = Some(&models);
+    assert_eq!(run(Some("high"), Some("low"), false, saved), ("high", false));
+    assert_eq!(run(None, Some("low"), false, saved), ("low", false));
+    assert_eq!(run(None, None, false, saved), ("medium", false));
+    assert_eq!(run(None, None, false, None), ("high", false));
+    // One the model does not take gives way to the saved default.
+    assert_eq!(run(None, Some("xhigh"), false, saved), ("medium", true));
+    assert_eq!(run(None, Some("high"), true, saved), ("low", false));
+}
+
+#[test]
+fn an_effort_is_left_out_when_nobody_picked_a_model() {
+    let run_on = |provider, model_id, model: Option<Value>, requested, chat| {
+        turn_policy::resolve_reasoning(&turn_policy::ReasoningInput {
+            provider,
+            model_id,
+            model: model.as_ref(),
+            requested_effort: requested,
+            chat_effort: chat,
+            lowest_effort: false,
+            models: None,
+        })
+    };
+    let run = |id, model, requested, chat| run_on("copilot", id, model, requested, chat);
+    let effort = |out| match out {
+        turn_policy::ReasoningOutcome::Selected { selection, warning, .. } => {
+            Ok((selection.reasoning_effort.map(|e| e.as_str()), warning.is_some()))
+        }
+        turn_policy::ReasoningOutcome::Failed { message, .. } => Err(message),
+    };
+    let none = json!({ "id": "auto", "supportedReasoningEfforts": [] });
+    let some = json!({ "id": "auto", "supportedReasoningEfforts": ["low", "high"] });
+    for id in [None, Some(""), Some("auto")] {
+        for (requested, chat) in [(Some("low"), None), (None, Some("low"))] {
+            assert_eq!(effort(run(id, None, requested, chat)), Ok((None, true)));
+            assert_eq!(effort(run(id, Some(none.clone()), requested, chat)), Ok((None, true)));
+            assert_eq!(
+                effort(run(id, Some(some.clone()), requested, chat)),
+                Ok((Some("low"), false))
+            );
+        }
+        assert!(effort(run(id, None, Some("huge"), None)).is_err());
+    }
+    for provider in ["codex", "claude", "opencode"] {
+        assert_eq!(effort(run_on(provider, None, None, Some("low"), None)), Ok((None, true)));
+        assert_eq!(effort(run_on(provider, None, None, None, Some("low"))), Ok((None, true)));
+        assert!(effort(run_on(provider, Some("m"), None, Some("low"), None)).is_err());
+    }
+    // A model someone picked has to take it, and so does a known default.
+    assert!(effort(run(Some("m"), Some(none.clone()), Some("low"), None)).is_err());
+    assert!(effort(run_on("claude", None, Some(none), Some("low"), None)).is_err());
 }
 
 #[test]

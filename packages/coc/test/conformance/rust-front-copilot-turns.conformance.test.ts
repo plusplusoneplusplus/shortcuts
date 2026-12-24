@@ -122,16 +122,25 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
+    /** Sign-ins to several servers run side by side, so their notices come in any order. */
+    function withSortedSignIns(recorded: Recorded): Recorded {
+        const calls = recorded.calls as Array<[string, { serverName?: string }]>;
+        const signIns = calls.filter(([kind]) => kind === 'oauth')
+            .sort(([, a], [, b]) => String(a.serverName).localeCompare(String(b.serverName)));
+        return { ...recorded, calls: calls.map(call => (call[0] === 'oauth' ? signIns.shift() : call)) };
+    }
+
     /** Run the same turn through both owners; the callbacks, results and CLI messages must match. */
     async function both(
         options: TurnOptions,
         during?: (svc: CopilotSDKService, id: string) => void,
-        /** False when the runner sends some messages in the background: compare which ones went out only. */
+        /** False when the runner sends some messages in the background: compare which ones went out only, and its sign-in notices without their order. */
         ordered = true,
     ): Promise<Recorded> {
         const from = [logLines(nodeLog).length, logLines(serverLog).length];
         const [here, there] = await Promise.all([record(node, options, during), record(server, options, during)]);
-        expect(there).toEqual(here);
+        if (ordered) expect(there).toEqual(here);
+        else expect(withSortedSignIns(there)).toEqual(withSortedSignIns(here));
         const sent = [logLines(nodeLog).slice(from[0]), logLines(serverLog).slice(from[1])]
             .map(lines => lines.map(line => normalize(JSON.parse(line))));
         if (ordered) {

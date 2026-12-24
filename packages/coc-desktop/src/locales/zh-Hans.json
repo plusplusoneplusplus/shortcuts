@@ -136,7 +136,8 @@
     "discardAndClose": "放弃更改并关闭",
     "keepOpen": "保持打开",
     "couldNotLoadUi": "无法加载 CoC 界面（{{error}}）。",
-    "failedToStartServer": "无法启动 CoC 服务器：{{error}}"
+    "failedToStartServer": "无法启动 CoC 服务器：{{error}}",
+    "failedToRestartServer": "CoC 服务器重启后未能再次启动。请退出 CoC 后重新打开以重试。{{error}}"
   },
   "report": {
     "title": "报告问题",

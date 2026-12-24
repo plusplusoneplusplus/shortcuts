@@ -222,6 +222,8 @@ export interface TurnReasoningInput {
     model: unknown;
     /** Explicit per-turn effort. */
     requestedEffort: string | undefined;
+    /** The chat's own effort, for a message that names none; never fails the turn. */
+    chatEffort?: string;
     /** Run at the lowest effort the model takes (project orchestrators). */
     lowestEffort?: boolean;
     /**
@@ -257,7 +259,7 @@ export function turnReasoningReadsPersistedEffort(input: Pick<TurnReasoningInput
 /**
  * The turn's reasoning effort and Copilot long-context tier: the lowest
  * effort the model takes when fixed, else the per-turn effort, else the
- * persisted provider-scoped (or legacy Copilot) default, else the SDK default.
+ * chat's own, else the persisted provider-scoped (or legacy Copilot) default, else the SDK default.
  */
 export function resolveTurnReasoning(input: TurnReasoningInput): TurnReasoningOutcome {
     return JSON.parse(loadNativeExecutorPolicies().executorResolveTurnReasoning(JSON.stringify({
@@ -265,6 +267,7 @@ export function resolveTurnReasoning(input: TurnReasoningInput): TurnReasoningOu
         modelId: input.modelId,
         model: input.model,
         requestedEffort: input.requestedEffort,
+        chatEffort: input.chatEffort,
         lowestEffort: input.lowestEffort === true,
         models: input.models,
     }))) as TurnReasoningOutcome;
