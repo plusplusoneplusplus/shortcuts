@@ -194,7 +194,7 @@ pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<
         let keep = max_runs.saturating_sub(protected.count());
         let remove: Vec<&ScheduleRunRow> = runs
             .iter()
-            .filter(|run| run.status == "completed" || run.status == "failed")
+            .filter(|run| matches!(run.status.as_str(), "completed" | "failed" | "cancelled"))
             .skip(keep)
             .collect();
         let statement = database.prepare("DELETE FROM schedule_runs WHERE id = ?");

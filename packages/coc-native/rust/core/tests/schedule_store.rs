@@ -225,6 +225,29 @@ fn insert_row(db: &Database, row: &Json) {
     .unwrap();
 }
 
+#[test]
+fn cancelled_runs_are_trimmed_like_other_finished_runs() {
+    let db = Database::open(":memory:", false).unwrap();
+    db.exec(SCHEDULE_RUNS_SQL).unwrap();
+    for (id, status, time) in [
+        ("old-cancelled", "cancelled", "2026-01-01"),
+        ("new-cancelled", "cancelled", "2026-01-02"),
+        ("running", "running", "2026-01-03"),
+    ] {
+        let row = Json::parse(&format!(
+            r#"{{"id":"{id}","scheduleId":"s","repoId":"r","startedAt":"{time}","status":"{status}"}}"#
+        ))
+        .unwrap();
+        insert_row(&db, &row);
+    }
+    schedule_run::trim_runs(&db, "r", 2).unwrap();
+    let runs = schedule_run::load_runs(&db, "r", "s").unwrap();
+    assert_eq!(
+        runs.iter().map(|run| run.id.as_str()).collect::<Vec<_>>(),
+        ["running", "new-cancelled"]
+    );
+}
+
 fn value_json(value: &Value) -> Json {
     match value {
         Value::Null => Json::Null,
