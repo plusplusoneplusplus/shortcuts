@@ -34,14 +34,14 @@ async function route(ops: { teams?: TeamsMessagingOps; whatsapp?: WhatsAppMessag
     if (teams && path.startsWith('/api/messaging/teams/')) {
         const rest = path.slice('/api/messaging/teams'.length);
         const attempt = rest.match(/^\/attempts\/([^/]+)$/);
-        if (method === 'GET' && rest === '/status') {return answer(200, teams.getStatus());}
+        if (method === 'GET' && rest === '/status') {return answer(200, await teams.getStatus());}
         if (method === 'POST' && rest === '/config') {return answer(200, await teams.updateConfig(body));}
         if (method === 'POST' && rest === '/reconnect') {return answer(200, await teams.reconnect());}
         if (method === 'POST' && rest === '/auth/start' && teams.startSignIn) {return answer(200, await teams.startSignIn());}
         if (method === 'GET' && rest === '/attempts') {
-            return answer(200, teams.listAttempts({ offset: pageNumber(query.get('offset')), limit: pageNumber(query.get('limit')) }));
+            return answer(200, await teams.listAttempts({ offset: pageNumber(query.get('offset')), limit: pageNumber(query.get('limit')) }));
         }
-        if (method === 'GET' && attempt) {return answer(200, teams.getAttempt(decodeURIComponent(attempt[1])));}
+        if (method === 'GET' && attempt) {return answer(200, await teams.getAttempt(decodeURIComponent(attempt[1])));}
         if (method === 'GET' && rest === '/channel-binding') {return answer(200, await teams.getChannelBinding());}
         if (method === 'POST' && rest === '/channel-binding') {return answer(200, await teams.setChannelBinding(body));}
         if (method === 'GET' && rest === '/channel-binding/chats') {

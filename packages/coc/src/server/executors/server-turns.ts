@@ -13,11 +13,14 @@
  *
  * Whether coc-server runs the turn is settled before it starts
  * ({@link ServerTurns.takes}). A turn it has begun is never run here instead.
+ *
+ * It also compacts the chats of those providers ({@link ServerTurns.compact}),
+ * whether they were asked to in the queue or not.
  */
-import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, resolveWorkspaceExecutionContext, storeOwner, turnOwner, type ChatContextUsage, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import type { Attachment, BackgroundTasksInfo, SendMessageOptions } from '../../agents';
+import type { Attachment, BackgroundTasksInfo, CompactResult, SendMessageOptions } from '../../agents';
 import { parseGoalCommand } from '../goal/goal-loop';
 import { isChatPayload, type ChatPayload, type ChatProvider } from '../tasks/task-types';
 import type { McpOAuthRequiredEvent } from './chat-turn-runner';
@@ -42,6 +45,12 @@ export interface ServerTurnEnd {
     response?: string;
     sessionId?: string;
 }
+
+/** What a compaction by coc-server came to. The chat's state is stored by then. */
+export type ServerCompaction =
+    /** `usage` is the chat's new context usage, when it is known. */
+    | { result: CompactResult; usage: ChatContextUsage | null }
+    | { error: string; unsupported: boolean };
 
 /** The result of a new chat's turn that ran in coc-server: the lifecycle has nothing left to store. */
 export class ServerTurnResult {
@@ -157,6 +166,20 @@ export class ServerTurns {
         } finally {
             this.#steers.delete(steer);
         }
+    }
+
+    /** Whether coc-server compacts a chat of `provider` in `folder`: it does when it runs such chats from its queue. */
+    compacts(provider: ChatProvider, folder: string | undefined): boolean {
+        return (provider === 'copilot' || provider === 'claude')
+            && storeOwner('queue') === 'server' && turnOwner(provider) === 'server'
+            // It starts no agent in a WSL distribution.
+            && resolveWorkspaceExecutionContext(folder).kind !== 'wsl';
+    }
+
+    /** Have coc-server compact an idle chat, whose status is `priorStatus` again afterwards. */
+    compact(processId: string, priorStatus: string, instructions?: string): Promise<ServerCompaction> {
+        // As long as the provider takes.
+        return this.channel().call(AREA, 'compact', { processId, priorStatus, instructions }, 0);
     }
 
     /**

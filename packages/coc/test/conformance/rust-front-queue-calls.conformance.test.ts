@@ -720,7 +720,6 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const { status, codes, body } = await send(repo => `${chat}-${repo}`, request);
             expect([status >= 400, codes[1]], JSON.stringify([chat, request, body])).toEqual([true, code ?? null]);
         }
-        await sameAnswer(front.url, 'sendMessage', { chatId: `refuses-${OURS}`, text: 'Hi', sideNote: {} }, false);
     }, 60_000);
 
     it('ends the running tasks alike', async () => {

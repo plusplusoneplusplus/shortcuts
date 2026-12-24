@@ -299,6 +299,20 @@ impl CopilotClis {
         }
     }
 
+    /// The running CLI kept for this key's next turn, if it has one.
+    pub fn parked(&self, key: &str) -> Option<CliLease> {
+        let mut warm = lock(&self.0.warm);
+        if !warm.scopes.is_warm(key) || warm.scopes.is_active(key) {
+            return None;
+        }
+        let started = warm.starts.get(key).and_then(|(_, start)| start.get());
+        let conn = started.and_then(|started| started.as_ref().ok());
+        let conn = Arc::clone(conn.filter(|conn| !conn.is_closed())?);
+        warm.scopes.acquire(key, false, self.now());
+        self.schedule(&mut warm);
+        Some(CliLease { clis: self.clone(), key: Some(key.to_owned()), conn })
+    }
+
     fn parked_is_dead(&self, key: &str) -> bool {
         let warm = lock(&self.0.warm);
         let start = warm.starts.get(key).filter(|_| !warm.scopes.is_active(key));

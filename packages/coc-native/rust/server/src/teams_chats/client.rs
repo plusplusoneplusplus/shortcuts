@@ -22,7 +22,7 @@ use teams::client_adapter::TeamsMessagingClient;
 use teams::http::{HttpTransport, ReqwestTransport};
 use teams::ic3::{AmsClient, Ic3Client, Region, WriteCredential};
 use teams::live::{LiveEvent, LiveWatch};
-use teams::notifications::{NotificationConnector, WebSocketConnector};
+use teams::notifications::{NotificationConnector, Notifications, WebSocketConnector};
 use teams::{
     Account, Backend, CancellationToken, Chat, ChatId, Conversation, Cursor, Delivery, ErrorCode,
     MessageDetail, MessageId, OperationContext, Page, Session, TeamsClient, TenantId, UserId,
@@ -238,6 +238,8 @@ pub struct Writer {
 /// Azure CLI switches to another, requests fail and the next one connects anew.
 pub struct ChatClient {
     region: Region,
+    /// The only account it may be.
+    only: Option<Account>,
     network: Network,
     tokens: Arc<Tokens>,
     session: tokio::sync::Mutex<Option<Session>>,
@@ -250,6 +252,7 @@ impl ChatClient {
     pub fn new(region: Region, network: &Network) -> Self {
         Self {
             region,
+            only: None,
             network: network.clone(),
             tokens: Arc::new(Tokens {
                 source: network.tokens.clone(),
@@ -263,6 +266,22 @@ impl ChatClient {
         }
     }
 
+    /// One that fails while the Azure CLI has another account.
+    pub fn for_account(region: Region, network: &Network, account: &auth::Account) -> Self {
+        let tenant = TenantId::new(account.tenant.to_ascii_lowercase());
+        let user = UserId::new(account.id.to_ascii_lowercase());
+        let only = tenant.and_then(|tenant| Ok(Account::new(tenant, user?)));
+        let mut client = Self::new(region, network);
+        client.only = Some(only.expect("a signed-in account has ids"));
+        client
+    }
+
+    /// The live notifications: hints that something changed, without content.
+    pub async fn notifications(&self) -> Result<Notifications, Failure> {
+        self.run(REQUEST_TIMEOUT, false, |session, _| async move { session.notifications(256) })
+            .await
+    }
+
     /// The session, signed in on first use.
     async fn session(&self) -> teams::Result<Session> {
         let mut current = self.session.lock().await;
@@ -270,6 +289,9 @@ impl ChatClient {
             return Ok(session.clone());
         }
         let account = self.tokens.get(false).await?.account;
+        if self.only.as_ref().is_some_and(|only| *only != account) {
+            return Err(teams::Error::new(ErrorCode::Authentication));
+        }
         let session = TeamsClient::builder(self.tokens.clone())
             .ic3_region(self.region)
             .transport(self.network.http.clone())

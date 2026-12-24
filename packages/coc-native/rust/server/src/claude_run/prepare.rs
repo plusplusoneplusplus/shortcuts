@@ -23,7 +23,7 @@ use serde_json::{json, Map, Value};
 
 use super::{LiveRequest, Request};
 use crate::agent_catalog::Launch;
-use crate::chat_turns::Prepared;
+use crate::chat_turns::{Compaction, Prepared};
 use crate::one_shot::Question;
 use crate::turn_writes::Reply;
 
@@ -33,6 +33,8 @@ const BACKGROUND_DRAIN_TIMEOUT_MS: f64 = 60.0 * 60_000.0;
 const COC_TOOLS_TIMEOUT_MS: u32 = i32::MAX as u32;
 /// How many pinned chats keep their CLI open.
 const PINNED_WARM_MAX: usize = 8;
+/// The hook a turn's CLI calls ([`super::turn`] answers it).
+const AFTER_TOOL: &str = "PostToolUse";
 
 /// Node's answer to `claude-cli` (coc's `server/executors/front-turns.ts`):
 /// the CLI it installed, and the settings that go with it.
@@ -272,7 +274,7 @@ fn platform() -> String {
 }
 
 /// How the CLI starts with `options`, after its `command` (whose own arguments
-/// come first), and its `initialize` request.
+/// come first), and its `initialize` request, with the hook the CLI calls here.
 fn start(
     (command, own): (&str, &[String]),
     options: Map<String, Value>,
@@ -280,6 +282,7 @@ fn start(
     sdk_version: &str,
     system_prompt: Option<&SystemPrompt>,
     cwd: Option<String>,
+    hook: &str,
 ) -> Result<(ClaudeSpawnOptions, String), String> {
     let args = rule("claude.cliArgs", Value::Object(options))?;
     let args: Vec<String> = serde_json::from_value(args).map_err(|error| error.to_string())?;
@@ -303,7 +306,7 @@ fn start(
         agent_rules::run("claude.systemPrompt", &Js::obj(vec![("prompt", system_prompt)]))?;
     let mut initialize: Value =
         serde_json::from_str(&fields.to_json()).map_err(|error| error.to_string())?;
-    initialize["hooks"] = json!({ "PostToolUse": [{ "hookCallbackIds": ["hook_0"] }] });
+    initialize["hooks"] = json!({ hook: [{ "hookCallbackIds": ["hook_0"] }] });
     Ok((launch, initialize.to_string()))
 }
 
@@ -332,7 +335,8 @@ pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, Str
     let options = options.as_object().cloned().unwrap_or_default();
     let env = launch.env().into_iter().map(|(key, value)| (key, value.into())).collect();
     let command = (launch.command.as_str(), &launch.args[..]);
-    let (launch, initialize) = start(command, options, env, &launch.sdk_version, None, None)?;
+    let (launch, initialize) =
+        start(command, options, env, &launch.sdk_version, None, None, AFTER_TOOL)?;
     Ok(Request {
         launch,
         initialize: Some(initialize),
@@ -351,6 +355,42 @@ pub(super) fn question(launch: &Launch, asked: &Question) -> Result<Request, Str
     })
 }
 
+/// What has the CLI go on with session `id`, or with the fork of it that is
+/// still to be written.
+fn resume(id: &str, cli: &Cli, config: &Path) -> Map<String, Value> {
+    let resume = ForkStore::new(&cli.coc_home, config).resume_options(id);
+    let mut options = Map::from_iter([("resume".to_owned(), resume.resume.into())]);
+    if resume.fork_session {
+        options.insert("forkSession".into(), true.into());
+        options.insert("resumeSessionAt".into(), json!(resume.resume_session_at));
+        options.insert("sessionId".into(), json!(resume.session_id));
+    }
+    options
+}
+
+/// A CLI that shortens a session's history.
+pub(super) struct Compact {
+    pub launch: ClaudeSpawnOptions,
+    pub initialize: String,
+    pub context_usage_timeout: Duration,
+}
+
+/// The CLI for a compaction, which calls the `PostCompact` hook with the
+/// summary. Reads files: not for an async thread.
+pub(super) fn compact(asked: &Compaction, cli: &Cli, host: &Host) -> Result<Compact, String> {
+    let (launch, initialize) = start(
+        (&cli.command, &[]),
+        resume(&asked.session_id, cli, &host.claude_config()),
+        process_env(host.env.clone(), None, &cli.base_url),
+        &cli.sdk_version,
+        None,
+        // The CLI finds the session by the folder it is in.
+        Some(asked.working_directory.clone()).filter(|folder| !folder.is_empty()),
+        "PostCompact",
+    )?;
+    Ok(Compact { launch, initialize, context_usage_timeout: host.context_usage_timeout()? })
+}
+
 /// The turn's CLI run. Reads files: not for an async thread.
 pub(super) fn ready(
     turn: &Prepared,
@@ -362,26 +402,19 @@ pub(super) fn ready(
     let plan = plan(turn, host);
     let config = host.claude_config();
     let mut options = Map::new();
-    let mut set = |key: &str, value: Value| {
-        options.insert(key.to_owned(), value);
-    };
-
     let new_session = uuid::Uuid::new_v4().to_string();
     let session_id = match &settings.session_id {
         Some(id) => {
-            let resume = ForkStore::new(&cli.coc_home, &config).resume_options(id);
-            set("resume", resume.resume.into());
-            if resume.fork_session {
-                set("forkSession", true.into());
-                set("resumeSessionAt", json!(resume.resume_session_at));
-                set("sessionId", json!(resume.session_id));
-            }
+            options.extend(resume(id, cli, &config));
             id.clone()
         }
         None => {
-            set("sessionId", new_session.clone().into());
+            options.insert("sessionId".into(), new_session.clone().into());
             new_session
         }
+    };
+    let mut set = |key: &str, value: Value| {
+        options.insert(key.to_owned(), value);
     };
 
     let servers = settings.mcp_servers.clone().unwrap_or_default();
@@ -432,6 +465,7 @@ pub(super) fn ready(
         &cli.sdk_version,
         plan.system_prompt.as_ref(),
         Some(settings.working_directory.clone()).filter(|folder| !folder.is_empty()),
+        AFTER_TOOL,
     )?;
 
     // A pinned chat's CLI goes on only with everything it was started with but

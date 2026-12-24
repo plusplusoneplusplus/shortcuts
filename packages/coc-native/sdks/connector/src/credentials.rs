@@ -3,6 +3,7 @@
 //! fails closed.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+#[cfg(feature = "napi")]
 use napi_derive::napi;
 use serde_json::Value;
 
@@ -44,7 +45,7 @@ fn expiry(claims: &Value, now_ms: f64) -> Option<f64> {
     (exp > now_ms + MARGIN_MS).then_some(exp)
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeIc3Claims {
     pub expires_at_ms: f64,
     pub object_id: Option<String>,
@@ -54,7 +55,7 @@ pub struct NativeIc3Claims {
 
 /// Claims of an IC3-audience token, or `None` when it is malformed, for another
 /// audience, or about to expire.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn teams_ic3_claims(token: String, now_ms: f64) -> Option<NativeIc3Claims> {
     let claims = claims(&token)?;
     if claims.get("aud")?.as_str()? != IC3_RESOURCE {
@@ -72,7 +73,7 @@ pub fn teams_ic3_claims(token: String, now_ms: f64) -> Option<NativeIc3Claims> {
     })
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGraphCheck {
     /// Set when the token is unusable; the text is safe to show.
     pub failure: Option<String>,
@@ -88,7 +89,7 @@ fn rejected(message: &str) -> NativeGraphCheck {
 
 /// Checks a Graph token for the selected account and the scope the `purpose`
 /// (`read` or `write`) needs.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn teams_graph_check(
     token: String,
     now_ms: f64,
@@ -132,11 +133,15 @@ pub fn teams_graph_check(
             "Group.ReadWrite.All",
         ])
     {
-        return rejected("Graph channel reads require delegated ChannelMessage.Read.All consent, separately from ChannelMessage.Send. Request least-privilege ChannelMessage.Read.All for the Graph client, sign in on the server host with the selected account, then reconnect; Azure CLI sign-in alone does not grant consent");
+        return rejected(
+            "Graph channel reads require delegated ChannelMessage.Read.All consent, separately from ChannelMessage.Send. Request least-privilege ChannelMessage.Read.All for the Graph client, sign in on the server host with the selected account, then reconnect; Azure CLI sign-in alone does not grant consent",
+        );
     }
     // Graph documents Group.ReadWrite.All compatibility for both channel posts and replies.
     if purpose != "read" && !has(&["ChannelMessage.Send", "Group.ReadWrite.All"]) {
-        return rejected("Graph outbound requires delegated ChannelMessage.Send or an existing Group.ReadWrite.All grant. Request least-privilege ChannelMessage.Send consent for new Entra public clients; backend selection or Azure CLI sign-in alone does not grant consent");
+        return rejected(
+            "Graph outbound requires delegated ChannelMessage.Send or an existing Group.ReadWrite.All grant. Request least-privilege ChannelMessage.Send consent for new Entra public clients; backend selection or Azure CLI sign-in alone does not grant consent",
+        );
     }
     NativeGraphCheck {
         failure: None,

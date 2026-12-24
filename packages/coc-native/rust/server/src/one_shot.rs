@@ -1,6 +1,6 @@
 //! One question to a provider's model, outside any chat, while this process
 //! starts the agents' tools itself (`agent_catalog`): `ExtensionService`'s
-//! `QueryModel`, and completing prompts (`prompt_completion`). It runs as a
+//! `QueryModel`, completing prompts (`prompt_completion`) and [`crate::transforms`]. It runs as a
 //! chat's turn does ([`crate::copilot_run`], [`crate::codex_turns`],
 //! [`crate::claude_run`]), set up as coc's agent services set up a
 //! `sendMessage` with nothing but a prompt.
@@ -28,18 +28,29 @@ use crate::copilot_run::{Run, Shared};
 
 /// How long a Copilot turn that should have ended may take to say so.
 const STUCK: Duration = Duration::from_secs(60);
+/// The limit of a Copilot question whose caller has a deadline of its own,
+/// which comes first. A longer one makes the turn stream.
+pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
 
+#[derive(Clone, Default)]
 pub(crate) struct Question {
     pub prompt: String,
     pub model: Option<String>,
     /// The chat mode it runs in; `None` for a caller that has none.
     pub mode: Option<&'static str>,
+    /// Where Copilot works.
+    pub folder: Option<String>,
     pub limit: Duration,
 }
 
+#[derive(Default)]
 pub(crate) struct Reply {
     pub text: String,
     pub session_id: String,
+    /// The model that answered; only Copilot says.
+    pub model: Option<String>,
+    /// Copilot's `{ inputTokens, outputTokens, totalTokens, … }`.
+    pub usage: Js,
 }
 
 /// Runs the questions. Codex keeps one process while any of them runs.
@@ -73,13 +84,28 @@ impl OneShots {
         if provider != "copilot" {
             return timeout(question.limit, answer).await.unwrap_or_else(|_| Err(late()));
         }
-        let cli = CopilotCli::start(launch).await?;
         let servers = global_mcp_servers().await;
         // The turn ends by the limit itself, in Node's words.
         let deadline = Instant::now() + question.limit + STUCK;
-        let answer = self.ask_copilot(&cli, question, servers, deadline).await;
-        tokio::spawn(cli.stop());
+        let answer = self.ask_new_copilot(launch, question, servers, deadline).await;
         answer.unwrap_or_else(|| Err(late()))
+    }
+
+    /// [`Self::ask_copilot`] on a CLI of its own.
+    pub async fn ask_new_copilot(
+        &self,
+        launch: &Launch,
+        question: &Question,
+        mcp_servers: Js,
+        deadline: Instant,
+    ) -> Option<Result<Reply, String>> {
+        let cli = match timeout_at(deadline, CopilotCli::start(launch)).await.ok()? {
+            Ok(cli) => cli,
+            Err(error) => return Some(Err(error)),
+        };
+        let answer = self.ask_copilot(&cli, question, mcp_servers, deadline).await;
+        tokio::spawn(cli.stop());
+        answer
     }
 
     /// The answer of a Copilot CLI that runs, with these MCP servers; `None`
@@ -98,6 +124,7 @@ impl OneShots {
             ("prompt", Js::str(&question.prompt)),
             ("model", given(question.model.as_deref())),
             ("mode", given(question.mode)),
+            ("workingDirectory", given(question.folder.as_deref())),
             ("mcpServers", mcp_servers),
             ("timeoutMs", limit.clone()),
             ("idleTimeoutMs", limit),
@@ -132,7 +159,12 @@ impl OneShots {
             _ => String::new(),
         };
         Some(match result.prop("success").truthy() {
-            true => Ok(Reply { text: text("response"), session_id: text("sessionId") }),
+            true => Ok(Reply {
+                text: text("response"),
+                session_id: text("sessionId"),
+                model: Some(text("effectiveModel")).filter(|model| !model.is_empty()),
+                usage: result.prop("tokenUsage"),
+            }),
             false => Err(text("error")),
         })
     }
@@ -160,7 +192,9 @@ impl OneShots {
             let text = |key: &str| line[key].as_str().unwrap_or_default().to_owned();
             match line["kind"].as_str() {
                 Some("sessionId") => session_id = text("text"),
-                Some("done") => return Ok(Reply { text: text("response"), session_id }),
+                Some("done") => {
+                    return Ok(Reply { text: text("response"), session_id, ..Reply::default() })
+                }
                 Some("error") => return Err(text("message")),
                 _ => {}
             }
