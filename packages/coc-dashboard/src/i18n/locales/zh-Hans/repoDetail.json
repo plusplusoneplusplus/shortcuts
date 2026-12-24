@@ -800,5 +800,16 @@
     "fileTypeSpreadsheet": "电子表格",
     "fileTypeText": "文本",
     "fileTypeVideo": "视频",
-    "fileTypeWindowsCommandScript": "Windows 命令脚本"
+    "fileTypeWindowsCommandScript": "Windows 命令脚本",
+    "app": "应用",
+    "app_starting": "正在启动",
+    "app_running": "正在运行",
+    "app_stopped": "已停止",
+    "app_failed": "失败",
+    "appCommand": "启动应用的命令",
+    "appCommandHelp": "输入启动此应用的命令。PORT 变量中有一个可用端口；如果命令通过选项接收端口，请在该处写 {port}。",
+    "appRun": "运行",
+    "appRestart": "重启",
+    "appOutput": "输出",
+    "appPreviewsAreTurnedOff": "对话所在的服务器无法运行应用。该服务器需要打开“预览对话的应用”（管理 > 浏览器），并使用由 coc-server 运行的浏览器（COC_STORE_OWNER_SERVER_BROWSER=server）。"
 }

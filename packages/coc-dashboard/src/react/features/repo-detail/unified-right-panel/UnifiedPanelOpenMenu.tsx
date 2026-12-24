@@ -25,7 +25,7 @@
  * owns the tab session, so this component never touches it directly.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from '../../../ui/cn';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
@@ -52,6 +52,7 @@ import { chatChangesTabInput, useUnifiedChatChanges } from './unifiedChatChanges
 import { browserOpenInput, type BrowserOpenContext } from './unifiedBrowserTabs';
 import { GIT_ICON, SETTINGS_ICON, TODO_ICON, PULL_REQUESTS_ICON } from './UnifiedPanelTabStrip';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
+import { appViewId, bindServerBrowserPage, shownServerBrowserChat, subscribeShownServerBrowserChats } from './serverBrowser';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { getRepoGit } from '../../../repos/repoGitRead';
@@ -217,6 +218,9 @@ export function UnifiedPanelOpenMenu({
     // has to appear the moment the first edit of a streaming turn completes, with the menu already open.
     const chatChanges = useUnifiedChatChanges(workspaceId, chatId);
 
+    const shownChat = useSyncExternalStore(subscribeShownServerBrowserChats, () => shownServerBrowserChat(workspaceId));
+    const appChat = shownChat?.state === 'on' && shownChat.apps ? shownChat.chat : undefined;
+
     const actions = useMemo(() => openMenuActions({
         targetWorkspaceId: target,
         chatId,
@@ -224,11 +228,12 @@ export function UnifiedPanelOpenMenu({
         settingsAvailable,
         gitAvailable,
         extensionsAvailable: extensions.length > 0,
+        appAvailable: appChat !== undefined,
         ...(webEligible ? { webUnavailableReason: webResult?.error ?? (webResult ? undefined : tr('repoDetail.loadingRepository')) } : {}),
         ...(targetUnavailable
             ? { targetUnavailable, targetUnavailableReason: tr('repoDetail.labelIsUnavailable', { label: targetOption?.label ?? tr('repoDetail.thisRepository') }) }
             : {}),
-    }), [target, chatId, chatChanges, settingsAvailable, gitAvailable, extensions.length, targetUnavailable, targetOption?.label, webEligible, webResult]);
+    }), [target, chatId, chatChanges, settingsAvailable, gitAvailable, extensions.length, appChat, targetUnavailable, targetOption?.label, webEligible, webResult]);
 
     // Extensions open in a chat, so without one they are not offered at all.
     const items = useMemo(
@@ -539,6 +544,18 @@ export function UnifiedPanelOpenMenu({
             onClose();
             return;
         }
+        if (item.action.id === 'app') {
+            if (!appChat) return;
+            const viewId = appViewId(appChat.processId);
+            bindServerBrowserPage(viewId, appChat);
+            onOpenResource({
+                ...browserOpenInput({ ownerWorkspaceId: appChat.workspaceId, ownerRoutingRef: appChat.routingRef, chatId }),
+                resourceId: viewId,
+                label: tr('repoDetail.app'),
+            });
+            onClose();
+            return;
+        }
         if (item.action.id === 'changes') {
             // The entry only exists with a context and a chat, but both are read again here: the publish could have
             // been withdrawn between the render and the click.
@@ -563,7 +580,7 @@ export function UnifiedPanelOpenMenu({
         }
         onOpenWorkspaceResource(id);
         onClose();
-    }, [onOpenResource, onOpenWorkspaceResource, onOpenCocAddress, onClose, ownerContext, browserContext, workspaceId, createCanvas, openExtension, openFlyout, chatChanges, chatId, targetOption?.label, webResult, target, targetRoutingRef, webKey]);
+    }, [onOpenResource, onOpenWorkspaceResource, onOpenCocAddress, onClose, ownerContext, browserContext, workspaceId, createCanvas, openExtension, openFlyout, appChat, chatChanges, chatId, targetOption?.label, webResult, target, targetRoutingRef, webKey]);
 
     const flyoutExtensions = chatId === null ? [] : extensions;
 
@@ -913,6 +930,7 @@ const ACTION_ICONS: Readonly<Record<OpenMenuActionId, ReactNode>> = {
     explorer: '🗂',
     notes: '🗒',
     browser: '🌐',
+    app: '▶',
     canvas: '📄',
     extensions: '🧩',
     changes: '±',

@@ -82,6 +82,23 @@ describe('buildChatToolBundle', () => {
         fs.writeFileSync(path.join(tmpDir, 'config.yaml'), 'browserControl:\n  openPagesEnabled: false\n');
         expect(guided()).toBe(false);
     });
+    it('offers the chat\'s app to turns that may write, while its setting is on', async () => {
+        const runApp = vi.fn(async () => ({ status: 'running' }));
+        const runtime = (on: boolean) => ({ getEnabled: () => true, execute: vi.fn(), getAppPreviewEnabled: () => on, runApp });
+        const build = (on: boolean, more = {}) => buildChatToolBundle({
+            dataDir: tmpDir, workspaceId: WS_ID, processId: 'app-process', store: makeStore(), browserRuntime: runtime(on), appPreview: true,
+            browserState: new BrowserToolStateStore(tmpDir), kustoToolsEnabled: false, systemOneToolEnabled: false, ...more,
+        });
+        const tool = (bundle: ReturnType<typeof build>) => bundle.tools.find(({ name }) => name === 'app_preview');
+        for (const bundle of [build(false), build(true, { appPreview: undefined }), build(true, { browserInputAllowed: false })]) {
+            expect(tool(bundle)).toBeUndefined();
+            expect(bundle.toolGuidance).not.toContain(TURN_CONTEXT_GUIDANCE.APP_PREVIEW_GUIDANCE);
+        }
+        const bundle = build(true);
+        expect(bundle.toolGuidance).toContain(TURN_CONTEXT_GUIDANCE.APP_PREVIEW_GUIDANCE);
+        await tool(bundle)!.handler!({ action: 'start', command: 'npm start' }, { toolName: 'app_preview', toolCallId: 'call', sessionId: 'session', arguments: {} });
+        expect(runApp).toHaveBeenCalledWith(WS_ID, 'app-process', { action: 'start', command: 'npm start' }, undefined);
+    });
     let tmpDir: string;
 
     beforeEach(() => {

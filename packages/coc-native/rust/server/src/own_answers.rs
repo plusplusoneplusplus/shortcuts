@@ -45,6 +45,7 @@ use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
+use crate::usage_limits::UsageLimits;
 use crate::without_node::json_answer;
 
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
@@ -80,10 +81,11 @@ pub struct OwnAnswers {
     turn_tools: OwnTurnTools,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
-    providers: OwnProviders,
+    providers: Arc<OwnProviders>,
     skills: Option<OwnSkills>,
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
+    limits: Option<UsageLimits>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
 }
@@ -100,6 +102,7 @@ impl OwnAnswers {
         queues: QueueOptions,
     ) -> Result<Self, String> {
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
+        let providers = Arc::new(OwnProviders::new(&stores, data_dir.clone(), dist));
         Ok(Self {
             identity: identity::get_or_create(&data_dir)?,
             started: Instant::now(),
@@ -112,11 +115,12 @@ impl OwnAnswers {
             queues: OwnQueues::new(&stores, &data_dir, queues),
             turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone(), changes.clone()),
             chat_context: ChatContext::new(&stores),
-            providers: OwnProviders::new(&stores, data_dir.clone(), dist),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
             turns: TurnStarts::new(&stores, &data_dir),
             recovery: RestartRecovery::new(&stores, &data_dir),
+            limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
+            providers,
             stores,
             served,
             changes,
@@ -152,6 +156,11 @@ impl OwnAnswers {
         if let Some(recovery) = &self.recovery {
             recovery.resume().await;
         }
+        if let (Some(limits), Some(queues)) = (self.limits.clone(), self.queues.clone()) {
+            let changes = self.changes.clone();
+            let changed = move || _ = changes.tell("queue-changed", &Value::Null);
+            tokio::spawn(limits.watch(queues, changed));
+        }
     }
 
     /// The answer to the query `name`; `None` for one that only Node knows.
@@ -180,7 +189,10 @@ impl OwnAnswers {
             "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
             "chat-act" => match self.turn_tools.answer_card(body).await {
                 Some(answer) => answer,
-                None => self.recovery.as_ref()?.act(body).await?,
+                None => match self.recovery.as_ref()?.act(body).await {
+                    Some(answer) => answer,
+                    None => self.limits.as_ref()?.act(body).await?,
+                },
             },
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
@@ -288,10 +300,13 @@ impl OwnAnswers {
                 eprintln!("[Queue] could not rename the task of a chat: {error}");
             }
         }
-        if let ("chat-changed", Some(chat), Some(recovery)) =
-            (name, body["chatId"].as_str(), &self.recovery)
-        {
-            recovery.changed(chat).await;
+        if let ("chat-changed", Some(chat)) = (name, body["chatId"].as_str()) {
+            if let Some(recovery) = &self.recovery {
+                recovery.changed(chat).await;
+            }
+            if let Some(limits) = &self.limits {
+                limits.changed(chat).await;
+            }
         }
         let told = self.changes.tell(name, body);
         accounts || (told && !MORE_IN_NODE.contains(&name))
