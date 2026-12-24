@@ -29,7 +29,8 @@ use std::path::PathBuf;
 
 use coc_native_core::ralph::json::Js;
 
-use parser::{Outcome, Parsed};
+use parser::Outcome;
+pub use parser::Parsed;
 
 /// What the `coc` script knows about itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -89,14 +90,23 @@ fn dispatch(parsed: &Parsed, words: &[String], script: &Script) -> u8 {
     }
 }
 
-/// The data folder, the config file and its content for `words`, a `coc serve`
-/// command line.
-pub fn serve_place(words: &[String]) -> Result<(String, String, Js), String> {
+/// What a `coc serve` command line says.
+pub struct ServePlace {
+    pub data_dir: String,
+    pub config_file: String,
+    /// The config file's content.
+    pub config: Js,
+    pub options: Parsed,
+}
+
+/// Read `words`, a `coc serve` command line.
+pub fn serve_place(words: &[String]) -> Result<ServePlace, String> {
     let program = program::program("");
     match parser::parse(&program, words, (None, None)) {
         Outcome::Run(parsed) => {
-            let place = place::Place::of(&parsed, console::Console::COLORED)?;
-            Ok((place.data_dir, place.config_file, place.config))
+            let place::Place { data_dir, config_file, config } =
+                place::Place::of(&parsed, console::Console::COLORED)?;
+            Ok(ServePlace { data_dir, config_file, config, options: parsed })
         }
         Outcome::Ended { stderr, .. } => Err(stderr.trim_end().to_owned()),
     }

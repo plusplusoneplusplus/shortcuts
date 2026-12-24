@@ -1,7 +1,7 @@
 //! What a start does to the data folder when no Node server runs
 //! (`without_node`), as coc's `server/index.ts` does: the Global and My Work
-//! workspaces, and the skills CoC ships, copied to the folders they are used
-//! from.
+//! workspaces, the skills CoC ships, copied to the folders they are used from,
+//! old pasted texts and where the GitHub tokens are.
 
 use std::path::{Path, PathBuf};
 
@@ -9,12 +9,14 @@ use coc_native_core::forge_skills::bundled::{
     auto_install_default_skills, auto_install_my_work_skills, auto_update_bundled_skills,
     AutoInstallResult,
 };
+use coc_native_core::forge_utils::paste::{cleanup_all_stale_paste_files, DEFAULT_MAX_AGE_MS};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::skills::mirror::{mirror_skills, Layout, Mirrored};
 use coc_native_core::store::process_ops::register_workspace_json;
 use coc_native_core::workspaces::ensure_root;
 
 use crate::chats::GLOBAL_WORKSPACE;
+use crate::credentials::{token_store, TokenStoreScope};
 use crate::live_config::LiveConfig;
 use crate::services::work_item_service::MY_WORK;
 use crate::stores::Stores;
@@ -119,6 +121,24 @@ pub fn skills(config: &Js, data_dir: &Path, coc_dist: &Path) {
             }
             Err(error) => eprintln!("[skills] cannot copy the skills for {provider}: {error}"),
         }
+    }
+}
+
+/// Delete the files that hold long pasted texts of chats long gone.
+pub fn old_pastes(data_dir: &Path) {
+    cleanup_all_stale_paste_files(&shown(data_dir), DEFAULT_MAX_AGE_MS);
+}
+
+/// Move the GitHub tokens an older version kept in a file to the system's
+/// secret store, where there is one. Those it refuses keep working.
+pub async fn tokens(data_dir: PathBuf) {
+    let moved = async {
+        let scope = TokenStoreScope::of(&data_dir).map_err(|error| error.to_string())?;
+        let store = token_store(&scope).map_err(|error| error.to_string())?;
+        store.move_to_os_store().await.map_err(|error| error.to_string())
+    };
+    if let Err(error) = moved.await {
+        eprintln!("[accounts] cannot move the GitHub tokens to the system's store: {error}");
     }
 }
 

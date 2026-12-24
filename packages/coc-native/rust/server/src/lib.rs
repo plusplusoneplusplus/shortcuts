@@ -11,10 +11,15 @@
 //! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
 //! turns it writes to the chat database it owns (`turn_writes`).
 
+// First: its `eprintln!` is that of every module after it.
+#[macro_use]
+pub mod log_lines;
+
 pub mod account_chats;
 pub mod accounts;
 pub mod acp_turns;
 pub mod agent_catalog;
+pub mod agent_git;
 pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;
@@ -46,6 +51,7 @@ pub mod copilot_turns;
 pub mod credentials;
 mod data_transfer;
 mod decisions;
+pub mod dreams;
 pub mod file_store;
 pub mod incoming_images;
 pub mod internal;
@@ -142,6 +148,7 @@ use crate::child::{FrontEnv, NodeCommand};
 use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
+use crate::dreams::Dreams;
 use crate::phone_ports::PhonePorts;
 use crate::plan_pr_watches::PlanPrWatches;
 use crate::proxy::{Front, Readiness};
@@ -169,6 +176,8 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
         (StoreId::ChatDelivery, StoreId::Sqlite, "the chats are there"),
         (StoreId::ChatDelivery, StoreId::Queue, "a message gets its turn there"),
+        (StoreId::Dreams, StoreId::Sqlite, "the chats are there"),
+        (StoreId::Dreams, StoreId::Queue, "it runs them"),
         (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
         (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
         (StoreId::WebPages, StoreId::Settings, "the dashboard's page holds some of them"),
@@ -303,7 +312,7 @@ struct TurnsHere {
 }
 
 impl TurnsHere {
-    fn runner(&self, node: &Upstream) -> Arc<dyn turns::Runner> {
+    fn runners(&self, node: &Upstream, dreams: Option<&Dreams>) -> Vec<Arc<dyn turns::Runner>> {
         self.wsl.connect(node);
         let mut providers = Providers::new();
         if let Some(copilot) = &self.copilot {
@@ -315,7 +324,9 @@ impl TurnsHere {
         if let Some(claude) = &self.claude {
             providers.push(("claude", Arc::new(claude.provider(node.clone(), self.wsl.clone()))));
         }
-        self.turns.runner(node.clone(), providers)
+        let dreams = dreams.map(|dreams| dreams.runner(node.clone(), providers.clone()));
+        let chats = self.turns.runner(node.clone(), providers);
+        dreams.into_iter().chain([chats]).collect()
     }
 }
 
@@ -436,7 +447,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
-    let missing = |options: &[_]| match (process_store_owners(), process_turn_owners()) {
+    let missing = |options: &[String]| match (process_store_owners(), process_turn_owners()) {
         (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns, options),
         // A bad switch has stopped the start above.
         _ => Vec::new(),
@@ -524,10 +535,15 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 return Ended::before_ready(CANNOT_START_EXIT);
             }
         };
+        if let Err(error) = log_lines::open(home.log(), stores.logs.clone()) {
+            eprintln!("{CANNOT_START}{error}");
+            return Ended::before_ready(CANNOT_START_EXIT);
+        }
         Some(home)
     } else {
         None
     };
+    let left = home.as_ref().map(|home| home.options_left()).unwrap_or_default();
 
     if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
         // A parent's control channel (the desktop app's shutdown requests):
@@ -660,7 +676,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             turns.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
-                            let turns = turns_here.iter().map(|here| here.runner(&node));
+                            let dreams = stores.dreams.as_ref();
+                            let turns = turns_here.iter().flat_map(|here| here.runners(&node, dreams));
                             let mut runners: Vec<Arc<dyn turns::Runner>> = turns.collect();
                             runners.push(Arc::new(turns::NodeRunner { node: node.clone() }));
                             if let Some(chats) = stores.chats.clone() {
@@ -728,6 +745,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(watches) = stores.pr_watches.clone() {
                         tokio::spawn(watches.start(node.clone()));
                     }
+                    if let Some(dreams) = stores.dreams.clone() {
+                        tokio::spawn(dreams.watch(node.clone()));
+                    }
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
                     }
@@ -755,7 +775,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if options.without_node {
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
-                        for line in missing(&command.extra) {
+                        for line in missing(&left) {
                             eprintln!("[coc-server]   - {line}");
                         }
                         continue;

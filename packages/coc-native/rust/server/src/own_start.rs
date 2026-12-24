@@ -11,8 +11,9 @@ use std::sync::{Arc, OnceLock};
 
 use coc_native_core::ralph::json::Js;
 
-use crate::command_line;
+use crate::command_line::{self, Parsed};
 use crate::live_config::Snapshot;
+use crate::log_lines::LogPlace;
 use crate::own_answers::OwnAnswers;
 use crate::services::Registry;
 use crate::start_chores;
@@ -26,6 +27,8 @@ pub struct Home {
     data_dir: PathBuf,
     config_file: String,
     config: Js,
+    log: LogPlace,
+    options_left: Vec<String>,
 }
 
 impl Home {
@@ -39,9 +42,37 @@ impl Home {
         if let Some(dir) = chosen {
             words.extend(["--data-dir".to_owned(), dir]);
         }
-        let (data_dir, config_file, config) = command_line::serve_place(&words)?;
-        Ok(Self { data_dir: data_dir.into(), config_file, config })
+        let command_line::ServePlace { data_dir, config_file, config, options } =
+            command_line::serve_place(&words)?;
+        let data_dir = PathBuf::from(data_dir);
+        // The desktop app's level has a variable of its own.
+        let level = match desktop {
+            true => std::env::var("COC_DESKTOP_LOG_LEVEL").ok().filter(|level| !level.is_empty()),
+            false => options.text("log-level").map(str::to_owned),
+        };
+        let folder = options.text("log-dir").map_or_else(|| data_dir.join("logs"), PathBuf::from);
+        let log = LogPlace::of(level.as_deref(), folder, &config);
+        Ok(Self { log, options_left: options_left(&options), data_dir, config_file, config })
     }
+
+    pub fn log(&self) -> &LogPlace {
+        &self.log
+    }
+
+    /// The given options that nothing here reads yet.
+    pub fn options_left(&self) -> Vec<String> {
+        self.options_left.clone()
+    }
+}
+
+fn options_left(options: &Parsed) -> Vec<String> {
+    let values =
+        ["drain-timeout", "queue-restart-policy", "queue-history-limit", "queue-restart-delay"];
+    let values = values.into_iter().filter(|name| options.text(name).is_some());
+    let mut left: Vec<String> = values.map(|name| format!("--{name}")).collect();
+    left.extend(options.turned_off("drain").then(|| "--no-drain".to_owned()));
+    left.extend(options.flag("mcp").then(|| "--mcp".to_owned()));
+    left
 }
 
 /// Open what this process owns in `home`. `entry` is the script that would
@@ -55,6 +86,9 @@ pub async fn open(
     served: Arc<OnceLock<Registry>>,
 ) -> Result<OwnAnswers, String> {
     let live = stores.settings.clone();
+    let (with_accounts, tokens_of) = (stores.accounts.is_some(), home.data_dir.clone());
+    let pasted = tokens_of.clone();
+    tokio::task::spawn_blocking(move || start_chores::old_pastes(&pasted));
     let (folder, dist) = (home.data_dir.clone(), coc_dist(&entry));
     let work = move || {
         open_all(&stores, &home, &entry, &host, port)?;
@@ -71,6 +105,10 @@ pub async fn open(
         }
         tokio::spawn(start_chores::my_work_notes(live, folder));
     }
+    opened.refresh_git_roots().await;
+    if with_accounts {
+        tokio::spawn(start_chores::tokens(tokens_of));
+    }
     Ok(opened)
 }
 
@@ -81,7 +119,7 @@ fn open_all(
     host: &str,
     port: u16,
 ) -> Result<(), String> {
-    let Home { data_dir, config_file, config } = home;
+    let Home { data_dir, config_file, config, .. } = home;
     let shown = data_dir.display();
     std::fs::create_dir_all(data_dir).map_err(|error| format!("cannot make {shown}: {error}"))?;
     let folder = data_dir.to_str().ok_or_else(|| format!("{shown} is not valid Unicode"))?;
@@ -100,7 +138,8 @@ fn open_all(
         git_ops.open_in(folder).map_err(|error| error.message)?;
     }
     if let Some(pages) = &stores.web_pages {
-        pages.open(data_dir.clone(), dashboard(entry), host)?;
+        let entry = coc_base::paths::real_entry(entry);
+        pages.open(data_dir.clone(), dashboard(&entry), host)?;
     }
     eprintln!("[coc-server] data folder: {shown}");
     Ok(())

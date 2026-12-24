@@ -83,6 +83,11 @@ fn rule(op: &str, mut args: Vec<(&str, Js)>) -> ToolResult {
     remote_servers::run(&Js::obj(args)).map_err(ToolError::new)
 }
 
+/// Argument `at` of a host call.
+fn arg(args: &[Js], at: usize) -> Js {
+    args.get(at).cloned().unwrap_or(Js::Undef)
+}
+
 fn items(value: &Js) -> &[Js] {
     match value {
         Js::Arr(items) => items,
@@ -327,6 +332,25 @@ impl BoundHost<'_> {
                 update_server(machines.servers.as_ref()?, &machines.kept, first, action).await
             }
             "directory.list" => self.directory(machines.remotes()?).await,
+            "directory.entry" => {
+                let listed = self.directory(machines.remotes()?).await;
+                listed.map(|listed| {
+                    let entries = listed.prop("entries");
+                    let found = items(&entries).iter().find(|entry| entry.prop("id") == first);
+                    found.cloned().unwrap_or(Js::Undef)
+                })
+            }
+            "directory.chatSummaries" => {
+                let (remotes, server) = (machines.remotes()?, first.js_string());
+                let (workspace, filter) = (arg(args, 1).js_string(), arg(args, 2));
+                let read = remotes.chat_summaries(&server, &workspace, &filter).await;
+                read.map_err(ToolError::new)
+            }
+            "directory.chatTurns" => {
+                let (remotes, server) = (machines.remotes()?, first.js_string());
+                let (workspace, chat) = (arg(args, 1).js_string(), arg(args, 2).js_string());
+                remotes.chat_turns(&server, &workspace, &chat).await.map_err(ToolError::new)
+            }
             "workspaces.git" => self.git_summaries(machines.remotes()?, &first).await,
             "directory.cancelChat" => match machines.remotes()?.cancel_chat(&first).await {
                 Ok(stopped) => Ok(stopped),

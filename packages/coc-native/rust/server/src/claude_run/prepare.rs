@@ -345,7 +345,10 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
     let host = Host::this();
     let plan = plan_session(&SessionInput {
         model: asked.model.clone(),
+        reasoning_effort: asked.effort.clone(),
         mode: asked.mode.map(str::to_owned),
+        system_message: asked.instructions.clone(),
+        system_message_mode: Some("replace".to_owned()),
         home_dir: host.home.to_string_lossy().into_owned(),
         temp_dir: host.temp.to_string_lossy().into_owned(),
         platform: platform(),
@@ -359,6 +362,8 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         "disallowedTools": plan.disallowed_tools,
         "additionalDirectories": plan.additional_directories,
         "model": plan.model,
+        "effort": plan.effort,
+        "tools": asked.instructions.as_ref().map(|_| json!([])),
         "includePartialMessages": true,
         "permissionMode": plan.permission_mode,
         "allowDangerouslySkipPermissions": plan.allow_dangerously_skip_permissions,
@@ -375,8 +380,15 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         }
     };
     let folder = asked.folder.as_deref();
-    let (launch, initialize) =
-        start(command, options, env, sdk_version, None, (folder, None), AFTER_TOOL)?;
+    let (launch, initialize) = start(
+        command,
+        options,
+        env,
+        sdk_version,
+        plan.system_prompt.as_ref(),
+        (folder, None),
+        AFTER_TOOL,
+    )?;
     Ok(Request {
         launch,
         wsl: None,

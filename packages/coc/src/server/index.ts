@@ -985,7 +985,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1168,6 +1168,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         agentProviders: rpcDeps.providers,
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
+        dreams: dreamsFront,
         projectUpkeep: projectUpkeep.front,
         projectReplies: handOffs.front,
         messaging: rpcDeps.messagingFront,
@@ -1414,7 +1415,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         } catch { /* best-effort */ }
     }
     activeWorkspaceBackgroundRefresher.start();
-    dreamIdleScheduler.start();
+    dreamIdleScheduler?.start();
 
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;

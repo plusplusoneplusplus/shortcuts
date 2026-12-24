@@ -57,6 +57,7 @@ describe('ServerTurns', () => {
     it('hands the turn over, passes its events on, and ends with it', async () => {
         const { turns, lines } = setup();
         const events: unknown[] = [];
+        expect(turns.hasRun('t1')).toBe(false);
         const ended = turns.run(task(), { ...START, metadata: { type: 'chat' } }, event => events.push(event));
         expect(lines).toEqual([{ turn: {
             processId: 'p1', metadata: { type: 'chat' }, signIns: false, enqueuedAt: 5,
@@ -66,6 +67,7 @@ describe('ServerTurns', () => {
         expect(events).toEqual([{ kind: 'prepared', systemPrompt: 's' }]);
         expect(await turns.ended({ task: 't1', end: { outcome: 'done', response: 'yes' } })).toEqual({});
         expect(await ended).toEqual({ outcome: 'done', response: 'yes' });
+        expect(turns.hasRun('t1')).toBe(true);
     });
 
     it('fails a turn nobody waits for, and one it already handed over', async () => {
@@ -74,6 +76,19 @@ describe('ServerTurns', () => {
         expect((await turns.run(task(), START, () => undefined)).outcome).toBe('failed');
         withdraw();
         expect((await turns.run(task(), START, () => undefined)).outcome).toBe('failed');
+    });
+
+    it('hands a dream over, and answers its result or why it failed', async () => {
+        const { turns, lines } = setup();
+        const dream = task({ kind: 'dream-run', workspaceId: 'w1', trigger: 'idle' });
+        const job = { workspaceId: 'w1', trigger: 'idle', provider: 'copilot' } as const;
+        expect(turns.takes(dream, 'copilot')).toBe(true);
+        expect(turns.takes(dream, 'claude')).toBe(false);
+        const made = turns.dream(dream, job);
+        expect(lines).toEqual([{ turn: { job: JSON.stringify(job), codexBaseUrl: expect.any(String) } }]);
+        await turns.ended({ task: 't1', end: { outcome: 'done', response: '{"response":"Dreamt."}' } });
+        expect(await made).toEqual({ response: 'Dreamt.' });
+        await expect(turns.dream(dream, job)).rejects.toThrow('no longer waiting');
     });
 
     it('refuses events and ends it cannot read', async () => {

@@ -2,6 +2,7 @@ import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { DreamRunExecutor, DreamRunRequestOptions } from '../dreams/dream-runner';
 import type { DreamRunPayload, ReasoningEffort } from '../tasks/task-types';
 import { isDreamRunPayload } from '../tasks/task-types';
+import { serverTurns } from './server-turns';
 
 export interface DreamTaskExecutorOptions {
     getRunner: () => DreamRunExecutor | undefined;
@@ -27,6 +28,13 @@ export class DreamTaskExecutor {
         }
 
         const payload = task.payload as unknown as DreamRunPayload;
+        const turns = serverTurns();
+        if (payload.provider && turns.takes(task, payload.provider)) {
+            return { ...await runner.runQueued(payload.workspaceId, payload.trigger, {
+                ...dreamOptionsFromPayload(payload, task),
+                ...(task.processId ? { parentProcessId: task.processId } : {}),
+            }, job => turns.dream(task, job)) };
+        }
         const abortController = new AbortController();
         if (this.cancelledTasks.has(task.id)) {
             abortController.abort();

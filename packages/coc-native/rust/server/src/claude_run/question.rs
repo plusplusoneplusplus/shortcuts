@@ -1,5 +1,7 @@
 //! One question outside any chat ([`crate::one_shot`]), as a turn of its own.
 
+use coc_native_core::ralph::json::Js;
+
 use super::prepare::{self, Asker};
 use super::provider::StopOnDrop;
 use super::Runs;
@@ -42,6 +44,7 @@ impl Runs {
                 true => Ok(Reply {
                     text: text("response"),
                     session_id: text("sessionId"),
+                    usage: result["tokenUsage"].as_str().and_then(Js::parse).unwrap_or(Js::Undef),
                     ..Reply::default()
                 }),
                 false => Err((text("error"), line["retry"] == true)),

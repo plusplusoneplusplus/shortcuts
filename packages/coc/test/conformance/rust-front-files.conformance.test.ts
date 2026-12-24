@@ -745,6 +745,89 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         await call('SearchFiles', { root, query: 'x' });
     }, 120_000);
 
+    it('sends files by address like the Node server', async () => {
+        const OWNER = 'ws-rust-front-raw-artifacts';
+        const projects: string[] = [];
+        for (const [side, front] of [node, rust].entries()) {
+            const write = (file: string, content: string | Buffer) => {
+                fs.mkdirSync(path.dirname(file), { recursive: true });
+                fs.writeFileSync(file, content);
+            };
+            const inRepo = (file: string, content: string | Buffer) => write(path.join(repos[side], 'raw', file), content);
+            inRepo('dot.PNG', Buffer.from('iVBORw0KGgo=', 'base64'));
+            inRepo('a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+            inRepo('doc.pdf', '%PDF');
+            inRepo('none.bmp', '');
+            inRepo('long.bin', Buffer.alloc(300_001, 'abc'));
+            inRepo('page.html', '<p>é</p>');
+            inRepo('long.htm', Buffer.alloc(4 * 1024 * 1024 + 1, 'x'));
+            inRepo('dir.png/x', '');
+            inRepo(`it's (é😀)* a.txt`, 'named');
+            write(path.join(base, String(side), 'out.pdf'), '%PDF');
+            write(path.join(base, String(side), 'out.png'), 'out');
+            write(path.join(front.dataDir, 'repos', REPO, 'notes', '.attachments', 'raw.svg'), '<svg/>');
+            write(path.join(front.dataDir, 'repos', REPO, 'notes', '.attachments', 'raw.pdf'), '%PDF');
+            write(path.join(front.dataDir, 'repos', REPO, 'notes', '.attachments', 'raw.unknown'), 'x');
+            const client = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+            const id = (await client.createProject({ name: 'Raw' })).project!.id;
+            projects.push(id);
+            for (const [name, content] of [['docs/é b.md', '# B'], ['page.html', '<script>1</script>'], ['x.svg', '<svg/>'], ['x.bin', 'bin']]) {
+                write(path.join(front.dataDir, 'repos', id, 'files', name), content);
+            }
+            const records = new CanvasStore(front.dataDir);
+            const add = (artifact: string, more: object) => records.createCanvas({ id: artifact, workspaceId: OWNER, type: 'markdown', title: artifact, content: `é of ${artifact}`, editor: 'ai', ...more } as CreateCanvasInput);
+            add('raw-text', {});
+            add('raw-code', { type: 'code', language: 'swift' });
+            add('raw-svg', { type: 'code', language: 'svg', content: '<svg/>' });
+            add('raw-html', { type: 'html', content: '<script>1</script>' });
+            add('raw-image', { type: 'image', mimeType: 'image/png', content: 'iVBORw0KGgo=' });
+            add('raw-large', { type: 'image', mimeType: 'image/jpeg', content: Buffer.alloc(2 * 1024 * 1024 + 3).toString('base64') });
+            add('raw-canvas', { type: 'copilot-extension', content: '{}' });
+        }
+        expect(projects[0]).toBe(projects[1]);
+
+        const HEADERS = ['content-type', 'content-length', 'content-disposition', 'content-security-policy', 'x-content-type-options', 'cache-control', 'referrer-policy', 'etag', 'access-control-allow-origin'];
+        const sent = async (query: string | ((side: number) => string), headers: Record<string, string> = {}): Promise<Response> => {
+            const answers = await Promise.all([node, rust].map(async (front, side) => {
+                const url = `${front.url}/api/raw?${typeof query === 'string' ? query : query(side)}`;
+                const res = await fetch(url, { headers });
+                const body = Buffer.from(await res.clone().arrayBuffer());
+                const own = res.status === 200 ? body.toString('base64') : body.toString().replaceAll(path.join(base, String(side)), 'BASE');
+                const told = HEADERS.map(name => [name, name === 'content-length' && res.status !== 200 ? '' : res.headers.get(name)]);
+                return { res, shown: res.status >= 500 ? { status: res.status } : { status: res.status, told, body: own } };
+            }));
+            expect(answers[1].shown, String(typeof query === 'string' ? query : query(1))).toEqual(answers[0].shown);
+            return answers[1].res;
+        };
+        const query = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
+
+        const names = ['raw/dot.PNG', '/raw/dot.PNG', 'raw/a.svg', 'raw/doc.pdf', 'raw/none.bmp', 'raw/dir.png', 'raw/long.bin', 'raw/page.html', 'raw/page.html?x#y', 'raw/long.htm', `raw/it's (é😀)* a.txt`, 'raw/none.png', 'raw/none.html', 'raw/dot.PNG/x.png', 'raw', '../out.pdf', '../out.png', 'a\0.png', ''];
+        for (const more of [{}, { download: '1' }, { download: '0' }, { as: 'html' }, { download: '1', as: 'html' }]) {
+            for (const at of names) {await sent(query({ root: 'repo', id: REPO, ...more, path: at }));}
+            for (const at of ['out.pdf', 'out.png']) {await sent(side => query({ root: 'repo', id: REPO, ...more, path: path.join(base, String(side), at) }));}
+            for (const at of ['src/in-box.ts', 'one/src/in-box.ts']) {await sent(query({ root: 'repo', id: SANDBOX, ...more, path: at }));}
+            for (const id of ['no-such-repo', '']) {await sent(query({ root: 'repo', id, ...more, path: 'raw/dot.PNG' }));}
+            for (const at of ['docs/é b.md', 'page.html', 'x.svg', 'x.bin', 'docs', 'none', '../group.json', '/etc/passwd', '']) {await sent(query({ root: 'project-files', id: projects[0], ...more, path: at }));}
+            await sent(query({ root: 'project-files', id: 'group-none', ...more, path: 'x.bin' }));
+            for (const name of ['raw-text', 'raw-code', 'raw-svg', 'raw-html', 'raw-image', 'raw-large', 'raw-canvas', 'none', '../x', '']) {await sent(query({ root: 'artifact', id: OWNER, name, ...more }));}
+        }
+        for (const at of ['.attachments/raw.svg', '.attachments/raw.pdf', '.attachments/raw.unknown', '.attachments/none.png', '.attachments', 'x.png', '../x.png', '/etc/passwd', '']) {
+            for (const name of ['', 'default', 'nowhere']) {await sent(query({ root: 'notes', id: REPO, name, path: at }));}
+            await sent(query({ root: 'notes', id: 'no-such-repo', path: at }));
+        }
+        for (const other of ['', 'root=', 'root=nope&id=x', 'root=%22%3Cb%3E', `root=repo&root=notes&id=${REPO}&path=raw%2Fdot.PNG&path=x`, `root=repo&id=${REPO}`, `root=repo&id=${REPO}&path=raw%2Fit's+(%C3%A9%F0%9F%98%80)*+a.txt&download=1`]) {await sent(other);}
+
+        const thumb = (name: string) => query({ root: 'artifact', id: OWNER, name, thumb: '1' });
+        for (const name of ['raw-image', 'raw-large', 'raw-text', 'none']) {await sent(thumb(name));}
+        const etag = (await sent(thumb('raw-image'))).headers.get('etag')!;
+        expect((await sent(thumb('raw-image'), { 'if-none-match': etag })).status).toBe(304);
+        expect((await sent(thumb('raw-image'), { 'if-none-match': '"r0"' })).status).toBe(200);
+        await sent(query({ root: 'repo', id: REPO, path: 'raw/dot.PNG' }), { origin: 'http://localhost:5173' });
+        expect(rust.log()).toContain('first answer here: GET /api/raw');
+        expect(node.log()).not.toContain('GET /api/raw');
+        for (const repo of repos) {fs.rmSync(path.join(repo, 'raw'), { recursive: true });} // the other tests read every file
+    }, 120_000);
+
     it('runs Kusto canvases like the Node server', async () => {
         const CHAT = 'kusto-chat';
         for (const front of [node, rust]) {
