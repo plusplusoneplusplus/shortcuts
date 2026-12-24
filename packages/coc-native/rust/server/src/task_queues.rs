@@ -1039,6 +1039,15 @@ pub(crate) mod tests {
                                         _ => node.pull_requests.pop_front().unwrap(),
                                     }
                                 }
+                                // An Azure DevOps repo without an account: Node reads it.
+                                "pull-request-scope" => {
+                                    let none = std::env::temp_dir().join("coc-no-accounts");
+                                    json!({
+                                        "dataDir": none, "localPath": "", "storageOriginId": "o",
+                                        "tokenStore": { "namespace": "n", "file": none, "coordinationDirectory": none, "osStore": false },
+                                        "context": { "remoteUrl": "https://dev.azure.com/org/project/_git/repo", "repoId": "repo" },
+                                    })
+                                }
                                 _ => Value::Null,
                             };
                             let mut answer = json!({ "result": result });
