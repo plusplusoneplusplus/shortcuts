@@ -610,7 +610,7 @@ impl CanvasStore {
                 if fsx::exists(&target) {
                     return Err(Failure::error("An artifact with this id already exists"));
                 }
-                fsx::mkdir_p(&self.workspace_root(Shelf::Artifacts, &at))?;
+                fsx::mkdir_p(&self.workspace_root(Shelf::Artifacts, at))?;
                 move_dir(&self.canvas_dir(Shelf::Runtime, at, id), &target)
             })();
             if let Err(error) = result {
