@@ -478,8 +478,9 @@ mod tests {
         drop(listener);
         let refused = Upstream { addr, secret: HeaderValue::from_static("test") };
         for node in [refused, dropped] {
+            // Windows tries a refused connection again for about two seconds.
             let result = tokio::time::timeout(
-                Duration::from_secs(2),
+                Duration::from_secs(8),
                 Context::ask(&node, &asked, Parts::Whole),
             )
             .await
