@@ -25,6 +25,7 @@ pub mod definitions;
 mod diffs;
 pub(crate) mod keyed_locks;
 pub mod kusto;
+mod linked_plans;
 mod project;
 mod project_repos;
 mod projects;
@@ -172,6 +173,7 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
             &args.prop("scope"),
             args.prop("autoMerge").truthy(),
         ))),
+        "propose_linked_pull_requests" => Ok(linked_plans::propose(args, ctx, host).await),
         "add_project_repo" => Ok(project_repos::add(args, ctx, host).await),
         "systemOne.resolve" => Ok(system_one::resolve(args, ctx, host).await),
         _ => ask_user::run(tool, args, ctx),
