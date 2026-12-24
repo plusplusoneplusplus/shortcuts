@@ -39,7 +39,7 @@ import type { DreamRunExecutor } from '../dreams/dream-runner';
 import type { DecisionService } from '../decisions/decision-service';
 import type { AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
-import type { McpOauthManager } from '../mcp-oauth';
+import type { PendingSignIns } from '../mcp-oauth';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
@@ -161,7 +161,7 @@ export interface ExecutorRuntimeCapabilities {
     /** Shared decision service; powers the `system_one` tool. Absent → the tool is not offered. */
     readonly getDecisionService?: () => DecisionService | undefined;
     /** MCP OAuth manager used to surface an interactive authorization prompt. */
-    readonly getMcpOauthManager?: () => McpOauthManager | undefined;
+    readonly getMcpOauthManager?: () => PendingSignIns | undefined;
     /**
      * Turn-performance metric store. Executors record one TTFT/TPS event per
      * settled turn through it; recording is skipped when unset.

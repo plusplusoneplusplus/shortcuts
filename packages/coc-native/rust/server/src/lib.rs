@@ -49,6 +49,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod mcp_sign_ins;
 pub mod messaging_channel;
 mod one_shot;
 pub mod page_sockets;
@@ -157,6 +158,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
         (StoreId::GitStatus, "repos are"),
+        (StoreId::McpSignIns, "repos that define MCP servers are"),
         (StoreId::PrWatches, "pull request watches are"),
         (StoreId::Projects, "projects' chats are"),
     ];

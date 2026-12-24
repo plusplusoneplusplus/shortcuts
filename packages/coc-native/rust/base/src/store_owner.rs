@@ -139,10 +139,13 @@ pub enum StoreId {
     /// The server-to-server event channel: `peer-channel.db` with its shared
     /// data, the links to the peers this server dials, and `PeerService`.
     PeerChannel,
+    /// The sign-ins to MCP servers that wait for somebody, in memory
+    /// (`rust/server/src/mcp_sign_ins.rs`). Needs `Sqlite` moved too.
+    McpSignIns,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 32] = [
+    pub const ALL: [StoreId; 33] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -175,6 +178,7 @@ impl StoreId {
         StoreId::ScheduleRuns,
         StoreId::Projects,
         StoreId::PeerChannel,
+        StoreId::McpSignIns,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -212,6 +216,7 @@ impl StoreId {
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
             StoreId::PeerChannel => "peer_channel",
+            StoreId::McpSignIns => "mcp_sign_ins",
         }
     }
 
@@ -413,7 +418,8 @@ mod tests {
                 "pr_watches",
                 "schedule_runs",
                 "projects",
-                "peer_channel"
+                "peer_channel",
+                "mcp_sign_ins"
             ]
         );
     }

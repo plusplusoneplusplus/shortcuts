@@ -11,7 +11,7 @@
 
 import { APIError } from '../errors';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type ProcessStore, type AIProcess, type ProcessOwnerProjection } from '@plusplusoneplusplus/forge';
-import type { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import type { PendingSignIns } from '../mcp-oauth/pending-sign-ins';
 import { TeamsMessagingManager } from './teams-messaging-manager';
 import { TeamsCommandRouter } from './teams-command-router';
 import { parseMessagingCommand, type MessagingChatMode, cleanupTempDir } from '@plusplusoneplusplus/coc-native';
@@ -82,7 +82,7 @@ export interface TeamsMessagingOptions {
     /** Existing manager, shared with the server lifecycle. */
     manager?: TeamsMessagingManager;
     oauthAvailable?: boolean;
-    oauthManager?: McpOauthManager;
+    oauthManager?: PendingSignIns;
     /** Relays ask_user questions into relay-bound threads; replies there answer them. */
     questionRelay?: Pick<AskUserQuestionRelayHub, 'register' | 'tryAnswer'>;
     /** Completion notices for handed-off jobs; posted as job-bound thread roots. */

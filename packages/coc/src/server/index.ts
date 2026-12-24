@@ -1161,6 +1161,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         serverInfo: { server: serverDeps, methods: () => rpcMethods() },
         canvases: canvasMutations,
         mcpConfig,
+        mcpSignIns: rpcDeps.extensions.mcpAuthOps?.context,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         accountChats: frontAccountChats,
         teamsChats: frontTeamsChats,

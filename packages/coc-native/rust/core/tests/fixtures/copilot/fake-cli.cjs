@@ -28,7 +28,12 @@
 //   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
 //                         unavailable model)
 //   session.plan.readSqlTodos, session.tools.getCurrentMetadata,
-//   session.mcp.oauth.login -> fixed todos, tools and a sign-in page
+//   session.mcp.oauth.login -> fixed todos, tools and a sign-in page; none for
+//                         the MCP servers `asks` (which reports that it wants a
+//                         sign-in), `broker` (connected then) and `silent`, and
+//                         an error for `refuses`
+//   session.mcp.list   -> the session's MCP servers, waiting for a sign-in
+//                         (`broken`: failed)
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
@@ -225,6 +230,13 @@ function turn(sessionId, prompt) {
     reply(sessionId, `echo: ${prompt}`);
 }
 
+/** How an MCP server of the session is doing; one signs in once FAKE_COPILOT_SIGNED_IN, a file, is there. */
+function mcpStatus(session, name) {
+    if (name === 'broken') return 'failed';
+    const signedIn = process.env.FAKE_COPILOT_SIGNED_IN && require('fs').existsSync(process.env.FAKE_COPILOT_SIGNED_IN);
+    return session.brokered || signedIn ? 'connected' : 'needs-auth';
+}
+
 function onSession(id, method, params) {
     const sessionId = params && params.sessionId;
     const session = sessions.get(sessionId);
@@ -267,7 +279,22 @@ function onSession(id, method, params) {
         case 'session.tools.getCurrentMetadata':
             write({ jsonrpc: '2.0', id, result: { tools: [{ name: 'bash', description: 'Run a command', input_schema: { type: 'object' } }] } });
             return;
+        case 'session.mcp.list': {
+            const servers = Object.keys((session && session.mcpServers) || {}).map(name => ({ name, status: mcpStatus(session, name) }));
+            write({ jsonrpc: '2.0', id, result: { success: true, servers } });
+            return;
+        }
         case 'session.mcp.oauth.login':
+            if (params.serverName === 'refuses') {
+                write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'no sign-in here' } });
+                return;
+            }
+            if (['asks', 'broker', 'silent'].includes(params.serverName)) {
+                if (params.serverName === 'asks') event(sessionId, 'mcp.oauth_required', { requestId: 'asked-1', serverName: 'asks' });
+                session.brokered = params.serverName === 'broker';
+                write({ jsonrpc: '2.0', id, result: {} });
+                return;
+            }
             write({ jsonrpc: '2.0', id, result: { authorizationUrl: `https://sign-in.example/${params.serverName}` } });
             return;
         case 'session.mcp.oauth.handlePendingRequest':

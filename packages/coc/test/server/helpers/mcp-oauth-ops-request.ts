@@ -29,14 +29,14 @@ export async function callMcpOauthOp(ops: McpOauthOps, method: string, url: stri
     const id = item ? decodeURIComponent(item[1]) : '';
     try {
         if (method === 'GET' && /^\/api\/mcp-oauth\/pending\/?$/.test(path)) {
-            return answer(200, { items: ops.listPending({ status: q('status') as never, workspaceId: q('workspaceId'), processId: q('processId') }) });
+            return answer(200, { items: await ops.listPending({ status: q('status') as never, workspaceId: q('workspaceId'), processId: q('processId') }) });
         }
         if (method === 'POST' && /^\/api\/mcp-oauth\/start\/?$/.test(path)) {
             if (!ops.start) {return answer(404, { error: 'Not found' });}
             return answer(200, await ops.start(body));
         }
-        if (item && method === 'GET' && !item[2]) {return answer(200, ops.getPending(id, owner));}
-        if (item && method === 'DELETE' && !item[2]) {return answer(200, ops.removePending(id, owner));}
+        if (item && method === 'GET' && !item[2]) {return answer(200, await ops.getPending(id, owner));}
+        if (item && method === 'DELETE' && !item[2]) {return answer(200, await ops.removePending(id, owner));}
         if (item && method === 'POST' && item[2] === '/resolve') {return answer(200, await ops.resolvePending(id, body));}
         if (item && method === 'POST' && item[2] === '/complete-and-retry') {return answer(200, await ops.completeAndRetry(id, owner));}
         return answer(404, { error: 'Not found' });

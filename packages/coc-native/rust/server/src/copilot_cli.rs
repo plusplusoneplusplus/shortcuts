@@ -44,14 +44,24 @@ pub(crate) struct CopilotCli {
 impl CopilotCli {
     /// Start the CLI signed in to the account it selected.
     pub async fn start(launch: &Launch) -> Result<Self, String> {
+        Self::start_hearing(launch, |_| ()).await
+    }
+
+    /// [`Self::start`], with `hear` called for each `session.event` of a
+    /// session that no run follows: its params, JSON text.
+    pub async fn start_hearing(
+        launch: &Launch,
+        hear: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Result<Self, String> {
         let token = stored_token(launch).await?;
-        Self::open(launch, token.as_deref(), launch.entra_client_id.as_deref()).await
+        Self::open(launch, token.as_deref(), launch.entra_client_id.as_deref(), hear).await
     }
 
     async fn open(
         launch: &Launch,
         token: Option<&str>,
         entra_client_id: Option<&str>,
+        hear: impl Fn(&str) + Send + Sync + 'static,
     ) -> Result<Self, String> {
         let mut env = launch.env();
         env.retain(|(name, _)| {
@@ -68,8 +78,12 @@ impl CopilotCli {
         let options = CopilotSpawnOptions { command, args, cwd: None, env: Some(env) };
         let (ended, closed) = watch::channel(false);
         let conn = Conn::start(options, move |lines| {
-            if lines.iter().any(|line| line["kind"] == "closed") {
-                let _ = ended.send(true);
+            for line in &lines {
+                if line["kind"] == "closed" {
+                    let _ = ended.send(true);
+                } else if line["method"] == "session.event" {
+                    hear(line["params"].as_str().unwrap_or_default());
+                }
             }
         })
         .await?;
@@ -168,7 +182,7 @@ async fn probe(launch: &Launch) -> Result<Js, String> {
     let launch = launch.clone();
     // On its own task: a CLI that is slow to answer is still ended in order.
     let mut asked = tokio::spawn(async move {
-        let cli = CopilotCli::open(&launch, None, None).await?;
+        let cli = CopilotCli::open(&launch, None, None, |_| ()).await?;
         let auth = cli.call("account.getCurrentAuth", "{}").await;
         cli.stop().await;
         auth

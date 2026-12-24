@@ -28,6 +28,7 @@ use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
+use crate::mcp_sign_ins::McpSignIns;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
@@ -67,6 +68,7 @@ pub struct Stores {
     pub server_browser: Option<ServerBrowser>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
+    pub mcp_sign_ins: Option<McpSignIns>,
     pub tool_scripts: Option<ToolScripts>,
     pub agent_catalog: Option<AgentCatalog>,
     /// With `agent_catalog` and the chat database.
@@ -149,6 +151,7 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            mcp_sign_ins: owned(StoreId::McpSignIns).then(McpSignIns::default),
             peer_channel: owned(StoreId::PeerChannel).then(PeerLinks::default),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
                 .map(|chats| AgentTools::new(chats, mcp_client.clone().unwrap_or_default())),
@@ -205,6 +208,9 @@ impl Stores {
         }
         if let Some(clients) = &self.mcp_client {
             clients.register(&mut registry);
+        }
+        if let Some(sign_ins) = &self.mcp_sign_ins {
+            sign_ins.register(&mut registry);
         }
         if let Some(scripts) = &self.tool_scripts {
             scripts.register(&mut registry);
