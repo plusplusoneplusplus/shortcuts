@@ -188,6 +188,16 @@ export function readPromptCompletion(response: string, prefix: string, maxChars:
     return run({ op: 'completion', response, prefix, maxChars });
 }
 
+export type PromptCompletionResult =
+    | { kind: 'suggestion'; completion: string }
+    | { kind: 'empty' }
+    | { kind: 'invalid' };
+
+/** Separate malformed replies from valid empty or locally filtered suggestions. */
+export function readPromptCompletionResult(response: string, prefix: string, maxChars: number): PromptCompletionResult {
+    return run({ op: 'completionResult', response, prefix, maxChars });
+}
+
 // ============================================================================
 // Chat images
 // ============================================================================

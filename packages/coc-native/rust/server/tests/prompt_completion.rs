@@ -192,6 +192,36 @@ async fn unusable_answers_are_visible_and_only_automatic_models_are_skipped() {
 }
 
 #[tokio::test]
+async fn three_valid_empty_answers_keep_the_model_and_clear_the_failure_count() {
+    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/copilot/fake-cli.cjs");
+    let server = Server::start(json!({
+        "provider": "copilot", "launch": { "command": "node", "args": [cli] }
+    }))
+    .await;
+    server.prefer(json!({ "enabled": true }));
+    let cases = [
+        "no suggestion".to_owned(),
+        "complete: ".to_owned(),
+        "complete: Sure, here is more.".to_owned(),
+        format!("complete: {}", "x".repeat(161)),
+    ];
+    for (case, suffix) in cases.iter().enumerate() {
+        for i in 0..2 {
+            server.found_at(&format!("Invalid {case} {i}"), "ai").await;
+        }
+        assert!(server.status().await["error"].is_string());
+        for i in 0..3 {
+            assert_eq!(
+                server.found_at(&format!("Valid {case} {i} {suffix}"), "ai").await,
+                pair("", "")
+            );
+            assert_eq!(server.status().await, json!({ "model": "fake-large" }));
+        }
+    }
+}
+
+#[tokio::test]
 async fn explicit_models_are_not_replaced_and_usable_replies_reset_the_streak() {
     let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../core/tests/fixtures/copilot/fake-cli.cjs");

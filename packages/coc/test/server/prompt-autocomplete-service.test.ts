@@ -65,7 +65,7 @@ describe('PromptAutocompleteService', () => {
         }));
     });
 
-    it.each(['A normal sentence.', '{"completion":null}', '{"completion":""}', ''])('reports an unusable reply only in settings: %j', async response => {
+    it.each(['A normal sentence.', '{"completion":42}', '{}', ''])('reports an unusable reply only in settings: %j', async response => {
         await writePrefs({ enabled: true });
         const aiService = {
             listModels: vi.fn(async () => [{ id: 'small-model' }]),
@@ -76,6 +76,36 @@ describe('PromptAutocompleteService', () => {
         expect(await service.status()).toEqual({
             model: 'small-model', error: 'Model "small-model" answered, but not with a usable suggestion.',
         });
+    });
+
+    it.each([
+        '{"completion":null}',
+        '{"completion":""}',
+        '{"completion":"Sure, here is more."}',
+        JSON.stringify({ completion: 'x'.repeat(161) }),
+        'repeat-prefix',
+    ])('keeps the model and clears failures after three valid empty or filtered answers: %j', async response => {
+        await writePrefs({ enabled: true });
+        const aiService = {
+            listModels: vi.fn(async () => [{ id: 'first-small' }, { id: 'next-small' }]),
+            sendMessage: vi.fn().mockResolvedValue({ success: true, response: 'bad' }),
+        };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        for (let i = 0; i < 2; i++) {
+            await service.getCompletion({ prefix: `invalid prompt ${i} `, mode: 'ai' });
+        }
+        expect(await service.status()).toHaveProperty('error');
+        for (let i = 0; i < 3; i++) {
+            const prefix = `valid prompt ${i} `;
+            aiService.sendMessage.mockResolvedValue({
+                success: true,
+                response: response === 'repeat-prefix' ? JSON.stringify({ completion: prefix }) : response,
+            });
+            expect(await service.getCompletion({ prefix, mode: 'ai' })).toEqual({ completion: null });
+            expect(await service.status()).toEqual({ model: 'first-small' });
+        }
+        expect(aiService.sendMessage).toHaveBeenCalledTimes(5);
+        expect(aiService.sendMessage.mock.calls.every(([options]) => options.model === 'first-small')).toBe(true);
     });
 
     it('skips an automatic model after three unusable replies, not cache reads', async () => {
@@ -100,7 +130,7 @@ describe('PromptAutocompleteService', () => {
         ]);
     });
 
-    it('resets the consecutive failure count only after a usable suggestion', async () => {
+    it('resets the consecutive failure count after a valid answer', async () => {
         await writePrefs({ enabled: true });
         const aiService = {
             listModels: vi.fn(async () => [{ id: 'first-small' }, { id: 'next-small' }]),

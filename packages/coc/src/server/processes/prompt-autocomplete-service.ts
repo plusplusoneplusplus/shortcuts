@@ -10,7 +10,7 @@ import {
     promptAutocompleteSettings,
     promptAutocompleteModel,
     promptCompletionPrompt,
-    readPromptCompletion,
+    readPromptCompletionResult,
     type PromptAutocompleteSettings,
     type PromptAutocompleteStatus,
     type PromptAutocompleteSelection,
@@ -270,14 +270,14 @@ export class PromptAutocompleteService {
                 this.recordModelError(config.model, result.error ?? 'AI request failed');
                 return null;
             }
-            const completion = readPromptCompletion(result.response ?? '', prefix, config.maxCompletionChars);
-            if (!completion) {
+            const completion = readPromptCompletionResult(result.response ?? '', prefix, config.maxCompletionChars);
+            if (completion.kind === 'invalid') {
                 this.recordUnusable(config.model);
                 return null;
             }
             this.unusable.delete(config.model);
             if (this.modelError?.model === config.model) {this.modelError = undefined;}
-            return { completion, source: 'ai' };
+            return completion.kind === 'suggestion' ? { completion: completion.completion, source: 'ai' } : null;
         } catch (error) {
             this.recordModelError(config.model, error);
             return null;

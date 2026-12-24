@@ -129,6 +129,39 @@ fn autocomplete_reads_recorded_haiku_json_without_accepting_plain_prose() {
     );
 }
 
+#[test]
+fn autocomplete_distinguishes_valid_empty_answers_from_invalid_form() {
+    let parse = |response: &str| {
+        chat_tools::run(&Js::obj(vec![
+            ("op", Js::str("completionResult")),
+            ("response", Js::str(response)),
+            ("prefix", Js::str("fix the ")),
+            ("maxChars", Js::Num(16.0)),
+        ]))
+        .unwrap()
+    };
+    assert_eq!(
+        parse(r#"{"completion":"bug"}"#),
+        Js::obj(vec![("kind", Js::str("suggestion")), ("completion", Js::str("bug")),])
+    );
+    for response in [
+        r#"{"completion":null}"#,
+        "```json\n{\"completion\":null}\n```",
+        r#"{"completion":""}"#,
+        r#"{"completion":"   "}"#,
+        r#"{"completion":"fix the "}"#,
+        r#"{"completion":"this is far too long to show"}"#,
+        r#"{"completion":"Sure, here is more."}"#,
+    ] {
+        assert_eq!(parse(response).prop("kind"), Js::str("empty"), "{response}");
+    }
+    for response in
+        ["", "A normal sentence.", "{}", "null", r#"{"completion":42}"#, r#"{"completion":false}"#]
+    {
+        assert_eq!(parse(response).prop("kind"), Js::str("invalid"), "{response}");
+    }
+}
+
 fn list(value: Js) -> Vec<Js> {
     match value {
         Js::Arr(items) => items,

@@ -120,27 +120,35 @@ pub(super) fn prompt(prefix: &str, context: &Js) -> String {
     lines.join("\n")
 }
 
-/// The text to show after `prefix`, or `None` when the answer is no usable
-/// completion.
-pub(super) fn completion(response: &str, prefix: &str, max_chars: usize) -> Option<String> {
+/// Invalid form is an error; a valid abstention or filtered suggestion is `None`.
+pub(super) fn completion(
+    response: &str,
+    prefix: &str,
+    max_chars: usize,
+) -> Result<Option<String>, ()> {
     let response = js_trim(response);
-    let parsed = Js::parse(response).or_else(|| {
-        let (start, end) = (response.find('{')?, response.rfind('}')?);
-        if start > end {
-            return None;
-        }
-        let lead_in = &response[..start];
-        let trailing = js_trim(&response[end + 1..]);
-        if utf16_len(lead_in) > 160
-            || lead_in.lines().count() > 3
-            || (!trailing.is_empty() && trailing != "```")
-        {
-            return None;
-        }
-        Js::parse(&response[start..=end])
-    })?;
+    let parsed = Js::parse(response)
+        .or_else(|| {
+            let (start, end) = (response.find('{')?, response.rfind('}')?);
+            if start > end {
+                return None;
+            }
+            let lead_in = &response[..start];
+            let trailing = js_trim(&response[end + 1..]);
+            if utf16_len(lead_in) > 160
+                || lead_in.lines().count() > 3
+                || (!trailing.is_empty() && trailing != "```")
+            {
+                return None;
+            }
+            Js::parse(&response[start..=end])
+        })
+        .ok_or(())?;
     let answer = parsed.prop("completion");
-    let Js::Str(_) = &answer else { return None };
+    if answer == Js::Null {
+        return Ok(None);
+    }
+    let Js::Str(_) = &answer else { return Err(()) };
     let answer = text(&answer);
     let repeats_prefix = answer.to_lowercase().starts_with(&prefix.to_lowercase());
     let start = if repeats_prefix { advance_utf16(answer, 0, utf16_len(prefix)) } else { 0 };
@@ -149,5 +157,5 @@ pub(super) fn completion(response: &str, prefix: &str, max_chars: usize) -> Opti
         || utf16_len(shown) > max_chars
         || shown.contains("```")
         || [&BLANK_LINE, &JSON_START, &ANSWER].iter().any(|pattern| pattern.find(shown).is_some());
-    (!rejected).then(|| shown.to_owned())
+    Ok((!rejected).then(|| shown.to_owned()))
 }

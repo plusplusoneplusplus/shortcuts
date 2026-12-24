@@ -32,7 +32,20 @@ pub fn run(op: &Js) -> Result<Js, String> {
             text(&op.prop("prefix")),
             op.prop("maxChars").to_number() as usize,
         )
+        .ok()
+        .flatten()
         .map_or(Js::Null, Js::Str),
+        "completionResult" => match autocomplete::completion(
+            text(&op.prop("response")),
+            text(&op.prop("prefix")),
+            op.prop("maxChars").to_number() as usize,
+        ) {
+            Ok(Some(completion)) => {
+                Js::obj(vec![("kind", Js::str("suggestion")), ("completion", Js::Str(completion))])
+            }
+            Ok(None) => Js::obj(vec![("kind", Js::str("empty"))]),
+            Err(()) => Js::obj(vec![("kind", Js::str("invalid"))]),
+        },
         "threadVerdict" => Js::str(thread_resolve::verdict(op)),
         "pullRequestVerdict" => {
             let states = op.prop("states");

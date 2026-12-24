@@ -240,6 +240,18 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         prefer({ enabled: true });
     }, 60_000);
 
+    it('keeps a working model after three null replies and clears its prior failures', async () => {
+        prefer({ enabled: true });
+        for (let i = 0; i < 2; i++) {
+            await both({ prefix: `Invalid before null ${i}`, mode: 'ai' });
+        }
+        for (let i = 0; i < 3; i++) {
+            expect(await both({ prefix: `Valid null ${i} no suggestion`, mode: 'ai' })).toMatchObject({ completion: '' });
+            expect((await internal.call<{ status: object }>('prompt_completion', 'status')).status).toEqual({ model: 'fake-large' });
+            expect(await node.status!()).toEqual({ model: 'fake-large' });
+        }
+    }, 60_000);
+
     it('keeps an answer for the same text, and asks again for another place', async () => {
         const text = { prefix: 'Keep this complete: around', workspaceId: 'ws-a' };
         expect((await both(text)).prompts).toHaveLength(1);

@@ -243,7 +243,7 @@ impl PromptCompletion {
         selected
     }
 
-    fn record_usable(&self, provider: &str, model: &str) {
+    fn record_valid(&self, provider: &str, model: &str) {
         let mut health = lock(&self.0.health);
         health.unusable.remove(&(provider.to_owned(), model.to_owned()));
         if health
@@ -369,21 +369,30 @@ impl PromptCompletion {
             let max = ai.prop("maxCompletionChars");
             let prefix = Js::str(&req.prefix);
             rule(
-                "completion",
+                "completionResult",
                 vec![("response", Js::Str(said)), ("prefix", prefix), ("maxChars", max)],
             )
         });
         let answer = match completion {
-            Some(Js::Str(completion)) if !completion.is_empty() => {
-                self.record_usable(&provider, text(&model));
-                CompletePromptResponse { completion, source: "ai".into(), ..Default::default() }
-            }
-            other => {
-                if other.is_some() {
-                    self.record_unusable(&provider, text(&model));
+            Some(result) => match text(&result.prop("kind")) {
+                "suggestion" => {
+                    self.record_valid(&provider, text(&model));
+                    CompletePromptResponse {
+                        completion: text(&result.prop("completion")).to_owned(),
+                        source: "ai".into(),
+                        ..Default::default()
+                    }
                 }
-                past.unwrap_or_default()
-            }
+                "empty" => {
+                    self.record_valid(&provider, text(&model));
+                    past.unwrap_or_default()
+                }
+                _ => {
+                    self.record_unusable(&provider, text(&model));
+                    past.unwrap_or_default()
+                }
+            },
+            None => past.unwrap_or_default(),
         };
         self.keep(key, &answer);
         Some(answer)

@@ -114,6 +114,10 @@ function completePrompt(session, sessionId, prompt) {
         session.waiting = true;
         return;
     }
+    if (typed.endsWith('no suggestion')) {
+        reply(sessionId, '{"completion":null}');
+        return;
+    }
     if (completion === undefined) {
         reply(sessionId, 'Sure, here is more.');
         return;
