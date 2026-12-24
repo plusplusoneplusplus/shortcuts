@@ -46,7 +46,7 @@ export class RemoteRefMemory {
 const REMOTES_UNAVAILABLE_REPLY = 'Remote servers are unavailable.';
 
 /** The configured servers and their repos, as the list and reference lookups read them. */
-async function readRemotes(directory: MessagingRemoteDirectory): Promise<{ servers: ChatRemoteServer[]; repos: ChatRemoteRepo[] }> {
+export async function readRemotes(directory: MessagingRemoteDirectory): Promise<{ servers: ChatRemoteServer[]; repos: ChatRemoteRepo[] }> {
     const listing = await directory.list();
     return {
         servers: listing.servers.flatMap(({ serverId, server, serverKind, online }) =>

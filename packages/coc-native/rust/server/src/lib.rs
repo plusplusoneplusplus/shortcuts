@@ -53,6 +53,7 @@ pub mod live;
 pub mod live_config;
 pub mod mcp_client;
 pub mod messaging_channel;
+pub mod messaging_commands;
 mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
