@@ -47,6 +47,7 @@
     "asarUnpack": [
       "**/*.node",
       "**/coc-symbols-lsp*",
+      "**/coc/dist/server/spa/client/dist/**",
       "**/coc-native/prebuilt/*/coc-server.*",
       "**/skiff*",
       "**/@esbuild/**",

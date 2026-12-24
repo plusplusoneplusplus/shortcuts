@@ -4,6 +4,7 @@
  * the chat's other senders and its running turn are. The messages coc-server
  * sends itself (`chat_delivery.rs`) only come here to join a running turn.
  */
+import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
 import { APIError } from '../errors';
 import type { FrontRegistration } from '../front-events';
 import type { QueueLink } from '../queue/queue-link';
@@ -11,7 +12,7 @@ import type { ChatMessageOps } from './chat-message-ops';
 import type { FollowUpMessageInput } from './process-message-delivery-service';
 
 export interface FrontChatMessageDeps {
-    chatMessages: Pick<ChatMessageOps, 'messageSettings' | 'steerOnce' | 'deliverPrepared'>;
+    chatMessages: Pick<ChatMessageOps, 'messageSettings' | 'steerOnce' | 'prepareWorkspace' | 'deliverPrepared'>;
     /** The queues when `coc-server` owns them. */
     queueLink: Pick<QueueLink, 'stored'> | undefined;
 }
@@ -21,10 +22,22 @@ export function chatMessagesFrontRegistration({ chatMessages, queueLink }: Front
         queries: {
             /** The defaults of a message to a chat of `workspaceId`. */
             'message-settings': async ({ workspaceId }) => typeof workspaceId === 'string' ? chatMessages.messageSettings(workspaceId) : undefined,
-            /** Add a message that coc-server sends itself to the chat's running turn; whether the turn took it. */
-            'message-steer': async ({ chatId, workspaceId, receipt, content }) =>
+            /** Before coc-server gives a chat a message: bring its sandbox back, or say why it can't get one. */
+            'message-prepare': async ({ workspaceId }) => {
+                try {
+                    await chatMessages.prepareWorkspace(typeof workspaceId === 'string' ? workspaceId : undefined);
+                    return {};
+                } catch (error) {
+                    return { refused: error instanceof Error ? error.message : String(error) };
+                }
+            },
+            /**
+             * Add a message that coc-server sends itself to the chat's running turn; whether the turn took it.
+             * `relayFrom` is the chat that sent it.
+             */
+            'message-steer': async ({ chatId, workspaceId, receipt, content, relayFrom }) =>
                 [chatId, workspaceId, receipt, content].every(part => typeof part === 'string' && part)
-                    ? chatMessages.steerOnce(chatId as string, workspaceId as string, receipt as string, content as string)
+                    ? chatMessages.steerOnce(chatId as string, workspaceId as string, receipt as string, content as string, relayFrom as ChatRelaySource | undefined ?? undefined)
                     : undefined,
             /** `message` is the JSON text of a {@link FollowUpMessageInput}. Answers once a task it queued is stored. */
             'message-deliver': async ({ chatId, workspaceId, message }) => {

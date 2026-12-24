@@ -4,6 +4,8 @@
 
 mod common;
 
+use coc_native_core::comments::stored::{StoredComments, StoredKind};
+use coc_native_core::comments::JsJson;
 use coc_native_core::ralph::json::Js;
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
@@ -103,6 +105,37 @@ impl Setup {
         turn_tools::open(&self.node, &self.agent, &ask(), settings).await
     }
 
+    /// A turn that resolves the comments `context` names; its agent marks
+    /// `marks`. Answers what Node was told of comments.
+    async fn resolve(&self, context: &Value, marks: &[&str], answered: bool) -> Vec<Value> {
+        let before = self.seen.lock().unwrap().len();
+        let mut ask = ask();
+        ask.payload["context"] = context.clone();
+        let open = turn_tools::open(&self.node, &self.agent, &ask, &settings()).await.unwrap();
+        for id in marks {
+            let arguments = json!({ "commentId": id, "summary": "Done" });
+            let tools = open.tools.as_ref().unwrap();
+            let answer = call_tool(tools, "resolve_comment", arguments).await.unwrap();
+            assert!(
+                answer.contains("resolved") && !answer.contains(r#""isError":true"#),
+                "{answer}"
+            );
+        }
+        if answered {
+            open.answered();
+        }
+        drop(open);
+        for _ in 0..500 {
+            let seen = self.seen.lock().unwrap()[before..].to_vec();
+            if seen.iter().any(|(path, _)| path.ends_with("/turn-tools-ended")) {
+                let told = seen.iter().filter(|(path, _)| path.contains("comment"));
+                return told.map(|(_, body)| serde_json::from_str(body).unwrap()).collect();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the turn's tools never ended");
+    }
+
     /// The bodies Node got under `name`, once there are `count`.
     async fn got(&self, name: &str, count: usize) -> Vec<Value> {
         for _ in 0..500 {
@@ -159,7 +192,7 @@ async fn the_agent_gets_the_tools_node_built_until_the_turn_ends() {
 
     open.answered();
     drop(open);
-    let ended = json!({ "turn": asked["turn"], "outcome": "answered" });
+    let ended = json!({ "turn": asked["turn"] });
     assert_eq!(setup.got("turn-tools-ended", 1).await, [ended]);
     assert_eq!(call(&tools).await, None);
 }
@@ -211,7 +244,7 @@ async fn only_a_yes_from_the_user_lets_a_command_run() {
 async fn a_turn_without_its_tools_does_not_start() {
     let refused = setup(json!({ "error": "Not this kind of chat yet." }), Value::Null).await;
     assert_eq!(refused.open(&settings()).await.err().unwrap(), "Not this kind of chat yet.");
-    assert_eq!(refused.got("turn-tools-ended", 1).await[0]["outcome"], "stopped");
+    refused.got("turn-tools-ended", 1).await;
 
     let broken = setup(json!({ "tools": 1 }), Value::Null).await;
     let error = broken.open(&settings()).await.err().unwrap();
@@ -398,4 +431,61 @@ async fn a_script_reaches_the_turns_mcp_servers_from_here() {
     let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();
     assert!(answer.contains("MCP scope is closed"), "{answer}");
     assert!(setup.got("agent-script-call", 0).await.is_empty(), "Node answers no MCP call");
+}
+
+/// Two comments under each key, open, and what reads their states.
+fn comments(setup: &Setup, kind: StoredKind, keys: [&str; 2]) -> impl Fn() -> Vec<String> {
+    let stored = StoredComments::new(setup.chats.get().unwrap(), kind).unwrap();
+    let keys = keys.map(str::to_owned);
+    for key in &keys {
+        let made = ["1", "2"].map(|n| {
+            let comment = json!({ "id": format!("{key}-{n}"), "status": "open" });
+            JsJson::parse(&comment.to_string()).unwrap()
+        });
+        stored.write("r", key, made.to_vec(), 1).unwrap();
+    }
+    move || {
+        let all = keys.iter().flat_map(|key| stored.read("r", key).unwrap());
+        let states =
+            all.map(|comment| serde_json::from_str::<Value>(&comment.stringify()).unwrap());
+        states.map(|comment| comment["status"].as_str().unwrap().to_owned()).collect()
+    }
+}
+
+#[tokio::test]
+async fn an_answered_turn_marks_the_comments_its_agent_resolved() {
+    let tool = json!({
+        "name": "resolve_comment", "description": "Marks", "inputSchema": { "type": "object" }, "context": {},
+    });
+    let told = json!({ "names": ["resolve_comment"], "guidance": "", "threadsDigest": "" });
+    let setup = setup(json!({ "tools": [tool], "overrides": [], "told": told }), Value::Null).await;
+    let data = tempfile::tempdir().unwrap();
+    setup.chats.open(data.path().to_str().unwrap()).unwrap();
+
+    let states = comments(&setup, StoredKind::Task, ["a.md", "b.md"]);
+    let file = json!({ "resolveComments": {
+        "wsId": "r", "filePath": "a.md", "commentIds": ["a.md-1", "a.md-2"],
+    } });
+    // Stopped or failed: nothing changes.
+    assert_eq!(setup.resolve(&file, &["a.md-2"], false).await, [Value::Null; 0]);
+    assert_eq!(states(), ["open", "open", "open", "open"]);
+    // Once, and only one it was given.
+    let told = setup.resolve(&file, &["a.md-2", "b.md-1", "a.md-2"], true).await;
+    assert_eq!(told, [json!({ "filePath": "a.md", "commentId": "a.md-2" })]);
+    assert_eq!(states(), ["open", "resolved", "open", "open"]);
+    // An agent that marked none addressed them all.
+    assert_eq!(setup.resolve(&file, &[], true).await.len(), 2);
+    assert_eq!(states(), ["resolved", "resolved", "open", "open"]);
+
+    let states = comments(&setup, StoredKind::Diff, ["k1", "k2"]);
+    let diffs = json!({ "resolveDiffCommentsMulti": { "wsId": "r", "files": [
+        { "storageKey": "k1", "commentIds": ["k1-1", "gone"] },
+        { "storageKey": "k2", "commentIds": ["k2-1", "k2-2"] },
+    ] } });
+    let told = setup.resolve(&diffs, &["k2-1", "gone"], true).await;
+    let changed = json!({
+        "workspaceId": "r", "storageKey": "k2", "action": "updated", "commentId": "k2-1",
+    });
+    assert_eq!(told, [changed]);
+    assert_eq!(states(), ["open", "open", "resolved", "open"]);
 }

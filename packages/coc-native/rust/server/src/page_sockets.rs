@@ -304,8 +304,7 @@ impl PageSockets {
             loop {
                 let error = pages.follow(&node).await;
                 pages.lose();
-                eprintln!("[coc-server] the page updates from the Node server ended: {error}");
-                tokio::time::sleep(RECONNECT_DELAY).await;
+                rpc::before_reconnect("the page updates", &error, RECONNECT_DELAY).await;
             }
         });
     }

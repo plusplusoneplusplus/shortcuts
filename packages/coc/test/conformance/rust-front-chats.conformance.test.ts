@@ -5,10 +5,12 @@
  * turn, then many put together at random from the same pieces.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import * as fs from 'fs';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ChatService, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type AIProcess, type ConversationTurn } from '@plusplusoneplusplus/forge';
-import { sameAnswer } from './front-parity';
+import { oneAnswer, sameAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
@@ -162,7 +164,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
     }
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const [id, chat] of Object.entries(CHATS)) {await add(id, chat);}
     }, 180_000);
@@ -173,6 +175,34 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
 
     it.each(Object.keys(CHATS))('reads the same messages: %s', async id => {
         await sameEveryWay(id);
+    }, 60_000);
+
+    it.each([true, false])('reads a stopped chat created by %s with a queued follow-up', async node => {
+        const prompt = 'First waiting message '.repeat(20).trimEnd();
+        const repoId = node ? 'ws-node-waiting' : 'ws-rust-waiting';
+        const rootPath = path.join(front.dataDir, repoId);
+        fs.mkdirSync(rootPath, { recursive: true });
+        const transport = createCocTransport({ baseUrl: front.url });
+        const chats = createCocClient(ChatService, transport);
+        await createCocClient(ProjectService, transport).createRepo({ id: repoId, rootPath, name: repoId });
+        await chats.updateQueue({ repoId, controls: { paused: true }, updateMask: { paths: ['paused'] } });
+        const created = await oneAnswer(front.url, 'createChat', { repoId, text: prompt, mode: 'CHAT_MODE_ASK' }, node);
+        expect(created).toMatchObject({ status: 200, byFront: !node });
+        const id = (created.body as { chat: { id: string } }).chat.id;
+        const sent = await chats.sendMessage({ chatId: id, text: 'Second waiting message' });
+        expect(sent.delivery?.delivery).toBe('queued');
+        expect((await store.getProcess(id))?.conversationTurns ?? []).toEqual([]);
+        for (const view of ['MESSAGE_VIEW_UNSPECIFIED', 'MESSAGE_VIEW_FULL']) {
+            const page = await same({ chatId: id, view, pageSize: 1 });
+            expect(page.messages).toMatchObject([{ id: 't0', parts: [{ text: prompt }] }]);
+            expect((await same({ chatId: id, view, pageToken: '0' })).messages ?? []).toEqual([]);
+        }
+        for (const request of [{ id }, { id, view: 'CHAT_VIEW_FULL' }, { id, view: 'CHAT_VIEW_FULL', turnsLimit: 10 }, { id, view: 'CHAT_VIEW_RECORD' }]) {
+            const answer = await sameAnswer<{ chat: { queued?: { text: string }[] } }>(front.url, 'getChat', request);
+            expect(answer.chat.queued).toMatchObject([{ text: 'Second waiting message' }]);
+        }
+        const list = await sameAnswer<{ chats: { id: string; detail?: { status: string } }[] }>(front.url, 'listChats', { repoId, includeDetail: true });
+        expect(list.chats.filter(chat => chat.id === id)).toMatchObject([{ id, detail: { status: 'queued' } }]);
     }, 60_000);
 
     it('reads the same messages of chats put together at random', async () => {

@@ -1,0 +1,193 @@
+//! Running with no Node server (`--without-node`, `COC_SERVER_WITHOUT_NODE=1`):
+//! what is still Node's is missing, and says so.
+//!
+//! Handlers know the Node server by an address ([`Upstream`](crate::rpc::Upstream)).
+//! Here that address is this module's own loopback port, which refuses every
+//! request in the form its caller reads and names in the log, once, what was
+//! asked of Node. Nothing is answered in Node's place.
+
+use std::collections::BTreeSet;
+use std::convert::Infallible;
+use std::ffi::OsString;
+use std::io;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use bytes::{Bytes, BytesMut};
+use coc_base::service_owner::{env_var, ServiceOwners};
+use coc_base::store_owner::{StoreOwner, StoreOwners};
+use coc_base::turn_owner::TurnOwners;
+use http_body_util::Full;
+use hyper::body::Incoming;
+use hyper::header::{self, HeaderValue};
+use hyper::service::service_fn;
+use hyper::{Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use tokio::io::{AsyncBufRead, AsyncBufReadExt};
+use tokio::net::TcpListener;
+
+use crate::internal;
+use crate::services::{Code, ConnectError, SERVED};
+use crate::streams;
+
+/// What no switch moves: the work of the Node server that has no Rust yet.
+/// Whoever moves one takes its line out.
+const NOT_MOVED: &[&str] = &[
+    "opening the stores in the data folder, which Node's first calls name",
+    "the start chores: this server's identity, the Global and My Work workspaces, bundled skills, the Git credential helper's repos",
+    "bringing back the chats a restart cut off",
+    "/api/health, /api/raw, CoC's own MCP server at /mcp and schedules fired from outside",
+    "callers that are not on this computer, and calls in encodings only Node reads",
+    "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
+    "log files",
+];
+
+/// The lines that say what this process misses, for its log.
+pub fn missing(
+    stores: &StoreOwners,
+    services: &ServiceOwners,
+    turns: &TurnOwners,
+    options: &[OsString],
+) -> Vec<String> {
+    let node = StoreOwner::Node;
+    let mut switches: Vec<String> = stores
+        .iter()
+        .filter(|(_, owner)| *owner == node)
+        .map(|(store, _)| store.env_var())
+        .collect();
+    switches.extend(SERVED.iter().filter(|name| services.owner(name) == node).map(|s| env_var(s)));
+    switches.extend(turns.iter().filter(|(_, owner)| *owner == node).map(|(t, _)| t.env_var()));
+    let mut lines: Vec<String> = NOT_MOVED.iter().map(|&line| line.to_owned()).collect();
+    if !switches.is_empty() {
+        lines.push(format!("what these leave to Node: {}", switches.join(", ")));
+    }
+    if !options.is_empty() {
+        let options: Vec<_> = options.iter().map(|option| option.to_string_lossy()).collect();
+        lines.push(format!("these options, which only Node reads: {}", options.join(" ")));
+    }
+    lines
+}
+
+/// Take the Node server's place on a loopback port, until the runtime ends.
+pub async fn stand_in() -> io::Result<SocketAddr> {
+    let listener = internal::bind_loopback().await?;
+    let addr = listener.local_addr()?;
+    tokio::spawn(serve(listener));
+    Ok(addr)
+}
+
+async fn serve(listener: TcpListener) {
+    let asked: Arc<Mutex<BTreeSet<String>>> = Arc::default();
+    loop {
+        let Ok((stream, _)) = listener.accept().await else {
+            // Out of file descriptors, say: wait for some to come back.
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            continue;
+        };
+        let asked = Arc::clone(&asked);
+        tokio::spawn(async move {
+            let service = service_fn(|req| {
+                let what = asked_for(&req);
+                if asked.lock().unwrap_or_else(PoisonError::into_inner).insert(what.clone()) {
+                    eprintln!("[coc-server] missing without Node: {what}");
+                }
+                let answer = refusal(
+                    &req,
+                    &format!("this CoC server runs without Node, which {what} still needs"),
+                );
+                async move { Ok::<_, Infallible>(answer) }
+            });
+            let connection = hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(stream), service);
+            let _ = connection.await;
+        });
+    }
+}
+
+/// The request as the log and the errors name it. A path may hold ids and
+/// file names, so only its first two parts are told.
+fn asked_for(req: &Request<Incoming>) -> String {
+    let path = req.uri().path();
+    if let Some(call) = path.strip_prefix(internal::PATH_PREFIX) {
+        return match call.split_once('/') {
+            Some((kind, name)) => format!("the {kind} {name}"),
+            None => call.to_owned(),
+        };
+    }
+    if let Some(method) = path.strip_prefix("/rpc/") {
+        return method.to_owned();
+    }
+    let known: Vec<&str> = path.split('/').skip(1).take(2).collect();
+    format!("{} /{}", req.method(), known.join("/"))
+}
+
+/// Connect's error for a call or a stream, plain JSON for the rest.
+fn refusal(req: &Request<Incoming>, message: &str) -> Response<Full<Bytes>> {
+    let error = ConnectError::new(Code::Unimplemented, message);
+    let content_type = req.headers().get(header::CONTENT_TYPE).cloned();
+    let stream = content_type
+        .filter(|kind| kind.to_str().is_ok_and(|kind| kind.starts_with("application/connect+")));
+    let (status, kind, body) = if let Some(kind) = stream {
+        let mut body = BytesMut::new();
+        streams::put_envelope(&mut body, streams::END_STREAM, &streams::end_with(&error));
+        (StatusCode::OK, kind, body.freeze())
+    } else {
+        let body = if req.uri().path().starts_with("/rpc/") {
+            error.json()
+        } else {
+            serde_json::json!({ "error": message }).to_string()
+        };
+        (StatusCode::NOT_IMPLEMENTED, HeaderValue::from_static("application/json"), body.into())
+    };
+    let mut answer = Response::new(Full::new(body));
+    *answer.status_mut() = status;
+    answer.headers_mut().insert(header::CONTENT_TYPE, kind);
+    answer
+}
+
+/// Waits until a parent's control channel asks for a shutdown or ends. The
+/// desktop app writes one JSON message a line (its `server-front.ts`).
+pub async fn asked_to_stop(control: impl AsyncBufRead + Unpin) {
+    let mut lines = control.lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let message: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+        if message["type"] == "shutdown" {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_switches_and_options_that_need_node() {
+        let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
+        let stores = StoreOwners::from_env(vars).unwrap();
+        let options = ["--log-level".into(), "debug".into()];
+        let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default(), &options);
+        let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
+        assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
+        assert!(switches.contains("COC_SERVICE_OWNER_CHAT_SERVICE"), "{switches}");
+        assert!(switches.contains("COC_TURN_OWNER_CLAUDE"), "{switches}");
+        assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
+        assert_eq!(
+            lines.last().unwrap(),
+            "these options, which only Node reads: --log-level debug"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_shutdown_message_or_the_end_of_the_channel_stops_it() {
+        asked_to_stop(
+            &b"{\"type\":\"other\"}\nnot json\n{\"type\":\"shutdown\",\"drain\":true}\nrest"[..],
+        )
+        .await;
+        asked_to_stop(&b""[..]).await;
+        let (_open, channel) = tokio::io::duplex(8);
+        let waits = asked_to_stop(tokio::io::BufReader::new(channel));
+        let limit = std::time::Duration::from_millis(50);
+        assert!(tokio::time::timeout(limit, waits).await.is_err());
+    }
+}

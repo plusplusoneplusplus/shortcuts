@@ -167,7 +167,8 @@ export function buildSendToConversationAddon(
 
     const projectRunOn = runtime?.projectRunOn;
     const serverTools: Tool<any>[] = runtime?.listServers
-        ? [createListRemoteServersTool(runtime.listServers, projectRunOn && workspaceId ? () => projectRunOn(workspaceId) : undefined).tool] : [];
+        ? [createListRemoteServersTool(runtime.listServers, projectRunOn && workspaceId ? () => projectRunOn(workspaceId) : undefined,
+            { serverName: runtime.localServerName, workspaceId }).tool] : [];
     if (runtime?.updateServer) {serverTools.push(createUpdateRemoteServerTool(runtime.updateServer).tool);}
     // Not for chats inside a sandbox: they would be closing or deleting their own checkout.
     if (runtime?.manageSandbox && !(workspaceId && isSandboxWorkspaceId(workspaceId))) {serverTools.push(createManageSandboxTool(runtime.manageSandbox).tool);}
