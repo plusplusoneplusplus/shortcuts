@@ -34,6 +34,11 @@ vi.mock('child_process', () => ({
     spawn: (...args: any[]) => mockSpawn(...args),
 }));
 
+const server = vi.hoisted(() => ({ queue: 'node', call: vi.fn() }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<object>(), storeOwner: () => server.queue, internalChannel: () => ({ call: server.call }),
+}));
+
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -61,6 +66,8 @@ describe('ShellExecutor', () => {
     beforeEach(() => {
         store = createMockProcessStore();
         mockSpawn.mockReset();
+        server.queue = 'node';
+        server.call.mockReset();
     });
 
     it('happy path — exit 0, captures stdout', async () => {
@@ -211,5 +218,58 @@ describe('ShellExecutor', () => {
 
         // updateProcess is only called by persistOutput (which should not run without dataDir)
         expect(store.updateProcess).not.toHaveBeenCalled();
+    });
+
+    // ========================================================================
+    // With the task queue in coc-server
+    // ========================================================================
+
+    describe('when coc-server has the queue', () => {
+        const ran = { stdout: 'hi\n', stderr: '', exitCode: 0, timedOut: false, durationMs: 7 };
+        const task = makeTask({ payload: { kind: 'run-script', script: 'echo hi', workingDirectory: '/repo' }, config: { timeoutMs: 900 } });
+
+        beforeEach(() => { server.queue = 'server'; });
+
+        it('runs the script there and reports it the same way', async () => {
+            server.call.mockResolvedValue(ran);
+            const result = await new ShellExecutor(store).execute(task);
+            expect(server.call.mock.calls).toEqual([
+                ['shell_scripts', 'run', { id: expect.any(String), script: 'echo hi', workingDirectory: '/repo', timeoutMs: 900 }, 0],
+            ]);
+            expect(result).toMatchObject({ success: true, durationMs: 7, timedOut: false, result: { stdout: 'hi\n', stderr: '', exitCode: 0 } });
+            expect(result.response).toContain('hi');
+            expect(mockSpawn).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['failed', { ...ran, exitCode: 3 }],
+            ['took too long', { ...ran, exitCode: null, timedOut: true }],
+        ])('reports a script that %s', async (_name, answer) => {
+            server.call.mockResolvedValue(answer);
+            expect(await new ShellExecutor(store).execute(task)).toMatchObject({ success: false, timedOut: answer.timedOut });
+        });
+
+        it('fails with its error, and does not run the script here', async () => {
+            server.call.mockRejectedValue(new Error('no such folder'));
+            await expect(new ShellExecutor(store).execute(task)).rejects.toThrow('no such folder');
+            expect(mockSpawn).not.toHaveBeenCalled();
+        });
+
+        it('ends the script when the task is stopped', async () => {
+            let finish: (answer: object) => void = () => undefined;
+            server.call.mockImplementation((_area: string, op: string) => op === 'run' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(null));
+            const stop = new AbortController();
+            const result = new ShellExecutor(store).execute(task, stop.signal);
+            stop.abort();
+            const [run, stopped] = server.call.mock.calls;
+            expect(stopped).toEqual(['shell_scripts', 'stop', { id: run[2].id }]);
+            finish({ ...ran, exitCode: null });
+            expect(await result).toMatchObject({ success: false });
+        });
+
+        it('starts nothing for a task that was already stopped', async () => {
+            await expect(new ShellExecutor(store).execute(task, AbortSignal.abort())).rejects.toThrow('Task cancelled');
+            expect(server.call).not.toHaveBeenCalled();
+        });
     });
 });
