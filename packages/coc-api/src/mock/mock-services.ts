@@ -51,6 +51,7 @@ import { applyMockProjectGroupMask, mockCreateProjectRepos } from './mock-projec
 import { createMockAdmin, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
+import { ReviewTestingService } from '../gen/coc/v1/review_testing_pb';
 import { ShareService } from '../gen/coc/v1/share_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
@@ -61,6 +62,7 @@ import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 import { createMockRepos, mockDiscoverRepos } from './mock-repos';
 import { createMockChatList, mockUnreadCount } from './mock-chat-list';
+import { createMockReviewTestingService } from './mock-review-testing';
 import { createMockShareService } from './mock-shares';
 import { createMockSideNotes } from './mock-side-notes';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
@@ -1191,6 +1193,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(PeerService, createMockPeerService(heartbeatMs));
         router.service(ProjectService, project);
         router.service(PullRequestService, pullRequests);
+        router.service(ReviewTestingService, createMockReviewTestingService());
         router.service(SandboxService, sandboxes);
         router.service(ServerService, { ...server, ...(({ dataStats: _, ...methods }) => methods)(admin), ...remoteServers, ...device });
         router.service(SettingService, notifyOnWrites(settings, changes, ['config']));
@@ -1209,6 +1212,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         MessagingService,
         ProjectService,
         PullRequestService,
+        ReviewTestingService,
         SandboxService,
         ServerService,
         SettingService,
