@@ -11,7 +11,7 @@ import {
 import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters, type PairingStore } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { FrontRegistration } from '../front-events';
 import { fromPhone } from '../phone-gate';
-import { FRONT_PAIRING_ADAPTERS } from './front-pairings';
+import { FRONT_PAIRING_ADAPTERS, isFrontPairings } from './front-pairings';
 
 /** A Dev Tunnel connect token for this server's tunnel. */
 export interface TunnelAccess {
@@ -99,18 +99,22 @@ export interface PairingDoor {
     user?: string;
     /** SSH: the loopback port that serves only CreateDevice; 0 without one. */
     pairingPort?: number;
+    /** Dev Tunnel: the loopback port phones reach; none when they reach the server's own. */
+    phonePort?: number;
     /** Tailscale: where this server listens for phones. */
     url?: string;
     /** Tailscale: why the phone has no way in. */
     error?: string;
 }
 
+type PairingDoorDeps = Pick<DeviceServiceDeps, 'getServer' | 'getPort' | 'tailnet' | 'pairingPort' | 'tunnelPhonePort'>;
+
 /** Opens the way in for a phone that pairs with `mode`. */
-export async function openPairingDoor(deps: Pick<DeviceServiceDeps, 'getServer' | 'getPort' | 'tailnet' | 'pairingPort'>, mode: NativeMode): Promise<PairingDoor> {
+export async function openPairingDoor(deps: PairingDoorDeps, mode: NativeMode): Promise<PairingDoor> {
     const { name: serverName, identity: serverIdentity } = deps.getServer();
     const door = { serverName, serverIdentity, port: deps.getPort() };
     if (mode === 'ssh') {return { ...door, user: os.userInfo().username, pairingPort: await deps.pairingPort?.ensure() ?? 0 };}
-    if (mode === 'tunnel') {return door;}
+    if (mode === 'tunnel') {return { ...door, phonePort: await deps.tunnelPhonePort?.ensure() };}
     if (!deps.tailnet) {return { ...door, error: 'Tailscale pairing is not available on this server' };}
     try {
         const { address, port } = await deps.tailnet.ensureListening();
@@ -121,14 +125,14 @@ export async function openPairingDoor(deps: Pick<DeviceServiceDeps, 'getServer' 
 }
 
 /** What `coc-server` needs of the ways in while it owns the pairings. */
-export function pairingFrontRegistration(devices: Pick<DeviceServiceDeps, 'getServer' | 'getPort' | 'tailnet' | 'pairingPort'>): FrontRegistration {
+export function pairingFrontRegistration(devices: PairingDoorDeps): FrontRegistration {
     return {
         events: {
             /** No pairing window is open in the front any more. Not awaited: the port ends its last requests first. */
             'pairing-idle': { fields: [], handle: () => { void devices.pairingPort?.close(); } },
         },
         queries: {
-            'pairing-door': async ({ mode }) => mode === 'ssh' || mode === 'tailscale' ? openPairingDoor(devices, mode) : undefined,
+            'pairing-door': async ({ mode }) => mode === 'ssh' || mode === 'tailscale' || mode === 'tunnel' ? openPairingDoor(devices, mode) : undefined,
         },
     };
 }
@@ -212,9 +216,11 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
         }),
 
         createDevice: req => rpc(async () => {
-            const mode = await pairings().peek(req.pairingSecret);
+            const store = pairings();
+            if (isFrontPairings(store)) {return store.phones.createDevice(req);}
+            const mode = await store.peek(req.pairingSecret);
             const access = mode === 'tunnel' ? await mintTunnelAccess() : undefined;
-            const { device, deviceSecret } = await pairings().claim(req.pairingSecret, req.name, mode === 'ssh' ? req.publicKey : undefined, deps.getPort());
+            const { device, deviceSecret } = await store.claim(req.pairingSecret, req.name, mode === 'ssh' ? req.publicKey : undefined, deps.getPort());
             await closeIdlePairingPort();
             return {
                 device: toDevice(device), deviceSecret,
@@ -224,8 +230,10 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
         }),
 
         renewTunnelAccess: req => rpc(async () => {
+            const store = pairings();
+            if (isFrontPairings(store)) {return store.phones.renewTunnelAccess(req);}
             try {
-                await pairings().authenticate(req.deviceId, req.deviceSecret, 'tunnel');
+                await store.authenticate(req.deviceId, req.deviceSecret, 'tunnel');
             } catch (error) {
                 if (!(error instanceof PairingError)) {throw error;}
                 throw new ConnectError('unknown device', Code.PermissionDenied);

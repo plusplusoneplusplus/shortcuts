@@ -3790,6 +3790,21 @@ describe('durable conversation admission dependencies', () => {
         expect(manager.peek()!.id).toBe('review');
     });
 
+    it('does not put a task that comes back behind the tasks that wait for it', () => {
+        const manager = new TaskQueueManager();
+        manager.enqueue({ ...input('second'), config: { processPredecessorId: 'first' } });
+        manager.enqueue(input('third'));
+        manager.enqueue(input('first'));
+        manager.enqueue(input('fourth'));
+        expect(manager.getTask('first')!.config.processPredecessorId).toBeUndefined();
+        const order: string[] = [];
+        for (let next = manager.peek(); next; next = manager.peek()) {
+            order.push(next.id);
+            manager.markStarted(next.id); manager.markCompleted(next.id);
+        }
+        expect(order).toEqual(['first', 'second', 'third', 'fourth']);
+    });
+
     it('rewires cancellation dependencies even without history', () => {
         const manager = new TaskQueueManager({ keepHistory: false });
         manager.enqueue(input('first')); manager.enqueue(input('compact')); manager.enqueue(input('later'));

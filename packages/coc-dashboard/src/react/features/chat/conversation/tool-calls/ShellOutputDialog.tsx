@@ -9,11 +9,15 @@ interface ShellOutputDialogProps {
     output?: string;
     command: string;
     availableResponseBytes?: number;
+    /** The whole output is still being read; copy waits for it. */
+    loading?: boolean;
+    loadFailed?: boolean;
+    onRetry?: () => void;
     onClose: () => void;
     returnFocusRef: React.RefObject<HTMLElement | null>;
 }
 
-export function ShellOutputDialog({ output, command, availableResponseBytes, onClose, returnFocusRef }: ShellOutputDialogProps) {
+export function ShellOutputDialog({ output, command, availableResponseBytes, loading, loadFailed, onRetry, onClose, returnFocusRef }: ShellOutputDialogProps) {
     const [pages, setPages] = useState<ShellOutputPages | null>(null);
     const [page, setPage] = useState(0);
     const [message, setMessage] = useState('');
@@ -64,10 +68,13 @@ export function ShellOutputDialog({ output, command, availableResponseBytes, onC
     return (
         <Dialog open title={tr('chat.availableCommandOutput')} onClose={onClose} trapFocus returnFocusRef={returnFocusRef}
             dense className="max-w-[1100px]"
-            footer={<Button size="sm" variant="secondary" disabled={!pages || output === undefined} onClick={() => void copy()}>
+            footer={<Button size="sm" variant="secondary" disabled={!pages || output === undefined || !!loading || !!loadFailed} onClick={() => void copy()}>
                 {pages?.oversized ? tr('chat.copyShownOutput') : tr('chat.copyAvailableOutput')}
             </Button>}>
             <div className="flex flex-col gap-2 h-full min-h-0 min-w-0">
+                {loading && <p role="status" className="text-xs">{tr('chat.loadingFullOutput')}</p>}
+                {loadFailed && <p role="alert" className="text-xs">{tr('chat.fullOutputFailed')}{' '}
+                    <button type="button" className="underline" onClick={onRetry}>{tr('chat.fullOutputRetry')}</button></p>}
                 <p className="text-xs break-words">
                     {tr('chat.capturedCommandOutputSnapshotOnlyProvider')}
                 </p>

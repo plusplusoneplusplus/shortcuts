@@ -840,7 +840,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
         } finally {
             sides.forEach(side => fs.rmSync(path.join(side.front.dataDir, 'accounts.json'), { force: true }));
-            fs.rmSync(dir, { recursive: true, force: true });
+            // Windows can refuse for a moment: a server may still be reading a repo's status.
+            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }
     }, 120_000);
 

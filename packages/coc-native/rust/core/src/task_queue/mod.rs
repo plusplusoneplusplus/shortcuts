@@ -215,7 +215,7 @@ impl TaskQueue {
         let process = filled(&task, "processId").filter(|_| before_queued || !linked);
         if let Some(process) = process {
             self.sweep(now);
-            let plan = self.state.plan_queued_admission(&process, linked, before_queued);
+            let plan = self.state.plan_queued_admission(&process, linked, before_queued, &id);
             if plan.set_predecessor {
                 set_config(&mut task, "processPredecessorId", plan.predecessor_id.as_deref());
             }

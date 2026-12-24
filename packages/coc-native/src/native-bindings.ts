@@ -1947,8 +1947,8 @@ export declare class NativeTaskQueueStateHandle {
    * pending.
    */
   skipQueuedTaskDelay(scopeName: string, now: number): boolean
-  /** The dependency links for a task joining conversation `processId`. */
-  planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): QueueOrderAdmission
+  /** The dependency links for the task `taskId` joining conversation `processId`. */
+  planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean, taskId: string): QueueOrderAdmission
   /** The key of the queued task whose chain takes `repoId`'s released gate. */
   queuedGateSuccessor(repoId: string, releasedChain: string): number | null
   /** Whether nothing is queued (markers aside) or running. */

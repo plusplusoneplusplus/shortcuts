@@ -67,4 +67,25 @@ describe('chatReads on ChatService', () => {
         expect(calls('ListMessages')[0]).toMatchObject({ chatId: 'c1', pageToken: '5', pageSize: 2 });
         expect(page.turns).toHaveLength(2);
     });
+
+    it('history reads cut tool output and leave attachment bytes out; the full-history read does not', async () => {
+        const limits = { toolOutputMaxBytes: 16384, omitAttachmentData: true };
+        await reads().get('c1', { workspace: 'ws', turnsLimit: 2 });
+        await reads().listTurns('c1', { beforeTurnIndex: 5, limit: 2 });
+        await reads().pinnedTurns('c1');
+        for (const call of calls('ListMessages')) {
+            expect(call).toMatchObject(limits);
+            expect(call.keepToolNames).toEqual(expect.arrayContaining(['ask_user', 'task_complete', 'write_artifact']));
+        }
+        fetchMock.mockClear();
+        await reads().get('c1');
+        expect(calls('ListMessages')[0]).not.toHaveProperty('toolOutputMaxBytes');
+    });
+
+    it('turn reads one turn whole: the token is the index plus one, with no cap', async () => {
+        const res = await reads().turn('c1', 1);
+        expect(calls('ListMessages')[0]).toMatchObject({ chatId: 'c1', pageSize: 1, pageToken: '2', omitAttachmentData: true });
+        expect(calls('ListMessages')[0]).not.toHaveProperty('toolOutputMaxBytes');
+        expect(res).toMatchObject({ turnIndex: 1, role: 'assistant' });
+    });
 });
