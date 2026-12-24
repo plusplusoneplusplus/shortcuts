@@ -401,6 +401,7 @@ impl Registry {
         if let Some(browser) = &stores.server_browser {
             browser.accept(&mut registry);
         }
+        schedule_fires::register(&mut registry, &context);
         if let Some(pages) = &stores.web_pages {
             pages.serve(&mut registry);
         }
@@ -493,7 +494,8 @@ impl Registry {
     }
 
     /// Answer the plain HTTP requests for `path` here; [`web_pages::EVERY_PAGE`]
-    /// stands for all of the dashboard's.
+    /// stands for all of the dashboard's, [`schedule_fires::FIRE`] for that of
+    /// every schedule.
     pub fn register_http<F, Fut>(&mut self, method: Method, path: &str, handler: F)
     where
         F: Fn(HttpCall) -> Fut + Send + Sync + 'static,
@@ -525,7 +527,11 @@ impl Registry {
         }
         let route = self.http.get(&format!("{method} {}", uri.path()));
         let page = || self.http.get(&format!("GET {}", web_pages::EVERY_PAGE));
-        route.or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
+        let fire = || {
+            schedule_fires::named(uri.path())?;
+            self.http.get(&format!("{method} {}", schedule_fires::FIRE))
+        };
+        route.or_else(fire).or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
     }
 
     /// Answer the preflights here.

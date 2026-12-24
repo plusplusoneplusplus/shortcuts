@@ -35,7 +35,7 @@ use crate::streams;
 const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "bringing back the chats a restart cut off",
-    "CoC's own MCP server at /mcp and schedules fired from outside",
+    "CoC's own MCP server at /mcp",
     "callers that are not on this computer, and calls in encodings only Node reads",
     "usage limits, tidying of old outputs and background commands, notes' commits and sync, dreams, sandbox checks",
 ];

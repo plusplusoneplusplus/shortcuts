@@ -113,18 +113,24 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
             const { id } = await create(side, 'api', 1500);
             const { apiToken } = await call(side, 'UpdateAutomation', { automation: { id, triggers: [{ api: {} }] }, updateMask: 'apiToken' });
             const { scheduleId } = decodeAutomationId(id)!;
+            const send = (body: string, token = apiToken, repo = REPO) => fetch(`${side.front.url}/api/workspaces/${repo}/schedules/${encodeURIComponent(scheduleId)}/fire`, {
+                method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body,
+            });
+            const refused = [];
+            for (const answer of [send('{}', ''), send('{', 'wrong'), send('{}', apiToken, 'no-such-repo'), send('{'), send('{"text":1}'), send(JSON.stringify({ text: 'x'.repeat(70_000) }))]) {
+                refused.push(`${(await answer).status} ${await (await answer).text()}`);
+            }
             const fire = async (text: string) => {
-                const answer = await fetch(`${side.front.url}/api/workspaces/${REPO}/schedules/${encodeURIComponent(scheduleId)}/fire`, {
-                    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${apiToken}` }, body: JSON.stringify({ text }),
-                });
+                const answer = await send(JSON.stringify({ text }));
                 const body = await answer.text();
                 return `${answer.status} ${body.replace(/run_\w+|queue_[\w-]+|"\d+-\w+"|20\d\d-[\dT:.-]+Z/g, 'X').replaceAll(scheduleId, 'ID')}`;
             };
             const answers = [];
             for (const text of ['one', 'two', 'three', 'four', 'five']) {answers.push(await fire(text));}
             await until(() => expect(rows(side, id).filter(run => run.ended)).toHaveLength(4));
-            return { answers, rows: rows(side, id) };
+            return { refused, answers, rows: rows(side, id) };
         });
+        expect(seen.refused.map(answer => answer.slice(0, 3))).toEqual(['401', '401', '401', '400', '400', '413']);
         expect(seen.answers.map(answer => answer.slice(0, 3))).toEqual([expect.stringMatching(/^20/), expect.stringMatching(/^20/), expect.stringMatching(/^20/), expect.stringMatching(/^20/), '429']);
         expect(seen.rows.map(run => run.summary)).toEqual(['one', 'two', 'three', 'four']);
     }, 90_000);
