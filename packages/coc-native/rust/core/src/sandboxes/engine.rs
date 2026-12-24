@@ -57,6 +57,10 @@ use crate::sandbox_plan::{parse_request_id, plan_available, plan_repos, same_rep
 use crate::sandbox_repo_url::{parse, ParsedRepoUrl};
 use crate::schedules::js_trim;
 
+mod moving;
+
+pub use moving::MovingRepo;
+
 const REQUEST_ID_WINDOW_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const HOUR_MS: f64 = 60.0 * 60.0 * 1000.0;
