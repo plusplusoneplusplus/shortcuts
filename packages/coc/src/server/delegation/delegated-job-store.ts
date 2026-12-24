@@ -39,7 +39,7 @@ export class DelegatedJobStore {
     /** Register only new delegations; callers never backfill unrelated historical jobs. */
     register(registration: DelegatedJobRegistration): DelegatedJob {
         const { workspaceId } = registration.parent;
-        return this.save(workspaceId, registerDelegatedJob(this.ledger(workspaceId), registration, new Date().toISOString()));
+        return this.change(workspaceId, ledger => registerDelegatedJob(ledger, registration, new Date().toISOString()));
     }
 
     /**
@@ -47,7 +47,7 @@ export class DelegatedJobStore {
      * This records provenance only; item eligibility and monitoring belong to callers.
      */
     recordPullRequest(workspaceId: string, jobId: string, itemId: string, prUrl: string, requestOutcomeWatch = false): DelegatedJobPullRequest {
-        return this.save(workspaceId, recordDelegatedPullRequest(this.ledger(workspaceId), {
+        return this.change(workspaceId, ledger => recordDelegatedPullRequest(ledger, {
             jobId, itemId, url: prUrl, watch: requestOutcomeWatch,
             receiptId: `delegated-pr-${randomUUID()}`, now: new Date().toISOString(),
         }));
@@ -55,12 +55,12 @@ export class DelegatedJobStore {
 
     /** Persist intent before constructing the native monitor; older receipts are not backfilled. */
     requestPullRequestOutcomeWatch(workspaceId: string, jobId: string, receiptId: string): void {
-        this.save(workspaceId, requestDelegatedOutcomeWatch(this.ledger(workspaceId), { jobId, receiptId }, new Date().toISOString()));
+        this.change(workspaceId, ledger => requestDelegatedOutcomeWatch(ledger, { jobId, receiptId }, new Date().toISOString()));
     }
 
     recordPullRequestOutcomeWatchError(workspaceId: string, jobId: string, receiptId: string,
         error?: { message: string; permanent: boolean }): void {
-        this.save(workspaceId, setDelegatedOutcomeWatchError(this.ledger(workspaceId), { jobId, receiptId }, error));
+        this.change(workspaceId, ledger => setDelegatedOutcomeWatchError(ledger, { jobId, receiptId }, error));
     }
 
     /** First terminal result wins, including duplicate events with different IDs. */
@@ -71,7 +71,7 @@ export class DelegatedJobStore {
         initialDelivery: Extract<DelegatedJobDelivery, { state: 'pending' | 'failed' }> = { state: 'pending' },
         boundary?: 'grill',
     ): boolean {
-        return this.save(workspaceId, recordDelegatedResult(this.ledger(workspaceId), { jobId, result, delivery: initialDelivery, boundary }));
+        return this.change(workspaceId, ledger => recordDelegatedResult(ledger, { jobId, result, delivery: initialDelivery, boundary }));
     }
 
     /** Conditional transitions prevent stale workers from reopening settled results. */
@@ -82,16 +82,20 @@ export class DelegatedJobStore {
         next: DelegatedJobDelivery,
         boundary?: 'grill',
     ): boolean {
-        return this.save(workspaceId, moveDelegatedDelivery(this.ledger(workspaceId), { jobId, expected, next, boundary }));
+        return this.change(workspaceId, ledger => moveDelegatedDelivery(ledger, { jobId, expected, next, boundary }));
     }
 
     private ledger(workspaceId: string): DelegatedJobLedger {
         return { workspaceId, saved: this.docs.get(workspaceId, LEDGER_ID), dataDir: this.dataDir };
     }
 
-    private save<T>(workspaceId: string, step: DelegatedJobStep<T>): T {
-        if (step.rows) this.docs.put(workspaceId, LEDGER_ID, step.rows);
-        return step.value;
+    /** One transaction, because `coc-server` may write the ledger too (`project_replies`). */
+    private change<T>(workspaceId: string, step: (ledger: DelegatedJobLedger) => DelegatedJobStep<T>): T {
+        return this.docs.transaction(() => {
+            const { value, rows } = step(this.ledger(workspaceId));
+            if (rows) this.docs.put(workspaceId, LEDGER_ID, rows);
+            return value;
+        });
     }
 }
 

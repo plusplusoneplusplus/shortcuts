@@ -142,10 +142,14 @@ pub enum StoreId {
     /// The server-to-server event channel: `peer-channel.db` with its shared
     /// data, the links to the peers this server dials, and `PeerService`.
     PeerChannel,
+    /// What brings the replies to messages between projects back to the chat that
+    /// asked (`rust/server/src/project_replies.rs`). Needs `Sqlite` and `Queue`
+    /// moved too.
+    ProjectReplies,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 33] = [
+    pub const ALL: [StoreId; 34] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -179,6 +183,7 @@ impl StoreId {
         StoreId::ScheduleRuns,
         StoreId::Projects,
         StoreId::PeerChannel,
+        StoreId::ProjectReplies,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -217,6 +222,7 @@ impl StoreId {
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
             StoreId::PeerChannel => "peer_channel",
+            StoreId::ProjectReplies => "project_replies",
         }
     }
 
@@ -419,7 +425,8 @@ mod tests {
                 "pr_watches",
                 "schedule_runs",
                 "projects",
-                "peer_channel"
+                "peer_channel",
+                "project_replies"
             ]
         );
     }
