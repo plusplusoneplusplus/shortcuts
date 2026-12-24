@@ -9,8 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::feed::terms;
 use crate::ralph::json::Js;
+use crate::sqlite::process_search::sanitize_fts_query;
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
 
 /// Most ids in one `IN` list, under SQLite's parameter limit.
@@ -68,8 +68,8 @@ impl ProjectChats {
     /// The chats of a workspace whose messages hold every word of `query`,
     /// each with a snippet of its latest matching message.
     pub fn search(&self, workspace: &str, query: &str) -> Result<Vec<(String, String)>> {
-        let terms: Vec<String> = terms(query).iter().map(|term| format!("\"{term}\"")).collect();
-        if terms.is_empty() {
+        let query = sanitize_fts_query(query);
+        if query.is_empty() {
             return Ok(Vec::new());
         }
         let rows = self.all(
@@ -80,7 +80,7 @@ impl ProjectChats {
              JOIN processes p ON p.id = t.process_id
              WHERE conversation_search MATCH ? AND p.workspace_id = ? AND t.interrupted = 0
              ORDER BY t.turn_index DESC",
-            &[&terms.join(" AND "), workspace],
+            &[&query, workspace],
         )?;
         let mut seen = HashSet::new();
         Ok(rows
