@@ -202,11 +202,7 @@ pub async fn blocking<T: Send + 'static>(
 }
 
 impl ChatReads {
-    pub fn new(
-        chats: ChatDatabase,
-        node: Upstream,
-        transforms: Option<Transforms>,
-    ) -> Arc<Self> {
+    pub fn new(chats: ChatDatabase, node: Upstream, transforms: Option<Transforms>) -> Arc<Self> {
         Arc::new(Self { chats, node, transforms, previews: ReplyPreviews::default() })
     }
 
@@ -299,8 +295,7 @@ impl ChatReads {
         })
         .await?;
         let asked = chats.iter().zip(&workspaces).map(|(chat, at)| Asked::of(&chat.id, at));
-        let (parts, _) =
-            node_parts(&self.node, &asked.collect::<Vec<_>>(), Parts::Row).await?;
+        let (parts, _) = node_parts(&self.node, &asked.collect::<Vec<_>>(), Parts::Row).await?;
         for (chat, part) in chats.iter_mut().zip(parts) {
             complete(chat, part);
         }
@@ -379,7 +374,8 @@ impl ChatReads {
             let page =
                 summaries_json(&store.database, &self.previews, &filter, &context.last_output);
             let page = page.map_err(|error| failed("reading the chat list", error))?;
-            let page = Js::parse(&page).ok_or_else(|| failed("reading the chat list", "not JSON"))?;
+            let page =
+                Js::parse(&page).ok_or_else(|| failed("reading the chat list", "not JSON"))?;
             match page.prop("entries") {
                 Js::Arr(entries) => Ok(entries),
                 _ => Err(failed("reading the chat list", "it has no entries")),
@@ -391,7 +387,8 @@ impl ChatReads {
         }
         let heads = heads_json(&store.database, workspace, &[])
             .map_err(|error| failed("reading the chat heads", error))?;
-        let heads = Js::parse(&heads).ok_or_else(|| failed("reading the chat heads", "not JSON"))?;
+        let heads =
+            Js::parse(&heads).ok_or_else(|| failed("reading the chat heads", "not JSON"))?;
         let listed = Listed {
             include_done: req.include_done,
             include_archived: req.include_archived,
@@ -418,6 +415,10 @@ mod tests {
 
     use super::{node_parts, Asked, Context, Parts, Upstream};
     use crate::services::{Answer, Code, ConnectError};
+
+    /// Well under any limit of a call, and enough for Windows, which needs
+    /// about two seconds to report a refused connection.
+    const PROMPT: Duration = Duration::from_secs(8);
 
     async fn node(delay: Duration, drop_body: bool) -> Upstream {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -461,11 +462,10 @@ mod tests {
         );
 
         let slow = node(delay, false).await;
-        let answer =
-            tokio::time::timeout(Duration::from_secs(2), Context::ask(&slow, &asked, Parts::Whole))
-                .await
-                .expect("Node should answer")
-                .unwrap();
+        let answer = tokio::time::timeout(PROMPT, Context::ask(&slow, &asked, Parts::Whole))
+            .await
+            .expect("Node should answer")
+            .unwrap();
         assert_eq!(answer.live.as_deref(), Some("working"));
     }
 
@@ -478,13 +478,9 @@ mod tests {
         drop(listener);
         let refused = Upstream { addr, secret: HeaderValue::from_static("test") };
         for node in [refused, dropped] {
-            // Windows tries a refused connection again for about two seconds.
-            let result = tokio::time::timeout(
-                Duration::from_secs(8),
-                Context::ask(&node, &asked, Parts::Whole),
-            )
-            .await
-            .expect("a failed connection should not wait for a read deadline");
+            let result = tokio::time::timeout(PROMPT, Context::ask(&node, &asked, Parts::Whole))
+                .await
+                .expect("a failed connection should not wait for a read deadline");
             assert_eq!(
                 error(result),
                 Answer::Error(ConnectError::new(
@@ -499,12 +495,9 @@ mod tests {
     async fn a_broken_context_read_is_not_omitted_from_the_chat() {
         let asked = [Asked::of("chat", "workspace")];
         let dropped = node(Duration::ZERO, true).await;
-        let result = tokio::time::timeout(
-            Duration::from_secs(2),
-            node_parts(&dropped, &asked, Parts::Folder),
-        )
-        .await
-        .expect("the broken connection should fail promptly");
+        let result = tokio::time::timeout(PROMPT, node_parts(&dropped, &asked, Parts::Folder))
+            .await
+            .expect("the broken connection should fail promptly");
         assert!(matches!(result, Err(Answer::Error(ConnectError { code: Code::Unavailable, .. }))));
     }
 }

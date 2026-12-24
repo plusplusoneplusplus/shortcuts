@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use auth::microsoft::{
-    AzureCliOptions, AzureCliSelection, MicrosoftTokenProvider, MicrosoftTokenSource,
+    AzureCliOptions, AzureCliSelection, Dependencies, MicrosoftTokenProvider, MicrosoftTokenSource,
     ProviderOptions,
 };
 use auth::Refresh;
@@ -121,6 +121,9 @@ pub struct Network {
     pub live: Arc<dyn NotificationConnector>,
     /// For the channels.
     pub graph: Arc<dyn GraphTokens>,
+    /// What signing in uses in place of Microsoft and the system's credential
+    /// store.
+    pub sign_in: Option<Arc<Dependencies>>,
 }
 
 impl Network {
@@ -138,6 +141,7 @@ impl Network {
             http: Arc::new(ReqwestTransport::new().ok()?),
             live: Arc::new(WebSocketConnector),
             graph: Arc::new(StoredGraphTokens),
+            sign_in: None,
         })
     }
 }

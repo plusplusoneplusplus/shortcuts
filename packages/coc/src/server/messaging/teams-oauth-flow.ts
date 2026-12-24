@@ -4,7 +4,7 @@ import { AuthError } from '@plusplusoneplusplus/coc-native';
 import type { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-native';
 import type { PendingSignIns } from '../mcp-oauth/pending-sign-ins';
 
-type SignInCredential = Pick<TeamsOAuthCredential, 'beginBrowser' | 'wait' | 'cancelSignIn'>;
+export type SignInCredential = Pick<TeamsOAuthCredential, 'beginBrowser' | 'wait' | 'cancelSignIn'>;
 
 export class TeamsOAuthFlow {
     private active: { credential: SignInCredential; requestId: string } | null = null;

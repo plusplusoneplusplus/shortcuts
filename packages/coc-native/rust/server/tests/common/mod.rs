@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod graph;
+pub mod microsoft;
 pub mod phone;
 
 use std::collections::HashMap;

@@ -132,6 +132,10 @@ pub enum StoreId {
     /// The clocks of chats' repeating messages (crons) and wake-ups, and what each
     /// does when it is due (`rust/server/src/chat_timers.rs`). Needs `Sqlite` moved too.
     ChatTimers,
+    /// The server's own messages to chats, and the lock on each chat that every
+    /// change of it takes, in both processes (`rust/server/src/chat_delivery.rs`).
+    /// Needs `Sqlite` and `Queue` moved too.
+    ChatDelivery,
     /// The clocks of the pull request watches (CI auto-fix), and what each does
     /// when it is due (`rust/server/src/pr_watches.rs`). Needs `Sqlite` moved too.
     PrWatches,
@@ -158,7 +162,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 36] = [
+    pub const ALL: [StoreId; 37] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -189,6 +193,7 @@ impl StoreId {
         StoreId::Settings,
         StoreId::Queue,
         StoreId::ChatTimers,
+        StoreId::ChatDelivery,
         StoreId::PrWatches,
         StoreId::ScheduleRuns,
         StoreId::Projects,
@@ -230,6 +235,7 @@ impl StoreId {
             StoreId::Settings => "settings",
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
+            StoreId::ChatDelivery => "chat_delivery",
             StoreId::PrWatches => "pr_watches",
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
@@ -436,6 +442,7 @@ mod tests {
                 "settings",
                 "queue",
                 "chat_timers",
+                "chat_delivery",
                 "pr_watches",
                 "schedule_runs",
                 "projects",
