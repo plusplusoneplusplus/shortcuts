@@ -77,7 +77,7 @@ function snapshot(dataDir: string): Record<string, unknown> {
             if (entry.isDirectory()) {
                 out[segs.join('/') + '/'] = null;
                 walk(p, segs);
-            } else {
+            } else if (entry.name !== 'ralph-sessions.lock') { // Newer than the recording.
                 const bytes = fs.readFileSync(p);
                 const text = bytes.toString('utf-8');
                 out[segs.join('/')] = bytes.length > BIG
