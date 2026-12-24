@@ -13,7 +13,7 @@ import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { serverTimeZone } from './server-service';
-import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
+import { inspectCron, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '@plusplusoneplusplus/coc-native';
 import { repoScheduleOnBlockError as repoOnBlockError } from '@plusplusoneplusplus/coc-native';
 import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
@@ -149,10 +149,12 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
     }
 
     function toAutomation(workspaceId: string, s: ScheduleEntry, withLastRun: boolean): Automation {
-        const next = s.status === 'active' && s.cron ? nextCronTime(s.cron) : null;
+        // An expression saved before the check existed stays, with its reason.
+        const report = s.cron ? inspectCron(s.cron, new Date(), serverTimeZone()) : null;
+        const next = s.status === 'active' ? report?.next ?? null : null;
         const last = withLastRun ? manager.getRunHistory(workspaceId, s.id)[0] : undefined;
         const triggers: AutomationTrigger[] = [
-            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: describeCron(s.cron), timeZone: serverTimeZone() } } } as AutomationTrigger] : []),
+            ...(s.cron ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'cron', value: { $typeName: 'coc.v1.CronTrigger', expression: s.cron, text: report?.error ? '' : report?.description ?? '', timeZone: serverTimeZone(), error: report?.error ?? '', stillRuns: report?.stillRuns ?? false } } } as AutomationTrigger] : []),
             ...(s.events ?? []).map(eventTriggerOf),
             ...(s.api ? [{ $typeName: 'coc.v1.AutomationTrigger', kind: { case: 'api', value: { $typeName: 'coc.v1.ApiTrigger', createdAt: ts(s.api.createdAt) } } } as AutomationTrigger] : []),
         ];
@@ -253,7 +255,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
                 if (!req.validateOnly) {throw new ConnectError('refine_prompt needs validate_only', Code.InvalidArgument);}
                 return refinePrompt(workspaceId, req.automation, req.refineHint);
             }
-            const parsed = parseScheduleCreateBody(body);
+            const parsed = parseScheduleCreateBody(body, serverTimeZone());
             if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
             if (req.validateOnly) {return { automation: req.automation };}
             await ensureLoaded(workspaceId);
@@ -280,13 +282,22 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             const plain = paths.filter(p => !EXTRA_PATHS.has(p));
             let updated: ScheduleEntry = entry;
             if (plain.length > 0) {
-                const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, plain));
+                const parsed = parseScheduleUpdateBody(scheduleBody(req.automation, plain), serverTimeZone());
                 if (!parsed.ok) {throw new ConnectError(parsed.error, Code.InvalidArgument);}
                 if (parsed.value.events !== undefined && entry.source === 'repo') {
                     const onError = repoOnBlockError(parsed.value.events ?? []);
                     if (onError) {throw new ConnectError(onError, Code.InvalidArgument);}
                 }
-                const next = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
+                let next;
+                try {
+                    next = await manager.updateSchedule(workspaceId, entry.id, parsed.value);
+                } catch (error) {
+                    // The store refuses a changed wrong cron; the front reports it as a bad request.
+                    if (error instanceof Error && error.message.includes('Invalid cron expression')) {
+                        throw new ConnectError(error.message, Code.InvalidArgument);
+                    }
+                    throw error;
+                }
                 if (!next) {throw new ConnectError(`automation ${req.automation.id} not found`, Code.NotFound);}
                 updated = next;
             }
@@ -359,6 +370,17 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             if (chatKey(req.id) || ralphKeyOf(req.id)) {return { runs: [] };}
             const { workspaceId, entry } = await find(req.id);
             return { runs: manager.getRunHistory(workspaceId, entry.id).map(toAutomationRun) };
+        },
+
+        checkCronExpression(req) {
+            const report = inspectCron(req.expression, new Date(), serverTimeZone());
+            return {
+                error: report.error ?? '',
+                text: report.error ? '' : report.description,
+                // A new or changed expression is strict: refused means no next run.
+                nextRunAt: report.next && !report.error ? timestampFromDate(report.next) : undefined,
+                timeZone: serverTimeZone(),
+            };
         },
 
         listDreamCards: req => dreams.listDreamCards(req),
