@@ -181,9 +181,9 @@ impl<'a> Chat<'a> {
         } else if is_compaction_result(turn) {
             parts.list.push(command_compaction(turn, index)?);
         } else if user {
-            parts.add_text(&visible(text(turn, "content")), None);
+            parts.add_text(&visible(text(turn, "content")), None, false);
         } else {
-            parts.add_text(&plain_failure(text(turn, "content"))?, None);
+            parts.add_text(&plain_failure(text(turn, "content"))?, None, false);
         }
         let mut parts = parts.list;
 
@@ -297,8 +297,10 @@ struct Parts {
 }
 
 impl Parts {
-    fn add_text(&mut self, text: &str, at: Option<Millis>) {
-        if let Some(Part { kind: Some(Kind::Text(last)), .. }) = self.list.last_mut() {
+    fn add_text(&mut self, text: &str, at: Option<Millis>, separate: bool) {
+        if let Some(Part { kind: Some(Kind::Text(last)), .. }) =
+            self.list.last_mut().filter(|_| !separate)
+        {
             last.push_str(text);
         } else if !text.is_empty() {
             self.texts += 1;
@@ -321,14 +323,18 @@ impl Parts {
     fn add_timeline(&mut self, timeline: &[Js]) -> Read<()> {
         let mut calls: HashMap<&str, usize> = HashMap::new();
         let mut call_args: HashMap<&str, &Js> = HashMap::new();
+        let mut goal_boundary = false;
         for item in timeline {
             let kind = text(item, "type");
             let at = date_or_epoch(item, "timestamp")?;
             if kind == "content" {
                 let content = text_or_empty(item, "content")?;
                 if !content.is_empty() {
-                    self.add_text(&plain_failure(content)?, Some(at));
+                    self.add_text(&plain_failure(content)?, Some(at), goal_boundary);
+                    goal_boundary = false;
                 }
+            } else if kind == "goal-check" {
+                goal_boundary = true;
             } else if let (true, Some(event)) = (kind == "compaction", item.get("compaction")) {
                 let id = format!("compaction-{}", text_of(event, "id")?);
                 let earlier = self.list.iter().position(|part| part.id == id);
