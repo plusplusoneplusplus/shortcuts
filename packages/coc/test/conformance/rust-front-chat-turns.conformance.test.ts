@@ -1209,6 +1209,53 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     });
 });
 
+describe.skipIf(why !== undefined).each([
+    ['Node', 'node', {}],
+    ['coc-server', 'node', { COC_STORE_OWNER_RUNNING_WORK: 'server' }],
+    ['coc-server, which runs the turns too,', 'server', { COC_STORE_OWNER_RUNNING_WORK: 'server' }],
+] as ['Node' | 'coc-server', 'node' | 'server', Record<string, string>][])(`work nobody waits for, looked after by %s${why ? ` [skipped: ${why}]` : ''}`, (_, owner, env) => {
+    const host = new Host(owner, env);
+    beforeAll(() => host.start(), 60_000);
+    afterAll(() => host.close());
+
+    const line = (id: string) => (JSON.parse(String(host.chat(id).metadata)) as { liveStatus?: { text: string } }).liveStatus?.text;
+    const commands = async (id: string) => (await host.client(ChatService).getChat({ id })).chat!.backgroundCommands;
+    const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+    it('shows a command that a chat left running until it exits or is stopped', async () => {
+        const leave = async () => {
+            const id = await host.create('leave a real server running');
+            await host.settled(id, 'completed', 2);
+            await until(() => expect(line(id)).toMatch(/^Reply finished · still running: /));
+            const [command] = await commands(id);
+            expect(alive(command.pid)).toBe(true);
+            return { id, pid: command.pid };
+        };
+        const [exits, stopped] = [await leave(), await leave()];
+        process.kill(exits.pid, 'SIGKILL');
+        await until(() => expect(line(exits.id)).toBeUndefined());
+        expect(await commands(exits.id)).toEqual([]);
+
+        expect(line(stopped.id)).toBeDefined();
+        await host.client(ChatService).stopChat({ id: stopped.id });
+        expect(alive(stopped.pid)).toBe(false);
+        expect(await commands(stopped.id)).toEqual([]);
+        await until(() => expect(line(stopped.id)).toBeUndefined());
+        expect(host.chat(stopped.id).status).toBe('completed');
+    }, 60_000);
+
+    it('stops the work of a task that is marked failed', async () => {
+        const id = await host.create('please wait', ChatMode.AUTOPILOT);
+        await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+        await host.client(ChatService).stopChat({ id, forceFail: true, reason: 'Lost' });
+        expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
+        const next = await host.create('hello', ChatMode.AUTOPILOT);
+        await until(() => expect(host.chat(next)?.status).toBe('completed'));
+        await host.settled(id, 'failed', 2);
+        expect(host.turns(id)[1].streaming).toBeFalsy();
+    }, 60_000);
+});
+
 describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages coc-server sends itself, turns by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
     const host = new Host(owner, { COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' });
 

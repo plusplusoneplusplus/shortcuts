@@ -265,6 +265,44 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
     TerminateResult { signalled, survivors }
 }
 
+/// Whether a process has this PID, also one of another user.
+#[cfg(unix)]
+pub fn is_running(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 only checks that the process exists.
+    let sent = unsafe { libc::kill(pid, 0) } == 0;
+    // Another user's process refuses the signal, but it is running.
+    sent || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Whether a process has this PID, also one of another user.
+#[cfg(windows)]
+pub fn is_running(pid: u32) -> bool {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+        fn WaitForSingleObject(handle: *mut c_void, millis: u32) -> u32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const WAIT_TIMEOUT: u32 = 258;
+    // SAFETY: the handle is checked before use and closed exactly once.
+    unsafe {
+        let handle = OpenProcess(SYNCHRONIZE, 0, pid);
+        if handle.is_null() {
+            return io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED);
+        }
+        // A process that has ended is signalled at once.
+        let running = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+        CloseHandle(handle);
+        running
+    }
+}
+
 /// This machine.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemHost;

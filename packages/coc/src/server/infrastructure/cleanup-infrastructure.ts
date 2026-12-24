@@ -3,6 +3,7 @@
  * execution server.
  */
 
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import { OutputPruner } from '../processes/output-pruner';
 import { StaleTaskDetector } from '../processes/stale-task-detector';
 import type { TaskWork } from '../processes/end-force-failed';
@@ -36,7 +37,8 @@ export function createCleanupInfrastructure(
     const outputPruner = new OutputPruner(store, dataDir);
 
     const staleDetector = new StaleTaskDetector(queueFacade, store, { work });
-    staleDetector.start(scheduler);
+    // coc-server looks for tasks that hang itself.
+    if (storeOwner('running_work') === 'node') {staleDetector.start(scheduler);}
 
     outputPruner.startListening();
     outputPruner.cleanupOrphans().catch((err) => {
