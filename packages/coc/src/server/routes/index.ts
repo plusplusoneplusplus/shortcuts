@@ -1280,9 +1280,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         const localSandboxClient = createLocalSandboxClient(sandboxRpc);
-        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, localClient: () => localSandboxClient });
+        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, peers: opts.peerChannel, localClient: () => localSandboxClient });
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
+            peers: opts.peerChannel,
             localStatus: () => sandboxService.status({ forThisServer: true }),
             localName: () => opts.hostname || 'This computer',
         });

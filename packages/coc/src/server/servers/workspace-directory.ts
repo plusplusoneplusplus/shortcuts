@@ -1,6 +1,6 @@
 import { BranchService, buildRemoteCloneKey, parseRemoteCloneKey, resolvePathForHostFilesystem, runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import { stat } from 'node:fs/promises';
-import { Code, ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, type Transport } from '@connectrpc/connect';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { randomUUID } from 'node:crypto';
@@ -319,6 +319,22 @@ function serverName(server: RemoteServerWithRuntime): string {
 }
 
 /**
+ * The identity calls to `server` go to over the event channel. Without
+ * the channel, or before the server identified itself, it can't be
+ * reached: there is no other way.
+ */
+function remotePeer(peers: Pick<PeerChannel, 'request'> | undefined, server: RemoteServerWithRuntime): string {
+    if (!peers) throw new RemoteServerOfflineError(serverName(server), 'this server has no event channel');
+    if (!isRemoteId(server.serverIdentity)) throw new RemoteServerOfflineError(serverName(server), 'it has not identified itself to this server yet');
+    return server.serverIdentity;
+}
+
+/** A Connect transport to a registered server, over the event channel. */
+export function remoteTransport(peers: Pick<PeerChannel, 'request'> | undefined, server: RemoteServerWithRuntime, timeoutMs: number): Transport {
+    return peerTransport(peers!, remotePeer(peers, server), timeoutMs, serverName(server));
+}
+
+/**
  * Model-facing text for a server id no registered server has: the closest
  * registered id (a likely typo) and the valid ids, so a wrong id never reads
  * as a server being down.
@@ -408,20 +424,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         return { summaries: res.chats.map(summaryFromChat), total: res.total };
     }
 
-    /**
-     * The identity calls to `server` go to over the event channel. Without
-     * the channel, or before the server identified itself, it can't be
-     * reached: there is no other way.
-     */
-    function peerOf(server: RemoteServerWithRuntime): string {
-        if (!peers) throw new RemoteServerOfflineError(serverName(server), 'this server has no event channel');
-        if (!isRemoteId(server.serverIdentity)) throw new RemoteServerOfflineError(serverName(server), 'it has not identified itself to this server yet');
-        return server.serverIdentity!;
-    }
+    const peerOf = (server: RemoteServerWithRuntime) => remotePeer(peers, server);
 
     /** A remote's ChatService over the event channel; read a refusal's REST status with httpStatusOf. */
     function peerChatService(server: RemoteServerWithRuntime, timeoutMs: number) {
-        return createCocClient(ChatService, peerTransport(peers!, peerOf(server), timeoutMs, serverName(server)));
+        return createCocClient(ChatService, remoteTransport(peers, server, timeoutMs));
     }
 
     /** A remote RPC's refusal as the {@link RemoteRejectedError} the REST callers expect; transport failures pass through. */
@@ -622,7 +629,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             try {
                 // ServerService.GetServer `features` is built from the same live config
                 // the remote's CreateChat checks before it admits an Auto chat.
-                const { server: info } = await createCocClient(ServerService, peerTransport(peers!, peerOf(server), listTimeoutMs, serverName(server))).getServer({});
+                const { server: info } = await createCocClient(ServerService, remoteTransport(peers, server, listTimeoutMs)).getServer({});
                 return (info?.features as Record<string, unknown> | undefined)?.autoAgentProviderRoutingEnabled === true;
             } catch (err) {
                 // A server that can't take the call at all must be updated; that says nothing of Auto.
