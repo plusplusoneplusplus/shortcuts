@@ -245,6 +245,8 @@ export function resolveLoggingConfig(
 
 /**
  * Create the native SQLite process store. A configured file backend is ignored.
+ * Fails when the chats are in a Postgres database (`coc admin move-db`): only a
+ * coc-server that runs without Node opens that one.
  */
 export function createProcessStore(
     dataDir: string,
@@ -252,6 +254,9 @@ export function createProcessStore(
 ): SqliteProcessStore {
     if (backend === 'file') {
         printWarning('store.backend: file is unsupported; using the SQLite process store.');
+    }
+    if (fs.existsSync(path.join(dataDir, 'chat-database.json'))) {
+        throw new Error('the chats are in a Postgres database, which only a CoC that runs without Node can open. Set COC_SERVER_WITHOUT_NODE=1, or run `coc admin move-db --back`');
     }
     return new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
 }

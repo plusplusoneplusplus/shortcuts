@@ -167,7 +167,12 @@ fn admin() -> Command {
             no_color(),
         ],
     );
-    group("admin", "Administrative commands", vec![wipe, compact])
+    let move_db = leaf(
+        "move-db",
+        "Move the chats to a Postgres database, whose address it asks for (stop the server first)",
+        vec![off("--back", "Move them back into processes.db"), data_dir(), no_color()],
+    );
+    group("admin", "Administrative commands", vec![wipe, compact, move_db])
 }
 
 fn skills() -> Command {
