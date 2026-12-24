@@ -68,6 +68,7 @@ mod provider;
 mod question;
 mod turn;
 
+pub(crate) use prepare::proxy_env;
 pub use provider::{chat_run, ClaudeProvider};
 
 use std::collections::HashMap;
