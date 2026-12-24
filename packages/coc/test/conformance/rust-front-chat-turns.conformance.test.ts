@@ -555,6 +555,18 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
     }, 60_000);
 
+    it.each(['copilot', 'claude', 'codex'])('goes on after a later message of a %s chat failed', async provider => {
+        await same(async host => {
+            const id = await host.create('hello', ChatMode.UNSPECIFIED, provider);
+            await host.settled(id, 'completed', 2);
+            await host.send(id, 'please fail');
+            await host.settled(id, 'failed', 4);
+            await host.send(id, 'hello');
+            await host.settled(id, 'completed', 6);
+            return words(host, id);
+        });
+    }, 60_000);
+
     it('asks nobody before a harmless command, and stores the tool call', async () => {
         await same(async host => {
             const id = await host.create('ask permission');
