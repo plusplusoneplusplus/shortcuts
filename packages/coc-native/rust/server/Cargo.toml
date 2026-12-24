@@ -92,6 +92,8 @@ whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp" }
 libc = "0.2"
 
 [dev-dependencies]
+# Signs the made-up Microsoft account (`tests/common/microsoft.rs`).
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 # A Node server that streams (`tests/event_service.rs`).
 http-body-util = { version = "0.1", features = ["channel"] }
 # The in-memory Teams service.

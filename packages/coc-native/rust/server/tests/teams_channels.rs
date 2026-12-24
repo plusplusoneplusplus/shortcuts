@@ -92,6 +92,7 @@ impl Setup {
         let graph = Arc::new(Graph::default());
         graph.add(&script["graph"]);
         let network = Network {
+            sign_in: None,
             tokens: Arc::new(Tokens),
             http: graph.clone(),
             live: Arc::new(MockTeamsServer::new("me", "Me")),
