@@ -68,25 +68,29 @@ pub struct TokenStoreScope {
 
 impl TokenStoreScope {
     /// Where the tokens of `data_dir` are, when no Node server says it: coc's `server/accounts/github-tokens.ts`, with the folder of
-    /// the locks made. `COC_SECRET_STORE=file` keeps tokens out of the
-    /// system's own secret store, and so does Linux without a desktop.
+    /// the locks made.
     pub fn of(data_dir: &Path) -> std::io::Result<Self> {
-        let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
         let coordination_directory = data_dir.join("auth").join("github").join("locks");
         let mut folders = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut folders, 0o700);
         folders.recursive(true).create(&coordination_directory)?;
-        let desktop =
-            cfg!(any(target_os = "macos", windows)) || set("DISPLAY") || set("WAYLAND_DISPLAY");
         Ok(Self {
             namespace: data_dir.to_string_lossy().into_owned(),
             file: data_dir.join("accounts-secrets.json"),
             coordination_directory,
-            os_store: desktop
-                && std::env::var_os("COC_SECRET_STORE").is_none_or(|store| store != "file"),
+            os_store: uses_os_store(),
         })
     }
+}
+
+/// `COC_SECRET_STORE=file` keeps secrets out of the system's own store, and so
+/// does Linux without a desktop.
+pub(crate) fn uses_os_store() -> bool {
+    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    let desktop =
+        cfg!(any(target_os = "macos", windows)) || set("DISPLAY") || set("WAYLAND_DISPLAY");
+    desktop && std::env::var_os("COC_SECRET_STORE").is_none_or(|store| store != "file")
 }
 
 /// Why there is no credential. The text goes to the person as it is.
