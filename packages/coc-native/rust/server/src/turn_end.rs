@@ -574,7 +574,8 @@ impl TurnEnd {
             // The reply is complete but the turn stays open for the tasks, and
             // no more text may come to store it: any read until then sees all.
             Event::BackgroundTasks(tasks)
-                if tasks["agentIdle"] == true && tasks["backgroundTotalActive"].as_f64() > Some(0.0) =>
+                if tasks["agentIdle"] == true
+                    && tasks["backgroundTotalActive"].as_f64() > Some(0.0) =>
             {
                 ending.flush().await
             }
