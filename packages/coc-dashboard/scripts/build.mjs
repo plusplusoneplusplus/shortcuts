@@ -53,6 +53,8 @@ const spaAliases = {
     '@spa/shared': `${SPA_ROOT}/shared`,
     // Bundled from source so the dashboard build needs no coc-api dist.
     '@plusplusoneplusplus/coc-api': '../coc-api/src/index.ts',
+    // Also for the diagrams inside tiptap-react (see the file's comment).
+    '@plusplusoneplusplus/tiptap-kit/mermaid': './src/shared/mermaidLoader.ts',
 };
 
 // Main dashboard SPA

@@ -13,6 +13,7 @@ import { importFrontRegistration, type ImportFrontDeps } from './admin/import-fr
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
+import type { CanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
@@ -34,6 +35,7 @@ import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './pref
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
+import { chatTerminalFrontRegistration, type ResumeProvider } from './processes/process-resume-handler';
 import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
@@ -138,6 +140,10 @@ export interface FrontRegistrationDeps {
     serverBrowser: FrontServerBrowser | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
+    /** The canvas extensions of the chats. */
+    canvasExtensions: Pick<CanvasExtensionOps, 'runCommand'>;
+    /** The agent of a chat that names none. */
+    defaultAgent: () => Promise<ResumeProvider>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
@@ -165,6 +171,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         chatMessagesFrontRegistration(deps),
+        chatTerminalFrontRegistration(deps),
         chatTimersFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
