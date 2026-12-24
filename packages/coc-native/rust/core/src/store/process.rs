@@ -218,6 +218,17 @@ pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
     database.prepare(process_by("processes.id = ?")).get(&positional(vec![text(id)]))
 }
 
+/// A chat's status and its metadata's JSON text.
+pub fn get_status_and_metadata(database: &Database, id: &str) -> Result<Option<(String, String)>> {
+    let row = database
+        .prepare("SELECT status, metadata FROM processes WHERE id = ?")
+        .get(&positional(vec![text(id)]))?;
+    Ok(row.map(|row| {
+        let column = |name| text_column(&row, name).unwrap_or_default().to_owned();
+        (column("status"), column("metadata"))
+    }))
+}
+
 /// Every turn of a process, soft-deleted ones included.
 pub fn get_turn_rows(database: &Database, process_id: &str) -> Result<Vec<Row>> {
     let rows = database.prepare(TURNS_BY_PROCESS).all(&positional(vec![text(process_id)]))?;
