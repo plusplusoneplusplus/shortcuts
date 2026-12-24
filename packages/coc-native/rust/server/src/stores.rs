@@ -156,7 +156,7 @@ impl Stores {
         let kusto = Kusto::default();
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
-                Some(ProjectReplies::new(chats.clone(), queue.clone()))
+                Some(ProjectReplies::new(chats.clone(), queue.clone(), chat_delivery.clone()))
             }
             _ => None,
         };

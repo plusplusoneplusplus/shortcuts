@@ -22,11 +22,28 @@ pub struct Note<'a> {
     pub text: &'a str,
     /// The chat's own model when `None`.
     pub model: Option<&'a str>,
-    /// What sent it (`turnSource`): `{source: "cron", cronId}`.
+    /// What sent it (`turnSource`): `{source: "cron", cronId}`; `Undef` when
+    /// the text says it.
     pub source: Js,
+    pub kind: Kind,
+}
+
+/// What a message of the server's own is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// The chat set a timer for it.
+    Timer,
+    /// Another chat's answer or result. It never wakes a chat that was stopped.
+    Reply,
     /// A pull request fix: it runs in autopilot, soon, but waits for the
     /// queue's barriers, and never wakes a chat that was stopped.
-    pub repair: bool,
+    Fix,
+}
+
+impl Kind {
+    pub fn wakes_stopped(self) -> bool {
+        self == Self::Timer
+    }
 }
 
 /// `note` as it waits in `chat`: it runs with the chat's provider, in its mode.
@@ -37,7 +54,8 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
         ("provider", metadata.prop("provider")),
         ("sessionId", chat.prop("sdkSessionId")),
     ]));
-    let mode = match note.repair {
+    let fix = note.kind == Kind::Fix;
+    let mode = match fix {
         true => "autopilot",
         false => chat_mode(&metadata.prop("mode")).unwrap_or("ask"),
     };
@@ -48,12 +66,14 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
         ("createdAt", Js::str(now)),
         ("mode", Js::str(mode)),
         ("provider", session.prop("provider")),
-        ("context", note.source.clone()),
     ]);
+    if note.source != Js::Undef {
+        message.set("context", note.source.clone());
+    }
     if let Some(model) = note.model {
         message.set("model", Js::str(model));
     }
-    if note.repair {
+    if fix {
         message.set("queuePriority", Js::str("high"));
         message.set("respectQueueBarriers", Js::Bool(true));
     }
@@ -157,7 +177,7 @@ mod tests {
     fn a_note_waits_as_its_chat_runs() {
         let source = Js::obj(vec![("source", Js::str("cron")), ("cronId", Js::str("c"))]);
         let note =
-            Note { receipt: "cron:c:1", text: "Look", model: Some("m"), source, repair: false };
+            Note { receipt: "cron:c:1", text: "Look", model: Some("m"), source, kind: Kind::Timer };
         let message = waiting(&chat(), &note, "now");
         assert_eq!(
             message.to_json(),
@@ -178,7 +198,7 @@ mod tests {
         let mut chat = chat();
         chat.set("metadata", Js::parse(r#"{"mode":"ask","workspaceId":"ws"}"#).unwrap());
         let source = Js::obj(vec![("source", Js::str("trigger"))]);
-        let note = Note { receipt: "r", text: "Fix", model: None, source, repair: true };
+        let note = Note { receipt: "r", text: "Fix", model: None, source, kind: Kind::Fix };
         let task = task(&chat, &waiting(&chat, &note, "now"), "ws", None);
         assert_eq!(task.prop("priority"), Js::str("high"));
         assert_eq!(task.prop("payload").prop("mode"), Js::str("autopilot"));
