@@ -487,7 +487,7 @@ async fn a_stream_made_here_follows_the_chats_beside_node() {
     let added = async |watched: &mut WatchedMessaging, text: &str| loop {
         let next = tokio::time::timeout(Duration::from_secs(10), watched.next()).await;
         for event in next.expect("an event in time") {
-            if matches!(&event.event, Some(Event::MessageAdded(added)) if added.text.contains(text))
+            if matches!(&event.event, Some(Event::MessageAdded(added)) if added.text.trim() == text)
             {
                 return;
             }
@@ -510,7 +510,7 @@ async fn a_stream_made_here_follows_the_chats_beside_node() {
     let (mut slow, _) = open();
     for n in 0..300 {
         teams.post_as(ANN, &chat, &format!("<p>{n} of many</p>"));
-        added(&mut watched, &format!(">{n} of many")).await;
+        added(&mut watched, &format!("{n} of many")).await;
     }
     let next = slow.next().await;
     assert!(matches!(&next[0].event, Some(Event::Reconcile(it)) if it.reason == "overflow"));
