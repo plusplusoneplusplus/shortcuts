@@ -15,6 +15,7 @@ import { ensureNotificationPermission } from './projectNotifications';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import { aiSelectionFromModelChoice, modelChoiceFromAiSelection, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { AppearancePicker } from './ProjectMenu';
+import { ArtifactsFolderRow } from './ArtifactsFolderRow';
 import { ProjectAccountRows } from './ProjectAccountRows';
 import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectRepoExtensions } from './ProjectRepoExtensions';
@@ -470,6 +471,7 @@ function AdvancedSection({ project, details, onClose }: { project: ShellProject;
         <div className="flex flex-col" data-testid="project-settings-advanced">
             <h3 className="m-0 mb-2 text-[14px] font-semibold">{tr('projects.advanced')}</h3>
             {rows.map(([label, value]) => <Row key={label} label={label}>{value}</Row>)}
+            {project.kind === 'group' && <ArtifactsFolderRow project={project} />}
         </div>
     );
 }

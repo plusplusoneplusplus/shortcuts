@@ -16,7 +16,9 @@ use std::sync::Arc;
 use coc_native_core::canvas::edits::{self, CommentError, SaveOutcome};
 use coc_native_core::canvas::excalidraw;
 use coc_native_core::canvas::fsx::Failure;
-use coc_native_core::canvas::{ids, js, kusto, read_version_meta, CanvasStore};
+use coc_native_core::canvas::{
+    folder_moves, ids, js, kusto, location, read_version_meta, CanvasStore,
+};
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{AsyncTask, Function};
 use napi::{Env, Error, Result, Status, Task};
@@ -157,23 +159,34 @@ impl NativeCanvasStore {
     }
 
     #[napi]
-    pub fn get_canvas(&self, workspace_id: String, canvas_id: String) -> Option<String> {
-        self.inner.get_canvas(&workspace_id, &canvas_id).map(|r| r.stringify())
+    pub fn get_canvas(&self, workspace_id: String, canvas_id: String) -> Result<Option<String>> {
+        let record = self.inner.get_canvas(&workspace_id, &canvas_id).map_err(thrown)?;
+        Ok(record.map(|r| r.stringify()))
     }
 
     #[napi]
-    pub fn retire_unsupported_canvas(&self, workspace_id: String, canvas_id: String) {
-        self.inner.retire_unsupported_canvas(&workspace_id, &canvas_id);
+    pub fn retire_unsupported_canvas(&self, workspace_id: String, canvas_id: String) -> Result<()> {
+        self.inner.retire_unsupported_canvas(&workspace_id, &canvas_id).map_err(thrown)
     }
 
     #[napi]
-    pub fn list_canvases(&self, workspace_id: String, process_id: Option<String>) -> String {
-        array_text(self.inner.list_canvases(&workspace_id, process_id.as_deref()))
+    pub fn list_canvases(
+        &self,
+        workspace_id: String,
+        process_id: Option<String>,
+    ) -> Result<String> {
+        let found = self.inner.list_canvases(&workspace_id, process_id.as_deref());
+        found.map(array_text).map_err(thrown)
     }
 
     #[napi]
-    pub fn list_artifacts(&self, workspace_id: String, process_id: Option<String>) -> String {
-        array_text(self.inner.list_artifacts(&workspace_id, process_id.as_deref()))
+    pub fn list_artifacts(
+        &self,
+        workspace_id: String,
+        process_id: Option<String>,
+    ) -> Result<String> {
+        let found = self.inner.list_artifacts(&workspace_id, process_id.as_deref());
+        found.map(array_text).map_err(thrown)
     }
 
     /// Artifact descriptors off the Node thread, without the legacy repairs.
@@ -187,8 +200,8 @@ impl NativeCanvasStore {
     }
 
     #[napi]
-    pub fn find_workspace_ids(&self, canvas_id: String) -> Vec<String> {
-        self.inner.find_workspace_ids(&canvas_id)
+    pub fn find_workspace_ids(&self, canvas_id: String) -> Result<Vec<String>> {
+        self.inner.find_workspace_ids(&canvas_id).map_err(thrown)
     }
 
     #[napi]
@@ -208,8 +221,8 @@ impl NativeCanvasStore {
     }
 
     #[napi]
-    pub fn list_versions(&self, workspace_id: String, canvas_id: String) -> String {
-        array_text(self.inner.list_versions(&workspace_id, &canvas_id))
+    pub fn list_versions(&self, workspace_id: String, canvas_id: String) -> Result<String> {
+        self.inner.list_versions(&workspace_id, &canvas_id).map(array_text).map_err(thrown)
     }
 
     #[napi]
@@ -218,13 +231,15 @@ impl NativeCanvasStore {
         workspace_id: String,
         canvas_id: String,
         revision: f64,
-    ) -> Option<String> {
-        self.inner.get_version(&workspace_id, &canvas_id, revision).map(|v| v.stringify())
+    ) -> Result<Option<String>> {
+        let version = self.inner.get_version(&workspace_id, &canvas_id, revision);
+        Ok(version.map_err(thrown)?.map(|v| v.stringify()))
     }
 
     #[napi]
-    pub fn read_comments(&self, workspace_id: String, canvas_id: String) -> Option<String> {
-        self.inner.read_comments(&workspace_id, &canvas_id).map(array_text)
+    pub fn read_comments(&self, workspace_id: String, canvas_id: String) -> Result<Option<String>> {
+        let comments = self.inner.read_comments(&workspace_id, &canvas_id).map_err(thrown)?;
+        Ok(comments.map(array_text))
     }
 
     /// Under the record's lock: `change` gets the comments as JSON text and
@@ -287,14 +302,88 @@ impl Task for ListArtifactsTask {
     type JsValue = String;
 
     fn compute(&mut self) -> Result<String> {
-        Ok(array_text(
-            self.store.list_artifacts_unrepaired(&self.workspace_id, self.process_id.as_deref()),
-        ))
+        let found =
+            self.store.list_artifacts_unrepaired(&self.workspace_id, self.process_id.as_deref());
+        found.map(array_text).map_err(thrown)
     }
 
     fn resolve(&mut self, _env: Env, output: String) -> Result<String> {
         Ok(output)
     }
+}
+
+/// A project's artifacts folder as JSON text (`FolderSettings`); with
+/// `folder`, after starting to move the artifacts there.
+pub struct ArtifactsFolderTask {
+    data_dir: String,
+    project_id: String,
+    sandboxes: Vec<String>,
+    folder: Option<String>,
+    leave_missing: bool,
+}
+
+impl Task for ArtifactsFolderTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<String> {
+        let (data_dir, project, sandboxes) = (&self.data_dir, &self.project_id, &self.sandboxes);
+        if let Some(folder) = &self.folder {
+            folder_moves::start(data_dir, project, sandboxes, folder, self.leave_missing)
+                .map_err(thrown)?;
+        }
+        let settings = folder_moves::settings(data_dir, project, sandboxes).map_err(thrown)?;
+        serde_json::to_string(&settings).map_err(|e| Error::from_reason(e.to_string()))
+    }
+
+    fn resolve(&mut self, _env: Env, output: String) -> Result<String> {
+        Ok(output)
+    }
+}
+
+/// `sandboxes`: the workspaces of the project's sandboxes on this computer.
+#[napi(ts_return_type = "Promise<string>")]
+pub fn artifacts_folder_settings(
+    data_dir: String,
+    project_id: String,
+    sandboxes: Vec<String>,
+) -> AsyncTask<ArtifactsFolderTask> {
+    let (folder, leave_missing) = (None, false);
+    AsyncTask::new(ArtifactsFolderTask { data_dir, project_id, sandboxes, folder, leave_missing })
+}
+
+/// Starts the move and answers the settings; an empty `folder` is the default.
+#[napi(ts_return_type = "Promise<string>")]
+pub fn move_artifacts_folder(
+    data_dir: String,
+    project_id: String,
+    sandboxes: Vec<String>,
+    folder: String,
+    leave_missing: bool,
+) -> AsyncTask<ArtifactsFolderTask> {
+    let folder = Some(folder);
+    AsyncTask::new(ArtifactsFolderTask { data_dir, project_id, sandboxes, folder, leave_missing })
+}
+
+#[napi]
+pub fn cancel_artifacts_move(data_dir: String, project_id: String) {
+    folder_moves::cancel(&data_dir, &project_id);
+}
+
+/// Makes a sandbox's workspace save its artifacts where its project does.
+#[napi]
+pub fn follow_project_artifacts(
+    data_dir: String,
+    workspace_id: String,
+    project_id: String,
+) -> Result<()> {
+    location::follow_project(&data_dir, &workspace_id, &project_id).map_err(thrown)
+}
+
+/// Deletes the artifacts of a workspace that is being deleted.
+#[napi]
+pub fn delete_workspace_artifacts(data_dir: String, workspace_id: String) -> Result<()> {
+    location::delete_all(&data_dir, &workspace_id).map_err(thrown)
 }
 
 /// `isValidCanvasId` for a string.

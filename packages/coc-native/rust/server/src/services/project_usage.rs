@@ -228,7 +228,12 @@ impl Found {
         let workspaces: HashSet<&String> = self.rows.iter().map(|(_, id, _)| id).collect();
         let mut counts = HashMap::new();
         for workspace in workspaces.into_iter().filter(|id| !id.is_empty()) {
-            for artifact in store.list_artifacts_unrepaired(workspace, None) {
+            // A folder on an unplugged drive leaves its artifacts uncounted.
+            let found = store.list_artifacts_unrepaired(workspace, None).unwrap_or_else(|error| {
+                eprintln!("[coc-server] artifacts not counted: {}", error.message);
+                Vec::new()
+            });
+            for artifact in found {
                 if let Some(chat) = artifact.get("processId").and_then(|id| id.as_str()) {
                     *counts.entry(chat.to_owned()).or_insert(0.0) += 1.0;
                 }

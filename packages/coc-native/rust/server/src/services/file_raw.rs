@@ -308,9 +308,10 @@ impl Raw {
         blocking(move || {
             let record = CanvasStore::new(&data_dir).get_canvas(&workspace, &id);
             Ok(match record {
-                None => Err(Refused::new(404, "Artifact not found")),
-                Some(record) if thumbnail => artifact_thumbnail(&record, seen.as_ref()),
-                Some(record) => artifact_response(&record, download),
+                Err(error) => Err(Refused::new(503, error.message)),
+                Ok(None) => Err(Refused::new(404, "Artifact not found")),
+                Ok(Some(record)) if thumbnail => artifact_thumbnail(&record, seen.as_ref()),
+                Ok(Some(record)) => artifact_response(&record, download),
             })
         })
         .await?

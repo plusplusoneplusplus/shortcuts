@@ -293,6 +293,29 @@ pub(crate) async fn jobs(chats: &ChatDatabase, workspace: &str) -> Result<Vec<Js
     with_ledger(chats, workspace, |ledger| ledger.jobs()).await
 }
 
+/// Keep a message of `job.parent` whose reply is to come back.
+pub(crate) async fn register_message(chats: &ChatDatabase, job: &Js) -> Result<(), String> {
+    let workspace = job.prop("parent").prop("workspaceId").js_string();
+    let now = Js::Str(iso_from_millis(now_millis()));
+    let input = vec![("registration", job.clone()), ("now", now)];
+    with_ledger(chats, &workspace, move |ledger| ledger.run("jobs.register", input).map(drop)).await
+}
+
+/// End a message that was never sent. Its chat was told, so nothing is
+/// returned to it.
+pub(crate) async fn record_failure(
+    chats: &ChatDatabase,
+    workspace: &str,
+    id: &str,
+    result: Js,
+    why: &str,
+) -> Result<(), String> {
+    let delivery = Js::obj(vec![("state", Js::str("failed")), ("reason", Js::str(why))]);
+    let input = vec![("jobId", Js::str(id)), ("result", result), ("delivery", delivery)];
+    with_ledger(chats, workspace, move |ledger| ledger.run("jobs.recordResult", input).map(drop))
+        .await
+}
+
 async fn with_ledger<T: Send + 'static>(
     chats: &ChatDatabase,
     workspace: &str,

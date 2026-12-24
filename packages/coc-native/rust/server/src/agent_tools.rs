@@ -82,6 +82,7 @@ use crate::transforms::Transforms;
 
 pub use browser::Browsers;
 pub use machines::Machines;
+use messages::Images;
 pub use messages::Messages;
 use resolved_comments::Resolving;
 pub use timers::Timers;
@@ -656,8 +657,7 @@ struct BoundHost<'a> {
     takeovers: Option<f64>,
     /// The other project that `project_threads` was asked for.
     shown_project: Mutex<Option<String>>,
-    /// The ids of the images this call sends along.
-    images: Mutex<Js>,
+    images: Mutex<Images>,
 }
 
 async fn off_thread<T: Send + 'static>(
@@ -810,7 +810,8 @@ impl BoundHost<'_> {
         let workspace = self.context.prop("workspaceId").js_string();
         let (folder, id) = (data_dir.clone(), id.to_owned());
         let record = off_thread(move || CanvasStore::new(&folder).get_canvas(&workspace, &id));
-        let Some(record) = record.await? else { return refused("not-found", Js::Undef) };
+        let record = record.await?.map_err(|error| ToolError::new(error.message))?;
+        let Some(record) = record else { return refused("not-found", Js::Undef) };
         let asked = Query::of(asked, "query");
         let overrides = Overrides {
             query: Some(asked.text),

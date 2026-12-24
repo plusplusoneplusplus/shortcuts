@@ -52,6 +52,7 @@ use super::comment_records::{
     invalid, struct_json, Fields, Kind, Named, Place, Target, WireComment, OWN_FIELDS,
 };
 use super::file_roots::{strings, PREFERENCE};
+use super::file_artifacts::{refused_or, unusable};
 use super::{failed, node_query_failed, Answer, Code, Codec, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
@@ -164,7 +165,7 @@ struct Unchanged(Answer);
 
 impl From<fsx::Failure> for Unchanged {
     fn from(failure: fsx::Failure) -> Self {
-        Unchanged(unsaved(failure.message))
+        Unchanged(refused_or("saving the comment", failure))
     }
 }
 
@@ -195,7 +196,7 @@ impl Store {
             Store::Artifacts(store) => {
                 let comments = store.read_comments(&place.ws, &place.key);
                 log_skipped(store);
-                comments.ok_or_else(artifact_not_found)?.iter().map(from_artifact).collect()
+                comments.map_err(unusable)?.ok_or_else(artifact_not_found)?.iter().map(from_artifact).collect()
             }
         }
     }

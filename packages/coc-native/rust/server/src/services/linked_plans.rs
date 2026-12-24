@@ -574,7 +574,7 @@ fn settled(
 
 /// Whether a chat of the sandbox `workspace` works, will go on by itself or
 /// waits for the user.
-fn works(database: &Database, workspace: &Js) -> Result<bool, String> {
+pub(super) fn works(database: &Database, workspace: &Js) -> Result<bool, String> {
     let chats = chat_facts(database, workspace)?;
     for chat in items(&chats) {
         let open = has_open_task(database, &text(&chat.prop("id")));

@@ -42,6 +42,7 @@ use crate::json;
 use crate::peer_rpc;
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::sandbox_thread_asks::{ThreadStarts, THREAD_START};
+use crate::services::thread_moves::{ThreadMoves, THREAD_MOVE, THREAD_MOVE_PARCEL};
 use crate::services::{encode, Answer, Code, ConnectError, Registry};
 use crate::streams::{self, Item};
 
@@ -87,6 +88,8 @@ struct Inner {
     calls: OnceLock<Registry>,
     /// Starts the threads other servers ask for, when that is done here.
     starts: OnceLock<ThreadStarts>,
+    /// This server's end of the moves of threads.
+    moves: OnceLock<ThreadMoves>,
 }
 
 /// This process's end of the event channel.
@@ -169,6 +172,22 @@ impl Inbound for ToNode {
                 let started =
                     runtime.spawn(async move { starts.receive(&from, &event.payload_json).await });
                 started.await.unwrap_or_else(|_| Err("the thread start went away".into()))
+            });
+        }
+        let kind = event.r#type.as_str();
+        let moves = inner.moves.get().filter(|_| [THREAD_MOVE, THREAD_MOVE_PARCEL].contains(&kind));
+        if let (Some(moves), Some(runtime)) = (moves.cloned(), inner.runtime.get().cloned()) {
+            let from = sender.to_owned();
+            return Box::pin(async move {
+                let done = runtime.spawn(async move {
+                    match event.r#type == THREAD_MOVE {
+                        true => moves.receive(&from, &event.payload_json).await,
+                        false => {
+                            moves.receive_parcel(&from, &event.payload_json).await.map(|()| None)
+                        }
+                    }
+                });
+                done.await.unwrap_or_else(|_| Err("the move went away".into()))
             });
         }
         let body = json!({
@@ -317,6 +336,11 @@ impl PeerLinks {
     /// Has `thread.start` answered here instead of by Node.
     pub fn start_threads(&self, starts: &ThreadStarts) {
         let _ = self.inner.starts.set(starts.clone());
+    }
+
+    /// Has this server do its part in moves of threads.
+    pub fn move_threads(&self, moves: &ThreadMoves) {
+        let _ = self.inner.moves.set(moves.clone());
     }
 
     /// Stops the links and lets go of the database.

@@ -16,10 +16,14 @@ use crate::services;
 /// The parts that are coc-server's, one line each.
 const STORES: &[StoreId] = &[StoreId::Sqlite];
 const SERVICES: &[&str] = &[];
+/// Those that are coc-server's too when no Node server runs: Node would do
+/// them unasked, so nothing would say that they are missing.
+const WITHOUT_NODE: &[StoreId] = &[StoreId::TurnAfter];
 
 /// Set the switch of every default. Call it before any thread starts.
-pub fn take() {
-    let defaults = STORES.iter().map(|store| store.env_var());
+pub fn take(without_node: bool) {
+    let more = if without_node { WITHOUT_NODE } else { &[] };
+    let defaults = STORES.iter().chain(more).map(|store| store.env_var());
     let defaults = defaults.chain(SERVICES.iter().map(|service| env_var(service))).collect();
     let set = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
     for switch in to_set(defaults, set) {
