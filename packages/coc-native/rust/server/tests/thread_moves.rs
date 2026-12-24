@@ -24,6 +24,7 @@ use coc_native_core::store::queue::{get_queue_task_rows, open_tasks_of};
 use coc_native_core::thread_moves::parcel::Homes;
 use coc_native_core::thread_moves::records::{Move, Phase};
 use coc_native_core::thread_moves::sides::holds;
+use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_delivery::ChatDelivery;
 use coc_server::chat_timers::ChatTimers;
@@ -273,7 +274,11 @@ impl Server {
             homes: homes.clone(),
             every: EVERY,
         });
+        let parts = (Default::default(), None, Default::default(), Default::default());
+        let tools = AgentTools::new(chats.clone(), parts.0, parts.1, parts.2, parts.3)
+            .with_thread_moves(Some(moves.clone()));
         let stores = Stores {
+            agent_tools: Some(tools),
             chats: Some(chats),
             queue: Some(queues.clone()),
             chat_delivery: Some(delivery),
@@ -312,6 +317,24 @@ impl Server {
         // Node opens the engine.
         server.engine("recover", json!({})).await;
         server
+    }
+
+    /// What the project chat's `move_thread` answers.
+    async fn move_thread(&self, args: Value) -> Value {
+        let tool = json!({
+            "name": "move_thread", "description": "", "inputSchema": {},
+            "context": { "projectId": PROJECT, "processId": "project-chat" },
+        });
+        let turn = json!({ "id": "r", "turn": "t", "tools": [tool] });
+        let agent = self.front.store("agent_tools/register", turn).await["result"].clone();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let sent = client
+            .post(format!("{}/call", agent["endpoint"].as_str().unwrap()))
+            .bearer_auth(agent["token"].as_str().unwrap())
+            .body(json!({ "name": "move_thread", "arguments": args }).to_string());
+        let answer = sent.send().await.unwrap().text().await.unwrap();
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        serde_json::from_str(answer["content"][0]["text"].as_str().unwrap()).expect("JSON")
     }
 
     fn switch(&self, on: bool) {
@@ -577,10 +600,44 @@ async fn a_thread_goes_to_another_server_and_comes_back() {
         assert_eq!(left, 0);
     }
 
-    // And back, with what was done there.
+    // And back, with what was done there: the project chat's tool leaves out
+    // by itself what is too big.
     std::fs::write(app.join("a.txt"), "changed there\n").unwrap();
-    let begun = here.moves.begin(PROJECT, "rc1", "local", vec![]).await.unwrap();
-    let done = here.moved(&begun.id).await;
+    std::fs::write(app.join("big"), vec![b'x'; 6 * 1024 * 1024]).unwrap();
+    let missing = json!({ "error": "thread_id and server_id are required" });
+    assert_eq!(here.move_thread(json!({ "thread_id": "rc1" })).await, missing);
+    let ask = |source: Value| {
+        let turn = json!({
+            "role": "user", "content": "Move it", "timestamp": AT, "turnIndex": 0,
+            "timeline": [], "turnSource": source,
+        });
+        let chat = json!({
+            "id": "project-chat", "type": "chat", "status": "running", "promptPreview": "",
+            "startTime": AT, "metadata": { "type": "chat", "workspaceId": PROJECT },
+        });
+        delete_process(&here.database, "project-chat").unwrap();
+        let turns = json!([turn]).to_string();
+        insert_process_json(&here.database, &chat.to_string(), &turns).unwrap();
+    };
+    let back = json!({ "thread_id": "rc1", "server_id": "local", "leave_out": ["app/x"] });
+    ask(json!({ "source": "chat", "chatId": "queue_1" }));
+    let not_theirs = here.move_thread(back.clone()).await;
+    assert!(not_theirs["error"].as_str().unwrap().contains("only when the user asks"));
+    ask(Value::Null);
+    let unknown = json!({ "error": "Git ignores no file app/x there" });
+    assert_eq!(here.move_thread(back).await, unknown);
+    let back = json!({ "thread_id": "rc1", "server_id": "local" });
+    let mut begun = here.move_thread(back.clone()).await;
+    assert!(begun["note"].take().as_str().unwrap().contains("cancel"), "{begun}");
+    let moving = json!({
+        "moving": true, "ignored_files_moved": ["app/.env"],
+        "ignored_files_left_behind": ["app/big"], "note": null,
+    });
+    assert_eq!(begun, moving);
+    assert!(here.move_thread(back).await["error"].is_string(), "it moves already");
+    let begun =
+        here.moves.list(PROJECT).await.unwrap().into_iter().find(|known| known.to.server.is_none());
+    let done = here.moved(&begun.unwrap().id).await;
     assert_eq!((done.phase, &done.gave_up), (Phase::Moved, &None), "{done:?}");
     let third = done.to.sandbox;
     let app = here.app(&third);
@@ -593,7 +650,10 @@ async fn a_thread_goes_to_another_server_and_comes_back() {
     let chat = here.has_chat().unwrap();
     assert_eq!(chat["metadata"]["workspaceId"], format!("sandbox-{third}"));
     assert!(!holds(&here.database, &format!("sandbox-{third}")).unwrap());
-    assert_eq!(there.record(&second)["status"], "parked");
+    // The file that is too big to put away keeps its folder.
+    let old = there.record(&second);
+    assert_eq!((&old["status"], &old["moved"]), (&json!("ready"), &json!(true)));
+    assert_eq!(std::fs::metadata(there.app(&second).join("big")).unwrap().len(), 6 * 1024 * 1024);
 }
 
 #[tokio::test(flavor = "multi_thread")]
