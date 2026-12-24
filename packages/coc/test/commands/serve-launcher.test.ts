@@ -20,17 +20,17 @@ const SRC = path.resolve(__dirname, '../../src');
 describe('usesServeLauncher', () => {
     const argv = ['node', 'coc.js', 'serve', '-p', '4000'];
 
-    it('is taken for `coc serve` with COC_SERVE_RUST_FRONT=1 only', () => {
+    it('is taken for `coc serve` unless COC_SERVE_RUST_FRONT is 0', () => {
+        expect(usesServeLauncher(argv, {})).toBe(true);
         expect(usesServeLauncher(argv, { COC_SERVE_RUST_FRONT: '1' })).toBe(true);
-        expect(usesServeLauncher(argv, {})).toBe(false);
-        expect(usesServeLauncher(argv, { COC_SERVE_RUST_FRONT: 'true' })).toBe(false);
-        expect(usesServeLauncher(['node', 'coc.js', 'queue', 'list'], { COC_SERVE_RUST_FRONT: '1' })).toBe(false);
-        expect(usesServeLauncher(['node', 'coc.js', '--no-color', 'serve'], { COC_SERVE_RUST_FRONT: '1' })).toBe(false);
+        expect(usesServeLauncher(argv, { COC_SERVE_RUST_FRONT: '0' })).toBe(false);
+        expect(usesServeLauncher(['node', 'coc.js', 'queue', 'list'], {})).toBe(false);
+        expect(usesServeLauncher(['node', 'coc.js', '--no-color', 'serve'], {})).toBe(false);
     });
 
     it('is never taken by the server behind the front or by the helper', () => {
-        expect(usesServeLauncher(argv, { COC_SERVE_RUST_FRONT: '1', COC_FRONT_SECRET: 's' })).toBe(false);
-        expect(usesServeLauncher(argv, { COC_SERVE_RUST_FRONT: '1', [SERVE_FRONT_RESOLVE_ENV]: '1' })).toBe(false);
+        expect(usesServeLauncher(argv, { COC_FRONT_SECRET: 's' })).toBe(false);
+        expect(usesServeLauncher(argv, { [SERVE_FRONT_RESOLVE_ENV]: '1' })).toBe(false);
     });
 });
 
@@ -111,19 +111,19 @@ describe('runServeLauncher', () => {
         const helper = fakeHelper();
         const pending = runServeLauncher({
             argv: ['node', 'coc.js', 'serve'],
-            env: { COC_SERVE_RUST_FRONT: '1', COC_SERVER_BIN: path.join(os.tmpdir(), 'no-such-coc-server') },
+            env: { COC_SERVER_BIN: path.join(os.tmpdir(), 'no-such-coc-server') },
             spawnHelper: () => helper,
         });
         helper.emit('message', { kind: 'coc-serve-front-address', host: undefined, port: undefined });
         helper.emit('close', 0, null);
         await expect(pending).resolves.toBe(78);
-        expect(String(stderr.mock.calls[0][0])).toMatch(/^coc serve: coc-server can't start: COC_SERVE_RUST_FRONT=1 but no coc-server binary was found/);
+        expect(String(stderr.mock.calls[0][0])).toMatch(/^coc serve: coc-server can't start: no coc-server binary was found/);
         stderr.mockRestore();
     });
 
     it('answers undefined (serve in this process) when serveStart says so', async () => {
         const helper = fakeHelper();
-        const pending = runServeLauncher({ argv: ['node', 'coc.js', 'serve'], env: {}, spawnHelper: () => helper });
+        const pending = runServeLauncher({ argv: ['node', 'coc.js', 'serve'], env: { COC_SERVE_RUST_FRONT: '0' }, spawnHelper: () => helper });
         helper.emit('message', { kind: 'coc-serve-front-address', host: undefined, port: undefined });
         helper.emit('close', 0, null);
         await expect(pending).resolves.toBeUndefined();
@@ -131,8 +131,8 @@ describe('runServeLauncher', () => {
 });
 
 describe('coc serve with COC_CLI_OWNER=server', () => {
-    const argv = ['node', '/opt/coc/dist/index.js', 'serve', '--port', '5000', '--help'];
-    const env = { COC_SERVE_RUST_FRONT: '1', COC_CLI_OWNER: 'server', COC_SERVER_BIN: process.execPath };
+    const argv = ['node', '/opt/coc/dist/index.js', 'serve', '--port', '5000', '--no-open'];
+    const env = { COC_CLI_OWNER: 'server', COC_SERVER_BIN: process.execPath };
     /** Start it with a coc-server that ends as `end` says. */
     const launch = (end: (front: ChildProcess, readyFile: string) => void | Promise<void>) => {
         const front = new EventEmitter() as ChildProcess;
@@ -151,7 +151,7 @@ describe('coc serve with COC_CLI_OWNER=server', () => {
         const [binary, args] = spawnFront.mock.calls[0];
         expect(binary).toBe(process.execPath);
         expect(args.slice(args.indexOf('--node'), args.indexOf('--node') + 4)).toEqual(['--node', process.execPath, '--entry', argv[1]]);
-        expect(args.slice(args.indexOf('--'))).toEqual(['--', 'serve', '--port', '5000', '--help']);
+        expect(args.slice(args.indexOf('--'))).toEqual(['--', 'serve', '--port', '5000', '--no-open']);
     });
 
     it('says that it started once the ready file is there, and leaves no file behind', async () => {
@@ -159,7 +159,7 @@ describe('coc serve with COC_CLI_OWNER=server', () => {
         let file = '';
         const { code } = launch(async (front, readyFile) => {
             file = readyFile;
-            fs.writeFileSync(readyFile, '');
+            fs.writeFileSync(readyFile, '127.0.0.1:5000\n');
             await vi.waitFor(() => expect(stderr).toHaveBeenCalled(), 5_000);
             front.emit('exit', 75, null);
         });
@@ -203,7 +203,7 @@ describe('the launcher process', () => {
         }
         const light = [...seen].map(file => path.relative(SRC, file).split(path.sep).join('/')).sort();
         expect(light).toEqual([
-            'cli-owner.ts', 'commands/rust-cli.ts', 'commands/serve-front.ts', 'commands/serve-launcher.ts', 'exit-codes.ts', 'index.ts', 'logger.ts', 'server/core/build-metadata.ts',
+            'cli-owner.ts', 'commands/open-browser.ts', 'commands/rust-cli.ts', 'commands/serve-front.ts', 'commands/serve-launcher.ts', 'exit-codes.ts', 'index.ts', 'logger.ts', 'server/core/build-metadata.ts',
         ]);
 
         // Compile just those, with a stand-in CLI for the helper, and run the
@@ -238,7 +238,7 @@ describe('the launcher process', () => {
         const result = spawnSync(process.execPath, ['--require', hook, path.join(out, 'index.js'), 'serve', '-p', '4999', '--log-level', 'debug'], {
             env: {
                 ...process.env,
-                COC_SERVE_RUST_FRONT: '1',
+                COC_SERVE_RUST_FRONT: undefined,
                 COC_SERVER_BIN: process.execPath,
                 COC_FRONT_SECRET: undefined,
                 [SERVE_FRONT_RESOLVE_ENV]: undefined,

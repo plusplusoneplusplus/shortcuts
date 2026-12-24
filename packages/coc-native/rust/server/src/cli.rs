@@ -21,6 +21,8 @@ Options:
       --without-node         Start no `coc serve` child: what still needs Node is
                              refused, and the log says what that is
                              (env COC_SERVER_WITHOUT_NODE=1)
+      --ready-file <path>    Write the address this listens on there once the
+                             server answers
       --forward-stdin        Copy this process's stdin to the child's, and close
                              the child's when it ends (a parent's control channel)
   -h, --help                 Show this help
@@ -60,7 +62,7 @@ pub struct Options {
     /// Copy stdin to the child's stdin (else the child's is empty).
     pub forward_stdin: bool,
     pub extra: Vec<OsString>,
-    /// Made once the server answers; only `coc serve` asks for it.
+    /// Gets the address listened on, as one line, once the server answers.
     pub ready_file: Option<PathBuf>,
 }
 
@@ -129,6 +131,7 @@ pub fn parse(
             "--without-node" => options.without_node = true,
             "--forward-stdin" => options.forward_stdin = true,
             "--entry" => options.entry = Some(value("--entry")?.into()),
+            "--ready-file" => options.ready_file = Some(value("--ready-file")?.into()),
             "--ready-timeout" => {
                 let raw = value("--ready-timeout")?;
                 let secs: u64 = raw
@@ -197,6 +200,8 @@ mod tests {
                 "--host=::1",
                 "--entry",
                 "e.js",
+                "--ready-file",
+                "r",
                 "--ready-timeout",
                 "5",
                 "--forward-stdin",
@@ -211,6 +216,7 @@ mod tests {
         assert_eq!(o.host, "::1");
         assert_eq!(o.node, "/opt/node");
         assert_eq!(o.entry, Some(PathBuf::from("e.js")));
+        assert_eq!(o.ready_file, Some(PathBuf::from("r")));
         assert_eq!(o.ready_timeout, Duration::from_secs(5));
         assert!(o.forward_stdin);
         assert_eq!(o.extra, vec![OsString::from("-d"), "x".into(), "--mcp".into()]);

@@ -14,9 +14,9 @@ const FAKE_CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-clau
 /**
  * Start one with its files in `dir`: `data`, the folder `repo` for the repo `repo`, whose settings are
  * `preferences`, `cli.log` and `claude.log` with what the CLIs got, and `cli.pid` of the Copilot CLI.
- * `config` is added to its settings.
+ * `config` is added to its settings, `env` to its environment.
  */
-export function startWithoutNode(dir: string, repo: string, preferences: object = {}, config = ''): Promise<RustFront> {
+export function startWithoutNode(dir: string, repo: string, preferences: object = {}, config = '', env: Record<string, string> = {}): Promise<RustFront> {
     for (const folder of [`data/repos/${repo}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/forge/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
     const program = path.join(dir, 'copilot.cjs');
     fs.writeFileSync(program, `require('fs').writeFileSync(${JSON.stringify(path.join(dir, 'cli.pid'))}, String(process.pid));\nrequire(${JSON.stringify(FAKE_COPILOT)});\n`);
@@ -38,5 +38,6 @@ export function startWithoutNode(dir: string, repo: string, preferences: object 
         ANTHROPIC_API_KEY: 'fake',
         FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'),
         FAKE_CLAUDE_LAST_LINE: '1',
+        ...env,
     }, false, path.join(dir, 'data'), [], entry);
 }
