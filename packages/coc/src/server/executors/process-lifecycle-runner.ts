@@ -201,7 +201,8 @@ export interface LifecycleRunnerOptions {
 /**
  * coc-server does what follows a turn it ran (`rust/server/src/turn_after.rs`):
  * the automatic compaction, the messages that waited, the plan file and the
- * cron or watch that sent the message, and the chat's title.
+ * cron or watch that sent the message, the chat's title, and binding the pull
+ * requests the chat opened.
  */
 function afterTurnInServer(taskId: string): boolean {
     return storeOwner('turn_after') === 'server' && serverTurns().hasRun(taskId);
@@ -613,7 +614,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 return { success: false, error: error instanceof Error ? error : new Error(errorMsg), durationMs: duration };
             } finally {
                 cleanupChatAttachmentTempDir(imageTempDir, followUpPayload.attachments, followUpPayload.images);
-                await this.lookForPullRequestsInFront(followUpPayload.processId!);
+                if (!afterTurnInServer(task.id)) await this.lookForPullRequestsInFront(followUpPayload.processId!);
             }
         }
 
@@ -1207,7 +1208,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             const buffer = this.getOutputBuffer(processId);
             this.cleanupSession(processId);
             this.store.unregisterFlushHandler?.(processId);
-            await this.persistOutput(processId, buffer, (task.payload as any)?.workspaceId);
+            // coc-server keeps no raw output file of a turn it ran: nothing reads it.
+            const afterHere = afterTurnInServer(task.id);
+            if (!afterHere) await this.persistOutput(processId, buffer, (task.payload as any)?.workspaceId);
 
             const prWorkspaceId = (task.payload as any)?.workspaceId as string | undefined;
             // A sandbox chat's PRs also go on its sandbox, whose host tracks
@@ -1222,7 +1225,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             // that opens a PR and is never opened would stay unbound. Runs on
             // every exit path — a chat that opened a PR and then crashed still
             // opened a PR. Self-swallowing; never fails the task.
-            if (!await this.lookForPullRequestsInFront(processId)) {
+            if (!afterHere && !await this.lookForPullRequestsInFront(processId)) {
                 const boundPrs = await bindDetectedPullRequestTargetsForProcess(
                     this.store,
                     processId,

@@ -58,7 +58,11 @@ export function assertChatImageTransport(
     }
 }
 
-/** Revalidate admitted connector files after queue persistence or restart. */
+/**
+ * Revalidate admitted connector files after queue persistence or restart.
+ * Without a Node server coc-server does it, with `intact` in coc-native's
+ * `rust/core/src/messaging/incoming_images.rs`: change both.
+ */
 export async function assertIncomingImageFiles(
     attachments: unknown,
     images: unknown,
