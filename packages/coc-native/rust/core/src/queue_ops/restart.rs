@@ -346,13 +346,13 @@ mod tests {
         let chat = js(&format!(
             r#"{{"id":"a","title":"T","status":"completed","conversationTurns":[{{"role":"user","content":"Q","turnIndex":0}},{{"role":"assistant","content":"{long}","turnIndex":1}}]}}"#
         ));
-        let spec = summary(&[chat], 2, " ws ", " Why? ", true).unwrap();
+        let spec = summary(&[chat], 2, " ws ", " Why? ").unwrap();
         let prompt = spec.prop("payload").prop("prompt").js_string();
         assert!(prompt.contains("═══ Conversation 1 ═══\n## Process a — T [completed]\n[User] (turn 0): Q\n[Assistant] (turn 1): xxx"));
         assert!(
             prompt.ends_with("x… (truncated)\n\nAdditional focus / question from the user:\nWhy?")
         );
         assert_eq!(spec.prop("displayName"), Js::str("Summarize 2 conversations"));
-        assert_eq!(summary(&[], 1, "ws", "", false).unwrap_err().status, 404);
+        assert_eq!(summary(&[], 1, "ws", "").unwrap_err().status, 404);
     }
 }
