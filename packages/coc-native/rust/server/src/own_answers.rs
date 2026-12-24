@@ -5,7 +5,8 @@
 //! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
-//! [`crate::own_turn_tools`].
+//! [`crate::own_turn_tools`], and what ends a chat's work in
+//! [`crate::own_chat_ends`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -31,13 +32,16 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::chat_database::ChatDatabase;
+use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_providers::OwnProviders;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
+use crate::queue_place::SANDBOX_PREFIX;
 use crate::restart_recovery::RestartRecovery;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
@@ -87,6 +91,7 @@ pub struct OwnAnswers {
     turns: Option<TurnStarts>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
+    ends: Option<ChatEnds>,
     restart: Notify,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -134,6 +139,7 @@ impl OwnAnswers {
             turns: TurnStarts::new(&stores, &data_dir),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
+            ends: ChatEnds::new(&stores),
             providers,
             identity,
             restart: Notify::new(),
@@ -239,14 +245,39 @@ impl OwnAnswers {
                 Some(answer) => answer,
                 None => match self.recovery.as_ref()?.act(body).await {
                     Some(answer) => answer,
-                    None => self.limits.as_ref()?.act(body).await?,
+                    None => match self.limits.as_ref()?.act(body).await {
+                        Some(answer) => answer,
+                        None => {
+                            let answer = self.ends.as_ref()?.act(body).await?;
+                            self.work_ended(body["chatId"].as_str().unwrap_or_default()).await;
+                            answer
+                        }
+                    },
                 },
             },
+            // The queue's own signal has ended the work around the turn too.
+            "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
+            // Only a sandbox can have been put aside.
+            "message-prepare" => match body["workspaceId"].as_str() {
+                Some(id) if id.starts_with(SANDBOX_PREFIX) => return None,
+                _ => Ok(json!({})),
+            },
+            // What a message to a chat of the repo gets when it doesn't say.
+            "message-settings" => {
+                let repo = body["workspaceId"].as_str()?;
+                let features = self.stores.settings.as_ref()?.snapshot()?.config.prop("features");
+                let style = features.prop("defaultChatStyle");
+                self.queues.as_ref()?.allows_browser(repo).map(|browser| {
+                    let style =
+                        if style.truthy() { style.js_string() } else { "default".to_owned() };
+                    json!({ "chatStyle": style, "browser": browser })
+                })
+            }
             "queue-provider" => {
                 self.providers.unavailable(body["provider"].as_str().unwrap_or_default())
             }
@@ -276,14 +307,31 @@ impl OwnAnswers {
 
     /// Stop `chat` as its Stop button does.
     fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
-        let body = json!({ "chatId": chat, "act": "stop", "args": null });
         async move {
-            let stopped = self.answer("chat-act", &body).await.unwrap_or_else(|| {
-                Err("this CoC server runs without Node, which stopping a chat still needs".into())
-            })?;
-            stopped["refused"]["message"].as_str().map_or(Ok(()), |why| Err(why.to_owned()))
+            let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
+            let stopped = ends.stop(&chat).await;
+            self.work_ended(&chat).await;
+            match stopped? {
+                Stopped::Refused { message, .. } => Err(message),
+                Stopped::Done(_) | Stopped::Idle(_) => Ok(()),
+            }
         }
         .boxed()
+    }
+
+    /// The pages see that work of `chat` ended; empty for that of any chat.
+    async fn work_ended(&self, chat: &str) {
+        if !chat.is_empty() {
+            self.hear("chat-changed", &json!({ "chatId": chat, "change": "updated" })).await;
+        }
+        self.changes.tell("queue-changed", &Value::Null);
+    }
+
+    /// `turns` are the ones that run in this process.
+    pub fn runs_turns(&self, turns: &ChatTurns) {
+        if let Some(ends) = &self.ends {
+            let _ = ends.turns.set(turns.clone());
+        }
     }
 
     /// The lines of the stream `run-task`: a task that its queue started runs
@@ -342,6 +390,10 @@ impl OwnAnswers {
             self.turn_tools.ended(body).await;
             return true;
         }
+        if let ("message-delivered", Some(chat)) = (name, body["chatId"].as_str()) {
+            self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
+            return true;
+        }
         if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
             if let Some(notes) = &self.stores.notes_sync {
                 notes.changed(repo, body["sync"] == "changed").await;
@@ -378,6 +430,19 @@ impl OwnAnswers {
         }
         let told = self.changes.tell(name, body);
         accounts || (told && !MORE_IN_NODE.contains(&name))
+    }
+
+    /// Whoever follows the turn of `chat` hears of a message: coc's
+    /// `emitDeliveryEvents`.
+    fn message_delivered(&self, chat: &str, events: &str) {
+        let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(chat));
+        let (Some(live), Some(Js::Arr(events))) = (live, Js::parse(events)) else { return };
+        for event in events {
+            let kind = ("type", event.prop("kind"));
+            live.publish(Js::obj(vec![kind]).spread(
+                event.spread_entries().iter().map(|(key, value)| (&**key, value.clone())).collect(),
+            ));
+        }
     }
 
     /// Watch the notes and tasks of the repos there are now.

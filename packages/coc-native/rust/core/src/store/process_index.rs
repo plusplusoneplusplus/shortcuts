@@ -9,7 +9,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use rusqlite::OptionalExtension;
 use serde_json::Value as JsonValue;
 
 use super::domain;
@@ -326,21 +325,19 @@ pub fn final_reply_preview(
 /// Byte sizes of a chat's newest assistant turn, which change whenever a
 /// streamed note lands: `last_event_at` does not move while a turn streams.
 fn streaming_turn_size(database: &Database, id: &str) -> String {
-    let size = database.with_read_connection(|connection| {
-        Ok(connection
-            .query_row(
-                "SELECT length(CAST(content AS BLOB)), length(CAST(timeline AS BLOB)) \
-                 FROM conversation_turns WHERE process_id = ? AND role = 'assistant' \
-                 ORDER BY turn_index DESC LIMIT 1",
-                [id],
-                |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?)),
-            )
-            .optional()?)
+    let size = database.read(|reader| {
+        reader.all(
+            "SELECT length(CAST(content AS BLOB)) AS content, \
+             length(CAST(timeline AS BLOB)) AS timeline \
+             FROM conversation_turns WHERE process_id = ? AND role = 'assistant' \
+             ORDER BY turn_index DESC LIMIT 1",
+            &positional(vec![text(id)]),
+        )
     });
     match size {
-        Ok(size) => {
-            let (content, timeline) = size.unwrap_or_default();
-            format!("{}/{}", content.unwrap_or(0), timeline.unwrap_or(0))
+        Ok(rows) => {
+            let length = |column| rows.first().and_then(|row| integer(row, column)).unwrap_or(0);
+            format!("{}/{}", length("content"), length("timeline"))
         }
         Err(_) => "x".to_owned(),
     }

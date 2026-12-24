@@ -160,7 +160,7 @@ impl RunningWork {
             let work = work.clone();
             async move {
                 let (task, reason) = (text(&body, "task")?, text(&body, "reason")?);
-                work.failed(&task, &reason, STOP_WAIT).await;
+                work.failed(&task, &reason).await;
                 Ok(Value::Null)
             }
         });
@@ -243,7 +243,7 @@ impl RunningWork {
     }
 
     /// End the commands of `chat`; false when it has none.
-    async fn stop(&self, chat: &str) -> Result<bool, String> {
+    pub(crate) async fn stop(&self, chat: &str) -> Result<bool, String> {
         let commands = self.of(chat);
         if commands.is_empty() {
             return Ok(false);
@@ -335,14 +335,18 @@ impl RunningWork {
             }
             eprintln!("[coc-server] task {task} hangs and was marked failed: {error}");
             let work = self.clone();
-            tokio::spawn(async move { work.failed(&task, &error, STOP_WAIT).await });
+            tokio::spawn(async move { work.failed(&task, &error).await });
         }
     }
 
     /// End the work of `task`, which is marked failed with `reason`, and show
     /// that in its chat. Done once the work has ended, or its chat says that it
     /// goes on.
-    async fn failed(&self, task: &str, reason: &str, wait: Duration) {
+    pub(crate) async fn failed(&self, task: &str, reason: &str) {
+        self.end_failed(task, reason, STOP_WAIT).await;
+    }
+
+    async fn end_failed(&self, task: &str, reason: &str, wait: Duration) {
         let Some(work) = self.0.queues.work_of(task) else { return };
         let chat = work.chat_id;
         // Before the stop, which would otherwise settle the chat as cancelled.

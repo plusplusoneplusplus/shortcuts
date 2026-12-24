@@ -10,7 +10,9 @@
 # Linux only, and full=false, which skips the e2e, smoke, desktop and docker
 # jobs. Drafts cannot merge; marking one ready runs the full tier below.
 #
-# Main (push, schedule, dispatch) covers everything. A ready pull request:
+# Main (push, schedule, dispatch) covers everything, except a manual run with
+# its macos input off (MACOS=false in the environment), which skips the macOS
+# legs. A ready pull request:
 #   - runs macOS only when it touches non-Markdown files in the native or
 #     desktop packages (coc-native, coc-desktop), or this workflow,
 #     where macOS-specific breakage lives.
@@ -77,6 +79,14 @@ if [ "${1:-}" = pull_request ]; then
     fi
 fi
 
+if [ "${1:-}" = workflow_dispatch ]; then
+    case "${MACOS:-}" in
+        true) ;;
+        false) macos=false coc_test_macos=false ;;
+        *) echo "workflow_dispatch needs MACOS=true or MACOS=false, got '${MACOS:-}'" >&2; exit 1 ;;
+    esac
+fi
+
 if [ "${1:-}" = pull_request ] && [ "${DRAFT:-false}" = true ]; then
     full=false macos=false coc_test_macos=false coc_test_windows=false windows=false wsl=false
 fi
@@ -85,12 +95,13 @@ fi
 exclude() {
     local off=()
     [ "$1" = true ] || off+=('{"os":"macos-15"}')
-    [ "${2:-$windows}" = true ] || off+=('{"os":"windows-latest"}')
+    [ "$windows" = true ] || off+=('{"os":"windows-latest"}')
     (IFS=,; echo "[${off[*]}]")
 }
 [ "$macos" = true ] || coc_test_macos=false
+[ "$windows" = true ] || coc_test_windows=false
 echo "exclude=$(exclude "$macos")"
-echo "coc_test_exclude=$(exclude "$coc_test_macos" "$coc_test_windows")"
+echo "coc_test_windows=$coc_test_windows"
 echo "docs_only=$docs_only"
 echo "deps_changed=$deps_changed"
 echo "full=$full"
@@ -105,6 +116,7 @@ skippable=()
 # never wait on the macOS queue); they skip when macOS is off.
 [ "$macos" = true ] || skippable+=('"coc-native-macos"' '"forge-test-macos"' '"coc-desktop-test-macos"')
 [ "$coc_test_macos" = true ] || skippable+=('"coc-test-macos"')
+[ "$coc_test_windows" = true ] || skippable+=('"coc-test-windows"')
 echo "skippable=[$(IFS=,; echo "${skippable[*]}")]"
 # Which addon legs build: coc-native (Windows) and coc-native-macos.
 # coc-native-linux always runs.

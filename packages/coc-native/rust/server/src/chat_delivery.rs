@@ -41,10 +41,16 @@
 //! however Node's side of it ended. Whoever holds the lock of a chat must not
 //! call anything in the other process that takes it.
 //!
+//! A message can also join a turn that runs ([`ChatDelivery::join`], in
+//! `steer`).
+//!
 //! Node still queues the task (`queue-change`), as it makes every change of a
-//! queue first, and delivers what a person sends while a turn of the chat runs.
+//! queue first, and gives messages to the turns it runs itself.
 
 mod person;
+mod steer;
+
+pub use steer::Joining;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -173,11 +179,19 @@ pub struct ChatDelivery {
     locks: ChatLocks,
     /// Set once Node is up.
     node: Arc<OnceLock<Upstream>>,
+    /// The turns this process runs, if it runs any.
+    turns: Arc<OnceLock<steer::Turns>>,
 }
 
 impl ChatDelivery {
     pub fn new(chats: ChatDatabase, queues: TaskQueues) -> Self {
-        Self { chats, queues, locks: ChatLocks::default(), node: Arc::default() }
+        Self {
+            chats,
+            queues,
+            locks: ChatLocks::default(),
+            node: Arc::default(),
+            turns: Arc::default(),
+        }
     }
 
     /// The chats' locks, which Node's changes of a chat take too.
@@ -220,8 +234,7 @@ impl ChatDelivery {
     }
 
     /// Take a message of a project on another server: it joins the chat's
-    /// running turn if that can take it, which Node knows, and gets a turn of
-    /// its own otherwise. The inner error is why the chat never takes it. An
+    /// running turn if that can take it, and gets a turn of its own otherwise. The inner error is why the chat never takes it. An
     /// error leaves open how far it got: receive it again.
     async fn receive(&self, message: FromPeer) -> Result<Result<(), String>, String> {
         let node = self.node.get().ok_or("the Node server is not connected yet")?;
@@ -248,12 +261,14 @@ impl ChatDelivery {
             Err(refused) => return Ok(Err(refused)),
             Ok(true) => {}
             Ok(false) => {
-                let body = json!({
-                    "workspaceId": workspace_id, "chatId": chat_id, "receipt": receipt,
-                    "content": content,
-                });
-                let taken = rpc::query_and_wait(node, "message-steer", &body).await;
-                if taken.map_err(|error| error.to_string())? == true {
+                let joining = Joining {
+                    chat: chat_id,
+                    workspace: workspace_id,
+                    receipt,
+                    text: content,
+                    from: Js::Undef,
+                };
+                if self.join(node, &joining).await? {
                     return Ok(Ok(()));
                 }
             }

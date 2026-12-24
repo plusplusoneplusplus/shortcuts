@@ -79,12 +79,7 @@ pub fn ensure_table(database: &Database) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_triggers_workspace_id ON triggers(workspace_id);
          CREATE INDEX IF NOT EXISTS idx_triggers_status ON triggers(status);",
     )?;
-    let columns: Vec<String> = database
-        .prepare("PRAGMA table_info(triggers)")
-        .all(&Parameters::None)?
-        .iter()
-        .filter_map(|row| text_column(row, "name").map(str::to_owned))
-        .collect();
+    let columns = database.columns("triggers")?;
     for (name, kind) in [
         ("revision", "INTEGER NOT NULL DEFAULT 1"),
         ("binding", "TEXT"),
