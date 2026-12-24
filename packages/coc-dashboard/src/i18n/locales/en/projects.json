@@ -726,5 +726,11 @@
     "runFailedTime": "failed {{time}}",
     "runMissedTime": "missed {{time}}",
     "runRunningTime": "running {{time}}",
-    "runRanTime": "ran {{time}}"
+    "runRanTime": "ran {{time}}",
+    "linkedPartReady": "Ready",
+    "linkedPartMerged": "Merged",
+    "linkedPartStuck": "Stuck",
+    "couldNotChangeTheLinkedPlan": "Could not change the linked pull requests",
+    "stopLinkedPlanTitle": "Stop \"{{title}}\"?",
+    "stopLinkedPlanBody": "CoC no longer starts, updates or merges its parts. Its threads and pull requests stay."
 }

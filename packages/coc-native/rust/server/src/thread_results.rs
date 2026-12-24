@@ -11,7 +11,7 @@
 //! each round with `chat_delivery/thread-results-end`. So held results are lost
 //! by a restart, and come again.
 //!
-//! A result that joins a running turn goes in through Node (`message-steer`),
+//! A result that joins a running turn goes in with [`ChatDelivery::join`],
 //! which knows the turn; one that no turn takes waits in the chat as usual.
 
 use std::sync::{Arc, OnceLock};
@@ -27,12 +27,12 @@ use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::store::queue::get_open_task_row;
 use coc_native_core::store::relay::user_turns;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::chat_database::ChatDatabase;
-use crate::chat_delivery::{ChatDelivery, Message, CANCELLED, STOPPED};
+use crate::chat_delivery::{ChatDelivery, Joining, Message, CANCELLED, STOPPED};
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
-use crate::rpc::{self, Upstream};
+use crate::rpc::Upstream;
 use crate::turn_end::to_value;
 
 #[derive(Clone)]
@@ -183,11 +183,9 @@ impl Chats<'_> {
         steer: bool,
     ) -> Result<Js, String> {
         if steer {
-            let body = json!({
-                "workspaceId": project, "chatId": chat, "receipt": receipt, "content": content,
-            });
-            let taken = rpc::query_and_wait(self.node, "message-steer", &body).await;
-            if taken.map_err(|error| error.to_string())? == Value::Bool(true) {
+            let joining =
+                Joining { chat, workspace: project, receipt, text: content, from: Js::Undef };
+            if self.delivery.join(self.node, &joining).await? {
                 return Ok(state("delivered", None));
             }
         }

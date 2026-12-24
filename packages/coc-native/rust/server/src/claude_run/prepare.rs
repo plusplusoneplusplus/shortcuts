@@ -384,7 +384,7 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
             ((launch.command.as_str(), &launch.args[..]), env, &launch.sdk_version)
         }
         Asker::Turns(cli) => {
-            let env = process_env(host.env.clone(), None, &cli.base_url);
+            let env = process_env(host.env.clone(), asked.environment.as_ref(), &cli.base_url);
             ((cli.command.as_str(), &[][..]), env, &cli.sdk_version)
         }
     };

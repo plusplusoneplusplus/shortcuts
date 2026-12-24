@@ -453,3 +453,63 @@ async fn lists_the_commands_of_a_chats_repo() {
         assert_eq!((&refused["code"], &refused["message"]), (&json!("not_found"), &json!(message)));
     }
 }
+
+/// Another CoC server may search the chats here (`peer_rpc::METHODS`), because
+/// it may already list and read them: a search finds no more than those do.
+#[tokio::test]
+async fn a_search_finds_only_what_can_be_listed_and_read() {
+    let front = chat_front().await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
+    let at = "2026-01-01T00:00:00.000Z";
+    let turn = |index: u32, role: &str, more: Value| {
+        let mut turn = json!({
+            "role": role, "content": format!("zebra {index}"), "timestamp": at,
+            "turnIndex": index, "timeline": [],
+        });
+        turn.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        turn
+    };
+    for (id, kind, workspace, archived) in [
+        ("open", "chat", "w", false),
+        ("other", "chat", "group-p", false),
+        ("job", "ralph", "w", false),
+        ("nowhere", "chat", "", false),
+        ("archived", "chat", "w", true),
+    ] {
+        let chat = json!({
+            "id": id, "type": kind, "promptPreview": "zebra", "fullPrompt": "zebra",
+            "status": "completed", "startTime": at, "archived": archived,
+            "metadata": { "type": kind, "workspaceId": workspace },
+        });
+        let turns = json!([
+            turn(0, "user", json!({})),
+            turn(1, "assistant", json!({})),
+            turn(2, "user", json!({})),
+            turn(3, "assistant", json!({ "interrupted": true })),
+        ]);
+        insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+        set_turn_deleted(&database, id, 2, Some(at)).unwrap();
+    }
+    let ask = async |method: &str, request: Value| {
+        front.rpc(&format!("ChatService/{method}"), request).await
+    };
+
+    let search = json!({ "query": "zebra", "messagesOnly": true, "limit": 100 });
+    let found = ask("SearchChats", search).await;
+    let listed = ask("ListChats", json!({ "allWorkspaces": true, "pageSize": 100 })).await;
+    let listed: Vec<&Value> =
+        listed["chats"].as_array().unwrap().iter().map(|chat| &chat["id"]).collect();
+    let found = found["results"].as_array().unwrap();
+    assert_eq!(found.len(), 4 * 2, "no archived chat, deleted message or interrupted reply");
+    for hit in found {
+        let id = &hit["chat"]["id"];
+        assert!(listed.contains(&id), "{id} is found and not listed");
+        let read = ask("ListMessages", json!({ "chatId": id, "pageSize": 100 })).await;
+        let readable = read["messages"].as_array().unwrap().iter();
+        let readable: Vec<&Value> = readable.map(|message| &message["id"]).collect();
+        let message = &hit["messageId"];
+        assert!(readable.contains(&message), "{id} {message} is found, only {readable:?} is read");
+    }
+}

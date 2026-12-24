@@ -312,6 +312,7 @@ pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Items + Send + Sync>;
 
 /// A plain HTTP request that this front answers itself.
 pub struct HttpCall {
+    pub peer: SocketAddr,
     pub path: String,
     pub query: Option<String>,
     pub headers: HeaderMap,
@@ -770,6 +771,16 @@ fn local_origin(headers: &HeaderMap) -> Option<&HeaderValue> {
     let mut origins = headers.get_all(header::ORIGIN).iter();
     let origin = origins.next().filter(|_| origins.next().is_none())?;
     is_loopback_origin(origin.to_str().ok()?).then_some(origin)
+}
+
+/// Whether a program on this machine made this request, by an address of this
+/// machine: neither a phone, nor a web page whose host name leads here.
+pub fn from_this_machine(peer: SocketAddr, headers: &HeaderMap) -> bool {
+    let host = headers.get(header::HOST).and_then(|host| host.to_str().ok());
+    is_loopback(peer.ip())
+        && !from_phone(headers)
+        && host.is_some_and(|host| is_loopback_origin(&format!("http://{host}")))
+        && (!headers.contains_key(header::ORIGIN) || local_origin(headers).is_some())
 }
 
 /// The offset that a page token names; none starts at the first item.
