@@ -51,8 +51,11 @@ function jobBlock(workflow, name) {
 // Notes capability, and repo listing and file search have no JavaScript lane.
 // Every workflow job that boots the server must wait for and download the
 // platform addon, and nothing may reintroduce a COC_NATIVE=0 opt-out.
-const BOOTS_THE_SERVER = ["coc-test", "e2e", "coc-serve-smoke", "docker-build-smoke", "coc-desktop-test"];
-const LINUX_ONLY = ["e2e", "docker-build-smoke"];
+const BOOTS_THE_SERVER = ["coc-test", "coc-test-windows", "e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "docker-build-smoke", "coc-desktop-test", "coc-desktop-test-windows"];
+
+/** The addon job a consumer waits for: its own OS's coc-native leg. */
+const addonOf = (name) => name.endsWith("-macos") ? "coc-native-macos"
+    : name.endsWith("-windows") || name === "wsl-sandbox-test" ? "coc-native" : "coc-native-linux";
 
 test("coc-native-linux and coc-native-macos are coc-native's other legs: same steps, same env", () => {
     for (const leg of ["coc-native-linux", "coc-native-macos"]) {
@@ -65,16 +68,45 @@ test("coc-native-linux and coc-native-macos are coc-native's other legs: same st
     assert.deepEqual(jobOf("coc-native-linux").strategy.matrix.os, ["ubuntu-latest"]);
     assert.deepEqual(jobOf("coc-native").strategy.matrix.os, ["windows-latest"]);
     assert.deepEqual(jobOf("coc-native-macos").strategy.matrix.os, ["macos-15"]);
-    // Linux and Windows consumers never wait on the macOS runner queue.
-    assert.deepEqual(needsOf("native-ready"), ["changes", "coc-native-linux", "coc-native"]);
-    const run = jobOf("native-ready").steps.find((step) => step.id === "excludes").run;
-    assert.match(run, /if \[ "\$LINUX" != success \]; then[\s\S]*exit 1/, "a failed Linux leg stops every consumer");
-    assert.match(run, /\[ "\$NATIVE" = skipped \]/, "a draft builds no Windows leg");
+    // Each consumer waits for its own OS's leg alone, so a red Windows addon
+    // does not hide the Linux results (or the macOS queue hold up either).
+    for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
+        if (name === "ci") continue;
+        const legs = ["coc-native-linux", "coc-native", "coc-native-macos"].filter((leg) => needsOf(name).includes(leg));
+        assert.ok(legs.length <= 1, `${name} must wait for one OS's addon only, not ${legs}`);
+        if (legs.length) {
+            assert.equal(legs[0], addonOf(name), `${name} must wait for its own OS's addon`);
+            assert.ok(job.if.includes(`needs.${legs[0]}.result == 'success'`), `${name} must run only once ${legs[0]} succeeded`);
+        }
+    }
+    assert.ok(!ciWorkflow.jobs["native-ready"], "no job waits for every OS's addon");
 });
 
-// Each consumer that runs on macOS is two jobs: the Linux and Windows legs wait
-// for native-ready, the macOS twin only for coc-native-macos. Same steps, and
-// the gate requires both, so a macOS failure still blocks.
+// The Linux job of each consumer keeps the plain name; its Windows twin waits
+// for coc-native (Windows) alone. Same steps, and the gate requires both.
+const WINDOWS_TWINS = ["forge-test", "coc-test", "coc-serve-smoke", "coc-desktop-test"];
+
+test("Windows consumers are separate jobs gated on the Windows addon alone, and the gate needs them", () => {
+    for (const name of WINDOWS_TWINS) {
+        const twin = `${name}-windows`;
+        assert.deepEqual(jobOf(twin).steps, jobOf(name).steps, `${twin} must run ${name}'s steps`);
+        assert.deepEqual(jobOf(name).strategy.matrix.os, ["ubuntu-latest"], `${name} must leave Windows to ${twin}`);
+        assert.deepEqual(jobOf(twin).strategy.matrix.os, ["windows-latest"]);
+        assert.deepEqual(needsOf(twin), needsOf(name).map((n) => n === "coc-native-linux" ? "coc-native" : n), `${twin} waits for what ${name} waits for, with the Windows addon`);
+        assert.equal(jobOf(twin).if.replace("needs.coc-native.result", "needs.coc-native-linux.result").replace(" && needs.changes.outputs.coc_test_windows == 'true'", ""), jobOf(name).if);
+        assert.equal(jobOf(twin)["timeout-minutes"], jobOf(name)["timeout-minutes"]);
+        assert.equal(jobOf(twin).name.split(" (")[0], twin, "stranded.mjs maps a leg to its job id by name");
+        assert.ok(gateResults().needs.includes(name) && gateResults().needs.includes(twin), `the ci gate must require ${name} and ${twin}`);
+    }
+    assert.match(jobOf("coc-test-windows").if, /needs\.changes\.outputs\.coc_test_windows == 'true'/);
+    assert.deepEqual(jobOf("coc-test-windows").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
+    assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "changes"]);
+    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "build-server"]);
+});
+
+// Each consumer that runs on macOS has a macOS twin that waits only for
+// coc-native-macos. Same steps, and the gate requires it, so a macOS failure
+// still blocks.
 const MACOS_TWINS = ["forge-test", "coc-test", "coc-desktop-test"];
 
 test("macOS consumers are separate jobs gated on the macOS addon alone, and the gate needs them", () => {
@@ -82,15 +114,16 @@ test("macOS consumers are separate jobs gated on the macOS addon alone, and the 
         const twin = `${name}-macos`;
         assert.deepEqual(jobOf(twin).steps, jobOf(name).steps, `${twin} must run ${name}'s steps`);
         assert.ok(!jobOf(name).strategy.matrix.os.includes("macos-15"), `${name} must leave macOS to ${twin}`);
+        assert.ok(!jobOf(`${name}-windows`).strategy.matrix.os.includes("macos-15"), `${name}-windows must leave macOS to ${twin}`);
         assert.deepEqual(jobOf(twin).strategy.matrix.os, ["macos-15"]);
-        assert.ok(needsOf(twin).includes("coc-native-macos") && !needsOf(twin).includes("native-ready"), `${twin} waits only for the macOS addon`);
+        assert.ok(needsOf(twin).includes("coc-native-macos") && !needsOf(twin).includes("coc-native-linux"), `${twin} waits only for the macOS addon`);
         assert.match(jobOf(twin).if, /needs\.coc-native-macos\.result == 'success'/);
         assert.equal(jobOf(twin)["timeout-minutes"], jobOf(name)["timeout-minutes"]);
         assert.equal(jobOf(twin).name.split(" (")[0], twin, "stranded.mjs maps a leg to its job id by name");
         assert.ok(gateResults().needs.includes(twin), `the ci gate must require ${twin}`);
     }
     assert.ok(gateResults().needs.includes("coc-native-macos"));
-    assert.deepEqual(needsOf("coc-test-macos").filter((n) => n !== "coc-native-macos"), needsOf("coc-test").filter((n) => n !== "native-ready"));
+    assert.deepEqual(needsOf("coc-test-macos").filter((n) => n !== "coc-native-macos"), needsOf("coc-test").filter((n) => n !== "coc-native-linux"));
     assert.match(jobOf("coc-test-macos").if, /needs\.changes\.outputs\.coc_test_macos == 'true'/);
     assert.deepEqual(jobOf("coc-test-macos").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
     assert.equal(jobOf("coc-native-macos").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'");
@@ -98,8 +131,8 @@ test("macOS consumers are separate jobs gated on the macOS addon alone, and the 
 
 test("every job that boots the coc server supplies the addon", () => {
     for (const name of BOOTS_THE_SERVER) {
-        // Linux-only jobs wait for the Linux leg alone, not the slower macOS and Windows builds.
-        const gate = LINUX_ONLY.includes(name) ? "coc-native-linux" : name.endsWith("-macos") ? "coc-native-macos" : "native-ready";
+        // Each job waits for its own OS's leg alone, not the other OSes' builds.
+        const gate = addonOf(name);
         assert.equal(needsOf(name)[0], gate, `${name} must wait for the coc-native build`);
         assert.ok(jobOf(name).if.includes(`needs.${gate}.result == 'success'`), `${name} must run only once ${gate} succeeded`);
         assert.ok(stepsOf(name).some((step) => /^coc-native-/.test(step.with?.name ?? "")), `${name} must download the coc-native artifact`);
@@ -254,7 +287,8 @@ test("desktop browser control builds its server contracts and runs the live rela
         assert.equal(job.split(`test/e2e/${name}.e2e.test.ts`).length - 1, 2,
             `${name} must run in both the headless Linux and native macOS/Windows selectors`);
     }
-    assert.deepEqual(jobOf("coc-desktop-test").strategy.matrix.os, ["ubuntu-latest", "windows-latest"]);
+    assert.deepEqual(jobOf("coc-desktop-test").strategy.matrix.os, ["ubuntu-latest"]);
+    assert.deepEqual(jobOf("coc-desktop-test-windows").strategy.matrix.os, ["windows-latest"]);
     assert.deepEqual(jobOf("coc-desktop-test-macos").strategy.matrix.os, ["macos-15"]);
 });
 
@@ -317,11 +351,11 @@ test("every job that builds forge builds the addon package first", () => {
 // The forge suite reads git through the addon, and it has no
 // JavaScript lane — without the binary every git test throws
 // NativeAddonLoadError instead of running.
-const READS_GIT_NATIVELY = ["forge-test"];
+const READS_GIT_NATIVELY = ["forge-test", "forge-test-windows", "forge-test-macos"];
 
 test("the suites that read git natively download the addon", () => {
     for (const name of READS_GIT_NATIVELY) {
-        assert.ok(needsOf(name).includes("native-ready"), `${name} must wait for the coc-native build`);
+        assert.ok(needsOf(name).includes(addonOf(name)), `${name} must wait for the coc-native build`);
         assert.ok(downloadsOwnAddon(name), `${name} must download its platform addon`);
     }
 });
@@ -881,11 +915,13 @@ test('native lockfile excludes serde_json releases with JSON validation vulnerab
 test('messaging consumer regressions run on all three native platforms', () => {
     const job = jobOf('forge-test');
     assert.equal(job['runs-on'], '${{ matrix.os }}');
-    assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest', 'windows-latest']);
+    assert.deepEqual(job.strategy.matrix.os, ['ubuntu-latest']);
+    assert.deepEqual(jobOf('forge-test-windows').strategy.matrix.os, ['windows-latest']);
     assert.deepEqual(jobOf('forge-test-macos').strategy.matrix.os, ['macos-15']);
-    assert.ok(needsOf('forge-test').includes('native-ready'));
-    assert.ok(gateResults().needs.includes('forge-test'));
-    assert.ok(gateResults().needs.includes('forge-test-macos'));
+    assert.ok(needsOf('forge-test').includes('coc-native-linux'));
+    for (const name of ['forge-test', 'forge-test-windows', 'forge-test-macos']) {
+        assert.ok(gateResults().needs.includes(name), name);
+    }
 });
 
 test('messaging consumer builds and tests follow the matching addon and dependencies', () => {
@@ -934,7 +970,7 @@ test('messaging workflow guard stays in required checks', () => {
 
 // ── Keeping coc-native off the critical path ──────────────────────────────────
 
-const PLATFORM_MATRICES = ["coc-native", "coc-test"];
+const PLATFORM_MATRICES = ["coc-native"];
 
 // GitHub's macOS ARM64 pool runs dry for hours at a time, and a macOS leg that
 // never gets a runner cancels coc-native as a whole, skipping every Linux and
@@ -950,18 +986,17 @@ test("pull requests run macOS only when native or desktop code changes", () => {
     assert.match(run, /select\(test\("\^\[-\+\]"\)\) else "<<no patch>>" end' > "\$RUNNER_TEMP\/lines"/,
         "it passes the changed lines, marking files without a patch");
     assert.match(run, /bash scripts\/ci\/changes\.sh "\$EVENT" "\$RUNNER_TEMP\/lines" \| tee -a "\$GITHUB_OUTPUT"/);
-    for (const output of ["exclude", "coc_test_exclude", "docs_only"]) {
+    for (const output of ["exclude", "docs_only"]) {
         assert.equal(changes.outputs[output], `\${{ steps.platforms.outputs.${output} }}`);
     }
     for (const name of PLATFORM_MATRICES) {
-        const output = name === "coc-test" ? "coc_test_exclude" : "exclude";
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the platform choice`);
-        const from = name === "coc-native" ? "changes" : "native-ready";
-        assert.equal(jobOf(name).strategy.matrix.exclude, `\${{ fromJSON(needs.${from}.outputs.${output}) }}`,
+        assert.equal(jobOf(name).strategy.matrix.exclude, "${{ fromJSON(needs.changes.outputs.exclude) }}",
             `${name} must drop a platform when the platform choice says so`);
     }
-    // macOS runs as separate jobs, switched by the same choice.
-    for (const output of ["macos", "windows", "coc_test_macos"]) {
+    // macOS runs as separate jobs, and so do the Windows coc-test shards,
+    // switched by the same choice.
+    for (const output of ["macos", "windows", "coc_test_macos", "coc_test_windows"]) {
         assert.equal(changes.outputs[output], `\${{ steps.platforms.outputs.${output} }}`);
     }
     for (const name of ["coc-native-macos", "forge-test-macos", "coc-desktop-test-macos"]) {
@@ -1168,23 +1203,8 @@ test("the gate fails anything but success, except the skips it was told to allow
 // after ~15 minutes. On a pull request that must not block the merge or skip
 // the Linux and Windows suites; nightly main still requires macOS.
 test("a macOS leg GitHub never found a runner for drops out instead of blocking", () => {
-    const ready = jobOf("native-ready");
-    assert.deepEqual(needsOf("native-ready"), ["changes", "coc-native-linux", "coc-native"]);
-    assert.match(ready.if, /^\$\{\{ !cancelled\(\) && /, "it runs even when a coc-native leg was cancelled");
-    assert.equal(ready.permissions.actions, "read");
-    const step = ready.steps.find((s) => s.id === "excludes");
-    assert.match(step.run, /actions\/runs\/\$GITHUB_RUN_ID\/jobs\?filter=latest/);
-    assert.match(step.run, /node scripts\/ci\/stranded\.mjs native "\$jobs" "\$EXCLUDE" "\$COC_TEST_EXCLUDE" \| tee -a "\$GITHUB_OUTPUT"/);
-    for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
-        if (name === "native-ready" || name === "ci") continue;
-        assert.ok(!needsOf(name).includes("coc-native"), `${name} must wait on native-ready, which tolerates a stranded macOS leg`);
-        if (needsOf(name).includes("native-ready")) {
-            assert.match(job.if, /^\$\{\{ !cancelled\(\) && needs\.native-ready\.result == 'success' && /, name);
-        }
-    }
     assert.match(jobOf("coc-test").if, /needs\.build-shared\.result == 'success'/);
     const gate = gateResults();
-    assert.ok(gate.needs.includes("native-ready"));
     assert.equal(jobOf("ci").permissions.actions, "read");
     const find = gate.steps.find((s) => s.id === "stranded");
     assert.equal(find.if, "github.event_name == 'pull_request'", "main and nightly still require macOS");
@@ -1194,7 +1214,7 @@ test("a macOS leg GitHub never found a runner for drops out instead of blocking"
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.
 // Drafts cannot merge, so the gate lets the full-tier jobs skip on them.
-const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-desktop-test", "coc-desktop-test-macos", "docker-build-smoke"];
+const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
 
 test("draft pull requests skip the full-tier jobs, and marking one ready runs them", () => {
     assert.deepEqual(ciWorkflow.on.pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);
@@ -1202,12 +1222,12 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.equal(changes.outputs.full, "${{ steps.platforms.outputs.full }}");
     assert.equal(changes.steps.find((step) => step.id === "platforms").env.DRAFT, "${{ github.event.pull_request.draft }}");
     for (const name of FULL_TIER) {
-        const gate = LINUX_ONLY.includes(name) ? "coc-native-linux" : name.endsWith("-macos") ? "coc-native-macos" : "native-ready";
+        const gate = addonOf(name);
         assert.equal(jobOf(name).if, `\${{ !cancelled() && needs.${gate}.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}`, name);
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the tier choice`);
     }
     // build-server only feeds the full tier, so it skips drafts with it; it does
-    // not wait for native-ready, so it builds beside the Rust addon.
+    // not wait for coc-native, so it builds beside the Rust addon.
     assert.equal(jobOf("build-server").if, "${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}");
     assert.deepEqual(needsOf("build-server"), ["changes"]);
     for (const name of Object.keys(ciWorkflow.jobs).filter((name) => !FULL_TIER.includes(name) && name !== "build-server")) {
@@ -1218,7 +1238,7 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
 
 test("a new push to a pull request cancels its superseded run without waiting for it; a rerun of the same commit replaces it; main pushes queue in one group, never cancelled", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
-        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || github.sha }}",
+        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}",
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
     });
     const changes = jobOf("changes");
@@ -1275,4 +1295,24 @@ test("closing a pull request cancels its CI runs", () => {
     const step = cancel.jobs.cancel.steps.find((s) => s.run?.includes("scripts/ci/cancel-runs.mjs"));
     assert.equal(step.run, 'node scripts/ci/cancel-runs.mjs "$PR" "$HEAD_REPO"', "every unfinished run, not only older ones");
     assert.ok(!ciWorkflow.on.pull_request.types.includes("closed"), "ci.yml must not run on close");
+});
+
+// A manual run can leave macOS out, to see a commit's Linux and Windows
+// results without the five macOS runners. Its checks attach to the commit, so
+// its gate must never carry the required check's name: a green `ci` there
+// would pass a pull request with the same head commit without macOS.
+test("a manual run without macOS names its gate apart from the required ci check", () => {
+    assert.deepEqual(ciWorkflow.on.workflow_dispatch.inputs.macos, { description: "Run the macOS legs", type: "boolean", default: true });
+    assert.equal(jobOf("changes").steps.find((step) => step.id === "platforms").env.MACOS, "${{ inputs.macos }}");
+    const name = jobOf("ci").name;
+    assert.equal(name, "${{ github.event_name == 'workflow_dispatch' && !inputs.macos && 'ci-without-macos' || 'ci' }}");
+    // GitHub expressions: && and || return an operand, ! negates; inputs.macos is a boolean.
+    const evaluate = (event, macos) => (event === "workflow_dispatch" && !macos && "ci-without-macos") || "ci";
+    assert.equal(evaluate("workflow_dispatch", false), "ci-without-macos");
+    for (const [event, macos] of [["workflow_dispatch", true], ["pull_request", undefined], ["schedule", undefined], ["push", undefined]]) {
+        assert.equal(evaluate(event, macos), "ci", event);
+    }
+    // The macOS jobs it skips are the ones changes.sh lists as skippable then
+    // (scripts/ci/changes.test.mjs); nothing else may skip on a manual run.
+    assert.doesNotMatch(gateResults().env.SKIPS_ALLOWED, /workflow_dispatch|inputs/);
 });
