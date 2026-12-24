@@ -358,12 +358,6 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         links.prepare("UPDATE documents SET json = json_remove(json, '$.startRequest') WHERE collection = 'remote-project-chats' AND id = ?").run(one!.id);
         seen.noBrief = await refusal(client.restartSandboxThread({ projectId: 'group-p', id: one!.id }));
 
-        if (switches.COC_SERVER_WITHOUT_NODE) {
-            // Stopping a chat, which the rest starts with, still needs Node.
-            links.close();
-            return seen;
-        }
-
         // Sandboxes another server asks for with a first chat; its queue is paused too.
         for (const { id, sandboxId } of [...stored(), { id: two2!.id, sandboxId: two2!.sandboxId }]) {
             await chatApi.stopChat({ id: `queue_first-${id}` });
@@ -410,8 +404,11 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         const chatId = `queue_first-${plainChat.id}`;
         const process = links.prepare('SELECT workspace_id, status FROM processes WHERE id = ?').get(chatId);
         expect(process).toEqual({ workspace_id: plainChat.workspaceId, status: 'queued' });
-        await chatApi.sendMessage({ chatId, text: 'Next message' });
-        expect((await chatApi.getChat({ id: chatId })).chat?.queued.map(message => message.text)).toEqual(['Next message']);
+        // Without Node, a sandbox's chat takes no messages yet.
+        if (!switches.COC_SERVER_WITHOUT_NODE) {
+            await chatApi.sendMessage({ chatId, text: 'Next message' });
+            expect((await chatApi.getChat({ id: chatId })).chat?.queued.map(message => message.text)).toEqual(['Next message']);
+        }
         expect(await refusal(client.deleteSandbox({ id: plainChat.id, force: true })))
             .toEqual([Code.FailedPrecondition, 'A chat in this sandbox is still running']);
         await chatApi.stopChat({ id: chatId });
@@ -475,8 +472,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         expect(answered).toEqual(node);
         // And with it starting the threads too.
         expect(starting).toEqual(node);
-        // And without Node, as far as it gets.
-        expect(alone).toHaveProperty('noBrief');
-        expect(alone).toEqual(Object.fromEntries(Object.keys(alone).map(key => [key, node[key]])));
+        // And without Node.
+        expect(alone).toEqual(node);
     }, 120_000);
 });

@@ -713,5 +713,11 @@
     "runFailedTime": "{{time}}失败",
     "runMissedTime": "{{time}}错过",
     "runRunningTime": "{{time}}开始运行",
-    "runRanTime": "{{time}}运行"
+    "runRanTime": "{{time}}运行",
+    "linkedPartReady": "就绪",
+    "linkedPartMerged": "已合并",
+    "linkedPartStuck": "受阻",
+    "couldNotChangeTheLinkedPlan": "无法更改关联的拉取请求",
+    "stopLinkedPlanTitle": "停止“{{title}}”？",
+    "stopLinkedPlanBody": "CoC 不再启动、更新或合并它的各个部分。它的线程和拉取请求会保留。"
 }

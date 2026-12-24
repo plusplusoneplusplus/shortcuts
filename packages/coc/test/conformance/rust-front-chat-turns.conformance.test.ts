@@ -28,6 +28,7 @@ import type { Trigger } from '../../src/server/triggers/trigger-types';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { GITHUB_TOKEN, startFakeGitHub } from '../helpers/fake-github';
 import { writeFakeProgram } from '../helpers/fake-program';
+import { everythingInRust } from '../helpers/rust-switches';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -100,6 +101,11 @@ Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-a
     : resolve(request, ...rest);
 require(${JSON.stringify(COC_ENTRY)});
 `);
+        // Without Node, coc-server also finds Claude Code, and what CoC ships, beside the entry.
+        writeFakeProgram(path.join(this.dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
+        const ours = path.join(this.dir, 'node_modules/@plusplusoneplusplus');
+        fs.mkdirSync(ours);
+        for (const name of ['coc', 'forge']) {fs.symlinkSync(path.resolve(__dirname, '../../..', name), path.join(ours, name), 'junction');}
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'), 'ralph:\n  enabled: true\n' +
             'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n' + this.config);
         await this.serve();
@@ -204,6 +210,7 @@ require(${JSON.stringify(COC_ENTRY)});
     /**
      * {@link sent} after its first `count` lines, but for what still ends chats of
      * before: the end of a session that was open then, and of a CLI told nothing else.
+     * What CLIs without a chat are told comes last: a look at the plan's usage runs beside the chat's next turn.
      */
     sentSince(count: number): Sent[] {
         const all = this.sentTo();
@@ -211,7 +218,9 @@ require(${JSON.stringify(COC_ENTRY)});
         const earlier = new Set(all.slice(0, count).map(session).filter(Boolean));
         const lines = all.slice(count).filter(line => !earlier.has(session(line)));
         const told = new Set(lines.filter(({ method }) => method !== 'runtime.shutdown').map(({ cli }) => cli));
-        return lines.filter(({ cli }) => told.has(cli)).map(({ cli: _cli, ...line }) => line);
+        const chats = new Set(lines.filter(session).map(({ cli }) => cli));
+        const order = [true, false].flatMap(chat => lines.filter(({ cli }) => told.has(cli) && chats.has(cli) === chat));
+        return order.map(({ cli: _cli, ...line }) => line);
     }
 
     /** {@link sent}, with the process that was told. */
@@ -1843,4 +1852,35 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
         }, 'cancelled');
         expect(chats.map(([chat]) => [chat.type, chat.status])).toEqual([['dream-run', 'cancelled'], ['dream-analyzer', 'cancelled']]);
     }, 60_000);
+});
+
+describe.skipIf(why !== undefined)(`later messages of a chat without a Node server${why ? ` [skipped: ${why}]` : ''}`, () => {
+    const all = everythingInRust(true);
+    const hosts = [new Host('server', all), new Host('server', { ...all, COC_SERVER_WITHOUT_NODE: '1' })];
+    beforeAll(async () => { await Promise.all(hosts.map(host => host.start())); }, 180_000);
+    afterAll(async () => { await Promise.all(hosts.map(host => host.close())); });
+
+    it.each([['copilot', 'fake-large'], ['claude', 'sonnet'], ['codex', 'gpt-5']])('are stored the same: %s', async (provider, model) => {
+        const [withNode, without] = await Promise.all(hosts.map(async host => {
+            const id = await host.create('hello', ChatMode.UNSPECIFIED, provider);
+            await host.settled(id, 'completed', 2);
+            const send = async (prompt: string, status: string, turns: number, more: JsonObject) => {
+                const payload = { kind: 'chat', processId: id, workspaceId: REPO, prompt, mode: 'autopilot', ...more };
+                await host.client(ChatService).createChat({ task: { type: 'chat', repoId: REPO, displayName: 'Later', payload } });
+                await host.settled(id, status, turns);
+            };
+            await send('use a tool', 'completed', 4, { relayRequestId: 'r1' });
+            await send('hello again', 'completed', 6, { mode: 'ask', context: { source: 'cron', cronId: 'c1' } });
+            await send('hello more', 'completed', 8, { relayRequestId: 'r2', reasoningEffort: 'high', model });
+            await send('please fail', 'failed', 10, { relayRequestId: 'r3' });
+            // The file with the first reply is written by what follows a turn, which only Node does yet.
+            const [chat, ...turns] = host.stored(id) as JsonObject[];
+            return host.plain([{ ...chat, raw_stdout_file_path: null }, ...turns]);
+        }));
+        expect(without).toEqual(withNode);
+        const metadata = withNode[0].metadata as JsonObject;
+        expect(metadata).toMatchObject({ mode: 'autopilot', previousMode: 'ask', model, reasoningEffort: 'high' });
+        expect(metadata.stoppedChatResume).toBeUndefined();
+        expect(withNode[5]).toMatchObject({ role: 'user', turn_source: { source: 'cron', cronId: 'c1' } });
+    }, 90_000);
 });
