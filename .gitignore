@@ -154,6 +154,7 @@ packages/coc-native/sdks/addon/target/
 packages/coc-native/prebuilt/
 packages/coc-native/*.node
 packages/coc-native/.native-stage/
+packages/coc-native/.native-stage.lockfile
 # The stdio language server built alongside the addon, triple-qualified the
 # same way (and `.exe` on Windows).
 packages/coc-native/coc-symbols-lsp.*

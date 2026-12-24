@@ -133,22 +133,33 @@ fi
 # after the server has stopped. Nothing the running server may still load or spawn
 # changes, so the old JavaScript never meets a new addon.
 native_stage_dir() { echo "$REPO_ROOT/packages/coc-native/.native-stage"; }
-STAGE_LOCK=""
+STAGE_LOCK=false
 
 lock_native_stage() {
     local lock
-    lock="$(native_stage_dir).lock"
-    if ! mkdir "$lock"; then
+    lock="$(native_stage_dir).lockfile"
+    if ! command -v perl >/dev/null 2>&1; then
+        echo "Cannot lock the native stage: perl is not installed." >&2
+        return 1
+    fi
+    if ! { exec 9>>"$lock"; }; then
+        echo "Cannot open native stage lock ($lock)." >&2
+        return 1
+    fi
+    # flock follows the open file description, so bash holds it on fd 9 after
+    # Perl exits. The OS releases it when the last holder exits, even after SIGKILL.
+    if ! perl -MFcntl=:flock -e 'flock(STDIN, LOCK_EX | LOCK_NB) or exit 1' <&9; then
+        exec 9>&-
         echo "Native stage is locked ($lock); another update may be in progress." >&2
         return 1
     fi
-    STAGE_LOCK="$lock"
+    STAGE_LOCK=true
 }
 
 unlock_native_stage() {
-    if [[ -n "$STAGE_LOCK" ]]; then
-        rmdir "$STAGE_LOCK"
-        STAGE_LOCK=""
+    if $STAGE_LOCK; then
+        exec 9>&-
+        STAGE_LOCK=false
     fi
 }
 

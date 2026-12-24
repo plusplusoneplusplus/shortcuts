@@ -473,6 +473,60 @@ build_coc
     }
 });
 
+test('a stage lock held by a killed process does not block a build', { skip: !haveBash }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'native-lock-'));
+    mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+    try {
+        const env = { ...process.env, REPO_ROOT: dir };
+        const killed = spawnSync('bash', ['-s'], {
+            encoding: 'utf8', env, input: `set -euo pipefail
+${buildFunction}
+lock_native_stage
+kill -KILL $$
+`,
+        });
+        assert.equal(killed.signal, 'SIGKILL', killed.stdout + killed.stderr);
+        assert.ok(existsSync(join(dir, 'packages', 'coc-native', '.native-stage.lockfile')));
+        const start = spawnSync('bash', ['-s'], {
+            encoding: 'utf8', env, input: `set -euo pipefail
+${buildFunction}
+npm() { return 0; }
+build_coc
+`,
+        });
+        assert.equal(start.status, 0, start.stdout + start.stderr);
+        assert.match(start.stdout, /Build succeeded/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a stage lock held by a live process blocks a competing build', { skip: !haveBash }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'native-lock-'));
+    mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+    try {
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8', env: { ...process.env, REPO_ROOT: dir },
+            input: `set -euo pipefail
+${buildFunction}
+lock_native_stage
+if bash -s <<'INNER'
+${buildFunction}
+npm() { echo "unexpected build" >&2; return 99; }
+build_coc
+INNER
+then exit 99; fi
+unlock_native_stage
+`,
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.match(result.stderr, /Native stage is locked/);
+        assert.doesNotMatch(result.stderr, /unexpected build/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 // --prebuild is the build-while-serving half: it must run only ensure:native and
 // exit with its status, so a failed Rust build leaves the old server untouched.
 for (const [label, npmStatus, checkStatus] of [['succeeds', 0, 0], ['fails', 31, 0], ['fails when the staged binaries do not verify', 0, 1]]) {
