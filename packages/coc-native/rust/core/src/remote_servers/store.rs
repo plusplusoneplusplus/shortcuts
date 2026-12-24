@@ -13,21 +13,14 @@ use crate::forge_utils::js_trim;
 use crate::ralph::json::Js;
 use crate::repo_files::locale_compare;
 use crate::repo_groups::values::date_parse;
-use crate::sqlite::{self, Database, Parameters, Row, Value};
+use crate::sqlite::{self, Database};
+use crate::store::documents::Documents;
+use crate::store::relay;
 use crate::store::search_index::{THREAD_RESULT_PREFIX, THREAD_RESULT_RECEIPT_PREFIX};
 
 const COLLECTION: &str = "remote-servers";
-
-const CREATE_DOCUMENTS_TABLE: &str = "
-    CREATE TABLE IF NOT EXISTS documents (
-        collection TEXT NOT NULL,
-        workspace_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (collection, workspace_id, id)
-    )
-";
+/// Servers belong to the machine, not to a workspace.
+const GLOBAL: &str = "";
 
 /// Before this, an SSH forward that failed could be mistaken for an existing
 /// connection (2026-12-22T06:39:51Z).
@@ -223,37 +216,23 @@ fn updated(server: &Js, patch: &Js, now: f64) -> Checked<Js> {
     Ok(Js::obj(fields))
 }
 
-fn values(texts: &[&str]) -> Parameters {
-    Parameters::Positional(texts.iter().map(|text| Value::Text((*text).to_owned())).collect())
-}
-
-fn column(row: &Row, name: &str) -> String {
-    match row.get(name) {
-        Some(Value::Text(text)) => text.clone(),
-        _ => String::new(),
-    }
-}
-
 pub struct RemoteServerStore {
-    database: Database,
+    documents: Documents,
 }
 
 impl RemoteServerStore {
     pub fn new(database: Database) -> sqlite::Result<Self> {
-        database.exec(CREATE_DOCUMENTS_TABLE)?;
-        Ok(RemoteServerStore { database })
+        Ok(RemoteServerStore { documents: Documents::new(database, COLLECTION)? })
     }
 
     /// Every saved server, oldest first.
     pub fn list(&self) -> Result<Vec<Js>, StoreError> {
-        let rows = self
-            .database
-            .prepare(
-                "SELECT json FROM documents WHERE collection = ? AND workspace_id = '' ORDER BY id",
-            )
-            .all(&values(&[COLLECTION]))?;
-        let mut servers =
-            rows.iter().map(|row| parse(&column(row, "json"))).collect::<Result<Vec<_>, _>>()?;
+        let mut servers = self
+            .documents
+            .list(GLOBAL)?
+            .iter()
+            .map(|(_, json)| parse(json))
+            .collect::<Result<Vec<_>, _>>()?;
         servers.sort_by(|a, b| {
             let added = |server: &Js| server.prop("addedAt").to_number();
             added(a)
@@ -265,28 +244,12 @@ impl RemoteServerStore {
     }
 
     fn get(&self, id: &str) -> Result<Option<Js>, StoreError> {
-        self.database
-            .prepare(
-                "SELECT json FROM documents WHERE collection = ? AND workspace_id = '' AND id = ?",
-            )
-            .get(&values(&[COLLECTION, id]))?
-            .map(|row| parse(&column(&row, "json")))
-            .transpose()
+        self.documents.get(GLOBAL, id)?.map(|json| parse(&json)).transpose()
     }
 
     fn put(&self, server: &Js, now: f64) -> Result<(), StoreError> {
         let json = server.stringify().unwrap_or_default();
-        let texts = [COLLECTION, "", &text(server, "id"), &json];
-        let mut parameters: Vec<Value> =
-            texts.iter().map(|text| Value::Text((*text).to_owned())).collect();
-        parameters.push(Value::Integer(now as i64));
-        self.database
-            .prepare(
-                "INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at",
-            )
-            .run(&Parameters::Positional(parameters))?;
-        Ok(())
+        Ok(self.documents.put(GLOBAL, &text(server, "id"), &json, now as i64)?)
     }
 
     pub fn create(&self, input: &Js, id: &str, now: f64) -> Result<Js, StoreError> {
@@ -301,7 +264,7 @@ impl RemoteServerStore {
 
     pub fn update(&self, id: &str, patch: &Js, now: f64) -> Result<Js, StoreError> {
         let patch = update_input(patch).map_err(StoreError::Invalid)?;
-        self.database.transaction_with(|| {
+        self.documents.transaction_with(|| {
             let server = self
                 .get(id)?
                 .ok_or_else(|| StoreError::Invalid(format!("Remote server not found: {id}")))?;
@@ -319,7 +282,7 @@ impl RemoteServerStore {
         identity: &str,
         now: f64,
     ) -> Result<bool, StoreError> {
-        self.database.transaction_with(|| {
+        self.documents.transaction_with(|| {
             let Some(mut current) = self.get(&text(server, "id"))? else { return Ok(false) };
             let same = |key: &str| current.prop(key) == server.prop(key);
             if current.prop("kind") != Js::str("ssh")
@@ -344,7 +307,7 @@ impl RemoteServerStore {
         identity: &str,
         now: f64,
     ) -> Result<bool, StoreError> {
-        self.database.transaction_with(|| {
+        self.documents.transaction_with(|| {
             let Some(mut current) = self.get(&text(server, "id"))? else { return Ok(false) };
             let same = |key: &str| current.prop(key) == server.prop(key);
             if !same("kind")
@@ -364,13 +327,9 @@ impl RemoteServerStore {
 
     /// Removes a server; answers its record.
     pub fn remove(&self, id: &str) -> Result<Option<Js>, StoreError> {
-        self.database.transaction_with(|| {
+        self.documents.transaction_with(|| {
             let removed = self.get(id)?;
-            self.database
-                .prepare(
-                    "DELETE FROM documents WHERE collection = ? AND workspace_id = '' AND id = ?",
-                )
-                .run(&values(&[COLLECTION, id]))?;
+            self.documents.delete(GLOBAL, id)?;
             Ok(removed)
         })?
     }
@@ -387,7 +346,7 @@ impl RemoteServerStore {
             return Ok(false);
         }
         let identities = self.legacy_identities(&servers)?;
-        self.database.transaction_with(|| {
+        self.documents.transaction_with(|| {
             let mut wrote = false;
             for server in &servers {
                 if let Some(identity) = identities.get(&text(server, "id")) {
@@ -403,14 +362,11 @@ impl RemoteServerStore {
     /// count; one must be from before forward failures could mislead.
     fn legacy_identities(&self, servers: &[Js]) -> Result<HashMap<String, String>, StoreError> {
         let wanted: HashMap<String, &Js> = servers.iter().map(|s| (text(s, "id"), s)).collect();
-        let rows = self
-            .database
-            .prepare("SELECT json FROM documents WHERE collection = 'remote-project-chats'")
-            .all(&Parameters::None)?;
+        let links = self.documents.collection("remote-project-chats").list_everywhere()?;
         // (project, parent chat) -> thread id -> link
         let mut parents: HashMap<(String, String), HashMap<String, Js>> = HashMap::new();
-        for row in &rows {
-            let link = parse(&column(row, "json"))?;
+        for link in &links {
+            let link = parse(link)?;
             let Some(parent) = filled(&link, "parentProcessId") else { continue };
             if wanted.contains_key(&text(&link, "serverId")) {
                 let threads = parents.entry((text(&link, "projectId"), parent)).or_default();
@@ -424,20 +380,13 @@ impl RemoteServerStore {
             trusted: BTreeSet<String>,
         }
         let mut seen: HashMap<String, Seen> = HashMap::new();
-        let reports = self.database.prepare(
-            "SELECT t.content, t.relay_request_id AS receipt, t.timestamp
-             FROM conversation_turns t JOIN processes p ON p.id = t.process_id
-             WHERE p.workspace_id = ? AND t.process_id = ? AND t.role = 'user'
-               AND t.relay_request_id LIKE 'thread-report-%' AND t.content LIKE ?",
-        );
         for ((project, parent), threads) in &parents {
-            let like = format!("%{THREAD_RESULT_PREFIX}%");
-            for row in reports.all(&values(&[project, parent, &like]))? {
-                let at = date_parse(&column(&row, "timestamp"));
-                if !is_receipt(&column(&row, "receipt")) || !at.is_finite() {
+            for report in relay::thread_reports(self.documents.database(), project, parent)? {
+                let at = date_parse(&report.timestamp);
+                if !is_receipt(&report.receipt) || !at.is_finite() {
                     continue;
                 }
-                for thread in reported_threads(&column(&row, "content")) {
+                for thread in reported_threads(&report.content) {
                     let (Some(id), Some(identity)) = (
                         text_of(&thread.prop("threadId")),
                         text_of(&thread.prop("serverIdentity")),
