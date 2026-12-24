@@ -71,6 +71,7 @@ pub mod messaging_commands;
 pub mod notes_sync;
 mod one_shot;
 pub mod own_answers;
+mod own_cards;
 mod own_changes;
 mod own_providers;
 mod own_queues;
