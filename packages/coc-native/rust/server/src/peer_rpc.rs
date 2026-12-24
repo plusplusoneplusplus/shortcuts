@@ -2,7 +2,7 @@
 //! (`COC_STORE_OWNER_PEER_CHANNEL=server`): one Connect call from another CoC
 //! server, carried by the channel. The rules are coc's `peers/peer-rpc.ts`,
 //! which serves the call while Node keeps the channel: only a server that
-//! dialed this one may call it, and only the methods in [`METHODS`], some
+//! dialed this one may call it, and only the shared allowlist's methods, some
 //! only with the bodies [`body_allowed`] lets through.
 //!
 //! A method this front answers itself runs its handler here; any other goes
@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use bytes::Bytes;
+use coc_native_core::peer_channel::rpc as policy;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -23,36 +24,12 @@ use crate::services::{self, Answer, Codec, Registry};
 /// The event type of a call.
 pub const EVENT: &str = "rpc.call";
 
-/// How a server refuses a call that is not in [`METHODS`]. A caller shows an
+/// How a server refuses a call outside the allowlist. A caller shows an
 /// answer with these words as "update CoC on that server", so they stay.
 pub const REFUSED: &str = "cannot be called from another server";
 
 /// Longest a call may run here (Node's `PEER_RPC_TIMEOUT_MS * 4`).
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
-
-/// The calls one server may make on another over the channel.
-pub const METHODS: [&str; 20] = [
-    "/coc.v1.AutomationService/CreateAutomation",
-    "/coc.v1.ChatService/CreateChat",
-    "/coc.v1.ChatService/GetChat",
-    "/coc.v1.ChatService/ListChats",
-    "/coc.v1.ChatService/ListMessages",
-    "/coc.v1.ChatService/SearchChats",
-    "/coc.v1.ChatService/SendMessage",
-    "/coc.v1.ChatService/StopChat",
-    "/coc.v1.ExtensionService/GetExtension",
-    "/coc.v1.ExtensionService/ListExtensions",
-    "/coc.v1.FileService/GetFile",
-    "/coc.v1.FileService/ListFiles",
-    "/coc.v1.ProjectService/GetProject",
-    "/coc.v1.ProjectService/ListRepos",
-    "/coc.v1.SandboxService/GetSandbox",
-    "/coc.v1.SandboxService/GetSandboxCapacity",
-    "/coc.v1.SandboxService/ListSandboxes",
-    "/coc.v1.SandboxService/DeleteSandbox",
-    "/coc.v1.SandboxService/UpdateSandbox",
-    "/coc.v1.ServerService/GetServer",
-];
 
 /// One call as the other server sent it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -112,7 +89,7 @@ pub fn check(from: &str, dialed_in: bool, payload: &str) -> Result<Call, String>
             "server {from} is connected to by this server and may not call it back"
         ));
     }
-    if !METHODS.contains(&call.path.as_str()) || !body_allowed(&call) {
+    if !policy::allowed(&call.path) || !body_allowed(&call) {
         return Err(format!("{} {REFUSED}", call.path));
     }
     Ok(call)

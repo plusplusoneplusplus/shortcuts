@@ -1,8 +1,6 @@
 //! Typed, pooled conversation FTS search for the process database.
 
-use rusqlite::params_from_iter;
-
-use super::{check_process_schema, Database, Result};
+use super::{check_process_schema, Database, Error, Parameters, Result, RowRef, Value, ValueRef};
 
 #[derive(Clone, Debug, Default)]
 pub struct SearchFilter {
@@ -94,8 +92,8 @@ pub fn search_conversations(
     query: &str,
     filter: &SearchFilter,
 ) -> Result<SearchPage> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
         let sanitized = sanitize_fts_query(query);
         if sanitized.is_empty() {
             return Ok(SearchPage { results: vec![], total: 0 });
@@ -108,7 +106,7 @@ pub fn search_conversations(
         if !filter.include_archived && filter.earlier_in.is_none() {
             predicates.push("p.archived = 0".to_string());
         }
-        let mut values = vec![rusqlite::types::Value::Text(sanitized)];
+        let mut values = vec![Value::Text(sanitized)];
         let mut active_at = "p.last_event_at";
         if let Some(chat) = &filter.earlier_in {
             active_at = "ct.timestamp";
@@ -118,28 +116,28 @@ pub fn search_conversations(
                   WHERE process_id = ct.process_id AND role = 'user')"
                     .into(),
             );
-            values.push(chat.clone().into());
+            values.push(Value::Text(chat.clone()));
         }
         if let Some(workspace) = &filter.workspace_id {
             predicates.push("p.workspace_id = ?".into());
-            values.push(workspace.clone().into());
+            values.push(Value::Text(workspace.clone()));
         }
         if !filter.statuses.is_empty() {
             predicates
                 .push(format!("p.status IN ({})", vec!["?"; filter.statuses.len()].join(", ")));
-            values.extend(filter.statuses.iter().cloned().map(Into::into));
+            values.extend(filter.statuses.iter().cloned().map(Value::Text));
         }
         if let Some(process_type) = &filter.process_type {
             predicates.push("p.type = ?".into());
-            values.push(process_type.clone().into());
+            values.push(Value::Text(process_type.clone()));
         }
         if let Some(since) = &filter.since {
             predicates.push(format!("{active_at} >= ?"));
-            values.push(since.clone().into());
+            values.push(Value::Text(since.clone()));
         }
         if let Some(until) = &filter.until {
             predicates.push(format!("{active_at} < ?"));
-            values.push(until.clone().into());
+            values.push(Value::Text(until.clone()));
         }
         let from = format!(
             "FROM conversation_search cs \
@@ -147,16 +145,13 @@ pub fn search_conversations(
              JOIN processes p ON ct.process_id = p.id WHERE {}",
             predicates.join(" AND ")
         );
-        let total: i64 = connection.query_row(
-            &format!("SELECT COUNT(*) {from}"),
-            params_from_iter(&values),
-            |row| row.get(0),
-        )?;
+        let matching = Parameters::Positional(values.clone());
+        let total = reader.integer(&format!("SELECT COUNT(*) {from}"), &matching)?;
         if total == 0 {
             return Ok(SearchPage { results: vec![], total });
         }
-        values.push(filter.limit.into());
-        values.push(filter.offset.into());
+        values.push(Value::Integer(filter.limit));
+        values.push(Value::Integer(filter.offset));
         let sql = format!(
             "SELECT ct.process_id, ct.turn_index, ct.role, \
              snippet(conversation_search, 0, '<mark>', '</mark>', '…', 48), cs.rank, \
@@ -164,25 +159,55 @@ pub fn search_conversations(
              ct.timestamp \
              {from} ORDER BY cs.rank LIMIT ? OFFSET ?"
         );
-        let mut statement = connection.prepare(&sql)?;
-        let results = statement
-            .query_map(params_from_iter(&values), |row| {
-                Ok(SearchHit {
-                    process_id: row.get(0)?,
-                    turn_index: row.get(1)?,
-                    role: row.get(2)?,
-                    snippet: row.get(3)?,
-                    rank: row.get(4)?,
-                    process_title: row.get(5)?,
-                    prompt_preview: row.get(6)?,
-                    process_status: row.get(7)?,
-                    process_type: row.get(8)?,
-                    workspace_id: row.get(9)?,
-                    start_time: row.get(10)?,
-                    timestamp: row.get(11)?,
-                })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut results = Vec::new();
+        reader.each(&sql, &Parameters::Positional(values), |row| {
+            results.push(SearchHit {
+                process_id: text(row, 0)?,
+                turn_index: integer(row, 1)?,
+                role: text(row, 2)?,
+                snippet: text(row, 3)?,
+                rank: real(row, 4)?,
+                process_title: optional_text(row, 5)?,
+                prompt_preview: optional_text(row, 6)?,
+                process_status: text(row, 7)?,
+                process_type: text(row, 8)?,
+                workspace_id: text(row, 9)?,
+                start_time: text(row, 10)?,
+                timestamp: text(row, 11)?,
+            });
+            Ok(())
+        })?;
         Ok(SearchPage { results, total })
     })
+}
+
+fn unexpected(row: &RowRef<'_>, index: usize) -> Error {
+    Error::InvalidColumn(row.columns()[index].clone())
+}
+
+fn optional_text(row: &RowRef<'_>, index: usize) -> Result<Option<String>> {
+    match row.value(index)? {
+        ValueRef::Null => Ok(None),
+        ValueRef::Text(text) => Ok(Some(text.to_owned())),
+        _ => Err(unexpected(row, index)),
+    }
+}
+
+fn text(row: &RowRef<'_>, index: usize) -> Result<String> {
+    optional_text(row, index)?.ok_or_else(|| unexpected(row, index))
+}
+
+fn integer(row: &RowRef<'_>, index: usize) -> Result<i64> {
+    match row.value(index)? {
+        ValueRef::Integer(value) => Ok(value),
+        _ => Err(unexpected(row, index)),
+    }
+}
+
+fn real(row: &RowRef<'_>, index: usize) -> Result<f64> {
+    match row.value(index)? {
+        ValueRef::Real(value) => Ok(value),
+        ValueRef::Integer(value) => Ok(value as f64),
+        _ => Err(unexpected(row, index)),
+    }
 }

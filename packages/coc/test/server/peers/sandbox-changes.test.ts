@@ -87,7 +87,7 @@ describe('sandboxes.changed', () => {
         cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
 
         const signal = () => remote.send('home-id', SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
-        expect(signal()).toBe(signal());
+        expect(await signal()).toBe(await signal());
         home.setPeers([{ identity: 'arm-id', url: `http://127.0.0.1:${(server.address() as { port: number }).port}` }]);
         await until(() => reports === 1);
         signal();

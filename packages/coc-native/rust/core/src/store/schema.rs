@@ -52,15 +52,6 @@ const HISTORY_FIELDS: [&str; 27] = [
 
 const BAILEYS_MIGRATION: &str = "native-whatsapp-v1";
 
-/// `PRAGMA user_version`.
-pub fn schema_version(database: &Database) -> Result<i64> {
-    let rows = database.pragma("user_version")?;
-    match rows.first().and_then(|row| row.get("user_version")) {
-        Some(Value::Integer(version)) => Ok(*version),
-        _ => Ok(0),
-    }
-}
-
 /// How often the background thread checkpoints the process database's WAL.
 const WAL_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -91,7 +82,7 @@ pub fn initialize_keeping_rows(database: &Database) -> Result<()> {
 fn row_counts(database: &Database) -> Result<Vec<(&'static str, Option<Value>)>> {
     let mut counts = Vec::new();
     for table in ["processes", "conversation_turns", "workspaces", "queue_tasks"] {
-        if has_table(database, table)? {
+        if database.has_table(table)? {
             let row = database
                 .prepare(format!("SELECT count(*) AS n FROM {table}"))
                 .get(&Parameters::None)?;
@@ -113,9 +104,9 @@ fn initialize_with(database: &Database, upgrade: impl FnOnce(i64) -> Result<()>)
     // the writer the Node main thread's statements wait on.
     database.checkpoint_in_background(WAL_CHECKPOINT_INTERVAL)?;
 
-    let version_before = schema_version(database)?;
+    let version_before = database.schema_version()?;
     if version_before < MIN_SUPPORTED_SCHEMA_VERSION
-        && (version_before > 0 || has_table(database, "processes")?)
+        && (version_before > 0 || database.has_table("processes")?)
     {
         return Err(Error::SchemaTooOld(version_before));
     }
@@ -127,7 +118,7 @@ fn initialize_with(database: &Database, upgrade: impl FnOnce(i64) -> Result<()>)
 /// does the checkpoints. Refuses a database it has not upgraded to
 /// [`SCHEMA_VERSION`], and never changes the schema or checkpoints here.
 pub fn join(database: &Database) -> Result<()> {
-    let version = schema_version(database)?;
+    let version = database.schema_version()?;
     if version != SCHEMA_VERSION {
         return Err(Error::NotUpgraded(version));
     }
@@ -206,7 +197,7 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     create_history_revision_triggers(database)?;
     // idx_processes_ws_seen covers the seen-state reads so they never load
     // processes rows, whose large `result` values sit in overflow pages.
-    if table_columns(database, "processes")?.iter().any(|column| column == "end_time") {
+    if database.columns("processes")?.iter().any(|column| column == "end_time") {
         database.exec(sql::PROCESSES_WS_SEEN_INDEX)?;
     }
     // Chat list pages, within one workspace and across all of them.
@@ -230,7 +221,7 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     }
 
     archive_baileys_mirrors(database)?;
-    database.pragma(&format!("user_version = {SCHEMA_VERSION}"))?;
+    database.set_schema_version(SCHEMA_VERSION)?;
     Ok(())
 }
 
@@ -256,7 +247,7 @@ fn archive_baileys_mirrors(database: &Database) -> Result<()> {
 }
 
 fn create_history_revision_triggers(database: &Database) -> Result<()> {
-    let columns = table_columns(database, "conversation_turns")?;
+    let columns = database.columns("conversation_turns")?;
     let has = |name: &str| columns.iter().any(|column| column == name);
     let fields = HISTORY_FIELDS
         .iter()
@@ -281,34 +272,14 @@ fn create_history_revision_triggers(database: &Database) -> Result<()> {
 /// V39 -> V40: indexed relay lookups plus the desktop Sentinel mirror ledger.
 /// Runs after `relay_request_id` exists (V38).
 fn create_relay_and_mirror_schema(database: &Database) -> Result<()> {
-    if table_columns(database, "conversation_turns")?.iter().any(|c| c == "relay_request_id") {
+    if database.columns("conversation_turns")?.iter().any(|c| c == "relay_request_id") {
         database.exec(sql::TURNS_RELAY_REQUEST_INDEX)?;
     }
     database.exec(sql::RELAY_AND_MIRROR_SCHEMA)
 }
 
-pub(super) fn has_table(database: &Database, name: &str) -> Result<bool> {
-    Ok(database
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-        .get(&Parameters::Positional(vec![Value::Text(name.to_owned())]))?
-        .is_some())
-}
-
-/// Column names, in table order; empty for a missing table.
-pub fn table_columns(database: &Database, table: &str) -> Result<Vec<String>> {
-    Ok(database
-        .prepare(format!("PRAGMA table_info({table})"))
-        .all(&Parameters::None)?
-        .into_iter()
-        .filter_map(|mut row| match row.remove("name") {
-            Some(Value::Text(name)) => Some(name),
-            _ => None,
-        })
-        .collect())
-}
-
 fn ensure_column(database: &Database, table: &str, column: &str, definition: &str) -> Result<()> {
-    if table_columns(database, table)?.iter().any(|existing| existing == column) {
+    if database.columns(table)?.iter().any(|existing| existing == column) {
         return Ok(());
     }
     database.exec(&format!("ALTER TABLE {table} ADD COLUMN {column} {definition}"))
