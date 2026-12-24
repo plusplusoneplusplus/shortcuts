@@ -92,7 +92,11 @@ pub enum Failure {
     /// Node answers this call.
     Decline,
     /// An answer with an HTTP-like status (Node's `PullRequestRouteError`).
-    Status { status: u16, message: String, access: Option<Box<PullRequestAccessError>> },
+    Status {
+        status: u16,
+        message: String,
+        access: Option<Box<PullRequestAccessError>>,
+    },
     /// The Node server could not be asked; its answer.
     Query(ConnectError),
     Provider(ProviderError),
@@ -133,7 +137,7 @@ impl Failure {
         Failure::Status { status, message: message.into(), access: None }
     }
 
-    fn message(&self) -> String {
+    pub fn message(&self) -> String {
         match self {
             Failure::Decline => String::new(),
             Failure::Query(error) => error.message.clone(),
@@ -392,7 +396,8 @@ impl Actions {
             let data_dir = scope.accounts.data_dir.clone();
             // A damaged file is reported when the token is needed.
             let file = blocking(move || Ok(accounts::read(&data_dir).ok())).await?;
-            let none = |file| matches!(resolve_account(&file, &context), AccountResolution::None { .. });
+            let none =
+                |file| matches!(resolve_account(&file, &context), AccountResolution::None { .. });
             if file.is_some_and(none) {
                 return Err(Failure::Decline);
             }
@@ -495,7 +500,16 @@ impl Actions {
 
     async fn read_current_checks(&self, ask: ChecksAsk) -> Outcome<Value> {
         let repo = self.repo_in(&ask.repo_id, ask.scope).await?;
-        let (service, number) = (self.service(&repo).await?, id(&ask.number));
+        self.checks_in(&repo, &ask.number).await
+    }
+
+    /// [`Self::current_checks`] of a registered repo.
+    pub async fn checks_of(&self, repo_id: &str, number: &str) -> Outcome<Value> {
+        self.checks_in(&*self.repo(repo_id).await?, number).await
+    }
+
+    async fn checks_in(&self, repo: &Repo, number: &str) -> Outcome<Value> {
+        let (service, number) = (self.service(repo).await?, id(number));
         let first = provider!(service, get_pull_request(&repo.id, &number, true))?;
         let (current, checks) = if matches!(first.status.as_str(), "merged" | "closed") {
             (first.clone(), Vec::new())
@@ -720,8 +734,7 @@ impl Actions {
             let service = actions.service(&of).await?;
             Ok(provider!(service, get_reviewers(&of.id, &number, None))?)
         };
-        let reviewers =
-            cache.read_through(&key, None, force, |_| REVIEWERS_LIFE, load).await?;
+        let reviewers = cache.read_through(&key, None, force, |_| REVIEWERS_LIFE, load).await?;
         Ok((repo, reviewers))
     }
 
@@ -1043,9 +1056,13 @@ impl Actions {
         enabled: bool,
         merge_method: Option<String>,
     ) -> Outcome<()> {
-        let write = self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
-            Ok(provider!(service, set_auto_merge(&repo, &pr, enabled, merge_method.as_deref()))?)
-        });
+        let write =
+            self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+                Ok(provider!(
+                    service,
+                    set_auto_merge(&repo, &pr, enabled, merge_method.as_deref())
+                )?)
+            });
         write.await.map(|(_, done)| done)
     }
 
@@ -1055,9 +1072,10 @@ impl Actions {
         number: &str,
         input: SubmitReviewInput,
     ) -> Outcome<SubmittedReview> {
-        let write = self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
-            Ok(provider!(service, submit_review(&repo, &pr, &input))?)
-        });
+        let write =
+            self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+                Ok(provider!(service, submit_review(&repo, &pr, &input))?)
+            });
         write.await.map(|(_, review)| review)
     }
 
@@ -1158,11 +1176,12 @@ impl Actions {
             return Err(Failure::status(409, refusal));
         }
         let caches = Arc::clone(&self.caches);
-        let write = self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
-            let merged = provider!(service, merge_pull_request(&repo, &pr, &input))?;
-            caches.lists.clear();
-            Ok(merged)
-        });
+        let write =
+            self.write(repo_id, number, Changes::All, move |service, repo, pr| async move {
+                let merged = provider!(service, merge_pull_request(&repo, &pr, &input))?;
+                caches.lists.clear();
+                Ok(merged)
+            });
         write.await.map(|(_, result)| result)
     }
 }

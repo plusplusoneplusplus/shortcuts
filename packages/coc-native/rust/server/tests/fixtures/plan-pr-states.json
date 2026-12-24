@@ -1,12 +1,12 @@
 [
-  { "snapshot": { "status": "open", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [] }, "blocked": null },
-  { "snapshot": { "status": "open", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [{ "status": "success" }, { "status": "pending" }] }, "blocked": null },
-  { "snapshot": { "status": "open", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [{ "status": "success" }, { "status": "failure" }] }, "blocked": "failing checks" },
-  { "snapshot": { "status": "open", "autoMerge": { "enabled": true, "state": "blocked", "blockedReason": "review required" }, "checks": [{ "status": "failure" }] }, "blocked": "auto-merge blocked (review required)" },
-  { "snapshot": { "status": "open", "autoMerge": { "enabled": true, "state": "blocked", "blockedReason": "" }, "checks": [] }, "blocked": "auto-merge blocked" },
-  { "snapshot": { "status": "open", "autoMerge": { "enabled": true, "state": "not-enabled" }, "checks": [] }, "blocked": "auto-merge is not enabled" },
-  { "snapshot": { "status": "open", "autoMerge": { "enabled": false, "state": "armed" }, "checks": [{ "status": "failure" }] }, "blocked": "auto-merge is not enabled" },
-  { "snapshot": { "status": "open", "checks": [] }, "blocked": "auto-merge is not enabled" },
-  { "snapshot": { "status": "draft", "checks": [] }, "blocked": "PR is still a draft" },
-  { "snapshot": { "status": "closed", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [] }, "blocked": "closed without merging" }
+  { "snapshot": { "prStatus": "open", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [] }, "blocked": null },
+  { "snapshot": { "prStatus": "open", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [{ "status": "success" }, { "status": "pending" }] }, "blocked": null },
+  { "snapshot": { "prStatus": "open", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [{ "status": "success" }, { "status": "failure" }] }, "blocked": "failing checks" },
+  { "snapshot": { "prStatus": "open", "autoMerge": { "enabled": true, "state": "blocked", "blockedReason": "review required" }, "checks": [{ "status": "failure" }] }, "blocked": "auto-merge blocked (review required)" },
+  { "snapshot": { "prStatus": "open", "autoMerge": { "enabled": true, "state": "blocked", "blockedReason": "" }, "checks": [] }, "blocked": "auto-merge blocked" },
+  { "snapshot": { "prStatus": "open", "autoMerge": { "enabled": true, "state": "not-enabled" }, "checks": [] }, "blocked": "auto-merge is not enabled" },
+  { "snapshot": { "prStatus": "open", "autoMerge": { "enabled": false, "state": "armed" }, "checks": [{ "status": "failure" }] }, "blocked": "auto-merge is not enabled" },
+  { "snapshot": { "prStatus": "open", "checks": [] }, "blocked": "auto-merge is not enabled" },
+  { "snapshot": { "prStatus": "draft", "checks": [] }, "blocked": "PR is still a draft" },
+  { "snapshot": { "prStatus": "closed", "autoMerge": { "enabled": true, "state": "armed" }, "checks": [] }, "blocked": "closed without merging" }
 ]
