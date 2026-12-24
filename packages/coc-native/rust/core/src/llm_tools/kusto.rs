@@ -15,7 +15,7 @@ use crate::canvas::kusto::is_chart_type;
 use crate::ralph::json::Js;
 
 /// Result rows echoed back to the model.
-const ROW_SAMPLE: usize = 50;
+pub const ROW_SAMPLE: usize = 50;
 
 /// The three required text arguments, or what is missing.
 fn request(args: &Js, statement: &str) -> Result<Js, Js> {
