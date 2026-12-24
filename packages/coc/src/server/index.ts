@@ -1181,6 +1181,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         ralphSessions: rpcDeps.ralphSessions,
+        queueConfig,
         chatTimers: cronInfra?.frontTimers,
         prWatches: triggerInfra?.frontWatches,
         serverBrowser: serverBrowser instanceof FrontServerBrowser ? serverBrowser : undefined,

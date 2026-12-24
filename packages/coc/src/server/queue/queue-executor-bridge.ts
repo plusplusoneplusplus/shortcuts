@@ -1,5 +1,5 @@
 import * as os from 'os';
-import { computeWorkspaceId, nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
+import { computeWorkspaceId, nextPendingToDrain, storeOwner } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode, ChatProvider } from '../tasks/task-types';
 import {
@@ -401,9 +401,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      *
      * When the completed task is a final-check task (context.ralph.finalCheck
      * is set), routes to handleFinalCheckCompletion instead.
+     *
+     * coc-server does all of it when the queue is its own
+     * (`rust/server/src/services/ralph_follow.rs`).
      */
     private async enqueueRalphNextIteration(processId: string, completedTask: QueuedTask, responseText: string): Promise<void> {
-        if (!this.queueManager) return;
+        if (!this.queueManager || storeOwner('queue') === 'server') return;
 
         const payload = completedTask.payload;
         if (!isChatPayload(payload)) throw new Error('Ralph completion requires a chat payload.');
@@ -927,6 +930,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     /** Failed/cancelled execution does not pass through successful Ralph orchestration. */
     private async settleInterruptedRalphTask(task: QueuedTask, result: TaskExecutionResult): Promise<void> {
+        // coc-server does this for the tasks of its queue (`services/ralph_follow.rs`).
+        if (storeOwner('queue') === 'server') return;
         const payload = task.payload as unknown as ChatPayload;
         const ctx = payload.context?.ralph;
         const kind = getRalphTaskKind(ctx);

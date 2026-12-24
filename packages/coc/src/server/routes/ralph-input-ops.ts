@@ -178,7 +178,7 @@ export function createRalphInputOps(ctx: RalphInputRouteContext) {
                     ?? updated.iterations[updated.iterations.length - 1]?.processId
                     ?? '';
                 await clearAwaitingProcessPhase(store, pending?.processId, 'complete');
-                publishStopped({ workspaceId, sessionId, processId, totalIterations: updated.currentIteration });
+                publishEnded({ workspaceId, sessionId, processId, totalIterations: updated.currentIteration, reason: 'user-stopped' });
 
                 return ({
                     stopped: true,
@@ -191,20 +191,20 @@ export function createRalphInputOps(ctx: RalphInputRouteContext) {
                 busySessions.delete(busyKey);
             }
     };
-    /** Tell the pages and whatever waits for this session that the user ended it. */
-    const publishStopped = (stopped: { workspaceId: string; sessionId: string; processId: string; totalIterations: number }): void => {
+    /** Tell the pages and whatever waits for this session that it ended. */
+    const publishEnded = (ended: { workspaceId: string; sessionId: string; processId: string; totalIterations: number; reason: string }): void => {
         try {
-            bridge.publishRalphSessionComplete({ type: 'ralphSessionComplete', ...stopped, reason: 'user-stopped' });
+            bridge.publishRalphSessionComplete({ type: 'ralphSessionComplete', ...ended });
         } catch (err) {
             getLogger().debug(LogCategory.AI, `[Ralph] Failed to publish ralphSessionComplete: ${err instanceof Error ? err.message : String(err)}`);
         }
         try {
-            ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-complete', ...stopped, reason: 'user-stopped' });
+            ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-complete', ...ended });
         } catch (err) {
             getLogger().debug(LogCategory.AI, `[Ralph] Failed to broadcast ralph-session-complete: ${err instanceof Error ? err.message : String(err)}`);
         }
     };
-    return { submitInput, stopSession, publishStopped };
+    return { submitInput, stopSession, publishEnded };
 }
 
 /** Take the asking process out of `awaiting-input` so the chat-list marker clears. */

@@ -558,7 +558,18 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         if let Some(queue) = &stores.queue {
                             let turns = turns_here.iter().map(|here| here.runner(&node));
-                            queue.start(node.clone(), turns.collect());
+                            let mut runners: Vec<Arc<dyn turns::Runner>> = turns.collect();
+                            runners.push(Arc::new(turns::NodeRunner { node: node.clone() }));
+                            if let Some(chats) = stores.chats.clone() {
+                                let follow = services::ralph_follow::RalphFollow {
+                                    node: node.clone(),
+                                    chats,
+                                    queues: queue.clone(),
+                                    others: runners.clone(),
+                                };
+                                runners.insert(0, Arc::new(follow));
+                            }
+                            queue.start(node.clone(), runners);
                             if let Some(chats) = stores.chats.clone() {
                                 let watches = PlanPrWatches::new(queue.clone(), chats);
                                 tokio::spawn(watches.run(node.clone()));

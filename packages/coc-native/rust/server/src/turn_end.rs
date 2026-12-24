@@ -44,8 +44,8 @@
 //! ([`Event::BackgroundTasks`], and clearing them when the turn ends), the
 //! tool inventory ([`Event::Tools`]), the OAuth sign-in of an MCP server
 //! ([`Event::SignIn`]), live status lines, and the work after a turn (title,
-//! pull request bindings, Ralph, plan file, draining queued messages, cron
-//! and trigger notices).
+//! pull request bindings, plan file, draining queued messages, cron and
+//! trigger notices). What follows a Ralph task is `services::ralph_follow`'s.
 
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
