@@ -190,6 +190,24 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "page-comments-changed" => of(&["comments"], one("processId")),
         "artifact-saved" => of(&["canvases"], one("artifactId")),
         "config-saved" => of(&["config"], None),
+        // Everything but the repos' Git, the sandboxes, servers and settings.
+        "wipe-end" if body["wiped"] == true => of(
+            &[
+                "chats",
+                "projects",
+                "repos",
+                "queue",
+                "tasks",
+                "notes",
+                "schedules",
+                "work_items",
+                "ralph",
+                "crons",
+                "comments",
+                "canvases",
+            ],
+            None,
+        ),
         _ => vec![],
     }
 }

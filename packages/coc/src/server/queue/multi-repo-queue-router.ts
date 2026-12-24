@@ -468,7 +468,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             (bridge) => bridge.executeFollowUp(processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource, reasoningEffort, strictResumeSessionId, options),
         );
         if (handled) return;
-        throw new Error(`No active session found for process ${processId}`);
+        throw new Error(`Process not found: ${processId}`);
     }
 
     /**

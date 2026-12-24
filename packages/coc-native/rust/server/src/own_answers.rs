@@ -115,6 +115,10 @@ impl OwnAnswers {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
             }
+            "wipe-end" => {
+                self.hear(name, body).await;
+                Ok(json!({}))
+            }
             _ => return None,
         })
     }
@@ -127,7 +131,7 @@ impl OwnAnswers {
             }
         }
         let accounts = name == "accounts-changed";
-        let folders = ["repo-changed", "project-changed"].contains(&name);
+        let folders = ["repo-changed", "project-changed", "wipe-end"].contains(&name);
         if accounts || folders {
             self.refresh_git_roots().await;
         }

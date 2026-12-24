@@ -12,9 +12,12 @@
 //! queries (coc's `server/admin/admin-front.ts`) stop and restart them.
 //!
 //! `ServerService/WipeData` deletes the same and puts nothing back, like coc's
-//! `server/storage/data-wiper.ts`: Node closes the canvases (`wipe-begin`) and
-//! tells the pages (`wipe-end`). It leaves Node's queue as it is, so tasks that
-//! Node still has in memory stay there, as when Node wipes.
+//! `server/storage/data-wiper.ts`. This process closes the canvases it runs
+//! (`COC_STORE_OWNER_CANVAS_EXTENSIONS=server`), else Node closes its own
+//! (`wipe-begin`); Node tells the pages (`wipe-end`), or
+//! `own_changes` does when no Node server runs. A wipe leaves Node's queue
+//! as it is, so tasks that Node still has in memory stay there, as when Node
+//! wipes.
 //!
 //! Imports and wipes run one after the other, and to the end when the client
 //! leaves. A failed import or export is answered with status 500 and what
@@ -38,6 +41,7 @@ use hyper::{Method, Response, StatusCode};
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
 
+use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::live_config;
 use crate::proxy::ProxyBody;
@@ -54,8 +58,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     else {
         return;
     };
-    let transfer =
-        DataTransfer { node: context.node.clone(), chats: chats.clone(), changing: Arc::default() };
+    let transfer = DataTransfer {
+        node: context.node.clone(),
+        chats: chats.clone(),
+        canvases: stores.canvas_extensions.clone(),
+        changing: Arc::default(),
+    };
     let exporting = transfer.clone();
     registry.register_http(Method::GET, EXPORT, move |_| {
         let transfer = exporting.clone();
@@ -85,6 +93,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 struct DataTransfer {
     node: Upstream,
     chats: ChatDatabase,
+    /// `None` while Node runs them.
+    canvases: Option<CanvasExtensions>,
     /// Held by an import and a wipe.
     changing: Arc<Mutex<()>>,
 }
@@ -189,9 +199,16 @@ impl DataTransfer {
             Ok((plan, summary))
         })
         .await?;
-        self.tell("wipe-begin", &json!({})).await?;
+        let closed = match &self.canvases {
+            Some(canvases) => Some(canvases.hold_for_wipe().await?),
+            None => {
+                self.tell("wipe-begin", &json!({})).await?;
+                None
+            }
+        };
         let errors = blocking(move || Ok(plan.execute(&database))).await;
         // Also after a failure: the canvases may open again.
+        drop(closed);
         if let Err(error) = self.tell("wipe-end", &json!({ "wiped": errors.is_ok() })).await {
             eprintln!("[coc-server] {error}");
         }

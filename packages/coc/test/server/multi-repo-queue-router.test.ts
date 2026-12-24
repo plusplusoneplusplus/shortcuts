@@ -448,7 +448,7 @@ describe('MultiRepoQueueRouter', () => {
             const executeB = vi.spyOn(repoB, 'executeFollowUp').mockResolvedValue(undefined);
 
             await expect(bridge.executeFollowUp('proc-missing', 'follow-up'))
-                .rejects.toThrow('No active session found for process proc-missing');
+                .rejects.toThrow('Process not found: proc-missing');
             expect(executeA).not.toHaveBeenCalled();
             expect(executeB).not.toHaveBeenCalled();
 

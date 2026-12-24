@@ -21,7 +21,7 @@ import { resolveOwnerCanvasExtensions } from '../../src/server/canvas-extensions
 import { CanvasExtensionHostRegistry } from '../../src/server/canvas-extensions/host-registry';
 import { createCanvasExtensionTools } from '../../src/server/llm-tools/canvas-extension-tools';
 import { createExtensionSessionTools } from '../../src/server/llm-tools/extension-session-tools';
-import { rpcAddRepo, rustFrontUnavailable, startFrontBesideStandIn, startRustFront, type StandInFront } from './targets';
+import { rpcAddRepo, rustFrontUnavailable, startFrontBesideStandIn, startRustFront, type RustFront, type StandInFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
@@ -348,37 +348,63 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         }, 60_000);
     });
 
-    it.each(['node', 'server'])('a whole server opens a saved canvas and ends it when it stops (%s runs it)', async runs => {
+    /** Runs `use` on a whole server; `open` adds a repo with a chat, opens its saved canvas and answers its address. */
+    async function withSavedCanvas(owners: Record<string, string>, use: (front: RustFront, open: () => Promise<string>) => Promise<void>) {
         const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-repo-')));
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_CANVAS_EXTENSIONS: runs, COC_STORE_OWNER_SQLITE: 'server' }, false, undefined, ['canvasExtensions:', '  enabled: true']);
+        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', ...owners }, false, undefined, ['canvasExtensions:', '  enabled: true']);
         try {
             const folder = path.join(root, '.github', 'extensions', 'counter');
             fs.mkdirSync(folder, { recursive: true });
             fs.copyFileSync(COUNTER, path.join(folder, 'extension.mjs'));
-            const { id: workspaceId } = await rpcAddRepo(front.url)(root, 'Canvas');
-            const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
-            try {
-                await store.addProcess({ id: 'canvas-chat', type: 'chat', status: 'completed', promptPreview: 'Canvas',
-                    fullPrompt: 'Canvas', startTime: new Date(), metadata: { type: 'chat', workspaceId } });
-            } finally {
-                store.close();
-            }
-            const saved = new CanvasStore(front.dataDir).createCanvas({
-                workspaceId, processId: 'canvas-chat', type: 'copilot-extension', title: 'Counter', editor: 'ai',
-                content: JSON.stringify({ extensionKey: `${workspaceId}:counter`, canvasId: 'counter', instanceId: 'one', input: { count: 41 }, title: 'Counter' }),
+            await use(front, async () => {
+                const { id: workspaceId } = await rpcAddRepo(front.url)(root, 'Canvas');
+                const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+                try {
+                    await store.addProcess({ id: 'canvas-chat', type: 'chat', status: 'completed', promptPreview: 'Canvas',
+                        fullPrompt: 'Canvas', startTime: new Date(), metadata: { type: 'chat', workspaceId } });
+                } finally {
+                    store.close();
+                }
+                const saved = new CanvasStore(front.dataDir).createCanvas({
+                    workspaceId, processId: 'canvas-chat', type: 'copilot-extension', title: 'Counter', editor: 'ai',
+                    content: JSON.stringify({ extensionKey: `${workspaceId}:counter`, canvasId: 'counter', instanceId: 'one', input: { count: 41 }, title: 'Counter' }),
+                });
+                const files = createCocClient(FileService, createCocTransport({ baseUrl: front.url }));
+                const opened = await files.runCanvas({
+                    root: { kind: RootKind.ARTIFACTS }, path: recordDocumentId(workspaceId, saved.id), op: { case: 'openExtension', value: {} },
+                });
+                expect(opened).toMatchObject({ instanceId: 'one', extensionKey: `${workspaceId}:counter` });
+                expect(await (await fetch(opened.url!)).json()).toEqual({ count: 41 });
+                return opened.url!;
             });
-            const files = createCocClient(FileService, createCocTransport({ baseUrl: front.url }));
-            const opened = await files.runCanvas({
-                root: { kind: RootKind.ARTIFACTS }, path: recordDocumentId(workspaceId, saved.id), op: { case: 'openExtension', value: {} },
-            });
-            expect(opened).toMatchObject({ instanceId: 'one', extensionKey: `${workspaceId}:counter` });
-            expect(await (await fetch(opened.url!)).json()).toEqual({ count: 41 });
-            await front.close();
-            await expect(fetch(opened.url!)).rejects.toThrow();
         } finally {
             await front.close();
             fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         }
+    }
+
+    it.each(['node', 'server'])('a whole server opens a saved canvas and ends it when it stops (%s runs it)', async runs => {
+        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: runs }, async (front, open) => {
+            const url = await open();
+            await front.close();
+            await expect(fetch(url)).rejects.toThrow();
+        });
+    }, 90_000);
+
+    // A call with `?node` is left to Node.
+    it.each([['node', ''], ['server', ''], ['server', '?node']])('a wipe closes the canvases and lets new ones open (%s runs them, WipeData%s)', async (runs, query) => {
+        const owned = ['SERVICE_OWNER_SERVER_SERVICE', 'STORE_OWNER_SETTINGS', 'STORE_OWNER_SCHEDULES'];
+        const owners = { ...Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])), COC_STORE_OWNER_CANVAS_EXTENSIONS: runs };
+        await withSavedCanvas(owners, async (front, open) => {
+            const url = await open();
+            const wiped = await fetch(`${front.url}/rpc/coc.v1.ServerService/WipeData${query}`, {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+            });
+            expect(wiped.status, await wiped.text()).toBe(200);
+            expect(front.log().includes('first answer here: coc.v1.ServerService/WipeData')).toBe(query === '');
+            await expect(fetch(url)).rejects.toThrow();
+            await open();
+        });
     }, 90_000);
 
     describe('what an extension says to its chat', () => {
