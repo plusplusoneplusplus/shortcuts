@@ -352,7 +352,10 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         seen.noBrief = await refusal(client.restartSandboxThread({ projectId: 'group-p', id: one!.id }));
 
         // Sandboxes another server asks for with a first chat; its queue is paused too.
-        for (const { sandboxId } of [...stored(), { sandboxId: two2!.sandboxId }]) {await client.deleteSandbox({ id: sandboxId, force: true });}
+        for (const { sandboxId } of [...stored(), { sandboxId: two2!.sandboxId }]) {
+            await chatApi.stopChat({ id: `queue_first-${sandboxId}` });
+            await client.deleteSandbox({ id: sandboxId, force: true });
+        }
         const autoCompact = { enabled: true, thresholdTokens: 90_000n };
         const ask = (requestId: string, firstChat: object, repo: object = {}) => client.createSandbox({
             title: requestId, requestId, repos: [{ url: URL_APP, ...repo }], origin: { server: 'srv', project: 'p' }, firstChat,
