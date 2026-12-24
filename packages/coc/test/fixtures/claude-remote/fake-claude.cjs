@@ -26,7 +26,9 @@
 // id. get_context_usage and interrupt are answered; EOF exits 0.
 'use strict';
 
-const { goalVerdict, withoutGoal } = require('../../../../coc-native/rust/core/tests/fixtures/goal-verdict.cjs');
+const path = require('path');
+
+const { goalVerdict, withoutGoal } = require(path.resolve(__dirname, '../../../../coc-native/rust/core/tests/fixtures/goal-verdict.cjs'));
 
 const lastLine = !!process.env.FAKE_CLAUDE_LAST_LINE;
 const argument = name => process.argv[process.argv.indexOf(name) + 1];
