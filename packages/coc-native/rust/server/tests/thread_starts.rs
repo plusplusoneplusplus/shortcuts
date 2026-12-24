@@ -131,7 +131,8 @@ async fn a_thread_that_cannot_start_says_why_and_is_forgotten() {
     let another = "Far box is now a different CoC server than the one this thread was started for, so it was not started there. Start the thread again to run it on the new server.";
     let refused = server.ask("rc1", "somebody").await;
     assert_eq!(refused, (json!({ "status": 409, "message": another }), None));
-    assert_eq!(server.there.asked.lock().unwrap().len(), 0, "another server is never asked");
+    let asked = server.there.asked.lock().unwrap().clone();
+    assert!(!asked.iter().any(|body| body["requestId"] == "rc1"), "another server is never asked");
 
     *server.there.answer.lock().unwrap() = None;
     let older = "Far box runs an older CoC that cannot take threads from other servers. Update CoC on Far box, then start the thread again.";
@@ -175,6 +176,44 @@ async fn without_an_answer_the_thread_is_kept_and_asked_for_again_with_the_same_
     let asked = server.there.asked.lock().unwrap().clone();
     let asked = asked.iter().filter(|body| body["requestId"] == "rc1").count();
     assert_eq!(asked, 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_waits_until_a_server_with_a_new_address_says_who_it_is() {
+    let server = start().await;
+    server.linked().await;
+    let sandbox = json!({ "id": "sb1", "workspaceId": "sandbox-sb1", "status": "preparing" });
+    *server.there.answer.lock().unwrap() = Some(json!({ "sandbox": sandbox }));
+    let another = "Far box is now a different CoC server than the one this thread was started for, so it was not started there. Start the thread again to run it on the new server.";
+    for (id, identity) in [("rc1", "somebody"), ("rc2", "there")] {
+        let moved = Remote::start("down").await;
+        let address = json!({ "kind": "url", "url": format!("http://127.0.0.1:{}", moved.port) });
+        let update = json!({ "id": server.far, "input": address });
+        server.front.store("remote_servers/update", update).await;
+        let (answer, thread) = server.ask(id, "there").await;
+        let error =
+            "Far box has not answered yet, asking again (it has not identified itself again yet)";
+        assert_eq!((answer, &thread.unwrap()["error"]), (json!({}), &json!(error)));
+
+        *moved.identity.lock().unwrap() = identity;
+        server.front.store("remote_servers/health", json!({ "id": server.far })).await;
+        let mut link = Value::Null;
+        for _ in 0..200 {
+            let kept = server.threads.get("group-p", id).unwrap().unwrap();
+            link = serde_json::from_str(&kept).unwrap();
+            if link["state"] == "failed" || link["sandboxId"] == "sb1" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let asked = server.there.asked.lock().unwrap().clone();
+        let asked = asked.iter().filter(|body| body["requestId"] == id).count();
+        if identity == "there" {
+            assert_eq!((&link["sandboxId"], asked), (&json!("sb1"), 1), "{link}");
+        } else {
+            assert_eq!((&link["error"], asked), (&json!(another), 0), "{link}");
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

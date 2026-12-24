@@ -528,6 +528,11 @@ impl ThreadStarts {
     async fn ask_server(&self, server: &Js, body: &Js, started_for: &Js) -> Reply {
         let (label, identity) = (text(&server.prop("label")), text(&server.prop("serverIdentity")));
         if identity.is_empty() {
+            // It had one when the thread was kept: a new address makes it
+            // identify itself again, and only then is it known who answers.
+            if started_for.truthy() {
+                return Reply::Silent("it has not identified itself again yet".into());
+            }
             return Reply::Refused(Refused::new(409, format!("{label} has not identified itself to this server yet. Wait until it shows online, then start the thread again.")));
         }
         // A thread asked of one server never starts on another that took its place.
