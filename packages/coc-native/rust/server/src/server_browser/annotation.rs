@@ -309,11 +309,15 @@ impl Mode {
             }
             let error = image.as_ref().err().map(|error| slice(error, 0, 500));
             let captured = js!({
-                "action": "captured", "session": self.session, "selection": event, "error": error,
+                "action": "captured", "session": self.session, "selection": event, "error": error.clone(),
             });
             let ready = self.run(captured).await?;
             match image {
-                Err(_) => passed.push(event.clone()),
+                Err(_) => {
+                    let mut event = event.clone();
+                    event.set("captureError", Js::Str(error.unwrap_or_default()));
+                    passed.push(event);
+                }
                 Ok(_) if self.has_ended() => return Ok(()),
                 Ok(image) if ready.prop("capture").truthy() => {
                     let mut event = event.clone();
