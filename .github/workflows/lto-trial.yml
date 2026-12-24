@@ -1,0 +1,45 @@
+# Scratch trial, never merged: fat vs thin LTO for coc-server's shipping build.
+name: lto trial
+on:
+  push:
+    branches: ['claude/exp-lto-trial*']
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.runner }} lto=${{ matrix.lto }} cgu=${{ matrix.cgu }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm]
+        container: [node:24-bookworm]
+        lto: ['true', 'thin']
+        cgu: ['1']
+        include:
+          - { runner: ubuntu-24.04-arm, container: 'node:24-bookworm', lto: 'thin', cgu: '16' }
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.lto }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.cgu }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - run: apt-get update -qq && apt-get install -y -qq time >/dev/null
+      - name: Dependencies first (not measured)
+        run: cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server --lib 2>&1 | tail -3 || true
+      - name: Build coc-server (measured)
+        run: |
+          /usr/bin/time -v cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server 2> time.txt || { tail -40 time.txt; exit 1; }
+          grep -E "Elapsed|Maximum resident" time.txt
+          ls -l packages/coc-native/rust/target/release/coc-server
+          free -m
+      - name: Benchmark the core in the same profile (symbol index of this repo, 3 runs)
+        run: |
+          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core --bin bench-symbol-index 2>&1 | tail -1
+          for i in 1 2 3; do /usr/bin/time -f "bench wall %e s" packages/coc-native/rust/target/release/bench-symbol-index --root "$GITHUB_WORKSPACE/packages" --threads 2 | tail -3; done
