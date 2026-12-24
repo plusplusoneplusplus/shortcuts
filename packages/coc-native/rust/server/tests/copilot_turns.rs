@@ -463,6 +463,22 @@ async fn a_turn_runs_from_its_session_to_its_result() {
 }
 
 #[tokio::test]
+async fn a_message_sent_as_soon_as_a_turn_takes_it_comes_after_the_prompt() {
+    let node = node!();
+    let channel = channel().await;
+    let mut cli = channel.open(open_body(&node, "r2")).await;
+    assert_eq!(cli.next().await.unwrap()["kind"], "started");
+    for turn in 0..20 {
+        let run = format!("turn-{turn}");
+        let fields = json!({ "sessionId": run, "prompt": "please wait" });
+        let mut lines = channel.run("r2", &run, fields).await;
+        let steer = json!({ "run": run, "message": "{\"prompt\":\"now\"}" });
+        while channel.call("steer", steer.clone()).await["result"]["steered"] == false {}
+        assert_eq!(lines.result().await["response"], "steered: now");
+    }
+}
+
+#[tokio::test]
 async fn a_turn_asks_node_and_uses_its_answer_or_its_error() {
     let node = node!();
     let channel = channel().await;

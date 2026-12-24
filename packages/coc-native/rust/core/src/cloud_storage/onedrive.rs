@@ -157,7 +157,7 @@ impl CloudStorage for OneDrive {
                 "OneDrive made another kind of link than the one asked for, so it was removed",
             ));
         };
-        Ok(Link { id: id.to_owned(), url: url.to_owned(), audience })
+        Ok(Link { id: id.to_owned(), url: url.to_owned(), audience, expires_at: None })
     }
 
     async fn remove_link(&self, file_id: &str, link_id: &str) -> Stored<()> {
@@ -211,7 +211,7 @@ fn encode(text: &str) -> String {
 }
 
 /// A name OneDrive accepts.
-fn file_name(title: &str, extension: &str) -> String {
+pub(super) fn file_name(title: &str, extension: &str) -> String {
     let clean: String = title
         .chars()
         .map(|c| if c.is_control() || "\"*:<>?/\\|#%~".contains(c) { ' ' } else { c })

@@ -364,6 +364,37 @@ async fn a_thread_comes_back_when_its_reminder_is_due() {
 }
 
 #[tokio::test]
+async fn a_sandbox_thread_waits_for_the_pull_request_of_an_unregistered_repo() {
+    let data = tempfile::tempdir().unwrap();
+    let (_, _, node_side) = upkeep(data.path(), json!([])).await;
+    let asked = "2026-10-01T00:00:00.000Z";
+    add_chat(&node_side, "sandbox-s1", "queue_part", "completed", json!({}));
+    ThreadResolveRequests::new(node_side.clone()).unwrap().request("queue_part", asked).unwrap();
+    let bind = "INSERT INTO pull_request_chat_bindings (workspace_id, pr_id, task_id, created_at) \
+                VALUES ('gh_acme_part', '2', 'part', '2026-10-01')";
+    node_side.exec(bind).unwrap();
+    let pull_request_is = |pull_request: Value| {
+        let repo = json!({
+            "name": "part", "url": "https://github.com/acme/part", "pullRequest": pull_request,
+        });
+        let record = json!({ "id": "s1", "workspaceId": "sandbox-s1", "repos": [repo] });
+        let records = Documents::new(node_side.clone(), "sandboxes").unwrap();
+        records.put("_server", "s1", &record.to_string(), 0).unwrap();
+    };
+    let (node, _) = node_answering([]).await;
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let read: ReadState = Arc::new(|_| panic!("its record says it"));
+    let resolves = ThreadResolves::new(chats, read);
+
+    let later = 1_790_812_800_000 + 60_000;
+    pull_request_is(json!({ "id": 2 }));
+    assert_eq!(resolves.run(&node, later).await.ok(), Some(0));
+    pull_request_is(json!({ "id": 2, "state": "merged" }));
+    assert_eq!(resolves.run(&node, later).await.ok(), Some(1));
+}
+
+#[tokio::test]
 async fn a_thread_that_asked_is_resolved_once_nothing_waits() {
     let data = tempfile::tempdir().unwrap();
     let (_, _, node_side) = upkeep(data.path(), json!([])).await;

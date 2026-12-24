@@ -371,6 +371,14 @@ impl ChatTurns {
         }
     }
 
+    /// Give messages that wait in `chat` their turn, now that its task in
+    /// `queue` is over.
+    pub(crate) async fn take_up(&self, queue: u64, chat: &str) {
+        if let (Some(after), Some((node, _))) = (self.0.after.get(), self.0.node.get()) {
+            after.take_up(node, queue, chat).await;
+        }
+    }
+
     /// Whether the task of `chat` runs here, with or without its provider yet.
     pub(crate) fn runs(&self, chat: &str) -> bool {
         self.0.running().contains_key(chat)

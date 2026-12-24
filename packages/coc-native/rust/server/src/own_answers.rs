@@ -7,7 +7,8 @@
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
 //! [`crate::own_turn_tools`], what ends a chat's work in
 //! [`crate::own_chat_ends`], what shortens its history in
-//! [`crate::own_chat_histories`], the other changes to a chat in
+//! [`crate::own_chat_histories`], the user's answers to posted questions in
+//! [`crate::own_questions`], the other changes to a chat in
 //! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
@@ -48,6 +49,7 @@ use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_peers::OwnPeers;
 use crate::own_providers::OwnProviders;
+use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
@@ -110,6 +112,7 @@ pub struct OwnAnswers {
     peers: Option<OwnPeers>,
     chat_apps: OwnChatApps,
     histories: Option<ChatHistories>,
+    questions: Option<ChatQuestions>,
     restart: Notify,
     /// For the pages' browsers and the server's own.
     pub(crate) browser: OwnBrowser,
@@ -151,6 +154,7 @@ impl OwnAnswers {
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
+            questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
             turn_tools,
             chat_context: ChatContext::new(&stores),
@@ -289,6 +293,15 @@ impl OwnAnswers {
             }
             "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
             "server-info" => self.server(body).await,
+            "project-rules" => {
+                let features = self.stores.settings.as_ref()?.snapshot()?.config.prop("features");
+                let servers = self.stores.remote_servers.as_ref().map(|servers| servers.list());
+                let ids = servers.unwrap_or_default().into_iter();
+                Ok(json!({
+                    "exclusiveWriter": features.prop("repoGroupExclusiveWriter") == Js::Bool(true),
+                    "serverIds": ids.map(|server| server.prop("id").js_string()).collect::<Vec<_>>(),
+                }))
+            }
             "project-clones" => {
                 Ok(json!({ "hostname": hostname(), "clones": self.places.clones.states() }))
             }
@@ -413,13 +426,20 @@ impl OwnAnswers {
         if settled.is_some() {
             return settled;
         }
+        let chat = body["chatId"].as_str().unwrap_or_default();
+        if let Some((answer, open)) = self.questions.as_ref()?.act(body).await {
+            if let Some(open) = open {
+                self.turn_tools.cards.show_open(chat, &open);
+                self.work_changed(chat).await;
+            }
+            return Some(answer);
+        }
         if let Some(answer) = self.recovery.as_ref()?.act(body).await {
             return Some(answer);
         }
         if let Some(answer) = self.limits.as_ref()?.act(body).await {
             return Some(answer);
         }
-        let chat = body["chatId"].as_str().unwrap_or_default();
         let answer = match self.edits.as_ref()?.act(body).await {
             Some(answer) => {
                 // The copy that was made.
