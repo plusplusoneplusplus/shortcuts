@@ -39,7 +39,9 @@ describe.skipIf(why)('the server log in the Rust front', () => {
         await until('a new line', () => streams.every(s => entries(s).length > before));
         // What is logged by the end of the last round reaches both within one.
         await new Promise(resolve => setTimeout(resolve, 1_000));
-        const [ours, node] = streams.map(entries);
+        // The first answer is sorted; a line that arrives later comes in after it.
+        const byTime = (lines: object[]) => (lines as { time: string }[]).sort((x, y) => Date.parse(x.time) - Date.parse(y.time));
+        const [ours, node] = streams.map(stream => byTime(entries(stream)));
         const shared = Math.min(ours.length, node.length);
         expect(shared).toBeGreaterThan(before);
         expect(ours.slice(-shared)).toEqual(node.slice(-shared));
