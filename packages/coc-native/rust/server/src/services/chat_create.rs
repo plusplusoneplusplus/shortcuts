@@ -255,7 +255,7 @@ impl ChatQueue {
         let task = self.add_task(chat_task(&req, project.as_ref())?, None).await?;
         let id = format!("{QUEUE_PREFIX}{task}");
         let chat = match self.reads.light(id.clone()).await? {
-            Some(light) => light.chat,
+            Some(light) => Chat { pad: None, ..light.chat },
             None => starting_chat(id.clone(), &req, project.as_ref()),
         };
         Ok(CreateChatResponse { chat: Some(chat), message: Some(first_message(&id, req)) })

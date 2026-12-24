@@ -2059,11 +2059,9 @@ describe('Queue Handler', () => {
                 },
                 config: { model: 'claude-sonnet-4.6', reasoningEffort: 'high', afterEffortTier: 'high', customModelEffort: true },
             });
-            await srv.store.addProcess({
-                id: `queue_${taskId}`, type: 'chat', promptPreview: 'first', fullPrompt: 'first',
+            await srv.store.updateProcess(`queue_${taskId}`, {
                 status: 'failed', error: 'Model "claude-sonnet-4.6" is not available',
-                startTime: new Date(), conversationTurns: [], metadata: { type: 'chat', provider: 'copilot', mode: 'ask' },
-            } as any);
+            });
             const res = await postJSON(`${srv.url}/api/queue/${taskId}/retry`, { provider: 'copilot' });
             expect(res.status).toBe(201);
             const task = JSON.parse(res.body).task;

@@ -243,6 +243,11 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const { chat, message } = body as Loose;
             const row = store.getDatabase().prepare('SELECT * FROM queue_tasks WHERE id = ?').get(chat.id.replace('queue_', '')) as Loose;
             expect(row, 'the task is stored').toBeTruthy();
+            if (message) {
+                expect(await store.getProcess(chat.id), 'the admitted chat is stored').toMatchObject({
+                    id: chat.id, metadata: { initialTurnPending: true },
+                });
+            }
             // Chats outside any repo share one queue.
             const task = { ...row, queue_position: undefined, payload: JSON.parse(row.payload), config: JSON.parse(row.config) };
             for (const file of task.payload.attachments ?? []) {expect(fs.existsSync(file.path)).toBe(true);}
