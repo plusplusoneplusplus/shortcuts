@@ -36,7 +36,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let accounts = accounts
         .map(|store| accounts::register(registry, &context.node, store, Providers::default()));
     let live = context.stores.settings.clone();
-    let service = Settings { node: context.node.clone(), live, keys: SettingKeys::new(accounts) };
+    let keys = SettingKeys::new(accounts)
+        .with_completion(context.stores.prompt_completion.clone());
+    let service = Settings { node: context.node.clone(), live, keys };
     let reader = service.clone();
     registry.register_unary(GET_SETTINGS, move |request| {
         let service = reader.clone();

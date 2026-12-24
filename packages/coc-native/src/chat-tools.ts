@@ -149,11 +149,26 @@ export class ChatSideNotesManager {
 
 export interface PromptAutocompleteSettings {
     enabled: boolean;
+    /** Empty means choose from the provider's live catalog. */
     model: string;
     timeoutMs: number;
     maxHistoryItems: number;
     maxCompletionChars: number;
     includeGlobalHistory: boolean;
+}
+
+export interface PromptAutocompleteStatus {
+    model?: string;
+    error?: string;
+}
+
+export interface PromptAutocompleteSelection extends PromptAutocompleteStatus {
+    reasoningEffort?: 'low';
+}
+
+/** An explicit available model, or a fast, low-cost model from this account's catalog. */
+export function promptAutocompleteModel(models: readonly { id: string }[], requested?: string, failures?: Readonly<Record<string, number>>): PromptAutocompleteSelection {
+    return run({ op: 'autocompleteModel', models, requested, failures });
 }
 
 /** The saved `promptAutocomplete.ai` settings with their defaults; `force` turns AI on whatever they say. */
@@ -171,6 +186,16 @@ export function promptCompletionPrompt(prefix: string, context: { recentProcessT
 /** The text to show after `prefix`, or null when the model's answer is no usable completion. */
 export function readPromptCompletion(response: string, prefix: string, maxChars: number): string | null {
     return run({ op: 'completion', response, prefix, maxChars });
+}
+
+export type PromptCompletionResult =
+    | { kind: 'suggestion'; completion: string }
+    | { kind: 'empty' }
+    | { kind: 'invalid' };
+
+/** Separate malformed replies from valid empty or locally filtered suggestions. */
+export function readPromptCompletionResult(response: string, prefix: string, maxChars: number): PromptCompletionResult {
+    return run({ op: 'completionResult', response, prefix, maxChars });
 }
 
 // ============================================================================

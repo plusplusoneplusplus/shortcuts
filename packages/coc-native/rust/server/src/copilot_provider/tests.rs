@@ -385,6 +385,7 @@ async fn a_history_is_shortened_on_the_chats_own_cli_or_one_for_this_alone() {
         session_id: session.into(),
         working_directory: host.data.path().to_string_lossy().into_owned(),
         instructions: instructions.map(str::to_owned),
+        codex_base_url: String::new(),
     };
     let starts = || host.sent("connect").len();
     // Nothing runs yet: the CLI for it is stopped again.
@@ -408,4 +409,27 @@ async fn a_history_is_shortened_on_the_chats_own_cli_or_one_for_this_alone() {
 
     let failed = host.provider.compact(&compact("missing", None)).await.unwrap_err();
     assert_eq!(failed, CompactError::Failed("Session not found: missing".into()));
+}
+
+#[tokio::test]
+async fn a_session_goes_back_on_a_cli_of_its_own() {
+    let host = host!();
+    let mut turn = host.turn("hello");
+    turn.settings.keep_warm = true;
+    let session = host.run(turn).await.0.session_id.unwrap();
+    let rewind = |event: &str| Rewind {
+        chat: "chat".into(),
+        session_id: session.clone(),
+        working_directory: host.data.path().to_string_lossy().into_owned(),
+        event_id: event.into(),
+    };
+    assert_eq!(host.provider.rewind(&rewind("e-1")).await, Ok(None));
+    let sent = host.sent("session.history.truncate");
+    assert_eq!(sent, [json!({ "sessionId": session, "eventId": "e-1" })]);
+    // The one with the whole history is gone, and the one for this too.
+    assert!(host.clis.clis.parked("chat").is_none());
+    assert_eq!(host.sent("runtime.shutdown").len(), host.sent("connect").len());
+
+    let failed = host.provider.rewind(&rewind("gone")).await;
+    assert_eq!(failed, Err(CompactError::Failed("Event not found: gone".into())));
 }

@@ -6,10 +6,11 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ShareAudience, ShareSchema, StorageAccountSchema, StorageProvider, StorageSignInSchema, StorageSignInState,
+    ShareAudience, ShareSchema, StorageAccountSchema, StorageSignInSchema, StorageSignInState,
     type Share, type ShareService, type StorageAccount, type StorageSignIn,
 } from '../gen/coc/v1/share_pb';
 
+const ONEDRIVE = { id: 'onedrive', name: 'OneDrive' };
 const SIGN_IN_MS = 15 * 60_000;
 
 /** One personal and one work account; each sign-in connects the next one. */
@@ -31,11 +32,11 @@ export function createMockShareService(): ServiceImpl<typeof ShareService> {
     };
 
     return {
-        listStorageAccounts: () => ({ accounts: [...accounts.values()], providers: [StorageProvider.ONEDRIVE] }),
+        listStorageAccounts: () => ({ accounts: [...accounts.values()], providers: [ONEDRIVE] }),
         createStorageSignIn: req => {
-            if (req.provider !== StorageProvider.ONEDRIVE) {throw new ConnectError('provider is required', Code.InvalidArgument);}
+            if (req.providerId !== ONEDRIVE.id) {throw new ConnectError('Unknown storage provider', Code.InvalidArgument);}
             const signIn = create(StorageSignInSchema, {
-                id: `sign-in-${++made}`, provider: req.provider, state: StorageSignInState.WAITING,
+                id: `sign-in-${++made}`, providerId: req.providerId, state: StorageSignInState.WAITING,
                 userCode: 'MOCK-CODE', verificationUri: 'https://example.com/device', expiresAt: BigInt(Date.now() + SIGN_IN_MS),
             });
             signIns.set(signIn.id, signIn);
@@ -45,11 +46,15 @@ export function createMockShareService(): ServiceImpl<typeof ShareService> {
             const signIn = known(signIns, req.id, 'Unknown sign-in');
             if (signIn.state !== StorageSignInState.WAITING) {return { signIn };}
             const person = PEOPLE.find(p => !accounts.has(p.id)) ?? PEOPLE[0];
-            const account = create(StorageAccountSchema, { provider: signIn.provider, ...person });
+            const account = create(StorageAccountSchema, { providerId: signIn.providerId, ...person });
             accounts.set(account.id, account);
-            const done = create(StorageSignInSchema, { id: signIn.id, provider: signIn.provider, state: StorageSignInState.DONE, account });
+            const done = create(StorageSignInSchema, { id: signIn.id, providerId: signIn.providerId, state: StorageSignInState.DONE, account });
             signIns.set(done.id, done);
             return { signIn: done };
+        },
+        answerStorageSignIn: req => {
+            known(signIns, req.id, 'Unknown sign-in');
+            throw new ConnectError("This sign-in doesn't wait for a code. Start again.", Code.FailedPrecondition);
         },
         deleteStorageSignIn: req => {
             known(signIns, req.id, 'Unknown sign-in');

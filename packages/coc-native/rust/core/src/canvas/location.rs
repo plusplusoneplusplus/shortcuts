@@ -270,7 +270,7 @@ fn followers(data_dir: &str, project: &str) -> Result<Vec<String>, Failure> {
 }
 
 /// The record folders in a folder; none when it is not there.
-fn record_ids(records: &str) -> Result<Vec<String>, Failure> {
+pub(super) fn record_ids(records: &str) -> Result<Vec<String>, Failure> {
     let names = match fsx::read_dir(records) {
         Ok(names) => names,
         Err(error) if error.is_absent() => return Ok(Vec::new()),
@@ -410,7 +410,7 @@ fn copy_file(from: &str, to: &str) -> Result<bool, Failure> {
 }
 
 /// Copies a tree that nothing else writes to.
-fn copy_tree(from: &str, to: &str) -> Result<(), Failure> {
+pub(super) fn copy_tree(from: &str, to: &str) -> Result<(), Failure> {
     for name in fsx::read_dir(from)? {
         let (source, target) = (join(&[from, &name]), join(&[to, &name]));
         let meta =

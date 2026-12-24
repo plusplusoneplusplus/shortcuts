@@ -430,6 +430,14 @@ fn resume(id: &str, cli: &Cli, config: &Path) -> Map<String, Value> {
     options
 }
 
+/// Have the next turn write a fork of `session` that ends before the message
+/// `event`; the fork's id. The session itself stays. Reads files: not for an
+/// async thread.
+pub(super) fn rewind(session: &str, event: &str, cli: &Cli, host: &Host) -> Result<String, String> {
+    let forks = ForkStore::new(&cli.coc_home, host.claude_config());
+    forks.record(forks.plan_rewind(session, event)?.fork)
+}
+
 /// A CLI that shortens a session's history.
 pub(super) struct Compact {
     pub launch: ClaudeSpawnOptions,

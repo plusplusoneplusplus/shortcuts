@@ -179,6 +179,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerSettingService(router, {
         ...deps.preferences,
+        promptSuggestions: deps.promptSuggestions,
         runtimeConfig: ctx.runtimeConfig,
         store: ctx.store,
     });

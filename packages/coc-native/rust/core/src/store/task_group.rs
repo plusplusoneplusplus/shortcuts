@@ -42,7 +42,7 @@ pub fn upsert_group(database: &Database, row: &Row) -> Result<()> {
              updated_at = excluded.updated_at, \
              completed_at = excluded.completed_at, \
              extra = COALESCE(excluded.extra, task_groups.extra)",
-        insert_sql("INSERT", "task_groups", &TASK_GROUP_COLUMNS)
+        insert_sql("task_groups", &TASK_GROUP_COLUMNS)
     );
     database.prepare(sql).run(&named(&TASK_GROUP_COLUMNS, row))?;
     Ok(())
@@ -61,7 +61,7 @@ pub fn get_member_rows(
     group_id: &str,
 ) -> Result<Vec<Row>> {
     database
-        .prepare(format!("{MEMBERS_OF_GROUP} ORDER BY member_index ASC, id ASC"))
+        .prepare(format!("{MEMBERS_OF_GROUP} ORDER BY member_index ASC NULLS FIRST, id ASC"))
         .all(&positional(vec![text(workspace_id), text(group_id)]))
 }
 
@@ -143,7 +143,7 @@ pub fn list_groups(
     }
     let members = database
         .prepare(
-            "SELECT * FROM task_group_members WHERE workspace_id = ? ORDER BY member_index ASC, id ASC",
+            "SELECT * FROM task_group_members WHERE workspace_id = ? ORDER BY member_index ASC NULLS FIRST, id ASC",
         )
         .all(&positional(vec![text(workspace_id)]))?;
     Ok(GroupList { groups, members })

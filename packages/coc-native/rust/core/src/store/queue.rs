@@ -5,7 +5,7 @@
 //! rows and back.
 
 use super::queue_persistence::INTERRUPTED_BY_RESTART;
-use super::sql::{insert_sql, named, optional_text, placeholders, positional, text};
+use super::sql::{named, optional_text, placeholders, positional, text, upsert_sql};
 use crate::sqlite::{Database, Result, Row, Value};
 
 /// Columns `upsert_queue_task` writes, in the TypeScript statement's order.
@@ -37,12 +37,28 @@ pub const QUEUE_TASK_COLUMNS: [&str; 25] = [
     "bot_control",
 ];
 
+const QUEUE_TASK_DEFAULTS: [(&str, &str); 5] = [
+    ("priority", "normal"),
+    ("status", "queued"),
+    ("kind", "task"),
+    ("payload", "{}"),
+    ("config", "{}"),
+];
+
 /// Insert or replace a queue row (a task or a pause marker). Missing columns
-/// bind NULL; unknown keys are ignored.
+/// bind NULL, or their default when they can't be NULL; unknown keys are
+/// ignored.
 pub fn upsert_queue_task(database: &Database, row: &Row) -> Result<()> {
+    let mut row = row.clone();
+    for (column, default) in QUEUE_TASK_DEFAULTS {
+        let value = row.entry(column.to_owned()).or_insert(Value::Null);
+        if *value == Value::Null {
+            *value = text(default);
+        }
+    }
     database
-        .prepare(insert_sql("INSERT OR REPLACE", "queue_tasks", &QUEUE_TASK_COLUMNS))
-        .run(&named(&QUEUE_TASK_COLUMNS, row))?;
+        .prepare(upsert_sql("queue_tasks", &QUEUE_TASK_COLUMNS, &["id"]))
+        .run(&named(&QUEUE_TASK_COLUMNS, &row))?;
     Ok(())
 }
 
@@ -91,6 +107,33 @@ pub fn get_open_task_row(database: &Database, process_id: &str) -> Result<Option
              ORDER BY status = 'running' DESC LIMIT 1",
         )
         .get(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))
+}
+
+/// A task that waits or runs.
+pub struct OpenTask {
+    pub running: bool,
+    pub payload: serde_json::Value,
+}
+
+/// The tasks of the chat that wait or run, in the queue's order.
+pub fn open_tasks_of(database: &Database, process_id: &str) -> Result<Vec<OpenTask>> {
+    let task_id = crate::forge_queue::to_task_id(process_id);
+    let rows = database
+        .prepare(
+            "SELECT status, payload FROM queue_tasks
+             WHERE status IN ('queued', 'running')
+               AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ? OR id = ?)
+             ORDER BY queue_position IS NULL, queue_position, created_at",
+        )
+        .all(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))?;
+    let task = |row: Row| OpenTask {
+        running: matches!(row.get("status"), Some(Value::Text(status)) if status == "running"),
+        payload: match row.get("payload") {
+            Some(Value::Text(payload)) => serde_json::from_str(payload).unwrap_or_default(),
+            _ => serde_json::Value::Null,
+        },
+    };
+    Ok(rows.into_iter().map(task).collect())
 }
 
 /// Queue rows, optionally of one repo and in the given statuses (none means
@@ -151,7 +194,7 @@ pub fn has_task_of_message(
         "SELECT 1 FROM queue_tasks
          WHERE (id = ? OR (json_extract(payload, '$.processId') = ?
              AND json_extract(payload, '$.deferredMessage.id') = ?))
-           AND error IS NOT ?",
+           AND error IS DISTINCT FROM ?",
     );
     let of = [task_id, process_id, message_id, INTERRUPTED_BY_RESTART];
     Ok(task.get(&positional(of.map(text).into()))?.is_some())

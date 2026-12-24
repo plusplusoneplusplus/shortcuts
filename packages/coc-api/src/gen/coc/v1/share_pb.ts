@@ -10,7 +10,33 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/share.proto.
  */
 export const file_coc_v1_share: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvc2hhcmUucHJvdG8SBmNvYy52MSKWAQoOU3RvcmFnZUFjY291bnQSCgoCaWQYASABKAkSKQoIcHJvdmlkZXIYAiABKA4yFy5jb2MudjEuU3RvcmFnZVByb3ZpZGVyEg0KBWxvZ2luGAMgASgJEhQKDGRpc3BsYXlfbmFtZRgEIAEoCRIoCglhdWRpZW5jZXMYBSADKA4yFS5jb2MudjEuU2hhcmVBdWRpZW5jZSLqAQoNU3RvcmFnZVNpZ25JbhIKCgJpZBgBIAEoCRIpCghwcm92aWRlchgCIAEoDjIXLmNvYy52MS5TdG9yYWdlUHJvdmlkZXISKQoFc3RhdGUYAyABKA4yGi5jb2MudjEuU3RvcmFnZVNpZ25JblN0YXRlEhEKCXVzZXJfY29kZRgEIAEoCRIYChB2ZXJpZmljYXRpb25fdXJpGAUgASgJEhIKCmV4cGlyZXNfYXQYBiABKAMSJwoHYWNjb3VudBgHIAEoCzIWLmNvYy52MS5TdG9yYWdlQWNjb3VudBINCgVlcnJvchgIIAEoCSJ+CgVTaGFyZRITCgtkb2N1bWVudF9pZBgBIAEoCRISCgphY2NvdW50X2lkGAIgASgJEgsKA3VybBgDIAEoCRInCghhdWRpZW5jZRgEIAEoDjIVLmNvYy52MS5TaGFyZUF1ZGllbmNlEhYKDmlzX291dF9vZl9kYXRlGAUgASgIIhwKGkxpc3RTdG9yYWdlQWNjb3VudHNSZXF1ZXN0InMKG0xpc3RTdG9yYWdlQWNjb3VudHNSZXNwb25zZRIoCghhY2NvdW50cxgBIAMoCzIWLmNvYy52MS5TdG9yYWdlQWNjb3VudBIqCglwcm92aWRlcnMYAiADKA4yFy5jb2MudjEuU3RvcmFnZVByb3ZpZGVyIkcKGkNyZWF0ZVN0b3JhZ2VTaWduSW5SZXF1ZXN0EikKCHByb3ZpZGVyGAEgASgOMhcuY29jLnYxLlN0b3JhZ2VQcm92aWRlciJFChtDcmVhdGVTdG9yYWdlU2lnbkluUmVzcG9uc2USJgoHc2lnbl9pbhgBIAEoCzIVLmNvYy52MS5TdG9yYWdlU2lnbkluIiUKF0dldFN0b3JhZ2VTaWduSW5SZXF1ZXN0EgoKAmlkGAEgASgJIkIKGEdldFN0b3JhZ2VTaWduSW5SZXNwb25zZRImCgdzaWduX2luGAEgASgLMhUuY29jLnYxLlN0b3JhZ2VTaWduSW4iKAoaRGVsZXRlU3RvcmFnZVNpZ25JblJlcXVlc3QSCgoCaWQYASABKAkiHQobRGVsZXRlU3RvcmFnZVNpZ25JblJlc3BvbnNlIikKG0RlbGV0ZVN0b3JhZ2VBY2NvdW50UmVxdWVzdBIKCgJpZBgBIAEoCSIeChxEZWxldGVTdG9yYWdlQWNjb3VudFJlc3BvbnNlIigKEUxpc3RTaGFyZXNSZXF1ZXN0EhMKC2RvY3VtZW50X2lkGAEgASgJIjMKEkxpc3RTaGFyZXNSZXNwb25zZRIdCgZzaGFyZXMYASADKAsyDS5jb2MudjEuU2hhcmUiZgoSQ3JlYXRlU2hhcmVSZXF1ZXN0EhMKC2RvY3VtZW50X2lkGAEgASgJEhIKCmFjY291bnRfaWQYAiABKAkSJwoIYXVkaWVuY2UYAyABKA4yFS5jb2MudjEuU2hhcmVBdWRpZW5jZSIzChNDcmVhdGVTaGFyZVJlc3BvbnNlEhwKBXNoYXJlGAEgASgLMg0uY29jLnYxLlNoYXJlIikKElVwZGF0ZVNoYXJlUmVxdWVzdBITCgtkb2N1bWVudF9pZBgBIAEoCSIzChNVcGRhdGVTaGFyZVJlc3BvbnNlEhwKBXNoYXJlGAEgASgLMg0uY29jLnYxLlNoYXJlIikKEkRlbGV0ZVNoYXJlUmVxdWVzdBITCgtkb2N1bWVudF9pZBgBIAEoCSIVChNEZWxldGVTaGFyZVJlc3BvbnNlKlIKD1N0b3JhZ2VQcm92aWRlchIgChxTVE9SQUdFX1BST1ZJREVSX1VOU1BFQ0lGSUVEEAASHQoZU1RPUkFHRV9QUk9WSURFUl9PTkVEUklWRRABKmsKDVNoYXJlQXVkaWVuY2USHgoaU0hBUkVfQVVESUVOQ0VfVU5TUEVDSUZJRUQQABIZChVTSEFSRV9BVURJRU5DRV9BTllPTkUQARIfChtTSEFSRV9BVURJRU5DRV9PUkdBTklaQVRJT04QAiqgAQoSU3RvcmFnZVNpZ25JblN0YXRlEiUKIVNUT1JBR0VfU0lHTl9JTl9TVEFURV9VTlNQRUNJRklFRBAAEiEKHVNUT1JBR0VfU0lHTl9JTl9TVEFURV9XQUlUSU5HEAESHgoaU1RPUkFHRV9TSUdOX0lOX1NUQVRFX0RPTkUQAhIgChxTVE9SQUdFX1NJR05fSU5fU1RBVEVfRkFJTEVEEAMyhQYKDFNoYXJlU2VydmljZRJeChNMaXN0U3RvcmFnZUFjY291bnRzEiIuY29jLnYxLkxpc3RTdG9yYWdlQWNjb3VudHNSZXF1ZXN0GiMuY29jLnYxLkxpc3RTdG9yYWdlQWNjb3VudHNSZXNwb25zZRJeChNDcmVhdGVTdG9yYWdlU2lnbkluEiIuY29jLnYxLkNyZWF0ZVN0b3JhZ2VTaWduSW5SZXF1ZXN0GiMuY29jLnYxLkNyZWF0ZVN0b3JhZ2VTaWduSW5SZXNwb25zZRJVChBHZXRTdG9yYWdlU2lnbkluEh8uY29jLnYxLkdldFN0b3JhZ2VTaWduSW5SZXF1ZXN0GiAuY29jLnYxLkdldFN0b3JhZ2VTaWduSW5SZXNwb25zZRJeChNEZWxldGVTdG9yYWdlU2lnbkluEiIuY29jLnYxLkRlbGV0ZVN0b3JhZ2VTaWduSW5SZXF1ZXN0GiMuY29jLnYxLkRlbGV0ZVN0b3JhZ2VTaWduSW5SZXNwb25zZRJhChREZWxldGVTdG9yYWdlQWNjb3VudBIjLmNvYy52MS5EZWxldGVTdG9yYWdlQWNjb3VudFJlcXVlc3QaJC5jb2MudjEuRGVsZXRlU3RvcmFnZUFjY291bnRSZXNwb25zZRJDCgpMaXN0U2hhcmVzEhkuY29jLnYxLkxpc3RTaGFyZXNSZXF1ZXN0GhouY29jLnYxLkxpc3RTaGFyZXNSZXNwb25zZRJGCgtDcmVhdGVTaGFyZRIaLmNvYy52MS5DcmVhdGVTaGFyZVJlcXVlc3QaGy5jb2MudjEuQ3JlYXRlU2hhcmVSZXNwb25zZRJGCgtVcGRhdGVTaGFyZRIaLmNvYy52MS5VcGRhdGVTaGFyZVJlcXVlc3QaGy5jb2MudjEuVXBkYXRlU2hhcmVSZXNwb25zZRJGCgtEZWxldGVTaGFyZRIaLmNvYy52MS5EZWxldGVTaGFyZVJlcXVlc3QaGy5jb2MudjEuRGVsZXRlU2hhcmVSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("ChJjb2MvdjEvc2hhcmUucHJvdG8SBmNvYy52MSIrCg9TdG9yYWdlUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSKAAQoOU3RvcmFnZUFjY291bnQSCgoCaWQYASABKAkSEwoLcHJvdmlkZXJfaWQYAiABKAkSDQoFbG9naW4YAyABKAkSFAoMZGlzcGxheV9uYW1lGAQgASgJEigKCWF1ZGllbmNlcxgFIAMoDjIVLmNvYy52MS5TaGFyZUF1ZGllbmNlItQBCg1TdG9yYWdlU2lnbkluEgoKAmlkGAEgASgJEhMKC3Byb3ZpZGVyX2lkGAIgASgJEikKBXN0YXRlGAMgASgOMhouY29jLnYxLlN0b3JhZ2VTaWduSW5TdGF0ZRIRCgl1c2VyX2NvZGUYBCABKAkSGAoQdmVyaWZpY2F0aW9uX3VyaRgFIAEoCRISCgpleHBpcmVzX2F0GAYgASgDEicKB2FjY291bnQYByABKAsyFi5jb2MudjEuU3RvcmFnZUFjY291bnQSDQoFZXJyb3IYCCABKAkifgoFU2hhcmUSEwoLZG9jdW1lbnRfaWQYASABKAkSEgoKYWNjb3VudF9pZBgCIAEoCRILCgN1cmwYAyABKAkSJwoIYXVkaWVuY2UYBCABKA4yFS5jb2MudjEuU2hhcmVBdWRpZW5jZRIWCg5pc19vdXRfb2ZfZGF0ZRgFIAEoCCIcChpMaXN0U3RvcmFnZUFjY291bnRzUmVxdWVzdCJzChtMaXN0U3RvcmFnZUFjY291bnRzUmVzcG9uc2USKAoIYWNjb3VudHMYASADKAsyFi5jb2MudjEuU3RvcmFnZUFjY291bnQSKgoJcHJvdmlkZXJzGAIgAygLMhcuY29jLnYxLlN0b3JhZ2VQcm92aWRlciIxChpDcmVhdGVTdG9yYWdlU2lnbkluUmVxdWVzdBITCgtwcm92aWRlcl9pZBgBIAEoCSJFChtDcmVhdGVTdG9yYWdlU2lnbkluUmVzcG9uc2USJgoHc2lnbl9pbhgBIAEoCzIVLmNvYy52MS5TdG9yYWdlU2lnbkluIiUKF0dldFN0b3JhZ2VTaWduSW5SZXF1ZXN0EgoKAmlkGAEgASgJIkIKGEdldFN0b3JhZ2VTaWduSW5SZXNwb25zZRImCgdzaWduX2luGAEgASgLMhUuY29jLnYxLlN0b3JhZ2VTaWduSW4iNgoaQW5zd2VyU3RvcmFnZVNpZ25JblJlcXVlc3QSCgoCaWQYASABKAkSDAoEY29kZRgCIAEoCSIdChtBbnN3ZXJTdG9yYWdlU2lnbkluUmVzcG9uc2UiKAoaRGVsZXRlU3RvcmFnZVNpZ25JblJlcXVlc3QSCgoCaWQYASABKAkiHQobRGVsZXRlU3RvcmFnZVNpZ25JblJlc3BvbnNlIikKG0RlbGV0ZVN0b3JhZ2VBY2NvdW50UmVxdWVzdBIKCgJpZBgBIAEoCSIeChxEZWxldGVTdG9yYWdlQWNjb3VudFJlc3BvbnNlIigKEUxpc3RTaGFyZXNSZXF1ZXN0EhMKC2RvY3VtZW50X2lkGAEgASgJIjMKEkxpc3RTaGFyZXNSZXNwb25zZRIdCgZzaGFyZXMYASADKAsyDS5jb2MudjEuU2hhcmUiZgoSQ3JlYXRlU2hhcmVSZXF1ZXN0EhMKC2RvY3VtZW50X2lkGAEgASgJEhIKCmFjY291bnRfaWQYAiABKAkSJwoIYXVkaWVuY2UYAyABKA4yFS5jb2MudjEuU2hhcmVBdWRpZW5jZSIzChNDcmVhdGVTaGFyZVJlc3BvbnNlEhwKBXNoYXJlGAEgASgLMg0uY29jLnYxLlNoYXJlIikKElVwZGF0ZVNoYXJlUmVxdWVzdBITCgtkb2N1bWVudF9pZBgBIAEoCSIzChNVcGRhdGVTaGFyZVJlc3BvbnNlEhwKBXNoYXJlGAEgASgLMg0uY29jLnYxLlNoYXJlIikKEkRlbGV0ZVNoYXJlUmVxdWVzdBITCgtkb2N1bWVudF9pZBgBIAEoCSIVChNEZWxldGVTaGFyZVJlc3BvbnNlKmsKDVNoYXJlQXVkaWVuY2USHgoaU0hBUkVfQVVESUVOQ0VfVU5TUEVDSUZJRUQQABIZChVTSEFSRV9BVURJRU5DRV9BTllPTkUQARIfChtTSEFSRV9BVURJRU5DRV9PUkdBTklaQVRJT04QAiqgAQoSU3RvcmFnZVNpZ25JblN0YXRlEiUKIVNUT1JBR0VfU0lHTl9JTl9TVEFURV9VTlNQRUNJRklFRBAAEiEKHVNUT1JBR0VfU0lHTl9JTl9TVEFURV9XQUlUSU5HEAESHgoaU1RPUkFHRV9TSUdOX0lOX1NUQVRFX0RPTkUQAhIgChxTVE9SQUdFX1NJR05fSU5fU1RBVEVfRkFJTEVEEAMy5QYKDFNoYXJlU2VydmljZRJeChNMaXN0U3RvcmFnZUFjY291bnRzEiIuY29jLnYxLkxpc3RTdG9yYWdlQWNjb3VudHNSZXF1ZXN0GiMuY29jLnYxLkxpc3RTdG9yYWdlQWNjb3VudHNSZXNwb25zZRJeChNDcmVhdGVTdG9yYWdlU2lnbkluEiIuY29jLnYxLkNyZWF0ZVN0b3JhZ2VTaWduSW5SZXF1ZXN0GiMuY29jLnYxLkNyZWF0ZVN0b3JhZ2VTaWduSW5SZXNwb25zZRJVChBHZXRTdG9yYWdlU2lnbkluEh8uY29jLnYxLkdldFN0b3JhZ2VTaWduSW5SZXF1ZXN0GiAuY29jLnYxLkdldFN0b3JhZ2VTaWduSW5SZXNwb25zZRJeChNBbnN3ZXJTdG9yYWdlU2lnbkluEiIuY29jLnYxLkFuc3dlclN0b3JhZ2VTaWduSW5SZXF1ZXN0GiMuY29jLnYxLkFuc3dlclN0b3JhZ2VTaWduSW5SZXNwb25zZRJeChNEZWxldGVTdG9yYWdlU2lnbkluEiIuY29jLnYxLkRlbGV0ZVN0b3JhZ2VTaWduSW5SZXF1ZXN0GiMuY29jLnYxLkRlbGV0ZVN0b3JhZ2VTaWduSW5SZXNwb25zZRJhChREZWxldGVTdG9yYWdlQWNjb3VudBIjLmNvYy52MS5EZWxldGVTdG9yYWdlQWNjb3VudFJlcXVlc3QaJC5jb2MudjEuRGVsZXRlU3RvcmFnZUFjY291bnRSZXNwb25zZRJDCgpMaXN0U2hhcmVzEhkuY29jLnYxLkxpc3RTaGFyZXNSZXF1ZXN0GhouY29jLnYxLkxpc3RTaGFyZXNSZXNwb25zZRJGCgtDcmVhdGVTaGFyZRIaLmNvYy52MS5DcmVhdGVTaGFyZVJlcXVlc3QaGy5jb2MudjEuQ3JlYXRlU2hhcmVSZXNwb25zZRJGCgtVcGRhdGVTaGFyZRIaLmNvYy52MS5VcGRhdGVTaGFyZVJlcXVlc3QaGy5jb2MudjEuVXBkYXRlU2hhcmVSZXNwb25zZRJGCgtEZWxldGVTaGFyZRIaLmNvYy52MS5EZWxldGVTaGFyZVJlcXVlc3QaGy5jb2MudjEuRGVsZXRlU2hhcmVSZXNwb25zZWIGcHJvdG8z");
+
+/**
+ * @generated from message coc.v1.StorageProvider
+ */
+export type StorageProvider = Message<"coc.v1.StorageProvider"> & {
+  /**
+   * Such as "onedrive".
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * What to call it, such as "OneDrive".
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message coc.v1.StorageProvider.
+ * Use `create(StorageProviderSchema)` to create a new message.
+ */
+export const StorageProviderSchema: GenMessage<StorageProvider> = /*@__PURE__*/
+  messageDesc(file_coc_v1_share, 0);
 
 /**
  * @generated from message coc.v1.StorageAccount
@@ -22,9 +48,9 @@ export type StorageAccount = Message<"coc.v1.StorageAccount"> & {
   id: string;
 
   /**
-   * @generated from field: coc.v1.StorageProvider provider = 2;
+   * @generated from field: string provider_id = 2;
    */
-  provider: StorageProvider;
+  providerId: string;
 
   /**
    * Such as an e-mail address.
@@ -51,7 +77,7 @@ export type StorageAccount = Message<"coc.v1.StorageAccount"> & {
  * Use `create(StorageAccountSchema)` to create a new message.
  */
 export const StorageAccountSchema: GenMessage<StorageAccount> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 0);
+  messageDesc(file_coc_v1_share, 1);
 
 /**
  * @generated from message coc.v1.StorageSignIn
@@ -63,9 +89,9 @@ export type StorageSignIn = Message<"coc.v1.StorageSignIn"> & {
   id: string;
 
   /**
-   * @generated from field: coc.v1.StorageProvider provider = 2;
+   * @generated from field: string provider_id = 2;
    */
-  provider: StorageProvider;
+  providerId: string;
 
   /**
    * @generated from field: coc.v1.StorageSignInState state = 3;
@@ -73,6 +99,9 @@ export type StorageSignIn = Message<"coc.v1.StorageSignIn"> & {
   state: StorageSignInState;
 
   /**
+   * The code to enter at `verification_uri`. Empty: that page shows a code
+   * instead, for AnswerStorageSignIn.
+   *
    * @generated from field: string user_code = 4;
    */
   userCode: string;
@@ -109,7 +138,7 @@ export type StorageSignIn = Message<"coc.v1.StorageSignIn"> & {
  * Use `create(StorageSignInSchema)` to create a new message.
  */
 export const StorageSignInSchema: GenMessage<StorageSignIn> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 1);
+  messageDesc(file_coc_v1_share, 2);
 
 /**
  * A shared artifact.
@@ -157,7 +186,7 @@ export type Share = Message<"coc.v1.Share"> & {
  * Use `create(ShareSchema)` to create a new message.
  */
 export const ShareSchema: GenMessage<Share> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 2);
+  messageDesc(file_coc_v1_share, 3);
 
 /**
  * @generated from message coc.v1.ListStorageAccountsRequest
@@ -170,7 +199,7 @@ export type ListStorageAccountsRequest = Message<"coc.v1.ListStorageAccountsRequ
  * Use `create(ListStorageAccountsRequestSchema)` to create a new message.
  */
 export const ListStorageAccountsRequestSchema: GenMessage<ListStorageAccountsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 3);
+  messageDesc(file_coc_v1_share, 4);
 
 /**
  * @generated from message coc.v1.ListStorageAccountsResponse
@@ -194,16 +223,16 @@ export type ListStorageAccountsResponse = Message<"coc.v1.ListStorageAccountsRes
  * Use `create(ListStorageAccountsResponseSchema)` to create a new message.
  */
 export const ListStorageAccountsResponseSchema: GenMessage<ListStorageAccountsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 4);
+  messageDesc(file_coc_v1_share, 5);
 
 /**
  * @generated from message coc.v1.CreateStorageSignInRequest
  */
 export type CreateStorageSignInRequest = Message<"coc.v1.CreateStorageSignInRequest"> & {
   /**
-   * @generated from field: coc.v1.StorageProvider provider = 1;
+   * @generated from field: string provider_id = 1;
    */
-  provider: StorageProvider;
+  providerId: string;
 };
 
 /**
@@ -211,7 +240,7 @@ export type CreateStorageSignInRequest = Message<"coc.v1.CreateStorageSignInRequ
  * Use `create(CreateStorageSignInRequestSchema)` to create a new message.
  */
 export const CreateStorageSignInRequestSchema: GenMessage<CreateStorageSignInRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 5);
+  messageDesc(file_coc_v1_share, 6);
 
 /**
  * @generated from message coc.v1.CreateStorageSignInResponse
@@ -228,7 +257,7 @@ export type CreateStorageSignInResponse = Message<"coc.v1.CreateStorageSignInRes
  * Use `create(CreateStorageSignInResponseSchema)` to create a new message.
  */
 export const CreateStorageSignInResponseSchema: GenMessage<CreateStorageSignInResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 6);
+  messageDesc(file_coc_v1_share, 7);
 
 /**
  * @generated from message coc.v1.GetStorageSignInRequest
@@ -245,7 +274,7 @@ export type GetStorageSignInRequest = Message<"coc.v1.GetStorageSignInRequest"> 
  * Use `create(GetStorageSignInRequestSchema)` to create a new message.
  */
 export const GetStorageSignInRequestSchema: GenMessage<GetStorageSignInRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 7);
+  messageDesc(file_coc_v1_share, 8);
 
 /**
  * @generated from message coc.v1.GetStorageSignInResponse
@@ -262,7 +291,42 @@ export type GetStorageSignInResponse = Message<"coc.v1.GetStorageSignInResponse"
  * Use `create(GetStorageSignInResponseSchema)` to create a new message.
  */
 export const GetStorageSignInResponseSchema: GenMessage<GetStorageSignInResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 8);
+  messageDesc(file_coc_v1_share, 9);
+
+/**
+ * @generated from message coc.v1.AnswerStorageSignInRequest
+ */
+export type AnswerStorageSignInRequest = Message<"coc.v1.AnswerStorageSignInRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string code = 2;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message coc.v1.AnswerStorageSignInRequest.
+ * Use `create(AnswerStorageSignInRequestSchema)` to create a new message.
+ */
+export const AnswerStorageSignInRequestSchema: GenMessage<AnswerStorageSignInRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_share, 10);
+
+/**
+ * @generated from message coc.v1.AnswerStorageSignInResponse
+ */
+export type AnswerStorageSignInResponse = Message<"coc.v1.AnswerStorageSignInResponse"> & {
+};
+
+/**
+ * Describes the message coc.v1.AnswerStorageSignInResponse.
+ * Use `create(AnswerStorageSignInResponseSchema)` to create a new message.
+ */
+export const AnswerStorageSignInResponseSchema: GenMessage<AnswerStorageSignInResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_share, 11);
 
 /**
  * @generated from message coc.v1.DeleteStorageSignInRequest
@@ -279,7 +343,7 @@ export type DeleteStorageSignInRequest = Message<"coc.v1.DeleteStorageSignInRequ
  * Use `create(DeleteStorageSignInRequestSchema)` to create a new message.
  */
 export const DeleteStorageSignInRequestSchema: GenMessage<DeleteStorageSignInRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 9);
+  messageDesc(file_coc_v1_share, 12);
 
 /**
  * @generated from message coc.v1.DeleteStorageSignInResponse
@@ -292,7 +356,7 @@ export type DeleteStorageSignInResponse = Message<"coc.v1.DeleteStorageSignInRes
  * Use `create(DeleteStorageSignInResponseSchema)` to create a new message.
  */
 export const DeleteStorageSignInResponseSchema: GenMessage<DeleteStorageSignInResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 10);
+  messageDesc(file_coc_v1_share, 13);
 
 /**
  * @generated from message coc.v1.DeleteStorageAccountRequest
@@ -309,7 +373,7 @@ export type DeleteStorageAccountRequest = Message<"coc.v1.DeleteStorageAccountRe
  * Use `create(DeleteStorageAccountRequestSchema)` to create a new message.
  */
 export const DeleteStorageAccountRequestSchema: GenMessage<DeleteStorageAccountRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 11);
+  messageDesc(file_coc_v1_share, 14);
 
 /**
  * @generated from message coc.v1.DeleteStorageAccountResponse
@@ -322,7 +386,7 @@ export type DeleteStorageAccountResponse = Message<"coc.v1.DeleteStorageAccountR
  * Use `create(DeleteStorageAccountResponseSchema)` to create a new message.
  */
 export const DeleteStorageAccountResponseSchema: GenMessage<DeleteStorageAccountResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 12);
+  messageDesc(file_coc_v1_share, 15);
 
 /**
  * @generated from message coc.v1.ListSharesRequest
@@ -341,7 +405,7 @@ export type ListSharesRequest = Message<"coc.v1.ListSharesRequest"> & {
  * Use `create(ListSharesRequestSchema)` to create a new message.
  */
 export const ListSharesRequestSchema: GenMessage<ListSharesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 13);
+  messageDesc(file_coc_v1_share, 16);
 
 /**
  * @generated from message coc.v1.ListSharesResponse
@@ -358,7 +422,7 @@ export type ListSharesResponse = Message<"coc.v1.ListSharesResponse"> & {
  * Use `create(ListSharesResponseSchema)` to create a new message.
  */
 export const ListSharesResponseSchema: GenMessage<ListSharesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 14);
+  messageDesc(file_coc_v1_share, 17);
 
 /**
  * @generated from message coc.v1.CreateShareRequest
@@ -387,7 +451,7 @@ export type CreateShareRequest = Message<"coc.v1.CreateShareRequest"> & {
  * Use `create(CreateShareRequestSchema)` to create a new message.
  */
 export const CreateShareRequestSchema: GenMessage<CreateShareRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 15);
+  messageDesc(file_coc_v1_share, 18);
 
 /**
  * @generated from message coc.v1.CreateShareResponse
@@ -404,7 +468,7 @@ export type CreateShareResponse = Message<"coc.v1.CreateShareResponse"> & {
  * Use `create(CreateShareResponseSchema)` to create a new message.
  */
 export const CreateShareResponseSchema: GenMessage<CreateShareResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 16);
+  messageDesc(file_coc_v1_share, 19);
 
 /**
  * @generated from message coc.v1.UpdateShareRequest
@@ -421,7 +485,7 @@ export type UpdateShareRequest = Message<"coc.v1.UpdateShareRequest"> & {
  * Use `create(UpdateShareRequestSchema)` to create a new message.
  */
 export const UpdateShareRequestSchema: GenMessage<UpdateShareRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 17);
+  messageDesc(file_coc_v1_share, 20);
 
 /**
  * @generated from message coc.v1.UpdateShareResponse
@@ -438,7 +502,7 @@ export type UpdateShareResponse = Message<"coc.v1.UpdateShareResponse"> & {
  * Use `create(UpdateShareResponseSchema)` to create a new message.
  */
 export const UpdateShareResponseSchema: GenMessage<UpdateShareResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 18);
+  messageDesc(file_coc_v1_share, 21);
 
 /**
  * @generated from message coc.v1.DeleteShareRequest
@@ -455,7 +519,7 @@ export type DeleteShareRequest = Message<"coc.v1.DeleteShareRequest"> & {
  * Use `create(DeleteShareRequestSchema)` to create a new message.
  */
 export const DeleteShareRequestSchema: GenMessage<DeleteShareRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 19);
+  messageDesc(file_coc_v1_share, 22);
 
 /**
  * @generated from message coc.v1.DeleteShareResponse
@@ -468,28 +532,7 @@ export type DeleteShareResponse = Message<"coc.v1.DeleteShareResponse"> & {
  * Use `create(DeleteShareResponseSchema)` to create a new message.
  */
 export const DeleteShareResponseSchema: GenMessage<DeleteShareResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_share, 20);
-
-/**
- * @generated from enum coc.v1.StorageProvider
- */
-export enum StorageProvider {
-  /**
-   * @generated from enum value: STORAGE_PROVIDER_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * @generated from enum value: STORAGE_PROVIDER_ONEDRIVE = 1;
-   */
-  ONEDRIVE = 1,
-}
-
-/**
- * Describes the enum coc.v1.StorageProvider.
- */
-export const StorageProviderSchema: GenEnum<StorageProvider> = /*@__PURE__*/
-  enumDesc(file_coc_v1_share, 0);
+  messageDesc(file_coc_v1_share, 23);
 
 /**
  * Who can open a link. Every link only shows the file.
@@ -521,7 +564,7 @@ export enum ShareAudience {
  * Describes the enum coc.v1.ShareAudience.
  */
 export const ShareAudienceSchema: GenEnum<ShareAudience> = /*@__PURE__*/
-  enumDesc(file_coc_v1_share, 1);
+  enumDesc(file_coc_v1_share, 0);
 
 /**
  * @generated from enum coc.v1.StorageSignInState
@@ -533,7 +576,7 @@ export enum StorageSignInState {
   UNSPECIFIED = 0,
 
   /**
-   * Waiting for the person to enter `user_code` at `verification_uri`.
+   * Waiting for the person to sign in at `verification_uri`.
    *
    * @generated from enum value: STORAGE_SIGN_IN_STATE_WAITING = 1;
    */
@@ -554,7 +597,7 @@ export enum StorageSignInState {
  * Describes the enum coc.v1.StorageSignInState.
  */
 export const StorageSignInStateSchema: GenEnum<StorageSignInState> = /*@__PURE__*/
-  enumDesc(file_coc_v1_share, 2);
+  enumDesc(file_coc_v1_share, 1);
 
 /**
  * ShareService shares artifacts through a person's own cloud storage: a copy
@@ -575,7 +618,7 @@ export const ShareService: GenService<{
     output: typeof ListStorageAccountsResponseSchema;
   },
   /**
-   * Starts a device-code sign-in; poll GetStorageSignIn. Signing in to an
+   * Starts a sign-in with a code; poll GetStorageSignIn. Signing in to an
    * account that is connected already renews it.
    *
    * @generated from rpc coc.v1.ShareService.CreateStorageSignIn
@@ -592,6 +635,17 @@ export const ShareService: GenService<{
     methodKind: "unary";
     input: typeof GetStorageSignInRequestSchema;
     output: typeof GetStorageSignInResponseSchema;
+  },
+  /**
+   * Enters the code that the provider's page shows, for a sign-in without a
+   * `user_code`. FAILED_PRECONDITION when it doesn't wait for one.
+   *
+   * @generated from rpc coc.v1.ShareService.AnswerStorageSignIn
+   */
+  answerStorageSignIn: {
+    methodKind: "unary";
+    input: typeof AnswerStorageSignInRequestSchema;
+    output: typeof AnswerStorageSignInResponseSchema;
   },
   /**
    * Cancels it.

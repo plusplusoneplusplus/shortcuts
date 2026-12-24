@@ -344,6 +344,7 @@ describe('feature toggle settings-tab placement', () => {
         'codex.backgroundCompaction': 'ai',
         'features.gitWorktreeExecution': 'ai',
         'features.linkedPullRequests': 'ai',
+        'features.moveThreads': 'sandboxes',
         // Chat (functional chat behavior only; chat UI lives on Appearance)
         'features.chatPad': 'chat',
         'chat.orchestratorAutoCompactTokens': 'chat',

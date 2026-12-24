@@ -1,10 +1,15 @@
 /** configSettingsCards — presentational cards for the AI behavior, Chat and Appearance settings pages. */
+import { useEffect, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
 import { AdminAdvanced, AdminInputSuffix, AdminRow, AdminSeg, AdminToggle, SourceBadge } from './adminControls';
 import { LANGUAGES, type LanguageSetting } from '@plusplusoneplusplus/coc-shared/i18n';
 import type { Theme, ToolCompactness } from './useAdminPreferencesForm';
 import { tr } from '../../i18n';
 import { Tr } from '../../i18n/Tr';
+import { useAdminServer } from './adminTarget';
+import { getPromptAutocompleteStatus, type PromptAutocompleteStatus } from '../api/settings';
+import { startLiveRead } from '../api/liveRead';
+import { getSpaCocClientErrorMessage } from '../api/cocClient';
 
 interface SourceProps {
     sources: Record<string, string>;
@@ -184,6 +189,27 @@ export function AppearanceCard({
     toolCompactness, setToolCompactness,
     dirty, saving, onSave, onCancel, sources, isDefaultValue,
 }: AppearanceCardProps) {
+    const { client } = useAdminServer();
+    const [status, setStatus] = useState<PromptAutocompleteStatus>({});
+    useEffect(() => {
+        setStatus({});
+        if (!promptAutocompleteEnabled || !promptAutocompleteAiEnabled) {return;}
+        let current = true;
+        const reading = startLiveRead({
+            inAdmin: true,
+            everyMs: 10_000,
+            read: async () => {
+                try {
+                    const status = await getPromptAutocompleteStatus(client);
+                    if (current) {setStatus(status);}
+                } catch (error) {
+                    if (current) {setStatus({ error: getSpaCocClientErrorMessage(error, tr('admin.requestFailed')) });}
+                }
+            },
+        });
+        return () => { current = false; reading.stop(); };
+    }, [client, promptAutocompleteEnabled, promptAutocompleteAiEnabled]);
+
     return (
         <SettingsCard
             title={tr('admin.themeLanguageChatDisplay')}
@@ -246,7 +272,12 @@ export function AppearanceCard({
             </AdminRow>
             <AdminRow
                 name={tr('admin.useAiForTypingSuggestions')}
-                hint={tr('admin.writeTheSuggestionsWithAiFrom')}
+                hint={<>
+                    {tr('admin.writeTheSuggestionsWithAiFrom')}
+                    {status.error
+                        ? <div style={{ color: 'var(--ar-danger)' }} data-testid="prompt-autocomplete-error">{status.error}</div>
+                        : status.model && <div data-testid="prompt-autocomplete-model">{tr('admin.typingSuggestionModel', { model: status.model })}</div>}
+                </>}
             >
                 <AdminToggle
                     checked={promptAutocompleteAiEnabled}

@@ -28,7 +28,7 @@ use super::ids::{
     is_artifact_canvas_type, is_canvas_type, is_valid_canvas_id, normalize_canvas_language,
 };
 use super::js;
-use super::location::{self, move_dir, Place};
+use super::location::{self, copy_tree, move_dir, record_ids, Place};
 use super::lock::WriteQueue;
 use crate::transcripts::json::Json;
 use crate::transcripts::turns::{is_js_space, js_trim};
@@ -96,6 +96,9 @@ enum Shelf {
     Runtime,
     Artifacts,
 }
+
+const SHELVES: [(Shelf, &str); 2] =
+    [(Shelf::Runtime, CANVASES_DIR_NAME), (Shelf::Artifacts, ARTIFACTS_DIR_NAME)];
 
 pub struct CanvasStore {
     data_dir: String,
@@ -869,6 +872,74 @@ impl CanvasStore {
             }
         }
         Ok(moved)
+    }
+
+    /// Copies every record of a workspace to the new folder `into`, for
+    /// [`CanvasStore::unpack_records`] on another computer.
+    pub fn pack_records(&self, ws: &str, into: &str) -> Result<(), Failure> {
+        let at = self.open(ws)?;
+        at.check()?;
+        for (shelf, name) in SHELVES {
+            for id in record_ids(&self.workspace_root(shelf, &at))? {
+                let (from, to) = (self.canvas_dir(shelf, &at, &id), join(&[into, name, &id]));
+                self.exclusive(ws, &id, || copy_tree(&from, &to))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fails when records could not be put in the workspace now.
+    pub fn check_place(&self, ws: &str) -> Result<(), Failure> {
+        self.open(ws)?.check()
+    }
+
+    /// Moves the records that [`CanvasStore::pack_records`] copied to `from`
+    /// into a workspace. Can be repeated. A copy that their chats left in
+    /// another sandbox here, when they moved away earlier, goes.
+    pub fn unpack_records(&self, from: &str, ws: &str) -> Result<(), Failure> {
+        let at = self.open(ws)?;
+        at.check()?;
+        for (shelf, name) in SHELVES {
+            let packed = join(&[from, name]);
+            for id in record_ids(&packed)? {
+                let source = join(&[&packed, &id]);
+                let descriptor = join(&[&source, DESCRIPTOR_FILE]);
+                if let Some(mut value) = js::parse(&fsx::read_text(&descriptor)?) {
+                    let chat = js::get(&value, "processId").cloned();
+                    self.delete_left_behind(&id, ws, chat.as_ref())?;
+                    js::set(&mut value, "workspaceId", Json::Str(ws.to_owned()));
+                    fsx::write_file_atomic(&descriptor, js::pretty(&value).as_bytes())?;
+                }
+                let target = self.canvas_dir(shelf, &at, &id);
+                fsx::mkdir_p(&self.workspace_root(shelf, &at))?;
+                self.exclusive(ws, &id, || {
+                    let root = if shelf == Shelf::Artifacts { &at.root } else { &self.data_dir };
+                    fsx::remove_managed_path(root, &target)?;
+                    move_dir(&source, &target)
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Deletes the record in the other sandboxes where the same chat has it.
+    fn delete_left_behind(&self, id: &str, ws: &str, chat: Option<&Json>) -> Result<(), Failure> {
+        // An error says that a folder is away: what is in it stays.
+        for other in self.find_workspace_ids(id).unwrap_or_default() {
+            if other == ws || !other.starts_with("sandbox-") {
+                continue;
+            }
+            let at = self.open(&other)?;
+            let same = |shelf| {
+                self.read_descriptor(shelf, &at, id)
+                    .is_some_and(|known| chat.is_some() && js::get(&known, "processId") == chat)
+            };
+            if SHELVES.iter().any(|(shelf, _)| same(*shelf)) {
+                drop(at);
+                self.delete_canvas(&other, id)?;
+            }
+        }
+        Ok(())
     }
 
     /// Remove a record with its versions, comments and files.

@@ -1,6 +1,6 @@
 //! Workspace registry rows, the workspace id rename and storage counts.
 
-use super::sql::{assignments, insert_sql, integer, named, positional, text};
+use super::sql::{assignments, integer, named, positional, text, upsert_sql};
 use crate::sqlite::{Database, Result, Row, Value};
 
 /// Columns `register_workspace` writes.
@@ -51,7 +51,7 @@ pub const WORKSPACE_ID_REFERENCE_COLUMNS: [(&str, &str); 13] = [
 /// Insert or replace a workspace. Missing columns bind NULL.
 pub fn register_workspace(database: &Database, workspace: &Row) -> Result<()> {
     database
-        .prepare(insert_sql("INSERT OR REPLACE", "workspaces", &WORKSPACE_COLUMNS))
+        .prepare(upsert_sql("workspaces", &WORKSPACE_COLUMNS, &["id"]))
         .run(&named(&WORKSPACE_COLUMNS, workspace))?;
     Ok(())
 }
@@ -111,7 +111,7 @@ pub fn rename_workspace_id(database: &Database, old_id: &str, new_id: &str) -> R
                 "UPDATE processes SET metadata = CASE \
                    WHEN json_valid(metadata) AND json_type(metadata) = 'object' \
                      THEN json_set(metadata, '$.workspaceId', ?1) \
-                   ELSE json_object('workspaceId', ?1) END \
+                   ELSE json_set('{}', '$.workspaceId', ?1) END \
                  WHERE workspace_id = ?2",
             )
             .run(&positional(vec![text(new_id), text(old_id)]))?;
