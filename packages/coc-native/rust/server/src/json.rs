@@ -6,28 +6,30 @@
 //! keeps the order of its fields. The entries of a `map` field come out sorted
 //! by key: Rust keeps no insertion order, so theirs can differ from Node's.
 //!
-//! [`decode`] is strict: it reads only the spelling clients write and answers
-//! `None` for everything else, also for some bodies connect-es would take, so
-//! Node decides those and words their errors. The fields of a `Struct` come out
-//! in JavaScript's order.
+//! [`decode`] reads what connect-es reads and refuses the rest in its words,
+//! except for a text that is no JSON at all: V8's words for that are its own.
+//! Fields it doesn't know and enum names it doesn't know are left out. The
+//! fields of a `Struct` come out in JavaScript's order.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::json::{Entry, Kind as JsonKind, ListValue, Struct, Value as JsonValue};
 use coc_api::{Message, Name};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repos::pr_review_state::date_parse;
+use coc_native_core::schedules::js_trim;
 use coc_native_core::transcripts::json::{write_js_number, write_js_string};
-use prost_reflect::{Cardinality, DescriptorPool, FieldDescriptor, Kind, MessageDescriptor};
+use prost_reflect::{
+    Cardinality, DescriptorPool, FieldDescriptor, Kind, MessageDescriptor, OneofDescriptor,
+};
 
 static POOL: LazyLock<DescriptorPool> =
     LazyLock::new(|| DescriptorPool::decode(coc_api::DESCRIPTORS).expect("the coc.v1 descriptors"));
 
-/// Messages nested deeper than this go to Node, which stops at 100.
-const MAX_DEPTH: usize = 50;
-/// The largest integer a JSON number holds exactly.
-const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
+/// Messages nested deeper than this are refused.
+const MAX_DEPTH: usize = 100;
 
 fn descriptor(full_name: &str) -> MessageDescriptor {
     POOL.get_message_by_name(full_name).expect("a message of the coc.v1 descriptors")
@@ -35,109 +37,280 @@ fn descriptor(full_name: &str) -> MessageDescriptor {
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 
-/// The message in a JSON body, or `None` to leave the body to Node.
-pub fn decode<M: Message + Name + Default>(body: &[u8]) -> Option<M> {
-    M::decode(decode_named(&M::full_name(), body)?.as_slice()).ok()
+/// Why a body is refused.
+type Read<T> = Result<T, String>;
+
+/// The message in a JSON body, or connect-es's reason to refuse it.
+pub fn decode<M: Message + Name + Default>(body: &[u8]) -> Read<M> {
+    let name = M::full_name();
+    // All that prost can still refuse are objects nested deeper than it reads.
+    M::decode(decode_named(&name, body)?.as_slice())
+        .map_err(|_| format!("cannot decode message {name} from JSON: it is nested too deeply"))
 }
 
 /// [`decode`] by message name, to wire bytes.
-pub fn decode_named(full_name: &str, body: &[u8]) -> Option<Vec<u8>> {
-    let body = std::str::from_utf8(body).ok()?;
+pub fn decode_named(full_name: &str, body: &[u8]) -> Read<Vec<u8>> {
+    let refused = |why: String| format!("cannot decode message {full_name} from JSON: {why}");
+    // As `TextDecoder` reads it.
+    let body = String::from_utf8_lossy(body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body));
     // Refuses the half of a surrogate pair, which `Js` would replace.
-    serde_json::from_str::<serde_json::Value>(body).ok()?;
-    read_message(&descriptor(full_name), &Js::parse(body)?, 0)
+    serde_json::from_str::<serde_json::Value>(&body).map_err(|error| refused(error.to_string()))?;
+    let json = Js::parse(&body).ok_or_else(|| refused("it is no JSON".to_owned()))?;
+    if let Some(key) = duplicate_key(&body) {
+        return Err(refused(format!("duplicate object key \"{key}\"")));
+    }
+    read_message(&descriptor(full_name), &json, 1)
 }
 
-fn read_message(desc: &MessageDescriptor, json: &Js, depth: usize) -> Option<Vec<u8>> {
+/// The first key that an object in the JSON text `body` has twice.
+fn duplicate_key(body: &str) -> Option<String> {
+    // The keys of each open object; none for an array.
+    let mut open: Vec<Option<HashSet<String>>> = Vec::new();
+    let mut key_next = false;
+    let mut at = 0;
+    let bytes = body.as_bytes();
+    while at < bytes.len() {
+        match bytes[at] {
+            b'{' => {
+                open.push(Some(HashSet::new()));
+                key_next = true;
+            }
+            b'[' => {
+                open.push(None);
+                key_next = false;
+            }
+            b'}' | b']' => {
+                open.pop();
+                key_next = false;
+            }
+            b',' => key_next = matches!(open.last(), Some(Some(_))),
+            b':' => key_next = false,
+            b'"' => {
+                let start = at;
+                at += 1;
+                while bytes[at] != b'"' {
+                    at += if bytes[at] == b'\\' { 2 } else { 1 };
+                }
+                if let (true, Some(Some(keys))) = (key_next, open.last_mut()) {
+                    let key: String = serde_json::from_str(&body[start..=at]).ok()?;
+                    if let Some(twice) = keys.replace(key) {
+                        return Some(twice);
+                    }
+                }
+                key_next = false;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    None
+}
+
+/// protobuf-es's `formatVal`.
+fn shown(value: &Js) -> String {
+    match value {
+        Js::Undef => "undefined".to_owned(),
+        Js::Null => "null".to_owned(),
+        Js::Bool(value) => value.to_string(),
+        Js::Num(_) => value.js_string(),
+        Js::Str(text) if text.encode_utf16().count() > 30 => "string".to_owned(),
+        Js::Str(text) => format!("\"{}\"", text.replace('"', "\\\"")),
+        Js::Arr(items) => format!("Array({})", items.len()),
+        Js::Obj(_) => "object".to_owned(),
+    }
+}
+
+fn no_message(desc: &MessageDescriptor, why: &str) -> String {
+    format!("cannot decode message {} from JSON: {why}", desc.full_name())
+}
+
+fn no_field(field: &FieldDescriptor, why: &str) -> String {
+    let message = field.parent_message().full_name().to_owned();
+    format!("cannot decode field {message}.{} from JSON: {why}", field.name())
+}
+
+fn read_message(desc: &MessageDescriptor, json: &Js, depth: usize) -> Read<Vec<u8>> {
     if depth > MAX_DEPTH {
-        return None;
+        return Err(no_message(desc, &too_deep()));
     }
     if desc.full_name().starts_with("google.protobuf.") {
-        return read_well_known(desc, json);
+        return read_well_known(desc, json, depth);
     }
     if !matches!(json, Js::Obj(_)) {
-        return None;
+        return Err(no_message(desc, &shown(json)));
     }
     let mut message = Vec::new();
-    let mut oneofs = Vec::new();
-    for field in desc.fields() {
-        let (name, json_name) = (field.name(), field.json_name());
-        let value = match (json.get(json_name), json.get(name)) {
-            (Some(_), Some(_)) if name != json_name => return None,
-            (Some(value), _) | (None, Some(value)) => value,
-            (None, None) => continue,
-        };
-        // `null` leaves a field unset, except the type that holds a null.
-        if *value == Js::Null
-            && !matches!(field.kind(), Kind::Message(m) if m.full_name() == "google.protobuf.Value")
-        {
-            continue;
+    let mut fields = HashSet::new();
+    let mut oneofs: Vec<(OneofDescriptor, String)> = Vec::new();
+    for (key, value) in json.js_entries() {
+        let field = desc.get_field_by_json_name(key).or_else(|| desc.get_field_by_name(key));
+        let Some(field) = field else { continue };
+        if !fields.insert(field.number()) {
+            return Err(no_field(&field, "set multiple times"));
         }
-        if let Some(oneof) = field.containing_oneof() {
-            if oneofs.contains(&oneof) {
-                return None;
+        let kind = field.kind();
+        let oneof = field.containing_oneof().filter(|oneof| !oneof.is_synthetic());
+        if let Some(oneof) = oneof {
+            if *value == Js::Null && !matches!(kind, Kind::Message(_) | Kind::Enum(_)) {
+                continue;
             }
-            oneofs.push(oneof);
+            if let Some((_, first)) = oneofs.iter().find(|(seen, _)| *seen == oneof) {
+                let (message, name) = (desc.full_name(), oneof.name());
+                return Err(format!(
+                    "cannot decode oneof {message}.{name} from JSON: \
+                     oneof set multiple times by {first} and {}",
+                    field.name()
+                ));
+            }
+            oneofs.push((oneof, field.name().to_owned()));
+        }
+        // `null` leaves a field unset, except the type that holds a null.
+        if *value == Js::Null && !holds_null(&kind) {
+            continue;
         }
         read_field(&mut message, &field, value, depth)?;
     }
-    Some(message)
+    Ok(message)
 }
 
-fn read_field(out: &mut Vec<u8>, field: &FieldDescriptor, json: &Js, depth: usize) -> Option<()> {
+fn too_deep() -> String {
+    format!("maximum recursion depth of {MAX_DEPTH} reached")
+}
+
+fn holds_null(kind: &Kind) -> bool {
+    matches!(kind, Kind::Message(message) if message.full_name() == "google.protobuf.Value")
+}
+
+fn read_field(out: &mut Vec<u8>, field: &FieldDescriptor, json: &Js, depth: usize) -> Read<()> {
     let kind = field.kind();
-    if field.is_map() {
-        let Kind::Message(entry) = kind else { return None };
-        if entry.map_entry_key_field().kind() != Kind::String || !matches!(json, Js::Obj(_)) {
-            return None;
+    if let (true, Kind::Message(entry)) = (field.is_map(), &kind) {
+        if !matches!(json, Js::Obj(_)) {
+            return Err(no_field(field, &format!("expected object, got {}", shown(json))));
         }
+        // `coc.v1` has only string keys.
         let kind = entry.map_entry_value_field().kind();
         for (key, value) in json.js_entries() {
+            if *value == Js::Null && !holds_null(&kind) {
+                return Err(no_field(field, "map value must not be null"));
+            }
             let mut entry = Vec::new();
             put_bytes(&mut entry, 1, key.as_bytes());
-            read_value(&mut entry, 2, &kind, value, depth)?;
-            put_bytes(out, field.number(), &entry);
+            let place = || format!("map entry {}: ", shown(&Js::str(key)));
+            if read_value(&mut entry, (field, 2), &kind, value, depth, &place)? {
+                put_bytes(out, field.number(), &entry);
+            }
         }
-        return Some(());
+        return Ok(());
     }
     if field.cardinality() == Cardinality::Repeated {
-        let Js::Arr(items) = json else { return None };
-        return items
-            .iter()
-            .try_for_each(|item| read_value(out, field.number(), &kind, item, depth));
+        let Js::Arr(items) = json else {
+            return Err(no_field(field, &format!("expected Array, got {}", shown(json))));
+        };
+        let mut read = 0;
+        for item in items {
+            if *item == Js::Null && !holds_null(&kind) {
+                return Err(no_field(field, "list item must not be null"));
+            }
+            let place = || format!("list item #{}: ", read + 1);
+            read +=
+                usize::from(read_value(out, (field, field.number()), &kind, item, depth, &place)?);
+        }
+        return Ok(());
     }
-    read_value(out, field.number(), &kind, json, depth)
+    read_value(out, (field, field.number()), &kind, json, depth, &String::new).map(|_| ())
 }
 
-/// Writes one value as field `number` of a message.
-fn read_value(out: &mut Vec<u8>, number: u32, kind: &Kind, json: &Js, depth: usize) -> Option<()> {
-    let value = match (kind, json) {
-        (Kind::Bool, Js::Bool(value)) => u64::from(*value),
-        (Kind::Double, Js::Num(value)) => value.to_bits(),
-        // A negative int32 is sign-extended.
-        (Kind::Int32 | Kind::Sfixed32, _) => {
-            i64::from(i32::try_from(read_integer(json)?).ok()?) as u64
+/// Writes one value of `field` as field `number` of a message. `false`: it is
+/// an enum name this version doesn't know, which is left out. `place` says
+/// which value of the field it is.
+fn read_value(
+    out: &mut Vec<u8>,
+    (field, number): (&FieldDescriptor, u32),
+    kind: &Kind,
+    json: &Js,
+    depth: usize,
+    place: &dyn Fn() -> String,
+) -> Read<bool> {
+    let expected =
+        |what: &str| no_field(field, &format!("{}expected {what}, got {}", place(), shown(json)));
+    let out_of_range = |what: &str, value: String| {
+        no_field(field, &format!("{}expected {what}: {value} out of range", place()))
+    };
+    let value = match kind {
+        Kind::Bool => match json {
+            Js::Bool(value) => u64::from(*value),
+            _ => return Err(expected("boolean")),
+        },
+        Kind::Double => read_double(json).ok_or_else(|| expected("number (float64)"))?.to_bits(),
+        Kind::Int32 | Kind::Uint32 | Kind::Enum(_) => {
+            let (what, value) = match (kind, json) {
+                (Kind::Enum(desc), Js::Str(name)) => {
+                    let Some(value) = desc.get_value_by_name(name) else { return Ok(false) };
+                    (String::new(), f64::from(value.number()))
+                }
+                (Kind::Enum(desc), Js::Num(value)) if value.fract() == 0.0 => {
+                    (format!("enum {}", desc.full_name()), *value)
+                }
+                (Kind::Enum(desc), _) => {
+                    let (name, value) = (desc.full_name(), shown(json));
+                    return Err(format!("cannot decode enum {name} from JSON: {value}"));
+                }
+                _ => {
+                    let what = if *kind == Kind::Int32 { "int32" } else { "uint32" };
+                    let what = format!("number ({what})");
+                    let read = numeric(json);
+                    let Js::Num(value) = read else { return Err(expected(&what)) };
+                    if value.fract() != 0.0 {
+                        let got = format!("{}expected {what}, got {}", place(), shown(&read));
+                        return Err(no_field(field, &got));
+                    }
+                    (what, value)
+                }
+            };
+            let range = if *kind == Kind::Uint32 {
+                0.0..=f64::from(u32::MAX)
+            } else {
+                f64::from(i32::MIN)..=f64::from(i32::MAX)
+            };
+            if !range.contains(&value) {
+                // `toFixed` writes every digit up to this size.
+                let digits =
+                    if value.abs() < 1e21 { format!("{value:.0}") } else { shown(&Js::Num(value)) };
+                return Err(out_of_range(&what, digits));
+            }
+            // A negative int32 is sign-extended.
+            value as i64 as u64
         }
-        (Kind::Uint32 | Kind::Fixed32, _) => u32::try_from(read_integer(json)?).ok()?.into(),
-        (Kind::Int64 | Kind::Sfixed64, _) => read_int64(json)? as u64,
-        (Kind::Uint64 | Kind::Fixed64, _) => u64::try_from(read_int64(json)?).ok()?,
-        (Kind::Enum(desc), Js::Str(name)) => {
-            i64::from(desc.values().find(|v| v.name() == name)?.number()) as u64
+        Kind::Int64 => {
+            const WHAT: &str = "bigint (int64)";
+            match json {
+                Js::Num(_) | Js::Str(_) if *json != Js::str("") => {}
+                _ => return Err(expected(WHAT)),
+            }
+            read_int64(json).ok_or_else(|| out_of_range(WHAT, json.js_string()))? as u64
         }
-        (Kind::String, Js::Str(text)) => {
-            put_bytes(out, number, text.as_bytes());
-            return Some(());
-        }
-        (Kind::Bytes, Js::Str(text)) => {
-            put_bytes(out, number, &BASE64_STANDARD.decode(text).ok()?);
-            return Some(());
-        }
-        (Kind::Message(desc), _) => {
+        Kind::String => match json {
+            Js::Str(text) => {
+                put_bytes(out, number, text.as_bytes());
+                return Ok(true);
+            }
+            _ => return Err(expected("string")),
+        },
+        Kind::Bytes => match json {
+            Js::Str(text) => {
+                let bytes = read_base64(text);
+                let bytes = bytes.ok_or_else(|| no_field(field, "invalid base64 string"))?;
+                put_bytes(out, number, &bytes);
+                return Ok(true);
+            }
+            _ => return Err(expected("Uint8Array")),
+        },
+        Kind::Message(desc) => {
             put_bytes(out, number, &read_message(desc, json, depth + 1)?);
-            return Some(());
+            return Ok(true);
         }
-        // Also float and the zigzag integers, which `coc.v1` doesn't use.
-        _ => return None,
+        // The other number types: `coc.v1` has none.
+        other => return Err(no_field(field, &format!("{other:?} can't be read"))),
     };
     let wire_type = wire_type(kind);
     put_varint(out, u64::from(number) << 3 | wire_type);
@@ -146,7 +319,7 @@ fn read_value(out: &mut Vec<u8>, number: u32, kind: &Kind, json: &Js, depth: usi
         5 => out.extend((value as u32).to_le_bytes()),
         _ => put_varint(out, value),
     }
-    Some(())
+    Ok(true)
 }
 
 fn put_varint(out: &mut Vec<u8>, mut value: u64) {
@@ -164,52 +337,170 @@ fn put_bytes(out: &mut Vec<u8>, number: u32, bytes: &[u8]) {
     out.extend_from_slice(bytes);
 }
 
-/// A number that is an exact integer.
-fn read_integer(json: &Js) -> Option<i64> {
+/// `Number(text)` of a text that is one, without white space around it; any
+/// other value as it is.
+fn numeric(json: &Js) -> Js {
     match json {
-        Js::Num(n) if n.fract() == 0.0 && n.abs() <= MAX_SAFE_INTEGER as f64 => Some(*n as i64),
+        Js::Str(text) if !text.is_empty() && js_trim(text) == text => {
+            let number = json.to_number();
+            if number.is_nan() {
+                json.clone()
+            } else {
+                Js::Num(number)
+            }
+        }
+        _ => json.clone(),
+    }
+}
+
+fn read_double(json: &Js) -> Option<f64> {
+    match json {
+        Js::Str(text) if text == "NaN" => return Some(f64::NAN),
+        Js::Str(text) if text == "Infinity" => return Some(f64::INFINITY),
+        Js::Str(text) if text == "-Infinity" => return Some(f64::NEG_INFINITY),
+        _ => {}
+    }
+    match numeric(json) {
+        Js::Num(value) => Some(value).filter(|value| value.is_finite()),
         _ => None,
     }
 }
 
-/// A 64-bit integer as a client writes it: its decimal text, or a number that
-/// is exact.
+/// `BigInt(value)`, if it is a 64-bit integer.
 fn read_int64(json: &Js) -> Option<i64> {
-    match json {
-        Js::Str(text) => text.parse().ok().filter(|n: &i64| n.to_string() == *text),
-        _ => read_integer(json),
+    let Js::Str(text) = json else {
+        let Js::Num(value) = json else { return None };
+        // 2^63 is the first one too large; every float below it is exact.
+        let fits = value.fract() == 0.0 && (-(2f64.powi(63))..2f64.powi(63)).contains(value);
+        return fits.then_some(*value as i64);
+    };
+    let text = js_trim(text);
+    for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
+        let lower = text.get(..2).map(str::to_ascii_lowercase);
+        if lower.as_deref() == Some(prefix) {
+            let digits = &text[2..];
+            return i64::from_str_radix(digits, radix)
+                .ok()
+                .filter(|_| !digits.starts_with(['+', '-']));
+        }
+    }
+    if text.is_empty() {
+        Some(0)
+    } else {
+        text.parse().ok()
     }
 }
 
-fn read_well_known(desc: &MessageDescriptor, json: &Js) -> Option<Vec<u8>> {
-    Some(match (desc.name(), json) {
-        ("Timestamp", Js::Str(text)) => {
-            // As `Date.toISOString` and connect-es write it.
-            if text.len() < 20
-                || !text.is_ascii()
-                || !text.ends_with('Z')
-                || &text[10..11] != "T"
-                || text.starts_with("0000")
-            {
-                return None;
+/// protobuf-es's `base64Decode`: either alphabet, with white space and with or
+/// without padding.
+fn read_base64(text: &str) -> Option<Vec<u8>> {
+    if let Ok(bytes) = BASE64_STANDARD.decode(text) {
+        return Some(bytes);
+    }
+    let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut place, mut before) = (0, 0u8);
+    for c in text.bytes() {
+        let six = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => {
+                place = 0;
+                continue;
             }
-            text.parse::<prost_types::Timestamp>().ok()?.encode_to_vec()
+            b'\n' | b'\r' | b'\t' | b' ' => continue,
+            _ => return None,
+        };
+        match place {
+            1 => bytes.push(before << 2 | six >> 4),
+            2 => bytes.push(before << 4 | six >> 2),
+            3 => bytes.push(before << 6 | six),
+            _ => {}
+        }
+        before = six;
+        place = (place + 1) % 4;
+    }
+    (place != 1).then_some(bytes)
+}
+
+fn read_well_known(desc: &MessageDescriptor, json: &Js, depth: usize) -> Read<Vec<u8>> {
+    Ok(match (desc.name(), json) {
+        ("Timestamp", Js::Str(text)) => {
+            read_timestamp(text).map_err(|why| no_message(desc, why))?.encode_to_vec()
         }
         ("FieldMask", Js::Str(text)) => {
-            let paths = text.split(',').filter(|_| !text.is_empty()).map(|path| {
-                let plain = !path.is_empty()
-                    && path.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.');
-                plain.then(|| snake_case(path))
-            });
-            prost_types::FieldMask { paths: paths.collect::<Option<_>>()? }.encode_to_vec()
+            if text.contains('_') {
+                return Err(no_message(desc, "path names must be lowerCamelCase"));
+            }
+            let paths = text.split(',').filter(|_| !text.is_empty()).map(snake_case);
+            prost_types::FieldMask { paths: paths.collect() }.encode_to_vec()
         }
-        ("Struct", Js::Obj(_)) => json_struct(json).encode_to_vec(),
-        ("Value", _) => json_value(json).encode_to_vec(),
+        ("Struct", Js::Obj(_)) => {
+            check_depth(json, depth - 1)?;
+            json_struct(json).encode_to_vec()
+        }
+        ("Value", _) => {
+            check_depth(json, depth)?;
+            json_value(json).encode_to_vec()
+        }
         ("ListValue", Js::Arr(items)) => {
+            check_depth(json, depth - 1)?;
             ListValue { values: items.iter().map(json_value).collect() }.encode_to_vec()
         }
-        _ => return None,
+        ("Struct" | "ListValue", _) => {
+            let name = desc.full_name();
+            return Err(format!("cannot decode message {name} from JSON {}", shown(json)));
+        }
+        _ => return Err(no_message(desc, &shown(json))),
     })
+}
+
+/// Refuses a value whose parts are nested too deeply, `depth` around it.
+fn check_depth(json: &Js, depth: usize) -> Read<()> {
+    let depth = depth + 1;
+    if depth > MAX_DEPTH {
+        return Err(format!("cannot decode google.protobuf.Value from JSON: {}", too_deep()));
+    }
+    match json {
+        Js::Arr(items) => items.iter().try_for_each(|item| check_depth(item, depth)),
+        Js::Obj(_) => json.js_entries().iter().try_for_each(|(_, value)| check_depth(value, depth)),
+        _ => Ok(()),
+    }
+}
+
+fn read_timestamp(text: &str) -> Result<prost_types::Timestamp, &'static str> {
+    const INVALID: &str = "invalid RFC 3339 string";
+    let like = |pattern: &str, text: &str| {
+        text.len() == pattern.len()
+            && text.bytes().zip(pattern.bytes()).all(|(c, wanted)| match wanted {
+                b'0' => c.is_ascii_digit(),
+                b'+' => matches!(c, b'+' | b'-'),
+                _ => c == wanted,
+            })
+    };
+    let (date, rest) = text.split_at_checked(19).ok_or(INVALID)?;
+    let (digits, zone) = match rest.strip_prefix('.') {
+        Some(rest) => rest.split_at(rest.bytes().take_while(u8::is_ascii_digit).count()),
+        None => ("0", rest),
+    };
+    let valid = like("0000-00-00T00:00:00", date)
+        && (1..=9).contains(&digits.len())
+        && (zone == "Z" || like("+00:00", zone));
+    // `Date.parse` takes 31 days in every month and counts on into the next.
+    let day = date.get(8..10).and_then(|day| day.parse().ok()).filter(|day| (1..=31).contains(day));
+    let day: i64 = day.filter(|_| valid).ok_or(INVALID)?;
+    let ms = date_parse(&format!("{}01{}{zone}", &date[..8], &date[10..]));
+    if ms.is_nan() {
+        return Err(INVALID);
+    }
+    let seconds = (ms / 1000.0) as i64 + (day - 1) * 24 * 60 * 60;
+    if !(-62_135_596_800..=253_402_300_799).contains(&seconds) {
+        return Err("must be from 0001-01-01T00:00:00Z to 9999-12-31T23:59:59Z inclusive");
+    }
+    let nanos = format!("{digits:0<9}").parse().map_err(|_| INVALID)?;
+    Ok(prost_types::Timestamp { seconds, nanos })
 }
 
 /// A JSON object as a `Struct`, its fields in JavaScript's order.

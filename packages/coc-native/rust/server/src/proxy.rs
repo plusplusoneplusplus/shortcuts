@@ -21,8 +21,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
-use crate::services::Caller;
-use crate::{batch, services, streams, websocket};
+use crate::services::{Caller, Route};
+use crate::{batch, calls, services, streams, websocket};
 
 /// Response body: the upstream's streamed body, or a short local error.
 pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
@@ -233,50 +233,64 @@ async fn handle(
         .local
         .get()
         .and_then(|local| local.route(req.method(), req.uri(), req.headers(), caller));
-    if let Some((handler, codec)) = here {
+    if let Some(route) = here {
+        let (handler, codec) = match route {
+            Route::Call(handler, codec) => (handler, codec),
+            Route::Refused(status) => return refuse_call(status, req).await,
+        };
         let (parts, body) = req.into_parts();
         let bytes = match read_local(body).await {
             Ok(bytes) => bytes,
             Err(refusal) => return refusal,
         };
-        match handler(codec, bytes.clone()).await {
-            services::Answer::Decline => {
-                return forward(shared, upstream, parts, full(bytes), peer).await;
-            }
-            answer => {
-                return services::respond(answer, codec, &parts.headers).await;
-            }
-        }
+        let answer = match calls::unary_message(&parts.headers, bytes.clone()).await {
+            Ok(message) => handler(codec, message).await,
+            Err(refusal) => services::Answer::Error(refusal),
+        };
+        return match answer {
+            services::Answer::Decline => forward(shared, upstream, parts, full(bytes), peer).await,
+            answer => services::respond(answer, codec, &parts.headers).await,
+        };
     }
     let stream = shared
         .local
         .get()
         .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), caller));
-    if let Some((handler, codec)) = stream {
+    if let Some(route) = stream {
+        let (handler, codec) = match route {
+            Route::Call(handler, codec) => (handler, codec),
+            Route::Refused(status) => return refuse_call(status, req).await,
+        };
         let (parts, body) = req.into_parts();
         let bytes = match read_local(body).await {
             Ok(bytes) => bytes,
             Err(refusal) => return refusal,
         };
-        return match streams::only_message(&bytes).and_then(|message| handler(codec, message)) {
-            Some(items) => streams::respond(items, codec, &parts.headers),
-            None => forward(shared, upstream, parts, full(bytes), peer).await,
+        let items = match calls::stream_message(&parts.headers, &bytes).await {
+            Ok(message) => handler(codec, message),
+            Err(refusal) => streams::refused(&refusal),
         };
+        return streams::respond(items, codec, &parts.headers);
     }
-    let may_split = shared
-        .local
-        .get()
-        .filter(|local| local.may_split(req.method(), req.uri(), req.headers(), caller));
+    let may_split = shared.local.get().and_then(|local| {
+        Some((local, local.may_split(req.method(), req.uri(), req.headers(), caller)?))
+    });
     let (parts, body) = req.into_parts();
-    let Some(local) = may_split else {
+    let Some((local, codec)) = may_split else {
         return forward(shared, upstream, parts, body.boxed(), peer).await;
     };
     let bytes = match read_local(body).await {
         Ok(bytes) => bytes,
         Err(refusal) => return refusal,
     };
-    let Some(split) = batch::split(local, &parts.headers, &bytes) else {
-        return forward(shared, upstream, parts, full(bytes), peer).await;
+    let split = match calls::stream_message(&parts.headers, &bytes).await {
+        Ok(message) => batch::split(local, &parts.headers, codec, message),
+        Err(refusal) => Err(refusal),
+    };
+    let split = match split {
+        Ok(Some(split)) => split,
+        Ok(None) => return forward(shared, upstream, parts, full(bytes), peer).await,
+        Err(refusal) => return streams::respond(streams::refused(&refusal), codec, &parts.headers),
     };
     let shared = Arc::clone(shared);
     batch::run(split, parts, move |parts, body| {
@@ -285,12 +299,19 @@ async fn handle(
     })
 }
 
-/// The body of a call that may be answered here, or the answer when it did not
-/// arrive whole. A length it declares was checked before; a long one (a
-/// recording) gets more time.
+/// Answer a request that is no call of the method it names.
+async fn refuse_call(status: StatusCode, req: Request<Incoming>) -> Response<ProxyBody> {
+    let headers = req.headers().clone();
+    drain_refused(req).await;
+    services::refuse(status, &headers)
+}
+
+/// The body of a call that may be answered here, or the answer when it is too
+/// large or did not arrive whole. One that declares a long body (a recording)
+/// gets more time.
 async fn read_local(body: Incoming) -> Result<Bytes, Response<ProxyBody>> {
     let limit = services::MAX_BODY;
-    let length = body.size_hint().upper().unwrap_or(limit);
+    let length = body.size_hint().upper().unwrap_or(limit).min(limit);
     let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / SLOWEST_BODY);
     match tokio::time::timeout(timeout, Limited::new(body, limit as usize).collect()).await {
         Ok(Ok(collected)) => Ok(collected.to_bytes()),

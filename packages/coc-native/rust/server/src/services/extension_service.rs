@@ -21,8 +21,7 @@
 //! Canvas extensions are found by scanning the folders that Node names, which
 //! knows the repos of a group. Opening one runs in Node.
 //!
-//! Left to Node: the other kinds, and sandbox checkouts, which bring their own
-//! plugins.
+//! Left to Node: sandbox checkouts, which bring their own plugins.
 
 use coc_api::v1::{
     DeleteExtensionRequest, DeleteExtensionResponse, Extension, ExtensionKind, ExtensionSetting,
@@ -251,10 +250,18 @@ async fn list_extensions(
     if req.kinds == [ExtensionKind::CanvasExtension as i32] {
         return list_canvas_extensions(&node, &req.repo_id).await;
     }
-    let store_kinds = [ExtensionKind::Plugin as i32, ExtensionKind::Marketplace as i32];
-    let ported = |kind: &i32| store_kinds.contains(kind) || skills::is_kind(*kind);
-    let of_store = req.kinds.is_empty() || req.kinds.iter().any(|kind| store_kinds.contains(kind));
-    if !req.kinds.iter().all(ported) || (of_store && is_sandbox(&req.project_id)) {
+    for (kind, name) in [
+        (ExtensionKind::McpServer, "MCP servers"),
+        (ExtensionKind::Prompt, "prompts"),
+        (ExtensionKind::LlmTool, "LLM tools"),
+        (ExtensionKind::CanvasExtension, "canvas extensions"),
+    ] {
+        if req.kinds.contains(&(kind as i32)) {
+            return Err(invalid(&format!("list {name} on their own")));
+        }
+    }
+    let of_store = req.kinds.is_empty() || !req.kinds.iter().all(|kind| skills::is_kind(*kind));
+    if of_store && is_sandbox(&req.project_id) {
         return Err(Answer::Decline);
     }
     let mut answer = match of_store {
@@ -362,9 +369,7 @@ async fn get_extension(
     catalog: Option<AgentCatalog>,
     req: GetExtensionRequest,
 ) -> Result<GetExtensionResponse, Answer> {
-    let Some((kind, key)) = req.id.split_once(':').filter(|(_, key)| !key.is_empty()) else {
-        return Err(Answer::Decline);
-    };
+    let (kind, key) = req.id.split_once(':').filter(|(_, key)| !key.is_empty()).unwrap_or_default();
     let extension = match kind {
         "skill" => return skills::get(&node, &req.repo_id, key, &req.file_path).await,
         "skill-folder" => skills::get_folder(&node, &req.repo_id, key).await?,
@@ -387,11 +392,12 @@ async fn get_extension(
         "marketplace" => {
             Context::ask(&node, "").await?.plugins()?.marketplace(key)?
         }
-        "plugin" if !is_sandbox(&req.project_id) => {
+        "plugin" if is_sandbox(&req.project_id) => return Err(Answer::Decline),
+        "plugin" => {
             let plugins = Context::ask(&node, "").await?.plugins()?;
             get_plugin(&plugins, key, &req.project_id, &req.chat_id).await?
         }
-        _ => return Err(Answer::Decline),
+        _ => return Err(not_an_id(&req.id)),
     };
     Ok(GetExtensionResponse { extension: Some(extension), ..Default::default() })
 }
@@ -451,14 +457,17 @@ async fn install_extension(
     if req.kind == ExtensionKind::Prompt as i32 {
         return Err(invalid("built-in prompts are not installed"));
     }
-    let plugin = req.kind == ExtensionKind::Plugin as i32;
-    if !plugin && req.kind != ExtensionKind::Marketplace as i32 {
-        return Err(Answer::Decline);
+    if req.kind == ExtensionKind::LlmTool as i32 {
+        return Err(invalid("built-in LLM tools are not installed"));
     }
     let plugins = Context::ask(&node, "").await?.plugins()?;
     let source = js_trim(&req.source);
     if source.is_empty() {
         return Err(invalid("source is required"));
+    }
+    let plugin = req.kind == ExtensionKind::Plugin as i32;
+    if !plugin && req.kind != ExtensionKind::Marketplace as i32 {
+        return Err(invalid("kind is required"));
     }
     let state = plugins.state();
     let extension = if plugin {
@@ -497,6 +506,9 @@ async fn delete_extension(
     if agent_providers::name(&req.id).is_some() {
         return Err(agent_providers::refuse_delete());
     }
+    if is_llm_tool(&req.id) {
+        return Err(invalid("built-in LLM tools cannot be deleted; turn them off instead"));
+    }
     let refuse = |message: String| Err(ConnectError::new(Code::FailedPrecondition, message).into());
     let (kind, key) = store_id(&req.id)?;
     let plugins = Context::ask(&node, "").await?.plugins()?;
@@ -528,12 +540,20 @@ fn mcp_name(id: &str) -> Option<String> {
     id.strip_prefix("mcp:").filter(|name| !name.is_empty()).map(str::to_owned)
 }
 
-/// The kind and key of a plugin's or marketplace's id; the rest are Node's.
+fn not_an_id(id: &str) -> Answer {
+    invalid(&format!("not an extension id: {id}"))
+}
+
+fn is_llm_tool(id: &str) -> bool {
+    id.strip_prefix("tool:").is_some_and(|name| !name.is_empty())
+}
+
+/// The kind and key of a plugin's or marketplace's id.
 fn store_id(id: &str) -> Result<(ExtensionKind, &str), Answer> {
     match id.split_once(':') {
         Some(("plugin", key)) if !key.is_empty() => Ok((ExtensionKind::Plugin, key)),
         Some(("marketplace", key)) if !key.is_empty() => Ok((ExtensionKind::Marketplace, key)),
-        _ => Err(Answer::Decline),
+        _ => Err(not_an_id(id)),
     }
 }
 
@@ -570,8 +590,7 @@ async fn update_extension(
         let extension = agent_providers::update(node, catalog, req).await?;
         return Ok(UpdateExtensionResponse { extension: Some(extension) });
     }
-    let own_kinds = [ExtensionKind::Unspecified, ExtensionKind::Plugin, ExtensionKind::Marketplace];
-    if !has_id && !own_kinds.iter().any(|own| *own as i32 == kind) {
+    if is_llm_tool(id) || (!has_id && kind == ExtensionKind::LlmTool as i32) {
         // The LLM tool lists are in the settings files.
         return if settings { update_llm_tools(node, req).await } else { Err(Answer::Decline) };
     }
@@ -650,8 +669,8 @@ async fn update_llm_tools(
 
     let paths = req.update_mask.unwrap_or_default().paths;
     let extension = req.extension.unwrap_or_default();
-    if extension.kind != ExtensionKind::LlmTool as i32 {
-        return Err(Answer::Decline);
+    if !extension.id.is_empty() {
+        return Err(invalid("LLM tools change as lists: send an empty id with kind LLM_TOOL"));
     }
     if paths.is_empty() {
         return Err(invalid(&format!("update_mask must name {DISABLED} and/or {APPROVAL}")));

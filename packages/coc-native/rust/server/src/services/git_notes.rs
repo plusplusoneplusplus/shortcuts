@@ -15,9 +15,10 @@ use coc_native_core::forge_utils::js_trim;
 use coc_native_core::notes_git::{NotesGit, NotesGitError, NotesGitResult};
 use serde_json::Value;
 
-use super::git_service::{continue_page, invalid, offset_of, page_limit, required, time};
+use super::git_run::op_name;
+use super::git_service::{continue_page, invalid, page_limit, required, time};
 use super::work_item_service::MY_WORK;
-use super::{failed, Answer, Code, ConnectError};
+use super::{failed, page_offset, Answer, Code, ConnectError};
 use crate::notes_sync::{commit_settings, on_notes, NotesSync};
 use crate::rpc::{self, repo_root, Upstream};
 
@@ -147,7 +148,7 @@ impl Notes {
             return Ok(ListCommitsResponse { commits: commits.collect(), ..Default::default() });
         }
         let limit = limit.min(100);
-        let offset = offset_of(&req.page_token)?;
+        let offset = page_offset(&req.page_token)?;
         let log = move |git: &mut NotesGit| Ok(git.log(f64::from(limit + 1), offset as f64));
         let entries = self.read(&req.repo_id, log).await?;
         let more = entries.len() > limit as usize;
@@ -208,8 +209,10 @@ impl Notes {
                 let branch = self.sync.reset(repo).await.map_err(refusal)?;
                 Ok(RunResponse { branch, ..done })
             }
-            // Node names the operation in its refusal.
-            _ => Err(Answer::Decline),
+            op => {
+                let name = op.as_ref().map_or_else(|| "op".to_owned(), op_name);
+                Err(invalid(&format!("{name} is not supported on notes")))
+            }
         }
     }
 

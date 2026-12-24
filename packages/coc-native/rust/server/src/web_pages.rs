@@ -31,11 +31,12 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
 
+use crate::calls::Compression;
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::live_config::{LiveConfig, NOT_OPEN};
 use crate::phone_ports::{decoded_path, invalid_address};
 use crate::proxy::{self, ProxyBody};
-use crate::services::{server_info, Compression, HttpCall, Registry};
+use crate::services::{server_info, HttpCall, Registry};
 
 /// The route of every address that [`is_page`].
 pub const EVERY_PAGE: &str = "/*";

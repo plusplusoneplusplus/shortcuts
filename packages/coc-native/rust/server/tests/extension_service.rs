@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Code, Registry};
+use coc_server::services::{self, Answer, Code, Registry, Route};
 use coc_server::stores::Stores;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -128,7 +128,8 @@ async fn call_text(registry: &Registry, method: &str, body: String) -> Result<Va
     let uri = format!("/rpc/coc.v1.ExtensionService/{method}").parse().unwrap();
     let peer = "127.0.0.1:5000".parse().unwrap();
     let caller = coc_server::services::Caller { peer, gated: false };
-    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, caller).unwrap();
+    let route = registry.route(&Method::POST, &uri, &headers, caller);
+    let Some(Route::Call(handler, codec)) = route else { panic!("not answered here") };
     match handler(codec, Bytes::from(body)).await {
         Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),
         other => Err(other),

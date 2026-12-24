@@ -10,8 +10,7 @@
 //! and could not tell this process what to forget.
 //!
 //! `Run` is in [`git_run`], and a repo's notes, while this front owns their
-//! commits and sync, in [`super::git_notes`]. Left to Node: patch export. So
-//! is a read that fails without a 400 or 404, which Node then runs and words.
+//! commits and sync, in [`super::git_notes`]. Left to Node: patch export.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,8 +37,9 @@ use super::auto_pull::AutoPull;
 use super::git_notes::Notes;
 use super::project_service::registered_repos;
 use super::sandbox_reads::sandbox_record;
-use super::{failed, git_run, git_worktrees, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, git_run, git_worktrees, page_offset, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
+use crate::json::json_struct;
 use crate::rpc::{repo_root, repo_status};
 use crate::stores::GitOps;
 
@@ -236,10 +236,6 @@ fn file_commit(row: &Json) -> Commit {
 
 pub(super) fn page_limit(requested: i32, default: i32, max: i32) -> i32 {
     if requested > 0 { requested } else { default }.min(max)
-}
-
-pub(super) fn offset_of(token: &str) -> Result<u64, Answer> {
-    paging::parse_offset_token(&token.as_bytes().to_vec()).ok_or_else(|| invalid("bad page_token"))
 }
 
 pub(super) fn continue_page(offset: u64, returned: u64, more: bool) -> String {
@@ -472,11 +468,10 @@ async fn get_status(
     if req.notes {
         return notes.ok_or(Answer::Decline)?.status(&req.repo_id).await;
     }
-    // Without a branch or changes the answer is all Node's.
-    if req.skip_branch && req.skip_changes {
-        return Err(Answer::Decline);
-    }
     let mut status = repo_status(node, &req.repo_id).await?;
+    if req.skip_branch && req.skip_changes {
+        return Ok(status);
+    }
     let repo = Repo { id: req.repo_id, root: status.root_path.clone() };
     let (branch, changes) = tokio::try_join!(
         async {
@@ -551,7 +546,7 @@ async fn list_commits(
     }
     let repo = Repo::find(node, req.repo_id).await?;
     let limit = page_limit(req.page_size, 50, 200);
-    let skip = offset_of(&req.page_token)?;
+    let skip = page_offset(&req.page_token)?;
     if !req.path.is_empty() {
         let input = vec![
             ("path", s(req.path)),
@@ -634,7 +629,7 @@ async fn list_branches(
 ) -> Result<ListBranchesResponse, Answer> {
     let repo = Repo::find(node, req.repo_id).await?;
     let limit = page_limit(req.page_size, 100, 500);
-    let offset = offset_of(&req.page_token)?;
+    let offset = page_offset(&req.page_token)?;
     let kind = if req.remote { "remote" } else { "local" };
     let mut input = vec![
         ("type", s(kind)),
@@ -645,7 +640,7 @@ async fn list_branches(
         input.push(("search", s(req.query)));
     }
     let answer = repo.read("branches", input).await?;
-    let page = answer.get(kind).ok_or(Answer::Decline)?;
+    let page = answer.get(kind).ok_or_else(|| failed("reading the branches", "none in the answer"))?;
     let branches: Vec<Branch> = items(page, "branches")
         .iter()
         .map(|branch| Branch {
@@ -686,10 +681,6 @@ async fn get_operation(
         let message = format!("git operation {} not found", req.id);
         return Err(ConnectError::new(Code::NotFound, message).into());
     };
-    // A `Struct` here sorts its keys; Node answers them as recorded.
-    if job.get("metadata").is_some() {
-        return Err(Answer::Decline);
-    }
     let operation = Operation {
         id: string(&job, "id"),
         kind: string(&job, "op"),
@@ -698,7 +689,11 @@ async fn get_operation(
         finished_at: time(text(&job, "finishedAt")),
         output: string(&job, "output"),
         error: string(&job, "error"),
-        metadata: None,
+        metadata: job
+            .get("metadata")
+            .and_then(|metadata| Js::parse(&metadata.stringify()))
+            .filter(Js::truthy)
+            .map(|metadata| json_struct(&metadata)),
     };
     Ok(GetOperationResponse { operation: Some(operation) })
 }

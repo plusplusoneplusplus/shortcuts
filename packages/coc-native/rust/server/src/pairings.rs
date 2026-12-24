@@ -226,7 +226,7 @@ impl PhonePairings {
 }
 
 fn read<Req: Message + Name + Default>(request: &str) -> Result<Req, ChannelError> {
-    json::decode(request.as_bytes()).ok_or_else(|| invalid("not a request of this method"))
+    json::decode(request.as_bytes()).map_err(|_| invalid("not a request of this method"))
 }
 
 fn text_of<Res: Message + Name>(response: Result<Res, Answer>) -> Result<Value, Answer> {

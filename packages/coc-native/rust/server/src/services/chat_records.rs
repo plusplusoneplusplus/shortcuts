@@ -13,7 +13,7 @@ use std::sync::Arc;
 use coc_api::v1::{
     Chat, ChatKind, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
 };
-use coc_api_core::paging::{continue_after, parse_offset_token};
+use coc_api_core::paging::continue_after;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
@@ -28,7 +28,7 @@ use prost_types::Timestamp;
 
 use super::chat_reads::{blocking, complete, node_parts, Asked, ChatReads, Context, Parts, Store};
 use super::chat_service::{resolve_with, stored_ids, History};
-use super::{failed, Answer};
+use super::{failed, page_offset, Answer};
 use crate::chat_messages::values::{object, string, text, Read};
 use crate::chats::{Entry, Whole, Workspace};
 
@@ -235,13 +235,12 @@ impl ChatReads {
 
     /// `ListChats` of one repo: its chats, most recently active first.
     pub async fn repo(self: Arc<Self>, req: ListChatsRequest) -> Result<ListChatsResponse, Answer> {
-        let token = req.page_token.as_bytes().to_vec();
-        let offset = parse_offset_token(&token).ok_or(Answer::Decline)?;
+        let offset = page_offset(&req.page_token)?;
         let limit = page_size(req.page_size).min(MAX_REPO_PAGE);
         let store = self.store()?;
         let (req, workspace, rows, more) = blocking(move || {
             let workspace = repo_workspace(&store, &req.repo_id)?;
-            let start = i64::try_from(offset).map_err(|_| Answer::Decline)?;
+            let start = offset as i64;
             let mut filter = ProcessFilter {
                 workspace_id: Some(req.repo_id.clone()),
                 statuses: Some(req.status_in.clone()).filter(|statuses| !statuses.is_empty()),

@@ -249,13 +249,7 @@ async fn while_hosting_is_off_only_this_servers_own_sandboxes_are_shown() {
 #[tokio::test]
 async fn leaves_what_it_does_not_build_to_node() {
     let (front, _data, _db) = open().await;
-    for (method, body) in [
-        (CREATE, json!({ "firstChat": { "content": "Hi" } })),
-        // Its error has the words of Node's engine.
-        (CREATE, json!({ "pluginSnapshotJson": "{" })),
-    ] {
-        assert_eq!(front.rpc(method, body).await, "node", "{method}");
-    }
+    assert_eq!(front.rpc(CREATE, json!({ "firstChat": { "content": "Hi" } })).await, "node");
     // Nothing was asked of Node besides the proxied calls.
     assert!(front.node_got().iter().all(|(path, _)| path.starts_with("/rpc/")));
 }

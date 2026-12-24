@@ -22,7 +22,7 @@ use coc_native_core::workspaces::my_work;
 use serde_json::json;
 
 use super::chat_list::checked;
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, node_query_failed, page_offset, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "WorkItemService";
@@ -155,8 +155,7 @@ fn list(
     if !wanted.is_empty() {
         items.retain(|item| item.title.to_lowercase().contains(&wanted));
     }
-    let offset = paging::parse_offset_token(&request.page_token.clone().into_bytes())
-        .ok_or_else(|| invalid("bad page_token"))?;
+    let offset = page_offset(&request.page_token)?;
     let size = u64::try_from(request.page_size).unwrap_or(0);
     let size = paging::page_size(size, PAGE_SIZE, PAGE_SIZE);
     let total = items.len();

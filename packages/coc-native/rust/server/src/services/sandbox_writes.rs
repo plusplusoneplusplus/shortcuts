@@ -163,7 +163,7 @@ impl Reads {
             return Err(Answer::Decline);
         }
         let extensions = request.project_extensions.map(extensions_of);
-        let extras = Extras::read(&request.plugin_snapshot_json, extensions)?;
+        let extras = Extras::read(&request.plugin_snapshot_json, extensions);
         let origin = request.origin.map(|origin| {
             let mut asked = vec![("server", Js::Str(origin.server))];
             asked.extend(given(vec![

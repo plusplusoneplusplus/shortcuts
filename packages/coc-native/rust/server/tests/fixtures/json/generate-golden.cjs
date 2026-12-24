@@ -3,7 +3,7 @@
 //   node generate-golden.cjs [golden.json]
 // `write`: [message, wire bytes as hex, JSON text], a full and a sparse sample
 // of every message. `read`: [message, JSON text, wire bytes as hex or null when
-// protobuf-es refuses the body].
+// protobuf-es refuses the body, and why].
 'use strict';
 
 const fs = require('fs');
@@ -17,7 +17,7 @@ const files = fs.readdirSync(path.join(apiRoot, 'src/gen/coc/v1')).filter(name =
 const bundled = buildSync({
     stdin: {
         contents: `
-            export { create, createRegistry, fromJson, toBinary, toJson, ScalarType } from '@bufbuild/protobuf';
+            export { create, createRegistry, fromJson, fromJsonString, toBinary, toJson, ScalarType } from '@bufbuild/protobuf';
             export { reflect } from '@bufbuild/protobuf/reflect';
             ${files.map((name, i) => `import * as f${i} from './src/gen/coc/v1/${name.slice(0, -3)}';`).join('\n')}
             export const modules = [${files.map((_, i) => `f${i}`).join(', ')}];
@@ -32,7 +32,7 @@ const bundled = buildSync({
 }).outputFiles[0].text;
 const m = { exports: {} };
 new Function('module', 'exports', 'require', bundled)(m, m.exports, require);
-const { create, fromJson, toBinary, toJson, ScalarType, reflect, modules } = m.exports;
+const { create, fromJson, fromJsonString, toBinary, toJson, ScalarType, reflect, modules } = m.exports;
 
 const messages = modules.flatMap(mod => Object.values(mod))
     .filter(value => value && value.kind === 'message' && value.typeName.startsWith('coc.v1.') && !value.parent)
@@ -157,13 +157,67 @@ const read = [
     ['UpdateRepoRequest', '{"updateMask":""}'],
     ['UpdateRepoRequest', '{"updateMask":"root_path"}'],
     ['UpdateRepoRequest', '{"updateMask":["name"]}'],
+    ['UpdateRepoRequest', '{"updateMask":"a,,B-c"}'],
+    ['DiffRequest', '{"repoId":"r","repoId":"s"}'],
+    ['DiffRequest', '{"repoId":"r","x":[{"\\u0061":1,"a":2}]}'],
+    ['DiffRequest', '{"repoId":[1,2]}'],
+    ['DiffRequest', '{"repoId":{}}'],
+    ['DiffRequest', '{"repoId":-0.5}'],
+    ['DiffRequest', '{"stage":1.5}'],
+    ['DiffRequest', '{"stage":true}'],
+    ['DiffRequest', '{"stage":3000000000}'],
+    ['DiffRequest', '{"stage":null,"commitSha":"a"}'],
+    ['DiffRequest', '{"formatPatch":null,"commitSha":"a"}'],
+    ['DiffRequest', '{"formatPatch":"a \\"long\\" text"}'],
+    ['DiffRequest', '{"formatPatch":"a text that is longer than thirty characters"}'],
+    ['DiffRequest', '{"formatPatch":{"shas":["a",5]}}'],
+    ['ListCommitsRequest', '{"pageSize":" 50"}'],
+    ['ListCommitsRequest', '{"pageSize":"0x10"}'],
+    ['ListCommitsRequest', '{"pageSize":""}'],
+    ['ListCommitsRequest', '{"pageSize":"Infinity"}'],
+    ['ListCommitsRequest', '{"pageSize":1e30}'],
+    ['ListCommitsRequest', '{"pageSize":"many"}'],
+    ['ListExtensionsRequest', '{"kinds":["EXTENSION_KIND_PLUGIN","NEWER",2]}'],
+    ['ListExtensionsRequest', '{"kinds":["EXTENSION_KIND_PLUGIN",null]}'],
+    ['ListExtensionsRequest', '{"kinds":[1,3000000000]}'],
+    ['ListExtensionsRequest', '{"kinds":[1,[2]]}'],
+    ['Attachment', '{"sizeBytes":""}'],
+    ['Attachment', '{"sizeBytes":" 0x1F "}'],
+    ['Attachment', '{"sizeBytes":"-0"}'],
+    ['Attachment', '{"sizeBytes":"+5"}'],
+    ['Attachment', '{"sizeBytes":"ten"}'],
+    ['Attachment', '{"sizeBytes":1e20}'],
+    ['Attachment', '{"sizeBytes":true}'],
+    ['Attachment', '{"data":"AAH+\\n/w"}'],
+    ['Attachment', '{"data":"AA==AAH-"}'],
+    ['Attachment', '{"data":"A"}'],
+    ['Attachment', '{"data":5}'],
+    ['Commit', '{"committedAt":"2023-11-14T22:13:20.1234567890Z"}'],
+    ['Commit', '{"committedAt":"2023-11-14T22:13:20.Z"}'],
+    ['Commit', '{"committedAt":"2023-11-14T22:13:20.5-05:30"}'],
+    ['Commit', '{"committedAt":"2023-02-31T22:13:20Z"}'],
+    ['Commit', '{"committedAt":"2023-02-32T22:13:20Z"}'],
+    ['Commit', '{"committedAt":"2023-11-14T24:00:00Z"}'],
+    ['Commit', '{"committedAt":"2023-11-14T22:13:60Z"}'],
+    ['Commit', '{"committedAt":"2023-11-14T22:13:20+25:00"}'],
+    ['Commit', '{"committedAt":"1969-12-31T23:59:59.5Z"}'],
+    ['QuotaSnapshot', '{"usedRequests":"1.5","overage":"NaN"}'],
+    ['QuotaSnapshot', '{"usedRequests":"1e999"}'],
+    ['QuotaSnapshot', '{"usedRequests":false}'],
+    ['CommentTarget', '{"params":{"a":"b","c":5}}'],
+    ['CommentTarget', '{"params":{"a":null}}'],
+    ['CommentTarget', '{"params":[]}'],
+    ['ListCommentsResponse', '{"counts":{"a":"7","b":"x"}}'],
+    ['ChatList', '{"readAt":{"a":"2023-11-14T22:13:20Z","b":5}}'],
+    ['Chat', '{"metadata":[1]}'],
+    ['Project', `{"unknown":${'['.repeat(90)}${']'.repeat(90)}}`],
 ].map(([name, json]) => {
     const desc = byName(name);
-    let bytes = null;
     try {
-        bytes = hex(desc, fromJson(desc, JSON.parse(json), { ignoreUnknownFields: true }));
-    } catch { /* refused */ }
-    return [desc.typeName, json, bytes];
+        return [desc.typeName, json, hex(desc, fromJsonString(desc, json, { ignoreUnknownFields: true }))];
+    } catch (error) {
+        return [desc.typeName, json, null, error.message];
+    }
 });
 
 const lines = rows => rows.map(row => ' ' + JSON.stringify(row)).join(',\n');
