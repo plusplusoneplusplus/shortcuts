@@ -77,6 +77,7 @@ use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
+use crate::services::linked_plans::LinkedPlans;
 use crate::transforms::Transforms;
 
 pub use browser::Browsers;
@@ -174,6 +175,7 @@ struct Inner {
     machines: OnceLock<Machines>,
     canvas_extensions: OnceLock<CanvasExtensions>,
     messages: OnceLock<Messages>,
+    linked_plans: OnceLock<LinkedPlans>,
     browsers: OnceLock<Browsers>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
@@ -240,6 +242,7 @@ impl AgentTools {
             machines: OnceLock::new(),
             canvas_extensions: OnceLock::new(),
             messages: OnceLock::new(),
+            linked_plans: OnceLock::new(),
             browsers: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
@@ -266,6 +269,14 @@ impl AgentTools {
     /// Send the chats' messages with what this process owns.
     pub fn with_messages(self, messages: Messages) -> Self {
         let _ = self.0.messages.set(messages);
+        self
+    }
+
+    /// What starts linked pull requests; without it they can't be proposed.
+    pub fn with_linked_plans(self, plans: Option<LinkedPlans>) -> Self {
+        if let Some(plans) = plans {
+            let _ = self.0.linked_plans.set(plans);
+        }
         self
     }
 
@@ -450,6 +461,11 @@ impl AgentTools {
     fn data_dir(&self) -> Result<String, ToolError> {
         let data_dir = self.0.chats.data_dir().ok_or_else(database_closed)?;
         Ok(data_dir.to_string_lossy().into_owned())
+    }
+
+    fn linked_plans(&self) -> Result<&LinkedPlans, ToolError> {
+        let missing = || ToolError::new("this server can't carry linked pull requests");
+        self.0.linked_plans.get().ok_or_else(missing)
     }
 
     fn node(&self) -> Result<&Upstream, ToolError> {
