@@ -170,12 +170,16 @@ impl Stores {
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
         let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
             .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default()));
-        let apps = whatsapp.clone().zip(teams_connection.clone()).zip(settings.clone());
+        let bridges = whatsapp.clone().zip(teams_connection.clone());
+        let apps = bridges.zip(settings.clone()).zip(transforms.clone());
         let messaging = match (apps, &chats, &queue, &agent_catalog) {
-            (Some(((whatsapp, teams), settings)), Some(chats), Some(queue), Some(catalog))
-                if owned(StoreId::Messaging) =>
-            {
-                let apps = Apps { whatsapp, teams, settings };
+            (
+                Some((((whatsapp, teams), settings), transforms)),
+                Some(chats),
+                Some(queue),
+                Some(catalog),
+            ) if owned(StoreId::Messaging) => {
+                let apps = Apps { whatsapp, teams, settings, transforms };
                 Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,

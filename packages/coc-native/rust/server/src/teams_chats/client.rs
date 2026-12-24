@@ -46,11 +46,13 @@ pub struct Failure {
     pub message: String,
     /// The write may have reached Teams.
     pub maybe_delivered: bool,
+    /// What the SDK said, if it was asked.
+    pub error: Option<teams::Error>,
 }
 
 impl Failure {
     pub fn new(code: Code, message: &str) -> Self {
-        Self { code, message: message.to_owned(), maybe_delivered: false }
+        Self { code, message: message.to_owned(), maybe_delivered: false, error: None }
     }
 
     pub fn is_sign_in(&self) -> bool {
@@ -77,6 +79,7 @@ impl From<teams::Error> for Failure {
         };
         Self {
             maybe_delivered: error.delivery == Delivery::Unknown,
+            error: Some(error),
             ..Failure::new(code, "IC3 native operation failed")
         }
     }
@@ -278,6 +281,17 @@ impl ChatClient {
         let mut client = Self::new(region, network);
         client.only = Some(only.expect("a signed-in account has ids"));
         client
+    }
+
+    /// Signs in, and keeps to that account.
+    pub async fn sign_in(region: Region, network: &Network) -> Result<(Self, Account), Failure> {
+        let mut client = Self::new(region, network);
+        let account = client.run(REQUEST_TIMEOUT, false, |session, _| async move {
+            Ok::<_, teams::Error>(session.account().clone())
+        });
+        let account = account.await?;
+        client.only = Some(account.clone());
+        Ok((client, account))
     }
 
     /// The live notifications: hints that something changed, without content.

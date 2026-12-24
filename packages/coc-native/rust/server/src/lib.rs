@@ -90,6 +90,8 @@ pub mod teams_answers;
 pub mod teams_chats;
 pub mod teams_connection;
 pub mod teams_mcp_tokens;
+pub mod teams_own_commands;
+pub mod teams_replies;
 pub mod teams_sign_in;
 pub mod terminals;
 pub mod thread_results;

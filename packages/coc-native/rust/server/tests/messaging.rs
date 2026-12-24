@@ -17,12 +17,12 @@ use coc_server::chat_database::ChatDatabase;
 use coc_server::internal::Registry;
 use coc_server::live_config::LiveConfig;
 use coc_server::messaging::{Apps, Messaging};
-use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
 use common::phone::{connection, inbound, Phone};
+use common::queue::Queue;
 use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
@@ -40,32 +40,6 @@ struct Server {
     queue: Queue,
     got: Mutex<Vec<(String, Value)>>,
     data: tempfile::TempDir,
-}
-
-/// What Node's queue sends here.
-#[derive(Clone)]
-struct Queue(Arc<(Registry, Mutex<u64>)>);
-
-impl Queue {
-    fn new(queues: &TaskQueues) -> Queue {
-        let mut registry = Registry::default();
-        queues.register(&mut registry);
-        Queue(Arc::new((registry, Mutex::default())))
-    }
-
-    async fn change(&self, op: &str, args: Value) {
-        let seq = {
-            let mut seq = self.0 .1.lock().unwrap();
-            *seq += 1;
-            *seq
-        };
-        let op = json!({
-            "queue": 1, "seq": seq, "repoId": "w1", "rootPath": "/w1", "op": op,
-            "args": args.to_string(), "made": "made", "now": now_ms(),
-        });
-        let apply = self.0 .0.get("queue", "apply").unwrap();
-        assert!(apply(json!({ "ops": [op] })).await.is_ok());
-    }
 }
 
 fn input(body: &str) -> Value {
@@ -92,9 +66,7 @@ fn node(queue: &Queue, admitting: Option<Value>) -> Answers {
             "id": request["taskId"], "type": "chat", "priority": "normal", "repoId": "w1",
             "processId": request["processId"], "payload": payload, "config": {},
         });
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(queue.change("enqueue", json!([task])));
-        });
+        queue.change_now("enqueue", json!([task]));
         json!({ "result": { "outcome": "admitted" } }).to_string()
     });
     Answers::from([
@@ -133,8 +105,12 @@ async fn start(admitting: Option<Value>) -> Server {
     let short = Duration::from_millis(20);
     let pace = Pace { active: short, idle: short, idle_after: short };
     let teams = TeamsConnection::new(chats.clone(), Some(network(&graph)), pace);
-    let apps =
-        Apps { whatsapp: whatsapp.clone(), teams: teams.clone(), settings: settings.clone() };
+    let apps = Apps {
+        whatsapp: whatsapp.clone(),
+        teams: teams.clone(),
+        settings: settings.clone(),
+        transforms: Default::default(),
+    };
     let messaging = Messaging::new(apps, chats.clone(), queues.clone(), AgentCatalog::default());
     let stores = Stores {
         whatsapp: Some(whatsapp),
@@ -284,8 +260,7 @@ impl Server {
     }
 
     async fn ends(&self, task: &str) {
-        self.queue.change("markStarted", json!([task])).await;
-        self.queue.change("markCompleted", json!([task, null])).await;
+        self.queue.ends(task).await;
     }
 
     /// Starts a chat from the group, and answers its request.
@@ -543,6 +518,7 @@ async fn a_result_is_saved_while_node_still_starts() {
             whatsapp: connection(&Arc::default()),
             teams: TeamsConnection::new(chats.clone(), None, Pace::default()),
             settings: LiveConfig::default(),
+            transforms: Default::default(),
         },
         chats.clone(),
         TaskQueues::new(chats.clone()),

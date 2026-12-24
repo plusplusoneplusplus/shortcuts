@@ -192,9 +192,9 @@ export function teamsOwnCommandRefusal(
         TeamsOwnCommandRefusal | undefined;
 }
 
-/** What visible message text asks CoC; `undefined` unless it starts with `@coc`, quotations aside. */
-export function teamsOwnCommandPrompt(text: string): string | undefined {
-    return native().teamsOwnCommandPrompt(text) ?? undefined;
+/** What a message asks CoC, read from its HTML when it has any; `undefined` unless it starts with `@coc`, quotations aside. */
+export function teamsOwnCommandPrompt(text: string, html?: string): string | undefined {
+    return native().teamsOwnCommandPrompt(text, html) ?? undefined;
 }
 
 /** The message a reply answers: quoted above it, or the reply goes in its thread. */

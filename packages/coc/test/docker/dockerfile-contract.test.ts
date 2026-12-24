@@ -96,15 +96,6 @@ describe('Dockerfile contract', () => {
         expect(dockerfile).toMatch(/^RUN rm -rf node_modules && find packages .* -name node_modules .*-exec rm -rf \{\} \+$/m);
     });
 
-    it('includes the Teams HTML reader in production dependencies', () => {
-        const cocPkg = JSON.parse(readRepoFile('packages/coc/package.json'));
-        const lock = JSON.parse(readRepoFile('package-lock.json'));
-        expect(cocPkg.dependencies.turndown).toBeDefined();
-        expect(cocPkg.devDependencies.turndown).toBeUndefined();
-        expect(lock.packages['packages/coc'].dependencies.turndown).toBe(cocPkg.dependencies.turndown);
-        expect(lock.packages['node_modules/turndown'].dev).not.toBe(true);
-    });
-
     it('passes the build commit through so /api/health reports it (no .git in the context)', () => {
         expect(dockerignore.split('\n')).toContain('.git');
         expect(dockerfile).toMatch(/^ARG BUILD_COMMIT=unknown$/m);

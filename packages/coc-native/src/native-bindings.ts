@@ -11681,8 +11681,8 @@ export declare function teamsChatIdFromStore(conversationId: string): string | n
 /** A Markdown code span whose fence is longer than any backtick run in `text`. */
 export declare function teamsCodeSpan(text: string): string
 
-/** What a message's visible text asks CoC, or `null`. */
-export declare function teamsOwnCommandPrompt(text: string): string | null
+/** What a message asks CoC, read from its HTML when it has any, or `null`. */
+export declare function teamsOwnCommandPrompt(text: string, html?: string | undefined | null): string | null
 
 /** Why a message can't be the user's own command, or `null`. */
 export declare function teamsOwnCommandRefusal(reader: NativeTeamsChatReader, message: string): string | null
