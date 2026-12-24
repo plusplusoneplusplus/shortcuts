@@ -71,6 +71,9 @@ describe.skipIf(why !== undefined).each([
             const chats = read<{ status: string }>('far', 'SELECT status FROM processes WHERE id = ?', `queue_first-${made[0].id}`);
             expect(chats).toHaveLength(1);
             expect(chats[0].status).not.toBe('queued');
+            // Started once: the chat has the message once.
+            const asked = read('far', "SELECT id FROM conversation_turns WHERE process_id = ? AND role = 'user'", `queue_first-${made[0].id}`);
+            expect(asked).toHaveLength(1);
         } else {
             expect(tasks).toHaveLength(1);
         }
