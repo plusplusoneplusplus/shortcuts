@@ -547,7 +547,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         fs.writeFileSync(path.join(repo, '.gitignore'), 'local.db\n');
         fs.writeFileSync(path.join(repo, 'local.db'), '');
         fs.truncateSync(path.join(repo, 'local.db'), 60 * 1024 * 1024);
-        const message = `Sandbox kept: \`${path.join('app', 'local.db')}\` exceeds the backup size limit (size 62914560 bytes; file limit 5242880 bytes). Delete it or move what you need, then close again.`;
+        const message = `Sandbox kept: \`${path.join('app', 'local.db')}\` exceeds the backup size limit (size 60 MB; file limit 5 MB). Delete it or move what you need, then close again.`;
         await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow(message);
         expect(manager.get(sandbox.id)?.status).toBe('ready');
         expect(manager.get(sandbox.id)?.error).toBe(message);
@@ -561,7 +561,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         const file = path.join(folder, 'large.txt');
         fs.writeFileSync(file, '');
         fs.truncateSync(file, 6 * 1024 * 1024);
-        const message = `Sandbox kept: \`${path.join('extra-copy', 'large.txt')}\` exceeds the backup size limit (size 6291456 bytes; file limit 5242880 bytes). Delete it or move what you need, then close again.`;
+        const message = `Sandbox kept: \`${path.join('extra-copy', 'large.txt')}\` exceeds the backup size limit (size 6 MB; file limit 5 MB). Delete it or move what you need, then close again.`;
         await expect(manager.release(sandbox.id, { park: true })).rejects.toThrow(message);
         expect(manager.get(sandbox.id)?.error).toBe(message);
         expect(fs.existsSync(file)).toBe(true);
@@ -578,7 +578,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
             fs.writeFileSync(file, '');
             fs.truncateSync(file, 5 * 1024 * 1024);
         }
-        const message = `Sandbox kept: local files exceed the backup size limit at \`${path.join('app', 'local-9.db')}\` (file 5242880 bytes; total 57671680 bytes; limit 52428800 bytes). Delete unwanted files or move what you need, then close again.`;
+        const message = `Sandbox kept: \`${path.join('app', 'local-0.db')}\` (5 MB) and \`${path.join('app', 'local-1.db')}\` (5 MB) take the most space in local files; the total exceeds the 50 MB backup limit. Delete unwanted files or move what you need, then close again.`;
         await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow(message);
         expect(manager.get(sandbox.id)?.status).toBe('ready');
         expect(fs.existsSync(path.join(repo, 'local-10.db'))).toBe(true);

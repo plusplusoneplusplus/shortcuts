@@ -33,7 +33,41 @@ const COMPILED: [&str; 11] = [
 ];
 const MAX_FILE: u64 = 5 * 1024 * 1024;
 const MAX_TOTAL: u64 = 50 * 1024 * 1024;
+const MAX_DIAGNOSTIC_ENTRIES: usize = 10_000;
 const SEP: char = std::path::MAIN_SEPARATOR;
+
+fn format_size(bytes: u64, floor: bool) -> String {
+    let unit: u64 = if bytes >= 1024 * 1024 { 1024 * 1024 } else { 1024 };
+    let value = u128::from(bytes) * 10 + if floor { 0 } else { u128::from(unit / 2) };
+    let tenths = value / u128::from(unit);
+    let fraction = if tenths % 10 == 0 { String::new() } else { format!(".{}", tenths % 10) };
+    format!("{}{fraction} {}", tenths / 10, if unit == 1024 { "KB" } else { "MB" })
+}
+
+fn total_limit_message(groups: &HashMap<String, u64>, truncated: bool) -> String {
+    let mut ranked: Vec<_> = groups.iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.encode_utf16().cmp(b.0.encode_utf16())));
+    let count = if ranked.len() > 1 && u128::from(*ranked[1].1) * 2 >= u128::from(*ranked[0].1) {
+        2
+    } else {
+        1
+    };
+    let names = ranked
+        .iter()
+        .take(count)
+        .map(|(name, size)| {
+            format!(
+                "`{name}` ({}{})",
+                if truncated { "at least " } else { "" },
+                format_size(**size, truncated)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" and ");
+    format!("Sandbox kept: {}{names} {} the most space in local files; the total exceeds the {} backup limit. Delete unwanted files or move what you need, then close again.",
+        if truncated { "among files checked, " } else { "" },
+        if count == 1 { "takes" } else { "take" }, format_size(MAX_TOTAL, false))
+}
 
 fn changed(path: Option<&str>) -> String {
     let subject =
@@ -313,23 +347,44 @@ struct Stage<'a> {
     entries: Vec<Entry>,
     seen: HashSet<String>,
     total: u64,
+    groups: HashMap<String, u64>,
+    diagnostic_entries: usize,
+    truncated: bool,
 }
 
 impl Stage<'_> {
-    fn hold(&mut self, path: &str, size: u64) -> Result<(), String> {
-        if size > MAX_FILE {
-            return Err(format!("Sandbox kept: `{path}` exceeds the backup size limit (size {size} bytes; file limit {MAX_FILE} bytes). Delete it or move what you need, then close again."));
+    fn hold(&mut self, path: &str, boundary: &str, size: u64) -> Result<bool, String> {
+        if self.total <= MAX_TOTAL && size > MAX_FILE {
+            let formatted = format_size(size, false);
+            let display = if formatted == format_size(MAX_FILE, false) {
+                format!("more than {formatted}")
+            } else {
+                formatted
+            };
+            return Err(format!("Sandbox kept: `{path}` exceeds the backup size limit (size {display}; file limit {}). Delete it or move what you need, then close again.", format_size(MAX_FILE, false)));
         }
+        let file = join(&[self.root, path]);
+        let below = relative("", boundary, &file);
+        let first = below.split(SEP).next().unwrap_or_default();
+        let group = relative("", self.root, &join(&[boundary, first]));
+        *self.groups.entry(group).or_default() += size;
         self.total += size;
-        if self.total > MAX_TOTAL {
-            return Err(format!("Sandbox kept: local files exceed the backup size limit at `{path}` (file {size} bytes; total {} bytes; limit {MAX_TOTAL} bytes). Delete unwanted files or move what you need, then close again.", self.total));
-        }
-        Ok(())
+        Ok(self.total <= MAX_TOTAL)
     }
 
     /// Copy a file, or a folder's files. Names below `boundary` decide what is
     /// generated, so a checkout may itself sit in a folder with such a name.
     fn add(&mut self, file: &str, boundary: &str) -> Result<(), String> {
+        if self.truncated {
+            return Ok(());
+        }
+        if self.total > MAX_TOTAL {
+            if self.diagnostic_entries >= MAX_DIAGNOSTIC_ENTRIES {
+                self.truncated = true;
+                return Ok(());
+            }
+            self.diagnostic_entries += 1;
+        }
         let path = relative("", self.root, file);
         if !is_below(&path) {
             return Err("Invalid local file path".into());
@@ -348,13 +403,18 @@ impl Stage<'_> {
             Kind::Directory => {
                 if !is_generated(&basename(file)) {
                     for name in names(file)? {
+                        if self.truncated {
+                            break;
+                        }
                         self.add(&join(&[file, &name]), boundary)?;
                     }
                 }
                 return Ok(());
             }
             Kind::Symlink(link) => {
-                self.hold(path, link.len() as u64)?;
+                if !self.hold(path, boundary, link.len() as u64)? {
+                    return Ok(());
+                }
                 self.entries.push(Entry { path: path.to_owned(), mode: 0, link: Some(link) });
                 return Ok(());
             }
@@ -362,7 +422,14 @@ impl Stage<'_> {
             Kind::File(_) if is_compiled(file) => return Ok(()),
             Kind::File(_) => {}
         }
-        let Some((content, mode)) = self.read(file, path)? else { return Ok(()) };
+        if self.total > MAX_TOTAL {
+            let size = fs::symlink_metadata(file)
+                .map_err(|error| node_error(&error, "lstat", Some(file), None))?
+                .len();
+            self.hold(path, boundary, size)?;
+            return Ok(());
+        }
+        let Some((content, mode)) = self.read(file, path, boundary)? else { return Ok(()) };
         let target = join(&[self.dir, "files", &path]);
         make_dirs(&dirname(&target)).map_err(|error| local_file_error(path, &error, "saved"))?;
         write_new(&target, &content).map_err(|error| local_file_error(path, &error, "saved"))?;
@@ -372,7 +439,12 @@ impl Stage<'_> {
 
     /// A file's content and mode, nothing for a binary; one that changes
     /// while it is read is refused.
-    fn read(&mut self, file: &str, path: &str) -> Result<Option<(Vec<u8>, u32)>, String> {
+    fn read(
+        &mut self,
+        file: &str,
+        path: &str,
+        boundary: &str,
+    ) -> Result<Option<(Vec<u8>, u32)>, String> {
         let failed = |e: io::Error| node_error(&e, "open", Some(file), None);
         let before = fs::symlink_metadata(file).map_err(failed)?;
         let mut handle = open_no_follow(file).map_err(failed)?;
@@ -385,7 +457,9 @@ impl Stage<'_> {
         if is_binary(&content) {
             return Ok(None);
         }
-        self.hold(path, initial.len())?;
+        if !self.hold(path, boundary, initial.len())? {
+            return Ok(None);
+        }
         (&mut handle).take(MAX_FILE + 1).read_to_end(&mut content).map_err(failed)?;
         let last = handle.metadata().map_err(failed)?;
         if content.len() as u64 != initial.len()
@@ -400,6 +474,9 @@ impl Stage<'_> {
     /// Everything in the sandbox folder that is in none of its checkouts.
     fn outside(&mut self, dir: &str, trees: &[String]) -> Result<(), String> {
         for name in names(dir).map_err(|error| read_error(&relative("", self.root, dir), &error))? {
+            if self.truncated {
+                break;
+            }
             let full = join(&[dir, &name]);
             if trees.contains(&full) {
                 continue;
@@ -490,6 +567,9 @@ pub fn save(
             entries: Vec::new(),
             seen: HashSet::new(),
             total: 0,
+            groups: HashMap::new(),
+            diagnostic_entries: 0,
+            truncated: false,
         };
         let mut present = Vec::new();
         for tree in trees {
@@ -504,6 +584,9 @@ pub fn save(
         files.outside(&root, &real)?;
         for (tree, real) in &present {
             files.checkout(&tree.dir, real, tree.snapshot)?;
+        }
+        if files.total > MAX_TOTAL {
+            return Err(total_limit_message(&files.groups, files.truncated));
         }
         let mut entries = files.entries;
         entries.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
@@ -787,19 +870,47 @@ mod tests {
         fs::File::create(&file).unwrap().set_len(MAX_FILE + 1).unwrap();
         assert_eq!(
             sandbox.save(&["app"], false),
-            Err(format!("Sandbox kept: `large.txt` exceeds the backup size limit (size {} bytes; file limit {MAX_FILE} bytes). Delete it or move what you need, then close again.", MAX_FILE + 1))
+            Err("Sandbox kept: `large.txt` exceeds the backup size limit (size more than 5 MB; file limit 5 MB). Delete it or move what you need, then close again.".to_owned())
         );
         fs::remove_file(file).unwrap();
-        for i in 0..11 {
-            fs::File::create(join(&[&sandbox.root, &format!("file-{i:02}")]))
+        make_dirs(&join(&[&sandbox.root, "extra"])).unwrap();
+        for i in 0..1100 {
+            fs::File::create(join(&[&sandbox.root, "extra", &format!("file-{i:04}")]))
                 .unwrap()
-                .set_len(MAX_FILE)
+                .set_len(64 * 1024)
                 .unwrap();
         }
         assert_eq!(
             sandbox.save(&["app"], false),
-            Err(format!("Sandbox kept: local files exceed the backup size limit at `file-10` (file {MAX_FILE} bytes; total {} bytes; limit {MAX_TOTAL} bytes). Delete unwanted files or move what you need, then close again.", MAX_FILE * 11))
+            Err("Sandbox kept: `extra` (68.8 MB) takes the most space in local files; the total exceeds the 50 MB backup limit. Delete unwanted files or move what you need, then close again.".to_owned())
         );
+    }
+
+    #[test]
+    fn reports_two_ignored_folders_and_rounded_sizes() {
+        let sandbox = Fixture::new();
+        for (dir, count) in [("one", 32), ("two", 28)] {
+            make_dirs(&join(&[&sandbox.root, "app", dir])).unwrap();
+            for i in 0..count {
+                fs::File::create(join(&[&sandbox.root, "app", dir, &format!("file-{i:02}")]))
+                    .unwrap()
+                    .set_len(1024 * 1024)
+                    .unwrap();
+            }
+        }
+        let trees = [Tree { dir: join(&[&sandbox.root, "app"]), snapshot: true }];
+        let git = |args: &[&str], _: &str| {
+            Ok(if args.contains(&"--ignored") { "one/\0two/\0".into() } else { String::new() })
+        };
+        assert_eq!(
+            save(&sandbox.data(), ID, &sandbox.root, &trees, &git, false),
+            Err(format!("Sandbox kept: `{}` (32 MB) and `{}` (28 MB) take the most space in local files; the total exceeds the 50 MB backup limit. Delete unwanted files or move what you need, then close again.", join(&["app", "one"]), join(&["app", "two"])))
+        );
+        assert_eq!(format_size(1536, false), "1.5 KB");
+        assert_eq!(format_size(5 * 1024 * 1024 + 256 * 1024, false), "5.3 MB");
+        let groups = HashMap::from([("extra".to_owned(), 60 * 1024 * 1024 + 1)]);
+        assert_eq!(total_limit_message(&groups, true),
+            "Sandbox kept: among files checked, `extra` (at least 60 MB) takes the most space in local files; the total exceeds the 50 MB backup limit. Delete unwanted files or move what you need, then close again.");
     }
 
     #[test]

@@ -8,10 +8,24 @@ const generated = new Set(['node_modules', 'target', 'dist', 'build', '.venv', '
 const compiled = new Set(['.node', '.o', '.a', '.so', '.dylib', '.dll', '.exe', '.pdb', '.class', '.pyc', '.tsbuildinfo']);
 const maxFile = 5 * 1024 * 1024;
 const maxTotal = 50 * 1024 * 1024;
+const maxDiagnosticEntries = 10_000;
 type Entry = { path: string; mode: number; link?: string };
 type LocalStat = { kind: 'directory' | 'file' | 'symlink' | 'other'; size: number; mode: number; link?: string };
 
 export class SandboxLocalFilesError extends Error {}
+
+function formatSize(bytes: number, floor = false): string {
+    const unit = bytes >= 1024 * 1024 ? 1024 * 1024 : 1024;
+    const tenths = floor ? Math.floor(bytes * 10 / unit) : Math.floor((bytes * 10 + unit / 2) / unit);
+    return `${Math.floor(tenths / 10)}${tenths % 10 ? `.${tenths % 10}` : ''} ${unit === 1024 ? 'KB' : 'MB'}`;
+}
+
+function totalLimitMessage(groups: Map<string, number>, truncated: boolean): string {
+    const ranked = [...groups].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const selected = ranked.length > 1 && ranked[1][1] * 2 >= ranked[0][1] ? ranked.slice(0, 2) : ranked.slice(0, 1);
+    const names = selected.map(([name, size]) => `\`${name}\` (${truncated ? 'at least ' : ''}${formatSize(size, truncated)})`).join(' and ');
+    return `Sandbox kept: ${truncated ? 'among files checked, ' : ''}${names} ${selected.length === 1 ? 'takes' : 'take'} the most space in local files; the total exceeds the ${formatSize(maxTotal)} backup limit. Delete unwanted files or move what you need, then close again.`;
+}
 
 function changed(relative?: string): SandboxLocalFilesError {
     return new SandboxLocalFilesError(`Sandbox kept: ${relative ? `\`${relative}\` changed` : 'local files changed'} during backup. Close again after changes stop.`);
@@ -182,17 +196,26 @@ export async function saveSandboxLocalFiles(
     const entries: Entry[] = [];
     const seen = new Set<string>();
     let total = 0;
+    const groups = new Map<string, number>();
+    let diagnosticEntries = 0;
+    let truncated = false;
     try {
-        const hold = (relative: string, size: number): void => {
-            if (size > maxFile) {
-                throw new SandboxLocalFilesError(`Sandbox kept: \`${relative}\` exceeds the backup size limit (size ${size} bytes; file limit ${maxFile} bytes). Delete it or move what you need, then close again.`);
+        const hold = (relative: string, boundary: string, size: number): boolean => {
+            if (total <= maxTotal && size > maxFile) {
+                const formatted = formatSize(size);
+                const display = formatted === formatSize(maxFile) ? `more than ${formatted}` : formatted;
+                throw new SandboxLocalFilesError(`Sandbox kept: \`${relative}\` exceeds the backup size limit (size ${display}; file limit ${formatSize(maxFile)}). Delete it or move what you need, then close again.`);
             }
+            const file = pathApi.join(root, relative);
+            const first = pathApi.relative(boundary, file).split(pathApi.sep)[0];
+            const group = pathApi.relative(root, pathApi.join(boundary, first));
+            groups.set(group, (groups.get(group) ?? 0) + size);
             total += size;
-            if (total > maxTotal) {
-                throw new SandboxLocalFilesError(`Sandbox kept: local files exceed the backup size limit at \`${relative}\` (file ${size} bytes; total ${total} bytes; limit ${maxTotal} bytes). Delete unwanted files or move what you need, then close again.`);
-            }
+            return total <= maxTotal;
         };
         const add = async (file: string, boundary = root): Promise<void> => {
+            if (truncated) {return;}
+            if (total > maxTotal && diagnosticEntries++ >= maxDiagnosticEntries) {truncated = true; return;}
             const relative = pathApi.relative(root, file);
             if (!relative || relative.startsWith(`..${pathApi.sep}`) || relative === '..' || pathApi.isAbsolute(relative)) {throw new Error('Invalid local file path');}
             if (pathApi.relative(boundary, file).split(pathApi.sep).some(part => generated.has(part))) {return;}
@@ -210,17 +233,18 @@ export async function saveSandboxLocalFiles(
                 if (stat.kind === 'symlink') {
                     const link = stat.link!;
                     const size = Buffer.byteLength(link);
-                    hold(relative, size);
+                    if (!hold(relative, boundary, size)) {return;}
                     entries.push({ path: relative, mode: 0, link });
                     return;
                 }
                 if (stat.kind !== 'file') {return;}
                 if (compiled.has(path.extname(file).toLowerCase())) {return;}
+                if (total > maxTotal) {hold(relative, boundary, stat.size); return;}
                 if (isBinary(await localReadPrefix(file, remoteDistro))) {return;}
                 let content: Buffer;
                 let mode = stat.mode;
                 if (remoteDistro) {
-                    hold(relative, stat.size);
+                    if (!hold(relative, boundary, stat.size)) {return;}
                     content = await localReadFile(file, remoteDistro);
                     const after = await localStat(file, remoteDistro);
                     if (after.kind !== 'file' || after.size !== stat.size || after.mode !== stat.mode || content.length !== stat.size) {throw changed(relative);}
@@ -231,7 +255,7 @@ export async function saveSandboxLocalFiles(
                         const initial = await handle.stat();
                         const identityChanged = statInodeChanged(hostStat, initial);
                         if (!initial.isFile() || identityChanged) {throw changed(relative);}
-                        hold(relative, initial.size);
+                        if (!hold(relative, boundary, initial.size)) {return;}
                         content = await handle.readFile();
                         const final = await handle.stat();
                         if (content.length !== initial.size || final.size !== initial.size || final.mtimeMs !== initial.mtimeMs) {throw changed(relative);}
@@ -266,6 +290,7 @@ export async function saveSandboxLocalFiles(
             let names: string[];
             try {names = await localReaddir(dir, remoteDistro);} catch (error) {throw localFileError(pathApi.relative(root, dir), error, 'read');}
             for (const name of names) {
+                if (truncated) {break;}
                 const full = pathApi.join(dir, name);
                 if (treeDirs.includes(full)) {continue;}
                 if (treeDirs.some(tree => tree.startsWith(`${full}${pathApi.sep}`))) {
@@ -301,6 +326,7 @@ export async function saveSandboxLocalFiles(
             }
         };
         for (const tree of presentTrees) {await check(tree.dir, tree.canonical, tree.snapshot);}
+        if (total > maxTotal) {throw new SandboxLocalFilesError(totalLimitMessage(groups, truncated));}
         entries.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
         if (verify) {
             if (!fs.existsSync(destination) && entries.length) {throw changed(entries[0].path);}

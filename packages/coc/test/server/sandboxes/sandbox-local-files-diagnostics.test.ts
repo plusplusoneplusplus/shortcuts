@@ -34,23 +34,60 @@ describe('local file backup diagnostics', () => {
         const file = path.join(folder, 'large');
         fs.writeFileSync(file, '');
         fs.truncateSync(file, 6 * 1024 * 1024);
-        const message = `Sandbox kept: \`${path.join('extra', 'large')}\` exceeds the backup size limit (size 6291456 bytes; file limit 5242880 bytes). Delete it or move what you need, then close again.`;
+        const message = `Sandbox kept: \`${path.join('extra', 'large')}\` exceeds the backup size limit (size 6 MB; file limit 5 MB). Delete it or move what you need, then close again.`;
         await expect(saveSandboxLocalFiles(tmp, record, [{ dir: repo, snapshot: true }], git)).rejects.toThrow(message);
         expect(fs.existsSync(file)).toBe(true);
         fs.rmSync(folder, { recursive: true });
         await expect(saveSandboxLocalFiles(tmp, record, [{ dir: repo, snapshot: true }], git)).resolves.toBeGreaterThanOrEqual(0);
     });
 
-    it('reports total size separately from a file limit', async () => {
+    it('names the large folder after scanning past the total limit without reading more files', async () => {
         const files = path.join(root, 'extra');
         fs.mkdirSync(files);
-        for (let i = 0; i < 11; i++) {
-            const file = path.join(files, `file-${String(i).padStart(2, '0')}`);
+        for (let i = 0; i < 1100; i++) {
+            const file = path.join(files, `file-${String(i).padStart(4, '0')}`);
             fs.writeFileSync(file, '');
-            fs.truncateSync(file, 5 * 1024 * 1024);
+            fs.truncateSync(file, 64 * 1024);
+        }
+        const open = vi.spyOn(fs.promises, 'open');
+        await expect(saveSandboxLocalFiles(tmp, record, [{ dir: repo, snapshot: true }], git)).rejects.toThrow(
+            'Sandbox kept: `extra` (68.8 MB) takes the most space in local files; the total exceeds the 50 MB backup limit. Delete unwanted files or move what you need, then close again.',
+        );
+        expect(open.mock.calls.some(([file]) => String(file).endsWith('file-1099'))).toBe(false);
+    });
+
+    it('names the two largest similar groups in a checkout', async () => {
+        for (const [name, count] of [['one', 32], ['two', 28]] as const) {
+            const dir = path.join(repo, name);
+            fs.mkdirSync(dir);
+            for (let i = 0; i < count; i++) {
+                const file = path.join(dir, `file-${String(i).padStart(2, '0')}`);
+                fs.writeFileSync(file, '');
+                fs.truncateSync(file, 1024 * 1024);
+            }
+        }
+        await expect(saveSandboxLocalFiles(tmp, record, [{ dir: repo, snapshot: true }], async args => args.includes('--ignored') ? 'one/\0two/\0' : '')).rejects.toThrow(
+            `Sandbox kept: \`${path.join('app', 'one')}\` (32 MB) and \`${path.join('app', 'two')}\` (28 MB) take the most space in local files; the total exceeds the 50 MB backup limit. Delete unwanted files or move what you need, then close again.`,
+        );
+    });
+
+    it('formats a file just over the limit without rounding down to the limit', async () => {
+        const file = path.join(root, 'large');
+        fs.writeFileSync(file, '');
+        fs.truncateSync(file, 5 * 1024 * 1024 + 1);
+        await expect(saveSandboxLocalFiles(tmp, record, [], async () => '')).rejects.toThrow(
+            'Sandbox kept: `large` exceeds the backup size limit (size more than 5 MB; file limit 5 MB). Delete it or move what you need, then close again.',
+        );
+    });
+
+    it('rounds small groups in KB in the total-limit message', async () => {
+        for (let i = 0; i < 70; i++) {
+            const file = path.join(root, `file-${String(i).padStart(2, '0')}`);
+            fs.writeFileSync(file, '');
+            fs.truncateSync(file, 800 * 1024 + 256);
         }
         await expect(saveSandboxLocalFiles(tmp, record, [{ dir: repo, snapshot: true }], git)).rejects.toThrow(
-            `Sandbox kept: local files exceed the backup size limit at \`${path.join('extra', 'file-10')}\` (file 5242880 bytes; total 57671680 bytes; limit 52428800 bytes). Delete unwanted files or move what you need, then close again.`,
+            'Sandbox kept: `file-00` (800.3 KB) and `file-01` (800.3 KB) take the most space in local files; the total exceeds the 50 MB backup limit. Delete unwanted files or move what you need, then close again.',
         );
     });
 
