@@ -122,7 +122,7 @@ import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { FrontPeerChannel } from './peers/front-peer-channel';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
-import { registerPeerRpc } from './peers/peer-rpc';
+import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1299,7 +1299,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // made for to read them again: a change from before now is not lost.
     void sandboxOrigins.then(origins => signalSandboxOrigins(peerChannel, origins));
     // Calls from servers that dial this one run against its own API.
-    registerPeerRpc(peerChannel, () => handleRpc.router());
+    // With coc-server keeping the channel, it checks each call and leaves
+    // those it does not answer itself to this server's router.
+    if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
     server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);

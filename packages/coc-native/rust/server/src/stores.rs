@@ -54,6 +54,7 @@ use crate::teams_chats::client::Network;
 use crate::teams_chats::TeamsChats;
 use crate::teams_connection::TeamsConnection;
 use crate::terminals::Terminals;
+use crate::thread_results::ThreadResults;
 use crate::tool_scripts::ToolScripts;
 use crate::transforms::Transforms;
 use crate::turn_prompt::TurnPrompt;
@@ -120,6 +121,8 @@ pub struct Stores {
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
+    /// What threads bring back to their chats; there with `chat_delivery`.
+    pub thread_results: Option<ThreadResults>,
     /// The chat apps people talk to CoC from.
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
@@ -163,17 +166,23 @@ impl Stores {
             }
             _ => None,
         };
+        let thread_results = (chats.clone().zip(chat_delivery.clone()))
+            .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
         let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
             .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default()));
-        let apps = whatsapp.clone().zip(teams_connection.clone()).zip(settings.clone());
+        let bridges = whatsapp.clone().zip(teams_connection.clone());
+        let apps = bridges.zip(settings.clone()).zip(transforms.clone());
         let messaging = match (apps, &chats, &queue, &agent_catalog) {
-            (Some(((whatsapp, teams), settings)), Some(chats), Some(queue), Some(catalog))
-                if owned(StoreId::Messaging) =>
-            {
-                let apps = Apps { whatsapp, teams, settings };
+            (
+                Some((((whatsapp, teams), settings), transforms)),
+                Some(chats),
+                Some(queue),
+                Some(catalog),
+            ) if owned(StoreId::Messaging) => {
+                let apps = Apps { whatsapp, teams, settings, transforms };
                 Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,
@@ -231,6 +240,7 @@ impl Stores {
             shell_scripts: ShellScripts::default(),
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
+            thread_results,
             messaging,
         }
     }
@@ -367,6 +377,9 @@ impl Stores {
         }
         if let Some(projects) = &self.projects {
             projects.register(&mut registry);
+        }
+        if let Some(results) = &self.thread_results {
+            results.register(&mut registry);
         }
         if let Some(replies) = &self.project_replies {
             replies.register(&mut registry);

@@ -1,7 +1,8 @@
 /**
  * The queries of `coc-server`'s SendMessage (`rust/server/src/services/chat_send.rs`):
  * it checks a message and prepares its files, this server delivers it, where
- * the chat's other senders and its running turn are.
+ * the chat's other senders and its running turn are. The messages coc-server
+ * sends itself (`chat_delivery.rs`) only come here to join a running turn.
  */
 import { APIError } from '../errors';
 import type { FrontRegistration } from '../front-events';
@@ -10,7 +11,7 @@ import type { ChatMessageOps } from './chat-message-ops';
 import type { FollowUpMessageInput } from './process-message-delivery-service';
 
 export interface FrontChatMessageDeps {
-    chatMessages: Pick<ChatMessageOps, 'messageSettings' | 'deliverPrepared'>;
+    chatMessages: Pick<ChatMessageOps, 'messageSettings' | 'steerOnce' | 'deliverPrepared'>;
     /** The queues when `coc-server` owns them. */
     queueLink: Pick<QueueLink, 'stored'> | undefined;
 }
@@ -20,6 +21,11 @@ export function chatMessagesFrontRegistration({ chatMessages, queueLink }: Front
         queries: {
             /** The defaults of a message to a chat of `workspaceId`. */
             'message-settings': async ({ workspaceId }) => typeof workspaceId === 'string' ? chatMessages.messageSettings(workspaceId) : undefined,
+            /** Add a message that coc-server sends itself to the chat's running turn; whether the turn took it. */
+            'message-steer': async ({ chatId, workspaceId, receipt, content }) =>
+                [chatId, workspaceId, receipt, content].every(part => typeof part === 'string' && part)
+                    ? chatMessages.steerOnce(chatId as string, workspaceId as string, receipt as string, content as string)
+                    : undefined,
             /** `message` is the JSON text of a {@link FollowUpMessageInput}. Answers once a task it queued is stored. */
             'message-deliver': async ({ chatId, workspaceId, message }) => {
                 if (typeof chatId !== 'string' || typeof workspaceId !== 'string' || typeof message !== 'string') {return undefined;}

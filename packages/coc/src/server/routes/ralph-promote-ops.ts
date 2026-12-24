@@ -257,7 +257,7 @@ export function createRalphPromoteOps(ctx: RalphPromoteRouteContext) {
 
             return ({
                 promoted: true,
-                processId: toQueueProcessId(proc.id),
+                processId: isQueueProcessId(proc.id) ? proc.id : toQueueProcessId(proc.id),
                 sessionId,
                 synthesisTaskId: toQueueProcessId(synthesisTaskId),
             });

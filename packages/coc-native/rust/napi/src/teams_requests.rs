@@ -257,10 +257,10 @@ pub fn teams_own_command_refusal(
     Ok(teams_own_commands::refusal(&reader, &parse(&message)?).map(str::to_owned))
 }
 
-/// What a message's visible text asks CoC, or `null`.
+/// What a message asks CoC, read from its HTML when it has any, or `null`.
 #[napi]
-pub fn teams_own_command_prompt(text: String) -> Option<String> {
-    teams_own_commands::command_prompt(&text)
+pub fn teams_own_command_prompt(text: String, html: Option<String>) -> Option<String> {
+    teams_own_commands::command_prompt(&text, html.as_deref())
 }
 
 /// The message a reply answers.

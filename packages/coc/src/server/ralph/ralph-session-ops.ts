@@ -48,6 +48,8 @@ export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
         ...createRalphPromoteOps(ctx),
         /** Queues a task of a session that coc-server built. */
         enqueueTask: (task: CreateTaskInput): Promise<string> => ctx.bridge.enqueue(task),
+        /** coc-server recorded where an approved Start runs. */
+        executionAdmitted: async (workspaceId: string, processId: string): Promise<void> => { await ctx.onExecutionAdmitted?.(workspaceId, processId); },
     };
 }
 
