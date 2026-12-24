@@ -30,7 +30,7 @@ use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
 use crate::proxy::FRONT_HEADER;
-use crate::services::{Answer, Code, Codec, ConnectError};
+use crate::services::{Answer, Code, Codec, ConnectError, RELAYED_PHONE_HEADER};
 use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
 
 /// Path prefix the Node server mounts its Connect services under.
@@ -88,7 +88,7 @@ async fn open(
     addr: SocketAddr,
     path: &str,
     content_type: &str,
-    (name, value): (&str, HeaderValue),
+    headers: &[(&str, HeaderValue)],
     body: Bytes,
 ) -> Result<(Connection, Response<Incoming>), RpcError> {
     let stream = tokio::time::timeout(CALL_TIMEOUT, TcpStream::connect(addr))
@@ -99,12 +99,13 @@ async fn open(
     let (mut sender, conn) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.map_err(transport)?;
     tokio::spawn(conn);
-    let req = Request::post(path)
+    let mut req = Request::post(path)
         .header(header::HOST, addr.to_string())
-        .header(header::CONTENT_TYPE, content_type)
-        .header(name, value)
-        .body(Full::new(body))
-        .map_err(transport)?;
+        .header(header::CONTENT_TYPE, content_type);
+    for (name, value) in headers {
+        req = req.header(*name, value);
+    }
+    let req = req.body(Full::new(body)).map_err(transport)?;
     let res = sender.send_request(req).await.map_err(transport)?;
     Ok((sender, res))
 }
@@ -129,7 +130,7 @@ async fn post(
     limit: Duration,
 ) -> Result<Bytes, RpcError> {
     let call = async {
-        let (_connection, res) = open(addr, path, content_type, header, body.into()).await?;
+        let (_connection, res) = open(addr, path, content_type, &[header], body.into()).await?;
         read(res).await
     };
     tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
@@ -137,13 +138,20 @@ async fn post(
 
 /// Run the server stream `method` (`coc.v1.Service/Method`) on the Node server
 /// for a client whose request message is `body`: its messages as they came,
-/// then its end. Dropping the stream ends it in Node.
-pub fn server_stream(node: Upstream, method: &str, codec: Codec, body: Bytes) -> Items {
+/// then its end. Dropping the stream ends it in Node, which allows less to a
+/// phone.
+pub fn server_stream(
+    node: Upstream,
+    method: &str,
+    codec: Codec,
+    body: Bytes,
+    from_phone: bool,
+) -> Items {
     let (out, items) = mpsc::channel(16);
     let method = method.to_owned();
     tokio::spawn(async move {
         tokio::select! {
-            end = run_stream(&node, &method, codec, &body, &out) => {
+            end = run_stream(&node, &method, codec, &body, from_phone, &out) => {
                 let _ = out.send(Item::End(end)).await;
             }
             () = out.closed() => {}
@@ -158,13 +166,18 @@ async fn run_stream(
     method: &str,
     codec: Codec,
     body: &[u8],
+    from_phone: bool,
     out: &mpsc::Sender<Item>,
 ) -> Bytes {
     let path = format!("{RPC_PATH_PREFIX}/{method}");
-    let version = ("connect-protocol-version", HeaderValue::from_static("1"));
+    let one = HeaderValue::from_static("1");
+    let mut headers = vec![("connect-protocol-version", one.clone())];
+    if from_phone {
+        headers.push((RELAYED_PHONE_HEADER, one));
+    }
     let mut request = BytesMut::new();
     streams::put_envelope(&mut request, 0, body);
-    let opened = open(node.addr, &path, streams::content_type(codec), version, request.freeze());
+    let opened = open(node.addr, &path, streams::content_type(codec), &headers, request.freeze());
     let (_connection, res) = match tokio::time::timeout(CALL_TIMEOUT, opened).await {
         Ok(Ok(opened)) => opened,
         failed => {
@@ -303,7 +316,7 @@ async fn open_lines(
     let secret = (FRONT_HEADER, node.secret.clone());
     let call = async {
         let body = body.to_string().into();
-        let (connection, res) = open(node.addr, &path, "application/json", secret, body).await?;
+        let (connection, res) = open(node.addr, &path, "application/json", &[secret], body).await?;
         if !res.status().is_success() {
             return Err(read(res).await.err().unwrap_or_else(|| no_answer(limit)));
         }

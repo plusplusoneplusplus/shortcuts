@@ -44,7 +44,6 @@ use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, limit_turn_outputs, number_attachments,
     pinned_at, turn_index, whole_turn, Chat, Read,
 };
-use crate::internal;
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "ChatService";
@@ -124,10 +123,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         registry.register_unary(CREATE_CHAT, move |request| Arc::clone(&creates).create(request));
         let sends = Arc::clone(&queue);
         registry.register_unary(SEND_MESSAGE, move |request| Arc::clone(&sends).send(request));
-        // Their files travel in them: what the internal channel takes.
-        for method in [CREATE_CHAT, SEND_MESSAGE] {
-            registry.allow_body(method, internal::MAX_BODY as u64);
-        }
         let answers = Arc::clone(&queue);
         let forks = Arc::clone(&queue);
         let removals = Arc::clone(&queue);

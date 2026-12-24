@@ -73,7 +73,6 @@ use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, 
 use super::sandbox_reads::Reads;
 use super::sandbox_thread_asks::ThreadStarts;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
-use crate::internal;
 use crate::rpc::{query, Upstream};
 use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
@@ -134,10 +133,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(CREATE_SANDBOX, move |request: CreateSandboxRequest| {
         writes.clone().create(request, queue.clone())
     });
-    // The first message's files travel in them: what the internal channel takes.
-    for method in [CREATE_SANDBOX, CREATE_THREAD] {
-        registry.allow_body(method, internal::MAX_BODY as u64);
-    }
     let writes = reads.clone();
     registry.register_unary(UPDATE_SANDBOX, move |request: UpdateSandboxRequest| {
         writes.clone().update(request)

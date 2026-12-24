@@ -84,6 +84,14 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
         streams.forEach(s => s.close());
     }, 30_000);
 
+    it('ends when its client stops waiting, like Node', async () => {
+        const streams = await open('deadline', { subscriptions: [{ id: 'a', changes: { topics: ['repos'] } }] });
+        await Promise.all(streams.map(s => s.ended));
+        expect(streams[0].head).toEqual(streams[1].head);
+        expect(streams[0].sent).toEqual(streams[1].sent);
+        expect(streams[0].sent.at(-1)).toBe('2 {}');
+    }, 30_000);
+
     it.each<Transport>(['json', 'proto', 'gzip', 'socket'])('refuses and ends like Node (%s)', async transport => {
         const changes = { topics: ['none'] };
         for (const subscriptions of [
