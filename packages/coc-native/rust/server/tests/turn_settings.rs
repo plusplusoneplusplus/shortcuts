@@ -201,6 +201,7 @@ async fn a_later_message_continues_the_session_of_its_provider_only() {
     let same = setup.resolve(follow_up(json!({})), json!({ "timeoutMs": 7 }), chat.clone()).await;
     let same = same.unwrap();
     assert_eq!(same.session_id.as_deref(), Some("s1"));
+    assert!(!same.strict_resume, "it named no session, so the chat can go on after a failure");
     assert_eq!((same.model.as_deref(), same.model_is_default), (Some("gpt-5"), false));
     assert_eq!(same.timeout_ms, 1000.0, "only a first message has its own limit");
     assert!(same.pin_warm && !same.guard_commands);

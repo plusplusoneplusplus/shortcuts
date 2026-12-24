@@ -19,7 +19,8 @@
 //! units and trimmed the way JavaScript's `trim` does.
 
 use crate::schedules::{iso_from_ms, js_trim, INVALID_TIME};
-use crate::sqlite::{self, Database, Parameters, Value};
+use crate::sqlite::{self, Database};
+use crate::store::documents::Documents;
 use crate::transcripts::json::{write_js_number, Json};
 
 /// Cap on the file paths kept per set.
@@ -439,17 +440,6 @@ fn parse_iso(b: &[u8]) -> Option<f64> {
 
 // ── the documents table ─────────────────────────────────────────────────────
 
-const CREATE_DOCUMENTS: &str = "
-    CREATE TABLE IF NOT EXISTS documents (
-        collection TEXT NOT NULL,
-        workspace_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (collection, workspace_id, id)
-    )
-";
-
 /// A failure: SQLite's own, or a message the TypeScript threw.
 #[derive(Debug)]
 pub enum StateError {
@@ -482,23 +472,11 @@ fn iso(ms: f64) -> StateResult<String> {
     iso_from_ms(ms).map_err(|_| StateError::InvalidTime)
 }
 
-fn text(value: &str) -> Value {
-    Value::Text(value.to_owned())
-}
-
-/// `Date.now()` as the `updated_at` column holds it.
-fn timestamp(now_ms: f64) -> Value {
-    if now_ms.fract() == 0.0 && now_ms.abs() < 9.0e15 {
-        Value::Integer(now_ms as i64)
-    } else {
-        Value::Real(now_ms)
-    }
-}
-
 /// The two collections over one shared database.
 #[derive(Clone)]
 pub struct PrReviewState {
-    db: Database,
+    progress: Documents,
+    recent: Documents,
 }
 
 struct Scope<'a> {
@@ -536,8 +514,9 @@ fn opened_at(entry: &Json) -> &str {
 impl PrReviewState {
     /// Opens the collections, creating the `documents` table when missing.
     pub fn new(db: Database) -> sqlite::Result<Self> {
-        db.exec(CREATE_DOCUMENTS)?;
-        Ok(Self { db })
+        let progress = Documents::new(db, REVIEW_PROGRESS_COLLECTION)?;
+        let recent = progress.collection(RECENT_OPENED_COLLECTION);
+        Ok(Self { progress, recent })
     }
 
     fn scope<'a>(workspace_id: &'a str, repo_id: &'a str, scope: StorageScope<'_>) -> Scope<'a> {
@@ -547,70 +526,6 @@ impl PrReviewState {
             workspace_id,
             repo_id,
         }
-    }
-
-    fn get(
-        &self,
-        collection: &str,
-        workspace_id: &str,
-        id: &str,
-    ) -> sqlite::Result<Option<String>> {
-        let row = self
-            .db
-            .prepare(
-                "SELECT json FROM documents WHERE collection = ? AND workspace_id = ? AND id = ?",
-            )
-            .get(&Parameters::Positional(vec![text(collection), text(workspace_id), text(id)]))?;
-        Ok(row.and_then(|row| match row.get("json") {
-            Some(Value::Text(json)) => Some(json.clone()),
-            _ => None,
-        }))
-    }
-
-    fn list(&self, collection: &str, workspace_id: &str) -> sqlite::Result<Vec<(String, String)>> {
-        let rows = self
-            .db
-            .prepare("SELECT id, json FROM documents WHERE collection = ? AND workspace_id = ? ORDER BY id")
-            .all(&Parameters::Positional(vec![text(collection), text(workspace_id)]))?;
-        Ok(rows
-            .into_iter()
-            .filter_map(|row| match (row.get("id"), row.get("json")) {
-                (Some(Value::Text(id)), Some(Value::Text(json))) => {
-                    Some((id.clone(), json.clone()))
-                }
-                _ => None,
-            })
-            .collect())
-    }
-
-    fn put(
-        &self,
-        collection: &str,
-        workspace_id: &str,
-        id: &str,
-        json: &str,
-        now_ms: f64,
-    ) -> sqlite::Result<()> {
-        self.db
-            .prepare(
-                "INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at",
-            )
-            .run(&Parameters::Positional(vec![
-                text(collection),
-                text(workspace_id),
-                text(id),
-                text(json),
-                timestamp(now_ms),
-            ]))?;
-        Ok(())
-    }
-
-    fn delete(&self, collection: &str, workspace_id: &str, id: &str) -> sqlite::Result<()> {
-        self.db
-            .prepare("DELETE FROM documents WHERE collection = ? AND workspace_id = ? AND id = ?")
-            .run(&Parameters::Positional(vec![text(collection), text(workspace_id), text(id)]))?;
-        Ok(())
     }
 
     // ── review progress ─────────────────────────────────────────────────────
@@ -627,7 +542,7 @@ impl PrReviewState {
     ) -> StateResult<String> {
         let s = Self::scope(workspace_id, repo_id, scope);
         let id = s.id(&Json::Str(pr_id.to_owned()));
-        if let Some(json) = self.get(REVIEW_PROGRESS_COLLECTION, &s.storage_id, &id)? {
+        if let Some(json) = self.progress.get(&s.storage_id, &id)? {
             let record = Json::parse(&json).ok_or_else(|| StateError::InvalidRow(id.clone()))?;
             if record.get("headSha").and_then(Json::as_str) == Some(head_sha) {
                 return Ok(json);
@@ -662,7 +577,7 @@ impl PrReviewState {
             last_selected_file: record.last_selected_file.clone(),
         };
         let json = review_record(repo_id, pr_id, &stored, &updated_at).stringify();
-        self.put(REVIEW_PROGRESS_COLLECTION, &s.storage_id, &id, &json, now_ms)?;
+        self.progress.put(&s.storage_id, &id, &json, now_ms as i64)?;
         Ok(json)
     }
 
@@ -671,7 +586,7 @@ impl PrReviewState {
     /// Entries visible in a scope, newest first (stored text and parsed value).
     fn entries(&self, s: &Scope<'_>) -> StateResult<Vec<(String, Json)>> {
         let mut entries = Vec::new();
-        for (id, json) in self.list(RECENT_OPENED_COLLECTION, &s.storage_id)? {
+        for (id, json) in self.recent.list(&s.storage_id)? {
             let entry = Json::parse(&json).ok_or(StateError::InvalidRow(id))?;
             if s.includes(&entry) {
                 entries.push((json, entry));
@@ -714,7 +629,7 @@ impl PrReviewState {
         scope: StorageScope<'_>,
     ) -> StateResult<Vec<String>> {
         let s = Self::scope(workspace_id, repo_id, scope);
-        let outcome = self.db.transaction_with(|| -> StateResult<Vec<String>> {
+        let outcome = self.recent.transaction_with(|| -> StateResult<Vec<String>> {
             let opened_at = match opened_at {
                 Some(at) => at.to_owned(),
                 None => self.next_opened_at(&s, now_ms)?,
@@ -730,12 +645,11 @@ impl PrReviewState {
             }
             fields.push(("openedAt".into(), Json::Str(opened_at)));
             let json = Json::Obj(fields).stringify();
-            self.put(
-                RECENT_OPENED_COLLECTION,
+            self.recent.put(
                 &s.storage_id,
                 &s.id(&Json::Num(entry.number)),
                 &json,
-                now_ms,
+                now_ms as i64,
             )?;
             self.trim(&s)
         })?;
@@ -751,7 +665,7 @@ impl PrReviewState {
         scope: StorageScope<'_>,
     ) -> StateResult<Vec<String>> {
         let s = Self::scope(workspace_id, repo_id, scope);
-        self.delete(RECENT_OPENED_COLLECTION, &s.storage_id, &s.id(&Json::Num(number)))?;
+        self.recent.delete(&s.storage_id, &s.id(&Json::Num(number)))?;
         self.list_recent_opened(workspace_id, repo_id, scope)
     }
 
@@ -772,7 +686,7 @@ impl PrReviewState {
                 None if s.origin_scoped => "undefined".to_owned(),
                 None => s.id(&Json::Null),
             };
-            self.delete(RECENT_OPENED_COLLECTION, &s.storage_id, &id)?;
+            self.recent.delete(&s.storage_id, &id)?;
         }
         Ok(all.into_iter().take(MAX_RECENT_OPENED_PULL_REQUESTS).map(|(json, _)| json).collect())
     }

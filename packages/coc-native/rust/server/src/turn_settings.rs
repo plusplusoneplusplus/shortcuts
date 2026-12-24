@@ -144,11 +144,12 @@ fn continues(ask: &Ask) -> Result<Continues, String> {
     })))?;
     let binding = value_of(&binding);
     let strict = asked("resumeSessionId");
-    let plan = continuation::resolve(Some(&json!({
-        "binding": binding,
-        "requestedProvider": asked("provider"),
-        "strictResumeSessionId": strict,
-    })));
+    let mut wish = json!({ "binding": binding, "requestedProvider": asked("provider") });
+    // Even a `null` would ask for exactly that session.
+    if let Some(strict) = strict {
+        wish["strictResumeSessionId"] = strict.into();
+    }
+    let plan = continuation::resolve(Some(&wish));
     if let Some(strict) = strict.filter(|_| plan["strictResume"] == true) {
         let changed = match text(&binding, "sessionId") {
             None => Some("no SDK session was saved"),

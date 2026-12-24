@@ -136,6 +136,11 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
                 notify('turn/completed', { threadId, turn: { id: turnId, status: 'failed', error: { message: 'model refused' } } });
                 return;
             }
+            if (text.includes('hit the limit')) {
+                notify('turn/completed', { threadId, turn: { id: turnId, status: 'failed', error: { message: "You've hit your usage limit." } } });
+                return;
+            }
+            if (text.includes('crash now')) { process.stderr.write('oops'); process.exit(3); }
             if (text.includes('files')) {
                 const item = { type: 'fileChange', id: `f-${++itemSeq}`, status: 'completed', changes: [{ path: 'a.txt', kind: { type: 'add' }, diff: '+a' }] };
                 notify('item/started', { threadId, turnId, item: { ...item, status: 'inProgress' } });

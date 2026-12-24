@@ -106,9 +106,16 @@ impl OwnAnswers {
         queues: QueueOptions,
     ) -> Result<Self, String> {
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
+        let identity = identity::get_or_create(&data_dir)?;
         let providers = Arc::new(OwnProviders::new(&stores, data_dir.clone(), dist));
+        let turn_tools = OwnTurnTools::new(
+            stores.clone(),
+            (data_dir.clone(), identity.clone()),
+            changes.clone(),
+            providers.clone(),
+        );
         Ok(Self {
-            identity: identity::get_or_create(&data_dir)?,
+            identity,
             started: Instant::now(),
             program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
@@ -117,7 +124,7 @@ impl OwnAnswers {
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             queues: OwnQueues::new(&stores, &data_dir, queues),
-            turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone(), changes.clone()),
+            turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist)),
@@ -231,6 +238,7 @@ impl OwnAnswers {
                     None => self.limits.as_ref()?.act(body).await?,
                 },
             },
+            "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "claude-cli" => Ok(self.providers.claude_cli()),
@@ -281,7 +289,7 @@ impl OwnAnswers {
             if name == "queue-new-chat" && body["models"] == true {
                 answer["models"] = self.new_chat_models(answer, body).await;
             }
-            if name == "queue-add" {
+            if name == "queue-add" || name == "schedule-task" {
                 if let Some(id) = answer["id"].as_str() {
                     let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
                     self.changes.tell("chat-changed", &chat);

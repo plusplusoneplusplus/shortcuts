@@ -1815,6 +1815,15 @@
       "hasDefault": true
     },
     {
+      "key": "features.linkedPullRequests",
+      "default": false,
+      "runtime": "live",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "features.gitCommitLookup",
       "default": false,
       "sourceTracked": false,
@@ -2039,7 +2048,7 @@
     },
     {
       "key": "features.projectsShell",
-      "default": false,
+      "default": true,
       "runtime": "live",
       "runtimeFlag": "projectsShellEnabled",
       "ui": {

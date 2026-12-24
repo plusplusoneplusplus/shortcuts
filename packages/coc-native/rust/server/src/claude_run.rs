@@ -30,8 +30,7 @@
 //!   `COC_STORE_OWNER_SQLITE=server` both on), the reply is also written here
 //!   ([`crate::turn_writes`]): every `chunk` and `tool` goes into the chat's
 //!   live turn before its line, a finished reply ends with an empty chunk, and
-//!   a stopped one fails its open tool calls. A reply that cannot be stored
-//!   fails the turn.
+//!   a stopped one fails its open tool calls.
 //!
 //!   Lines: `started`; `account {info}`; `usage {usage}`; the turn's actions as
 //!   the addon's `ClaudeTurnOutput` (`chunk`, `sessionId`, `tool`,

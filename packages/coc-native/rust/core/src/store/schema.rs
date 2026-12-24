@@ -287,7 +287,7 @@ fn create_relay_and_mirror_schema(database: &Database) -> Result<()> {
     database.exec(sql::RELAY_AND_MIRROR_SCHEMA)
 }
 
-fn has_table(database: &Database, name: &str) -> Result<bool> {
+pub(super) fn has_table(database: &Database, name: &str) -> Result<bool> {
     Ok(database
         .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
         .get(&Parameters::Positional(vec![Value::Text(name.to_owned())]))?

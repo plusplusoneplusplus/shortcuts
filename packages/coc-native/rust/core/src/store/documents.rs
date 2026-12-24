@@ -40,6 +40,11 @@ const CREATE: &str = "CREATE TABLE IF NOT EXISTS documents (
     PRIMARY KEY (collection, workspace_id, id)
 )";
 
+/// Creates the table when it is missing.
+pub(crate) fn create_table(database: &Database) -> Result<()> {
+    database.exec(CREATE)
+}
+
 /// One collection of the `documents` table.
 #[derive(Clone)]
 pub struct Documents {
@@ -52,8 +57,22 @@ pub struct Documents {
 impl Documents {
     /// Creates the table when it is missing.
     pub fn new(database: Database, collection: impl Into<Cow<'static, str>>) -> Result<Self> {
-        database.exec(CREATE)?;
+        create_table(&database)?;
         Ok(Self { database, collection: collection.into(), cache: Arc::default() })
+    }
+
+    /// Another collection of the same table.
+    pub fn collection(&self, collection: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            database: self.database.clone(),
+            collection: collection.into(),
+            cache: Arc::default(),
+        }
+    }
+
+    /// The database the collection is in.
+    pub fn database(&self) -> &Database {
+        &self.database
     }
 
     /// Run `change`, reads included, as one step (see
@@ -116,6 +135,15 @@ impl Documents {
     pub fn get_cached(&self, workspace_id: &str, id: &str) -> Result<Option<String>> {
         let rows = self.list_cached(workspace_id)?;
         Ok(rows.iter().find(|(key, _)| key == id).map(|(_, json)| json.clone()))
+    }
+
+    /// The JSON text of every record, of all workspaces.
+    pub fn list_everywhere(&self) -> Result<Vec<String>> {
+        let rows = self
+            .database
+            .prepare("SELECT json FROM documents WHERE collection = ?")
+            .all(&positional(vec![text(&self.collection)]))?;
+        Ok(rows.iter().filter_map(|row| text_column(row, "json")).map(str::to_owned).collect())
     }
 
     /// Every record id in the workspace, in order, without reading the records.

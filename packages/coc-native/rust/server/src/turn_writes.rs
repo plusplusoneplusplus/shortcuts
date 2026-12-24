@@ -70,8 +70,8 @@
 //! stopped it); store the final turn with [`LiveTurn::finish`], its process
 //! updates made from the head it reads (`head`, again on
 //! [`Finish::HeadChanged`]); only then publish `complete`; and
-//! [`LiveTurns::release`] the chat once its events end. A failed write ends
-//! the attempt as `Outcome::Failed` naming [`SWITCH`], never a run in Node.
+//! [`LiveTurns::release`] the chat once its events end. A final turn that
+//! cannot be stored ends the attempt as `Outcome::Failed` naming [`SWITCH`], never a run in Node.
 //! What the final turn and the process updates say is built in Node's
 //! executors today and would have to move with it.
 
@@ -924,13 +924,15 @@ impl LiveTurn {
     }
 
     /// [`LiveTurn::flush`] now when `due`, else once [`THROTTLE_TIME`] has
-    /// passed since the last write, unless a write came before that.
-    pub async fn store_if(self: &Arc<Self>, due: bool, database: Database) -> Result<(), String> {
+    /// passed since the last write, unless a write came before that. A write
+    /// that failed, as when another process held the database for long, is
+    /// made again later: only a final turn that cannot be stored fails a turn.
+    pub async fn store_if(self: &Arc<Self>, due: bool, database: Database) {
         if due {
-            return self.flush(database, true).await;
+            let Err(error) = self.flush(database.clone(), true).await else { return };
+            eprintln!("[coc-server] {error}");
         }
         self.store_later(database);
-        Ok(())
     }
 
     /// [`LiveTurn::store_if`] for a part that is not due.
@@ -988,14 +990,18 @@ impl LiveTurn {
             process_writes::upsert_streaming_turn(&database, &input)
         })
         .await;
-        match stored {
+        let failed = match stored {
             Ok(Ok(())) => {
                 self.lock().row_stored = true;
-                Ok(())
+                return Ok(());
             }
-            Ok(Err(error)) => Err(write_failed("store the streaming reply", error)),
-            Err(error) => Err(write_failed("store the streaming reply", error)),
-        }
+            Ok(Err(error)) => write_failed("store the streaming reply", error),
+            Err(error) => write_failed("store the streaming reply", error),
+        };
+        let mut state = self.lock();
+        state.chunks_since_flush = state.chunks_since_flush.max(1);
+        state.last_flush = Some(Instant::now());
+        Err(failed)
     }
 
     /// Store the final turn with the process updates, as forge's
@@ -1084,15 +1090,15 @@ impl Reply {
     }
 
     /// Reply text into the live turn, its row stored when due.
-    pub async fn chunk(&self, text: &str) -> Result<(), String> {
-        self.live.store_if(self.live.chunk(text), self.database.clone()).await
+    pub async fn chunk(&self, text: &str) {
+        self.live.store_if(self.live.chunk(text), self.database.clone()).await;
     }
 
     /// A tool event (JSON) into the live turn, its row stored when due:
     /// tool-only replies are stored too, as coc's throttle does.
-    pub async fn tool(&self, event: &str) -> Result<(), String> {
+    pub async fn tool(&self, event: &str) {
         let due = self.live.tool(&Js::parse(event).unwrap_or(Js::Null));
-        self.live.store_if(due, self.database.clone()).await
+        self.live.store_if(due, self.database.clone()).await;
     }
 
     /// The turn was stopped: its open tool calls fail.
@@ -1307,9 +1313,7 @@ impl TurnWrites {
                 let due = turn.nested(&json_field(&body, "eventJson")?);
                 let database = Self::database(&writes.chats)
                     .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                turn.store_if(due, database)
-                    .await
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
+                turn.store_if(due, database).await;
                 Ok(Value::Null)
             }
         });
