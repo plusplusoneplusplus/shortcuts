@@ -13,6 +13,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { AccountNotSignedInError } from '../accounts/accounts-service';
 import {
     addProjectRepos,
+    GitHubRateLimitError,
     listProjectContext,
     removeProjectContextItem,
     setProjectContextPins,
@@ -71,6 +72,7 @@ export function toContextItem(item: ProjectContextItem): ContextItem {
 
 function rethrow(err: unknown): never {
     if (err instanceof ConnectError) throw err;
+    if (err instanceof GitHubRateLimitError) throw new ConnectError(err.message, Code.ResourceExhausted);
     if (err instanceof RepoGroupValidationError) throw new ConnectError(err.message, Code.InvalidArgument);
     if (err instanceof AccountNotSignedInError) throw new ConnectError(err.message, Code.FailedPrecondition);
     if (err instanceof RemoteRepoListingError) {

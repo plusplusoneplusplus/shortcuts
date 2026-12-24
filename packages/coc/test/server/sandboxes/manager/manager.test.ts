@@ -133,6 +133,26 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         expect(failed.startup?.totalMs).toBeGreaterThanOrEqual(0);
     });
 
+    it('sanitizes a GitHub rate-limit failure while cloning a sandbox', async () => {
+        const failing = openManager({
+            dataDir: path.join(tmp, 'limit-data'),
+            records: {
+                get: id => records.get(id),
+                put: record => { records.set(record.id, record); },
+                list: () => [...records.values()],
+            },
+            activity: { isBusy: async () => false, lastActivity: async () => 0 },
+            maxSandboxes: () => 3,
+            git: async () => { throw new Error('API rate limit exceeded for user ID 12345'); },
+        });
+        const created = await failing.acquire({ repos: [{ url: 'https://github.com/example/repo.git' }] });
+        await failing.waitForPrepared(created.id);
+        const sandbox = failing.get(created.id)!;
+        expect(sandbox.status).toBe('failed');
+        expect(sandbox.error).toContain("GitHub's request limit");
+        expect(sandbox.error).not.toContain('12345');
+    });
+
     it('makes a worktree from the shared clone and runs onPrepared before ready', async () => {
         const sandbox = await ready();
         expect(sandbox.status).toBe('ready');

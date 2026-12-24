@@ -345,6 +345,18 @@ describe('unconfigured state', () => {
 // ── Error state ────────────────────────────────────────────────────────────────
 
 describe('error state', () => {
+    it('keeps the previous list when refresh fails', async () => {
+        mockFetchOk([makePr({ title: 'Cached PR' })]);
+        await act(async () => { await renderTab(); });
+        await waitFor(() => expect(screen.getByText('Cached PR')).toBeInTheDocument());
+
+        mockFetchError(429, { message: "GitHub's request limit is used up" });
+        fireEvent.click(screen.getByTestId('refresh-button'));
+
+        await waitFor(() => expect(screen.getByTestId('error-message')).toHaveTextContent("GitHub's request limit"));
+        expect(screen.getByText('Cached PR')).toBeInTheDocument();
+    });
+
     it('renders error message on non-401 fetch failure', async () => {
         mockFetchError(500, { message: 'Internal server error' });
         await act(async () => { await renderTab(); });

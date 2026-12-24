@@ -11,9 +11,6 @@
 //! and `setting-keys.ts`; both take the `claude.baseUrl` rule from
 //! `coc_base::claude_proxy`.
 
-use std::sync::OnceLock;
-use std::time::Duration;
-
 use coc_api::v1::{
     CheckClaudeProxyRequest, CheckClaudeProxyResponse, GetSettingsRequest, GetSettingsResponse,
     UpdateSettingsRequest, UpdateSettingsResponse,
@@ -22,6 +19,7 @@ use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
 
 use crate::accounts::{self, Providers};
 use crate::live_config::LiveConfig;
+use crate::proxy_check::{self, Problem};
 
 use super::setting_keys::SettingKeys;
 use super::settings::{self, invalid, js_of, Context};
@@ -32,9 +30,6 @@ pub const SERVICE: &str = "SettingService";
 pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
 pub const GET_SETTINGS: &str = "coc.v1.SettingService/GetSettings";
 const UPDATE_SETTINGS: &str = "coc.v1.SettingService/UpdateSettings";
-
-/// Node's `AbortSignal.timeout(5_000)` on the `/health` fetch.
-const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let accounts = context.stores.accounts.as_ref();
@@ -121,8 +116,7 @@ impl Settings {
     }
 }
 
-/// Try the proxy's `/health` address: no credential, no redirects followed,
-/// 5 s, the same texts and codes as Node.
+/// Try the proxy's `/health` address, with the same texts and codes as Node.
 pub async fn check_claude_proxy(base_url: &str) -> Result<CheckClaudeProxyResponse, ConnectError> {
     if base_url.is_empty() {
         return Err(ConnectError::new(Code::InvalidArgument, "Enter the proxy address first."));
@@ -130,44 +124,11 @@ pub async fn check_claude_proxy(base_url: &str) -> Result<CheckClaudeProxyRespon
     if !is_valid_base_url(base_url) {
         return Err(ConnectError::new(Code::InvalidArgument, INVALID_BASE_URL));
     }
-    let url = format!("{}/health", base_url.trim_end_matches('/'));
-    let unreachable = || {
-        ConnectError::new(
-            Code::Unavailable,
-            format!("Nothing answered at {base_url}. Check that the proxy is running."),
-        )
-    };
-    let client = client().map_err(|_| unreachable())?;
-    // The body is never read: Node cancels it, dropping the response does too.
-    let response = client.get(url).send().await.map_err(|_| unreachable())?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(ConnectError::new(
-            Code::FailedPrecondition,
-            format!(
-                "{base_url} answered with HTTP {}, so it may not be a Claude proxy.",
-                status.as_u16()
-            ),
-        ));
-    }
+    proxy_check::check(base_url).await.map_err(|problem| match problem {
+        Problem::Unreachable(text) => ConnectError::new(Code::Unavailable, text),
+        Problem::NotAProxy(text) => ConnectError::new(Code::FailedPrecondition, text),
+    })?;
     Ok(CheckClaudeProxyResponse {})
-}
-
-/// One client for every check. Like Node's `fetch`: no proxy from the
-/// environment, redirects answered as they are (`redirect: 'manual'`).
-fn client() -> Result<&'static reqwest::Client, String> {
-    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
-    CLIENT
-        .get_or_init(|| {
-            reqwest::Client::builder()
-                .no_proxy()
-                .redirect(reqwest::redirect::Policy::none())
-                .timeout(HEALTH_TIMEOUT)
-                .build()
-                .map_err(|e| e.to_string())
-        })
-        .as_ref()
-        .map_err(Clone::clone)
 }
 
 #[cfg(test)]

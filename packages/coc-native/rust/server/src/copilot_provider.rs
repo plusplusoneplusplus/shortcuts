@@ -20,7 +20,7 @@ use tokio::time::Instant;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
     send_options, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Provider,
-    Reply, Steer,
+    Reply, Settings, Steer,
 };
 use crate::copilot_clis::{CliRequest, CopilotClis};
 use crate::copilot_request::{self, cli_request, run_request};
@@ -356,12 +356,12 @@ impl Provider for CopilotProvider {
     async fn answer(
         &self,
         prompt: &str,
-        model: Option<&str>,
+        settings: &Settings,
         limit: Duration,
     ) -> Result<String, String> {
         let question = Question {
             prompt: prompt.to_owned(),
-            model: model.map(str::to_owned),
+            model: settings.model.clone(),
             limit,
             ..Question::default()
         };
