@@ -206,8 +206,8 @@ impl Stores {
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
         // `lib.rs` refuses this one without the database, which says whose a chat is.
-        let canvas_extensions =
-            (chats.clone().filter(|_| owned(StoreId::CanvasExtensions))).map(CanvasExtensions::new);
+        let canvas_extensions = (chats.clone().filter(|_| owned(StoreId::CanvasExtensions)))
+            .map(|chats| CanvasExtensions::new(chats, chat_delivery.clone()));
         // All of them, or Node starts the threads.
         let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
             (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {

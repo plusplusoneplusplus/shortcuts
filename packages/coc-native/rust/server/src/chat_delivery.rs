@@ -79,6 +79,9 @@ const LAST_RETRY: Duration = Duration::from_secs(60);
 pub(crate) const CANCELLED: &str = "Follow-up cancelled";
 /// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
 pub(crate) const STOPPED: &str = "Review parent has been stopped";
+/// Why a chat has no canvas extensions, as Node's `conversation-callbacks.ts` says it.
+pub(crate) const NO_CANVASES: &str =
+    "Canvas conversation is missing, archived or owned by another workspace";
 
 /// The lock of each chat that is changed now or waited for.
 #[derive(Clone, Default)]
@@ -426,6 +429,9 @@ impl ChatDelivery {
             }
             if let Some(refused) = peer_refusal(&head).filter(|_| kind == Kind::Peer) {
                 return Ok(Err(refused.to_owned()));
+            }
+            if kind == Kind::Canvas && head.prop("archived").truthy() {
+                return Ok(Err(NO_CANVASES.to_owned()));
             }
             if !kind.wakes_stopped() && is_stopped(&head) {
                 return Ok(Err(STOPPED.to_owned()));

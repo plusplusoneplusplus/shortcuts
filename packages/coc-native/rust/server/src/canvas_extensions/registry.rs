@@ -21,7 +21,9 @@ use coc_native_core::canvas_extensions::session_workspace::{
 use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::child_process::inherited_env;
 use coc_native_core::jsonrpc_stdio::SpawnOptions;
+use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::schedules::js_trim;
 use coc_native_core::sqlite::Error as SqliteError;
 use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
 use futures_util::future::join_all;
@@ -31,6 +33,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::running::{Answers, Registrations, Running};
 use super::{lock, off_thread, parsed, to_js, CanvasExtensions, Done, Fail};
+use crate::chat_delivery::{Message, NO_CANVASES};
+use crate::pr_watches::workspace_of_chat;
 use crate::rpc;
 
 const IDLE: Duration = Duration::from_secs(600);
@@ -497,6 +501,16 @@ impl CanvasExtensions {
                         extensions.check_entry(&entry)?;
                         extensions.listed(&entry.owner).await.map(|listed| listed.to_json())
                     }
+                    "send" if extensions.0.delivery.is_some() => {
+                        extensions.check_entry(&entry)?;
+                        let key = lock(&entry.extension).key.clone();
+                        let prompt = parsed(&params).prop("prompt").js_string();
+                        // To its end, also when the extension goes meanwhile.
+                        let said = extensions.detached(move |extensions, _| async move {
+                            extensions.say(&entry.owner, &key, &prompt).await
+                        });
+                        said.await.map(|said| said.to_json())
+                    }
                     _ => {
                         extensions.check_entry(&entry)?;
                         let call = json!({ "host": host, "method": method, "params": params });
@@ -505,6 +519,43 @@ impl CanvasExtensions {
                 }
             })
         })
+    }
+
+    /// Give the chat what its extension says, once: a turn of its own, also when
+    /// a restart comes between (coc's `conversation-callbacks.ts`).
+    async fn say(&self, owner: &Owner, extension: &str, prompt: &str) -> Done<Js> {
+        if js_trim(prompt).is_empty() {
+            return Err("Canvas extension follow-up needs a non-empty prompt".into());
+        }
+        let (id, workspace) = (owner.process_id.clone(), owner.workspace_id.clone());
+        let mine = self.0.chats.transaction(move |database| {
+            Ok(workspace_of_chat(database, &id)?.is_some_and(|found| found == workspace))
+        });
+        if !mine.await? {
+            return Err(NO_CANVASES.into());
+        }
+        let delivery = self.0.delivery.as_ref().ok_or("Node sends the messages")?;
+        let receipt = uuid::Uuid::new_v4().to_string();
+        let content = format!("[Canvas extension {extension}]\n\n{prompt}");
+        let note = Note {
+            receipt: &receipt,
+            text: &content,
+            model: None,
+            source: Js::Undef,
+            kind: Kind::Canvas,
+        };
+        let message = Message { chat: &owner.process_id, note, name: None };
+        delivery.accept(self.node()?, &message).await??;
+        eprintln!(
+            "[coc-server] [canvas-extension {extension}] session.send workspace={} process={} message={receipt}",
+            owner.workspace_id, owner.process_id
+        );
+        Ok(Js::obj(vec![
+            ("messageId", Js::str(&receipt)),
+            // Its turn gets an index once it starts.
+            ("turnIndex", Js::Num(-1.0)),
+            ("content", Js::str(content)),
+        ]))
     }
 
     /// The canvases of the chat's running extensions; starts none.
