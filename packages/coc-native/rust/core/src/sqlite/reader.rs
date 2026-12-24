@@ -3,7 +3,8 @@
 
 use rusqlite::Connection;
 
-use super::{bind, query, Database, Error, Parameters, Result, Row, SqliteRow, Value};
+use super::{bind, query, Database, Engine, Error, Parameters, Result, Row, SqliteRow, Value};
+use crate::postgres::{Server, Session};
 
 /// A column's value as the database holds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,9 +16,14 @@ pub enum ValueRef<'a> {
     Blob(&'a [u8]),
 }
 
+enum Source<'a> {
+    Sqlite(&'a SqliteRow<'a>),
+    Postgres(&'a [Value]),
+}
+
 /// A result row, valid until the next one is read.
 pub struct RowRef<'a> {
-    row: &'a SqliteRow<'a>,
+    row: Source<'a>,
     columns: &'a [String],
 }
 
@@ -28,7 +34,20 @@ impl<'a> RowRef<'a> {
     }
 
     pub fn value(&self, index: usize) -> Result<ValueRef<'a>> {
-        Ok(match self.row.get_ref(index)? {
+        let row = match self.row {
+            Source::Sqlite(row) => row,
+            Source::Postgres(values) => {
+                return Ok(match values.get(index) {
+                    Some(Value::Null) => ValueRef::Null,
+                    Some(Value::Integer(value)) => ValueRef::Integer(*value),
+                    Some(Value::Real(value)) => ValueRef::Real(*value),
+                    Some(Value::Text(value)) => ValueRef::Text(value),
+                    Some(Value::Blob(value)) => ValueRef::Blob(value),
+                    None => return Err(Error::InvalidColumn(index.to_string())),
+                })
+            }
+        };
+        Ok(match row.get_ref(index)? {
             rusqlite::types::ValueRef::Null => ValueRef::Null,
             rusqlite::types::ValueRef::Integer(value) => ValueRef::Integer(value),
             rusqlite::types::ValueRef::Real(value) => ValueRef::Real(value),
@@ -50,14 +69,22 @@ impl<'a> RowRef<'a> {
     }
 }
 
+enum Link<'c> {
+    Sqlite(&'c Connection),
+    Postgres(&'c Server, &'c Session),
+}
+
 /// Reads on one connection; see [`Database::read`].
 pub struct Reader<'c> {
-    connection: &'c Connection,
+    connection: Link<'c>,
 }
 
 impl Reader<'_> {
     pub fn all(&self, sql: &str, parameters: &Parameters) -> Result<Vec<Row>> {
-        query(self.connection, sql, parameters)
+        match self.connection {
+            Link::Sqlite(connection) => query(connection, sql, parameters),
+            Link::Postgres(_, session) => session.query(sql, parameters)?.into_rows(),
+        }
     }
 
     /// The first column of the first row, a whole number such as a count.
@@ -80,45 +107,83 @@ impl Reader<'_> {
         parameters: &Parameters,
         mut visit: impl FnMut(&RowRef<'_>) -> Result<()>,
     ) -> Result<()> {
-        let mut statement = self.connection.prepare(sql)?;
+        let connection = match self.connection {
+            Link::Sqlite(connection) => connection,
+            Link::Postgres(_, session) => {
+                let answer = session.query(sql, parameters)?;
+                for row in 0..answer.rows.len() {
+                    let values = answer.values(row)?;
+                    visit(&RowRef { row: Source::Postgres(&values), columns: &answer.columns })?;
+                }
+                return Ok(());
+            }
+        };
+        let mut statement = connection.prepare(sql)?;
         let columns: Vec<String> = statement.column_names().map(ToString::to_string).collect();
         bind(&mut statement, parameters)?;
         let mut cursor = statement.raw_query();
         while let Some(row) = cursor.next()? {
-            visit(&RowRef { row, columns: &columns })?;
+            visit(&RowRef { row: Source::Sqlite(row), columns: &columns })?;
         }
         Ok(())
     }
 
     /// Run reads that must all see the database at one moment.
     pub fn snapshot<T>(&self, reads: impl FnOnce() -> Result<T>) -> Result<T> {
-        let snapshot = self.connection.unchecked_transaction()?;
+        let connection = match self.connection {
+            Link::Sqlite(connection) => connection,
+            Link::Postgres(_, session) => return session.snapshot(reads),
+        };
+        let snapshot = connection.unchecked_transaction()?;
         let value = reads()?;
         snapshot.commit()?;
         Ok(value)
     }
 
     pub fn schema_version(&self) -> Result<i64> {
-        self.integer("PRAGMA user_version", &Parameters::None)
+        match self.connection {
+            Link::Sqlite(connection) => file_version(connection),
+            Link::Postgres(server, _) => server.schema_version(),
+        }
     }
+}
+
+fn file_version(connection: &Connection) -> Result<i64> {
+    Reader { connection: Link::Sqlite(connection) }
+        .integer("PRAGMA user_version", &Parameters::None)
 }
 
 impl Database {
     /// Read from a pooled connection, or from the writer's for `:memory:`.
     pub fn read<T>(&self, reads: impl FnOnce(&Reader<'_>) -> Result<T>) -> Result<T> {
-        self.with_read_connection(|connection| reads(&Reader { connection }))
+        match &self.engine {
+            Engine::Sqlite(_) => self.with_read_connection(|connection| {
+                reads(&Reader { connection: Link::Sqlite(connection) })
+            }),
+            Engine::Postgres(server) => server
+                .read(|session| reads(&Reader { connection: Link::Postgres(server, session) })),
+        }
     }
 
     /// The schema version the database was stamped with; 0 for a new one.
     pub fn schema_version(&self) -> Result<i64> {
-        self.with_writer(|connection| Reader { connection }.schema_version())
+        match &self.engine {
+            Engine::Sqlite(_) => self.with_writer(file_version),
+            Engine::Postgres(server) => server.schema_version(),
+        }
     }
 
     pub fn set_schema_version(&self, version: i64) -> Result<()> {
-        self.exec(&format!("PRAGMA user_version = {version}"))
+        match &self.engine {
+            Engine::Sqlite(_) => self.exec(&format!("PRAGMA user_version = {version}")),
+            Engine::Postgres(server) => server.set_schema_version(version),
+        }
     }
 
     pub fn has_table(&self, table: &str) -> Result<bool> {
+        if let Engine::Postgres(server) = &self.engine {
+            return server.has_table(table);
+        }
         let found = self
             .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
             .get(&Parameters::Positional(vec![Value::Text(table.to_owned())]))?;
@@ -127,6 +192,9 @@ impl Database {
 
     /// A table's column names; none when there is no such table.
     pub fn columns(&self, table: &str) -> Result<Vec<String>> {
+        if let Engine::Postgres(server) = &self.engine {
+            return server.columns(table);
+        }
         let columns = self.pragma(&format!("table_info({table})"))?;
         Ok(columns
             .into_iter()

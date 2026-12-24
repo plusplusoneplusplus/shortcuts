@@ -2,6 +2,9 @@
 //! thread resolve and chat list code answered before it moved here
 //! (`fixtures/chat_tools/golden.json`).
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::sync::LazyLock;
 
 use coc_native_core::chat_tools::side_notes::{file_name, SideNotes};
@@ -15,6 +18,152 @@ use coc_native_core::store::schema;
 
 static GOLDEN: LazyLock<Js> =
     LazyLock::new(|| Js::parse(include_str!("fixtures/chat_tools/golden.json")).expect("golden"));
+
+#[test]
+fn autocomplete_chooses_only_available_catalog_models() {
+    let choose = |models: &str, requested: &str| {
+        chat_tools::run(&Js::obj(vec![
+            ("op", Js::str("autocompleteModel")),
+            ("models", Js::parse(models).unwrap()),
+            ("requested", Js::str(requested)),
+        ]))
+        .unwrap()
+    };
+    let models = r#"[
+        {"id":"disabled","policy":{"state":"disabled"},"billing":{"multiplier":0}},
+        {"id":"reasoning","supportedReasoningEfforts":["low"],"billing":{"multiplier":0}},
+        {"id":"large","billing":{"multiplier":2}},
+        {"id":"small","billing":{"multiplier":0.25}},
+        {"id":"unknown-cost"}
+    ]"#;
+    assert_eq!(choose(models, "").prop("model"), Js::str("reasoning"));
+    assert_eq!(choose(models, "").prop("reasoningEffort"), Js::str("low"));
+    assert_eq!(choose(models, " large ").prop("model"), Js::str("large"));
+    for model in ["disabled", "retired"] {
+        let status = choose(models, model);
+        assert_eq!(status.prop("model"), Js::str(model));
+        assert_eq!(status.prop("error"), Js::str(format!("Model \"{model}\" is not available.")));
+    }
+    assert_eq!(
+        choose("[]", "").prop("error"),
+        Js::str("No available model for typing suggestions.")
+    );
+    assert_eq!(choose(r#"[{"id":"new-model"}]"#, "").prop("model"), Js::str("new-model"));
+    assert_eq!(choose(r#"[{"id":"first"},{"id":"second"}]"#, "").prop("model"), Js::str("first"));
+    assert_eq!(
+        choose(r#"[{"id":"only-reasoning","supportedReasoningEfforts":["low"]}]"#, "")
+            .prop("model"),
+        Js::str("only-reasoning")
+    );
+    let without_cost = r#"[
+        {"id":"auto"},
+        {"id":"old-small"},
+        {"id":"current-small","supportedReasoningEfforts":["low","high"]}
+    ]"#;
+    assert_eq!(choose(without_cost, "").prop("model"), Js::str("current-small"));
+    assert_eq!(choose(without_cost, "current-small").prop("reasoningEffort"), Js::Undef);
+    let select = |requested: &str, failures: f64| {
+        chat_tools::run(&Js::obj(vec![
+            ("op", Js::str("autocompleteModel")),
+            ("models", Js::parse(without_cost).unwrap()),
+            ("requested", Js::str(requested)),
+            ("failures", Js::obj(vec![("current-small", Js::Num(failures))])),
+        ]))
+        .unwrap()
+    };
+    assert_eq!(select("", 2.0).prop("model"), Js::str("current-small"));
+    assert_eq!(select("", 3.0).prop("model"), Js::str("old-small"));
+    assert_eq!(select("current-small", 4.0).prop("model"), Js::str("current-small"));
+}
+
+#[test]
+fn autocomplete_reads_recorded_haiku_json_without_accepting_plain_prose() {
+    let recorded =
+        Js::parse(include_str!("fixtures/chat_tools/haiku-4.5-autocomplete.json")).unwrap();
+    let run = |op: &str, fields: Vec<(&str, Js)>| {
+        let mut input = vec![("op", Js::str(op))];
+        input.extend(fields);
+        chat_tools::run(&Js::obj(input)).unwrap()
+    };
+    assert_eq!(
+        run(
+            "completionPrompt",
+            vec![("prefix", recorded.prop("prefix")), ("context", Js::obj(vec![])),]
+        ),
+        recorded.prop("prompt")
+    );
+    let parse = |response: Js| {
+        run(
+            "completion",
+            vec![
+                ("response", response),
+                ("prefix", recorded.prop("prefix")),
+                ("maxChars", Js::Num(160.0)),
+            ],
+        )
+    };
+    assert_eq!(parse(recorded.prop("response")), recorded.prop("completion"));
+    for response in [
+        "Here is the JSON:\n{\"completion\":\"edge cases\"}",
+        "Here is the JSON:\n```json\n{\"completion\":\"edge cases\"}\n```",
+        "```\n{\"completion\":\"edge cases\"}\n```",
+    ] {
+        assert_eq!(parse(Js::str(response)), Js::str("edge cases"));
+    }
+    assert_eq!(
+        parse(Js::str("Result: {\"completion\":\"a } boundary\"}")),
+        Js::str("a } boundary")
+    );
+    for response in [
+        "Add a regression test for null handling and edge cases.",
+        "Sure, here is more.",
+        "\"edge cases\"",
+        "{\"completion\":null}",
+        "```json\n{\"completion\":\"Sure, here is more.\"}\n```",
+        "Here is the JSON: {\"completion\":",
+        "} {",
+        "{\"completion\":\"edge cases\"} and then a long explanation",
+    ] {
+        assert_eq!(parse(Js::str(response)), Js::Null, "{response}");
+    }
+    assert_eq!(
+        parse(Js::str(format!("{}{{\"completion\":\"edge cases\"}}", "x".repeat(161)))),
+        Js::Null
+    );
+}
+
+#[test]
+fn autocomplete_distinguishes_valid_empty_answers_from_invalid_form() {
+    let parse = |response: &str| {
+        chat_tools::run(&Js::obj(vec![
+            ("op", Js::str("completionResult")),
+            ("response", Js::str(response)),
+            ("prefix", Js::str("fix the ")),
+            ("maxChars", Js::Num(16.0)),
+        ]))
+        .unwrap()
+    };
+    assert_eq!(
+        parse(r#"{"completion":"bug"}"#),
+        Js::obj(vec![("kind", Js::str("suggestion")), ("completion", Js::str("bug")),])
+    );
+    for response in [
+        r#"{"completion":null}"#,
+        "```json\n{\"completion\":null}\n```",
+        r#"{"completion":""}"#,
+        r#"{"completion":"   "}"#,
+        r#"{"completion":"fix the "}"#,
+        r#"{"completion":"this is far too long to show"}"#,
+        r#"{"completion":"Sure, here is more."}"#,
+    ] {
+        assert_eq!(parse(response).prop("kind"), Js::str("empty"), "{response}");
+    }
+    for response in
+        ["", "A normal sentence.", "{}", "null", r#"{"completion":42}"#, r#"{"completion":false}"#]
+    {
+        assert_eq!(parse(response).prop("kind"), Js::str("invalid"), "{response}");
+    }
+}
 
 fn list(value: Js) -> Vec<Js> {
     match value {
@@ -269,7 +418,7 @@ fn recorded(rows: Js) -> Vec<Vec<(String, String)>> {
 #[test]
 fn chat_list_changes_match_the_typescript() {
     for run in list(GOLDEN.prop("layouts")) {
-        let database = Database::open(":memory:", false).unwrap();
+        let database = chat_database::open();
         schema::initialize(&database).unwrap();
         for (id, ws, pinned) in [
             ("c1", "w1", "'2026-12-18T11:59:55.000Z'"),
@@ -320,7 +469,7 @@ fn chat_list_changes_match_the_typescript() {
 
 #[test]
 fn a_pin_order_holds_at_most_500_items() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     let layout = ChatLayout::new(database).unwrap();
     let items: Vec<PinItem> =
@@ -331,7 +480,7 @@ fn a_pin_order_holds_at_most_500_items() {
 
 #[test]
 fn thread_resolve_requests_are_kept_per_chat() {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     let requests = ThreadResolveRequests::new(database.clone()).unwrap();
     requests.request("b", "2026-02").unwrap();
     requests.request("a", "2026-03").unwrap();

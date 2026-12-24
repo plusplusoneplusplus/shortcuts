@@ -44,11 +44,13 @@ use tokio::sync::{oneshot, watch, OwnedMutexGuard};
 use tokio::task::{spawn_blocking, JoinSet};
 
 use super::{local_files, network_options, worktrees};
+use crate::canvas::location::follow_project;
 use crate::forge_git::repo::{submodule_update_args, worktree_add_args};
 use crate::forge_skills::node_fs::{exists, node_error};
 use crate::forge_skills::node_path::{relative, resolve};
 use crate::llm_tools::{is, items, Host, HostFuture, ToolError, ToolResult};
 use crate::ralph::json::Js;
+use crate::repo_groups::values::is_group_id;
 use crate::sandbox_cache::list_clones;
 use crate::sandbox_lifecycle::{lifecycle_route, release_action, LifecycleRoute, ReleaseAction};
 use crate::sandbox_manager::{self as rules, dirname, join, SetupInfo, WarmSpare};
@@ -56,6 +58,10 @@ use crate::sandbox_names::build_worktree_branch;
 use crate::sandbox_plan::{parse_request_id, plan_available, plan_repos, same_repo_url};
 use crate::sandbox_repo_url::{parse, ParsedRepoUrl};
 use crate::schedules::js_trim;
+
+pub(crate) mod moving;
+
+pub use moving::MovingRepo;
 
 const REQUEST_ID_WINDOW_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
@@ -597,6 +603,10 @@ fn inspected<T>(result: Result<T, ToolError>) -> Done<T> {
 }
 
 impl<H: Host + Send + Sync + 'static> Engine<H> {
+    pub fn data_dir(&self) -> &str {
+        &self.0.data_dir
+    }
+
     pub fn new(data_dir: String, host: H) -> Self {
         Engine(Arc::new(Inner {
             host,
@@ -845,6 +855,15 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         }
         sandbox.set("createdAt", Js::str(&now));
         sandbox.set("updatedAt", Js::Str(now));
+        // A local thread saves its artifacts where its project does.
+        if let (Js::Str(project), true) =
+            (options.prop("origin").prop("project"), options.prop("local").truthy())
+        {
+            if is_group_id(&project) {
+                follow_project(&inner.data_dir, &text(&sandbox, "workspaceId"), &project)
+                    .map_err(|error| ToolError::new(error.message))?;
+            }
+        }
         let pending = inner.pending.begin(&id);
         inner.save(&sandbox).await?;
         drop(admission);
@@ -1918,6 +1937,9 @@ impl<H: Host + Send + Sync> Inner<H> {
     async fn make_ready(&self, op: &str, id: &str) -> Done<Js> {
         let _lock = self.sandbox_locks.lock(id).await;
         let record = self.record(id).await?.ok_or_else(|| not_found(id))?;
+        if record.prop("moved").truthy() {
+            return Err(refuse(409, moving::MOVED));
+        }
         let present = op == "ensureReady" && exists(&text(&record, "rootPath"));
         let operation = if op == "ensureReady" { "ensure-ready" } else { op };
         match lifecycle_route(operation, &status(&record), present) {

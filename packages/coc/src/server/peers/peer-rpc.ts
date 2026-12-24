@@ -18,8 +18,10 @@
 import { Code, ConnectError, type ConnectRouter, type Transport } from '@connectrpc/connect';
 import { createUniversalHandlerClient } from '@connectrpc/connect/protocol';
 import { createTransport } from '@connectrpc/connect/protocol-connect';
+import { PEER_RPC_METHODS } from '@plusplusoneplusplus/coc-native';
 import type { PeerChannel } from './peer-channel';
 
+export { PEER_RPC_METHODS };
 export const PEER_RPC = 'rpc.call';
 
 /** How a server refuses a call that is not in its {@link PEER_RPC_METHODS}. */
@@ -27,29 +29,6 @@ const REFUSED = 'cannot be called from another server';
 
 /** Longest a call may take when the client sets no deadline. */
 export const PEER_RPC_TIMEOUT_MS = 30_000;
-
-/** The calls one server may make on another over the channel. */
-export const PEER_RPC_METHODS: ReadonlySet<string> = new Set([
-    '/coc.v1.AutomationService/CreateAutomation',
-    '/coc.v1.ChatService/CreateChat',
-    '/coc.v1.ChatService/GetChat',
-    '/coc.v1.ChatService/ListChats',
-    '/coc.v1.ChatService/ListMessages',
-    '/coc.v1.ChatService/SendMessage',
-    '/coc.v1.ChatService/StopChat',
-    '/coc.v1.ExtensionService/GetExtension',
-    '/coc.v1.ExtensionService/ListExtensions',
-    '/coc.v1.FileService/GetFile',
-    '/coc.v1.FileService/ListFiles',
-    '/coc.v1.ProjectService/GetProject',
-    '/coc.v1.ProjectService/ListRepos',
-    '/coc.v1.SandboxService/GetSandbox',
-    '/coc.v1.SandboxService/GetSandboxCapacity',
-    '/coc.v1.SandboxService/ListSandboxes',
-    '/coc.v1.SandboxService/DeleteSandbox',
-    '/coc.v1.SandboxService/UpdateSandbox',
-    '/coc.v1.ServerService/GetServer',
-]);
 
 /** Whether a FileService call reads the artifacts root only (a chat's artifact and canvas records). */
 const artifactsOnly = (body: Record<string, unknown>) =>
@@ -210,7 +189,8 @@ export function peerRpcRunner(router: () => ConnectRouter | undefined): PeerRpcR
 /**
  * Serve `rpc.call` from this server's own router while Node keeps the
  * channel. With `COC_STORE_OWNER_PEER_CHANNEL=server`, `coc-server` checks
- * each call by the same rules (`rust/server/src/peer_rpc.rs`: change both)
+ * each call by the same shared method list and body rules
+ * (`rust/server/src/peer_rpc.rs`: change both body checks)
  * and runs it with its own handler or, through `peer-rpc`, a {@link PeerRpcRunner}.
  */
 export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => ConnectRouter | undefined): void {

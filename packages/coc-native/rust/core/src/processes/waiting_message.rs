@@ -209,6 +209,26 @@ pub fn turn(chat: &Js, message: &Js, index: i64) -> Js {
     turn
 }
 
+/// The user turn of a message that the running turn of `chat` took, at
+/// `boundary` of its reply (coc's `SteeringBoundary`). [`turn_receipt`] finds it.
+pub fn steered_turn(chat: &Js, message: &Js, boundary: &Js, now: &str) -> Js {
+    let id = boundary.prop("steeringId");
+    let mut marker = vec![("type", Js::str("steering")), ("steeringId", id.clone())];
+    for key in ["contentOffset", "timelineIndex", "eventOffset", "timestamp"] {
+        marker.push((key, boundary.prop(key)));
+    }
+    let mut turn = turn(chat, message, 0);
+    turn.set("timestamp", Js::str(now));
+    let from = message.prop("relayFrom");
+    if from.truthy() {
+        turn.set("turnSource", from);
+    }
+    turn.set("timeline", Js::Arr(vec![Js::obj(marker)]));
+    turn.set("optimisticId", id);
+    turn.set("steered", Js::Bool(true));
+    turn
+}
+
 fn text(value: &Js) -> &str {
     match value {
         Js::Str(text) => text,

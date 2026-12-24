@@ -4,7 +4,8 @@
 //! `canvases/` (Kusto and extension runtimes) and `artifacts/` (static
 //! types), each holding `<id>/canvas.json` (descriptor), `artifact.md`
 //! (content), `versions/<rev>.json` (snapshots) and `comments.json`; locks
-//! live in `canvases/.locks/` for both roots.
+//! live in `canvases/.locks/` for both roots. A project can keep its
+//! `artifacts/` in another folder ([`super::location`]).
 //!
 //! A revision commits as one staged unit: snapshot, then artifact, then
 //! descriptor (which carries the revision number) are renamed into place.
@@ -27,6 +28,7 @@ use super::ids::{
     is_artifact_canvas_type, is_canvas_type, is_valid_canvas_id, normalize_canvas_language,
 };
 use super::js;
+use super::location::{self, copy_tree, move_dir, record_ids, Place};
 use super::lock::WriteQueue;
 use crate::transcripts::json::Json;
 use crate::transcripts::turns::{is_js_space, js_trim};
@@ -95,14 +97,8 @@ enum Shelf {
     Artifacts,
 }
 
-impl Shelf {
-    fn root_name(self) -> &'static str {
-        match self {
-            Shelf::Runtime => CANVASES_DIR_NAME,
-            Shelf::Artifacts => ARTIFACTS_DIR_NAME,
-        }
-    }
-}
+const SHELVES: [(Shelf, &str); 2] =
+    [(Shelf::Runtime, CANVASES_DIR_NAME), (Shelf::Artifacts, ARTIFACTS_DIR_NAME)];
 
 pub struct CanvasStore {
     data_dir: String,
@@ -251,24 +247,32 @@ impl CanvasStore {
 
     // ── Layout ────────────────────────────────────────────────────────────
 
-    fn workspace_root(&self, shelf: Shelf, ws: &str) -> String {
-        join(&[&self.data_dir, "repos", ws, shelf.root_name()])
+    fn workspace_root(&self, shelf: Shelf, at: &Place) -> String {
+        match shelf {
+            Shelf::Runtime => join(&[&self.data_dir, "repos", &at.ws, CANVASES_DIR_NAME]),
+            Shelf::Artifacts => at.records.clone(),
+        }
     }
 
     fn locks_dir(&self, ws: &str) -> String {
         join(&[&self.data_dir, "repos", ws, CANVASES_DIR_NAME, LOCKS_DIR_NAME])
     }
 
-    fn canvas_dir(&self, shelf: Shelf, ws: &str, id: &str) -> String {
-        join(&[&self.workspace_root(shelf, ws), id])
+    fn canvas_dir(&self, shelf: Shelf, at: &Place, id: &str) -> String {
+        join(&[&self.workspace_root(shelf, at), id])
     }
 
-    fn file_path(&self, shelf: Shelf, ws: &str, id: &str, file: &str) -> String {
-        join(&[&self.canvas_dir(shelf, ws, id), file])
+    fn file_path(&self, shelf: Shelf, at: &Place, id: &str, file: &str) -> String {
+        join(&[&self.canvas_dir(shelf, at, id), file])
     }
 
-    fn versions_dir(&self, shelf: Shelf, ws: &str, id: &str) -> String {
-        self.file_path(shelf, ws, id, VERSIONS_DIR)
+    fn versions_dir(&self, shelf: Shelf, at: &Place, id: &str) -> String {
+        self.file_path(shelf, at, id, VERSIONS_DIR)
+    }
+
+    /// Where a workspace's records are, for one use of them.
+    fn open(&self, ws: &str) -> Result<Place, Failure> {
+        location::open(&self.data_dir, ws)
     }
 
     fn exclusive<T>(&self, ws: &str, id: &str, f: impl FnOnce() -> T) -> T {
@@ -282,12 +286,12 @@ impl CanvasStore {
 
     // ── Record repository ─────────────────────────────────────────────────
 
-    fn read_descriptor(&self, shelf: Shelf, ws: &str, id: &str) -> Option<Json> {
+    fn read_descriptor(&self, shelf: Shelf, at: &Place, id: &str) -> Option<Json> {
         if !is_valid_canvas_id(id) {
             return None;
         }
         let result =
-            fsx::read_text(&self.file_path(shelf, ws, id, DESCRIPTOR_FILE)).and_then(|raw| {
+            fsx::read_text(&self.file_path(shelf, at, id, DESCRIPTOR_FILE)).and_then(|raw| {
                 let value = js::parse(&raw)
                     .ok_or_else(|| Failure::class("SyntaxError", "Unexpected token in JSON"))?;
                 match &value {
@@ -302,27 +306,27 @@ impl CanvasStore {
         match result {
             Ok(value) => Some(value),
             Err(error) => {
-                self.report(ws, Some(id), "descriptor", Some(DESCRIPTOR_FILE), &error);
+                self.report(&at.ws, Some(id), "descriptor", Some(DESCRIPTOR_FILE), &error);
                 None
             }
         }
     }
 
-    fn read_record(&self, shelf: Shelf, ws: &str, id: &str) -> Option<Json> {
-        let mut descriptor = self.read_descriptor(shelf, ws, id)?;
+    fn read_record(&self, shelf: Shelf, at: &Place, id: &str) -> Option<Json> {
+        let mut descriptor = self.read_descriptor(shelf, at, id)?;
         let revision = js::get(&descriptor, "revision").cloned();
-        let content = self.read_content(shelf, ws, id, revision.as_ref());
+        let content = self.read_content(shelf, at, id, revision.as_ref());
         js::set(&mut descriptor, "content", content);
         Some(descriptor)
     }
 
-    fn read_content(&self, shelf: Shelf, ws: &str, id: &str, revision: Option<&Json>) -> Json {
-        match fsx::read_text(&self.file_path(shelf, ws, id, ARTIFACT_FILE)) {
+    fn read_content(&self, shelf: Shelf, at: &Place, id: &str, revision: Option<&Json>) -> Json {
+        match fsx::read_text(&self.file_path(shelf, at, id, ARTIFACT_FILE)) {
             Ok(text) => Json::Str(text),
             Err(error) => {
-                self.report(ws, Some(id), "artifact", Some(ARTIFACT_FILE), &error);
+                self.report(&at.ws, Some(id), "artifact", Some(ARTIFACT_FILE), &error);
                 let snapshot = match revision {
-                    Some(Json::Num(n)) => self.shelf_version(shelf, ws, id, *n),
+                    Some(Json::Num(n)) => self.shelf_version(shelf, at, id, *n),
                     _ => None,
                 };
                 match snapshot.as_ref().and_then(|s| js::get(s, "content")) {
@@ -333,11 +337,11 @@ impl CanvasStore {
         }
     }
 
-    fn list_descriptors(&self, shelf: Shelf, ws: &str, process_id: Option<&str>) -> Vec<Json> {
-        let entries = match fsx::read_dir(&self.workspace_root(shelf, ws)) {
+    fn list_descriptors(&self, shelf: Shelf, at: &Place, process_id: Option<&str>) -> Vec<Json> {
+        let entries = match fsx::read_dir(&self.workspace_root(shelf, at)) {
             Ok(entries) => entries,
             Err(error) => {
-                self.report(ws, None, "listing", None, &error);
+                self.report(&at.ws, None, "listing", None, &error);
                 return Vec::new();
             }
         };
@@ -345,15 +349,22 @@ impl CanvasStore {
         let mut descriptors: Vec<Json> = entries
             .iter()
             .filter(|entry| is_valid_canvas_id(entry))
-            .filter_map(|entry| self.read_descriptor(shelf, ws, entry))
+            .filter_map(|entry| self.read_descriptor(shelf, at, entry))
             .filter(|d| filter.is_none_or(|p| js::str_of(js::get(d, "processId")) == Some(p)))
             .collect();
         js::stable_sort(&mut descriptors, &compare_newest_first);
         descriptors
     }
 
-    fn stage_commit(&self, shelf: Shelf, record: &Json) -> Result<StagedCommit, Failure> {
-        let ws = js::str_of(js::get(record, "workspaceId")).unwrap_or("");
+    fn stage_commit(
+        &self,
+        shelf: Shelf,
+        at: &Place,
+        record: &Json,
+    ) -> Result<StagedCommit, Failure> {
+        if shelf == Shelf::Artifacts {
+            at.check()?;
+        }
         let id = js::str_of(js::get(record, "id")).unwrap_or("");
         let mut descriptor = record.clone();
         let content = js::remove(&mut descriptor, "content").unwrap_or(Json::Null);
@@ -381,42 +392,41 @@ impl CanvasStore {
         };
         // A staging failure leaves its temps behind, inert, as the TypeScript did.
         let mut staged = StagedCommit::default();
-        let versions = self.versions_dir(shelf, ws, id);
+        let versions = self.versions_dir(shelf, at, id);
         staged.stage(
             &join(&[&versions, &version_file_name(&revision)]),
             js::pretty(&snapshot).as_bytes(),
         )?;
-        staged.stage(&self.file_path(shelf, ws, id, ARTIFACT_FILE), text.as_bytes())?;
+        staged.stage(&self.file_path(shelf, at, id, ARTIFACT_FILE), text.as_bytes())?;
         staged.stage(
-            &self.file_path(shelf, ws, id, DESCRIPTOR_FILE),
+            &self.file_path(shelf, at, id, DESCRIPTOR_FILE),
             js::pretty(&descriptor).as_bytes(),
         )?;
         Ok(staged)
     }
 
-    fn commit(&self, shelf: Shelf, record: &Json) -> Result<(), Failure> {
-        self.stage_commit(shelf, record)?.commit_or_rollback()?;
-        let ws = js::str_of(js::get(record, "workspaceId")).unwrap_or("");
+    fn commit(&self, shelf: Shelf, at: &Place, record: &Json) -> Result<(), Failure> {
+        self.stage_commit(shelf, at, record)?.commit_or_rollback()?;
         let id = js::str_of(js::get(record, "id")).unwrap_or("");
         let keep =
             if type_of(record) == Some("image") { MAX_IMAGE_VERSIONS } else { MAX_CANVAS_VERSIONS };
-        self.prune_versions(shelf, ws, id, js::to_number(js::get(record, "revision")), keep as f64);
-        fsx::cleanup_stale_temps(&self.canvas_dir(shelf, ws, id), |file, error| {
-            self.report(ws, Some(id), "temp-cleanup", Some(file), &error)
+        self.prune_versions(shelf, at, id, js::to_number(js::get(record, "revision")), keep as f64);
+        fsx::cleanup_stale_temps(&self.canvas_dir(shelf, at, id), |file, error| {
+            self.report(&at.ws, Some(id), "temp-cleanup", Some(file), &error)
         });
         Ok(())
     }
 
-    fn prune_versions(&self, shelf: Shelf, ws: &str, id: &str, revision: f64, keep: f64) {
+    fn prune_versions(&self, shelf: Shelf, at: &Place, id: &str, revision: f64, keep: f64) {
         let cutoff = revision - keep;
         if cutoff < 1.0 {
             return;
         }
-        let dir = self.versions_dir(shelf, ws, id);
+        let dir = self.versions_dir(shelf, at, id);
         let entries = match fsx::read_dir(&dir) {
             Ok(entries) => entries,
             Err(error) => {
-                self.report(ws, Some(id), "version-prune", None, &error);
+                self.report(&at.ws, Some(id), "version-prune", None, &error);
                 return;
             }
         };
@@ -428,20 +438,20 @@ impl CanvasStore {
                 Some(_) => {}
             }
             if let Err(error) = fsx::unlink(&join(&[&dir, &entry])) {
-                self.report(ws, Some(id), "version-prune", Some(&entry), &error);
+                self.report(&at.ws, Some(id), "version-prune", Some(&entry), &error);
             }
         }
     }
 
-    fn shelf_list_versions(&self, shelf: Shelf, ws: &str, id: &str) -> Vec<Json> {
+    fn shelf_list_versions(&self, shelf: Shelf, at: &Place, id: &str) -> Vec<Json> {
         if !is_valid_canvas_id(id) {
             return Vec::new();
         }
-        let dir = self.versions_dir(shelf, ws, id);
+        let dir = self.versions_dir(shelf, at, id);
         let entries = match fsx::read_dir(&dir) {
             Ok(entries) => entries,
             Err(error) => {
-                self.report(ws, Some(id), "version", None, &error);
+                self.report(&at.ws, Some(id), "version", None, &error);
                 return Vec::new();
             }
         };
@@ -452,7 +462,7 @@ impl CanvasStore {
             }
             match read_version_meta(&join(&[&dir, &entry])) {
                 Ok(Json::Null) => self.report(
-                    ws,
+                    &at.ws,
                     Some(id),
                     "version",
                     Some(&entry),
@@ -470,7 +480,7 @@ impl CanvasStore {
                     }
                     versions.push(meta);
                 }
-                Err(error) => self.report(ws, Some(id), "version", Some(&entry), &error),
+                Err(error) => self.report(&at.ws, Some(id), "version", Some(&entry), &error),
             }
         }
         js::stable_sort(&mut versions, &|a: &Json, b: &Json| {
@@ -481,7 +491,7 @@ impl CanvasStore {
         versions
     }
 
-    fn shelf_version(&self, shelf: Shelf, ws: &str, id: &str, revision: f64) -> Option<Json> {
+    fn shelf_version(&self, shelf: Shelf, at: &Place, id: &str, revision: f64) -> Option<Json> {
         if !is_valid_canvas_id(id)
             || revision.fract() != 0.0
             || !revision.is_finite()
@@ -491,14 +501,14 @@ impl CanvasStore {
         }
         let name = version_file_name(&Json::Num(revision));
         let result =
-            fsx::read_text(&join(&[&self.versions_dir(shelf, ws, id), &name])).and_then(|raw| {
+            fsx::read_text(&join(&[&self.versions_dir(shelf, at, id), &name])).and_then(|raw| {
                 js::parse(&raw)
                     .ok_or_else(|| Failure::class("SyntaxError", "Unexpected token in JSON"))
             });
         match result {
             Ok(value) => Some(value),
             Err(error) => {
-                self.report(ws, Some(id), "version", Some(&name), &error);
+                self.report(&at.ws, Some(id), "version", Some(&name), &error);
                 None
             }
         }
@@ -506,25 +516,25 @@ impl CanvasStore {
 
     // ── Comments repository ───────────────────────────────────────────────
 
-    fn read_comments_file(&self, shelf: Shelf, ws: &str, id: &str) -> Vec<Json> {
+    fn read_comments_file(&self, shelf: Shelf, at: &Place, id: &str) -> Vec<Json> {
         if !is_valid_canvas_id(id) {
             return Vec::new();
         }
         let parsed =
-            fsx::read_text(&self.file_path(shelf, ws, id, COMMENTS_FILE)).and_then(|raw| {
+            fsx::read_text(&self.file_path(shelf, at, id, COMMENTS_FILE)).and_then(|raw| {
                 js::parse(&raw)
                     .ok_or_else(|| Failure::class("SyntaxError", "Unexpected token in JSON"))
             });
         let parsed = match parsed {
             Ok(value) => value,
             Err(error) => {
-                self.report(ws, Some(id), "comments", Some(COMMENTS_FILE), &error);
+                self.report(&at.ws, Some(id), "comments", Some(COMMENTS_FILE), &error);
                 return Vec::new();
             }
         };
         let Json::Arr(entries) = parsed else {
             self.report(
-                ws,
+                &at.ws,
                 Some(id),
                 "comments",
                 Some(COMMENTS_FILE),
@@ -536,7 +546,7 @@ impl CanvasStore {
             entries.iter().filter_map(|entry| to_canvas_comment(id, entry)).collect();
         if comments.len() != entries.len() {
             self.report(
-                ws,
+                &at.ws,
                 Some(id),
                 "comments",
                 Some(COMMENTS_FILE),
@@ -549,13 +559,13 @@ impl CanvasStore {
     fn write_comments_file(
         &self,
         shelf: Shelf,
-        ws: &str,
+        at: &Place,
         id: &str,
         comments: &Json,
     ) -> Result<(), Failure> {
         let mut staged = StagedCommit::default();
         staged.stage(
-            &self.file_path(shelf, ws, id, COMMENTS_FILE),
+            &self.file_path(shelf, at, id, COMMENTS_FILE),
             js::pretty(comments).as_bytes(),
         )?;
         staged.commit_or_rollback()
@@ -564,28 +574,33 @@ impl CanvasStore {
     // ── Store ─────────────────────────────────────────────────────────────
 
     /// The root an existing record lives in; `canvases/` when neither has it.
-    fn shelf_of(&self, ws: &str, id: &str) -> Shelf {
-        self.move_legacy_artifact(ws, id);
-        if is_valid_canvas_id(id)
-            && fsx::exists(&self.file_path(Shelf::Artifacts, ws, id, DESCRIPTOR_FILE))
-        {
-            Shelf::Artifacts
-        } else {
-            Shelf::Runtime
+    /// Fails when it may be in an artifacts folder that is not there now.
+    fn shelf_of(&self, at: &Place, id: &str) -> Result<Shelf, Failure> {
+        self.move_legacy_artifact(at, id);
+        if !is_valid_canvas_id(id) {
+            return Ok(Shelf::Runtime);
         }
+        let holds = |shelf| fsx::exists(&self.file_path(shelf, at, id, DESCRIPTOR_FILE));
+        if at.missing.is_none() && holds(Shelf::Artifacts) {
+            return Ok(Shelf::Artifacts);
+        }
+        if !holds(Shelf::Runtime) {
+            at.check()?;
+        }
+        Ok(Shelf::Runtime)
     }
 
     /// Move a static record written under `canvases/` before the split into
     /// `artifacts/`. Best-effort; a failed move is retried on the next access.
-    fn move_legacy_artifact(&self, ws: &str, id: &str) {
+    fn move_legacy_artifact(&self, at: &Place, id: &str) {
         if !is_valid_canvas_id(id) {
             return;
         }
-        let legacy = self.file_path(Shelf::Runtime, ws, id, DESCRIPTOR_FILE);
+        let legacy = self.file_path(Shelf::Runtime, at, id, DESCRIPTOR_FILE);
         if !fsx::exists(&legacy) {
             return;
         }
-        self.exclusive(ws, id, || {
+        self.exclusive(&at.ws, id, || {
             let result = (|| {
                 let raw = fsx::read_text(&legacy)?;
                 let value = js::parse(&raw)
@@ -593,15 +608,16 @@ impl CanvasStore {
                 if !type_of(&value).is_some_and(is_artifact_canvas_type) {
                     return Ok(());
                 }
-                let target = self.canvas_dir(Shelf::Artifacts, ws, id);
+                at.check()?;
+                let target = self.canvas_dir(Shelf::Artifacts, at, id);
                 if fsx::exists(&target) {
                     return Err(Failure::error("An artifact with this id already exists"));
                 }
-                fsx::mkdir_p(&self.workspace_root(Shelf::Artifacts, ws))?;
-                fsx::rename(&self.canvas_dir(Shelf::Runtime, ws, id), &target)
+                fsx::mkdir_p(&self.workspace_root(Shelf::Artifacts, at))?;
+                move_dir(&self.canvas_dir(Shelf::Runtime, at, id), &target)
             })();
             if let Err(error) = result {
-                self.report(ws, Some(id), "artifact-move", None, &error);
+                self.report(&at.ws, Some(id), "artifact-move", None, &error);
             }
         });
     }
@@ -676,27 +692,33 @@ impl CanvasStore {
         js::set(&mut record, "content", js::get(input, "content").cloned().unwrap_or(Json::Null));
 
         let ws = js::to_js_string(&ws);
+        let at = self.open(&ws)?;
         self.exclusive(&ws, &id, || {
-            if self.read_descriptor(Shelf::Runtime, &ws, &id).is_some()
-                || self.read_descriptor(Shelf::Artifacts, &ws, &id).is_some()
+            if self.read_descriptor(Shelf::Runtime, &at, &id).is_some()
+                || self.read_descriptor(Shelf::Artifacts, &at, &id).is_some()
             {
                 return Err(Failure::error("Canvas already exists"));
             }
             let shelf =
                 if is_artifact_canvas_type(&kind) { Shelf::Artifacts } else { Shelf::Runtime };
-            self.commit(shelf, &record)
+            self.commit(shelf, &at, &record)
         })?;
         Ok(record)
     }
 
     /// Remove a raw `extension` record (a retired type); failures are
     /// reported and retried on the next read.
-    pub fn retire_unsupported_canvas(&self, ws: &str, id: &str) {
+    pub fn retire_unsupported_canvas(&self, ws: &str, id: &str) -> Result<(), Failure> {
+        self.retire(&self.open(ws)?, id);
+        Ok(())
+    }
+
+    fn retire(&self, at: &Place, id: &str) {
         if !is_valid_canvas_id(id) {
             return;
         }
-        self.exclusive(ws, id, || {
-            let descriptor = self.file_path(Shelf::Runtime, ws, id, DESCRIPTOR_FILE);
+        self.exclusive(&at.ws, id, || {
+            let descriptor = self.file_path(Shelf::Runtime, at, id, DESCRIPTOR_FILE);
             let result = (|| {
                 fsx::assert_managed_path(&self.data_dir, &descriptor)?;
                 let raw = fsx::read_text(&descriptor)?;
@@ -705,75 +727,109 @@ impl CanvasStore {
                 if type_of(&value) == Some("extension") {
                     fsx::remove_managed_path(
                         &self.data_dir,
-                        &self.canvas_dir(Shelf::Runtime, ws, id),
+                        &self.canvas_dir(Shelf::Runtime, at, id),
                     )?;
                 }
                 Ok(())
             })();
             if let Err(error) = result {
-                self.report(ws, Some(id), "retirement", None, &error);
+                self.report(&at.ws, Some(id), "retirement", None, &error);
             }
         });
     }
 
-    pub fn get_canvas(&self, ws: &str, id: &str) -> Option<Json> {
-        self.retire_unsupported_canvas(ws, id);
-        let shelf = self.shelf_of(ws, id);
-        self.read_record(shelf, ws, id)
+    pub fn get_canvas(&self, ws: &str, id: &str) -> Result<Option<Json>, Failure> {
+        self.read(&self.open(ws)?, id)
+    }
+
+    fn read(&self, at: &Place, id: &str) -> Result<Option<Json>, Failure> {
+        self.retire(at, id);
+        let shelf = self.shelf_of(at, id)?;
+        Ok(self.read_record(shelf, at, id))
+    }
+
+    fn repair(&self, at: &Place) {
+        match fsx::read_dir(&self.workspace_root(Shelf::Runtime, at)) {
+            Ok(entries) => {
+                for id in entries {
+                    self.retire(at, &id);
+                    self.move_legacy_artifact(at, &id);
+                }
+            }
+            Err(error) => self.report(&at.ws, None, "listing", None, &error),
+        }
     }
 
     /// Canvas and artifact descriptors (no content), newest first.
-    pub fn list_canvases(&self, ws: &str, process_id: Option<&str>) -> Vec<Json> {
-        match fsx::read_dir(&self.workspace_root(Shelf::Runtime, ws)) {
-            Ok(entries) => {
-                for id in entries {
-                    self.retire_unsupported_canvas(ws, &id);
-                    self.move_legacy_artifact(ws, &id);
-                }
-            }
-            Err(error) => self.report(ws, None, "listing", None, &error),
-        }
-        self.merged(ws, process_id)
+    pub fn list_canvases(&self, ws: &str, process_id: Option<&str>) -> Result<Vec<Json>, Failure> {
+        let at = self.open(ws)?;
+        self.repair(&at);
+        self.merged(&at, process_id)
     }
 
-    fn merged(&self, ws: &str, process_id: Option<&str>) -> Vec<Json> {
-        let mut all = self.list_descriptors(Shelf::Runtime, ws, process_id);
-        all.extend(self.list_descriptors(Shelf::Artifacts, ws, process_id));
+    /// Descriptors of the canvases that run something (Kusto, extensions),
+    /// newest first. They never leave the data directory.
+    pub fn list_runtimes(&self, ws: &str, process_id: Option<&str>) -> Result<Vec<Json>, Failure> {
+        let at = self.open(ws)?;
+        self.repair(&at);
+        Ok(self.list_descriptors(Shelf::Runtime, &at, process_id))
+    }
+
+    fn merged(&self, at: &Place, process_id: Option<&str>) -> Result<Vec<Json>, Failure> {
+        at.check()?;
+        let mut all = self.list_descriptors(Shelf::Runtime, at, process_id);
+        all.extend(self.list_descriptors(Shelf::Artifacts, at, process_id));
         js::stable_sort(&mut all, &compare_newest_first);
-        all
+        Ok(all)
     }
 
     /// Artifact descriptors only, newest first, after the legacy repairs.
-    pub fn list_artifacts(&self, ws: &str, process_id: Option<&str>) -> Vec<Json> {
-        self.list_canvases(ws, process_id)
-            .into_iter()
-            .filter(|d| type_of(d).is_some_and(is_artifact_canvas_type))
-            .collect()
+    pub fn list_artifacts(&self, ws: &str, process_id: Option<&str>) -> Result<Vec<Json>, Failure> {
+        let mut found = self.list_canvases(ws, process_id)?;
+        found.retain(|d| type_of(d).is_some_and(is_artifact_canvas_type));
+        Ok(found)
     }
 
     /// Artifact descriptors without the legacy repairs (the async listing).
-    pub fn list_artifacts_unrepaired(&self, ws: &str, process_id: Option<&str>) -> Vec<Json> {
-        self.merged(ws, process_id)
-            .into_iter()
-            .filter(|d| type_of(d).is_some_and(is_artifact_canvas_type))
-            .collect()
+    pub fn list_artifacts_unrepaired(
+        &self,
+        ws: &str,
+        process_id: Option<&str>,
+    ) -> Result<Vec<Json>, Failure> {
+        let mut found = self.merged(&self.open(ws)?, process_id)?;
+        found.retain(|d| type_of(d).is_some_and(is_artifact_canvas_type));
+        Ok(found)
     }
 
-    /// The workspaces holding a record with this id.
-    pub fn find_workspace_ids(&self, id: &str) -> Vec<String> {
+    /// The workspaces holding a record with this id. When none has it but it
+    /// may be in an artifacts folder that is not there now, fails.
+    pub fn find_workspace_ids(&self, id: &str) -> Result<Vec<String>, Failure> {
         if !is_valid_canvas_id(id) {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let Ok(workspaces) = fsx::read_dir(&join(&[&self.data_dir, "repos"])) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
-        workspaces
-            .into_iter()
-            .filter(|ws| {
-                fsx::exists(&self.file_path(Shelf::Artifacts, ws, id, DESCRIPTOR_FILE))
-                    || fsx::exists(&self.file_path(Shelf::Runtime, ws, id, DESCRIPTOR_FILE))
-            })
-            .collect()
+        let (mut found, mut unread) = (Vec::new(), None);
+        for ws in workspaces {
+            let at = match self.open(&ws) {
+                Ok(at) => at,
+                Err(error) => {
+                    unread.get_or_insert(error);
+                    continue;
+                }
+            };
+            let holds = |shelf| fsx::exists(&self.file_path(shelf, &at, id, DESCRIPTOR_FILE));
+            if (at.missing.is_none() && holds(Shelf::Artifacts)) || holds(Shelf::Runtime) {
+                found.push(ws);
+            } else if let Some(error) = at.missing {
+                unread.get_or_insert(error);
+            }
+        }
+        match unread {
+            Some(error) if found.is_empty() => Err(error),
+            _ => Ok(found),
+        }
     }
 
     /// Move every record the given chats own to another workspace.
@@ -786,25 +842,28 @@ impl CanvasStore {
         if process_ids.is_empty() || from == to {
             return Ok(0);
         }
+        let (source, dest) = (self.open(from)?, self.open(to)?);
+        source.check()?;
+        dest.check()?;
         let mut moved = 0;
         for shelf in [Shelf::Runtime, Shelf::Artifacts] {
-            for descriptor in self.list_descriptors(shelf, from, None) {
+            for descriptor in self.list_descriptors(shelf, &source, None) {
                 match js::get(&descriptor, "processId") {
                     Some(Json::Str(p)) if !p.is_empty() && process_ids.contains(p) => {}
                     _ => continue,
                 }
                 let id = js::str_of(js::get(&descriptor, "id")).unwrap_or("").to_owned();
-                let target = self.canvas_dir(shelf, to, &id);
+                let target = self.canvas_dir(shelf, &dest, &id);
                 self.exclusive(from, &id, || {
                     if fsx::exists(&target) {
                         return Ok(());
                     }
-                    fsx::mkdir_p(&self.workspace_root(shelf, to))?;
-                    fsx::rename(&self.canvas_dir(shelf, from, &id), &target)?;
+                    fsx::mkdir_p(&self.workspace_root(shelf, &dest))?;
+                    move_dir(&self.canvas_dir(shelf, &source, &id), &target)?;
                     let mut moved_descriptor = descriptor.clone();
                     js::set(&mut moved_descriptor, "workspaceId", Json::Str(to.to_owned()));
                     fsx::write_file_atomic(
-                        &self.file_path(shelf, to, &id, DESCRIPTOR_FILE),
+                        &self.file_path(shelf, &dest, &id, DESCRIPTOR_FILE),
                         js::pretty(&moved_descriptor).as_bytes(),
                     )?;
                     moved += 1;
@@ -815,14 +874,84 @@ impl CanvasStore {
         Ok(moved)
     }
 
+    /// Copies every record of a workspace to the new folder `into`, for
+    /// [`CanvasStore::unpack_records`] on another computer.
+    pub fn pack_records(&self, ws: &str, into: &str) -> Result<(), Failure> {
+        let at = self.open(ws)?;
+        at.check()?;
+        for (shelf, name) in SHELVES {
+            for id in record_ids(&self.workspace_root(shelf, &at))? {
+                let (from, to) = (self.canvas_dir(shelf, &at, &id), join(&[into, name, &id]));
+                self.exclusive(ws, &id, || copy_tree(&from, &to))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Fails when records could not be put in the workspace now.
+    pub fn check_place(&self, ws: &str) -> Result<(), Failure> {
+        self.open(ws)?.check()
+    }
+
+    /// Moves the records that [`CanvasStore::pack_records`] copied to `from`
+    /// into a workspace. Can be repeated. A copy that their chats left in
+    /// another sandbox here, when they moved away earlier, goes.
+    pub fn unpack_records(&self, from: &str, ws: &str) -> Result<(), Failure> {
+        let at = self.open(ws)?;
+        at.check()?;
+        for (shelf, name) in SHELVES {
+            let packed = join(&[from, name]);
+            for id in record_ids(&packed)? {
+                let source = join(&[&packed, &id]);
+                let descriptor = join(&[&source, DESCRIPTOR_FILE]);
+                if let Some(mut value) = js::parse(&fsx::read_text(&descriptor)?) {
+                    let chat = js::get(&value, "processId").cloned();
+                    self.delete_left_behind(&id, ws, chat.as_ref())?;
+                    js::set(&mut value, "workspaceId", Json::Str(ws.to_owned()));
+                    fsx::write_file_atomic(&descriptor, js::pretty(&value).as_bytes())?;
+                }
+                let target = self.canvas_dir(shelf, &at, &id);
+                fsx::mkdir_p(&self.workspace_root(shelf, &at))?;
+                self.exclusive(ws, &id, || {
+                    let root = if shelf == Shelf::Artifacts { &at.root } else { &self.data_dir };
+                    fsx::remove_managed_path(root, &target)?;
+                    move_dir(&source, &target)
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Deletes the record in the other sandboxes where the same chat has it.
+    fn delete_left_behind(&self, id: &str, ws: &str, chat: Option<&Json>) -> Result<(), Failure> {
+        // An error says that a folder is away: what is in it stays.
+        for other in self.find_workspace_ids(id).unwrap_or_default() {
+            if other == ws || !other.starts_with("sandbox-") {
+                continue;
+            }
+            let at = self.open(&other)?;
+            let same = |shelf| {
+                self.read_descriptor(shelf, &at, id)
+                    .is_some_and(|known| chat.is_some() && js::get(&known, "processId") == chat)
+            };
+            if SHELVES.iter().any(|(shelf, _)| same(*shelf)) {
+                drop(at);
+                self.delete_canvas(&other, id)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Remove a record with its versions, comments and files.
     pub fn delete_canvas(&self, ws: &str, id: &str) -> Result<(), Failure> {
         if !is_valid_canvas_id(id) {
             return Err(Failure::error("Invalid canvas ID"));
         }
-        let shelf = self.shelf_of(ws, id);
-        let dir = self.canvas_dir(shelf, ws, id);
-        self.exclusive(ws, id, || fsx::remove_managed_path(&self.data_dir, &dir))
+        let at = self.open(ws)?;
+        let shelf = self.shelf_of(&at, id)?;
+        let dir = self.canvas_dir(shelf, &at, id);
+        let root = if shelf == Shelf::Artifacts { &at.root } else { &self.data_dir };
+        self.exclusive(ws, id, || fsx::remove_managed_path(root, &dir))
     }
 
     /// Apply an update; the revision check and the write share one section.
@@ -837,9 +966,10 @@ impl CanvasStore {
         if !is_valid_canvas_id(id) {
             return Ok(UpdateResult::NotFound);
         }
-        let shelf = self.shelf_of(ws, id);
+        let at = self.open(ws)?;
+        let shelf = self.shelf_of(&at, id)?;
         self.exclusive(ws, id, || {
-            let Some(existing) = self.read_record(shelf, ws, id) else {
+            let Some(existing) = self.read_record(shelf, &at, id) else {
                 return Ok(UpdateResult::NotFound);
             };
             let current = js::get(&existing, "revision").cloned().unwrap_or(Json::Null);
@@ -910,37 +1040,38 @@ impl CanvasStore {
                 "lastEditor",
                 js::get(input, "editor").cloned().unwrap_or(Json::Null),
             );
-            self.commit(shelf, &updated)?;
+            self.commit(shelf, &at, &updated)?;
             Ok(UpdateResult::Ok(updated))
         })
     }
 
     /// Snapshot metadata, newest first (none for an extension runtime).
-    pub fn list_versions(&self, ws: &str, id: &str) -> Vec<Json> {
-        if self.get_canvas(ws, id).as_ref().and_then(type_of) == Some("copilot-extension") {
-            return Vec::new();
+    pub fn list_versions(&self, ws: &str, id: &str) -> Result<Vec<Json>, Failure> {
+        let at = self.open(ws)?;
+        if self.read(&at, id)?.as_ref().and_then(type_of) == Some("copilot-extension") {
+            return Ok(Vec::new());
         }
-        let shelf = self.shelf_of(ws, id);
-        self.shelf_list_versions(shelf, ws, id)
+        Ok(self.shelf_list_versions(self.shelf_of(&at, id)?, &at, id))
     }
 
     /// One full snapshot, or `None`.
-    pub fn get_version(&self, ws: &str, id: &str, revision: f64) -> Option<Json> {
-        if self.get_canvas(ws, id).as_ref().and_then(type_of) == Some("copilot-extension") {
-            return None;
+    pub fn get_version(&self, ws: &str, id: &str, revision: f64) -> Result<Option<Json>, Failure> {
+        let at = self.open(ws)?;
+        if self.read(&at, id)?.as_ref().and_then(type_of) == Some("copilot-extension") {
+            return Ok(None);
         }
-        let shelf = self.shelf_of(ws, id);
-        self.shelf_version(shelf, ws, id, revision)
+        Ok(self.shelf_version(self.shelf_of(&at, id)?, &at, id, revision))
     }
 
     /// Comments on a record, or `None` when the record does not exist.
-    pub fn read_comments(&self, ws: &str, id: &str) -> Option<Vec<Json>> {
+    pub fn read_comments(&self, ws: &str, id: &str) -> Result<Option<Vec<Json>>, Failure> {
         if !is_valid_canvas_id(id) {
-            return None;
+            return Ok(None);
         }
-        let shelf = self.shelf_of(ws, id);
-        self.read_descriptor(shelf, ws, id)?;
-        Some(self.read_comments_file(shelf, ws, id))
+        let at = self.open(ws)?;
+        let shelf = self.shelf_of(&at, id)?;
+        let known = self.read_descriptor(shelf, &at, id).is_some();
+        Ok(known.then(|| self.read_comments_file(shelf, &at, id)))
     }
 
     /// Read, change and write a record's comments under its lock. `change`
@@ -954,13 +1085,14 @@ impl CanvasStore {
         if !is_valid_canvas_id(id) {
             return Ok(false);
         }
-        let shelf = self.shelf_of(ws, id);
+        let at = self.open(ws)?;
+        let shelf = self.shelf_of(&at, id)?;
         self.exclusive(ws, id, || {
-            if self.read_descriptor(shelf, ws, id).is_none() {
+            if self.read_descriptor(shelf, &at, id).is_none() {
                 return Ok(false);
             }
-            if let Some(next) = change(self.read_comments_file(shelf, ws, id))? {
-                self.write_comments_file(shelf, ws, id, &next)?;
+            if let Some(next) = change(self.read_comments_file(shelf, &at, id))? {
+                self.write_comments_file(shelf, &at, id, &next)?;
             }
             Ok(true)
         })

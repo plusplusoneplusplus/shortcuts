@@ -347,6 +347,20 @@ pub struct Compaction {
     pub working_directory: String,
     /// What the summary should keep or leave out, in the user's words.
     pub instructions: Option<String>,
+    /// Where Codex sends its requests; empty for its own place.
+    pub codex_base_url: String,
+}
+
+/// A chat that goes back to before one of its messages.
+#[derive(Clone, Debug)]
+pub struct Rewind {
+    pub chat: String,
+    /// The chat's session, of which no turn is running.
+    pub session_id: String,
+    /// Empty when the chat has no folder.
+    pub working_directory: String,
+    /// The provider's id of the message. It and all after it go.
+    pub event_id: String,
 }
 
 /// Why a history was not shortened.
@@ -380,6 +394,13 @@ pub trait Provider: Send + Sync {
     /// Shorten the history of a chat's session in place. Answers Node's
     /// `CompactResult`; one without `success` found nothing to shorten.
     async fn compact(&self, _compaction: &Compaction) -> Result<Js, CompactError> {
+        Err(CompactError::Unsupported)
+    }
+
+    /// Take a chat's session back to before a message, and end what it keeps
+    /// running for it. Answers the id of the session that the chat goes on
+    /// with when that is a new one. Files stay as they are.
+    async fn rewind(&self, _rewind: &Rewind) -> Result<Option<String>, CompactError> {
         Err(CompactError::Unsupported)
     }
 

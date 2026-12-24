@@ -2,9 +2,10 @@
 //! The rules are those of coc's `server/rpc/chat-service.ts`; the ones of the
 //! message itself are in core `queue_ops::message`.
 //!
-//! A chat that has no running turn gets it from
+//! The chat gets it from
 //! [`ChatDelivery::deliver`](crate::chat_delivery::ChatDelivery::deliver), when
-//! this process delivers messages (`COC_STORE_OWNER_CHAT_DELIVERY=server`).
+//! this process delivers messages (`COC_STORE_OWNER_CHAT_DELIVERY=server`) and
+//! no turn of the chat runs in Node.
 //! Otherwise Node does (`message-deliver`, coc's `processes/chat-message-ops.ts`):
 //! whether the message joins the running turn or waits behind it is decided
 //! under a lock per chat that all senders share, next to the turn itself.
@@ -278,7 +279,7 @@ impl ChatQueue {
     }
 
     /// Bring back the sandbox of a chat that was put aside, or answer why it
-    /// can't be. Only Node can.
+    /// can't be.
     async fn workspace_refusal(&self, workspace: &str) -> Read<Option<Refused>> {
         #[derive(Deserialize)]
         struct Prepared {

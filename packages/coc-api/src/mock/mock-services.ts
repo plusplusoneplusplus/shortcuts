@@ -42,6 +42,7 @@ import { commandsFor } from '../commands';
 import { ExtensionService } from '../gen/coc/v1/extension_pb';
 import { createMockExtensionService, defaultMockExtensions } from './mock-extensions';
 import { createMockProviders } from './mock-providers';
+import { createMockArtifactsFolder } from './mock-artifacts-folder';
 import { createMockEnvironments, defaultMockEnvironments } from './mock-environments';
 import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
@@ -409,6 +410,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockRepos(() => store.data.repos),
         ...createMockChatList(() => store.data.chats),
         ...createMockEnvironments(defaultMockEnvironments()),
+        ...createMockArtifactsFolder(id => store.project(id)),
         getProject: (req) => ({ project: store.project(req.id) }),
         restartProjectChat: (req) => { store.project(req.projectId); return {}; },
         resetProjectChat: (req) => {
@@ -423,6 +425,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return {};
         },
         getProjectUsage: (req) => { if (req.projectId) {store.project(req.projectId);} return { models: [], threads: [], uncountedServers: [] }; },
+        listLinkedPlans: (req) => { store.project(req.projectId); return { plans: [] }; },
+        retryLinkedPlanPart: () => { throw new ConnectError('The plan was stopped', Code.Internal); },
+        deleteLinkedPlan: () => ({}),
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
             const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));

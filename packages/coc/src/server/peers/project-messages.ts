@@ -91,7 +91,7 @@ export interface ProjectMessageDeps {
 export interface ProjectMessages {
     send(input: ProjectMessageInput): Promise<ProjectMessageSent>;
     /** Queue the result of a received message for its sender. */
-    reply(job: DelegatedJob): void;
+    reply(job: DelegatedJob): Promise<void>;
 }
 
 /**
@@ -134,10 +134,10 @@ export function createProjectMessages(deps: ProjectMessageDeps): ProjectMessages
     };
     const sendResult = (to: string, payload: ProjectMessageResultPayload) =>
         channel.send(to, PROJECT_MESSAGE_RESULT, payload, { id: resultEventId(payload.jobId) });
-    const reply = ({ replyTo, terminal }: DelegatedJob) => {
+    const reply = async ({ replyTo, terminal }: DelegatedJob) => {
         const { serverIdentity, workspaceId, jobId } = replyTo!;
         // Links name files and chats of this server; the sender makes its own to the chat.
-        sendResult(serverIdentity, { workspaceId, jobId, result: { ...terminal!.result, links: [] } });
+        await sendResult(serverIdentity, { workspaceId, jobId, result: { ...terminal!.result, links: [] } });
     };
 
     // Receiving side.
@@ -151,8 +151,8 @@ export function createProjectMessages(deps: ProjectMessageDeps): ProjectMessages
         await deps.ready;
         const jobId = receivedJobId(from, id);
         if (jobs.list(project).some(row => row.id === jobId)) return { received: true };
-        const refuse = (reason: string) => {
-            sendResult(from, { workspaceId, jobId: id, result: {
+        const refuse = async (reason: string) => {
+            await sendResult(from, { workspaceId, jobId: id, result: {
                 terminalEventId: `${jobId}:refused`, outcome: 'failed', summary: 'The message was not delivered.', reason, links: [],
             } });
             return { refused: reason };
@@ -177,7 +177,7 @@ export function createProjectMessages(deps: ProjectMessageDeps): ProjectMessages
     });
     channel.onGivenUp(PROJECT_MESSAGE_RESULT, async event => {
         const job = await find(receivedJobId(event.peer, event.id.slice(0, -resultEventId('').length)));
-        if (job?.terminal && Date.now() - Date.parse(job.createdAt) < RESULT_KEPT_MS) reply(job);
+        if (job?.terminal && Date.now() - Date.parse(job.createdAt) < RESULT_KEPT_MS) await reply(job);
     });
 
     // Sending side.
@@ -226,7 +226,7 @@ export function createProjectMessages(deps: ProjectMessageDeps): ProjectMessages
                 remote: { originServerIdentity: channel.identity, serverIdentity: peer, requestId: jobId, kind: 'follow-up' },
             });
             try {
-                channel.send(peer, PROJECT_MESSAGE, { project: projectId, content, workspaceId: parent.workspaceId } satisfies ProjectMessagePayload, { id: jobId });
+                await channel.send(peer, PROJECT_MESSAGE, { project: projectId, content, workspaceId: parent.workspaceId } satisfies ProjectMessagePayload, { id: jobId });
             } catch (error) {
                 const reason = error instanceof Error ? error.message : String(error);
                 getServerLogger().child({ component: 'project-messages' }).error({ err: error }, 'Could not queue a project message');

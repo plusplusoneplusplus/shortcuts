@@ -9,10 +9,13 @@ package coc.v1;
 // server.
 service ShareService {
   rpc ListStorageAccounts(ListStorageAccountsRequest) returns (ListStorageAccountsResponse);
-  // Starts a device-code sign-in; poll GetStorageSignIn. Signing in to an
+  // Starts a sign-in with a code; poll GetStorageSignIn. Signing in to an
   // account that is connected already renews it.
   rpc CreateStorageSignIn(CreateStorageSignInRequest) returns (CreateStorageSignInResponse);
   rpc GetStorageSignIn(GetStorageSignInRequest) returns (GetStorageSignInResponse);
+  // Enters the code that the provider's page shows, for a sign-in without a
+  // `user_code`. FAILED_PRECONDITION when it doesn't wait for one.
+  rpc AnswerStorageSignIn(AnswerStorageSignInRequest) returns (AnswerStorageSignInResponse);
   // Cancels it.
   rpc DeleteStorageSignIn(DeleteStorageSignInRequest) returns (DeleteStorageSignInResponse);
   // Signs out. FAILED_PRECONDITION while artifacts are shared with the account.
@@ -27,9 +30,11 @@ service ShareService {
   rpc DeleteShare(DeleteShareRequest) returns (DeleteShareResponse);
 }
 
-enum StorageProvider {
-  STORAGE_PROVIDER_UNSPECIFIED = 0;
-  STORAGE_PROVIDER_ONEDRIVE = 1;
+message StorageProvider {
+  // Such as "onedrive".
+  string id = 1;
+  // What to call it, such as "OneDrive".
+  string name = 2;
 }
 
 // Who can open a link. Every link only shows the file.
@@ -43,7 +48,7 @@ enum ShareAudience {
 
 message StorageAccount {
   string id = 1;
-  StorageProvider provider = 2;
+  string provider_id = 2;
   // Such as an e-mail address.
   string login = 3;
   string display_name = 4;
@@ -53,7 +58,7 @@ message StorageAccount {
 
 enum StorageSignInState {
   STORAGE_SIGN_IN_STATE_UNSPECIFIED = 0;
-  // Waiting for the person to enter `user_code` at `verification_uri`.
+  // Waiting for the person to sign in at `verification_uri`.
   STORAGE_SIGN_IN_STATE_WAITING = 1;
   STORAGE_SIGN_IN_STATE_DONE = 2;
   STORAGE_SIGN_IN_STATE_FAILED = 3;
@@ -61,8 +66,10 @@ enum StorageSignInState {
 
 message StorageSignIn {
   string id = 1;
-  StorageProvider provider = 2;
+  string provider_id = 2;
   StorageSignInState state = 3;
+  // The code to enter at `verification_uri`. Empty: that page shows a code
+  // instead, for AnswerStorageSignIn.
   string user_code = 4;
   string verification_uri = 5;
   // Milliseconds since the epoch.
@@ -96,7 +103,7 @@ message ListStorageAccountsResponse {
 }
 
 message CreateStorageSignInRequest {
-  StorageProvider provider = 1;
+  string provider_id = 1;
 }
 
 message CreateStorageSignInResponse {
@@ -110,6 +117,13 @@ message GetStorageSignInRequest {
 message GetStorageSignInResponse {
   StorageSignIn sign_in = 1;
 }
+
+message AnswerStorageSignInRequest {
+  string id = 1;
+  string code = 2;
+}
+
+message AnswerStorageSignInResponse {}
 
 message DeleteStorageSignInRequest {
   string id = 1;

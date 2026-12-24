@@ -23,7 +23,7 @@ export class DelegatedJobReviews {
         reconcileMessagingNotices?: () => Promise<void>;
         recoverPendingMessages?: (workspaceId: string, processId: string) => Promise<void>;
         /** Queues the result of a job with `replyTo` for its server. */
-        replyToServer?: (job: DelegatedJob) => void;
+        replyToServer?: (job: DelegatedJob) => void | Promise<void>;
     }) {
         this.unsubscribe = onTaskTerminal(deps.queue, task => {
             void this.settleTask({ ...task, payload: { ...task.payload } }).then(() => this.reconcileNotices()).catch(error =>
@@ -43,10 +43,10 @@ export class DelegatedJobReviews {
         const receiptId = delegatedReviewReceipt(job);
         if (job.replyTo) {
             // The channel's outbox is durable, so a queued result counts as delivered.
-            this.deps.replyToServer?.(job);
-            this.updateDelivery(job, 'pending', { state: 'queued', receiptId });
-            this.updateDelivery(job, 'queued', { state: 'delivered', receiptId });
-            return Promise.resolve();
+            return Promise.resolve().then(() => this.deps.replyToServer?.(job)).then(() => {
+                this.updateDelivery(job, 'pending', { state: 'queued', receiptId });
+                this.updateDelivery(job, 'queued', { state: 'delivered', receiptId });
+            });
         }
         const existing = this.inFlight.get(receiptId);
         if (existing) return existing;

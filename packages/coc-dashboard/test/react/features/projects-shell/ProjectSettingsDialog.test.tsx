@@ -36,6 +36,7 @@ vi.mock('../../../../src/react/api/rpc', async importOriginal => ({
         // The dialog's plugin rows read ExtensionService through the same client. Plugins
         // are not under test here: a failed read hides them, as it does in the app.
         listExtensions: () => Promise.reject(new Error('plugins are not part of these tests')),
+        getArtifactsFolder: () => Promise.reject(new Error('the artifacts folder has its own tests')),
     }),
 }));
 vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({

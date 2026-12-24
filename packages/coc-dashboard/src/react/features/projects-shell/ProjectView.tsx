@@ -53,6 +53,7 @@ import { mergeThreadArtifacts, sandboxThreadArtifacts } from './threadArtifacts'
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
+import { LinkedPlans } from './LinkedPlans';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import { RunLocationIcon, projectRunLocation, sandboxRunLocation, withStartup } from './RunLocationIcon';
@@ -911,6 +912,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 const stored = threadFiles.find(t => t.file === a);
                 setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
             }} />
+            {group && project && <LinkedPlans projectId={project.workspaceId} baseUrl={baseUrl} onOpenThread={actions.onOpen} />}
             {items.length === 0 && newThread && <div className="flex flex-none justify-end p-2">{newThread}</div>}
             {items.length === 0 && chatsLoad && !chatsLoad.loaded && serverOffline
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads-offline">

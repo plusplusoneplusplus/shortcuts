@@ -1,0 +1,9 @@
+{
+  "model": "claude-haiku-4.5",
+  "recordedOn": "2026-12-24",
+  "transport": "Copilot CLI, tools and custom instructions disabled",
+  "prefix": "Add a regression test for ",
+  "prompt": "Inline ghost-text autocomplete. Reply with JSON only: {\"completion\":\"<short suffix>\"} or {\"completion\":null}.\nRules: max 6 words. One sentence fragment. Do not repeat the prefix. Do not answer the request. No explanations.\nPrefix: \"Add a regression test for \"",
+  "response": "```json\n{\"completion\": \"null handling and edge cases\"}\n```",
+  "completion": "null handling and edge cases"
+}

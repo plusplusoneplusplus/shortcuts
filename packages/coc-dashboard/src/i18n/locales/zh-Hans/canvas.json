@@ -164,5 +164,21 @@
     "theServerLower": "服务器",
     "nRows_other": "{{n}} 行",
     "countColumns_other": "{{count}} 列",
-    "theServer": "服务器"
+    "theServer": "服务器",
+    "share": "共享",
+    "shared": "已共享",
+    "shareCreate": "创建链接",
+    "sharing": "正在创建…",
+    "shareWithAnyone": "拥有链接的任何人都可以查看",
+    "shareWithOrganization": "您组织中拥有链接的人可以查看",
+    "shareLink": "链接",
+    "shareOutOfDate": "产物已更改，链接仍显示旧版本。",
+    "shareUpdate": "更新共享副本",
+    "shareStop": "停止共享",
+    "shareHalfway": "共享中途停止，您的存储中留下了一个没有链接的副本。",
+    "shareNeedsAccount": "副本会保存到您自己的云存储，链接会打开它。",
+    "shareConnect": "连接云存储",
+    "shareAccount": "账户",
+    "shareWho": "谁可以打开",
+    "shareFailed": "共享失败"
 }

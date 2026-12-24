@@ -19,6 +19,7 @@ import type { TokenUsage as ForgeTokenUsage } from '../../agents';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
+import { createArtifactsFolderMethods } from './artifacts-folder';
 import { createSavedEnvironmentMethods } from './saved-environments';
 import { MAX_BADGE_SCOPES, createChatListMethods, readBadgeCounts } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-automations';
@@ -50,6 +51,9 @@ import {
 } from '../workspaces/repo-group-workspace';
 import { checkUpdateMask } from './paging';
 import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
+
+/** Without what only coc-server serves: linked pull requests. */
+type NodeProjectMethods = Omit<ServiceImpl<typeof ProjectService>, 'listLinkedPlans' | 'retryLinkedPlanPart' | 'deleteLinkedPlan'>;
 
 export interface ProjectServiceDeps {
     dataDir: string;
@@ -278,7 +282,7 @@ function rethrow(err: unknown): never {
  * members are its repos. Pins live in the group file so they follow the user
  * to every client.
  */
-export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> & ProjectWatches {
+export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): NodeProjectMethods & ProjectWatches {
     const { dataDir, store } = deps;
 
     /** Every project (archived too) as the order sorts it: id, name, pinned. */
@@ -365,7 +369,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         return id === '' || id === LOCAL_SANDBOX_SERVER_ID || (deps.remoteServers?.list() ?? []).some(server => server.id === id);
     }
 
-    const impl: ServiceImpl<typeof ProjectService> & ProjectWatches = {
+    const impl: NodeProjectMethods & ProjectWatches = {
+        ...createArtifactsFolderMethods(deps),
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList),
         ...createSavedEnvironmentMethods({ dataDir, store, onProjectChanged: deps.onProjectChanged }),

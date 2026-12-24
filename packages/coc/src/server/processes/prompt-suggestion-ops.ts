@@ -13,6 +13,7 @@ import { readGlobalPreferences } from '../preferences-handler';
 import type { ISDKService } from '../../agents';
 import { agentCatalogInServer } from '../../agents/server-agent-catalog';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { internalChannel, storeOwner, type PromptAutocompleteStatus } from '@plusplusoneplusplus/coc-native';
 import {
     PromptAutocompleteService,
     type PromptAutocompleteMode,
@@ -31,6 +32,7 @@ export interface PromptCompletionStore {
 
 export interface PromptSuggestionOps {
     complete(request: { prefix: string; workspaceId?: string; processId?: string; surface?: string; mode?: string }): Promise<PromptAutocompleteResponse>;
+    status?(): Promise<PromptAutocompleteStatus>;
 }
 
 const NONE: PromptAutocompleteResponse = { completion: null };
@@ -44,6 +46,12 @@ export function createPromptSuggestionOps(
         store: store as ProcessStore,
         dataDir,
         aiService,
+        ...(agentCatalogInServer() && storeOwner('sqlite') === 'server' ? {
+            serverStatus: async () => {
+                const answer = await internalChannel().call<{ status: PromptAutocompleteStatus | null }>('prompt_completion', 'status');
+                return answer.status ?? undefined;
+            },
+        } : {}),
     });
 
     // Pre-warm the autocomplete pipeline (spawn SDK client + warm AI session)
@@ -54,6 +62,7 @@ export function createPromptSuggestionOps(
     }
 
     return {
+        status: () => service.status(),
         async complete(request) {
             // No dataDir means no way to read the opt-in preference: stay off.
             if (!dataDir) {return NONE;}

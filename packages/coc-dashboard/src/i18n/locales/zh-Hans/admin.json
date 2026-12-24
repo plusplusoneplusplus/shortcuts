@@ -815,6 +815,7 @@
     "showGrayAutocompleteTextInThe": "在消息框中显示灰色的自动补全文本。",
     "useAiForTypingSuggestions": "使用 AI 提供输入建议",
     "writeTheSuggestionsWithAiFrom": "根据你在此工作区中的历史消息，用 AI 编写建议。",
+    "typingSuggestionModel": "模型：{{model}}",
     "marketplaces": "市场",
     "ownerRepoGitHubUrlOrFolder": "owner/repo、GitHub 网址或文件夹",
     "marketplaceSource": "市场来源",
@@ -1014,5 +1015,10 @@
     "telegramPassword": "两步验证密码",
     "telegramPasswordHint": "你的提示：{{hint}}",
     "telegramStartAgain": "重新开始",
-    "telegramSendCode": "发送验证码"
+    "telegramSendCode": "发送验证码",
+    "storageAccounts": "云存储账户",
+    "storageAccountsDescription": "通过指向您自己云存储中副本的链接共享产物。",
+    "connectName": "连接 {{name}}",
+    "enterTheCodeThatVerificationUriShows": "在 <link>{{verificationUri}}</link> 登录，然后输入其显示的代码",
+    "signInCode": "登录代码"
 }

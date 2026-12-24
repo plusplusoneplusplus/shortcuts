@@ -25,6 +25,10 @@ export const sandboxRpc = {
     updateSandbox: vi.fn(async (_req: any, _baseUrl?: string): Promise<any> => ({})),
     createSandboxPullRequests: vi.fn(async (_req: any, _baseUrl?: string): Promise<any> => ({ results: [] })),
     getSandboxCapacity: vi.fn(async (_req: any, _baseUrl?: string): Promise<any> => ({})),
+    listThreadLocalFiles: vi.fn(async (_req: any, _baseUrl?: string): Promise<any> => ({ files: [] })),
+    createThreadMove: vi.fn(async (_req: any, _baseUrl?: string): Promise<any> => ({})),
+    listThreadMoves: vi.fn(async (_req: any, _baseUrl?: string): Promise<any> => ({ moves: [] })),
+    deleteThreadMove: vi.fn(async (_req: any, _baseUrl?: string): Promise<any> => ({})),
 };
 
 /** Puts every fake back to its default answer and forgets its calls. */
@@ -33,7 +37,9 @@ export function resetSandboxRpc(): void {
     sandboxRpc.listSandboxThreads.mockImplementation(async () => ({ threads: [] }));
     sandboxRpc.applySandboxThread.mockImplementation(async () => ({ results: [] }));
     sandboxRpc.createSandboxPullRequests.mockImplementation(async () => ({ results: [] }));
-    for (const fn of [sandboxRpc.createSandboxThread, sandboxRpc.deleteSandboxThread, sandboxRpc.getSandbox, sandboxRpc.updateSandbox, sandboxRpc.getSandboxCapacity]) {
+    sandboxRpc.listThreadLocalFiles.mockImplementation(async () => ({ files: [] }));
+    sandboxRpc.listThreadMoves.mockImplementation(async () => ({ moves: [] }));
+    for (const fn of [sandboxRpc.createSandboxThread, sandboxRpc.deleteSandboxThread, sandboxRpc.getSandbox, sandboxRpc.updateSandbox, sandboxRpc.getSandboxCapacity, sandboxRpc.createThreadMove, sandboxRpc.deleteThreadMove]) {
         fn.mockImplementation(async () => ({}));
     }
 }

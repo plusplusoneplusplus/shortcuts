@@ -11,6 +11,7 @@
  */
 
 import type { ChangeFeed } from '@plusplusoneplusplus/coc-api';
+import { getServerLogger } from '../logging/server-logger';
 import type { PeerChannel } from './peer-channel';
 
 export const SANDBOXES_CHANGED = 'sandboxes.changed';
@@ -26,6 +27,14 @@ export interface SandboxChangeSignalOptions {
     batchMs?: number;
 }
 
+async function signalOrigin(channel: Pick<PeerChannel, 'send'>, peer: string): Promise<void> {
+    try {
+        await channel.send(peer, SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
+    } catch (error) {
+        getServerLogger().child({ component: 'peer-channel' }).warn({ err: error, peer }, 'Could not queue a sandbox change signal; the peer will read again on reconnect');
+    }
+}
+
 /** Host side: signal origin servers when chats in their sandboxes change. Returns a stop function. */
 export function startSandboxChangeSignals(options: SandboxChangeSignalOptions): () => void {
     const pending = new Set<string>();
@@ -33,11 +42,7 @@ export function startSandboxChangeSignals(options: SandboxChangeSignalOptions): 
     const flush = () => {
         timer = undefined;
         for (const peer of pending) {
-            try {
-                options.channel.send(peer, SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
-            } catch {
-                // The channel is closed (shutdown) or its store failed: the peer reads this host again when it reconnects.
-            }
+            void signalOrigin(options.channel, peer);
         }
         pending.clear();
     };
@@ -67,11 +72,7 @@ export function startSandboxChangeSignals(options: SandboxChangeSignalOptions): 
 export function signalSandboxOrigins(channel: Pick<PeerChannel, 'send'>, origins: Iterable<string | undefined>): void {
     for (const peer of new Set(origins)) {
         if (!peer) continue;
-        try {
-            channel.send(peer, SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
-        } catch {
-            // The channel is closed (shutdown): the origin reads this host when it reconnects.
-        }
+        void signalOrigin(channel, peer);
     }
 }
 

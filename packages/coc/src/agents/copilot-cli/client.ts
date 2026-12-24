@@ -303,6 +303,11 @@ export class CopilotCliClient {
 
     /** Spawn the CLI and `connect` (protocol 3). Idempotent. */
     start(): Promise<void> {
+        if (this.connection && this.connection.closedReason !== undefined) {
+            this.connection = undefined;
+            this.startPromise = undefined;
+            this.models = undefined;
+        }
         this.startPromise ??= this.doStart().catch((error: unknown) => {
             // A failed start leaves nothing running, so the next call may try again.
             this.connection = undefined;

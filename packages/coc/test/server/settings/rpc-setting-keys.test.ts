@@ -23,6 +23,7 @@ describe('SettingService typed keys: repo instructions, integration credentials,
         const store = { getWorkspaces: async () => [{ id: 'repo/a', name: 'a', rootPath: repoRoot }] };
         const handle = createRpcHandler(router => registerSettingService(router, {
             dataDir, store: store as never,
+            promptSuggestions: { complete: async () => ({ completion: null }), status: async () => ({ model: 'retired-model', error: 'Model "retired-model" is not available.' }) },
             runtimeConfig: { getSnapshot: () => ({ config: {}, sources: {}, revision: 0 }), updateConfig: async () => ({}), defaults: {} } as never,
         }));
         server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
@@ -44,6 +45,17 @@ describe('SettingService typed keys: repo instructions, integration credentials,
     const ws = { kind: SettingScopeKind.WORKSPACE, id: 'repo/a' };
     const serverScope = { kind: SettingScopeKind.SERVER };
     const MODES = ['instructions.base', 'instructions.ask', 'instructions.autopilot'];
+
+    it('reads typing-suggestion diagnostics only when named and never persists them', async () => {
+        const key = 'promptAutocomplete.status';
+        expect(json((await client.getSettings({ scope: serverScope, keys: [key] })).values)).toEqual({
+            [key]: { model: 'retired-model', error: 'Model "retired-model" is not available.' },
+        });
+        expect(json((await client.getSettings({ scope: serverScope })).values)).not.toHaveProperty(key);
+        expect(await code(client.updateSettings({ scope: serverScope, values: { [key]: v({}) } }))).toBe(Code.InvalidArgument);
+        expect(await code(client.updateSettings({ scope: serverScope, removeKeys: [key] }))).toBe(Code.InvalidArgument);
+        expect(fs.existsSync(path.join(dataDir, 'preferences.json'))).toBe(false);
+    });
 
     it('reads, writes and deletes the instruction files per mode', async () => {
         expect(json((await client.getSettings({ scope: ws, keys: MODES })).values)).toEqual({});
