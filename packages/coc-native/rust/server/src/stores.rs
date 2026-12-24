@@ -62,6 +62,7 @@ use crate::terminals::Terminals;
 use crate::thread_results::ThreadResults;
 use crate::tool_scripts::ToolScripts;
 use crate::transforms::Transforms;
+use crate::turn_after::TurnAfter;
 use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 use crate::web_pages::WebPages;
@@ -133,6 +134,8 @@ pub struct Stores {
     pub dreams: Option<Dreams>,
     /// Commands chats left running, and tasks that hang or were marked failed.
     pub running_work: Option<RunningWork>,
+    /// What follows the chat turns that run here.
+    pub turn_after: Option<TurnAfter>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
@@ -191,6 +194,15 @@ impl Stores {
         let running_work = (chats.clone().zip(queue.clone()))
             .filter(|_| owned(StoreId::RunningWork))
             .map(|(chats, queue)| RunningWork::new(chats, queue));
+        let turn_after = match (&chats, &queue, &chat_delivery, &chat_timers, &pr_watches) {
+            (Some(chats), Some(queue), Some(delivery), Some(timers), Some(watches))
+                if owned(StoreId::TurnAfter) =>
+            {
+                let (chats, queue) = (chats.clone(), queue.clone());
+                Some(TurnAfter::new(chats, queue, delivery, timers.clone(), watches.clone()))
+            }
+            _ => None,
+        };
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
@@ -305,6 +317,7 @@ impl Stores {
                     .with_machines(machines)
                     .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
+                    .with_linked_plans(linked_plans.clone())
                     .with_browsers(browsers)
             }),
             mcp_client,
@@ -325,6 +338,7 @@ impl Stores {
             project_replies,
             dreams,
             running_work,
+            turn_after,
             thread_results,
             thread_starts,
             linked_plans,

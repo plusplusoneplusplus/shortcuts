@@ -8,7 +8,7 @@ CoC gives chats its own tools, in `packages/coc/src/server/llm-tools/`. `llm-too
 |-------|-------|
 | Asking and reporting | `ask_user`, `request_decision`, `close_decision`, `suggest_follow_ups`, `react`, `update_checklist`, `pad_set` |
 | Conversations | `search_conversations`, `get_conversation`, `send_message`, `cancel_thread` |
-| Projects | `list_projects`, `list_workspaces`, `add_project_repo`, `update_project_instructions`, thread reminder and resolve tools |
+| Projects | `list_projects`, `list_workspaces`, `add_project_repo`, `propose_linked_pull_requests`, `update_project_instructions`, thread reminder and resolve tools |
 | Servers and sandboxes | `list_remote_servers`, `update_remote_server`, `manage_sandbox`, `add_sandbox_repo` |
 | Artifacts and canvas | `write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment`, `reply_page_comment` (comments pinned to web pages), `read_canvas`, `extension_canvas` and the canvas action tools |
 | Code review | `create_pull_request`, `query_pull_request`, `add_diff_comment`, `resolve_comment` |

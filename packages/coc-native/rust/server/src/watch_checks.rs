@@ -17,6 +17,7 @@ use coc_native_core::triggers::evaluator::{
 use coc_native_core::triggers::fetch::{
     ci_fetch_transport, fetch_ci_failure_logs, rerun_ci_failed_jobs, CiRunWithToken,
 };
+use coc_native_core::triggers::lifecycle::PrHead;
 use coc_native_core::triggers::logs::{
     collect_failing_runs, GithubActionsRun, DEFAULT_MAX_JOB_LOG_LINES, DEFAULT_MAX_LOG_LINES,
 };
@@ -61,14 +62,10 @@ impl WatchChecks {
         Self { node, pull_requests, credentials: Credentials::default() }
     }
 
-    /// Judge the pull request of `watch`, a trigger as coc's
-    /// `trigger-types.ts` has it; answers its `EvaluationOutcome`.
-    pub async fn evaluate(&self, watch: &Js, manual: bool, now: f64) -> Result<Js, NotRead> {
+    /// The pull request of a CI watch as it is now: its state, head and checks
+    /// (coc's `ciChecksFetcher`), and the accounts of its repo.
+    async fn snapshot(&self, watch: &Js) -> Result<(Value, AccountScope), NotRead> {
         let event = watch.prop("event");
-        if event.prop("monitor") != Js::str("ci-failure") {
-            let kind = event.prop("type").js_string();
-            return Err(NotRead::Provider(format!("nothing reads a {kind} watch")));
-        }
         let workspace = watch.prop("workspaceId").js_string();
         let origin = event.prop("originId").js_string();
         let body = json!({ "workspaceId": workspace, "originId": origin });
@@ -87,6 +84,36 @@ impl WatchChecks {
         });
         let snapshot = self.pull_requests.current_checks(ask).await;
         let snapshot = snapshot.map_err(|error| NotRead::Provider(error.message))?;
+        Ok((snapshot, accounts))
+    }
+
+    /// The state and head of the pull request of a CI watch, read again before
+    /// a fix that waited for its chat runs (coc's `readPrHead`).
+    pub async fn pr_head(&self, watch: &Js) -> Result<PrHead, String> {
+        if watch.prop("event").prop("monitor") != Js::str("ci-failure") {
+            return Err("Not a CI monitor".to_owned());
+        }
+        let (snapshot, _) = self.snapshot(watch).await.map_err(|not_read| match not_read {
+            NotRead::Provider(error) | NotRead::Failed(error) => error,
+        })?;
+        let snapshot = Js::from_value(&snapshot);
+        let head = snapshot.prop("headSha");
+        Ok(PrHead {
+            pr_status: snapshot.prop("prStatus").js_string(),
+            head_sha: matches!(head, Js::Str(_)).then(|| head.js_string()),
+        })
+    }
+
+    /// Judge the pull request of `watch`, a trigger as coc's
+    /// `trigger-types.ts` has it; answers its `EvaluationOutcome`.
+    pub async fn evaluate(&self, watch: &Js, manual: bool, now: f64) -> Result<Js, NotRead> {
+        let event = watch.prop("event");
+        if event.prop("monitor") != Js::str("ci-failure") {
+            let kind = event.prop("type").js_string();
+            return Err(NotRead::Provider(format!("nothing reads a {kind} watch")));
+        }
+        let workspace = watch.prop("workspaceId").js_string();
+        let (snapshot, accounts) = self.snapshot(watch).await?;
 
         let mut input = evaluation_input(watch, &Js::from_value(&snapshot), manual, now);
         loop {

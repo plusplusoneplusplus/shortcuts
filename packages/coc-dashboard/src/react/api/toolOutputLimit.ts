@@ -11,7 +11,7 @@ export const TOOL_OUTPUT_LIMIT_BYTES = 16 * 1024;
  * keeps their output whole, because the chat renders them without the user opening a call.
  */
 export const KEEP_TOOL_OUTPUT_NAMES: readonly string[] = [
-    'ask_user', 'task_complete', 'request_decision', 'close_decision', 'react', 'start_thread', 'cancel_thread',
+    'ask_user', 'task_complete', 'request_decision', 'propose_linked_pull_requests', 'close_decision', 'react', 'start_thread', 'cancel_thread',
     'send_message', 'send_to_conversation', 'update_checklist', 'set_thread_resolved', 'write_artifact',
     'save_artifact_file', 'create_pull_request', 'run_tool_script', 'pad_set', 'task', 'read_agent', 'list_agents',
     'write_agent', 'apply_patch', 'skill',

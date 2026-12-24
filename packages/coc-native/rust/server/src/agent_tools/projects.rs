@@ -1,6 +1,6 @@
 //! What the project tools (`update_project_instructions`, `add_project_repo`,
 //! `set_thread_reminder`, `set_thread_resolved`, `project_threads`,
-//! `list_projects`) read and change in a project's file, under the lock Node's
+//! `list_projects`, `propose_linked_pull_requests`) read and change in a project's file, under the lock Node's
 //! changes take too, and the request of a project thread to be resolved. The
 //! threads in sandboxes are Node's to list, and it posts the card that asks the
 //! user for a repo.
@@ -80,6 +80,7 @@ impl BoundHost<'_> {
                 let head = self.host.tools.database(move |database| head(database, &chat)).await;
                 head.map(|head| head.map_or(Js::Undef, |head| head.prop("pendingAskUser")))
             }
+            "linkedPlans.repo" | "linkedPlans.add" => self.linked_plan(op, args).await,
             "projects.other" => self.other_project(first.js_string()).await,
             "projects.orchestrator" => self.orchestrator(first.js_string()).await,
             _ => return None,
@@ -90,6 +91,19 @@ impl BoundHost<'_> {
     pub(super) async fn workspaces(&self) -> ToolResult {
         let read = self.host.tools.database(get_workspaces_json);
         Ok(parsed(&read.await?))
+    }
+
+    async fn linked_plan(&self, op: &str, args: &[Js]) -> ToolResult {
+        let plans = self.host.tools.linked_plans()?;
+        let arg = |at: usize| args.get(at).cloned().unwrap_or(Js::Undef);
+        let (project, given) = (arg(0).js_string(), arg(1));
+        let done = match op {
+            "linkedPlans.repo" => {
+                plans.repo(&project, given.truthy().then(|| given.js_string())).await
+            }
+            _ => plans.add(project, given).await.map(|()| Js::Undef),
+        };
+        done.map_err(ToolError::new)
     }
 
     fn own_project(&self) -> String {
