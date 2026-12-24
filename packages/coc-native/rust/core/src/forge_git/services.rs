@@ -374,7 +374,11 @@ impl<'a> GitServices<'a> {
                     continue;
                 }
                 let loaded = self.patch(
-                    LocalPatchSource::WorkingTree { scope: stage.into(), headings: false },
+                    LocalPatchSource::WorkingTree {
+                        scope: stage.into(),
+                        headings: false,
+                        old_path: None,
+                    },
                     None,
                     LocalPatchOptions { context_lines: Some(0), max_lines: Some(0) },
                     Arc::new(AtomicBool::new(false)),
@@ -558,7 +562,7 @@ impl<'a> GitServices<'a> {
     fn wt_file_diff(&self, file: &str, staged: bool) -> Json {
         let scope = if staged { "staged" } else { "unstaged" };
         match self.patch(
-            LocalPatchSource::WorkingTree { scope: scope.into(), headings: false },
+            LocalPatchSource::WorkingTree { scope: scope.into(), headings: false, old_path: None },
             Some(file),
             LocalPatchOptions { context_lines: Some(99_999), max_lines: None },
             Arc::new(AtomicBool::new(false)),
@@ -1139,7 +1143,11 @@ impl<'a> GitServices<'a> {
                 )?
             }
             "patch.loadWorkingTreePatch" => self.load(
-                LocalPatchSource::WorkingTree { scope: t("scope"), headings: false },
+                LocalPatchSource::WorkingTree {
+                    scope: t("scope"),
+                    headings: false,
+                    old_path: opt_text(input, "oldPath").filter(|path| !path.is_empty()),
+                },
                 input,
             )?,
             "patch.loadCommitMetadata" | "patch.loadCommitFiles" => {

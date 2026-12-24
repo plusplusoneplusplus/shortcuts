@@ -681,6 +681,7 @@
     "modeMode": "mode {{mode}}",
     "similaritySimilarity": "similarity {{similarity}}%",
     "fromOldPath": "from {{oldPath}}",
+    "renamedWithoutContentChanges": "Renamed without content changes",
     "taskStatus": "Task {{status}}",
     "countConflictFiles_one": " — {{count}} conflict file",
     "countConflictFiles_other": " — {{count}} conflict files",

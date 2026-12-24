@@ -331,7 +331,11 @@ async fn diff(
                     ..Default::default()
                 });
             }
-            repo.read("workingTreeFileDiff", input.into_iter().chain([full]).collect()).await?
+            repo.read(
+                "workingTreeFileDiff",
+                input.into_iter().chain([full, ("oldPath", s(req.old_path))]).collect(),
+            )
+            .await?
         }
     };
     Ok(DiffResponse {
