@@ -88,6 +88,7 @@ mod proxy_check;
 mod pull_request_lookup;
 mod pull_request_opener;
 pub mod question_relay;
+pub mod queue_place;
 pub mod remote_servers;
 pub mod repo_events;
 pub mod rpc;

@@ -11,7 +11,7 @@ use std::time::Duration;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{
-    get_process_head_json, insert_process_json, update_process_json,
+    get_process_head_json, insert_process_json, register_workspace_json, update_process_json,
 };
 use coc_server::agent_catalog::AgentCatalog;
 use coc_server::chat_database::ChatDatabase;
@@ -21,6 +21,7 @@ use coc_server::messaging::{Apps, Messaging};
 use coc_server::messaging_admission::{
     Admission, CONTROLLED_ELSEWHERE, NOT_ROLLED_BACK, UNAVAILABLE,
 };
+use coc_server::queue_place;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};
@@ -102,14 +103,25 @@ fn queue_answers(queue: &Queue, taking: &Arc<Mutex<Taking>>, data: &Path) -> Ans
         ("queue-change", change),
         ("queue-context", json!({ "queue": 1 }).into()),
         ("queue-new-chat", settings.into()),
+        // Asked only for a sandbox or a workspace with no folder.
+        (queue_place::QUERY, json!({ "cwd": "/srv", "sandbox": null }).into()),
     ])
 }
 
 async fn setup(controlled: bool) -> Setup {
+    setup_with(controlled, |_| Answers::new()).await
+}
+
+/// [`setup`] with more of Node's answers, given the data folder.
+async fn setup_with(controlled: bool, more: impl FnOnce(&Path) -> Answers) -> Setup {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
     let database = Database::open(data.path().join("processes.db"), false).unwrap();
+    // The requests' workspace has a folder: its queue's.
+    let workspace =
+        json!({ "id": "w1", "name": "Alpha", "rootPath": data.path(), "lastSeenAt": NOW });
+    register_workspace_json(&database, &workspace.to_string()).unwrap();
     let queues = TaskQueues::new(chats.clone());
     let queue = Queue::new(&queues);
     queue.change("open", json!([100])).await;
@@ -119,7 +131,9 @@ async fn setup(controlled: bool) -> Setup {
         .unwrap();
     settings.open(config.to_str().unwrap(), None).unwrap();
     let taking = Arc::new(Mutex::new(Taking::Yes));
-    let (node, seen) = node_answering(queue_answers(&queue, &taking, data.path())).await;
+    let mut answers = queue_answers(&queue, &taking, data.path());
+    answers.extend(more(data.path()));
+    let (node, seen) = node_answering(answers).await;
     let locks = ChatLocks::default();
     let admission = Admission { chats, queues, locks, settings, node };
     Setup { admission, database, queue, seen, taking, _data: data }
@@ -172,6 +186,11 @@ impl Setup {
         added.map(|(_, body)| body["task"].as_str().unwrap().to_owned()).collect()
     }
 
+    /// The data folder, as it is written in JSON text.
+    fn data(&self) -> String {
+        json!(self._data.path()).to_string().trim_matches('"').to_owned()
+    }
+
     fn take(&self, taking: Taking) {
         *self.taking.lock().unwrap() = taking;
     }
@@ -183,15 +202,18 @@ async fn a_new_whatsapp_chat_is_the_task_node_makes() {
     setup.admission.admit("whatsapp", &request("r1", None, None)).await.unwrap();
     let added = setup.added();
     assert_eq!(added.len(), 1);
-    let prefix = r#"{"id":"r1","processId":"queue_r1","type":"chat","repoId":"w1","payload":{"kind":"chat","mode":"ask","prompt":"Run the tests","workspaceId":"w1","relayRequestId":"r1"},"config":{"#;
-    assert!(added[0].starts_with(prefix), "{}", added[0]);
+    let prefix = r#"{"id":"r1","processId":"queue_r1","type":"chat","repoId":"w1","payload":{"kind":"chat","mode":"ask","prompt":"Run the tests","workspaceId":"w1","relayRequestId":"r1","workingDirectory":"{data}"},"config":{"#;
+    let prefix = prefix.replace("{data}", &setup.data());
+    assert!(added[0].starts_with(&prefix), "{}", added[0]);
     assert!(added[0].ends_with(r#""priority":"normal"}"#), "{}", added[0]);
     // Prepared as every new task is: the medium tier is settled.
     let task = Js::parse(&added[0]).unwrap();
     assert_eq!(task.prop("config").prop("afterEffortTier"), Js::str("medium"));
     assert_eq!(task.prop("config").get("effortTier"), None);
     let asked: Vec<_> = setup.asked().into_iter().map(|(name, _)| name).collect();
+    // Its workspace has a folder, so Node is not asked where it goes.
     assert_eq!(asked, ["queue-new-chat", "queue-add"]);
+    assert_eq!(setup.asked()[1].1["root"], json!(setup._data.path()));
     assert_eq!(setup.task("r1").unwrap().prop("processId"), Js::str("queue_r1"));
 }
 
@@ -225,8 +247,8 @@ async fn a_follow_up_claims_its_chat_for_its_bridge() {
     assert_eq!(setup.metadata("c").prop("botControl").to_json(), WHATSAPP_CLAIM);
     assert_eq!(setup.metadata("c").prop("mode"), Js::str("autopilot"));
     let added = &setup.added()[0];
-    let prefix = r#"{"id":"r1","processId":"c","type":"chat","repoId":"w1","payload":{"kind":"chat","mode":"autopilot","prompt":"Run the tests","workspaceId":"w1","processId":"c","relayRequestId":"r1"},"config":{"#;
-    assert!(added.starts_with(prefix), "{added}");
+    let prefix = r#"{"id":"r1","processId":"c","type":"chat","repoId":"w1","payload":{"kind":"chat","mode":"autopilot","prompt":"Run the tests","workspaceId":"w1","processId":"c","relayRequestId":"r1","workingDirectory":"{data}"},"config":{"#;
+    assert!(added.starts_with(&prefix.replace("{data}", &setup.data())), "{added}");
     // The claim is the chat's, not the task's.
     assert_eq!(Js::parse(added).unwrap().get("botControl"), None);
     // The same bridge goes on; a mode it names wins.
@@ -332,7 +354,8 @@ async fn a_teams_request_goes_on_with_its_channels_chat_as_it_is() {
     assert_eq!(
         setup.added(),
         [
-            r#"{"id":"r1","type":"chat","repoId":"w1","processId":"c","priority":"normal","payload":{"kind":"chat","mode":"ralph","processId":"c","prompt":"Run the tests","workspaceId":"w1","relayRequestId":"r1"},"config":{}}"#
+            r#"{"id":"r1","type":"chat","repoId":"w1","processId":"c","priority":"normal","payload":{"kind":"chat","mode":"ralph","processId":"c","prompt":"Run the tests","workspaceId":"w1","relayRequestId":"r1","workingDirectory":"{data}"},"config":{}}"#
+                .replace("{data}", &setup.data())
         ]
     );
     assert_eq!(setup.metadata("c").prop("botControl").to_json(), TEAMS_CLAIM);
@@ -474,5 +497,159 @@ async fn node_and_this_process_admit_alike() {
         let queued = setup.task("t1");
         got["taskBotControl"] = json!(queued.is_some_and(|task| task.get("botControl").is_some()));
         assert_eq!(got, scenario["expect"], "{name}");
+    }
+}
+
+/// What the router decides of `task` (`queue_place`): the queue's root and the
+/// task as it is queued, or why it is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_goes_where_the_router_puts_it_and_its_sandbox_is_ready_first() {
+    let setup = setup_with(false, |data| {
+        let root = std::fs::canonicalize(data).unwrap().join("sandboxes").join("s1");
+        std::fs::create_dir_all(&root).unwrap();
+        let sandbox = json!({ "id": "s1", "workspaceId": "sandbox-s1", "rootPath": root });
+        Answers::from([(
+            queue_place::QUERY,
+            NodeAnswer::reply(move |body| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                match body["workspaceId"].as_str() {
+                    Some("sandbox-s1") => {
+                        json!({ "result": { "cwd": "/srv", "sandbox": sandbox } })
+                    }
+                    _ => json!({ "result": { "refused": "This thread's sandbox was closed." } }),
+                }
+                .to_string()
+            }),
+        )])
+    })
+    .await;
+    let mut asked = request("r1", None, None);
+    asked.workspace_id = "sandbox-s1".into();
+    setup.admission.admit("whatsapp", &asked).await.unwrap();
+    let names: Vec<_> = setup.asked().into_iter().map(|(name, _)| name).collect();
+    assert_eq!(names, ["queue-new-chat", "queue-workspace", "queue-add"]);
+    let add = setup.asked().pop().unwrap().1;
+    let root = add["root"].as_str().unwrap().to_owned();
+    assert!(root.ends_with("s1"), "{root}");
+    let task = Js::parse(add["task"].as_str().unwrap()).unwrap();
+    assert_eq!(task.prop("repoId"), Js::str("sandbox-s1"));
+    assert_eq!(task.prop("payload").prop("workingDirectory"), Js::str(&root));
+    assert_eq!(task.prop("payload").get("folderPath"), None, "left out as JSON leaves it");
+
+    // A sandbox whose checkout can't be made ready: nothing is queued.
+    asked.id = "r2".into();
+    asked.chat_id = "queue_r2".into();
+    asked.workspace_id = "sandbox-s2".into();
+    let refused = setup.admission.admit("whatsapp", &asked).await;
+    assert_eq!(refused, Err(NotAdded::Refused("This thread's sandbox was closed.".into())));
+    assert_eq!(setup.added().len(), 1);
+
+    // Any other workspace: its folder, and Node is not asked.
+    asked.id = "r3".into();
+    asked.chat_id = "queue_r3".into();
+    asked.workspace_id = "w1".into();
+    setup.admission.admit("whatsapp", &asked).await.unwrap();
+    let workspaces = setup.asked().into_iter().filter(|(name, _)| name == queue_place::QUERY);
+    assert_eq!(workspaces.count(), 2);
+    let add = setup.asked().pop().unwrap().1;
+    let task = Js::parse(add["task"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        Js::str(add["root"].as_str().unwrap()),
+        task.prop("payload").prop("workingDirectory")
+    );
+    assert_eq!(task.prop("repoId"), Js::str("w1"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_call_to_prepare_the_workspace_refuses() {
+    let setup = setup_with(false, |_| {
+        let failing = NodeAnswer::reply(|_| {
+            json!({ "error": { "code": "internal", "message": "gone" } }).to_string()
+        });
+        Answers::from([(queue_place::QUERY, failing)])
+    })
+    .await;
+    let mut asked = request("r1", None, None);
+    asked.workspace_id = "sandbox-s1".into();
+    let Err(NotAdded::Refused(why)) = setup.admission.admit("whatsapp", &asked).await else {
+        panic!("not refused");
+    };
+    assert!(why.starts_with("Could not prepare the chat's workspace: "), "{why}");
+    assert!(setup.added().is_empty());
+}
+
+/// The scenarios coc's `queue-placement-scenarios.test.ts` runs through the
+/// router's `enqueueAdmitted`: this process places tasks alike.
+#[tokio::test(flavor = "multi_thread")]
+async fn node_and_this_process_place_tasks_alike() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../coc/test/fixtures/messaging-admission/placement.json");
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let scenarios = fixture["scenarios"].as_array().unwrap();
+    assert!(scenarios.len() >= 10);
+    for scenario in scenarios {
+        let name = scenario["name"].as_str().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let tmp = std::fs::canonicalize(data.path()).unwrap();
+        let tmp = tmp.to_str().unwrap().trim_start_matches(r"\\?\").to_owned();
+        let cwd = Path::new(&tmp).join("server").to_str().unwrap().to_owned();
+        let fill = |value: &Value| filled(value, &tmp, &cwd);
+        for dir in scenario["dirs"].as_array().into_iter().flatten() {
+            std::fs::create_dir_all(Path::new(&tmp).join(dir.as_str().unwrap())).unwrap();
+        }
+        let chats = ChatDatabase::default();
+        chats.open(&tmp).unwrap();
+        let database = Database::open(Path::new(&tmp).join("processes.db"), false).unwrap();
+        for workspace in scenario["workspaces"].as_array().into_iter().flatten() {
+            let mut workspace = fill(workspace);
+            workspace["name"] = json!("W");
+            register_workspace_json(&database, &workspace.to_string()).unwrap();
+        }
+        if let Some(chat) = scenario.get("chat").map(fill) {
+            let mut stored = json!({
+                "id": chat["id"], "type": "chat", "status": "completed", "promptPreview": "p",
+                "startTime": NOW, "metadata": { "type": "chat", "workspaceId": chat["workspaceId"] },
+            });
+            if let Some(folder) = chat.get("workingDirectory") {
+                stored["workingDirectory"] = folder.clone();
+            }
+            insert_process_json(&database, &stored.to_string(), "[]").unwrap();
+        }
+        let prepared = match scenario.get("sandbox").map(fill) {
+            Some(Value::Object(refused)) if refused.contains_key("refused") => {
+                Value::Object(refused)
+            }
+            sandbox => json!({ "cwd": cwd, "sandbox": sandbox.unwrap_or(Value::Null) }),
+        };
+        let (node, seen) = node_answering([(queue_place::QUERY, prepared.into())]).await;
+        let mut task = Js::parse(&fill(&scenario["task"]).to_string()).unwrap();
+        let got = match queue_place::place(&chats, &node, &mut task).await {
+            Ok(root) => json!({
+                "root": root,
+                "repoId": task.prop("repoId").js_string(),
+                "payload": serde_json::from_str::<Value>(&task.prop("payload").stringify().unwrap()).unwrap(),
+            }),
+            Err(refused) => json!({ "refused": refused }),
+        };
+        assert_eq!(got, fill(&scenario["expect"]), "{name}");
+        let sandbox_asked = seen.lock().unwrap().iter().any(|(_, body)| body.contains("sandbox-"));
+        assert_eq!(sandbox_asked, scenario.get("sandbox").is_some(), "{name}: asked for a sandbox");
+    }
+}
+
+/// `value` with the scenario's folders filled in, in this system's separators.
+fn filled(value: &Value, tmp: &str, cwd: &str) -> Value {
+    match value {
+        Value::String(text) if text.contains("{tmp}") || text.contains("{cwd}") => {
+            let text = text.replace("{tmp}", tmp).replace("{cwd}", cwd);
+            Value::String(if cfg!(windows) { text.replace('/', "\\") } else { text })
+        }
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|item| filled(item, tmp, cwd)).collect())
+        }
+        Value::Object(fields) => Value::Object(
+            fields.iter().map(|(key, item)| (key.clone(), filled(item, tmp, cwd))).collect(),
+        ),
+        other => other.clone(),
     }
 }
