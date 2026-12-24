@@ -65,6 +65,7 @@ pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
 pub mod peer_rpc;
+pub mod peer_rpc_client;
 pub mod phone_ports;
 pub mod plan_pr_watches;
 pub mod pr_watches;

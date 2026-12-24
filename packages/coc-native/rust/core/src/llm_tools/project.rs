@@ -142,12 +142,15 @@ pub(super) async fn set_thread_reminder(args: &Js, ctx: &Js, host: &impl Host) -
     Ok(if saved.truthy() { result } else { project_gone() })
 }
 
-/// Resolve or reopen one of the project's threads. Project threads get their
-/// own `set_thread_resolved` (coc's `processes/thread-auto-resolve.ts`).
+/// Resolve or reopen one of the project's threads. A project thread
+/// resolves itself ([`resolve_own_thread`]).
 ///
 /// Host: `threads.sandboxLinks()` (sandbox threads are marked under their
 /// link's id, as the Threads tab does), `threads.setMark(mark)`.
-pub(super) async fn set_thread_resolved(args: &Js, host: &impl Host) -> ToolResult {
+pub(super) async fn set_thread_resolved(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
+    if ctx.prop("ownThread").truthy() {
+        return resolve_own_thread(args, ctx, host).await;
+    }
     let id = args.prop("thread_id");
     let id = trimmed(&id);
     if id.is_empty() {
@@ -172,4 +175,20 @@ pub(super) async fn set_thread_resolved(args: &Js, host: &impl Host) -> ToolResu
     } else {
         project_gone()
     })
+}
+
+/// A project thread's own `set_thread_resolved` (the server binds `ownThread`):
+/// asks for the thread to be resolved once its turn has ended and its pull
+/// requests have merged, or takes that back.
+///
+/// Host: `thread.requestResolve(at)`, `thread.dropResolve()`.
+async fn resolve_own_thread(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
+    let (resolved, note) = if args.prop("resolved") == Js::Bool(false) {
+        host.call("thread.dropResolve", vec![]).await?;
+        ("cancelled", "This thread stays open.")
+    } else {
+        host.call("thread.requestResolve", vec![Js::Str(iso(now_ms(ctx))?)]).await?;
+        ("pending", "This thread resolves when this turn ends and all its PRs have merged.")
+    };
+    Ok(Js::obj(vec![("resolved", Js::str(resolved)), ("note", Js::str(note))]))
 }

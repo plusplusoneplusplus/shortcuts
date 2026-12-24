@@ -14,7 +14,8 @@
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
 //! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
 //! are read and changed here too. The chat's timers and pull request watches are set here when
-//! this process owns them ([`Timers`]). The few operations
+//! this process owns them ([`Timers`]), and so are the sandboxes and other
+//! servers asked and changed ([`machines`]). The few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
@@ -27,6 +28,7 @@
 //! Nothing here logs what a call carries.
 
 mod documents;
+mod machines;
 mod projects;
 mod scripts;
 mod timers;
@@ -66,6 +68,7 @@ use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 use crate::transforms::Transforms;
 
+pub use machines::Machines;
 pub use timers::Timers;
 
 /// What Node may run here by name (`run`).
@@ -140,6 +143,7 @@ struct Inner {
     transforms: Option<Transforms>,
     kusto: Kusto,
     timers: Timers,
+    machines: OnceLock<Machines>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
 }
@@ -200,9 +204,17 @@ impl AgentTools {
             transforms,
             kusto,
             timers,
+            machines: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
         }))
+    }
+
+    /// The sandboxes and servers whose tools run here; without them Node answers
+    /// for those.
+    pub fn with_machines(self, machines: Machines) -> Self {
+        let _ = self.0.machines.set(machines);
+        self
     }
 
     /// The Node server that runs the other tools.
@@ -703,6 +715,9 @@ impl BoundHost<'_> {
             return answer;
         }
         if let Some(answer) = self.document_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.machine_answer(op, &args).await {
             return answer;
         }
         let tools = self.host.tools;

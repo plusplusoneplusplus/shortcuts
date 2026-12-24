@@ -194,6 +194,8 @@ export interface SendToConversationRuntimeOptions {
     projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember' | 'addFolder' | 'addRepo'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
+    /** This server's name in {@link listServers}. */
+    localServerName?: string;
     /** Runs an action (`reconnect`) on this machine's link to a remote; powers `update_remote_server`. */
     updateServer?: import('../servers/server-actions').UpdateRemoteServer;
     /** Lists, closes or deletes sandboxes on this server or a remote; powers `manage_sandbox`. */
