@@ -1,5 +1,6 @@
 //! The server's recent log lines (`COC_STORE_OWNER_LOGS=server`) and the live
-//! stream of them, `ServerService.WatchLogs`. The log files stay Node's.
+//! stream of them, `ServerService.WatchLogs`. The log files stay Node's; without a Node server
+//! this process keeps its own lines ([`crate::log_lines`]).
 //!
 //! Node hands every line over (`logs/append`), a few at a time. Its own
 //! `WatchLogs`, for the callers it still answers, is `logs/watch` here.
@@ -46,7 +47,7 @@ fn matches(request: &WatchLogsRequest, entry: &LogEntry) -> bool {
 }
 
 impl ServerLogs {
-    fn append(&self, entries: Vec<LogEntry>) {
+    pub fn append(&self, entries: Vec<LogEntry>) {
         let mut recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
         for entry in entries.into_iter().map(Arc::new) {
             if recent.len() == KEPT {

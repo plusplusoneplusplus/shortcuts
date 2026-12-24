@@ -8,6 +8,8 @@
 //! go out compressed, each compressed once. Node names the folder of the built
 //! dashboard with `open` before it takes requests.
 //!
+//! What browsers may send to this server (preflights) is answered here too.
+//!
 //! `/api/health` stays Node's while there is a Node server: it says that both
 //! are up.
 
@@ -40,7 +42,7 @@ pub const EVERY_PAGE: &str = "/*";
 const ICON: &str = "/icon.svg";
 /// What other parts of the server answer.
 const APIS: [&str; 4] = ["/api/", "/rpc/", "/remote/", "/__coc_internal/"];
-const MCP: &str = "/mcp";
+pub const MCP: &str = "/mcp";
 
 const FOR_GOOD: &str = "public, max-age=31536000, immutable";
 /// Smaller bodies go out as they are.
@@ -149,8 +151,9 @@ impl WebPages {
         });
     }
 
-    /// Answer the requests for the dashboard.
+    /// Answer the requests for the dashboard, and the preflights.
     pub fn serve(&self, registry: &mut Registry) {
+        registry.answer_preflights();
         let pages = self.clone();
         registry.register_http(Method::GET, EVERY_PAGE, move |call| {
             let pages = pages.clone();
@@ -333,6 +336,12 @@ fn not_modified() -> Response<ProxyBody> {
 fn set(res: &mut Response<ProxyBody>, name: HeaderName, value: &str) {
     let value = HeaderValue::from_str(value).expect("the dashboard's headers are plain text");
     res.headers_mut().insert(name, value);
+}
+
+/// The type a file is served with, by its extension in lower case.
+pub fn content_type(end: &str) -> &'static str {
+    let is_text = TEXT_TYPES.iter().any(|(text, _)| *text == end);
+    type_of(end, if is_text { &TEXT_TYPES } else { &OTHER_TYPES })
 }
 
 fn type_of(end: &str, types: &[(&str, &'static str)]) -> &'static str {

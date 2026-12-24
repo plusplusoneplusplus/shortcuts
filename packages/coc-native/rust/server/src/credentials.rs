@@ -34,13 +34,13 @@ use coc_native_core::providers::token::{
 };
 use coc_native_core::providers::ProviderError;
 use coc_native_core::ralph::json::Js;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::rpc::{self, RpcError, Upstream};
 
 /// What the Node server answers for a repo folder.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountScope {
     pub data_dir: PathBuf,
@@ -57,7 +57,7 @@ pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, 
 
 /// The options Node opens the GitHub token store with. Both processes must use
 /// the same ones, or they would not see each other's tokens and locks.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenStoreScope {
     pub namespace: String,
@@ -67,8 +67,7 @@ pub struct TokenStoreScope {
 }
 
 impl TokenStoreScope {
-    /// Where the tokens of `data_dir` are, for a command that runs without the
-    /// server: coc's `server/accounts/github-tokens.ts`, with the folder of
+    /// Where the tokens of `data_dir` are, when no Node server says it: coc's `server/accounts/github-tokens.ts`, with the folder of
     /// the locks made. `COC_SECRET_STORE=file` keeps tokens out of the
     /// system's own secret store, and so does Linux without a desktop.
     pub fn of(data_dir: &Path) -> std::io::Result<Self> {

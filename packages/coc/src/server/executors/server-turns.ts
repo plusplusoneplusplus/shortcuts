@@ -108,6 +108,11 @@ export class ServerTurns {
         return !!this.#offers.get(task.id)?.providers.has(provider) && isChatPayload(task.payload);
     }
 
+    /** Whether coc-server ran the turn of this task, which goes on around it. */
+    hasRun(taskId: string): boolean {
+        return !!this.#offers.get(taskId)?.ended;
+    }
+
     /** Have coc-server run the turn, to its end. */
     run(task: QueuedTask, start: ServerTurnStart, onEvent: (event: ServerTurnEvent) => void): Promise<ServerTurnEnd> {
         const offer = this.#offers.get(task.id);

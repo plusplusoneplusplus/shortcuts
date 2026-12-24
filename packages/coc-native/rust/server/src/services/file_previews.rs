@@ -85,7 +85,7 @@ impl Previews {
     }
 
     /// The workspace, its project's members and its sandbox's checkouts.
-    async fn workspace(&self, id: String) -> Result<PreviewWorkspace, Answer> {
+    pub(super) async fn workspace(&self, id: String) -> Result<PreviewWorkspace, Answer> {
         let context = Context::ask(&self.roots.node, &id).await?;
         let Some(root_path) = context.repo_root else {
             return Err(ConnectError::new(Code::NotFound, "Workspace not found").into());
@@ -167,7 +167,7 @@ impl Previews {
     }
 }
 
-fn home() -> String {
+pub(super) fn home() -> String {
     home_dir().map(|home| home.to_string_lossy().into_owned()).unwrap_or_default()
 }
 

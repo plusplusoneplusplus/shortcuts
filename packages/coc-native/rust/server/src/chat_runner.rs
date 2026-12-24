@@ -512,7 +512,11 @@ impl ChatRunner {
 
     async fn report(&self, end: &TurnEnd, turn: &Prepared, event: Event) {
         let (kind, value) = match event {
-            Event::BackgroundTasks(tasks) => ("backgroundTasks", tasks),
+            Event::BackgroundTasks(tasks) => {
+                // Stored before anyone hears that the reply is there.
+                end.event(turn, Event::BackgroundTasks(tasks.clone())).await;
+                ("backgroundTasks", tasks)
+            }
             Event::Tools(tools) => ("tools", tools),
             Event::SignIn(server) => ("signIn", server),
             event => return end.event(turn, event).await,
