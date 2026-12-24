@@ -629,6 +629,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         if let Some(links) = &stores.peer_channel {
                             links.connect(&node);
+                            if let Some(starts) = &stores.thread_starts {
+                                links.start_threads(starts);
+                            }
                         }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
@@ -668,6 +671,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
+                    }
+                    if let Some(starts) = &stores.thread_starts {
+                        starts.start(&node);
                     }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());

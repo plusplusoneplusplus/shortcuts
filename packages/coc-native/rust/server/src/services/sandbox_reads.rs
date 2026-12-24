@@ -22,10 +22,12 @@ use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_index::{final_reply_preview, summaries_json, ReplyPreviews};
 use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
+use tokio::sync::Notify;
 
 use super::sandbox_messages::{
     capacity_message, close_check_message, items, sandbox_message, text,
 };
+use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_service::{blocking, chat_facts, read_records, Context, NoHost, NO_HOST};
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
@@ -43,6 +45,10 @@ pub struct Reads {
     pub node: Upstream,
     /// `None` while Node owns the sandboxes.
     pub sandboxes: Option<Sandboxes>,
+    /// Threads' sandboxes are asked for here, not by Node.
+    pub starts: Option<ThreadStarts>,
+    /// Told when a sandbox with a first chat is prepared, if `starts` starts them.
+    pub prepared: Option<Arc<Notify>>,
     previews: Arc<Previews>,
 }
 
@@ -73,7 +79,7 @@ pub fn unreadable(error: impl std::fmt::Display) -> Answer {
 
 impl Reads {
     pub fn new(chats: ChatDatabase, node: Upstream, sandboxes: Option<Sandboxes>) -> Self {
-        Self { chats, node, sandboxes, previews: Arc::default() }
+        Self { chats, node, sandboxes, starts: None, prepared: None, previews: Arc::default() }
     }
 
     pub fn store(&self) -> Result<Store, Answer> {

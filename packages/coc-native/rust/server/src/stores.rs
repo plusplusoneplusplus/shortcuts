@@ -48,6 +48,7 @@ use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
+use crate::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use crate::shell_scripts::ShellScripts;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::client::Network;
@@ -125,6 +126,8 @@ pub struct Stores {
     pub project_replies: Option<ProjectReplies>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
+    /// Starts the threads in sandboxes, here and on other servers.
+    pub thread_starts: Option<ThreadStarts>,
     /// The chat apps people talk to CoC from.
     pub messaging: Option<Messaging>,
     /// What the turns run here tell the model; needs the chat database.
@@ -193,6 +196,20 @@ impl Stores {
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
+        // All of them, or Node starts the threads.
+        let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
+            (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {
+                Some(ThreadStarts::new(Parts {
+                    chats: chats.clone(),
+                    sandboxes: sandboxes.clone(),
+                    queues: queues.clone(),
+                    transforms: transforms.clone(),
+                    servers: servers.clone(),
+                    links: links.clone(),
+                }))
+            }
+            _ => None,
+        };
         let machines = Machines {
             sandboxes: sandboxes.clone(),
             servers: remote_servers.clone(),
@@ -256,6 +273,7 @@ impl Stores {
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
             thread_results,
+            thread_starts,
             messaging,
         }
     }
@@ -376,6 +394,9 @@ impl Stores {
         }
         if let Some(sandboxes) = &self.sandboxes {
             sandboxes.register(&mut registry);
+        }
+        if let Some(starts) = &self.thread_starts {
+            starts.register(&mut registry);
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
