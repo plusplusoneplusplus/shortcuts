@@ -53,7 +53,7 @@ describe('native cron parity with coc-shared cron-utils', () => {
         }
     });
 
-    it('validation matches', () => {
+    it('validation refuses everything the old parser refused, and wrong values too', () => {
         const random = seeded(42);
         const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
         for (let i = 0; i < 500; i++) {
@@ -63,7 +63,9 @@ describe('native cron parity with coc-shared cron-utils', () => {
             try { ts.parseCron(expr); } catch (error) { expected = (error as Error).message; }
             let actual: string | null = null;
             try { validateCronExpression(expr); } catch (error) { actual = (error as Error).message; }
-            expect(actual, expr).toBe(expected);
+            // Stricter than the old parser, which let unknown words and out-of-range values through.
+            if (expected !== null) expect(actual, expr).not.toBeNull();
+            if (actual !== null) expect(actual, expr).toMatch(/^Invalid cron expression: /);
         }
     });
 });

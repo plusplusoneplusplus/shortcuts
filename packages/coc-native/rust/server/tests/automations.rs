@@ -60,6 +60,16 @@ async fn schedules_are_answered_here_once_the_store_is_open() {
     assert_eq!(front.rpc("AutomationService/ListAutomations", list.clone()).await, json!({}));
     assert_eq!(paths(&front), [CONTEXT]);
 
+    // The same refusal, with the same reason, as the Node server gives.
+    for (cron, reason) in [("0 25 * * *", "Hour must be 0 to 23"), ("0 9 31 2 *", "never exists")] {
+        let mut bad = wanted();
+        bad["triggers"] = json!([{ "cron": { "expression": cron } }]);
+        let refused = front.rpc("AutomationService/CreateAutomation", json!({ "repoId": "ws", "automation": bad })).await;
+        assert_eq!(refused["code"], "invalid_argument", "{cron:?}");
+        assert!(refused["message"].as_str().unwrap().contains(reason), "{cron:?}: {refused}");
+    }
+    front.node_got();
+
     let create = json!({ "repoId": "ws", "automation": wanted() });
     let created = front.rpc("AutomationService/CreateAutomation", create).await;
     let id = created["automation"]["id"].as_str().unwrap().to_owned();

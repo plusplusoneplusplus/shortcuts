@@ -1,27 +1,25 @@
 //! Five-field cron expressions for CoC schedules: validation, the next firing
 //! time in a time zone, and the human-readable summary the dashboard shows.
 //!
-//! Pinned to the TypeScript this replaced on the server
-//! (`packages/coc-client/src/cron-utils.ts`, which the browser still uses):
-//! `tests/fixtures/cron/golden.json`, from `generate-golden.cjs`, holds that
-//! code's answers across time zones, DST gaps and folds, and every parsing
-//! quirk CoC accepts. Results are byte-identical, including the quirks:
+//! Two readers share one set of words:
 //!
-//! - Fields are read with `parseInt` rules, so `5abc` is `5`, `-0` is `0` and
-//!   `abc` is a value that never matches. Only a wrong field count is an error.
-//! - Times are JavaScript `Date` local-time arithmetic: each setter resolves a
-//!   skipped wall time with the offset before the transition (02:30 in a
-//!   spring-forward gap is 03:30) and a repeated one to its earlier instant.
-//!   [`next_cron_time`] replays the same setter sequence, so even the
-//!   fall-back hour behaves as it did (an `after` in the second 01:xx can
-//!   yield a time in the first).
+//! - [`check_cron`] is the one check for an expression somebody writes or
+//!   changes: the form, the API, an agent's tool and `.github/schedules/` all
+//!   go through it. It refuses what would never run (a value out of range, an
+//!   unknown word, a range that goes backwards, 31 February) with the reason in
+//!   plain words, and accepts `MON`-`SUN` and `JAN`-`DEC` in any case.
+//! - [`parse_cron`] and [`next_cron_time`] read what is already stored, and
+//!   stay pinned to the TypeScript they replaced
+//!   (`tests/fixtures/cron/golden.json`, from `generate-golden.cjs`: DST gaps
+//!   and folds, `parseInt` rules, JavaScript `Date` local-time arithmetic), so
+//!   a schedule saved before the check existed still loads. [`inspect_cron`]
+//!   reports on any expression without failing; one that never runs shows its
+//!   reason and can be corrected.
 //!
-//! The deliberate differences are confined to expressions the TypeScript
-//! never finished parsing: a zero step over a non-empty range (`*/0`,
-//! `1-5/0`) is rejected with [`CronError::ZeroStep`], and a range whose bounds
-//! are past `Number.MAX_VALUE` (`9…9-9…9`) matches nothing. Ranges are
-//! expanded only over the values a `Date` getter can produce, so
-//! `0-4000000000` is as cheap as `0-59`.
+//! The only differences from the TypeScript are expressions it never finished
+//! parsing: a zero step over a non-empty range is [`CronError::ZeroStep`], and
+//! a range whose bounds are past `Number.MAX_VALUE` matches nothing. Ranges are
+//! expanded only over the values a `Date` getter can produce.
 //!
 //! Time zones come from the tz database bundled into the binary, on every
 //! platform, so a schedule fires at the same instant on Linux, macOS and
