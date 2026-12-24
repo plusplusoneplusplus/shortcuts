@@ -66,13 +66,17 @@ describe('cron capability', () => {
         }
     });
 
-    it('needs a run within a year of the given time: 29 February only when one is in that year', () => {
+    it('needs a next run within a year: 29 February only while it is still ahead and inside that year', () => {
+        process.env.TZ = 'UTC';
         const at = (expr: string, iso: string) => inspectCron(expr, new Date(iso)).error;
-        // 29 February 2028 is 14 months after Dec 2026, 361 days after 5 Mar 2027, and past by 5 Mar 2028.
-        expect(at('0 9 29 2 *', '2026-12-24T12:00:00Z')).toContain('within the next year');
-        expect(at('0 9 29 2 *', '2027-03-05T12:00:00Z')).toBeNull();
-        expect(at('0 9 29 2 *', '2028-03-05T12:00:00Z')).toContain('within the next year');
-        for (const iso of ['2026-12-24T12:00:00Z', '2027-03-05T12:00:00Z']) {
+        const leap = '0 9 29 2 *';
+        // The run is 2028-02-29 09:00 UTC; the horizon edge is 366 days before it.
+        expect(at(leap, '2028-02-29T08:59:00Z')).toBeNull();
+        expect(at(leap, '2027-02-28T09:01:00Z')).toBeNull();
+        for (const iso of ['2027-02-28T08:59:00Z', '2026-12-24T12:00:00Z', '2028-02-29T09:00:00Z', '2028-02-29T09:01:00Z', '2028-03-01T12:00:00Z']) {
+            expect(at(leap, iso), iso).toContain('within the next year');
+        }
+        for (const iso of ['2026-12-24T12:00:00Z', '2028-02-29T08:59:00Z']) {
             expect(at('0 9 30 2 *', iso)).toContain('never exists');
             expect(at('0 9 31 2 *', iso)).toContain('never exists');
         }

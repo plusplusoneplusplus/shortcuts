@@ -8,11 +8,11 @@
 //!   go through it. It refuses what would never run (a value out of range, an
 //!   unknown word, a range that goes backwards, 31 February) with the reason in
 //!   plain words, and accepts `MON`-`SUN` and `JAN`-`DEC` in any case. "Would
-//!   never run" means no run in the year after the check (366 days, so it is
-//!   judged from the time given; [`check_cron_at`] takes it): 30 and 31
-//!   February never pass, and 29 February passes only when one falls inside
-//!   that year. A range may end on Sunday (`FRI-SUN`, `5-7`); one that crosses
-//!   the end (`5-1`, `SAT-MON`, `22-6`) is refused with the two-part way to
+//!   never run" means no next run within 366 days of the time of the check,
+//!   found as the scheduler finds it in the schedule's time zone
+//!   ([`check_cron_at`] takes both): 30 and 31 February never pass, and 29
+//!   February passes only while one is still ahead and inside that year. A range may end on Sunday (`FRI-SUN`, `5-7`); one that
+//!   crosses the end (`5-1`, `SAT-MON`, `22-6`) is refused with the two-part way to
 //!   write it.
 //! - [`parse_cron`] and [`next_cron_time`] read what is already stored, and
 //!   stay pinned to the TypeScript they replaced
@@ -83,12 +83,12 @@ pub fn validate_cron(expr: &str) -> Result<(), CronError> {
 /// Why `expr` is refused, in plain words without the "Invalid cron expression"
 /// lead.
 pub fn cron_reason(expr: &str) -> Option<String> {
-    cron_reason_at(expr, crate::dreams::now_millis())
+    cron_reason_at(expr, crate::dreams::now_millis(), &TimeZone::system())
 }
 
-/// [`cron_reason`] as of `now_ms`.
-pub fn cron_reason_at(expr: &str, now_ms: i64) -> Option<String> {
-    match check::check_cron_at(expr, now_ms) {
+/// [`cron_reason`] as of `now_ms` in `tz`.
+pub fn cron_reason_at(expr: &str, now_ms: i64, tz: &TimeZone) -> Option<String> {
+    match check::check_cron_at(expr, now_ms, tz) {
         Ok(_) => None,
         Err(CronError::Invalid(reason)) => Some(reason),
         Err(other) => Some(other.to_string()),
@@ -108,7 +108,7 @@ pub struct CronReport {
 }
 
 pub fn inspect_cron(expr: &str, after_ms: i64, tz: &TimeZone) -> CronReport {
-    match cron_reason_at(expr, after_ms) {
+    match cron_reason_at(expr, after_ms, tz) {
         Some(reason) => CronReport {
             error: Some(reason),
             description: expr.trim_matches(parse::is_js_space).to_owned(),

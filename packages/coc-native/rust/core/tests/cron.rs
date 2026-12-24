@@ -185,18 +185,23 @@ fn inspect_never_fails_and_says_what_a_saved_wrong_expression_is() {
 #[test]
 fn a_run_is_needed_within_a_year_of_the_given_time() {
     let tz = resolve_time_zone("UTC");
-    // Noon UTC on 2026-12-24, 2027-03-05 and 2028-03-05; 29 February 2028 is
-    // 14 months, 361 days and past.
-    let (dec_2026, mar_2027, mar_2028) = (1_798_113_600_000, 1_804_248_000_000, 1_835_870_400_000);
-    let late = inspect_cron("0 9 29 2 *", dec_2026, &tz);
-    assert!(late.error.unwrap().contains("within the next year"));
-    assert_eq!(late.description, "0 9 29 2 *");
-    assert_eq!(late.next_ms, None);
-    let soon = inspect_cron("0 9 29 2 *", mar_2027, &tz);
-    assert_eq!(soon.error, None);
-    assert!(soon.next_ms.is_some());
-    assert!(inspect_cron("0 9 29 2 *", mar_2028, &tz).error.is_some());
-    assert!(inspect_cron("0 9 31 2 *", mar_2027, &tz).error.unwrap().contains("never exists"));
+    // UTC: 2028-02-29 08:59, 09:00 and 09:01; 2027-02-28 09:01 and 08:59 (366
+    // days before the run, plus and minus a minute); 2026-12-24 12:00.
+    let (before, at_run, after) = (1_835_427_540_000, 1_835_427_600_000, 1_835_427_660_000);
+    let (edge_in, edge_out, dec_2026) = (1_803_805_260_000, 1_803_805_140_000, 1_798_113_600_000);
+    for now in [before, edge_in] {
+        let report = inspect_cron("0 9 29 2 *", now, &tz);
+        assert_eq!(report.error, None, "{now}");
+        assert_eq!(report.next_ms, Some(at_run), "{now}");
+    }
+    // Outside the year, or only a past match: refused and shown as typed.
+    for now in [edge_out, dec_2026, at_run, after] {
+        let report = inspect_cron("0 9 29 2 *", now, &tz);
+        assert!(report.error.unwrap().contains("within the next year"), "{now}");
+        assert_eq!(report.description, "0 9 29 2 *");
+        assert_eq!(report.next_ms, None);
+    }
+    assert!(inspect_cron("0 9 31 2 *", before, &tz).error.unwrap().contains("never exists"));
     // The same expression is still described, so a saved one reads true.
     assert_ne!(describe_cron("0 9 29 2 *"), "0 9 29 2 *");
 }
