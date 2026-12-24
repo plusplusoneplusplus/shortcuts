@@ -4,7 +4,8 @@
 //! is. Node's words for them are in
 //! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
-//! `server/git/front-registration.ts`.
+//! `server/git/front-registration.ts`. The tools of a chat turn are in
+//! [`crate::own_turn_tools`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -30,9 +31,12 @@ use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
 use crate::own_providers::OwnProviders;
+use crate::own_queues::OwnQueues;
+use crate::own_turn_tools::OwnTurnTools;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
+use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
 use crate::without_node::json_answer;
@@ -67,22 +71,27 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
+    queues: Option<OwnQueues>,
+    turn_tools: OwnTurnTools,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: OwnProviders,
     /// What the live pages hear.
-    pub(crate) changes: OwnChanges,
+    pub(crate) changes: Arc<OwnChanges>,
 }
 
 impl OwnAnswers {
-    /// `dist` is the coc package's `dist`, which says which build it is.
+    /// `dist` is the coc package's `dist`, which says which build it is;
+    /// `queue_history` how many finished tasks a queue keeps.
     pub fn new(
         stores: Stores,
         served: Arc<OnceLock<Registry>>,
         (data_dir, config_file): (String, String),
         host: String,
         dist: &Path,
+        queue_history: f64,
     ) -> Result<Self, String> {
+        let changes = Arc::new(OwnChanges::new(data_dir.clone()));
         Ok(Self {
             identity: identity::get_or_create(&data_dir)?,
             started: Instant::now(),
@@ -92,11 +101,13 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
+            queues: OwnQueues::new(&stores, &data_dir, queue_history),
+            turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone(), changes.clone()),
             chat_context: ChatContext::new(&stores),
             providers: OwnProviders::new(&stores, data_dir.clone(), dist),
             stores,
             served,
-            changes: OwnChanges::new(data_dir.clone()),
+            changes,
             data_dir,
             config_file,
             host,
@@ -123,6 +134,12 @@ impl OwnAnswers {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
             }
+            "turn-tools" => self.turn_tools.open(body).await,
+            "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
+            "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
+            "agent-tool-op" => Ok(self.turn_tools.operation(body).await),
+            "chat-act" => self.turn_tools.answer_card(body).await?,
+            "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
@@ -133,12 +150,34 @@ impl OwnAnswers {
                 self.hear(name, body).await;
                 Ok(json!({}))
             }
-            _ => return None,
+            _ => return self.queue(name, body).await,
         })
+    }
+
+    /// The answer to a query about the task queues, which the pages hear of
+    /// when it changed one.
+    async fn queue(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
+        let answer = self.queues.as_ref()?.answer(name, body).await?.transpose()?;
+        if let Ok(answer) = &answer {
+            if name == "queue-add" {
+                if let Some(id) = answer["id"].as_str() {
+                    let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
+                    self.changes.tell("chat-changed", &chat);
+                }
+            }
+            if !["queue-context", "queue-new-chat"].contains(&name) {
+                self.changes.tell("queue-changed", &Value::Null);
+            }
+        }
+        Some(answer)
     }
 
     /// Hear the event `name`; false when only Node can do all it asks for.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if name == "turn-tools-ended" {
+            self.turn_tools.ended(body).await;
+            return true;
+        }
         if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
             if let Some(notes) = &self.stores.notes_sync {
                 notes.changed(repo, body["sync"] == "changed").await;

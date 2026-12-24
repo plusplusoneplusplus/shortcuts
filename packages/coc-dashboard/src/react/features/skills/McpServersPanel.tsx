@@ -1097,7 +1097,7 @@ function AuthenticateButton({
     const error = flow?.phase === 'failed' ? flow.error : undefined;
 
     return (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 10 }}>
+        <span className="mcp-auth">
             <button
                 type="button"
                 className={className}
