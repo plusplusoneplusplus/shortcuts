@@ -551,10 +551,11 @@ impl TurnEnd {
     /// What the provider reported, as Node's callbacks take it, in the order
     /// it came: [`Event::Session`] (`onSessionCreated`), [`Event::Usage`]
     /// (`buildMidTurnTokenUsageHandler`), [`Event::Compaction`]
-    /// (`buildCompactionHandler`) and [`Event::Guarded`]
-    /// (`recordDangerousCommandDecision`). The runner hands the other events
-    /// to Node; they are ignored here. A failed write fails the turn at its
-    /// end.
+    /// (`buildCompactionHandler`), [`Event::Guarded`]
+    /// (`recordDangerousCommandDecision`) and [`Event::BackgroundTasks`],
+    /// which stores the reply once only its tasks go on. The runner hands
+    /// that one and the other events to Node; the others are ignored here. A
+    /// failed write fails the turn at its end.
     pub async fn event(&self, turn: &Prepared, event: Event) {
         let Ok(ending) = &self.ending else { return };
         let done = match event {
@@ -570,6 +571,13 @@ impl TurnEnd {
                 }
             }
             Event::Guarded(record) => ending.guarded(js(&record)).await,
+            // The reply is complete but the turn stays open for the tasks, and
+            // no more text may come to store it: any read until then sees all.
+            Event::BackgroundTasks(tasks)
+                if tasks["agentIdle"] == true && tasks["backgroundTotalActive"].as_f64() > Some(0.0) =>
+            {
+                ending.flush().await
+            }
             Event::BackgroundTasks(_) | Event::Tools(_) | Event::SignIn(_) => Ok(()),
         };
         ending.note_failure(done);
