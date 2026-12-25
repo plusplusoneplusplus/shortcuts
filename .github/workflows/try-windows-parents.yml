@@ -19,9 +19,10 @@ jobs:
         with:
           name: coc-native-windows-latest
           path: packages/coc-native
-          run-id: 51734652735
+          run-id: 51746412492
           github-token: ${{ github.token }}
       - shell: bash
         run: |
           ls packages/coc-native/*.node
           node scratch/taskkill.mjs "$(cygpath -wa packages/coc-native/coc-native.win32-x64-msvc.node)"
+          node scratch/stale.mjs "$(cygpath -wa packages/coc-native/coc-native.win32-x64-msvc.node)"
