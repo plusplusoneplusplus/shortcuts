@@ -10,6 +10,7 @@ import { QueueProvider } from '../contexts/QueueContext';
 import { ThemeProvider } from './ThemeProvider';
 import { ToastProvider } from '../contexts/ToastContext';
 import { ToastContainer, useToast } from '../ui';
+import { useCopyFailureToast } from '../hooks/ui/useCopyFailureToast';
 import { CanvasPanel } from '../features/canvas/CanvasPanel';
 import { useServerChanges } from '../hooks/useServerChanges';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
@@ -32,6 +33,7 @@ export function parsePopOutCanvasRoute(hash: string, search: string): PopOutCanv
 
 function PopOutCanvasContent({ params }: { params: PopOutCanvasParams }) {
     const { toasts, addToast, removeToast } = useToast();
+    useCopyFailureToast(addToast);
     const [reloadNonce, setReloadNonce] = useState(0);
 
     useServerChanges(getCocClientForWorkspace(params.wsId), 'canvases', (_workspaceIds, ids) => {

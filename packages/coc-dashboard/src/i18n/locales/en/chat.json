@@ -1478,6 +1478,7 @@
     "dictate": "Dictate",
     "labelTranscribedOnThisMachine": "{{label}} (transcribed on this machine)",
     "transcriptionFailed": "Transcription failed",
+    "microphoneNeedsHttps": "Not available over http. The microphone needs https or localhost.",
     "microphoneAccessIsNotAvailableHere": "Microphone access is not available here.",
     "microphoneAccessWasDeniedAllowIt": "Microphone access was denied. Allow it in your system settings, then try again.",
     "countFilesChanged_one": "{{count}} file changed",

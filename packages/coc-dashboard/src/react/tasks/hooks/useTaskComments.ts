@@ -16,6 +16,7 @@ import type {
 import { commentsApi } from '../../api/comments';
 import type { DocumentContext } from '../../utils/document-context';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 // ── Request/Response Types ──
 
@@ -230,7 +231,7 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
                 `Please produce a revised version of the document that addresses all comments. ` +
                 `Return only the revised markdown, no explanation.`;
 
-            void navigator.clipboard.writeText(prompt);
+            void copyText(prompt);
         },
         [comments]
     );

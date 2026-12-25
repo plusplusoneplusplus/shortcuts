@@ -33,6 +33,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 
 vi.mock('../../../src/react/utils/format', () => ({
     formatRelativeTime: (d: string) => d,
+    copyText: vi.fn(),
     copyToClipboard: vi.fn(),
 }));
 

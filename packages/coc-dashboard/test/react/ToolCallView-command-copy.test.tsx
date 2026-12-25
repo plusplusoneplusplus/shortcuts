@@ -14,6 +14,7 @@ vi.mock('../../src/react/utils/format', async (importOriginal) => {
     const original = await importOriginal<Record<string, unknown>>();
     return {
         ...original,
+        copyText: vi.fn().mockResolvedValue(true),
         copyToClipboard: vi.fn().mockResolvedValue(undefined),
     };
 });
@@ -68,8 +69,8 @@ describe('ToolCallView — command copy button', () => {
         expect(btn).toBeNull();
     });
 
-    it('clicking copy button calls copyToClipboard with raw command (no $ prefix)', async () => {
-        const { copyToClipboard } = await import('../../src/react/utils/format');
+    it('clicking copy button calls copyText with raw command (no $ prefix)', async () => {
+        const { copyText } = await import('../../src/react/utils/format');
 
         const { container } = render(
             <ToolCallView toolCall={makeToolCall({ args: { command: 'npm run build' } })} />
@@ -80,6 +81,6 @@ describe('ToolCallView — command copy button', () => {
         expect(btn).not.toBeNull();
         fireEvent.click(btn);
 
-        expect(copyToClipboard).toHaveBeenCalledWith('npm run build');
+        expect(copyText).toHaveBeenCalledWith('npm run build');
     });
 });

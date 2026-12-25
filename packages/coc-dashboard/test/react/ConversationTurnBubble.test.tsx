@@ -128,7 +128,7 @@ describe('ConversationTurnBubble — semantic hooks', () => {
     // --- bubble-copy-btn ---
 
     it('copies turn.content to clipboard when .bubble-copy-btn is clicked', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
 
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ role: 'assistant', content: 'Copy me!' })} />
@@ -139,7 +139,7 @@ describe('ConversationTurnBubble — semantic hooks', () => {
     });
 
     it('shows trailing files beside images and copies only the typed text', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         const content = 'Read this\n\n<attached_file name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2">\nhi\n</attached_file>'
             + '\n\n<attached_file name="data.bin" path="/tmp/data.bin" type="application/octet-stream" size="2">\nbinary\n</attached_file>';
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ content, images: ['data:image/png;base64,aaaa'] })} />);
@@ -153,7 +153,7 @@ describe('ConversationTurnBubble — semantic hooks', () => {
     });
 
     it('keeps typed block text and words before real trailing attachments', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         const typed = '<attached_file name="x.txt" size="2">\nhi\n</attached_file>';
         const content = `${typed}\nMY OWN WORDS\n\n<attached_file name="one.txt" type="text/plain" size="1">\n1\n</attached_file>`;
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
@@ -393,7 +393,7 @@ describe('ConversationTurnBubble — large pasted content card', () => {
     });
 
     it('copies only the exact pasted payload from the card action', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         const pastedContent = makeLargePaste();
         render(
             <ConversationTurnBubble
@@ -538,7 +538,7 @@ describe('ConversationTurnBubble — attached session context blocks', () => {
     });
 
     it('copies the raw session context block from the expanded card', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         render(
             <ConversationTurnBubble
                 turn={makeTurn({ role: 'user', content: makeSessionContextContent('Use this source.') })}
@@ -604,7 +604,7 @@ describe('ConversationTurnBubble — attached session context blocks', () => {
     });
 
     it('copies the raw Ralph context block from the expanded card', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         render(
             <ConversationTurnBubble
                 turn={makeTurn({ role: 'user', content: makeRalphContextContent('Use this Ralph source.') })}
@@ -1118,7 +1118,7 @@ describe('ConversationTurnBubble — copy button feedback', () => {
     });
 
     it('copies empty string when turn.content is undefined', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
 
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ role: 'user', content: undefined as any })} />
@@ -1130,7 +1130,7 @@ describe('ConversationTurnBubble — copy button feedback', () => {
 });
 
 describe.each([
-    ['plain text', 'Copy to clipboard', 'copyToClipboard'],
+    ['plain text', 'Copy to clipboard', 'copyText'],
     ['HTML', 'Copy as HTML', 'copyHtmlToClipboard'],
 ] as const)('ConversationTurnBubble copy feedback lifecycle — %s', (_format, title, method) => {
     beforeEach(() => {

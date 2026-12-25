@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { getQuickAskSelection } from '../../../chat/quick-ask/quick-ask-selection';
 import type { ClientSideNote, QuickAskSelection, QuickAskTurn } from '../../../chat/quick-ask/types';
+import { copyText } from '../../../../utils/format';
 
 export const MAX_QUICK_ASK_TURNS = 10;
 export type QuickAskHistoryTurn = { question?: string; answer: string };
@@ -170,7 +171,7 @@ export function useDocumentQuickAskThread<TExtra extends object = Record<never, 
         setOpen(null);
     }, []);
     const handleCopy = useCallback((note: ClientSideNote, text?: string) => {
-        try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* best-effort */ }
+        try { void copyText(text ?? note.answer); } catch { /* best-effort */ }
     }, []);
     return { open, setOpen, openRef, start, advance, beginRequest, closePopover, handleCopy };
 }

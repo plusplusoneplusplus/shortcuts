@@ -6,6 +6,7 @@ import { gitReviewFileControl } from '../../helpers/gitReviewFileMenu';
 const mocks = vi.hoisted(() => ({
     getCommit: vi.fn(),
     listCommitFiles: vi.fn(),
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
     commitDiffPath: vi.fn(),
     getPr: vi.fn(),
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../../src/react/utils/format', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/utils/format')>(),
+    copyText: mocks.copyText,
     copyToClipboard: mocks.copyToClipboard,
 }));
 
@@ -401,7 +403,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         expect(await screen.findByTestId('file-diff-panel')).toHaveAttribute('data-file', 'src/app.ts');
         expect(screen.getByTestId('commit-info-body')).toBeVisible();
         fireEvent.click(screen.getByTestId('commit-info-copy-hash'));
-        expect(mocks.copyToClipboard).toHaveBeenCalledWith('abc123456789');
+        expect(mocks.copyText).toHaveBeenCalledWith('abc123456789');
         await waitFor(() => expect(screen.getByTestId('commit-info-copy-hash')).toHaveAttribute('aria-label', 'Copied!'));
         fireEvent.click(screen.getByTestId('commit-info-collapse-btn'));
         expect(screen.getByTestId('commit-info-body')).not.toBeVisible();

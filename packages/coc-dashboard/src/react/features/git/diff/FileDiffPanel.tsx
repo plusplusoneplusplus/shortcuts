@@ -20,7 +20,7 @@ import { useCrossFileNav } from '../hooks/useCrossFileNav';
 import type { HunkNavigationHandle } from '../hooks/useCrossFileNav';
 import { shouldSkipResolveDialog } from '../../../shared/ResolveContextDialog';
 import { buildDiffContext } from '../../../../comments/diff-context-utils';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText } from '../../../utils/format';
 import { CommitReviewChat } from '../commits/CommitReviewChat';
 import { useFileDiff } from '../hooks/useFileDiff';
 import { useCommitChatPresentation, type UseCommitChatPresentationReturn } from '../hooks/useCommitChatPresentation';
@@ -346,7 +346,7 @@ export function FileDiffPanel({
         (selection: DiffCommentSelection, selectedText: string) => {
             const commitHash = source.chat?.commitHash;
             const contextStr = buildDiffContext({ selectedText, selection, commitHash, filePath });
-            void copyToClipboard(contextStr);
+            void copyText(contextStr);
         },
         [filePath, source],
     );

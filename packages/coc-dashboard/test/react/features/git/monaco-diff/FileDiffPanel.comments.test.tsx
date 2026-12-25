@@ -14,6 +14,7 @@ const transport = vi.hoisted(() => ({
     patch: vi.fn(),
     delete: vi.fn(),
     queueDispatch: vi.fn(),
+    copyText: vi.fn(async () => true),
     copyToClipboard: vi.fn(async () => {}),
 }));
 
@@ -37,6 +38,7 @@ vi.mock('../../../../../src/react/contexts/QueueContext', () => ({
 }));
 vi.mock('../../../../../src/react/utils/format', async importOriginal => ({
     ...await importOriginal<object>(),
+    copyText: transport.copyText,
     copyToClipboard: transport.copyToClipboard,
 }));
 vi.mock('../../../../../src/react/layout/ThemeProvider', () => ({
@@ -444,7 +446,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
             ...(kind === 'commit' ? {} : { launchMode: 'floating-chat' }),
         }));
         act(() => fake().runAction('coc.diff.comment.copyContext', selection));
-        expect(transport.copyToClipboard).toHaveBeenCalledWith(expect.stringContaining('d'));
+        expect(transport.copyText).toHaveBeenCalledWith(expect.stringContaining('d'));
     });
 
     it('keeps the existing fix-with-AI action and source ref context', async () => {

@@ -20,6 +20,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/utils/format', () => ({
     formatRelativeTime: (d: string) => `rel:${d}`,
+    copyText: vi.fn(() => Promise.resolve(true)),
     copyToClipboard: vi.fn(() => Promise.resolve()),
 }));
 

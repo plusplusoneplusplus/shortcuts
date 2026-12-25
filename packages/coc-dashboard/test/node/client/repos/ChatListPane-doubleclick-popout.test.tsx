@@ -49,6 +49,7 @@ vi.mock('../../../../src/react/utils/config', async importOriginal => ({
 }));
 
 vi.mock('../../../../src/react/utils/format', () => ({
+    copyText: vi.fn(),
     copyToClipboard: vi.fn(),
     formatDuration: vi.fn(() => '1s'),
     formatRelativeTime: vi.fn(() => '1m ago'),

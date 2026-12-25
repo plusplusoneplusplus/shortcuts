@@ -3,6 +3,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { secondsLeft } from './accountsModel';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
+import { copyText } from '../../utils/format';
 
 const POLL_MS = 2000;
 
@@ -77,7 +78,7 @@ export function DeviceCodePanel<S extends DeviceSession>({ api, session, onDone,
             <div className="ar-control" style={{ gap: 6 }}>
                 {status.state === 'waiting' && status.userCode && (
                     <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" data-testid="device-code-copy"
-                        onClick={() => void navigator.clipboard?.writeText(status.userCode)}>{tr('admin.copyCode')}</button>
+                        onClick={() => void copyText(status.userCode)}>{tr('admin.copyCode')}</button>
                 )}
                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" data-testid="device-code-cancel"
                     onClick={() => { void api.cancelSignIn(session.id).catch(() => undefined); onCancel(); }}>{tr('common.cancel')}</button>

@@ -31,9 +31,10 @@ vi.mock('../../../src/react/ui', () => ({
     ),
 }));
 
-// Mock copyToClipboard
-const mockCopyToClipboard = vi.fn().mockResolvedValue(undefined);
+// Mock copyText
+const mockCopyText = vi.fn().mockResolvedValue(true);
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: (...args: any[]) => mockCopyText(...args),
     copyToClipboard: (...args: any[]) => mockCopyToClipboard(...args),
 }));
 
@@ -67,7 +68,7 @@ const FILES: FileChange[] = [
 ];
 
 beforeEach(() => {
-    mockCopyToClipboard.mockClear();
+    mockCopyText.mockClear();
 });
 
 // ── buildAbsolutePath unit tests ──────────────────────────────────────
@@ -112,7 +113,7 @@ describe('FlatFileList — context menu', () => {
         const copyRelative = screen.getByText('Copy Relative Path');
         fireEvent.click(copyRelative);
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('src/foo/bar.ts');
+        expect(mockCopyText).toHaveBeenCalledWith('src/foo/bar.ts');
     });
 
     it('copies absolute path to clipboard (Windows root)', () => {
@@ -130,7 +131,7 @@ describe('FlatFileList — context menu', () => {
         const copyAbsolute = screen.getByText('Copy Absolute Path');
         fireEvent.click(copyAbsolute);
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('D:\\projects\\shortcuts\\src\\foo\\bar.ts');
+        expect(mockCopyText).toHaveBeenCalledWith('D:\\projects\\shortcuts\\src\\foo\\bar.ts');
     });
 
     it('copies absolute path to clipboard (Unix root)', () => {
@@ -148,7 +149,7 @@ describe('FlatFileList — context menu', () => {
         const copyAbsolute = screen.getByText('Copy Absolute Path');
         fireEvent.click(copyAbsolute);
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('/home/user/repo/src/baz.ts');
+        expect(mockCopyText).toHaveBeenCalledWith('/home/user/repo/src/baz.ts');
     });
 
     it('uses new path for renamed files', () => {
@@ -166,7 +167,7 @@ describe('FlatFileList — context menu', () => {
         const copyRelative = screen.getByText('Copy Relative Path');
         fireEvent.click(copyRelative);
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('src/new-name.ts');
+        expect(mockCopyText).toHaveBeenCalledWith('src/new-name.ts');
     });
 
     it('disables "Copy Absolute Path" when repoRoot is not provided', () => {
@@ -205,7 +206,7 @@ describe('FileTreeView — context menu', () => {
         const copyRelative = screen.getByText('Copy Relative Path');
         fireEvent.click(copyRelative);
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('src/baz.ts');
+        expect(mockCopyText).toHaveBeenCalledWith('src/baz.ts');
     });
 
     it('copies absolute path from tree view (Windows)', () => {
@@ -223,7 +224,7 @@ describe('FileTreeView — context menu', () => {
         const copyAbsolute = screen.getByText('Copy Absolute Path');
         fireEvent.click(copyAbsolute);
 
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('C:\\code\\myapp\\src\\foo\\bar.ts');
+        expect(mockCopyText).toHaveBeenCalledWith('C:\\code\\myapp\\src\\foo\\bar.ts');
     });
 
     it('does not show context menu for directory entries', () => {

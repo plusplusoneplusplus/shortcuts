@@ -44,6 +44,7 @@ import type { ChatAttachment } from '../../types/attachments';
 import { startLiveRead } from '../../api/liveRead';
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -971,7 +972,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                 <details data-testid="projects-remote-lost-brief" className="flex-none border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
                     <summary className="cursor-pointer">{tr('projects.threadTitle')}</summary>
                     <p className="mt-1 whitespace-pre-wrap break-words">{chat.title}</p>
-                    <button type="button" onClick={() => void navigator.clipboard?.writeText(chat.title)} data-testid="projects-remote-lost-brief-copy" className="mt-1 text-[#0078d4] hover:underline">{tr('common.copy')}</button>
+                    <button type="button" onClick={() => void copyText(chat.title)} data-testid="projects-remote-lost-brief-copy" className="mt-1 text-[#0078d4] hover:underline">{tr('common.copy')}</button>
                 </details>
             )}
             {forgetError && <div role="alert" className="px-4 text-[12px] text-[#dc2626]">{forgetError}</div>}

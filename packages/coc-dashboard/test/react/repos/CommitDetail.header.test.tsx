@@ -85,8 +85,9 @@ vi.mock('../../../src/react/features/git/commits/CommitChatPanel', () => ({
     CommitChatPanel: () => null,
 }));
 
-const mockCopyToClipboard = vi.fn().mockResolvedValue(undefined);
+const mockCopyText = vi.fn().mockResolvedValue(true);
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: (...args: any[]) => mockCopyText(...args),
     copyToClipboard: (...args: any[]) => mockCopyToClipboard(...args),
     formatRelativeTime: (d: string) => d,
 }));
@@ -185,12 +186,12 @@ describe('CommitDetail — commit info header', () => {
         expect(hashEl.textContent).toContain('abc123de');
     });
 
-    it('copy button calls copyToClipboard with full hash', async () => {
+    it('copy button calls copyText with full hash', async () => {
         const commit = makeCommit({ hash: 'fullhash1234567890abcdef1234567890abcdef' });
         await renderDetail({ commit });
         const copyBtn = screen.getByTestId('commit-info-copy-hash');
         await act(async () => { fireEvent.click(copyBtn); });
-        expect(mockCopyToClipboard).toHaveBeenCalledWith(commit.hash);
+        expect(mockCopyText).toHaveBeenCalledWith(commit.hash);
     });
 
     it('displays parent hashes', async () => {
@@ -253,7 +254,7 @@ describe('CommitDetail — commit info header', () => {
         expect(screen.queryByRole('button', { name: 'Hide commit details' })).toBeNull();
         expect(screen.getByTestId('commit-info-summary').getAttribute('aria-expanded')).toBe('false');
         await act(async () => { fireEvent.click(screen.getByTestId('commit-summary-copy-hash')); });
-        expect(mockCopyToClipboard).toHaveBeenCalledWith(commit.hash);
+        expect(mockCopyText).toHaveBeenCalledWith(commit.hash);
         expect(screen.getByTestId('commit-info-summary')).toBeTruthy();
     });
 

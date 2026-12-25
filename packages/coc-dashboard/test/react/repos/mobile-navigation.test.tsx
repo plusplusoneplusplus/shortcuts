@@ -52,6 +52,7 @@ vi.mock('../../../src/react/ui/ContextWindowIndicator', () => ({
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
     copyHtmlToClipboard: vi.fn().mockResolvedValue(undefined),
     formatConversationAsText: vi.fn().mockReturnValue('text'),

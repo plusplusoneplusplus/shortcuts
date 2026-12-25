@@ -20,6 +20,7 @@ import { QueueProvider } from '../contexts/QueueContext';
 import { ThemeProvider } from './ThemeProvider';
 import { ToastProvider } from '../contexts/ToastContext';
 import { ToastContainer, useToast } from '../ui';
+import { useCopyFailureToast } from '../hooks/ui/useCopyFailureToast';
 import {
     parsePopOutGitReviewRoute,
     popOutGitReviewLabel,
@@ -41,6 +42,7 @@ export type { PopOutGitReviewParams };
 
 function PopOutGitReviewContent({ params }: { params: PopOutGitReviewParams }) {
     const { toasts, addToast, removeToast } = useToast();
+    useCopyFailureToast(addToast);
     const [commitTitle, setCommitTitle] = useState<string | undefined>(undefined);
     const [prTitle, setPrTitle] = useState<string | undefined>(undefined);
     const [titleExpanded, setTitleExpanded] = useState(true);

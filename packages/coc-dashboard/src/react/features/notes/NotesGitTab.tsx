@@ -17,6 +17,7 @@ import { useGlobalToast } from '../../contexts/ToastContext';
 import type { NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-shared/coc';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
+import { copyText } from '../../utils/format';
 
 interface NotesGitTabProps {
     workspaceId: string;
@@ -288,7 +289,7 @@ function NotesGitDetailPane({
                     <div className="flex items-center gap-2 mb-1">
                         <span
                             className="font-mono text-xs text-[#5b4bdb] dark:text-[#8577f5] cursor-pointer hover:underline"
-                            onClick={() => navigator.clipboard.writeText(entry.hash)}
+                            onClick={() => copyText(entry.hash)}
                             title={tr('notes.clickToCopyFullHash')}
                         >
                             {entry.hash}

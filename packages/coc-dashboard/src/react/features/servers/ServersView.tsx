@@ -25,6 +25,7 @@ import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import './servers-layout.css';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
+import { copyText } from '../../utils/format';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -600,7 +601,7 @@ function ConnectionRows({ health }: { health: UnifiedHealth }) {
                     <span className="min-w-0 font-mono text-xs text-[#424242] dark:text-[#cccccc] break-words" title={v}>{v}</span>
                     <button
                         type="button"
-                        onClick={() => { try { void navigator.clipboard?.writeText(v); } catch { /* best-effort */ } }}
+                        onClick={() => { try { void copyText(v); } catch { /* best-effort */ } }}
                         title={tr('common.copy')}
                         className="w-5 h-5 flex items-center justify-center rounded text-[#999] dark:text-[#6e6e6e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.06] transition-colors"
                     >
@@ -1065,7 +1066,7 @@ export function ServersView() {
 
     const handleCopy = (h: UnifiedHealth) => {
         const url = getEndpoint(h);
-        if (url) { try { void navigator.clipboard?.writeText(url); } catch { /* best-effort */ } }
+        if (url) { try { void copyText(url); } catch { /* best-effort */ } }
     };
 
     const handleOpen = (h: UnifiedHealth) => {

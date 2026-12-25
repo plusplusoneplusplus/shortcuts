@@ -97,6 +97,8 @@
     "everySundayAtMidnight": "每周日午夜",
     "n1stOfMonthAtNoon": "每月 1 日中午",
     "couldNotCopyToClipboard": "无法复制到剪贴板",
+    "clipboardNeedsHttpsUseBrowserPaste": "http 下不可用。请使用浏览器自带的粘贴。",
+    "copyImageNeedsHttps": "http 下不可用。请通过 https 或 localhost 打开 CoC。",
     "clipboardImageWriteNotSupported": "不支持将图片写入剪贴板",
     "fileReaderFailed": "FileReader 失败",
     "running": "运行中",

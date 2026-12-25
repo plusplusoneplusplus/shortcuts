@@ -5,6 +5,7 @@ import type { LanguageServerConfigUpdate, LanguageServerDefinition, LanguageServ
 import { languageServersApi, languageServersFor, parseLanguageServerRejection } from './languageServersApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 interface LanguageServersPanelProps {
     workspaceId: string;
@@ -450,7 +451,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                                     <button
                                                         type="button"
                                                         className="text-[#5b4bdb] hover:underline"
-                                                        onClick={() => { void navigator.clipboard?.writeText(runtime.recoveryCommand!); }}
+                                                        onClick={() => { void copyText(runtime.recoveryCommand!); }}
                                                         data-testid="language-server-copy-command"
                                                     >{tr('languageServers.copyCommand')}</button>
                                                 </div>

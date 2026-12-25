@@ -60,6 +60,7 @@ import { viewIdentity } from './repoGitTab/selectionModel';
 import { gitService } from './gitService';
 import { tr } from '../../../i18n';
 import { GitNavigatorOpenDetailContext } from '../repo-detail/unified-right-panel/gitNavigatorContext';
+import { copyText } from '../../utils/format';
 
 export { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
 export { buildBranchRangeSkillPrompt } from './repoGitTab/gitPrompts';
@@ -613,7 +614,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             extendMobileSelection: handleExtendMobileSelection,
             runSkill: handleRunSkill,
             openSkillBrowser: skillActions.openSkillBrowser,
-            copyToClipboard: (text: string) => { navigator.clipboard.writeText(text); },
+            copyToClipboard: (text: string) => { void copyText(text); },
             closeMenu: closeContextMenu,
         },
     }), [

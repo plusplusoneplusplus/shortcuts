@@ -13,7 +13,7 @@ import { MarkdownView } from '../../shared/MarkdownView';
 import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import { AICommandMenu } from './AICommandMenu';
 import type { AnyCommentReply } from '../../../comments/shared-comment-types';
-import { formatRelativeTime } from '../../utils/format';
+import { formatRelativeTime, copyText } from '../../utils/format';
 import { tr } from '../../../i18n';
 
 const ACTION_BTN = 'inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
@@ -101,12 +101,8 @@ export function CommentCard({
 
     const handleCopyPrompt = async () => {
         if (!getResolvePrompt) return;
-        try {
-            await navigator.clipboard.writeText(getResolvePrompt());
-            setPromptFeedback(tr('tasks.promptCopied'));
-        } catch {
-            setPromptFeedback(tr('tasks.copyFailed'));
-        }
+        const ok = await copyText(getResolvePrompt(), { quiet: true });
+        setPromptFeedback(tr(ok ? 'tasks.promptCopied' : 'tasks.copyFailed'));
     };
 
     const isResolved = comment.status === 'resolved';
@@ -188,7 +184,7 @@ export function CommentCard({
                         <div className="flex gap-1">
                             <button
                                 className="text-[10px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
-                                onClick={() => navigator.clipboard.writeText(comment.aiResponse!)}
+                                onClick={() => copyText(comment.aiResponse!)}
                                 title={tr('tasks.copyResponse')}
                                 aria-label={tr('tasks.copyAiResponse')}
                                 data-testid="ai-response-copy"

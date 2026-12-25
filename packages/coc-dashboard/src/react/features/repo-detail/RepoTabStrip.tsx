@@ -30,6 +30,7 @@ import { useRepoTabOrdering } from './useRepoTabOrdering';
 import { repoClient } from '../../repos/projectRepos';
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 // Re-export the navigation-model surface consumed by RepoDetail, TopBar, and the
 // tab-strip test suites, now sourced from the extracted kernel modules.
@@ -859,7 +860,7 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                             className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
-                                navigator.clipboard.writeText(`${getRepoDisplayName(ws)}: ${ws.rootPath ?? ''}${ws.description ? '\n' + ws.description : ''}`);
+                                copyText(`${getRepoDisplayName(ws)}: ${ws.rootPath ?? ''}${ws.description ? '\n' + ws.description : ''}`);
                                 setContextMenu(null);
                             }}
                         >

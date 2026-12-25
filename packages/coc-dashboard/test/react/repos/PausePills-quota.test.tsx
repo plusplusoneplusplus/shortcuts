@@ -91,6 +91,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn(),
     copyToClipboard: vi.fn(),
     formatDuration: (ms: number) => `${Math.round(ms / 1000)}s`,
     formatRelativeTime: (d: string) => d,

@@ -28,9 +28,10 @@ vi.mock('../../src/react/utils/link-handler', async (importOriginal) => ({
     openLink: (...args: unknown[]) => mockOpenLink(...args),
 }));
 
-const mockCopyToClipboard = vi.fn(() => Promise.resolve());
+const mockCopyText = vi.fn(() => Promise.resolve(true));
 vi.mock('../../src/react/utils/format', async (importOriginal) => ({
     ...(await importOriginal<Record<string, unknown>>()),
+    copyText: (...args: unknown[]) => mockCopyText(...args),
     copyToClipboard: (...args: unknown[]) => mockCopyToClipboard(...args),
 }));
 
@@ -63,7 +64,7 @@ describe('ConversationTurnBubble — link context menu', () => {
     beforeEach(() => {
         cleanup();
         mockOpenLink.mockClear();
-        mockCopyToClipboard.mockClear();
+        mockCopyText.mockClear();
     });
 
     it('puts "Open link" and "Copy URL" first when right-clicking a link', () => {
@@ -87,18 +88,18 @@ describe('ConversationTurnBubble — link context menu', () => {
         expect(screen.getByTestId('context-menu').children[0].getAttribute('role')).not.toBe('separator');
     });
 
-    it('copies the raw href via copyToClipboard when "Copy URL" is clicked', () => {
+    it('copies the raw href via copyText when "Copy URL" is clicked', () => {
         const { container } = renderBubble();
         fireEvent.contextMenu(container.querySelector('a[href]')!);
         fireEvent.click(screen.getByText('Copy URL'));
-        expect(mockCopyToClipboard).toHaveBeenCalledWith(HREF);
+        expect(mockCopyText).toHaveBeenCalledWith(HREF);
     });
 
     it('copies a relative href verbatim rather than a browser-resolved absolute URL', () => {
         const { container } = renderBubble({ content: 'See [docs](./notes/readme.md) here.' });
         fireEvent.contextMenu(container.querySelector('a[href]')!);
         fireEvent.click(screen.getByText('Copy URL'));
-        expect(mockCopyToClipboard).toHaveBeenCalledWith('./notes/readme.md');
+        expect(mockCopyText).toHaveBeenCalledWith('./notes/readme.md');
     });
 
     it('calls openLink with the raw href when "Open link" is clicked', () => {

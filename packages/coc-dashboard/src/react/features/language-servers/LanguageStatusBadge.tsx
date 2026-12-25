@@ -11,6 +11,7 @@ import React, { useState } from 'react';
 import type { LanguageDocumentSnapshot } from './documentStore';
 import { describeLanguageStatus, type LanguageStatusTone } from './languageStatus';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 export interface LanguageStatusBadgeProps {
     snapshot: LanguageDocumentSnapshot | null;
@@ -119,7 +120,7 @@ export function LanguageStatusBadge({
                             <button
                                 type="button"
                                 className="text-[#5b4bdb] hover:underline"
-                                onClick={() => { void navigator.clipboard?.writeText(status.recoveryCommand!); }}
+                                onClick={() => { void copyText(status.recoveryCommand!); }}
                                 data-testid="language-copy-recovery"
                             >
                                 {tr('languageServers.copyCommand')}

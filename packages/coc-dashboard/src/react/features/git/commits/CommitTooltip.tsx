@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../../../ui';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText } from '../../../utils/format';
 import type { GitCommitItem } from './CommitList';
 import type { FixupEntry, FixupGroupTarget } from '../fixup-utils';
 import { locale, tr } from '../../../../i18n';
@@ -50,7 +50,8 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
 
     const handleCopyHash = (e: React.MouseEvent) => {
         e.stopPropagation();
-        copyToClipboard(commit.hash).then(() => {
+        void copyText(commit.hash).then(ok => {
+            if (!ok) return;
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         });

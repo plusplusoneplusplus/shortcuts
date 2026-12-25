@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { formatRelativeTime } from '../../utils/format';
+import { formatRelativeTime, copyText } from '../../utils/format';
 import { useCocClient } from '../../repos/cloneRouting';
 import { formatTimestamp, prStatusBadge, autoMergeBadge } from './pr-utils';
 import { ThreadList } from './ThreadList';
@@ -329,7 +329,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         if (!pr) return;
         const text = getPullRequestReviewSummaryText(pr);
         try {
-            await navigator.clipboard.writeText(text);
+            await copyText(text);
         } catch {
             /* clipboard may not be available in tests; swallow. */
         }

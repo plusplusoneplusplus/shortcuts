@@ -6,6 +6,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { Spinner } from '../../ui';
 import { useAdminServer } from '../../admin/adminTarget';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 type CapFilter = 'all' | 'vision' | 'reasoning' | 'enabled';
 type ViewMode = 'catalog' | 'query';
@@ -146,7 +147,7 @@ export function ProviderModelsSection({ provider, available, unavailableMessage,
     }
 
     const handleCopyModelId = (modelId: string) => {
-        try { navigator.clipboard.writeText(modelId); } catch { /* clipboard unavailable */ }
+        try { copyText(modelId); } catch { /* clipboard unavailable */ }
     };
 
     return (

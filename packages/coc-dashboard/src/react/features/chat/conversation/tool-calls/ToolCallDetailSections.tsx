@@ -7,7 +7,7 @@ import React, { useMemo } from 'react';
 import { cn, FilePathLink } from '../../../../ui';
 import { isImageFile, getImageMimeType } from '../../../../shared/file-path-utils';
 import { computeLineDiff, type DiffLine } from '../../../../../diff/diff-utils';
-import { copyToClipboard } from '../../../../utils/format';
+import { copyText } from '../../../../utils/format';
 import { parseApplyPatchFileChanges } from '../../../../utils/applyPatchParser';
 import { getCodexFileChanges } from './toolNormalization';
 import { shortenPath, isImageDataUrl, MAX_RESULT_LENGTH, TRUNCATED_RESULT_LENGTH, type ToolCallRenderModel } from './toolCallRenderModel';
@@ -21,12 +21,9 @@ export function CopyCommandBtn({ command }: { command: string }) {
 
     const handleCopy = React.useCallback(async (e: React.MouseEvent) => {
         e.stopPropagation();
-        try {
-            await copyToClipboard(command);
+        if (await copyText(command)) {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
-        } catch (err) {
-            console.error('Command copy failed:', err);
         }
     }, [command]);
 

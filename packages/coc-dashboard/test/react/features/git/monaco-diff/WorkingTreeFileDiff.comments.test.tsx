@@ -16,7 +16,7 @@ const hooks = vi.hoisted(() => ({
     comments: [] as unknown[],
     addComment: vi.fn(), updateComment: vi.fn(), deleteComment: vi.fn(),
     resolveComment: vi.fn(), unresolveComment: vi.fn(), askAI: vi.fn(),
-    runRelocation: vi.fn(), queueDispatch: vi.fn(), copyToClipboard: vi.fn(async () => {}),
+    runRelocation: vi.fn(), queueDispatch: vi.fn(), copyText: vi.fn(async () => true),
 }));
 
 // The unstaged editor opens a language document (AC-06); keep the transport inert.
@@ -39,6 +39,7 @@ vi.mock('../../../../../src/react/contexts/QueueContext', () => ({
 
 vi.mock('../../../../../src/react/utils/format', async (importOriginal) => ({
     ...(await importOriginal<object>()),
+    copyText: hooks.copyText,
     copyToClipboard: hooks.copyToClipboard,
 }));
 
@@ -188,7 +189,7 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
             type: 'OPEN_DIALOG', workspaceId: 'ws-a', mode: 'ask', initialPrompt: expect.stringContaining('/repo/src/a.ts'),
         }));
         act(() => fake().runAction('coc.diff.comment.copyContext', sel));
-        expect(hooks.copyToClipboard).toHaveBeenCalledWith(expect.stringContaining('d'));
+        expect(hooks.copyText).toHaveBeenCalledWith(expect.stringContaining('d'));
         view.unmount();
     });
 

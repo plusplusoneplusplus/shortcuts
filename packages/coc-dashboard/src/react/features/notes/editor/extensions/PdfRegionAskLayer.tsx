@@ -18,6 +18,7 @@ import type { ClientSideNote } from '../../../chat/quick-ask/types';
 import { captureRegion, type RegionCapture, type RegionViewportBox } from './paperRegionCapture';
 import { tr } from '../../../../../i18n';
 import { randomId } from '../../../../utils/randomId';
+import { copyText } from '../../../../utils/format';
 
 export interface PdfRegionAskLayerProps {
     /** The pdf.js render container whose page canvases the box is cropped from. */
@@ -174,7 +175,7 @@ export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLay
 
     const handleCopy = useCallback((note: ClientSideNote) => {
         try {
-            void navigator.clipboard?.writeText(note.answer);
+            void copyText(note.answer);
         } catch {
             /* best-effort */
         }

@@ -188,7 +188,7 @@ import { chatAutomationTabLabel, type ChatAutomationOwner } from './chatAutomati
 import { ChatAutomationContext, useChatAutomation, type ChatAutomationView } from './useChatAutomation';
 import { createWorkingTreeFileContextPayload } from '../../chat/gitFileContext';
 import { ToastContainer, useToast } from '../../../ui/Toast';
-import { copyToClipboard } from '../../../utils/format';
+import { copyToClipboard, copyText } from '../../../utils/format';
 import {
     unifiedPanelAbsoluteFilePath,
     unifiedPanelBulkCloseTargets,
@@ -1166,7 +1166,7 @@ export function UnifiedRightPanel({
         }
         if (action === 'copy-relative-path') {
             const path = unifiedPanelRelativeFilePath(tab);
-            if (path) void copyToClipboard(path).catch(err => console.error('Failed to copy relative file path:', err));
+            if (path) void copyText(path);
             return;
         }
         if (action === 'reveal-in-explorer') {

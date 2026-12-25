@@ -42,6 +42,7 @@ import {
 } from './markdown-document/markdownReviewSelection';
 import { tasksFiles } from '../tasks/tasksRpc';
 import { tr } from '../../i18n';
+import { copyText } from '../utils/format';
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdx']);
 
@@ -647,10 +648,9 @@ export function MarkdownReviewEditor({
         const absolutePath = resolveAbsolutePath(filePath) || tr('shared.unknownFile');
         const pathLabel = absolutePath || tr('shared.unknownFile');
         const formatted = `${pathLabel}\n\`\`\`\n${text}\n\`\`\``;
-        try {
-            await navigator.clipboard.writeText(formatted);
+        if (await copyText(formatted, { quiet: true })) {
             addToast(tr('shared.copiedWithContext'), 'success');
-        } catch {
+        } else {
             addToast(tr('shared.failedToCopyClipboardAccessDenied'), 'error');
         }
     }, [savedSelection, rawContent, filePath, resolveAbsolutePath, addToast]);
