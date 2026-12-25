@@ -798,8 +798,16 @@ impl<'a> BranchService<'a> {
         )
     }
 
-    fn pulled(&self, result: Result<String, String>, message: &str) -> Json {
-        match result {
+    fn pulled(&self, pull: impl FnOnce() -> Result<String, String>, message: &str) -> Json {
+        let git = |args: &[&str], network| {
+            if network {
+                self.network_git(args)
+            } else {
+                self.git(args)
+            }
+        };
+        let before = submodules::snapshot(&git);
+        match pull() {
             Err(error) => {
                 let error = error.replacen(
                     "git -c submodule.recurse=false -c fetch.recurseSubmodules=false pull",
@@ -809,13 +817,7 @@ impl<'a> BranchService<'a> {
                 self.log(message, Some(&error));
                 fail(error)
             }
-            Ok(_) => match submodules::sync(&|args, network| {
-                if network {
-                    self.network_git(args)
-                } else {
-                    self.git(args)
-                }
-            }) {
+            Ok(_) => match submodules::sync(&git, before) {
                 Some(output) => obj(vec![("success", Json::Bool(true)), ("output", s(output))]),
                 None => ok(),
             },
@@ -823,21 +825,25 @@ impl<'a> BranchService<'a> {
     }
 
     fn pull_current_branch(&self, rebase: bool) -> Json {
-        let result = self.current_branch_upstream().and_then(|(remote, remote_ref)| {
-            let mut args = vec![
-                "-c",
-                "submodule.recurse=false",
-                "-c",
-                "fetch.recurseSubmodules=false",
-                "pull",
-            ];
-            if rebase {
-                args.push("--rebase");
-            }
-            args.extend(["--no-tags", "--", &remote, &remote_ref]);
-            self.network_git(&args)
-        });
-        self.pulled(result, "Failed to pull current branch")
+        self.pulled(
+            || {
+                self.current_branch_upstream().and_then(|(remote, remote_ref)| {
+                    let mut args = vec![
+                        "-c",
+                        "submodule.recurse=false",
+                        "-c",
+                        "fetch.recurseSubmodules=false",
+                        "pull",
+                    ];
+                    if rebase {
+                        args.push("--rebase");
+                    }
+                    args.extend(["--no-tags", "--", &remote, &remote_ref]);
+                    self.network_git(&args)
+                })
+            },
+            "Failed to pull current branch",
+        )
     }
 
     fn fetch_current_branch(&self) -> Json {
@@ -1450,7 +1456,7 @@ impl<'a> BranchService<'a> {
                 if flag("rebase") {
                     args.push("--rebase");
                 }
-                self.pulled(self.network_git(&args), "Failed to pull")
+                self.pulled(|| self.network_git(&args), "Failed to pull")
             }
             "pullCurrentBranch" => self.pull_current_branch(flag("rebase")),
             "rebaseAutosquash" => {

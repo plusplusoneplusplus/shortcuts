@@ -175,6 +175,87 @@ describe('pulling repositories with submodules', () => {
         expect(git(child, 'rev-parse', 'HEAD')).toBe(localHead);
     });
 
+    it('silently keeps a newer published checkout when the recorded commit is unchanged', async () => {
+        const child = path.join(work, subPath);
+        commit(subAuthor, 'tracked.txt', 'newer');
+        git(subAuthor, 'push', '-q');
+        fetchSubmodule();
+        git(child, 'merge', '--ff-only', 'origin/main');
+        const newer = git(child, 'rev-parse', 'HEAD');
+        commit(author, 'other.txt', 'unrelated');
+        git(author, 'push', '-q');
+
+        const result = await new BranchService().pullCurrentBranch(work);
+        expect(result.success).toBe(true);
+        expect(result.output).toBeUndefined();
+        expect(git(child, 'rev-parse', 'HEAD')).toBe(newer);
+        expect(git(work, 'rev-parse', 'HEAD')).toBe(git(author, 'rev-parse', 'HEAD'));
+    });
+
+    it('reports a newer published checkout when the recorded commit changes elsewhere', async () => {
+        const child = path.join(work, subPath);
+        const previous = git(subAuthor, 'rev-parse', 'HEAD');
+        commit(subAuthor, 'tracked.txt', 'newer');
+        git(subAuthor, 'push', '-q');
+        fetchSubmodule();
+        git(child, 'merge', '--ff-only', 'origin/main');
+        const newer = git(child, 'rev-parse', 'HEAD');
+        const tree = git(subAuthor, 'rev-parse', `${previous}^{tree}`);
+        const other = git(subAuthor, 'commit-tree', tree, '-p', previous, '-m', 'other branch');
+        git(subAuthor, 'push', '-q', 'origin', `${other}:refs/heads/other`);
+        git(author, 'update-index', '--cacheinfo', `160000,${other},${subPath}`);
+        git(author, 'commit', '-qm', 'move submodule elsewhere');
+        git(author, 'push', '-q');
+        fetchSubmodule();
+
+        const result = await new BranchService().pullCurrentBranch(work);
+        expect(result.success).toBe(true);
+        expect(result.output).toContain(subPath);
+        expect(result.output).toContain(newer.slice(0, 7));
+        expect(git(child, 'rev-parse', 'HEAD')).toBe(newer);
+        expect(git(work, 'rev-parse', 'HEAD')).toBe(git(author, 'rev-parse', 'HEAD'));
+        const next = await new BranchService().pullCurrentBranch(work);
+        expect(next.success).toBe(true);
+        expect(next.output).toBeUndefined();
+        expect(git(child, 'rev-parse', 'HEAD')).toBe(newer);
+    });
+
+    it('moves a checkout that matched the old recorded commit to another branch', async () => {
+        const child = path.join(work, subPath);
+        const tree = git(subAuthor, 'rev-parse', 'HEAD^{tree}');
+        const other = git(subAuthor, 'commit-tree', tree, '-m', 'unrelated branch');
+        git(subAuthor, 'push', '-q', 'origin', `${other}:refs/heads/other`);
+        git(author, 'update-index', '--cacheinfo', `160000,${other},${subPath}`);
+        git(author, 'commit', '-qm', 'move submodule to another branch');
+        git(author, 'push', '-q');
+        fetchSubmodule();
+
+        const result = await new BranchService().pullCurrentBranch(work);
+        expect(result.success).toBe(true);
+        expect(result.output).toBeUndefined();
+        expect(git(child, 'rev-parse', 'HEAD')).toBe(other);
+    });
+
+    it('moves a checkout behind both the old and new recorded commits', async () => {
+        const child = path.join(work, subPath);
+        advance();
+        fetchSubmodule();
+        git(work, '-c', 'fetch.recurseSubmodules=false', 'pull', '--ff-only');
+        commit(subAuthor, 'tracked.txt', 'third');
+        git(subAuthor, 'push', '-q');
+        git(path.join(author, subPath), 'fetch', '-q', 'origin');
+        git(path.join(author, subPath), 'merge', '--ff-only', 'origin/main');
+        git(author, 'add', subPath);
+        git(author, 'commit', '-qm', 'move submodule again');
+        git(author, 'push', '-q');
+        fetchSubmodule();
+
+        const result = await new BranchService().pullCurrentBranch(work);
+        expect(result.success).toBe(true);
+        expect(result.output).toBeUndefined();
+        expect(git(child, 'rev-parse', 'HEAD')).toBe(git(subAuthor, 'rev-parse', 'HEAD'));
+    });
+
     it('names a submodule with an unpushed commit in a dirty skip', async () => {
         const child = path.join(work, subPath);
         identity(child);

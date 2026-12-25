@@ -1,10 +1,17 @@
 //! Conservative submodule synchronization for pulls.
 
+use std::collections::HashMap;
+
 pub(super) type Git<'a> = dyn Fn(&[&str], bool) -> Result<String, String> + 'a;
 
 struct Link {
     path: String,
     target: String,
+}
+
+pub(super) struct Before {
+    recorded: String,
+    head: Option<String>,
 }
 
 fn links(git: &Git<'_>, parent: &str) -> Result<Vec<Link>, String> {
@@ -186,7 +193,37 @@ fn update(git: &Git<'_>, parent: &str, link: &Link, no_fetch: bool) -> Result<()
         .map_err(|_| "could not update; check its connection and permissions".to_owned())
 }
 
-fn sync_at(git: &Git<'_>, parent: &str, warnings: &mut Vec<String>) {
+fn snapshot_at(
+    git: &Git<'_>,
+    parent: &str,
+    recorded: &mut HashMap<String, Before>,
+) -> Result<(), String> {
+    for link in links(git, parent)? {
+        let path = child(parent, &link.path);
+        let head =
+            head(git, parent, &link).map_err(|error| format!("Submodule {path}: {error}"))?;
+        let initialized = head.is_some();
+        recorded.insert(path.clone(), Before { recorded: link.target, head });
+        if initialized {
+            snapshot_at(git, &path, recorded)?;
+        }
+    }
+    Ok(())
+}
+
+/// Record each initialized checkout's indexed submodules before pulling.
+pub(super) fn snapshot(git: &Git<'_>) -> Result<HashMap<String, Before>, String> {
+    let mut recorded = HashMap::new();
+    snapshot_at(git, ".", &mut recorded)?;
+    Ok(recorded)
+}
+
+fn sync_at(
+    git: &Git<'_>,
+    parent: &str,
+    before: &HashMap<String, Before>,
+    warnings: &mut Vec<String>,
+) {
     let entries = match links(git, parent) {
         Ok(entries) => entries,
         Err(error) => {
@@ -205,6 +242,31 @@ fn sync_at(git: &Git<'_>, parent: &str, warnings: &mut Vec<String>) {
             }
         };
         if current != link.target {
+            let previous = before.get(&path);
+            let matched_before = previous.is_some_and(|previous| {
+                previous.recorded == current && previous.head.as_deref() == Some(current.as_str())
+            });
+            if !matched_before {
+                let commit = format!("{}^{{commit}}", link.target);
+                let available = git(&["-C", &path, "cat-file", "-e", &commit], false)
+                    .map(|_| ())
+                    .or_else(|_| fetch_target(git, &path, &link.target));
+                if let Err(error) = available {
+                    warnings.push(format!("Submodule {path}: {error}"));
+                    continue;
+                }
+                if git(&["-C", &path, "merge-base", "--is-ancestor", &current, &link.target], false)
+                    .is_err()
+                {
+                    if previous.map(|previous| &previous.recorded) != Some(&link.target) {
+                        warnings.push(format!(
+                            "Submodule {path} stays at {}, which is not the recorded commit",
+                            &current[..current.len().min(7)]
+                        ));
+                    }
+                    continue;
+                }
+            }
             if let Err(error) = safe_to_move(git, &path, &link.target, true)
                 .and_then(|()| update(git, parent, &link, false))
             {
@@ -212,14 +274,22 @@ fn sync_at(git: &Git<'_>, parent: &str, warnings: &mut Vec<String>) {
                 continue;
             }
         }
-        sync_at(git, &path, warnings);
+        sync_at(git, &path, before, warnings);
     }
 }
 
 /// Synchronize initialized submodules, keeping unsafe ones untouched.
-pub(super) fn sync(git: &Git<'_>) -> Option<String> {
+pub(super) fn sync(
+    git: &Git<'_>,
+    before: Result<HashMap<String, Before>, String>,
+) -> Option<String> {
     let mut warnings = Vec::new();
-    sync_at(git, ".", &mut warnings);
+    match before {
+        Ok(before) => sync_at(git, ".", &before, &mut warnings),
+        Err(error) => {
+            warnings.push(format!("Could not inspect submodules before pulling: {error}"))
+        }
+    }
     if warnings.is_empty() {
         None
     } else {
