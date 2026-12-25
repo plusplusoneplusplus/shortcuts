@@ -16,6 +16,7 @@ import { useUnifiedPanelHost } from './unifiedPanelHost';
 import { activeTabId, openTab, unifiedTabId, type OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { browserOpenInput, gitPageInput, notesPageInput, openCocPageTab } from './unifiedBrowserTabs';
 import { tr } from '../../../../i18n';
+import { requestGitNavigatorDetail } from './gitNavigatorContext';
 
 export type PanelWorkspaceResourceKind = 'notes' | 'settings' | 'terminal' | 'git' | 'pull-requests';
 type PanelTabResourceKind = Exclude<PanelWorkspaceResourceKind, 'settings' | 'terminal' | 'notes' | 'git'>;
@@ -84,7 +85,7 @@ export function panelGitInput(
 export function openPanelWorkspaceResource(
     kind: PanelWorkspaceResourceKind,
     owner: PanelWorkspaceResourceOwner,
-    options: { notePath?: string; gitMemberId?: string; view?: PersistedGitView } = {},
+    options: { notePath?: string; gitMemberId?: string; view?: PersistedGitView; backgroundGitView?: boolean } = {},
 ): string {
     let id = '';
     if (kind === 'settings' || kind === 'terminal') {
@@ -111,6 +112,7 @@ export function openPanelWorkspaceResource(
             id = activeTabId(opened, owner.chatId) ?? unifiedTabId(input);
             return opened;
         });
+        if (options.view && !options.backgroundGitView) requestGitNavigatorDetail(owner.workspaceId);
     } else {
         const input = panelWorkspaceResourceInput(kind, owner);
         id = unifiedTabId(input);

@@ -134,6 +134,8 @@ test.describe('Remove from CoC — remote repos (AC-02)', () => {
         page,
         serverUrl,
     }) => {
+        // A server that goes away shows as offline up to 15 s later, half of the usual limit.
+        test.slow();
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-rm-remote-off-'));
         const secondary = await startSecondaryServer();
         try {
@@ -152,7 +154,7 @@ test.describe('Remove from CoC — remote repos (AC-02)', () => {
             // Now the owning server disappears.
             await secondary.stop();
             await expect
-                .poll(() => remoteServerStatus(serverUrl, registered.id), { timeout: 20_000 })
+                .poll(() => remoteServerStatus(serverUrl, registered.id), { timeout: 40_000 })
                 .toBe('offline');
 
             await page.reload();

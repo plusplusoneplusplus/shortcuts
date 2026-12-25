@@ -134,7 +134,7 @@ function createRepoFilesFacade(rpc: Client<typeof FileService>) {
 
         async readBlob(repoId: string, path: string, options: Signal = {}) {
             const res = await rpc.getFile({ root: root(repoId), path }, { signal: options.signal });
-            return { content: res.content, encoding: res.binary ? 'base64' as const : 'utf-8' as const, mimeType: res.mimeType, revision: res.file?.revision || undefined };
+            return { content: res.content, encoding: res.binary ? 'base64' as const : 'utf-8' as const, mimeType: res.mimeType, invalidUtf8: res.invalidUtf8, revision: res.file?.revision || undefined };
         },
 
         async writeBlob(repoId: string, path: string, content: string, baseRevision: string) {

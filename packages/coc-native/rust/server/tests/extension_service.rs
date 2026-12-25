@@ -181,7 +181,7 @@ async fn changes_a_repos_llm_tools_and_tells_node() {
 }
 
 #[tokio::test]
-async fn reads_the_plugin_store_and_leaves_sandboxes_to_node() {
+async fn reads_the_plugin_store_for_projects_and_sandboxes() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("plugins")).unwrap();
     let source = json!({ "kind": "github", "host": "github.com", "owner": "o", "repo": "m" });
@@ -197,19 +197,17 @@ async fn reads_the_plugin_store_and_leaves_sandboxes_to_node() {
     let answer = call(&registry, "ListExtensions", json!({ "available": true })).await.unwrap();
     let ids: Vec<_> = answer["extensions"].as_array().unwrap().iter().map(|e| &e["id"]).collect();
     assert_eq!(ids, ["plugin:global@coc", "plugin:new@m", "marketplace:m"]);
-    for (method, body) in [
-        ("ListExtensions", json!({ "projectId": "sandbox-1" })),
-        (
-            "UpdateExtension",
-            json!({
-                "extension": { "id": "plugin:global@coc", "projectSetting": "EXTENSION_SETTING_OFF" },
-                "updateMask": "projectSetting", "projectId": "sandbox-1",
-            }),
-        ),
-    ] {
-        let answer = call(&registry, method, body.clone()).await;
-        assert_eq!(answer, Err(Answer::Decline), "{method} {body}");
-    }
+    // A sandbox that came with none of its own has this server's.
+    let list = json!({ "kinds": ["EXTENSION_KIND_PLUGIN"], "projectId": "sandbox-1" });
+    let answer = call(&registry, "ListExtensions", list).await.unwrap();
+    let ids: Vec<_> = answer["extensions"].as_array().unwrap().iter().map(|e| &e["id"]).collect();
+    assert_eq!(ids, ["plugin:global@coc"]);
+    let off = json!({
+        "extension": { "id": "plugin:global@coc", "projectSetting": "EXTENSION_SETTING_OFF" },
+        "updateMask": "projectSetting", "projectId": "sandbox-1",
+    });
+    let answer = call(&registry, "UpdateExtension", off).await.unwrap();
+    assert_eq!(answer["extension"]["projectSetting"], "EXTENSION_SETTING_OFF");
 
     let (registry, _) = front(dir.path(), false, false).await;
     let Err(Answer::Error(error)) = call(&registry, "ListExtensions", json!({})).await else {

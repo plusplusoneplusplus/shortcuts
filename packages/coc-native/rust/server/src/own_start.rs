@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::RestartPolicy;
+use coc_native_core::store::tool_inventory::ensure_tool_inventory_table;
+use coc_native_core::store::turn_performance::ensure_turn_performance_table;
 
 use crate::command_line::{self, Parsed};
 use crate::live_config::Snapshot;
@@ -196,6 +198,12 @@ fn open_all(
     }
     if let Some(chats) = &stores.chats {
         chats.open(folder).map_err(|error| error.message)?;
+        // Pages read these before the first turn writes one.
+        if let Some(database) = chats.get() {
+            let made = ensure_turn_performance_table(&database)
+                .and_then(|()| ensure_tool_inventory_table(&database));
+            made.map_err(|error| format!("cannot prepare the chat database: {error}"))?;
+        }
     }
     if let Some(git_ops) = &stores.git_ops {
         git_ops.open_in(folder).map_err(|error| error.message)?;
@@ -210,7 +218,7 @@ fn open_all(
 /// The coc package's `dist`: `entry`'s folder, or in the desktop app, which has
 /// its own `entry`, that of the package beside it. What a program outside the
 /// app's archive reads is unpacked next to it.
-fn coc_dist(entry: &Path) -> PathBuf {
+pub(crate) fn coc_dist(entry: &Path) -> PathBuf {
     let dist = entry.parent().unwrap_or(entry);
     let coc = Path::new("node_modules").join("@plusplusoneplusplus").join("coc").join("dist");
     let installed = dist.ancestors().map(|dir| unpacked(&dir.join(&coc)));

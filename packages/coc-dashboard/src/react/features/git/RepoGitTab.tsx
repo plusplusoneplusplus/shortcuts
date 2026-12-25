@@ -248,10 +248,10 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                 if (commits.length) openNavigatorDetail?.();
             }),
             selectCommitFile: open(rawSelection.selectCommitFile),
-            navigateToCommitFile: open(rawSelection.navigateToCommitFile),
+            navigateToCommitFile: guard(rawSelection.navigateToCommitFile),
             selectBranchRange: open(rawSelection.selectBranchRange),
             selectBranchFile: open(rawSelection.selectBranchFile),
-            navigateToBranchFile: open(rawSelection.navigateToBranchFile),
+            navigateToBranchFile: guard(rawSelection.navigateToBranchFile),
             selectWorkingTreeFile: (filePath: string, stage: 'staged' | 'unstaged' | 'untracked') => {
                 // Re-clicking the file already shown is not a navigation.
                 const current = rawSelection.getView();
@@ -264,7 +264,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             selectWorkingTreeAll: open(rawSelection.selectWorkingTreeAll),
             selectWorkingTreeComments: open(rawSelection.selectWorkingTreeComments),
             selectBranchRangeComments: open(rawSelection.selectBranchRangeComments),
-            lookupCommit: guard(rawSelection.lookupCommit),
+            lookupCommit: guard((sha: string) => rawSelection.lookupCommit(sha, openNavigatorDetail ?? undefined)),
         };
     }, [
         guard, rawSelection.selectCommit, rawSelection.selectCommits, rawSelection.selectCommitFile,

@@ -291,7 +291,7 @@ jobs:
             node_modules
             packages/*/node_modules
           lookup-only: true
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ runner.os == 'Linux' && 'glibc-' || '' }}${{ hashFiles('package-lock.json') }}
       - if: steps.lookup.outputs.cache-hit != 'true'
         uses: ./.github/actions/node-deps
 
@@ -564,7 +564,10 @@ jobs:
   # The macOS leg of coc-native, as its own job so the Linux and Windows
   # consumers never wait on the macOS runner queue. Only the
   # macOS consumers below wait on it; the ci gate still requires it. It waits
-  # for macos-go, so a pull request builds it only once Linux passed.
+  # for macos-go, so a pull request builds it only once Linux passed. The
+  # explicit result check: a bare condition means success() of every job
+  # upstream, so on a manual or nightly run one red Linux job would skip
+  # macOS too, although macos-go let it through.
   coc-native-macos:
     name: coc-native-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -572,7 +575,7 @@ jobs:
       group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-macos', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-macos', matrix.os) }}
       cancel-in-progress: false
     needs: [changes, macos-go]
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'
+    if: ${{ !cancelled() && needs.macos-go.result == 'success' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}
     env: *coc-native-env
     strategy:
       matrix:
@@ -651,7 +654,7 @@ jobs:
     name: native-rust-checks-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: [changes, macos-go]
-    if: github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.macos == 'true'
+    if: ${{ !cancelled() && needs.macos-go.result == 'success' && github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.macos == 'true' }}
     env: *rust-checks-env
     strategy:
       matrix:
@@ -991,7 +994,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    steps:
+    steps: &e2e-steps
       - uses: actions/checkout@v5
         with:
           submodules: recursive
@@ -1046,9 +1049,26 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-shard-${{ matrix.shard }}
+          name: playwright-report-${{ github.job }}-${{ matrix.shard }}
           path: packages/coc/playwright-report/
           retention-days: 7
+
+  # The same browser tests on a coc-server without a Node server. Nightly, or by hand.
+  e2e-without-node:
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    needs: [coc-native-linux, build-server]
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
+      options: --ipc=host
+    timeout-minutes: 15
+    env:
+      COC_E2E_WITHOUT_NODE: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps: *e2e-steps
 
   # The same comparisons with every part that coc-server can own switched on.
   # The other jobs turn on only what a test is about. Nightly, or by hand.
@@ -1210,6 +1230,18 @@ jobs:
       - name: Run coc-desktop tests
         working-directory: packages/coc-desktop
         run: npm run test:run
+
+      # Two coc-servers without Node, one starting threads on the other.
+      # coc-serve-smoke runs it on Linux and Windows.
+      - name: Run projects on two servers without Node
+        if: runner.os == 'macOS'
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          COC_SERVER_BIN=$(ls "$PWD"/../coc-native/coc-server.darwin-*)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance/rust-front-own-project-care.conformance.test.ts
 
       # macOS runs these on main only, where its scarce runners are spent once
       # per day rather than once per pull request push.

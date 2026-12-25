@@ -77,6 +77,7 @@ mod own_browser;
 mod own_canvases;
 mod own_cards;
 mod own_changes;
+mod own_chat_activity;
 pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
@@ -103,6 +104,7 @@ pub mod own_start;
 mod own_stop;
 pub mod own_turn_tools;
 pub mod owner_defaults;
+mod page;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
@@ -174,6 +176,7 @@ pub mod turn_writes;
 pub mod turns;
 mod usage_limits;
 pub mod voice;
+pub mod warmth;
 pub mod watch_checks;
 pub mod web_pages;
 pub mod websocket;
@@ -339,7 +342,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         let settings = CliSettings::for_process(entry).ok_or("the home folder is not known")?;
         let home = settings.home.clone();
         Some(Arc::new(CopilotProvider::new(
-            CopilotClis::new(settings),
+            CopilotClis::new(settings, chats.warmth().clone()),
             chats.clone(),
             home,
             wsl.clone(),
@@ -479,12 +482,7 @@ impl Ended {
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
     owner_defaults::take();
-    let found = || {
-        let exe = std::env::current_exe().ok();
-        let cwd = std::env::current_dir().ok();
-        cli::find_entry(exe.as_deref(), cwd.as_deref())
-    };
-    let entry = options.entry.clone().or_else(found).ok_or(
+    let entry = cli::entry(options.entry.clone()).ok_or(
         "cannot find packages/coc/dist/index.js; build packages/coc or pass --entry (or COC_SERVER_ENTRY)",
     )?;
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build();
@@ -897,13 +895,20 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
+                    if options.open_page {
+                        page::open(public);
+                    }
                     if let Some(answers) = own_answers {
                         answers.start_extensions(&command.node).await;
                         answers.begin().await;
                         own = Some(answers);
-                        eprintln!("[coc-server] ready, without Node, so these are missing:");
-                        for line in missing() {
-                            eprintln!("[coc-server]   - {line}");
+                        eprintln!("[coc-server] ready, without Node");
+                        let missing = missing();
+                        if !missing.is_empty() {
+                            eprintln!(
+                                "[coc-server] missing is what these leave to Node: {}",
+                                missing.join(", ")
+                            );
                         }
                         continue;
                     }

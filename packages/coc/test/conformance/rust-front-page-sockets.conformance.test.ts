@@ -254,6 +254,8 @@ describe.skipIf(why !== undefined)(`Rust front page sockets${why ? ` [skipped: $
             await page.next('browser-command');
             await server.configure({ 'browserControl.enabled': false });
             out.push(await off);
+            // The agent's answer does not wait for what the window is told.
+            await page.next('browser-command-cancel');
             await page.close();
             return [out, page.got];
         });

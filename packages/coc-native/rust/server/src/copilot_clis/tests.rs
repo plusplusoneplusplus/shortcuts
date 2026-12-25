@@ -25,12 +25,15 @@ pub(crate) fn setup(node: String, env: &[(&str, &str)]) -> Setup {
         .filter_map(|name| Some((name.to_owned(), std::env::var(name).ok()?)))
         .collect();
     all.extend(env.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())));
-    let clis = CopilotClis::new(CliSettings {
-        start_dir: home.path().to_owned(),
-        program: Some((node, vec![script.to_string_lossy().into_owned()])),
-        home: home.path().to_owned(),
-        env: all,
-    });
+    let clis = CopilotClis::new(
+        CliSettings {
+            start_dir: home.path().to_owned(),
+            program: Some((node, vec![script.to_string_lossy().into_owned()])),
+            home: home.path().to_owned(),
+            env: all,
+        },
+        Warmth::default(),
+    );
     Setup { clis, home }
 }
 
@@ -213,12 +216,15 @@ async fn a_start_that_cannot_work_says_why_and_leaves_nothing() {
     assert!(error.contains("does not exist or is not a directory"), "{error}");
     setup.warm("chat").await.release(false).await;
 
-    let none = CopilotClis::new(CliSettings {
-        start_dir: setup.home.path().to_owned(),
-        program: None,
-        home: setup.home.path().to_owned(),
-        env: Env::new(),
-    });
+    let none = CopilotClis::new(
+        CliSettings {
+            start_dir: setup.home.path().to_owned(),
+            program: None,
+            home: setup.home.path().to_owned(),
+            env: Env::new(),
+        },
+        Warmth::default(),
+    );
     let error = none.acquire(&CliRequest::default()).await.err().unwrap();
     assert!(error.starts_with("Copilot CLI runtime not found"), "{error}");
 }

@@ -99,7 +99,7 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
         isDirty, isSaving, editedContent, onChange: recordEdit, save: writeFile, discard: discardEdits,
     } = content;
 
-    const viewOnly = readOnly || isOversized || deleting;
+    const viewOnly = readOnly || isOversized || deleting || blob?.invalidUtf8 === true;
     const latestEditRef = useRef(editedContent);
     latestEditRef.current = editedContent;
     useEffect(() => {
@@ -118,7 +118,7 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
     // A live repo document, or not. A trusted absolute path belongs to no workspace, an oversize file is shown
     // truncated and must never be sent as if it were complete, and a binary blob has no text to synchronize.
     const languageEnabled = !readOnly && !loading && !error
-        && blob?.encoding === 'utf-8' && !isOversized;
+        && blob?.encoding === 'utf-8' && !blob.invalidUtf8 && !isOversized;
     const languageDocument = useLanguageDocument({
         workspaceId,
         routingRef,
@@ -136,7 +136,7 @@ export function useFilePreviewSession({ identity, fileName, markdownPreview, rev
 
     // ── Markdown raw/rendered mode ──────────────────────────────────────────
     const canPreviewMarkdown = markdownPreview && identity.kind !== 'trusted' && !isOversized
-        && displayBlob?.encoding === 'utf-8' && /\.(md|markdown)$/i.test(fileName);
+        && displayBlob?.encoding === 'utf-8' && !displayBlob.invalidUtf8 && /\.(md|markdown)$/i.test(fileName);
     const startsRaw = reveal.line !== undefined || rawSource !== undefined;
     const [rawMarkdown, setRawMarkdownState] = useState(startsRaw);
     // The mode the pane is heading to, set before React renders it. A model mount that React flushes while the raw

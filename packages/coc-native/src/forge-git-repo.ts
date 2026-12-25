@@ -309,7 +309,7 @@ export type PullRequestGit = typeof pullRequestGit;
 
 // ── Git ops store (was forge's git/git-ops-store.ts) ────────────────────────
 
-export type GitOpType = 'pull' | 'push' | 'fetch' | 'rebase-autosquash' | 'rebase-continue' | 'rebase-abort' | 'merge-continue' | 'merge-abort' | 'rebase-reorder' | 'reword' | 'drop-commit' | 'cherry-pick-transfer';
+export type GitOpType = 'pull' | 'push' | 'fetch' | 'rebase-autosquash' | 'rebase-continue' | 'rebase-abort' | 'merge-continue' | 'merge-abort' | 'cherry-pick-continue' | 'revert-continue' | 'am-continue' | 'rebase-reorder' | 'reword' | 'drop-commit' | 'cherry-pick-transfer';
 export type GitOpStatus = 'running' | 'success' | 'failed' | 'interrupted';
 
 export interface GitOpWorkspaceMetadata {

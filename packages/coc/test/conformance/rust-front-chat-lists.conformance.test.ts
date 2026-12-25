@@ -110,7 +110,6 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
         await get({ id: 'finished' });
     });
 
-    // The project feed needs the task queues (#2815): with every switch on,
     it('builds the same project feed', async () => {
         await list({ projectId: project, projectFeed: {} });
     });

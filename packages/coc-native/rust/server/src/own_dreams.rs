@@ -133,7 +133,6 @@ impl OwnDreams {
         let task = dream_task(repo, manual, &config, auto)?;
         let id = self.queues.add(task).await??;
         self.changes.tell("chat-changed", &json!({ "chatId": format!("{QUEUE_PREFIX}{id}") }));
-        self.changes.tell("queue-changed", &Value::Null);
         Ok(id)
     }
 

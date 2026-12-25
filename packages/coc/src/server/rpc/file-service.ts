@@ -322,7 +322,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 const blob = await read(path);
                 const binary = blob.encoding === 'base64';
                 const size = binary ? Buffer.from(blob.content, 'base64').length : Buffer.byteLength(blob.content);
-                return { file: file({ path, name: nameOf(path), size: BigInt(size), revision: repoRevision(blob.content, binary) }), content: blob.content, binary, mimeType: blob.mimeType };
+                return { file: file({ path, name: nameOf(path), size: BigInt(size), revision: repoRevision(blob.content, binary) }), content: blob.content, binary, mimeType: blob.mimeType, invalidUtf8: blob.invalidUtf8 };
             },
             async create(path, isDir, content, binary) {
                 if (isDir) {throw new ConnectError('folders can\'t be created in a repo root', Code.InvalidArgument);}

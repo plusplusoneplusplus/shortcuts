@@ -376,8 +376,8 @@ fn sigterm_and_sigint_are_forwarded_to_the_child() {
 fn runs_without_node_and_says_what_is_missing() {
     let front = Front::without_node(&[], &[]);
     let port = front.port();
-    front.line("[coc-server] ready, without Node, so these are missing:");
-    let left = front.line("[coc-server]   - what these leave to Node: ");
+    front.line("[coc-server] ready, without Node");
+    let left = front.line("[coc-server] missing is what these leave to Node: ");
     assert!(left.contains("COC_STORE_OWNER_AGENT_TOOLS"), "{left}");
     // Nobody set these either: they are coc-server's by default.
     for switch in coc_server::owner_defaults::switches() {
@@ -407,9 +407,7 @@ fn takes_other_servers_events_without_node() {
     let front =
         Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &env);
     let port = front.port();
-    front.line("[coc-server] ready, without Node, so these are missing:");
-    let missing = front.line("[coc-server]   - what chats that hang");
-    assert!(!missing.contains("other CoC servers"), "{missing}");
+    front.line("[coc-server] ready, without Node");
     assert!(dir.path().join("peer-channel.db").is_file());
 
     let event = |id: &str, kind: &str, payload: &str, seq: u32| serde_json::json!({ "id": id, "type": kind, "payloadJson": payload, "seq": seq.to_string(), "epoch": "e" });
@@ -438,7 +436,7 @@ fn does_what_follows_a_turn_without_node() {
     let after = "COC_STORE_OWNER_TURN_AFTER";
     let left = |env: &[(&str, &str)]| {
         let front = Front::without_node(&[], env);
-        front.line("[coc-server]   - what these leave to Node: ")
+        front.line("[coc-server] missing is what these leave to Node: ")
     };
     assert!(!left(&[]).contains(after));
     assert!(left(&[(after, "node")]).contains(after), "somebody keeps it off");

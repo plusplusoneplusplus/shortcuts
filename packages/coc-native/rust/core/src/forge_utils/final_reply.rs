@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::js_trim;
 
 /// Tools a reply ends with that never replace its text.
-const EPILOGUE_TOOLS: [&str; 3] = ["suggest_follow_ups", "react", "update_checklist"];
+pub(crate) const EPILOGUE_TOOLS: [&str; 3] = ["suggest_follow_ups", "react", "update_checklist"];
 
 static PARAGRAPH_BREAK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\n\s*\n").expect("valid pattern"));

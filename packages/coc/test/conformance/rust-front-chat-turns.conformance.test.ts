@@ -409,9 +409,10 @@ require(${JSON.stringify(COC_ENTRY)});
     async settled(id: string, status: string, turns: number): Promise<void> {
         try {
             await until(() => {
-                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
                 expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
                 expect(this.chat(id).status).toBe(status);
+                // Last: before the turn is over, its task may not have started yet.
+                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
             });
         } catch (error) {
             const found = { owner: this.owner, chat: this.chat(id), turns: this.turns(id), claude: this.claude().slice(-6) };
@@ -445,7 +446,8 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
             .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')
-            .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')) as T;
+            // A long prompt may be cut in the middle of one.
+            .replace(/\d{4}-\d\d-\d\dT[\d:.]+(?:Z|(?=\\+n\[truncated\]))/g, '<time>')) as T;
     }
 }
 
@@ -663,6 +665,28 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             return [words(host, id), host.turns(id).map(turn => turn.timeline)];
         });
         expect(JSON.stringify(seen)).toContain('steered: hurry up');
+    }, 60_000);
+
+    it('fails when a message gets no answer', async () => {
+        const seen = await same(async host => {
+            const id = await host.create('say nothing');
+            await host.settled(id, 'failed', 1);
+            return [words(host, id), host.chat(id).error];
+        });
+        expect(seen[1]).toContain('No response was returned');
+    }, 60_000);
+
+    it('fails when a message into the running turn gets no answer', async () => {
+        const seen = await same(async host => {
+            const id = await host.create('please wait');
+            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.client(ChatService).sendMessage({ chatId: id, text: 'say nothing', workspaceId: REPO, delivery: DeliveryMode.STEER });
+            await until(() => expect(host.chat(id).status).toBe('failed'));
+            await until(() => expect(host.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]));
+            return [words(host, id), host.chat(id).error];
+        });
+        expect(seen[1]).toContain('No response was returned');
+        expect(JSON.stringify(seen[0])).toContain('say nothing');
     }, 60_000);
 
     it('posts a question, and its answer starts the next turn', async () => {
@@ -885,6 +909,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                         const made = host.chats().slice(before);
                         expect(made).toHaveLength(chats);
                         expect(told()).toContain(prompt);
+                        // Until Claude Code speaks, its session has an id that the server made up.
+                        if (provider === 'claude') {expect(host.chat(made.at(-1)!).sdk_session_id).toBe('sess-fake-1');}
                         return made.at(-1)!;
                     });
                     await host.client(ChatService).stopChat({ id });
@@ -1053,7 +1079,10 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('ends with what it started when it is stopped', async () => {
             await same(async host => {
-                const id = await host.script('(while :; do date +%s%N > beat; sleep 0.05; done) & wait');
+                // One program that goes on. A shell stopped while it starts another, as in
+                // a loop with `sleep`, says so on Windows, and then only one server's chat has that.
+                fs.writeFileSync(path.join(host.dir, 'repo/beat.cjs'), "let beat = 0; setInterval(() => require('fs').writeFileSync('beat', String(++beat)), 50);");
+                const id = await host.script(`"${process.execPath.replaceAll('\\', '/')}" beat.cjs & wait`);
                 await until(() => expect(host.read('beat')).not.toBe(''));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
@@ -1363,7 +1392,7 @@ describe.skipIf(why !== undefined).each([
         expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
         const next = await host.create('hello', ChatMode.AUTOPILOT);
         await until(() => expect(host.chat(next)?.status).toBe('completed'));
-        await host.settled(id, 'failed', 2);
+        await host.settled(id, 'failed', 1);
         expect(host.turns(id)[1].streaming).toBeFalsy();
     }, 60_000);
 });

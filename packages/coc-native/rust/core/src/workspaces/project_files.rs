@@ -208,6 +208,29 @@ pub fn write(root: &str, relative: &str, data: &[u8]) -> Outcome {
     entry_for(&target)
 }
 
+/// Refuse text writes to an existing file that is not valid UTF-8.
+pub fn check_text(root: &str, relative: &str) -> Result<(), OpError> {
+    let target = resolve(root, relative)?;
+    match fs::metadata(&target.absolute) {
+        Ok(metadata) if !metadata.is_file() => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(OpError::fs(&error, "stat", &target.absolute, None)),
+    }
+    match fs::read(&target.absolute) {
+        Ok(bytes) if std::str::from_utf8(&bytes).is_err() => invalid("File is not UTF-8 text"),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(OpError::fs(&error, "open", &target.absolute, None)),
+    }
+}
+
+/// Write text only when an existing file can be represented as UTF-8.
+pub fn write_text(root: &str, relative: &str, content: &str) -> Outcome {
+    check_text(root, relative)?;
+    write(root, relative, content.as_bytes())
+}
+
 fn create_folder(root: &str, relative: &str) -> Outcome {
     make_dir(root)?;
     let target = resolve(root, relative)?;
