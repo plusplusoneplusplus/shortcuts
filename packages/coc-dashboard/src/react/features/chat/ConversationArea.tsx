@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { getUserTurnReaction } from './conversation/reactions';
 import { latestChecklist } from './conversation/checklist';
 import { ChecklistCard } from './conversation/ChecklistCard';
@@ -6,7 +7,8 @@ import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
 import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectSteeringSections } from './conversation/steeringSections';
-import { steeredThreadResults } from './conversation/relayMessages';
+import { orchestratorRuns, steeredThreadResults } from './conversation/relayMessages';
+import { OrchestratorRunRow } from './conversation/RelayRow';
 import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
@@ -350,6 +352,8 @@ export function ConversationArea({
     const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
     const [awayExpandedKey, setAwayExpandedKey] = useState<string | null>(null);
     const awayExpanded = !!awayWindow && awayExpandedKey === awayWindow.key;
+    // Opened "N messages from orchestrator" rows, by chat and the keys of their messages: a run can grow at both ends.
+    const [openRunKeys, setOpenRunKeys] = useState<ReadonlySet<string>>(new Set());
     const containerRef = useRef<HTMLDivElement>(null);
     // Opening a chat with unread messages that start above the viewport lands on the "New" divider instead of the
     // bottom. An explicit target (turnIndex link, search hit) that already took over the scroll wins.
@@ -398,6 +402,15 @@ export function ConversationArea({
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
     }, [isSelecting, onCancelSelection]);
+
+    const toggleRun = (run: { keys: string[]; open: boolean }, row: HTMLElement) => {
+        const sc = scrollRef.current;
+        // Opened at the end of the chat, following the end would scroll the run's start away.
+        if (!run.open && sc) releaseBottomPin(sc);
+        flushSync(() => setOpenRunKeys(prev => run.open ? new Set([...prev].filter(k => !run.keys.includes(k))) : new Set(prev).add(run.keys[0])));
+        // A row low in the view moves up, so its messages open in view.
+        if (!run.open && sc) sc.scrollTop += Math.max(0, row.getBoundingClientRect().top - sc.getBoundingClientRect().top - sc.clientHeight / 3);
+    };
 
     const selectedCount = selectedTurns?.size ?? 0;
     const continueInterruptedTurn = (turn: ClientConversationTurn) => {
@@ -563,7 +576,14 @@ export function ConversationArea({
                             const awaySummary = awayWindow && !loading && !isSelecting ? buildAwaySummary(sortedTurns, awayWindow.left, awayWindow.back) : null;
                             const awayFolded = new Set(awaySummary?.turnIndices.slice(1) ?? []);
                             const awayHidden = awayExpanded ? new Set<number>() : awayFolded;
+                            const runs = new Map((isSelecting ? [] : orchestratorRuns(sortedTurns, unreadTurnIndex)).flatMap(indexes => {
+                                const keys = indexes.map(index => `${taskId}|${sections[index].key}`);
+                                const run = { first: indexes[0], keys, open: keys.some(k => openRunKeys.has(k)) };
+                                return indexes.map(index => [index, run] as const);
+                            }));
                             return sections.map(({ turn, key, logicalTurn }, i) => {
+                                const run = runs.get(i);
+                                if (run && !run.open && i !== run.first) return null;
                                 if (turn.turnIndex != null && awayHidden.has(turn.turnIndex)) return null;
                                 const awayCardHere = !!awaySummary && turn.turnIndex === awaySummary.turnIndices[0];
                                 const idx = turn.turnIndex ?? i;
@@ -638,13 +658,17 @@ export function ConversationArea({
                                             <AwaySummaryCard summary={awaySummary} expanded={awayExpanded}
                                                 onToggle={() => setAwayExpandedKey(awayExpanded ? null : awayWindow?.key ?? null)} />
                                         )}
-                                        {(!awayCardHere || awayExpanded) && (isCompactionResultTurn(turn) && !isSelecting ? (
+                                        {run?.first === i && (
+                                            <OrchestratorRunRow count={run.keys.length} open={run.open} onToggle={row => toggleRun(run, row)} />
+                                        )}
+                                        {(!awayCardHere || awayExpanded) && (!run || run.open) && (isCompactionResultTurn(turn) && !isSelecting ? (
                                             <CompactionDivider title={turn.content} summary={turn.compactionSummary} wsId={wsId} />
                                         ) : (
                                         <div
                                             className={cn(
                                                 'flex items-start gap-2',
                                                 isSelecting && 'cursor-pointer',
+                                                run && 'pl-4',
                                                 isSelected && 'ring-2 ring-[#5b4bdb] ring-offset-1 rounded-lg',
                                             )}
                                             onClick={isSelecting ? (e: React.MouseEvent) => onTurnClick?.(idx, e) : undefined}
