@@ -12,8 +12,12 @@ import { gotoWorkspace } from './fixtures/remote-shell';
 
 // The Router ignores shortcuts until `state.selectedRepoId` is set, and the page shows no marker for that.
 // Re-press Alt+A until it takes effect, which also proves the repo is selected.
+// The Router also ignores shortcuts typed into a text box (on macOS Alt+A types "å"), and the new chat
+// box on /chats takes the focus once it mounts, which can be after the first press: every try first
+// moves the focus out of it, as a click on the page would.
 async function pressAltAUntilActivity(page: Page): Promise<void> {
     await expect(async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.keyboard.press('Alt+a');
         await expect(page).toHaveURL(/activity/, { timeout: 500 });
     }).toPass({ timeout: 15_000 });
