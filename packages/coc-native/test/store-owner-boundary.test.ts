@@ -34,7 +34,6 @@ const step = async (name, fn) => {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
-    await step('pageComments', () => addon.pageCommentsCallJson(process.argv[2], 'list', '{"ws":"w","chat":"c"}'));
     await step('scheduleWrite', () => addon.saveScheduleYaml(process.argv[2] + '/schedules', '{"id":"a","name":"A"}'));
     await step('storedComments', () => {
         const db = new addon.NativeDatabaseHandle(':memory:');
@@ -91,7 +90,7 @@ describe('store owners', () => {
             { id: 'git_ops', owner: 'node' }, { id: 'git_status', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' }, { id: 'chat_timers', owner: 'node' }, { id: 'chat_delivery', owner: 'node' }, { id: 'pr_watches', owner: 'node' }, { id: 'schedule_runs', owner: 'node' }, { id: 'projects', owner: 'node' }, { id: 'peer_channel', owner: 'node' }, { id: 'project_replies', owner: 'node' }, { id: 'messaging', owner: 'node' }, { id: 'dreams', owner: 'node' }, { id: 'notes_sync', owner: 'node' }, { id: 'running_work', owner: 'node' }, { id: 'turn_after', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:account_chats': 'ok', 'assert:teams_connection': 'ok', 'assert:whatsapp': 'ok', 'assert:pairings': 'ok', 'assert:phone_ports': 'ok', 'assert:web_pages': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:page_sockets': 'ok', 'assert:server_browser': 'ok', 'assert:canvas_extensions': 'ok', 'assert:mcp_client': 'ok', 'assert:tool_scripts': 'ok', 'assert:agent_catalog': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
+            'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:account_chats': 'ok', 'assert:teams_connection': 'ok', 'assert:whatsapp': 'ok', 'assert:pairings': 'ok', 'assert:phone_ports': 'ok', 'assert:web_pages': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:page_sockets': 'ok', 'assert:server_browser': 'ok', 'assert:canvas_extensions': 'ok', 'assert:mcp_client': 'ok', 'assert:tool_scripts': 'ok', 'assert:agent_catalog': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
         });
     });
 
@@ -102,10 +101,9 @@ describe('store owners', () => {
         expect(out['assert:notes_index']).toBeUndefined();
     });
 
-    it('refuses to open the comments store in Node when coc-server owns it', () => {
+    it('refuses the comments store in Node when coc-server owns it', () => {
         const out = inChild({ COC_STORE_OWNER_COMMENTS: 'server' }, notesRoot());
-        expect(out['assert:comments']).toMatch(/owned by coc-server/);
-        expect(out.pageComments).toMatch(/store `comments` is owned by coc-server \(COC_STORE_OWNER_COMMENTS=server\)/);
+        expect(out['assert:comments']).toMatch(/store `comments` is owned by coc-server \(COC_STORE_OWNER_COMMENTS=server\)/);
         // Task and diff comments are in the SQLite database.
         expect(out).toMatchObject({ notesIndex: 'ok', 'assert:sqlite': 'ok', storedComments: 'ok' });
     });
@@ -138,7 +136,7 @@ describe('store owners', () => {
         expect(out['assert:schedules']).toMatch(/owned by coc-server/);
         expect(out.scheduleWrite).toMatch(/store `schedules` is owned by coc-server \(COC_STORE_OWNER_SCHEDULES=server\)/);
         expect(fs.existsSync(path.join(tmp!, 'schedules'))).toBe(false);
-        expect(out).toMatchObject({ 'assert:comments': 'ok', pageComments: 'ok', storedComments: 'ok' });
+        expect(out).toMatchObject({ 'assert:comments': 'ok', storedComments: 'ok' });
     });
 
     it('refuses to write the settings files in Node when coc-server owns them', () => {
@@ -152,6 +150,6 @@ describe('store owners', () => {
     it('fails loudly on a value that is not an owner', () => {
         const out = inChild({ COC_STORE_OWNER_SQLITE: 'sever' }, notesRoot());
         expect(out.owners).toMatch(/COC_STORE_OWNER_SQLITE="sever" is not a store owner/);
-        expect(out.pageComments).toMatch(/is not a store owner/);
+        expect(out.scheduleWrite).toMatch(/is not a store owner/);
     });
 });

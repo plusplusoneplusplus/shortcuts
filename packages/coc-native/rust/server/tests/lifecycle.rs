@@ -10,7 +10,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use coc_base::store_owner::ONLY_IN_SERVER;
+use coc_base::{service_owner, store_owner};
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::process::insert_process;
 use coc_native_core::store::schema;
@@ -47,9 +47,12 @@ impl Front {
     fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
         // The fake child opens no part, so all but the chat database stay with it, where they can.
         let mut kept = coc_server::owner_defaults::switches(false);
-        let ours = |switch: &String| ONLY_IN_SERVER.iter().any(|store| store.env_var() == *switch);
+        let stores = store_owner::ONLY_IN_SERVER.iter().map(|store| store.env_var());
+        let services =
+            service_owner::ONLY_IN_SERVER.iter().map(|name| service_owner::env_var(name));
+        let ours: Vec<String> = stores.chain(services).collect();
         kept.retain(|switch| {
-            node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE" && !ours(switch)
+            node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE" && !ours.contains(switch)
         });
         // Without Node every part is here, also those that read the user's own files.
         let home: &[&str] = if node == "no-such-node" { &["HOME", "USERPROFILE"] } else { &[] };
@@ -217,7 +220,9 @@ fn a_server_owned_service_is_answered_by_the_front() {
     );
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
-    let switched: Vec<_> = line.split(", ").filter(|method| !ONLY_HERE.contains(method)).collect();
+    // Comments are answered here whatever is switched on.
+    let always = |method: &&str| ONLY_HERE.contains(method) || method.contains(".CommentService/");
+    let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();
     assert_eq!(
         switched,
         ["coc.v1.SettingService/CheckClaudeProxy", "coc.v1.SettingService/GetSettings"]
@@ -268,7 +273,11 @@ fn a_bad_service_owner_stops_the_start() {
     for (value, message) in [
         (("COC_SERVICE_OWNER_SETTING_SERVICE", "rust"), "is not a service owner"),
         (("COC_SERVICE_OWNER_PEER_SERVICE", "server"), "has no handler for that service"),
-        (("COC_SERVICE_OWNER_COMMENT_SERVICE", "server"), "needs COC_STORE_OWNER_COMMENTS=server"),
+        (("COC_SERVICE_OWNER_COMMENT_SERVICE", "node"), "only coc-server has this service"),
+        (
+            ("COC_SERVICE_OWNER_AUTOMATION_SERVICE", "server"),
+            "needs COC_STORE_OWNER_SCHEDULES=server",
+        ),
         (("COC_STORE_OWNER_COMMENTS", "rust"), "is not a store owner"),
     ] {
         let mut front = Front::start_with_env(&node, &[], &[], &[value]);

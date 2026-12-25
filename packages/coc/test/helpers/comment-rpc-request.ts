@@ -12,10 +12,6 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import {
     CommentService, CommentView, commentTarget, commentToRecord, createCocClient, createCocTransport, encodeCommentId, replyToRecord,
 } from '@plusplusoneplusplus/coc-api';
-import { createCommentOps, type CommentKindHandler } from '../../src/server/comments/comment-ops';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerCommentService } from '../../src/server/rpc/comment-service';
-import type { Route } from '../../src/server/types';
 
 export interface CommentWireResponse {
     status: number;
@@ -109,19 +105,4 @@ export async function commentRequest(url: string, options: { method?: string; bo
         if (err instanceof ConnectError && !err.cause) {return json(STATUS[err.code] ?? 500, { error: err.rawMessage });}
         throw err;
     }
-}
-
-/**
- * Serve CommentService for the given kinds from a test's own route table (a
- * catch-all `/rpc/` route), where tests used to register the comment routes.
- */
-export function registerCommentRpc(routes: Route[], kinds: Array<CommentKindHandler<any>>): void {
-    const handleRpc = createRpcHandler(router => registerCommentService(router, createCommentOps(kinds)));
-    routes.push({
-        method: 'POST',
-        pattern: /^\/rpc\//,
-        handler: async (req, res) => {
-            if (!handleRpc(req, res)) { res.writeHead(404); res.end(); }
-        },
-    });
 }

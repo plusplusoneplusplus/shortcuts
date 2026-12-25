@@ -1,28 +1,23 @@
 /**
- * `PageCommentStore` runs its operations where the `comments` store is owned:
- * in this process, or in coc-server over the internal channel. The owner is
- * stubbed here (it is read once per process) and a stand-in coc-server
- * answers; the real one is covered by coc's rust-front conformance tests.
+ * `PageCommentStore` asks coc-server over the internal channel. A stand-in
+ * coc-server answers here; the real one is covered by coc's rust-front
+ * conformance tests.
  */
 
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-const owner = vi.hoisted(() => ({ value: 'server' }));
-vi.mock('../src/store-owner', () => ({ storeOwner: () => owner.value }));
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PageCommentStore } from '../src/comments';
 import { configureInternalChannel } from '../src/internal-channel';
 
-describe('PageCommentStore owned by coc-server', () => {
+describe('PageCommentStore', () => {
     let server: http.Server;
     let calls: Array<{ url?: string; body: any }>;
     let answer: unknown;
 
     beforeEach(async () => {
-        owner.value = 'server';
         calls = [];
         server = http.createServer((req, res) => {
             const chunks: Buffer[] = [];
@@ -45,13 +40,15 @@ describe('PageCommentStore owned by coc-server', () => {
         const store = new PageCommentStore('/data');
         answer = null;
         await store.open();
+        answer = 'null';
+        await store.deleteChat('ws', 'chat');
         // The answer is JSON text, so its key order survives.
-        answer = '[{"z":1,"id":"a"}]';
-        expect(JSON.stringify(await store.read('ws', 'chat'))).toBe('[{"z":1,"id":"a"}]');
-        expect(await store.readImage('ws', 'chat', { id: 'a' })).toBeUndefined();
+        answer = '{"z":1,"success":true}';
+        expect(JSON.stringify(await store.agentReply('ws', 'chat', { id: 'a' }, 5))).toBe('{"z":1,"success":true}');
         expect(calls).toEqual([
             { url: '/__coc_internal/v1/store/comments/open', body: { dataDir: '/data' } },
-            { url: '/__coc_internal/v1/store/comments/list', body: { dataDir: '/data', args: '{"ws":"ws","chat":"chat"}' } },
+            { url: '/__coc_internal/v1/store/comments/deleteChat', body: { dataDir: '/data', args: '{"ws":"ws","chat":"chat"}' } },
+            { url: '/__coc_internal/v1/store/comments/agentReply', body: { dataDir: '/data', args: '{"ws":"ws","chat":"chat","args":{"id":"a"},"nowMs":5}' } },
         ]);
     });
 
@@ -59,13 +56,7 @@ describe('PageCommentStore owned by coc-server', () => {
         configureInternalChannel(undefined);
         const store = new PageCommentStore('/data');
         await expect(store.open()).rejects.toMatchObject({ code: 'unavailable' });
-        await expect(store.read('ws', 'chat')).rejects.toMatchObject({ code: 'unavailable' });
-        expect(calls).toEqual([]);
-    });
-
-    it('has nothing to open when Node owns the store', async () => {
-        owner.value = 'node';
-        await new PageCommentStore('/data').open();
+        await expect(store.deleteChat('ws', 'chat')).rejects.toMatchObject({ code: 'unavailable' });
         expect(calls).toEqual([]);
     });
 });

@@ -1621,36 +1621,10 @@ export declare class NativeStoredCommentsHandle {
   constructor(database: NativeDatabaseHandle, diff: boolean)
   /** Every comment on a target. */
   read(workspaceId: string, key: string): string
-  /** Replace every comment on a target. */
-  write(workspaceId: string, key: string, commentsJson: string): void
   /** Add a comment; a diff comment goes to the diff its `context` names. */
   add(workspaceId: string, key: string, fieldsJson: string, id: string, now: string): string
-  /**
-   * Create a comment from a request body: `{ comment, key }` or
-   * `{ error, status? }`.
-   */
-  create(workspaceId: string, key: string | undefined | null, bodyJson: string, id: string, now: string): string
   /** Merge fields into a comment; `null` when it is gone. */
   update(workspaceId: string, key: string, id: string, updatesJson: string, now: string): string | null
-  /**
-   * Apply one edit to one comment, as one step. `mutation_json` is what
-   * `mutate_comments_json` takes; returns `{ comment?, reply? }` or
-   * `{ error, status }`.
-   */
-  mutate(workspaceId: string, key: string, id: string, mutationJson: string, now: string): string
-  /**
-   * Every comment on a task file whose text is now `content`, those whose
-   * text moved stored where it is now.
-   */
-  relocated(workspaceId: string, key: string, content: string): string
-  /** Every comment in the workspace, narrowed to a diff range. */
-  listAll(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null): string
-  /** Comments per task path or diff key; only diffs take the filters. */
-  counts(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null, statuses?: Array<string> | undefined | null): string
-  /** Comments per commit hash (the diff's `newRef`). */
-  totals(workspaceId: string, hashes: Array<string>, statuses?: Array<string> | undefined | null): string
-  /** What "Resolve with AI" sends: `{ run, total }` or `{ error, status? }`. */
-  prepareResolve(workspaceId: string, key: string | undefined | null, absolutePath: string | undefined | null, bodyJson: string): string
 }
 
 /** The task-group store's queries over one shared `NativeDatabaseHandle`. */
@@ -2543,12 +2517,6 @@ export interface AddCanvasCommentResult {
   notFound: boolean
 }
 
-/**
- * Add a comment to a note's comments file, in one step. `commentsJson` is
- * the comment.
- */
-export declare function addNoteCommentJson(request: NoteRootRequest, home: string, notePath: string, commentJson: string): Promise<NoteCommentsRead>
-
 /** Check a root path to add to the configured roots. */
 export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
 
@@ -2966,12 +2934,6 @@ export interface BrowserTakeoverState {
 
 /** The AI pass's prompt for `text`. */
 export declare function buildDictationFixPrompt(text: string, context: string | undefined | null, terms: Array<string>): string
-
-/** Address comments on code changes across files; `""` when none has one. */
-export declare function buildDiffResolvePrompt(files: Array<ResolveCommentFile>, oldRef: string, newRef: string, userContext?: string | undefined | null): string
-
-/** Revise one document; the model outputs the whole revised document. */
-export declare function buildDocumentResolvePrompt(displayPath: string, absolutePath: string | undefined | null, documentContent: string | undefined | null, items: Array<ResolveCommentItem>, userContext?: string | undefined | null): string
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
@@ -3880,12 +3842,6 @@ export interface CodexTurnInput {
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
 /**
- * The prompt of an Ask AI request about a comment on a document or, when
- * `diff`, on a diff.
- */
-export declare function commentAskAiPromptJson(diff: boolean, commentJson: string, bodyJson: string): string
-
-/**
  * The queue input of a resolve chat; attached files resolve with
  * `path.win32` when `win32`, else `path.posix`, against `cwd` for a
  * relative root.
@@ -4473,9 +4429,6 @@ export interface DiffCommentReply {
   createdAt: string
   isAI?: boolean
 }
-
-/** A diff comment as a resolve prompt item. */
-export declare function diffCommentResolveItemJson(commentJson: string): ResolveCommentItem
 
 export interface DiffCommentSelection {
   diffLineStart: number
@@ -5161,9 +5114,6 @@ export declare function forgeTasksBuildSystemPrompt(targetPath: string, autoTask
 export declare function forgeTasksReadFeatureFolder(folder: string): Promise<FeatureFolderFiles>
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
-
-/** The chat message for a batch of page comments. */
-export declare function formatPageCommentsMessageJson(commentsJson: string): string
 
 /**
  * An answer as ordered Teams HTML replies. Throws `RangeError` for a bad
@@ -6072,12 +6022,6 @@ export declare function isUserComment(comment: MarkdownComment): boolean
 /** `isValidCanvasId` for a string. */
 export declare function isValidCanvasId(id: string): boolean
 
-/** `/^[0-9a-f]{64}$/`: the target key of a diff's comments. */
-export declare function isValidDiffCommentKey(key: string): boolean
-
-/** `/^[A-Za-z0-9_-]{1,200}$/`: a chat's process id. */
-export declare function isValidPageCommentProcessId(id: string): boolean
-
 /** Whether a workspace id is letters, digits, `-` and `_` only. */
 export declare function isValidWorkspaceId(id: string): boolean
 
@@ -6527,21 +6471,6 @@ export declare function moveProjectToPlace(current: Array<string>, id: string, p
  * `destination`'s, another repo.
  */
 export declare function moveTaskItem(repo: TaskRepoRequest, sourcePath: string, destinationFolder: string, destination?: TaskRepoRequest | undefined | null): Promise<TaskItemPath>
-
-/**
- * Apply one edit to a target's comment list. `mutation_json` is
- * `{ op: 'update', updates } | { op: 'delete' } | { op: 'addReply', replyId, body }
- * | { op: 'updateReply', replyId, text } | { op: 'deleteReply', replyId } | { op: 'aiReply', replyId, text }`.
- * Returns `{ comments, index?, comment?, reply? }` or `{ error, status }`.
- */
-export declare function mutateCommentsJson(commentsJson: string, commentId: string, mutationJson: string, now: string): string
-
-/**
- * Apply one edit to one comment of a note, in one step. `mutationJson` is
- * what `mutateCommentsJson` takes; `commentsJson` is `{ comment?, reply? }`
- * or `{ error, status }`.
- */
-export declare function mutateNoteCommentJson(request: NoteRootRequest, home: string, notePath: string, commentId: string, mutationJson: string, now: string): Promise<NoteCommentsRead>
 
 /**
  * Runs one operation on the My Work notes in `notes_dir` (see
@@ -8168,9 +8097,6 @@ export interface NativeWorkspaceExecutionContext {
 
 export declare function needsRelocationCheck(content: string, anchor: BaseAnchorData, startLine: number, endLine: number, startColumn: number, endColumn: number): boolean
 
-/** A new comment from a request body, or `{ error }`. */
-export declare function newNoteCommentJson(bodyJson: string, id: string, now: string): string
-
 /**
  * The first minute after `afterMs` that `expr` matches in the IANA zone
  * `timeZone` (UTC when unknown), as epoch milliseconds, or `null` when
@@ -8247,20 +8173,6 @@ export declare function noteAttachmentFile(request: NoteRootRequest, path: strin
 export interface NoteAttachmentResult {
   path?: string
   rootId?: string
-  error?: string
-  statusCode?: number
-}
-
-/** A note comment as a resolve prompt item. */
-export declare function noteCommentResolveItemJson(commentJson: string): ResolveCommentItem
-
-/**
- * A note's comments (`commentsJson`), the text of a file that is not JSON
- * (`invalidText`), or a refusal.
- */
-export interface NoteCommentsRead {
-  commentsJson?: string
-  invalidText?: string
   error?: string
   statusCode?: number
 }
@@ -8573,12 +8485,6 @@ export declare function openRepoFiles(root: string, ttlMs?: number | undefined |
 export declare function openTeamsCommandHistory(command: string): NativeTeamsCommandHistory | null
 
 /**
- * Run one operation of the page comment store (`comments::page_service`) in
- * this process. Throws when the store belongs to coc-server.
- */
-export declare function pageCommentsCallJson(dataDir: string, op: string, argsJson: string): string
-
-/**
  * The offset a list RPC's `page_token` names: 0 for the empty token, the
  * number for 1 to 15 ASCII digits, `None` (a bad token) for anything else.
  * Proved in coc-api-core.
@@ -8663,9 +8569,6 @@ export declare function parseMermaidBlocks(content: string): Array<CodeBlock>
  * `fixedTeamsChannel` applies with `teams` only.
  */
 export declare function parseMessagingCommand(text: string, platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): NativeMessagingCommand
-
-/** The fields a page comment update may change, or `{ error }`. */
-export declare function parsePageCommentUpdateJson(bodyJson: string): string
 
 /** Parse a supported PR web URL. Invalid identities return null. */
 export declare function parsePullRequestUrl(input: string): PrIdentity | null
@@ -8809,12 +8712,6 @@ export declare function prepareGitHistory(options: GitLogOptions, rev?: string |
 export declare function prepareGitRevisionPatch(mode: string, base: string, head?: string | undefined | null, path?: string | undefined | null, contextLines?: number | undefined | null): Promise<string[]>
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
-
-/**
- * What "Resolve with AI" on a note with these comments sends:
- * `{ run, total }` or `{ error, status? }`.
- */
-export declare function prepareNoteResolveJson(workspaceId: string, notePath: string, commentsJson: string, bodyJson: string): string
 
 export interface PrErrorInfo {
   /** The HTTP status, when the error carries a numeric one. */
@@ -9605,12 +9502,6 @@ export declare function readLanguageServerConfig(dataDir: string, workspaceId: s
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>
 
 /**
- * Read a note's comments file, either version, as version 2 comments.
- * `notePath` is relative to the root, or absolute on the default root.
- */
-export declare function readNoteCommentsJson(request: NoteRootRequest, home: string, notePath: string): Promise<NoteCommentsRead>
-
-/**
  * One generic password from the OS credential store, or `null`: the macOS
  * Keychain through `/usr/bin/security`, the Linux Secret Service by
  * `service` and `username` attributes, nothing elsewhere. Never throws.
@@ -9972,37 +9863,6 @@ export interface ResolveAutoProviderOptions {
 export declare function resolveCanonicalOrigin(input: CanonicalOriginInput): CanonicalOriginIdentity
 
 export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): string
-
-/** One file's comments for a diff resolve prompt. */
-export interface ResolveCommentFile {
-  filePath: string
-  items: Array<ResolveCommentItem>
-}
-
-/** A comment ready to be written into a resolve prompt. */
-export interface ResolveCommentItem {
-  /** The id the model passes to `resolve_comment`. */
-  id: string
-  /** Where the comment sits, e.g. `Line 12`, `Diff line 3`, `Whole file`. */
-  location?: string
-  selectedText?: string
-  contextBefore?: string
-  contextAfter?: string
-  comment: string
-  author?: string
-  category?: string
-  tags?: Array<string>
-  previousAiResponse?: string
-  replies: Array<ResolveCommentReply>
-  /** Sort key within its file; lower first. */
-  order: number
-}
-
-/** One reply in a comment's thread. */
-export interface ResolveCommentReply {
-  author?: string
-  text?: string
-}
 
 /**
  * A duration in milliseconds from its environment variable's raw value.
@@ -11126,9 +10986,6 @@ export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest)
  * is taken.
  */
 export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
-
-/** A task comment as a resolve prompt item. */
-export declare function taskCommentResolveItemJson(commentJson: string): ResolveCommentItem
 
 /** A task file's text and `stat.mtimeMs`. */
 export interface TaskFileText {

@@ -1,28 +1,17 @@
-// @vitest-environment node
 /**
- * Unit tests for diff comment storage key generation.
- *
- * Tests `hashDiffContext()` from diff-comments-handler (the key
- * `DiffCommentsManager.hashContext()` uses),
- * which computes a stable SHA-256 hex key from a DiffCommentContext.
- *
- * Key invariants:
+ * The record id of a diff's comments (`hashDiffContext`):
  *   - Normal diff:    sha256(repositoryId + oldRef + newRef + filePath)
  *   - Working-tree:   sha256(repositoryId + filePath + 'working-tree')
- *   - Output: 64-char lowercase hex string
  */
 
 import { describe, it, expect } from 'vitest';
-import { hashDiffContext } from '../../../../coc/src/server/tasks/comments/diff-comments-handler';
-import type { DiffCommentContext } from '../../../src/comments/diff-comment-types';
+import { hashDiffContext } from '../src/stored-comments';
 
 // ============================================================================
 // Fixture
 // ============================================================================
 
-const mgr = { hashContext: hashDiffContext };
-
-const ctx: DiffCommentContext = {
+const ctx = {
     repositoryId: 'repo-abc',
     oldRef: 'main',
     newRef: 'feature/x',
@@ -33,9 +22,9 @@ const ctx: DiffCommentContext = {
 // Output format
 // ============================================================================
 
-describe('DiffCommentsManager.hashContext — output format', () => {
+describe('hashDiffContext — output format', () => {
     it('returns a 64-char hex string (SHA-256)', () => {
-        const key = mgr.hashContext(ctx);
+        const key = hashDiffContext(ctx);
         expect(key).toMatch(/^[0-9a-f]{64}$/);
     });
 });
@@ -44,9 +33,9 @@ describe('DiffCommentsManager.hashContext — output format', () => {
 // Stability
 // ============================================================================
 
-describe('DiffCommentsManager.hashContext — stability', () => {
+describe('hashDiffContext — stability', () => {
     it('is stable for an equal but distinct context object', () => {
-        expect(hashDiffContext({ ...ctx })).toBe(mgr.hashContext(ctx));
+        expect(hashDiffContext({ ...ctx })).toBe(hashDiffContext(ctx));
     });
 });
 
@@ -54,25 +43,25 @@ describe('DiffCommentsManager.hashContext — stability', () => {
 // Context sensitivity
 // ============================================================================
 
-describe('DiffCommentsManager.hashContext — context sensitivity', () => {
+describe('hashDiffContext — context sensitivity', () => {
     it('differs when filePath changes', () => {
-        const other = mgr.hashContext({ ...ctx, filePath: 'src/bar.ts' });
-        expect(mgr.hashContext(ctx)).not.toBe(other);
+        const other = hashDiffContext({ ...ctx, filePath: 'src/bar.ts' });
+        expect(hashDiffContext(ctx)).not.toBe(other);
     });
 
     it('differs when oldRef changes', () => {
-        const other = mgr.hashContext({ ...ctx, oldRef: 'develop' });
-        expect(mgr.hashContext(ctx)).not.toBe(other);
+        const other = hashDiffContext({ ...ctx, oldRef: 'develop' });
+        expect(hashDiffContext(ctx)).not.toBe(other);
     });
 
     it('differs when newRef changes', () => {
-        const other = mgr.hashContext({ ...ctx, newRef: 'feature/y' });
-        expect(mgr.hashContext(ctx)).not.toBe(other);
+        const other = hashDiffContext({ ...ctx, newRef: 'feature/y' });
+        expect(hashDiffContext(ctx)).not.toBe(other);
     });
 
     it('differs when repositoryId changes', () => {
-        const other = mgr.hashContext({ ...ctx, repositoryId: 'repo-xyz' });
-        expect(mgr.hashContext(ctx)).not.toBe(other);
+        const other = hashDiffContext({ ...ctx, repositoryId: 'repo-xyz' });
+        expect(hashDiffContext(ctx)).not.toBe(other);
     });
 });
 
@@ -80,8 +69,8 @@ describe('DiffCommentsManager.hashContext — context sensitivity', () => {
 // Working-tree special case
 // ============================================================================
 
-describe('DiffCommentsManager.hashContext — working-tree', () => {
-    const wtCtx: DiffCommentContext = {
+describe('hashDiffContext — working-tree', () => {
+    const wtCtx = {
         repositoryId: 'repo-abc',
         oldRef: 'HEAD',          // oldRef is ignored for working-tree
         newRef: 'working-tree',
@@ -89,25 +78,25 @@ describe('DiffCommentsManager.hashContext — working-tree', () => {
     };
 
     it('returns a 64-char hex string for working-tree context', () => {
-        const key = mgr.hashContext(wtCtx);
+        const key = hashDiffContext(wtCtx);
         expect(key).toMatch(/^[0-9a-f]{64}$/);
     });
 
     it('working-tree key differs from normal-diff key even with same file', () => {
-        const normalKey = mgr.hashContext(ctx); // same file, different newRef
-        const wtKey = mgr.hashContext(wtCtx);
+        const normalKey = hashDiffContext(ctx); // same file, different newRef
+        const wtKey = hashDiffContext(wtCtx);
         expect(normalKey).not.toBe(wtKey);
     });
 
     it('working-tree key is stable regardless of oldRef value', () => {
-        const wt1 = mgr.hashContext({ ...wtCtx, oldRef: 'HEAD' });
-        const wt2 = mgr.hashContext({ ...wtCtx, oldRef: 'abc123' });
+        const wt1 = hashDiffContext({ ...wtCtx, oldRef: 'HEAD' });
+        const wt2 = hashDiffContext({ ...wtCtx, oldRef: 'abc123' });
         expect(wt1).toBe(wt2);
     });
 
     it('working-tree key differs when filePath changes', () => {
-        const wt1 = mgr.hashContext(wtCtx);
-        const wt2 = mgr.hashContext({ ...wtCtx, filePath: 'src/bar.ts' });
+        const wt1 = hashDiffContext(wtCtx);
+        const wt2 = hashDiffContext({ ...wtCtx, filePath: 'src/bar.ts' });
         expect(wt1).not.toBe(wt2);
     });
 });

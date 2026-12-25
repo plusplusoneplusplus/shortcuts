@@ -1,6 +1,6 @@
 /**
  * Contract tests for the notes files boundary: that the wrapper marshals
- * paths, comments, attachments, bindings and search scopes and turns refusals
+ * paths, attachments, bindings and search scopes and turns refusals
  * into `NoteRequestError`. `rust/core/tests/notes_files.rs` replays the
  * recorded behaviour.
  */
@@ -10,8 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-    addNoteComment, createNoteSearchScopes, mutateNoteComment, NativeDatabase, newNoteComment, NoteChatBindingStore, noteAttachmentFile, NoteRequestError, type NoteRootRequest,
-    noteSectionPath, normalizeRelativeNotePath, readNoteComments, saveNoteAttachment,
+    createNoteSearchScopes, NativeDatabase, NoteChatBindingStore, noteAttachmentFile, NoteRequestError, type NoteRootRequest,
+    noteSectionPath, normalizeRelativeNotePath, saveNoteAttachment,
 } from '../src';
 
 let base: string;
@@ -30,55 +30,6 @@ afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 const refusal = (work: Promise<unknown>) => work.then(() => { throw new Error('not refused'); }, err => {
     expect(err).toBeInstanceOf(NoteRequestError);
     return { error: err.message, statusCode: err.statusCode };
-});
-
-describe('comments', () => {
-    it('makes, writes and reads a comment', async () => {
-        const anchor = { quotedText: 'q', prefix: 'p', suffix: 's', extra: 1 };
-        const comment = newNoteComment<{ id: string; createdAt: string }>({ anchor, comment: 'hé\u2028' });
-        if ('error' in comment) throw new Error(comment.error);
-        expect(comment).toEqual({
-            id: expect.stringMatching(/^[0-9a-f-]{36}$/), selectedText: 'q', comment: 'hé\u2028', status: 'open',
-            anchor: { quotedText: 'q', prefix: 'p', suffix: 's' }, createdAt: comment.createdAt, updatedAt: comment.createdAt,
-        });
-        expect(new Date(comment.createdAt).toISOString()).toBe(comment.createdAt);
-
-        expect(await readNoteComments(request, 'a.md')).toEqual([]);
-        await addNoteComment(request, 'a.md', comment);
-        expect(await readNoteComments(request, 'a.md')).toEqual([comment]);
-        expect(fs.readFileSync(path.join(notes, 'a.md.comments.json'), 'utf8'))
-            .toBe(JSON.stringify({ version: 2, comments: [comment] }, null, 2));
-    });
-
-    it('edits one comment', async () => {
-        await addNoteComment(request, 'edit.md', { id: 'c1', comment: 'one' });
-        const edited = await mutateNoteComment(request, 'edit.md', 'c1', { op: 'update', updates: { comment: 'two' } });
-        expect(edited).toMatchObject({ comment: { id: 'c1', comment: 'two' } });
-        expect(await readNoteComments(request, 'edit.md')).toEqual([(edited as { comment: object }).comment]);
-        expect(await mutateNoteComment(request, 'edit.md', 'gone', { op: 'delete' })).toEqual({ error: 'Comment not found', status: 404 });
-    });
-
-    it('keeps every comment added at once', async () => {
-        const ids = Array.from({ length: 20 }, (_, i) => `c${i}`);
-        await Promise.all(ids.map(id => addNoteComment(request, 'busy.md', { id })));
-        expect((await readNoteComments<{ id: string }>(request, 'busy.md')).map(c => c.id).sort()).toEqual([...ids].sort());
-    });
-
-    it('says what a body is missing', () => {
-        expect(newNoteComment({ comment: 'x' })).toEqual({ error: 'Missing or invalid required field: anchor' });
-    });
-
-    it('fails with the engine\'s error for a file that is not JSON', async () => {
-        fs.writeFileSync(path.join(notes, 'broken.md.comments.json'), '{oops');
-        await expect(readNoteComments(request, 'broken.md')).rejects.toThrow(SyntaxError);
-        await expect(addNoteComment(request, 'broken.md', {})).rejects.toThrow(SyntaxError);
-    });
-
-    it('refuses an unknown root', async () => {
-        const nowhere = { ...request, root: 'nope' };
-        expect(await refusal(readNoteComments(nowhere, 'a.md'))).toMatchObject({ statusCode: expect.any(Number) });
-        expect(await refusal(addNoteComment(nowhere, 'a.md', {}))).toMatchObject({ statusCode: expect.any(Number) });
-    });
 });
 
 describe('attachments', () => {

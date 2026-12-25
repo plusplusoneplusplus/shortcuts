@@ -1,7 +1,7 @@
 /**
- * Ask AI and `ResolveComments` must be the same whoever serves them:
- * coc-server's and Node's answers, what each asks of the AI model and the
- * queue (both made up, `comment-ai-control.mjs`), and what each stores.
+ * Ask AI and `ResolveComments`: what they answer, what they ask of the AI
+ * model and the queue (both made up, `comment-ai-control.mjs`), and what they
+ * store, the same straight to coc-server and through Node, as from a phone.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -24,6 +24,9 @@ const PNG = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 
 const place = { startLine: 1, startColumn: 1, endLine: 1, endColumn: 9 };
 const page = { url: 'http://localhost:5173/', title: 'T', viewport: { width: 8, height: 6, devicePixelRatio: 1 } };
 
+/** A path in JSON text through a temporary folder: which one, and what follows it. */
+const TEMP_PATH = /(?:[A-Za-z]:)?(?:(?:\/|\\\\)[\w.~+-]+)*(?:\/|\\\\)coc-(attach|conformance)-[\w-]+((?:(?:\/|\\\\)[\w.-]+)*)/g;
+
 describe.skipIf(why !== undefined)(`Rust front comments and the AI${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     let store: SqliteProcessStore;
@@ -34,7 +37,7 @@ describe.skipIf(why !== undefined)(`Rust front comments and the AI${why ? ` [ski
         logs = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-comment-ai-'));
         fs.writeFileSync(path.join(logs, 'log'), '');
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_COMMENTS: 'server', COC_SERVICE_OWNER_COMMENT_SERVICE: 'server',
+            COC_STORE_OWNER_SQLITE: 'server',
             COC_COMMENT_AI_LOG: path.join(logs, 'log'),
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'comment-ai-control.mjs')).href}`,
         });
@@ -51,7 +54,7 @@ describe.skipIf(why !== undefined)(`Rust front comments and the AI${why ? ` [ski
         fs.rmSync(logs, { recursive: true, force: true });
     });
 
-    /** Run `steps` against Node, then against coc-server; both must do the same. `NEW` in a request is the run's own name. */
+    /** Run `steps` through Node, then straight to coc-server; both must do the same. `NEW` in a request is the run's own name. */
     async function same(kind: string, key: (n: number) => string | undefined, steps: (call: (method: string, request: object) => Promise<Loose>, target: Loose) => Promise<void>): Promise<string[]> {
         const runs: string[][] = [];
         for (const n of [1, 2]) {
@@ -67,7 +70,9 @@ describe.skipIf(why !== undefined)(`Rust front comments and the AI${why ? ` [ski
                     .replace(/"([A-Za-z0-9_-]{60,})"/g, (all, value: string) => /^[0-9a-f]{64}$/.test(value) ? all : Buffer.from(value, 'base64url').toString())
                     .replaceAll(target.key ?? '\0', 'KEY').replaceAll(`new-${n}`, 'NEW')
                     .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b[0-9a-f]{64}\b/g, id => seen.get(id) ?? (seen.set(id, `#${seen.size}`), seen.get(id)!))
-                    .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME').replace(/coc-attach-\w+/g, 'TEMP');
+                    .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME')
+                    // A folder of this run's own, whose path each system writes its own way.
+                    .replace(TEMP_PATH, (_all, name: string, rest: string) => `${name === 'attach' ? 'TEMP' : 'DATA'}${rest.replace(/\\+/g, '/')}`);
                 log.push(text);
                 return body as Loose;
             };
@@ -75,6 +80,7 @@ describe.skipIf(why !== undefined)(`Rust front comments and the AI${why ? ` [ski
             runs.push(log);
         }
         expect(runs[1]).toEqual(runs[0]);
+        expect(runs[1]).toMatchSnapshot();
         return runs[1];
     }
 

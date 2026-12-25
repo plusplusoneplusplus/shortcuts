@@ -51,12 +51,8 @@ import { createLanguageServerOps } from '../language-servers';
 import { createFrontVoiceOps } from '../voice/front-voice';
 import { createMissingVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
-import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
-import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
-import { createCommentOps, type CommentOps } from '../comments/comment-ops';
 import { createNoteChatOps, type NoteChatOps } from '../notes/note-chat-binding-ops';
-import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
-import { createPageCommentKind, setPageCommentListener } from '../comments/page-comments';
+import { setPageCommentListener } from '../comments/page-comments';
 import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
@@ -71,7 +67,7 @@ import { createProjectFileOps, type ProjectFileOps } from '@plusplusoneplusplus/
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
-import { createNoteCommentKind, registerNotesImageRoutes } from '../notes/notes-handler';
+import { registerNotesImageRoutes } from '../notes/notes-handler';
 import { createNotesRootOps, type NotesRootOps } from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences, updateRepoPreferences } from '../preferences-handler';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
@@ -302,7 +298,6 @@ export interface RpcRouteDeps {
     chatSettings: ChatSettingsOps;
     chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
-    comments: CommentOps;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ChatProvider>;
     noteChats: NoteChatOps;
@@ -802,13 +797,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
     });
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
-    const commentOps = createCommentOps([
-        createTaskCommentKind(dataDir, bridge, store),
-        createDiffCommentKind(bridge, store, getWsServer),
-        createNoteCommentKind(dataDir, store, bridge),
-        createArtifactCommentKind(dataDir),
-        createPageCommentKind({ dataDir, sendMessage: chatMessages.sendMessage }),
-    ]);
     setPageCommentListener(dataDir, (workspaceId, processId) =>
         getWsServer?.()?.broadcastProcessEvent({ type: 'page-comment-updated', workspaceId, processId }));
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
@@ -1596,7 +1584,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             remoteServers,
             repoChatHistory,
             chatAutomations,
-            comments: commentOps,
             notesMirror,
             notesRoots: createNotesRootOps(store, dataDir, { readRepoPreferences, updateRepoPreferences }),
             projectActivity: createProjectActivityOps({

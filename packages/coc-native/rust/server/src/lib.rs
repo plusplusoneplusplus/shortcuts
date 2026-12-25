@@ -125,6 +125,7 @@ mod pull_request_lookup;
 mod pull_request_opener;
 pub mod question_relay;
 pub mod queue_place;
+mod relayed_calls;
 pub mod remote_servers;
 pub mod repo_events;
 mod restart_recovery;
@@ -569,8 +570,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         // A bad switch has stopped the start above.
         _ => Vec::new(),
     };
+    // Built once the child has named its address, which handlers may call.
+    let local = Arc::new(OnceLock::new());
     let channel = match internal_registry(&stores, turns_here.as_ref()) {
-        Ok(channel) => channel,
+        Ok(mut channel) => {
+            relayed_calls::register(&mut channel, Arc::clone(&local));
+            channel
+        }
         Err(error) => {
             eprintln!("[coc-server] {error}");
             return Ended::before_ready(2);
@@ -675,8 +681,6 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
     let secret =
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
-    // Built once the child has named its address, which handlers may call.
-    let local = Arc::new(OnceLock::new());
     let gate = stores.phone_ports.as_ref().map(PhonePorts::gate);
     let front = Front::new(secret.clone(), ready_rx, Arc::clone(&local), gate);
     if let Some(ports) = &stores.phone_ports {

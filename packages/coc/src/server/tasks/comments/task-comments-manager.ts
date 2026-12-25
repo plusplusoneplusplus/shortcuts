@@ -90,9 +90,4 @@ export class TaskCommentsManager {
     async updateComment(workspaceId: string, taskPath: string, id: string, updates: Partial<Omit<TaskComment, 'id' | 'createdAt'>>): Promise<TaskComment | null> {
         return this.store.update(workspaceId, taskPath, id, updates);
     }
-
-    /** Comment count per task file, without the ones that have none. */
-    async getCommentCounts(workspaceId: string): Promise<Record<string, number>> {
-        return this.store.counts(workspaceId);
-    }
 }

@@ -26,6 +26,11 @@ use crate::store_owner::StoreOwner;
 /// Every service owner variable starts with this.
 pub const ENV_PREFIX: &str = "COC_SERVICE_OWNER_";
 
+/// The services that only `coc-server` answers: the Node server has no code for
+/// them, so `=node` is refused, and it passes their calls on (coc's
+/// `server/rpc/in-coc-server.ts`).
+pub const ONLY_IN_SERVER: &[&str] = &["CommentService"];
+
 /// The variable that sets `service`'s owner: `SettingService` →
 /// `COC_SERVICE_OWNER_SETTING_SERVICE`.
 pub fn env_var(service: &str) -> String {
@@ -48,6 +53,8 @@ pub fn env_var(service: &str) -> String {
 pub enum ServiceOwnerConfigError {
     /// The value is not `node` or `server`.
     BadValue { variable: String, value: String },
+    /// `node` for one of [`ONLY_IN_SERVER`].
+    NotInNode { variable: String },
     /// `server` for a service `coc-server` has no Rust handler for.
     NotServed { variable: String, served: Vec<String> },
 }
@@ -58,6 +65,10 @@ impl fmt::Display for ServiceOwnerConfigError {
             ServiceOwnerConfigError::BadValue { variable, value } => write!(
                 f,
                 "{variable}={value:?} is not a service owner (expected `node` or `server`)"
+            ),
+            ServiceOwnerConfigError::NotInNode { variable } => write!(
+                f,
+                "{variable}=node can't be used: only coc-server has this service. Remove the setting"
             ),
             ServiceOwnerConfigError::NotServed { variable, served } => {
                 write!(f, "{variable}=server, but coc-server has no handler for that service")?;
@@ -97,6 +108,10 @@ impl ServiceOwners {
                 return Err(ServiceOwnerConfigError::BadValue { variable, value });
             };
             if owner == StoreOwner::Node {
+                let given = !value.trim().is_empty();
+                if given && ONLY_IN_SERVER.iter().any(|service| env_var(service) == variable) {
+                    return Err(ServiceOwnerConfigError::NotInNode { variable });
+                }
                 continue;
             }
             match served.iter().find(|service| env_var(service) == variable) {
@@ -184,6 +199,17 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(o, ServiceOwners::default());
+    }
+
+    #[test]
+    fn node_is_refused_for_a_service_without_code_there() {
+        for service in ONLY_IN_SERVER {
+            let variable = env_var(service);
+            let error = owners(&[(&variable, "node")]).unwrap_err();
+            assert_eq!(error, ServiceOwnerConfigError::NotInNode { variable: variable.clone() });
+            assert!(error.to_string().starts_with(&format!("{variable}=node can't be used")));
+            assert_eq!(owners(&[(&variable, " ")]).unwrap(), ServiceOwners::default());
+        }
     }
 
     #[test]
