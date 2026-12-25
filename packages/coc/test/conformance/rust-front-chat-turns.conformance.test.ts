@@ -761,7 +761,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 const before = [host.sent().length, host.claude().length];
                 const id = await start();
                 await until(() => {
-                    if (provider === 'claude') {expect(host.claude().slice(before[1]).at(-1)?.method).toBe('user');} else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
+                    if (provider === 'claude') {expect(host.claude().slice(before[1]).map(({ method }) => method)).toContain('user');} else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
                 });
                 return id;
             };
@@ -1246,13 +1246,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     }, 60_000);
 
     describe('Claude', () => {
-        /** A chat whose turn waits, its message with the CLI. Its session has the CLI's own id by then:
+        /** A chat whose turn waits, its message with the CLI, which may be asked for its context usage since. Its session has the CLI's own id by then:
          *  a chat stopped before that could not go on with the made-up one. */
         const waiting = async (host: Host) => {
             const before = host.claude().length;
             const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
             await host.reaches(id, () => {
-                expect(host.claude().slice(before).at(-1)?.method).toBe('user');
+                expect(host.claude().slice(before).map(({ method }) => method)).toContain('user');
                 expect(host.chat(id).sdk_session_id).toBe('sess-fake-1');
             });
             return id;
