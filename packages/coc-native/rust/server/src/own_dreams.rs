@@ -125,7 +125,6 @@ impl OwnDreams {
         let task = idle_task(repo, &config, auto)?;
         let id = self.queues.add(task).await??;
         self.changes.tell("chat-changed", &json!({ "chatId": format!("{QUEUE_PREFIX}{id}") }));
-        self.changes.tell("queue-changed", &Value::Null);
         Ok(id)
     }
 

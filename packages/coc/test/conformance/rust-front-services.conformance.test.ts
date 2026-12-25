@@ -21,6 +21,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { saveSandboxPluginSnapshot } from '../../src/server/sandboxes/sandbox-plugins';
 import { waitForChange } from '../helpers/watch-changes';
 import { addChat } from './front-chats';
 import { sameServiceAnswer } from './front-parity';
@@ -1204,6 +1205,48 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
+    }, 60_000);
+
+    it('shows and changes the plugins that a sandbox came with like the Node server', async () => {
+        const content = (text: string) => Buffer.from(text).toString('base64');
+        const boxed = (id: string, files: Record<string, string>) => ({ id, source: { kind: 'files' as const, files: Object.entries(files).map(([path, text]) => ({ path, content: content(text) })) } });
+        for (const front of [node, rust]) {
+            for (const [id, globalEnabled] of [['sandbox-on', true], ['sandbox-off', false]] as const) {
+                await saveSandboxPluginSnapshot(front.dataDir, id, {
+                    globalEnabled, globalDisabledSkills: [], globalSkills: [],
+                    plugins: [
+                        boxed('boxed@far', { '.claude-plugin/plugin.json': '{"name":"boxed","version":"2.1.0","description":"Came along"}', 'skills/one/SKILL.md': '# One', 'commands/go.md': 'go' }),
+                        boxed('plain', { 'skills/two/SKILL.md': '# Two' }),
+                    ],
+                });
+            }
+        }
+        const both = async (method: string, request: JsonObject) => {
+            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.ExtensionService/${method}`, json, JSON.stringify(request)))))
+                .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString() }));
+            expect(fromRust).toEqual(fromNode);
+            return JSON.parse(fromRust.body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
+        };
+        const kinds = ['EXTENSION_KIND_PLUGIN'];
+        const on = { projectId: 'sandbox-on', chatId: 'c-box' };
+        const off = { projectId: 'sandbox-off', chatId: 'c-box' };
+        const listed = (await both('ListExtensions', { kinds, available: true, ...on })).extensions!;
+        expect(listed.map(e => e.id)).toEqual(['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain']);
+        expect(listed[1]).toMatchObject({ version: '2.1.0', description: 'Came along', skills: ['one'], commands: ['go'], enabled: true });
+        await both('ListExtensions', { kinds, projectId: 'sandbox-none' });
+
+        const update = (id: string, field: string, setting: 'ON' | 'OFF' | 'UNSPECIFIED', context: JsonObject) =>
+            both('UpdateExtension', { extension: { id, [field]: `EXTENSION_SETTING_${setting}` }, updateMask: field, ...context });
+        expect(await update('plugin:boxed@far', 'projectSetting', 'OFF', on)).toMatchObject({ extension: { projectSetting: 'EXTENSION_SETTING_OFF' } });
+        expect(await update('plugin:boxed@far', 'chatSetting', 'ON', on)).toMatchObject({ extension: { enabled: true } });
+        expect(await update('plugin:global@coc', 'projectSetting', 'OFF', off)).toHaveProperty('extension');
+        expect(await update('plugin:global@coc', 'projectSetting', 'ON', off)).toMatchObject({ message: 'Global skills were disabled by the origin' });
+        expect(await update('plugin:plain', 'globalSetting', 'OFF', on)).toMatchObject({ message: 'A remote sandbox cannot change the origin global setting' });
+        expect(await update('plugin:gone@far', 'projectSetting', 'OFF', on)).toMatchObject({ code: 'not_found' });
+        for (const context of [on, off, { projectId: 'sandbox-on' }]) {
+            for (const id of ['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain', 'plugin:gone@far']) {await both('GetExtension', { id, ...context });}
+        }
+        expect((await both('GetExtension', { id: 'plugin:global@coc', ...off })).extension).not.toHaveProperty('enabled');
     }, 60_000);
 
     it('installs, updates and deletes plugins like the Node server, and refuses an account that is not signed in', async () => {

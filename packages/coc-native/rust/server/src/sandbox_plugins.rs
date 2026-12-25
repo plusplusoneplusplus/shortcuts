@@ -1,11 +1,12 @@
-//! The plugins and Global skills that a sandbox of another server came with,
-//! when no Node server runs ([`crate::own_answers`]): coc's
-//! `server/sandboxes/sandbox-plugins.ts`. Such a sandbox's chats have these and
+//! The plugins and Global skills that a sandbox of another server came with
+//! (coc's `server/sandboxes/sandbox-plugins.ts`), for the settings
+//! (`services::extension_service`) and, when no Node server runs
+//! ([`crate::own_answers`]), for the chats. Such a sandbox's chats have these and
 //! none of this server's own.
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError};
 use coc_native_core::plugins::spec::GLOBAL_SKILLS_PLUGIN_ID;
@@ -24,16 +25,17 @@ use crate::turn_end::to_value;
 
 type Gate = Arc<tokio::sync::Mutex<()>>;
 
+/// By data folder and sandbox: only one at a time unpacks what it came with.
+static PREPARING: LazyLock<Mutex<HashMap<(String, String), Gate>>> = LazyLock::new(Mutex::default);
+
 #[derive(Clone)]
 pub struct SandboxPlugins {
     data_dir: String,
-    /// By sandbox: only one at a time unpacks what it came with.
-    preparing: Arc<Mutex<HashMap<String, Gate>>>,
 }
 
 impl SandboxPlugins {
     pub fn new(data_dir: &str) -> Self {
-        Self { data_dir: data_dir.to_owned(), preparing: Arc::default() }
+        Self { data_dir: data_dir.to_owned() }
     }
 
     /// What the sandbox behind `workspace` came with and is on in `chat`:
@@ -41,13 +43,7 @@ impl SandboxPlugins {
     /// `dir`, `manifest` and `hasSkills` of each plugin. `None` when it came with
     /// nothing, and for any other repo.
     pub async fn enabled(&self, workspace: &str, chat: &str) -> Result<Option<Js>, String> {
-        if !workspace.starts_with(SANDBOX_PREFIX) {
-            return Ok(None);
-        }
-        let mut found = self.prepared(workspace).await?;
-        if found.is_nullish() {
-            return Ok(None);
-        }
+        let Some(mut found) = self.prepared(workspace).await? else { return Ok(None) };
         let root = Path::new(&self.data_dir).join("plugins");
         let state = blocking(move || Ok(read_state(&root.to_string_lossy()))).await?;
         let enablement = state.get("enablement").unwrap_or(&Json::Null);
@@ -65,12 +61,15 @@ impl SandboxPlugins {
         Ok(Some(found))
     }
 
-    /// Everything it came with, unpacked the first time.
-    async fn prepared(&self, workspace: &str) -> Result<Js, String> {
+    /// Everything it came with, unpacked the first time, in the same form.
+    pub async fn prepared(&self, workspace: &str) -> Result<Option<Js>, String> {
+        if !workspace.starts_with(SANDBOX_PREFIX) {
+            return Ok(None);
+        }
         let gate = {
-            let mut gates = self.preparing.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut gates = PREPARING.lock().unwrap_or_else(PoisonError::into_inner);
             gates.retain(|_, gate| Arc::strong_count(gate) > 1);
-            gates.entry(workspace.to_owned()).or_default().clone()
+            gates.entry((self.data_dir.clone(), workspace.to_owned())).or_default().clone()
         };
         let _alone = gate.lock().await;
         let args = Js::obj(vec![
@@ -79,7 +78,8 @@ impl SandboxPlugins {
         ]);
         let downloads = Downloads { data_dir: self.data_dir.clone() };
         let prepared = run("plugins.prepare", &args, &Js::obj(vec![]), &downloads).await;
-        prepared.map_err(|error| error.message)
+        let prepared = prepared.map_err(|error| error.message)?;
+        Ok(Some(prepared).filter(|found| !found.is_nullish()))
     }
 }
 

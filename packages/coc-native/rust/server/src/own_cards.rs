@@ -195,9 +195,8 @@ impl Cards {
     }
 
     fn publish(&self, chat: &str, event: Js) {
-        let live = self.chats.as_ref().and_then(|chats| chats.live_turns().get(chat));
-        if let Some(live) = live {
-            live.publish(event);
+        if let Some(chats) = &self.chats {
+            chats.live_turns().tell(chat, event);
         }
     }
 }

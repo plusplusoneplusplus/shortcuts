@@ -21,7 +21,8 @@
 //! Canvas extensions are found by scanning the folders that Node names, which
 //! knows the repos of a group. Opening one runs in Node.
 //!
-//! Left to Node: sandbox checkouts, which bring their own plugins.
+//! A sandbox of another server has the plugins it came with, not this
+//! server's (`forwarded`).
 
 use coc_api::v1::{
     DeleteExtensionRequest, DeleteExtensionResponse, Extension, ExtensionKind, ExtensionSetting,
@@ -52,7 +53,9 @@ use super::skills::{self, Skills};
 use super::{agent_providers, built_in_prompts, failed, language_servers, mcp_auth, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::agent_catalog::AgentCatalog;
 use crate::one_shot::OneShots;
+use crate::own_chat_histories::json_of;
 use crate::rpc::{self, Upstream};
+use crate::sandbox_plugins::SandboxPlugins;
 
 pub const SERVICE: &str = "ExtensionService";
 
@@ -157,6 +160,15 @@ impl Context {
         Ok(Plugins { root, scope, cwd, home })
     }
 
+    /// The plugins and Global skills that a sandbox of another server came
+    /// with; `None` for any other project.
+    async fn forwarded(&self, project_id: &str) -> Result<Option<Json>, Answer> {
+        const READ: &str = "reading the sandbox's plugins";
+        let found = SandboxPlugins::new(&self.data_dir).prepared(project_id).await;
+        let found = found.map_err(|error| failed(READ, error))?;
+        found.map(|found| json_of(&found).ok_or_else(|| failed(READ, "no JSON"))).transpose()
+    }
+
     /// The home directory, which has the global MCP config file.
     fn home(&self) -> Result<String, Answer> {
         let home = self.answer["home"].as_str().map(str::to_owned);
@@ -204,8 +216,9 @@ impl Plugins {
     }
 
     /// An installed plugin, read again after a change.
-    fn plugin(&self, id: &str, project_id: &str, chat_id: &str) -> Result<Extension, Answer> {
-        installed_plugin(&self.state(), id, project_id, chat_id)
+    fn plugin(&self, id: &str) -> Result<Extension, Answer> {
+        let state = self.state();
+        Scope { state: &state, forwarded: None, project_id: "", chat_id: "" }.find(id)
     }
 
     fn marketplace(&self, name: &str) -> Result<Extension, Answer> {
@@ -261,9 +274,6 @@ async fn list_extensions(
         }
     }
     let of_store = req.kinds.is_empty() || !req.kinds.iter().all(|kind| skills::is_kind(*kind));
-    if of_store && is_sandbox(&req.project_id) {
-        return Err(Answer::Decline);
-    }
     let mut answer = match of_store {
         true => list_store(&node, &req).await?,
         false => ListExtensionsResponse::default(),
@@ -289,10 +299,16 @@ async fn list_store(
     let markets = items(&state, "marketplaces");
     let mut extensions = Vec::new();
     if req.kinds.is_empty() || kind(ExtensionKind::Plugin) {
-        let scope = Scope { state: &state, project_id: &req.project_id, chat_id: &req.chat_id };
+        let forwarded = context.forwarded(&req.project_id).await?;
+        let scope = Scope {
+            state: &state,
+            forwarded: forwarded.as_ref(),
+            project_id: &req.project_id,
+            chat_id: &req.chat_id,
+        };
         extensions.push(scope.global_skills());
-        extensions.extend(items(&state, "plugins").iter().map(|plugin| scope.plugin(plugin)));
-        if req.available {
+        extensions.extend(scope.plugins());
+        if req.available && forwarded.is_none() {
             let catalog = browse(&state, None)
 .map_err(|error| failed("reading the plugin catalog", error.message))?;
             let offered = catalog.as_array().unwrap_or_default().iter();
@@ -392,10 +408,11 @@ async fn get_extension(
         "marketplace" => {
             Context::ask(&node, "").await?.plugins()?.marketplace(key)?
         }
-        "plugin" if is_sandbox(&req.project_id) => return Err(Answer::Decline),
         "plugin" => {
-            let plugins = Context::ask(&node, "").await?.plugins()?;
-            get_plugin(&plugins, key, &req.project_id, &req.chat_id).await?
+            let context = Context::ask(&node, "").await?;
+            let plugins = context.plugins()?;
+            let forwarded = context.forwarded(&req.project_id).await?;
+            get_plugin(&plugins, forwarded.as_ref(), key, &req.project_id, &req.chat_id).await?
         }
         _ => return Err(not_an_id(&req.id)),
     };
@@ -404,6 +421,7 @@ async fn get_extension(
 
 async fn get_plugin(
     plugins: &Plugins,
+    forwarded: Option<&Json>,
     id: &str,
     project_id: &str,
     chat_id: &str,
@@ -423,23 +441,7 @@ async fn get_plugin(
             return Ok(catalog_extension(entry, market, manifest.as_ref()));
         }
     }
-    installed_plugin(&state, id, project_id, chat_id)
-}
-
-fn installed_plugin(
-    state: &Json,
-    id: &str,
-    project_id: &str,
-    chat_id: &str,
-) -> Result<Extension, Answer> {
-    let scope = Scope { state, project_id, chat_id };
-    if id == GLOBAL_SKILLS_PLUGIN_ID {
-        return Ok(scope.global_skills());
-    }
-    let plugin = items(state, "plugins").iter().find(|plugin| text(plugin, "id") == id);
-    plugin
-        .map(|plugin| scope.plugin(plugin))
-        .ok_or_else(|| not_found(format!("plugin {id} not found")))
+    Scope { state: &state, forwarded, project_id, chat_id }.find(id)
 }
 
 async fn install_extension(
@@ -478,7 +480,7 @@ async fn install_extension(
         } else {
             string(&plugins.run("install", json!({ "spec": source })).await?, "id")
         };
-        plugins.plugin(&id, "", "")?
+        plugins.plugin(&id)?
     } else {
         let market = match named(items(&state, "marketplaces"), source) {
             Some(_) => plugins.run("refreshMarketplace", json!({ "name": source })).await?,
@@ -620,10 +622,8 @@ async fn update_plugins(
         return Ok(UpdateExtensionResponse::default());
     }
     let (kind, key) = store_id(&extension.id)?;
-    if is_sandbox(&req.project_id) {
-        return Err(Answer::Decline);
-    }
-    let plugins = Context::ask(&node, "").await?.plugins()?;
+    let context = Context::ask(&node, "").await?;
+    let plugins = context.plugins()?;
     if paths.is_empty() {
         return Err(invalid("update_mask is required"));
     }
@@ -652,10 +652,22 @@ async fn update_plugins(
         plugins.run("setMarketplaceAutoUpdate", args).await?;
         plugins.marketplace(key)?
     } else {
-        for change in changes {
+        let forwarded = context.forwarded(&req.project_id).await?;
+        if let Some(forwarded) = &forwarded {
+            let turns_on = changes.iter().any(|change| change["enabled"] == true);
+            may_change(forwarded, key, &paths, turns_on)?;
+        }
+        for mut change in changes {
+            change["allowUninstalled"] = forwarded.is_some().into();
             plugins.run("setEnabled", change).await?;
         }
-        plugins.plugin(key, &req.project_id, &req.chat_id)?
+        Scope {
+            state: &plugins.state(),
+            forwarded: forwarded.as_ref(),
+            project_id: &req.project_id,
+            chat_id: &req.chat_id,
+        }
+        .find(key)?
     };
     Ok(UpdateExtensionResponse { extension: Some(extension) })
 }
@@ -712,9 +724,26 @@ async fn update_llm_tools(
     }
 }
 
-/// Node sees a sandbox checkout's own plugins, not this server's.
-fn is_sandbox(project_id: &str) -> bool {
-    project_id.starts_with("sandbox-")
+/// Refuses what a sandbox of another server can't change of the plugins it came
+/// with.
+fn may_change(
+    forwarded: &Json,
+    id: &str,
+    paths: &[String],
+    turns_on: bool,
+) -> Result<(), Answer> {
+    let refuse = |message: &str| Err(ConnectError::new(Code::FailedPrecondition, message).into());
+    if paths.iter().any(|path| path == "global_setting") {
+        return refuse("A remote sandbox cannot change the origin global setting");
+    }
+    if id != GLOBAL_SKILLS_PLUGIN_ID {
+        let known = items(forwarded, "plugins").iter().any(|plugin| text(plugin, "id") == id);
+        return known.then_some(()).ok_or_else(|| not_found(format!("plugin {id} not found")));
+    }
+    if turns_on && !flag(forwarded, "globalEnabled") {
+        return refuse("Global skills were disabled by the origin");
+    }
+    Ok(())
 }
 
 // ── LLM tools ───────────────────────────────────────────────────────────────
@@ -836,11 +865,35 @@ fn with_components(mut extension: Extension, manifest: &Json) -> Extension {
 /// The plugin store as one project and chat see it.
 struct Scope<'a> {
     state: &'a Json,
+    /// What the project has in place of this server's plugins
+    /// ([`Context::forwarded`]).
+    forwarded: Option<&'a Json>,
     project_id: &'a str,
     chat_id: &'a str,
 }
 
 impl Scope<'_> {
+    fn plugins(&self) -> Vec<Extension> {
+        match self.forwarded {
+            Some(found) => items(found, "plugins").iter().map(|p| self.forwarded_plugin(p)).collect(),
+            None => items(self.state, "plugins").iter().map(|p| self.plugin(p)).collect(),
+        }
+    }
+
+    fn find(&self, id: &str) -> Result<Extension, Answer> {
+        if id == GLOBAL_SKILLS_PLUGIN_ID {
+            return Ok(self.global_skills());
+        }
+        let plugin = items(self.forwarded.unwrap_or(self.state), "plugins")
+            .iter()
+            .find(|plugin| text(plugin, "id") == id)
+            .ok_or_else(|| not_found(format!("plugin {id} not found")))?;
+        Ok(match self.forwarded {
+            Some(_) => self.forwarded_plugin(plugin),
+            None => self.plugin(plugin),
+        })
+    }
+
     /// A plugin's `enabled` and its settings: chat beats project beats global;
     /// on by default.
     fn with_settings(&self, mut extension: Extension, id: &str) -> Extension {
@@ -852,10 +905,16 @@ impl Scope<'_> {
         let at = |scope: &str, key: &str| {
             on(enablement.get(scope).filter(|_| !key.is_empty()).and_then(|all| all.get(key)))
         };
-        let global = on(enablement.get("global"));
+        let global = match self.forwarded {
+            None => on(enablement.get("global")),
+            Some(found) if id == GLOBAL_SKILLS_PLUGIN_ID => Some(flag(found, "globalEnabled")),
+            Some(_) => Some(true),
+        };
+        // What the other server turned off stays off.
+        let off = self.forwarded.is_some() && global == Some(false);
         let project = at("projects", self.project_id);
         let chat = at("chats", self.chat_id);
-        extension.enabled = chat.or(project).or(global).unwrap_or(true);
+        extension.enabled = !off && chat.or(project).or(global).unwrap_or(true);
         extension.global_setting = setting(global);
         extension.project_setting = setting(project);
         extension.chat_setting = setting(chat);
@@ -875,6 +934,26 @@ impl Scope<'_> {
             ..Default::default()
         };
         self.with_settings(extension, GLOBAL_SKILLS_PLUGIN_ID)
+    }
+
+    /// A plugin that the project came with.
+    fn forwarded_plugin(&self, plugin: &Json) -> Extension {
+        let id = text(plugin, "id");
+        let mut parts = id.split('@');
+        let mut part = || parts.next().unwrap_or_default().to_owned();
+        let manifest = plugin.get("manifest").unwrap_or(&Json::Null);
+        let extension = Extension {
+            id: format!("plugin:{id}"),
+            kind: ExtensionKind::Plugin as i32,
+            name: part(),
+            marketplace: part(),
+            description: string(manifest, "description"),
+            version: string(manifest, "version"),
+            installed: true,
+            supported: true,
+            ..Default::default()
+        };
+        self.with_settings(with_components(extension, manifest), id)
     }
 
     /// An installed plugin.

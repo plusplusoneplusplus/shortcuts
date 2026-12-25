@@ -85,7 +85,7 @@ use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::{conversation, domain, process_ops};
 use serde_json::{json, Value};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
@@ -121,10 +121,18 @@ pub enum Line {
 }
 
 /// The chats whose turns this process writes now.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct LiveTurns {
     turns: Arc<Mutex<HashMap<String, Arc<LiveTurn>>>>,
     begun: Arc<watch::Sender<()>>,
+    /// Events of chats that had no running turn ([`Self::tell`]).
+    idle: broadcast::Sender<(String, Js)>,
+}
+
+impl Default for LiveTurns {
+    fn default() -> Self {
+        Self { turns: Arc::default(), begun: Arc::default(), idle: broadcast::channel(256).0 }
+    }
 }
 
 impl LiveTurns {
@@ -138,12 +146,25 @@ impl LiveTurns {
         self.begun.subscribe()
     }
 
-    /// Whoever follows the running turn of `process` hears that `editor`
-    /// changed its pad (coc's `emitPadUpdated`).
+    /// Whoever has `process` open hears of `event`, also between its turns.
+    pub fn tell(&self, process: &str, event: Js) {
+        match self.get(process) {
+            Some(live) => _ = live.publish(event),
+            // An error means that nobody follows an idle chat.
+            None => _ = self.idle.send((process.to_owned(), event)),
+        }
+    }
+
+    /// What [`Self::tell`] says from now on of chats without a running turn.
+    pub fn idle(&self) -> broadcast::Receiver<(String, Js)> {
+        self.idle.subscribe()
+    }
+
+    /// Whoever has `process` open hears that `editor` changed its pad (coc's
+    /// `emitPadUpdated`).
     pub fn pad_updated(&self, process: &str, pad: &Js, editor: &str, rows: Js) {
-        let Some(live) = self.get(process) else { return };
         let pad = pad.spread(vec![("editor", Js::str(editor)), ("changedRowIds", rows)]);
-        live.publish(Js::obj(vec![("type", Js::str("pad-updated")), ("padUpdate", pad)]));
+        self.tell(process, Js::obj(vec![("type", Js::str("pad-updated")), ("padUpdate", pad)]));
     }
 
     /// `process`'s live turn; a new one when it has none or only a finished
@@ -248,6 +269,8 @@ struct State {
     /// When the last event came (epoch ms), and the tool calls still open.
     last_event: Option<i64>,
     open_tools: HashSet<String>,
+    /// What the agent last had running beside its reply, unless that ended.
+    background_tasks: Option<Js>,
 }
 
 impl State {
@@ -308,6 +331,16 @@ impl State {
                 }
                 "tool-complete" | "tool-failed" => {
                     self.open_tools.remove(call);
+                }
+                "background-tasks" => {
+                    let active = event.prop("backgroundTotalActive").to_number() > 0.0;
+                    self.background_tasks = active.then(|| {
+                        let idle = event.prop("backgroundAgentIdle").truthy();
+                        let mut tasks = event.spread(vec![("agentIdle", Js::Bool(idle))]);
+                        tasks.remove("type");
+                        tasks.remove("backgroundAgentIdle");
+                        tasks
+                    });
                 }
                 _ => {}
             }
@@ -500,6 +533,12 @@ impl LiveTurn {
     /// The reply so far, as coc's `getLiveStreamingTurn`.
     pub fn live(&self) -> Js {
         self.lock().live()
+    }
+
+    /// What the agent has running beside its reply (coc's
+    /// `BackgroundTasksRegistry`).
+    pub fn background_tasks(&self) -> Option<Js> {
+        self.lock().background_tasks.clone()
     }
 
     fn close(&self) {

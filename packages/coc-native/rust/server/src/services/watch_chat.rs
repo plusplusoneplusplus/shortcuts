@@ -31,6 +31,7 @@ use super::watch_chats::Stopped;
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_messages::values::{is_true, items, number, object, text, Read};
 use crate::json::json_struct;
+use crate::own_chat_activity::TURN_BEGUN;
 use crate::chats::Entry;
 use crate::rpc::{self, Lines, RpcError};
 use crate::turn_end;
@@ -83,6 +84,8 @@ type Sent = Vec<ChatActivity>;
 
 /// A chat's activity, open.
 pub struct WatchedChat {
+    chats: Arc<ChatReads>,
+    request: WatchChatRequest,
     chat: String,
     provider: String,
     warm_only: bool,
@@ -102,6 +105,8 @@ impl WatchedChat {
             chat: request.chat_id.clone(),
             provider: String::new(),
             warm_only: request.warm_only,
+            chats: chats.clone(),
+            request: request.clone(),
             events: None,
             heartbeat,
         };
@@ -120,6 +125,11 @@ impl WatchedChat {
         tokio::select! {
             event = events.next() => {
                 let Some(event) = event? else { return Ok(Some(Vec::new())) };
+                // The chat waited for this turn, which shows from its start.
+                if text(&event, "type") == TURN_BEGUN {
+                    let (chats, request) = (self.chats.clone(), self.request.clone());
+                    return self.conversation(&chats, &request).await.map(Some);
+                }
                 let sent = activities(&event, &self.chat, &self.provider);
                 if text(&event, "type") == "complete" {
                     self.events = None;

@@ -210,12 +210,15 @@ impl Distro {
             source,
         );
         let own = Path::new(env!("CARGO_MANIFEST_DIR")).join(source);
-        let clis = CopilotClis::new(CliSettings {
-            start_dir: self.path("none"),
-            program: Some((self.node.clone(), vec![own.to_string_lossy().into_owned()])),
-            home: self.path("windows"),
-            env: self.env.clone(),
-        });
+        let clis = CopilotClis::new(
+            CliSettings {
+                start_dir: self.path("none"),
+                program: Some((self.node.clone(), vec![own.to_string_lossy().into_owned()])),
+                home: self.path("windows"),
+                env: self.env.clone(),
+            },
+            coc_server::warmth::Warmth::default(),
+        );
         CopilotProvider::new(clis, self.chats.clone(), self.path("windows"), self.wsl.clone())
     }
 

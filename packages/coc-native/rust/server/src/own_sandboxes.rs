@@ -8,9 +8,10 @@
 //! A sandbox closes on its own only when these answers say that nobody uses it.
 //! So one that can't be read is an error here, never a no.
 //!
-//! What a chat did in a sandbox is noted when its turn ends
-//! ([`OwnSandboxes::changed`]): the pull requests it opened, and the commits it
-//! did not push.
+//! [`OwnSandboxes::follow_changes`] tells the pages, and the server that a
+//! sandbox was made for (coc's `server/peers/sandbox-changes.ts`), when a chat
+//! in one changes. What the chat did is noted when its turn ends: the pull
+//! requests it opened, and the commits it did not push.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -35,10 +36,12 @@ use coc_native_core::store::process_ops::{
 use coc_native_core::store::workspace::remove_workspace;
 use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
+use tokio::sync::broadcast::error::RecvError;
 
 use crate::chat_messages::values::text;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
+use crate::own_peers::SANDBOXES_CHANGED;
 use crate::pull_request_opener::Opener;
 use crate::rpc::Upstream;
 use crate::sandbox_setup;
@@ -58,6 +61,8 @@ use crate::turn_end::to_value;
 const SANDBOX_PREFIX: &str = "sandbox-";
 /// The server that runs the threads of this server's own projects here.
 const LOCAL: &str = "local";
+/// Changes this close together go to another server as one.
+const TELL_AFTER: Duration = Duration::from_secs(1);
 const LOCAL_LABEL: &str = "This computer";
 /// The Git hosts whose sign-in a sandbox host tells of.
 const GIT_HOSTS: [&str; 2] = ["github.com", "dev.azure.com"];
@@ -97,6 +102,8 @@ struct Inner {
     pull_requests: Mutex<HashMap<String, Option<Instant>>>,
     /// By chat, when the turn ended whose work was noted last.
     noted: Mutex<HashMap<String, String>>,
+    /// The servers to be told within [`TELL_AFTER`] that their sandboxes changed.
+    to_tell: Mutex<HashSet<String>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -110,6 +117,12 @@ fn needs_node(what: &str) -> String {
 /// The id of the sandbox that is behind the hidden repo `workspace`.
 fn sandbox_of(workspace: &str) -> Option<&str> {
     workspace.strip_prefix(SANDBOX_PREFIX).filter(|id| !id.is_empty())
+}
+
+/// The other server that a sandbox here was made for.
+fn made_for(record: &Js) -> Option<String> {
+    let origin = record.prop("origin").prop("server");
+    (origin.truthy() && !record.prop("local").truthy()).then(|| origin.js_string())
 }
 
 fn writable_without_pull_request(record: &Js) -> bool {
@@ -137,6 +150,7 @@ impl OwnSandboxes {
             signed_in: Mutex::default(),
             pull_requests: Mutex::default(),
             noted: Mutex::default(),
+            to_tell: Mutex::default(),
         })))
     }
 
@@ -168,12 +182,30 @@ impl OwnSandboxes {
         })
     }
 
-    /// A chat changed: when its turn in a sandbox ended, note what it did.
-    pub fn changed(&self, chat: &str) {
-        let (own, chat) = (self.0.clone(), chat.to_owned());
+    /// Do what follows from the changes of chats and sandboxes, from now on.
+    pub fn follow_changes(&self) {
+        let own = self.0.clone();
+        let mut changes = own.changes.follow();
         tokio::spawn(async move {
-            if let Err(error) = own.turn_ended(&chat).await {
-                eprintln!("[coc-server] cannot note what {chat} did in its sandbox: {error}");
+            loop {
+                let signals = match changes.recv().await {
+                    Ok(signals) => signals,
+                    Err(RecvError::Lagged(_)) => continue,
+                    Err(RecvError::Closed) => return,
+                };
+                for signal in signals.iter() {
+                    match (signal.topic.as_str(), &signal.workspace_id) {
+                        ("chats", _) => {
+                            for chat in signal.ids.iter().flatten() {
+                                tokio::spawn(own.clone().chat_changed(chat.clone()));
+                            }
+                        }
+                        ("sandboxes", Some(workspace)) => {
+                            tokio::spawn(own.clone().sandbox_changed(workspace.clone()));
+                        }
+                        _ => {}
+                    }
+                }
             }
         });
     }
@@ -223,6 +255,11 @@ impl OwnSandboxes {
         }
         if let Err(error) = own.find_pull_requests().await {
             eprintln!("[coc-server] could not look for the sandboxes' pull requests: {error}");
+        }
+        // They hear of what changed before this server ran.
+        match own.read(read_records).await {
+            Ok(records) => records.iter().filter_map(made_for).for_each(|server| own.tell(server)),
+            Err(error) => eprintln!("[coc-server] could not list the sandboxes: {error}"),
         }
         json!({ "host": true })
     }
@@ -577,6 +614,39 @@ impl Inner {
 
     // ── Pull requests ────────────────────────────────────────────────────
 
+    async fn chat_changed(self: Arc<Self>, chat: String) {
+        if let Err(error) = self.turn_ended(&chat).await {
+            eprintln!("[coc-server] cannot note what {chat} did in its sandbox: {error}");
+        }
+    }
+
+    /// The server that the sandbox behind `workspace` was made for hears of it.
+    async fn sandbox_changed(self: Arc<Self>, workspace: String) {
+        let Some(id) = sandbox_of(&workspace).map(str::to_owned) else { return };
+        match self.read(move |database| sandbox_record(database, &id)).await {
+            Ok(record) => _ = made_for(&record).map(|server| self.tell(server)),
+            Err(error) => eprintln!("[coc-server] cannot read the sandbox that changed: {error}"),
+        }
+    }
+
+    fn tell(self: &Arc<Self>, server: String) {
+        if !lock(&self.to_tell).insert(server.clone()) {
+            return;
+        }
+        let own = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(TELL_AFTER).await;
+            lock(&own.to_tell).remove(&server);
+            let Some(links) = &own.stores.peer_channel else { return };
+            let key = Some(SANDBOXES_CHANGED);
+            if let Err(error) = links.send(&server, SANDBOXES_CHANGED, "{}", key, None) {
+                eprintln!("[coc-server] cannot tell a server that its sandboxes changed: {error}");
+            }
+        });
+    }
+
+    /// When the chat is one of a sandbox: the lists of sandboxes change with
+    /// it, and what a turn that ended did is noted.
     async fn turn_ended(&self, chat: &str) -> Result<(), String> {
         let asked = chat.to_owned();
         let head = self.read(move |database| {
@@ -586,6 +656,7 @@ impl Inner {
         let head = head.await?;
         let workspace = head.prop("metadata").prop("workspaceId").js_string();
         let Some(id) = sandbox_of(&workspace) else { return Ok(()) };
+        self.changes.tell("sandbox-saved", &json!({ "workspaceId": workspace }));
         let ended = head.prop("endTime");
         let over = matches!(text(&head, "status"), "completed" | "failed" | "cancelled");
         if !over || !ended.truthy() {
