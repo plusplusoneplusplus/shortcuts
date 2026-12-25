@@ -418,7 +418,7 @@ export class CodexSDKService implements ISDKService {
             return { client, cleanup: () => client.close?.() };
         }
 
-        const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
+        const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId, signal: options.signal });
         const enabledTools = Array.from(new Set(tools.map(tool => tool.name).filter(Boolean))).sort();
         const threadConfig = (registration: CocToolBridgeRegistration) => {
             const http = buildCocLlmToolsHttpMcpConfig(registration);

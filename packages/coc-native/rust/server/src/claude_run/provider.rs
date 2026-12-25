@@ -255,6 +255,7 @@ impl Provider for ClaudeProvider {
 
     async fn stop(&self) {
         self.runs.close_live(None, None);
+        self.runs.stop_in_wsl().await;
     }
 }
 

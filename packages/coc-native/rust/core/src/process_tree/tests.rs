@@ -76,11 +76,11 @@ impl ProcessHost for Fake {
         Ok(())
     }
 
-    fn taskkill(&self, pid: u32) {
+    fn taskkill(&self, pid: u32, tree: bool) {
         self.taskkills.borrow_mut().push(pid);
         let mut rows = self.rows.borrow_mut();
         let mut doomed: HashSet<u32> = [pid].into();
-        loop {
+        while tree && !doomed.is_empty() {
             let before = doomed.len();
             for row in rows.iter() {
                 if doomed.contains(&row.ppid) {
@@ -208,7 +208,7 @@ fn a_missing_root_or_a_failed_listing_captures_nothing() {
         fn signal(&self, _: u32, _: Signal) -> io::Result<()> {
             panic!("must not signal")
         }
-        fn taskkill(&self, _: u32) {
+        fn taskkill(&self, _: u32, _: bool) {
             panic!("must not kill")
         }
         fn self_pid(&self) -> u32 {
@@ -338,6 +338,20 @@ fn windows_runs_taskkill_once_from_the_top_of_the_remaining_tree() {
     assert!(fake.signals.borrow().is_empty());
     assert!(result.survivors.is_empty());
     assert_eq!(fake.pids(), OTHERS);
+}
+
+#[test]
+fn what_is_kept_goes_on_with_what_it_started() {
+    for (windows, mut rows) in [(false, table()), (true, windows_table())] {
+        rows.push(row(204, 203, (!windows).then_some(203), "node"));
+        let fake = Fake::new(windows, rows);
+        let mut snapshot = capture(200, &fake);
+        // As `since` in `background_commands` leaves them out.
+        snapshot.members.retain(|row| row.pid < 203);
+        let result = terminate_except(&snapshot, &HashSet::from([203]), DEFAULT_GRACE, &fake);
+        assert!(result.survivors.is_empty());
+        assert_eq!(fake.pids(), [&OTHERS[..3], &[203, 204], &OTHERS[3..]].concat());
+    }
 }
 
 #[test]

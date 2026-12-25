@@ -1845,7 +1845,7 @@ export class ClaudeSDKService implements ISDKService {
             return { servers, allowedTools: [], cleanup: () => {}, inventoryTools: [] };
         }
 
-        const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
+        const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId, signal: options.signal });
         // A live session keeps its MCP URL + token; point it at this turn's runtime.
         if (liveRegistration) await liveRegistration.replace(runtime);
         const registration = liveRegistration ?? await cocToolBridgeServer.register(runtime);

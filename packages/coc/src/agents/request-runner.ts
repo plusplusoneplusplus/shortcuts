@@ -32,7 +32,7 @@ import {
     ToolEvent,
 } from './types';
 import { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
-import { StreamingSession, StreamingResult } from './streaming-session';
+import { BackgroundTasksInfo, StreamingSession, StreamingResult } from './streaming-session';
 import type { TurnEngine } from './turn-engine';
 import { abortWithShells, listRunningCopilotShells, type CopilotTasksSession } from './copilot-background-shells';
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
@@ -354,7 +354,7 @@ export class RequestRunner {
 
             // CoC's own LLM tools reach Copilot over MCP, like every other provider.
             if (options.tools?.length) {
-                cocTools = await registerCopilotCocTools(options.tools, { sessionId: options.sessionId, excludedTools: options.excludedTools });
+                cocTools = await registerCopilotCocTools(options.tools, { sessionId: options.sessionId, excludedTools: options.excludedTools, signal: options.signal });
             }
             if (cocTools) {
                 sessionOptions.mcpServers = { ...(sessionOptions.mcpServers ?? {}), ...cocTools.mcpServers };
@@ -611,7 +611,10 @@ export class RequestRunner {
                 try {
                     if (usesStreaming) {
                         const idleTimeoutMs = options.idleTimeoutMs ?? this.defaultIdleTimeoutMs;
-                        const streamingResult = await this.sendWithStreaming(activeSession, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction, configureTurnEngine);
+                        // A stopped turn leaves no shells: Stop ends them.
+                        const onBackgroundTasksChanged = options.onBackgroundTasksChanged
+                            && ((tasks: BackgroundTasksInfo) => { if (!options.signal?.aborted) {options.onBackgroundTasksChanged!(tasks);} });
+                        const streamingResult = await this.sendWithStreaming(activeSession, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction, configureTurnEngine);
                         throwIfAborted();
                         response = streamingResult.response;
                         tokenUsage = streamingResult.tokenUsage;
