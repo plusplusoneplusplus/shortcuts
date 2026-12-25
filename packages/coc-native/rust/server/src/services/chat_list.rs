@@ -1,6 +1,5 @@
 //! `ProjectService`'s chat list of one repo or project: folders, pinned and
-//! filed chat groups, the pin order and what was read, as coc's
-//! `server/rpc/chat-list-service.ts` answers them. The rules and the tables
+//! filed chat groups, the pin order and what was read. The rules and the tables
 //! are `store::chat_layout`'s. Node hears of each change
 //! (`chat-list-changed`), so that the open pages read the list again.
 

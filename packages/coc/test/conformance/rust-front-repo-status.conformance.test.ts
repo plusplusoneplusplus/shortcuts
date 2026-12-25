@@ -1,6 +1,6 @@
 /**
- * The git status in repo lists, which coc-server keeps, whoever answers
- * `ListRepos`: two servers list the same folders. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The git status in repo lists, asked directly and through the Node server,
+ * which passes `ListRepos` on: two servers list the same folders. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -17,10 +17,8 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
-const KEPT = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_GIT_STATUS: 'server' };
-
 describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** Node answers ListRepos; coc-server does. */
+    /** The first one's ProjectService is asked through its Node server. */
     const fronts: RustFront[] = [];
     let clients: Client<typeof ProjectService>[];
     let dir: string;
@@ -29,7 +27,9 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
     const git = (cwd: string, ...args: string[]) => {
         execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe' });
     };
-    const transport = (front: RustFront) => createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' });
+    const transport = (front: RustFront, node = false) => createConnectTransport({
+        baseUrl: `${front.url}/rpc`, httpVersion: '1.1', interceptors: node ? [next => req => next({ ...req, url: `${req.url}?node` })] : [],
+    });
 
     async function repo(id: string, prepare: (root: string) => void = () => undefined): Promise<void> {
         const rootPath = path.join(dir, id);
@@ -54,8 +54,8 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
     }
 
     beforeAll(async () => {
-        fronts.push(...await Promise.all([KEPT, { ...KEPT, COC_SERVICE_OWNER_PROJECT_SERVICE: 'server' }].map(env => startRustFront('127.0.0.1', env))));
-        clients = fronts.map(front => createClient(ProjectService, transport(front)));
+        fronts.push(...await Promise.all([0, 1].map(() => startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' }))));
+        clients = fronts.map((front, n) => createClient(ProjectService, transport(front, n === 0)));
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-status-')));
         const commit = (root: string, name: string) => { git(root, 'commit', '-q', '--allow-empty', '-m', name); };
         const init = (root: string) => { git(root, 'init', '-q', '-b', 'main'); commit(root, 'one'); };

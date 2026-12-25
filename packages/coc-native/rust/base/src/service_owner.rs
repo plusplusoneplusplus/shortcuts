@@ -35,6 +35,7 @@ pub const ONLY_IN_SERVER: &[&str] = &[
     "EventService",
     "ExtensionService",
     "FileService",
+    "ProjectService",
     "SandboxService",
     "WorkItemService",
 ];

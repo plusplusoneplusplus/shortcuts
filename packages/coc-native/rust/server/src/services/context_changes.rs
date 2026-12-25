@@ -1,8 +1,6 @@
 //! `CreateContextItems`, `UpdateContextItem` and `DeleteContextItem`: the
-//! repos and folders a project's chats work on, as coc's
-//! `server/rpc/project-context-service.ts` changes them
-//! (`repo_groups::context`, under the project lock). Each answers the whole
-//! list afterwards.
+//! repos and folders a project's chats work on (`repo_groups::context`, under
+//! the project lock). Each answers the whole list afterwards.
 //!
 //! A request that starts a clone (`checkout`) is passed on to what runs those:
 //! Node, or `project_clones.rs` without it.

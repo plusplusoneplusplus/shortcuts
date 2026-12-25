@@ -21,12 +21,10 @@ import {
     InvalidRepoGroupChatQueryError,
     type RepoGroupChatFeedDeps,
 } from '../../src/server/workspaces/repo-group-chat-feed';
-import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, updateRepoGroup, type RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
 import { ConnectError, Code } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerProjectService } from '../../src/server/rpc/project-service';
 import { registerChatService } from '../../src/server/rpc/chat-service';
 import { createProjectActivityOps } from '../../src/server/workspaces/project-activity-ops';
 import { getTaskTimestamp } from '../../../coc-dashboard/src/react/features/chat/task-group-grouping';
@@ -580,11 +578,7 @@ describe('ChatService.ListChats project_feed', () => {
                 return { running: [], queued: [] };
             },
         });
-        // Group create/edit are ProjectService; the chat feed is ChatService.ListChats project_feed.
-        const rpc = createRpcHandler(router => {
-            registerProjectService(router, { dataDir, store });
-            registerChatService(router, { dataDir, store, projectActivity, searchWarmupMs: -1 });
-        });
+        const rpc = createRpcHandler(router => { registerChatService(router, { dataDir, store, projectActivity, searchWarmupMs: -1 }); });
         server = http.createServer((req, res) => {
             if (!rpc(req, res)) { res.writeHead(404); res.end(); }
         });
@@ -606,22 +600,10 @@ describe('ChatService.ListChats project_feed', () => {
     }
     const failure = (call: Promise<unknown>) => call.then(() => undefined, err => ConnectError.from(err));
 
-    async function call(method: string, url: string, body?: unknown) {
-        if (isRepoGroupWireRequest(`${baseUrl}${url}`, method)) {
-            const wired = await repoGroupRequest(`${baseUrl}${url}`, { method, body });
-            return { status: wired.status, body: wired.body ? JSON.parse(wired.body) : undefined };
-        }
-        const res = await fetch(`${baseUrl}${url}`, {
-            method,
-            ...(body !== undefined ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}),
-        });
-        return { status: res.status, body: await res.json() as any };
-    }
+    const createGroup = async () => (await createRepoGroup(dataDir, store, { name: 'Platform', members: [A, B] })).id;
 
     it('serves the owning registry\'s membership and reads each source\'s own queue', async () => {
-        const created = await call('POST', '/api/repo-groups', { name: 'Platform', members: [A, B] });
-        expect(created.status).toBe(201);
-        const groupId = created.body.workspace.id as string;
+        const groupId = await createGroup();
 
         const res = await feed(groupId);
 
@@ -632,8 +614,7 @@ describe('ChatService.ListChats project_feed', () => {
 
     it('fails NotFound for an unknown group, InvalidArgument for bad filters and FailedPrecondition (stale cursor) after membership changes', async () => {
         expect((await failure(feed('group-missing')))?.code).toBe(Code.NotFound);
-        const created = await call('POST', '/api/repo-groups', { name: 'Platform', members: [A, B] });
-        const groupId = created.body.workspace.id as string;
+        const groupId = await createGroup();
         expect((await failure(feed(groupId, { statuses: ['nope'] })))?.code).toBe(Code.InvalidArgument);
 
         for (let i = 0; i < 3; i++) {
@@ -644,7 +625,7 @@ describe('ChatService.ListChats project_feed', () => {
         }
         const first = await feed(groupId, { pageSize: 1 });
         expect(first.nextPageToken).not.toBe('');
-        expect((await call('PATCH', `/api/repo-groups/${groupId}`, { members: [A] })).status).toBe(200);
+        await updateRepoGroup(dataDir, store, groupId, { members: [A] });
 
         expect((await failure(feed(groupId, { pageSize: 1, pageToken: first.nextPageToken })))?.code).toBe(Code.FailedPrecondition);
     });

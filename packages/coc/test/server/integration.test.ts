@@ -11,13 +11,12 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
 import { safeRm, safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================

@@ -14,51 +14,19 @@
  * Extends the basic discovery coverage in workspaces-discover.test.ts.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createMockProcessStore } from './helpers/mock-process-store';
-import type { MockProcessStore } from './helpers/mock-process-store';
-import { workspaceRequest } from '../helpers/workspace-rpc-request';
-import { projectRpcListener } from './helpers/project-rpc-server';
-
-// ── Silence git / git-related calls ──────────────────────────────────────────
-
-vi.mock('child_process', function () { return ({
-    execSync: vi.fn(() => ''),
-    execFileSync: vi.fn(() => ''),
-}); });
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
-        GitRangeService: vi.fn().mockImplementation(function () { return ({
-            getCurrentBranch: vi.fn(),
-            getCurrentBranch: vi.fn(),
-            detectCommitRange: vi.fn(),
-        }); }),
-        detectRemoteUrl: vi.fn(async () => undefined),
-        GitOpsStore: vi.fn().mockImplementation(function () { return ({
-            markStaleRunningJobs: vi.fn().mockResolvedValue(undefined),
-        }); }),
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getBranchStatus: vi.fn(),
-            getBranchStatus: vi.fn(),
-            hasUncommittedChanges: vi.fn(),
-            hasUncommittedChanges: vi.fn(),
-        }); }),
-    };
-});
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { workspaceRequest } from '../../helpers/workspace-rpc-request';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 let tmpDir: string;
-let store: MockProcessStore;
-let server: http.Server;
-let port: number;
+let dataDir: string;
+let server: Awaited<ReturnType<typeof startFilesServer>>;
 
 function makeGitDir(parentDir: string, name: string): string {
     const dir = path.join(parentDir, name);
@@ -73,22 +41,8 @@ function makePlainDir(parentDir: string, name: string): string {
     return dir;
 }
 
-async function startServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            port = (server.address() as any).port;
-            resolve();
-        });
-    });
-}
-
-async function stopServer(): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
-
 async function get(urlPath: string): Promise<{ status: number; body: any }> {
-    const r = await workspaceRequest(`http://127.0.0.1:${port}${urlPath}`);
+    const r = await workspaceRequest(`${server.url}${urlPath}`);
     return { status: r.status, body: JSON.parse(r.body) };
 }
 
@@ -96,21 +50,18 @@ async function get(urlPath: string): Promise<{ status: number; body: any }> {
 
 beforeEach(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-disc-edge-'));
-    store = createMockProcessStore();
-    (store.getWorkspaces as any).mockResolvedValue([]);
-
-    server = http.createServer(projectRpcListener({ dataDir: tmpDir, store }));
-    await startServer();
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-disc-edge-data-'));
+    server = await startFilesServer(dataDir);
 });
 
 afterEach(async () => {
-    await stopServer();
+    await server?.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
-describe('GET /api/workspaces/discover — edge cases', () => {
+describe.skipIf(rustFrontUnavailable())('GET /api/workspaces/discover — edge cases', { timeout: 30_000 }, () => {
 
     it('excludes non-git directories from results', async () => {
         makeGitDir(tmpDir, 'valid-git-repo');

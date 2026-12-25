@@ -8,8 +8,7 @@
 //! open are read every five minutes.
 //!
 //! Node says when a repo changed (`git_status/invalidate`), since it hears of
-//! every change, and reads through `git_status/read` while it answers
-//! `ListRepos` itself.
+//! every change.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -21,7 +20,7 @@ use coc_native_core::forge_git::repo::RepoGit as Checkout;
 use coc_native_core::forge_git::safe_directory;
 use coc_native_core::workspaces::server_fs::has_git_directory;
 use futures_util::future::{join_all, BoxFuture};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
@@ -31,7 +30,6 @@ use super::open_repos::OpenRepos;
 use super::project_service::{text, with_database, Known};
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::json;
 use crate::rpc::{send_event, Upstream};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
@@ -128,7 +126,7 @@ impl RepoStatus {
         });
     }
 
-    /// The calls Node makes.
+    /// The call Node makes.
     pub fn register(&self, registry: &mut Registry) {
         let invalid = |message| ChannelError::new(ErrorCode::InvalidArgument, message);
         let status = self.clone();
@@ -136,32 +134,6 @@ impl RepoStatus {
             let repo = body["repoId"].as_str().ok_or_else(|| invalid("repoId is missing"));
             let done = repo.map(|id| status.invalidate(id));
             async move { done.map(|()| Value::Null) }
-        });
-        let status = self.clone();
-        registry.register(StoreId::GitStatus.as_str(), "open", move |body| {
-            let status = status.clone();
-            async move {
-                let page =
-                    body["clientId"].as_str().ok_or_else(|| invalid("clientId is missing"))?;
-                let repo = body["repoId"].as_str().ok_or_else(|| invalid("repoId is missing"))?;
-                Ok(json!(status.open(page, repo).await))
-            }
-        });
-        let status = self.clone();
-        registry.register(StoreId::GitStatus.as_str(), "read", move |body| {
-            let status = status.clone();
-            async move {
-                let ids = body["ids"].as_array().ok_or_else(|| invalid("ids is missing"))?;
-                let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
-                let read = status.read_all(&ids, body["refresh"] == true).await;
-                let read = ids.iter().zip(&read).map(|(id, git)| {
-                    let git = serde_json::from_str(&json::encode(git));
-                    git.map(|git| ((*id).to_owned(), git))
-                });
-                let read: Result<Map<_, _>, _> = read.collect();
-                read.map(Value::Object)
-                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))
-            }
         });
     }
 

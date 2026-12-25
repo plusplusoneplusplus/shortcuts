@@ -4,24 +4,21 @@
  * without one request per project.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { projectRpcListener } from './helpers/project-rpc-server';
-import { workspaceRequest } from '../helpers/workspace-rpc-request';
-import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
-
-vi.mock('child_process', function () { return ({ execSync: vi.fn(() => ''), execFileSync: vi.fn(() => '') }); });
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { workspaceRequest } from '../../helpers/workspace-rpc-request';
 
 let dataDir: string;
-let store: MockProcessStore;
-let server: http.Server;
-let port: number;
+let store: SqliteProcessStore;
+let server: Awaited<ReturnType<typeof startFilesServer>>;
 
 async function getJson(urlPath: string): Promise<any> {
-    return JSON.parse((await workspaceRequest(`http://127.0.0.1:${port}${urlPath}`)).body);
+    return JSON.parse((await workspaceRequest(`${server.url}${urlPath}`)).body);
 }
 
 function writeGroup(id: string, file: Record<string, unknown>): void {
@@ -32,24 +29,23 @@ function writeGroup(id: string, file: Record<string, unknown>): void {
 
 beforeEach(async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-project-appearance-'));
-    store = createMockProcessStore();
-    (store.getWorkspaces as any).mockResolvedValue([
+    server = await startFilesServer(dataDir);
+    store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+    for (const workspace of [
         { id: 'group-styled', name: 'Styled', rootPath: path.join(dataDir, 'repos', 'group-styled'), virtual: true },
         { id: 'group-plain', name: 'Plain', rootPath: path.join(dataDir, 'repos', 'group-plain'), virtual: true },
         { id: 'ws-repo', name: 'repo', rootPath: path.join(dataDir, 'repo') },
-    ]);
+    ]) {await store.registerWorkspace(workspace);}
     writeGroup('group-styled', { name: 'Styled', members: [], icon: 'rocket', color: 'green', archivedAt: '2026-12-12T05:00:00.000Z' });
     writeGroup('group-plain', { name: 'Plain', members: [], icon: 'BAD KEY' });
-    server = http.createServer(projectRpcListener({ dataDir, store }));
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => { port = (server.address() as any).port; resolve(); }));
 });
 
 afterEach(async () => {
-    await new Promise(resolve => server.close(() => resolve(undefined)));
-    fs.rmSync(dataDir, { recursive: true, force: true });
+    store?.close();
+    await server?.close();
 });
 
-describe('ProjectService.ListRepos all — project appearance', () => {
+describe.skipIf(rustFrontUnavailable())('ProjectService.ListRepos all — project appearance', { timeout: 30_000 }, () => {
     it('adds projectIcon, projectColor and archivedAt to projects only', async () => {
         const { workspaces } = await getJson('/api/workspaces');
         const byId = Object.fromEntries(workspaces.map((w: any) => [w.id, w]));

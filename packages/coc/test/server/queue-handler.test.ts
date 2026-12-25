@@ -8,7 +8,6 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
-import { createExecutionServer } from '../../src/server/index';
 import { buildSummarizePrompt, registerQueueRoutes, serializeConversationForSummary } from '../../src/server/queue/queue-handler';
 import { createRouter } from '../../src/server/shared/router';
 import type { SummarizeConversation } from '../../src/server/queue/queue-handler';
@@ -21,7 +20,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
 
 // ============================================================================
 // Helpers

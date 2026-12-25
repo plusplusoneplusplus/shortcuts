@@ -6,8 +6,7 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { createExecutionServer } from '../../src/server/index';
-import { workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer, workspaceRequest } from '../helpers/bare-server';
 
 function request(url: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
     return new Promise((resolve, reject) => {

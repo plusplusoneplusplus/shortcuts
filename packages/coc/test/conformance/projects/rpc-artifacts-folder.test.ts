@@ -1,32 +1,26 @@
 /** ProjectService's artifacts folder calls, and what other calls answer while the folder is missing. */
 import * as fs from 'fs';
-import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { followProjectArtifacts, isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { registerCanvasRoutes } from '../../src/server/canvas/canvas-routes';
-import { CanvasStore } from '../../src/server/canvas/canvas-store';
-import { registerProjectService } from '../../src/server/rpc/project-service';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { createRouter } from '../../src/server/shared/router';
-import type { Route } from '../../src/server/types';
-import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { CanvasStore } from '../../../src/server/canvas/canvas-store';
+import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
 
-describe('ProjectService artifacts folder', () => {
+describe.skipIf(rustFrontUnavailable())('ProjectService artifacts folder', { timeout: 30_000 }, () => {
     let tmp: string;
     let dataDir: string;
     let store: SqliteProcessStore;
-    let server: http.Server;
-    let baseUrl: string;
+    let server: Awaited<ReturnType<typeof startFilesServer>>;
     let projectId: string;
     let plan: string;
 
-    const projects = () => createCocClient(ProjectService, createCocTransport({ baseUrl }));
+    const projects = () => createCocClient(ProjectService, createCocTransport({ baseUrl: server.url }));
     const canvases = () => new CanvasStore(dataDir);
     const moveTo = async (to: string, leaveMissing = false) => {
         await projects().moveArtifactsFolder({ projectId, path: to, leaveMissing });
@@ -41,26 +35,19 @@ describe('ProjectService artifacts folder', () => {
     beforeEach(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-artifacts-folder-')));
         dataDir = path.join(tmp, 'data');
-        store = new SqliteProcessStore({ dbPath: ':memory:' });
+        fs.mkdirSync(dataDir);
+        server = await startFilesServer(dataDir);
+        store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         const rootPath = path.join(tmp, 'checkout');
         fs.mkdirSync(rootPath, { recursive: true });
         await store.registerWorkspace({ id: 'ws-v2-aaa', name: 'A', rootPath });
         projectId = (await createRepoGroup(dataDir, store, { name: 'Proj', members: ['ws-v2-aaa'] })).id;
         plan = canvases().createCanvas({ workspaceId: projectId, title: 'Plan', type: 'markdown', content: '# Plan', editor: 'ai' }).id;
-
-        const routes: Route[] = [];
-        registerCanvasRoutes(routes, dataDir);
-        const rpc = createRpcHandler(router => { registerProjectService(router, { dataDir, store }); });
-        const rest = createRouter({ routes, spaHtml: '' });
-        server = http.createServer((req, res) => { if (!rpc(req, res)) {rest(req, res);} });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     });
 
     afterEach(async () => {
-        server.closeAllConnections();
-        await new Promise<void>(resolve => server.close(() => resolve()));
-        store.close?.();
+        store?.close();
+        await server?.close();
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -95,7 +82,7 @@ describe('ProjectService artifacts folder', () => {
         const missing = `Can't find the artifacts folder ${target}. Reconnect the drive, or put the folder back.`;
         expect((await projects().getArtifactsFolder({ projectId })).folder?.missingReason).toBe(missing);
         await expect(projects().moveArtifactsFolder({ projectId, path: '' })).rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: missing });
-        const raw = await fetch(`${baseUrl}/api/raw?root=artifact&id=${projectId}&name=${plan}`);
+        const raw = await fetch(`${server.url}/api/raw?root=artifact&id=${projectId}&name=${plan}`);
         expect([raw.status, await raw.json()]).toEqual([503, { error: missing }]);
         let error: unknown;
         try { canvases().createCanvas({ workspaceId: projectId, title: 'New', type: 'markdown', content: 'x', editor: 'ai' }); } catch (caught) { error = caught; }

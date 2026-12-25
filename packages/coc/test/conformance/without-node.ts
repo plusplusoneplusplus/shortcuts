@@ -50,7 +50,7 @@ export function startWithoutNode(dir: string, repo: string, preferences: object 
  * One for a suite about files: with its data in `dataDir` and this machine's own home folder, and without agents.
  * The folder goes with the server.
  */
-export async function startFilesServer(dataDir: string): Promise<Pick<RustFront, 'url' | 'close'>> {
+export async function startFilesServer(dataDir: string): Promise<Pick<RustFront, 'url' | 'kill' | 'close'>> {
     fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'terminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
     const entry = path.join(dataDir, 'entry.cjs');
     fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');

@@ -3,12 +3,12 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { resetAccountsServicesForTests } from '../../../src/server/accounts/accounts-service';
 import { credentialForRequest, resetAgentGitCredentialsForTests } from '../../../src/server/accounts/git-credential-helper';
 import { createExecutionServer } from '../../../src/server/index';
 import type { ExecutionServer } from '../../../src/server/types';
+import { registerRepoFolder } from '../../../src/server/workspaces/repo-registration';
 
 let dir: string;
 let dataDir: string;
@@ -48,10 +48,11 @@ it('Git uses the account chosen for a repo that was added to a running server', 
     fs.symlinkSync(path.join(dir, 'real'), rootPath, 'junction');
     execFileSync('git', ['init', '-q'], { cwd: rootPath });
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/app.git'], { cwd: rootPath });
-    const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: server.url }));
-    const { repo } = await projects.createRepo({ rootPath, name: 'app' });
+    const repo = await registerRepoFolder(server.store, { rootPath, name: 'app' });
+    // What a repo that coc-server added sends to the open pages (front-projects.ts).
+    server.wsServer.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: repo.id, action: 'added', timestamp: Date.now() });
     // Written straight to the file: no account change tells the server anything.
-    accounts.bindings.push({ scope: 'repo', key: repo!.id, host: 'github.com', login: 'work' });
+    accounts.bindings.push({ scope: 'repo', key: repo.id, host: 'github.com', login: 'work' });
     save();
 
     const ask = () => credentialForRequest(dataDir, { protocol: 'https', host: 'github.com', path: 'acme/app.git' }, rootPath);

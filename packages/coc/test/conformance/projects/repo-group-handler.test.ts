@@ -5,23 +5,21 @@
  * - PATCH /api/repo-groups/:id — rename and/or replace membership
  * - DELETE /api/repo-groups/:id — deregister without wiping data on disk
  * - per-member descriptions and read-only flags carried on POST/GET/PATCH
- *
- * Uses direct handler registration without full server startup.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-handler';
-import { createRequestHandler } from '../../src/server/router';
-import type { Route } from '../../src/server/types';
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerProjectService } from '../../src/server/rpc/project-service';
-import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
-import { projectRpcListener } from './helpers/project-rpc-server';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { isRepoGroupWireRequest, repoGroupRequest } from '../../helpers/repo-group-rpc-request';
+import { waitForChange } from '../../helpers/watch-changes';
 
 // ============================================================================
 // Test Helpers
@@ -75,20 +73,19 @@ const patchJSON = sendJSONBody('PATCH');
 // Tests
 // ============================================================================
 
-describe('Project Handler', () => {
+describe.skipIf(rustFrontUnavailable())('Project Handler', { timeout: 30_000 }, () => {
     let dataDir: string;
     let store: SqliteProcessStore;
-    let server: http.Server;
+    let server: Awaited<ReturnType<typeof startFilesServer>>;
     let baseUrl: string;
     let repoA: WorkspaceInfo;
     let repoB: WorkspaceInfo;
-    let broadcastEvents: Array<{ type: string; workspaceId: string; action: string }>;
-    let registeredGroups: WorkspaceInfo[];
-    let exclusiveWriterEnabled: boolean;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-group-handler-test-'));
-        store = new SqliteProcessStore({ dbPath: ':memory:' });
+        server = await startFilesServer(dataDir);
+        baseUrl = server.url;
+        store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
 
         repoA = { id: 'repo-a', name: 'Repo A', rootPath: path.join(dataDir, 'checkouts', 'repo-a') };
         repoB = { id: 'repo-b', name: 'Repo B', rootPath: path.join(dataDir, 'checkouts', 'repo-b') };
@@ -96,41 +93,18 @@ describe('Project Handler', () => {
             fs.mkdirSync(ws.rootPath, { recursive: true });
             await store.registerWorkspace(ws);
         }
-
-        broadcastEvents = [];
-        registeredGroups = [];
-        exclusiveWriterEnabled = false;
-        const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir, {
-            getWsServer: () => ({
-                broadcastProcessEvent: (event) => { broadcastEvents.push(event); },
-            }),
-            onGroupRegistered: async (ws) => { registeredGroups.push(ws); },
-            getExclusiveWriterEnabled: () => exclusiveWriterEnabled,
-        });
-        const handler = createRequestHandler({ routes, spaHtml: () => '<html></html>' });
-        const handleRpc = createRpcHandler(router => {
-            registerProjectService(router, {
-                dataDir,
-                store,
-                exclusiveWriter: () => exclusiveWriterEnabled,
-                onProjectCreated: async (ws) => { registeredGroups.push(ws); },
-                onProjectChanged: (workspaceId, action) => {
-                    broadcastEvents.push({ type: 'workspace-topology-changed', workspaceId, action });
-                },
-            });
-        });
-        server = http.createServer((req, res) => { if (!handleRpc(req, res)) {handler(req, res);} });
-        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-        const addr = server.address() as { port: number };
-        baseUrl = `http://127.0.0.1:${addr.port}`;
     });
 
     afterEach(async () => {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-        fs.rmSync(dataDir, { recursive: true, force: true });
-        vi.restoreAllMocks();
+        store?.close();
+        await server?.close();
     });
+
+    async function setExclusiveWriter(on: boolean) {
+        await createCocClient(SettingService, createCocTransport({ baseUrl })).updateSettings({
+            scope: { kind: SettingScopeKind.SERVER }, values: { 'features.repoGroupExclusiveWriter': fromJson(ValueSchema, on) },
+        });
+    }
 
     async function createGroup(name = 'Platform', members = [repoA.id, repoB.id]) {
         const res = await postJSON(`${baseUrl}/api/repo-groups`, { name, members });
@@ -143,24 +117,21 @@ describe('Project Handler', () => {
         let response = await request(`${baseUrl}/api/repo-groups/access`);
         expect(response.status).toBe(200);
         expect(JSON.parse(response.body)).toEqual({ enabled: false, members: [] });
-        exclusiveWriterEnabled = true;
+        await setExclusiveWriter(true);
         response = await request(`${baseUrl}/api/repo-groups/access?groupId=${group.workspace.id}`);
         expect(response.status).toBe(200);
         expect(JSON.parse(response.body).members.find((member: any) => member.workspaceId === repoA.id))
             .toMatchObject({ shared: false, writers: [{ writerGroupId: group.workspace.id, writerGroupName: 'Writer' }] });
-        const events = broadcastEvents.length;
         response = await request(`${baseUrl}/api/repo-groups/access`);
         expect(JSON.parse(response.body).members.find((member: any) => member.workspaceId === repoA.id).shared).toBe(true);
-        expect(broadcastEvents).toHaveLength(events);
         expect((await request(`${baseUrl}/api/repo-groups/access?groupId=group-missing`)).status).toBe(404);
     });
 
     it('enforces live exclusive-writer policy on POST/PATCH without mutating rejected drafts', async () => {
-        exclusiveWriterEnabled = true;
+        await setExclusiveWriter(true);
         const first = await createGroup('First', [repoA.id]);
         const second = await createGroup('Second', [repoA.id]);
         expect(second.members[0].readOnly).toBe(true);
-        const eventsBefore = broadcastEvents.length;
         const rejected = await patchJSON(`${baseUrl}/api/repo-groups/${second.workspace.id}`, {
             name: 'Rejected name', descriptions: { [repoA.id]: 'Rejected note' }, readOnly: { [repoA.id]: false },
         });
@@ -172,7 +143,6 @@ describe('Project Handler', () => {
                 writerGroupLink: `#repos/${first.workspace.id}`,
             })] },
         });
-        expect(broadcastEvents).toHaveLength(eventsBefore);
         const saved = JSON.parse((await request(`${baseUrl}/api/repo-groups/${second.workspace.id}`)).body);
         expect(saved.name).toBe('Second');
         expect(saved.members[0]).toMatchObject({ readOnly: true });
@@ -186,19 +156,18 @@ describe('Project Handler', () => {
         expect((await patchJSON(`${baseUrl}/api/repo-groups/${second.workspace.id}`, {
             readOnly: { [repoA.id]: false },
         })).status).toBe(200);
-        exclusiveWriterEnabled = false;
+        await setExclusiveWriter(false);
         const third = await createGroup('Third', [repoA.id]);
         expect(third.members[0].readOnly).toBe(false);
     });
 
     it('closes overlapping defaults and returns atomic mixed-policy API errors on POST/PATCH', async () => {
-        exclusiveWriterEnabled = true;
+        await setExclusiveWriter(true);
         const parent = { id: 'parent', name: 'Parent', rootPath: path.dirname(repoA.rootPath) };
         await store.registerWorkspace(parent);
         await createGroup('Owner', [repoA.id]);
         const group = await createGroup('Protected', [parent.id, repoB.id]);
         expect(group.members.map(member => member.readOnly)).toEqual([true, true]);
-        const events = broadcastEvents.length;
         const before = (await request(`${baseUrl}/api/repo-groups/${group.workspace.id}`)).body;
         const rejected = await patchJSON(`${baseUrl}/api/repo-groups/${group.workspace.id}`, {
             name: 'Rejected', descriptions: { [repoB.id]: 'Draft' }, readOnly: { [repoB.id]: false },
@@ -210,7 +179,6 @@ describe('Project Handler', () => {
         });
         expect(rejectedCreate.status).toBe(409);
         expect(JSON.parse(rejectedCreate.body).code).toBe('REPO_GROUP_ACCESS_POLICY_CONFLICT');
-        expect(broadcastEvents).toHaveLength(events);
         expect((await request(`${baseUrl}/api/repo-groups/${group.workspace.id}`)).body).toBe(before);
         expect((await store.getWorkspaces()).find(ws => ws.id === group.workspace.id)?.name).toBe('Protected');
     });
@@ -236,18 +204,6 @@ describe('Project Handler', () => {
             expect(file).toEqual({ name: 'Platform', members: [repoA.id, repoB.id] });
         });
 
-        it('invokes onGroupRegistered and broadcasts an added topology event', async () => {
-            const { workspace } = await createGroup();
-            expect(registeredGroups.map(w => w.id)).toEqual([workspace.id]);
-            expect(broadcastEvents).toEqual([
-                expect.objectContaining({
-                    type: 'workspace-topology-changed',
-                    action: 'added',
-                    workspaceId: workspace.id,
-                }),
-            ]);
-        });
-
         it('rejects an unregistered member with 400 and registers nothing', async () => {
             const res = await postJSON(`${baseUrl}/api/repo-groups`, {
                 name: 'Bad', members: ['/tmp/arbitrary-path'],
@@ -255,7 +211,6 @@ describe('Project Handler', () => {
             expect(res.status).toBe(400);
             expect(JSON.parse(res.body).error).toContain('not a registered workspace');
             expect((await store.getWorkspaces()).every(w => !w.id.startsWith('group-'))).toBe(true);
-            expect(broadcastEvents).toEqual([]);
         });
 
         it('rejects missing name/members with 400', async () => {
@@ -328,9 +283,6 @@ describe('Project Handler', () => {
 
             const registered = (await store.getWorkspaces()).find(w => w.id === workspace.id);
             expect(registered?.name).toBe('Platform Core');
-            expect(broadcastEvents.at(-1)).toEqual(expect.objectContaining({
-                action: 'updated', workspaceId: workspace.id,
-            }));
         });
 
         it('replaces membership and persists it', async () => {
@@ -593,9 +545,6 @@ describe('Project Handler', () => {
 
             expect((await store.getWorkspaces()).some(w => w.id === workspace.id)).toBe(false);
             expect(fs.existsSync(path.join(dataDir, 'repos', workspace.id, 'group.json'))).toBe(true);
-            expect(broadcastEvents.at(-1)).toEqual(expect.objectContaining({
-                action: 'removed', workspaceId: workspace.id,
-            }));
         });
 
         it('returns 404 for an unknown or non-group id', async () => {
@@ -604,27 +553,11 @@ describe('Project Handler', () => {
         });
     });
 
-    // ------------------------------------------------------------------
-    // Handler resilience
-    // ------------------------------------------------------------------
-
-    it('works without optional deps (no ws server, no registration hook)', async () => {
-        const bareServer = http.createServer(projectRpcListener({ dataDir, store }));
-        await new Promise<void>((resolve) => bareServer.listen(0, '127.0.0.1', resolve));
-        const addr = bareServer.address() as { port: number };
-        try {
-            const res = await postJSON(`http://127.0.0.1:${addr.port}/api/repo-groups`, {
-                name: 'Bare', members: [repoA.id],
-            });
-            expect(res.status).toBe(201);
-        } finally {
-            await new Promise<void>((resolve) => bareServer.close(() => resolve()));
-        }
-    });
-
-    it('maps unexpected store failures to 500', async () => {
-        vi.spyOn(store, 'getWorkspaces').mockRejectedValue(new Error('disk on fire'));
-        const res = await postJSON(`${baseUrl}/api/repo-groups`, { name: 'X', members: [repoA.id] });
-        expect(res.status).toBe(500);
+    it('tells open pages of a new, changed and deleted project', async () => {
+        let id = '';
+        const changed = (trigger: () => Promise<unknown>) => waitForChange(baseUrl, 'projects', trigger);
+        await changed(async () => { id = (await createGroup()).workspace.id; });
+        await changed(() => patchJSON(`${baseUrl}/api/repo-groups/${id}`, { name: 'Renamed' }));
+        await changed(() => request(`${baseUrl}/api/repo-groups/${id}`, { method: 'DELETE' }));
     });
 });

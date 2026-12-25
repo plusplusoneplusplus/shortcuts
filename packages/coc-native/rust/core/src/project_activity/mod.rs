@@ -4,7 +4,7 @@
 //! `server/workspaces/repo-group-chat-feed.ts`, `project-usage.ts`,
 //! `project-notifications.ts`, `repo-group-content-search.ts`,
 //! `workspace-mcp-resolver.ts`, `project-chat-ownership.ts` and the
-//! `resolved-thread-archiver.ts` and `remote-repo-listing.ts` rules.
+//! `resolved-thread-archiver.ts` rules, and those of remote repo lists.
 //!
 //! The caller keeps the process store, the queues, the network and its
 //! subscriptions; it passes the few fields a decision reads and applies the

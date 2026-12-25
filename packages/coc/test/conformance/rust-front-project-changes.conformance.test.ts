@@ -1,15 +1,16 @@
 /**
  * Creating, changing and deleting projects and their context items must give
- * the same answers and the same files whoever does it: coc-server
- * (COC_SERVICE_OWNER_PROJECT_SERVICE=server) and a Node server get the same requests. Both servers' changes to one data
- * directory at the same time must all be kept. Runs with
+ * the same answers and the same files asked directly and through the Node
+ * server, which passes the calls on, and the ones in the snapshots. Changes
+ * made at the same time must all be kept. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -21,23 +22,25 @@ interface ProjectJson extends Body { id: string; name: string; sortOrder?: numbe
 const AT = '2030-01-02T03:04:05.067Z';
 
 describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let node: Side;
     let rust: Side;
     let dir: string;
+    let log: unknown[];
 
-    const start = async (owner: string): Promise<Side> => {
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: owner });
+    const start = async (): Promise<Side> => {
+        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
         return { front, store: new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }) };
     };
-    const call = async ({ front }: Side, method: string, body: Body, query = '') => {
-        const res = await fetch(`${front.url}/rpc/coc.v1.ProjectService/${method}${query}`, {
+    const call = async (side: Side, method: string, body: Body, query = side === node ? '?node' : '') => {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}${query}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
         return { status: res.status, type: res.headers.get('content-type'), json: await res.json() as Body };
     };
     /** Without this side's folder and the times of the change. */
-    const plain = ({ front }: Side, text: string) => text.replaceAll(JSON.stringify(front.dataDir).slice(1, -1), '<data>')
-        .replace(/"20(?!30)\d\d-[^"]*Z"/g, '"<now>"');
+    const plain = ({ front }: Side, text: string) => text.replaceAll(JSON.stringify(front.dataDir).slice(1, -1), '<data>').replaceAll(JSON.stringify(dir).slice(1, -1), '<dir>')
+        .replace(/"machine":"[^"]*"/g, '"machine":"<machine>"').replace(/"20(?!30)\d\d-[^"]*Z"/g, '"<now>"');
     /** The project files and the registered projects. */
     const kept = async (side: Side) => {
         const { dataDir } = side.front;
@@ -57,6 +60,7 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         expect(shown(rust, fromRust), asked).toEqual(shown(node, fromNode));
         expect(fromNode.status, asked).toBe(status);
         expect(await kept(rust), asked).toEqual(await kept(node));
+        log.push([asked.slice(0, 200), shown(rust, fromRust)]);
         return fromNode.json;
     };
     const create = async (body: Body) => (await same('CreateProject', body)).project as ProjectJson;
@@ -65,7 +69,7 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
 
     beforeAll(async () => {
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-project-changes-')));
-        [node, rust] = await Promise.all([start('node'), start('server')]);
+        [node, rust] = await Promise.all([start(), start()]);
         for (const id of ['ws-a', 'ws-b', 'ws-c']) {
             fs.mkdirSync(path.join(dir, id));
             for (const { store } of [node, rust]) {await store.registerWorkspace({ id, name: id, rootPath: path.join(dir, id) });}
@@ -75,6 +79,10 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         await Promise.all([node, rust].map(async side => { side?.store.close(); await side?.front.close(); }));
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
+
+    beforeEach(() => { log = []; });
+    // Changes made at once leave the files in no set order, so a test that logs nothing has no snapshot.
+    afterEach(async () => { if (log.length > 0) {expectLogged([...log, await kept(rust)]);} });
 
     it('creates projects', async () => {
         const full = await create({
@@ -184,7 +192,7 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         }
     });
 
-    it('pauses and resumes through Node', async () => {
+    it('pauses and resumes', async () => {
         const { id } = await create({ name: 'Paused' });
         expect((await update(id, { pausedAt: AT })).pausedAt).toBeTruthy();
         expect((await update(id, {}, ['pausedAt'])).pausedAt).toBeUndefined();
@@ -210,7 +218,7 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         expect(refused.details).toBeTruthy();
     });
 
-    it('keeps every change both servers make at once', async () => {
+    it('keeps every change made at once', async () => {
         const { id } = (await call(rust, 'CreateProject', { name: 'Busy' })).json.project as ProjectJson;
         const marks = Array.from({ length: 60 }, (_, n) => `t-${n}`);
         const answers = await Promise.all(marks.map((thread, n) => call(rust, 'UpdateProject', {

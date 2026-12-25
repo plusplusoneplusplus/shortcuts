@@ -9,10 +9,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
-import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
-import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { repoChatListRequest, isRepoChatListUrl } from '../../helpers/repo-chat-list-rpc-request';
+import { chatListRequest, isChatListUrl } from '../../helpers/chat-list-rpc-request';
 
 function request(
     url: string,
@@ -44,8 +44,8 @@ function request(
 
 const send = (method: string, url: string, data: unknown) => request(url, { method, body: JSON.stringify(data) });
 
-describe('Pin order REST API', () => {
-    let server: ExecutionServer;
+describe.skipIf(rustFrontUnavailable())('Pin order REST API', { timeout: 30_000 }, () => {
+    let server: Awaited<ReturnType<typeof startFilesServer>>;
     let store: SqliteProcessStore;
     let tmpDir: string;
     let baseUrl: string;
@@ -54,10 +54,10 @@ describe('Pin order REST API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pin-order-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         await store.registerWorkspace({ id: 'ws-order-a', name: 'Workspace A', rootPath: '/tmp/pin-order-a' });
         await store.registerWorkspace({ id: 'ws-order-b', name: 'Workspace B', rootPath: '/tmp/pin-order-b' });
-        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
+        server = await startFilesServer(tmpDir);
         baseUrl = server.url;
         const workspaces = await store.getWorkspaces();
         wsA = workspaces.find(w => w.name === 'Workspace A')!.id;
@@ -65,8 +65,8 @@ describe('Pin order REST API', () => {
     });
 
     afterEach(async () => {
-        await server.close();
         store.close();
+        await server.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 

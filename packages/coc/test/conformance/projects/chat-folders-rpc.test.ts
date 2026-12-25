@@ -12,10 +12,10 @@ import { Code } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { SqliteTaskGroupStore, CHAT_FOLDER_GROUP_TYPE } from '@plusplusoneplusplus/coc-native';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
 import type { ChatFolder } from '@plusplusoneplusplus/coc-native';
-import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
+import { chatListRequest, isChatListUrl } from '../../helpers/chat-list-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -67,8 +67,8 @@ const deleteJSON = withJSON('DELETE');
 // Routes
 // ============================================================================
 
-describe('Chat Folder REST API', () => {
-    let server: ExecutionServer;
+describe.skipIf(rustFrontUnavailable())('Chat Folder REST API', { timeout: 30_000 }, () => {
+    let server: Awaited<ReturnType<typeof startFilesServer>>;
     let baseUrl: string;
     let tmpDir: string;
     let store: SqliteProcessStore;
@@ -82,13 +82,13 @@ describe('Chat Folder REST API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chat-folder-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         groups = new SqliteTaskGroupStore(store.getDatabase());
 
         await store.registerWorkspace({ id: 'ws-folder-test', name: 'Test Workspace', rootPath: '/tmp/test-repo' });
         await store.registerWorkspace({ id: 'ws-folder-other', name: 'Other Workspace', rootPath: '/tmp/other-repo' });
 
-        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
+        server = await startFilesServer(tmpDir);
         baseUrl = server.url;
 
         const workspaces = await store.getWorkspaces();
@@ -97,8 +97,8 @@ describe('Chat Folder REST API', () => {
     });
 
     afterEach(async () => {
-        await server.close();
         store.close();
+        await server.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 

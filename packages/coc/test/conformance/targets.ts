@@ -37,6 +37,7 @@ import { afterAll, expect, vi } from 'vitest';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler, type FrontRegistration } from '../../src/server/front-events';
 import { createExecutionServer } from '../../src/server/index';
+import { registerRepoFolder } from '../../src/server/workspaces/repo-registration';
 import { defaultsInNode, everythingInRust } from '../helpers/rust-switches';
 import { findCocServerBinary, spawnFrontBesideStandIn, type FrontProcess } from '../helpers/stand-in-front';
 
@@ -112,6 +113,7 @@ const nodeServer: TargetFactory = {
         diverges: {
             extensions: 'coc-server answers ExtensionService, and the Node server alone has none in front of it',
             files: 'coc-server answers FileService, and the Node server alone has none in front of it',
+            projects: 'coc-server answers ProjectService, and the Node server alone has none in front of it',
             sandboxes: 'coc-server answers SandboxService, and the Node server alone has none in front of it',
         },
     },
@@ -131,7 +133,12 @@ const nodeServer: TargetFactory = {
         return target('node server', server.url, true, async () => {
             await server.close();
             fs.rmSync(dataDir, { recursive: true, force: true });
-        }, { addRepo: rpcAddRepo(server.url) });
+        }, {
+            async addRepo(rootPath, name) {
+                const { id } = await registerRepoFolder(server.store, { rootPath, name });
+                return { id, remove: async () => { await server.store.removeWorkspace(id); } };
+            },
+        });
     },
 };
 

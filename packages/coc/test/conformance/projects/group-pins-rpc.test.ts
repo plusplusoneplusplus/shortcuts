@@ -4,9 +4,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
-import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { chatListRequest, isChatListUrl } from '../../helpers/chat-list-rpc-request';
 
 function request(
     url: string,
@@ -53,8 +53,8 @@ function patchJSON(url: string, data: unknown) {
     });
 }
 
-describe('Group Pin REST API', () => {
-    let server: ExecutionServer | undefined;
+describe.skipIf(rustFrontUnavailable())('Group Pin REST API', { timeout: 30_000 }, () => {
+    let server: Awaited<ReturnType<typeof startFilesServer>> | undefined;
     let baseUrl: string;
     let tmpDir: string;
     let dbPath: string;
@@ -67,13 +67,13 @@ describe('Group Pin REST API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-pins-'));
-        dbPath = path.join(tmpDir, 'test.db');
+        dbPath = path.join(tmpDir, 'processes.db');
         await startServer();
     });
 
     afterEach(async () => {
-        await server?.close();
         store?.close();
+        await server?.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
@@ -91,7 +91,7 @@ describe('Group Pin REST API', () => {
                 rootPath: '/tmp/group-pins-b',
             });
         }
-        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
+        server = await startFilesServer(tmpDir);
         baseUrl = server.url;
         const workspaces = await store.getWorkspaces();
         const workspaceA = workspaces.find(workspace => workspace.name === 'Workspace A');
@@ -104,10 +104,10 @@ describe('Group Pin REST API', () => {
     }
 
     async function restartServer() {
-        await server?.close();
-        server = undefined;
         store?.close();
         store = undefined;
+        await server?.kill();
+        server = undefined;
         await startServer();
     }
 

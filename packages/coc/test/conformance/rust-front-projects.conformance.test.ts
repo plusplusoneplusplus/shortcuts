@@ -1,6 +1,7 @@
 /**
  * ProjectService's reads (`GetProject`, `ListRepos`, `ListContextItems`) must
- * be the same whoever answers them: coc-server's and Node's answers must match.
+ * be the same asked directly and through the Node server, which passes them on,
+ * and as in the snapshots.
  * Repos and projects are registered in the database and folders both read.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -10,13 +11,14 @@ import * as os from 'os';
 import * as path from 'path';
 import { createClient, type Client } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { fromJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { CheckoutState, ProjectService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { GLOBAL_WORKSPACE_ID, PullRequestChatBindingStore, createRepoGroup, mutateRepoGroup, projectFilesRoot, writeSavedProjectOrder, type RepoGroupFile } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { expectLogged } from './answer-log';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -34,14 +36,26 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
     let store: SqliteProcessStore;
     let client: Client<typeof ProjectService>;
     let dir: string;
+    let log: unknown[];
     /** Every field set; nothing set; pinned and archived. */
     let full: string;
     let plain: string;
     let pinned: string;
 
-    const same = <T>(method: string, request: object, byFront = true) => sameServiceAnswer<T>(front.url, ProjectService, method, request, byFront);
+    /** Asks both ways, and logs the answer without this machine's names and the times of the run. */
+    const same = async <T>(method: string, request: object, except?: string): Promise<T> => {
+        const answer = await sameServiceAnswer<T>(front.url, ProjectService, method, request, true, except);
+        let text = JSON.stringify([`${method} ${JSON.stringify(request).slice(0, 200)}`, answer]).replaceAll(JSON.stringify(os.hostname()), '"<machine>"');
+        // Twice inside the request's own text.
+        for (const [folder, as] of [[front.dataDir, '<data>'], [dir, '<dir>']]) {
+            const once = JSON.stringify(folder).slice(1, -1);
+            text = text.replaceAll(JSON.stringify(once).slice(1, -1), as).replaceAll(once, as);
+        }
+        log.push(JSON.parse(text.replace(/"20(?!25-|26-0[12]-)\d\d-[^"]*Z"/g, '"<now>"')));
+        return answer;
+    };
     const project = async (id: string) => (await same<{ project: Loose }>('getProject', { id })).project;
-    const list = (request: object, byFront = true) => same<Repos>('listRepos', request, byFront);
+    const list = (request: object) => same<Repos>('listRepos', request);
     const context = (projectId: string) => same<Items>('listContextItems', { projectId });
 
     async function repo(id: string, over: Partial<WorkspaceInfo> = {}, git = false): Promise<string> {
@@ -57,7 +71,7 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
     };
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: 'server' });
+        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         client = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-projects-')));
@@ -96,6 +110,9 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
         await front?.close();
         if (dir) {fs.rmSync(dir, { recursive: true, force: true });}
     });
+
+    beforeEach(() => { log = []; });
+    afterEach(() => expectLogged(log));
 
     it('reads the same project', async () => {
         const read = await project(full);
@@ -250,7 +267,7 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
         fs.mkdirSync(path.join(files, 'deep'), { recursive: true });
         fs.writeFileSync(path.join(files, 'deep', 'a.txt'), 'hello');
 
-        const usage = (request: object) => sameServiceAnswer<Loose>(front.url, ProjectService, 'getProjectUsage', request, true, 'generatedAt');
+        const usage = (request: object) => same<Loose>('getProjectUsage', request, 'generatedAt');
         const all = await usage({ projectId: full });
         expect((all.threads as Loose[]).map(t => [t.chatId, t.title, t.projectChat ?? false, t.pullRequests ?? 0, t.artifacts ?? 0])).toEqual([
             ['queue_u-2', 'Named', false, 2, 1], ['u-3', 'chat u-3', false, 0, 0], ['chat-1', 'The project chat', true, 0, 0],

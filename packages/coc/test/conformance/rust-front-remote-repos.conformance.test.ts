@@ -1,8 +1,7 @@
 /**
- * ProjectService.ListRemoteRepos answered by the Rust front
- * (COC_SERVICE_OWNER_PROJECT_SERVICE=server) must match the Node server: the
- * same answers, the same requests to GitHub and Azure DevOps, with the token of
- * the same account. No real provider or token: both providers are one local
+ * ProjectService.ListRemoteRepos asked directly and through the Node server,
+ * which passes it on: the same answers and the same requests to GitHub and Azure
+ * DevOps, with the token of the same account, as in the snapshots. No real provider or token: both providers are one local
  * server, and the Azure CLI is a script. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -12,8 +11,9 @@ import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getAccountsService } from '../../src/server/accounts/accounts-service';
+import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
@@ -47,11 +47,13 @@ const ANSWERS: Record<string, unknown> = {
 interface Side { front: RustFront; requests: string[]; close(): Promise<void> }
 
 describe.skipIf(why !== undefined)(`Rust front remote repos${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let node: Side;
     let rust: Side;
+    let log: unknown[];
     const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-remote-repos-tools-'));
 
-    async function start(owner: string): Promise<Side> {
+    async function start(): Promise<Side> {
         const requests: string[] = [];
         const provider = http.createServer((req, res) => {
             requests.push(`${req.headers.authorization} ${req.headers.accept} ${req.headers['user-agent']} ${req.url}`);
@@ -63,7 +65,7 @@ describe.skipIf(why !== undefined)(`Rust front remote repos${why ? ` [skipped: $
         await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
         const url = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
         const front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_PROJECT_SERVICE: owner,
+            COC_STORE_OWNER_SQLITE: 'server',
             COC_TEST_GITHUB_API: url, COC_TEST_ADO_API: url, COC_SECRET_STORE: 'file',
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, '../helpers/provider-fetch-stand-in.mjs')).href}`,
             ...(process.platform === 'win32' ? {} : { PATH: `${tools}:${process.env.PATH}` }),
@@ -94,7 +96,7 @@ fi
         const saved = process.env.COC_SECRET_STORE;
         process.env.COC_SECRET_STORE = 'file';
         try {
-            [node, rust] = await Promise.all([start('node'), start('server')]);
+            [node, rust] = await Promise.all([start(), start()]);
             for (const { front } of [node, rust]) {
                 const { store } = getAccountsService(front.dataDir);
                 for (const account of [...ACCOUNTS, ado('ann'), ado('bob'), ado('cat')]) {
@@ -112,7 +114,7 @@ fi
     });
 
     async function ask(side: Side, request: object) {
-        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/ListRemoteRepos`, {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/ListRemoteRepos${side === node ? '?node' : ''}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(request),
         });
         return { status: res.status, type: res.headers.get('content-type'), text: await res.text(), requests: side.requests.splice(0) };
@@ -122,9 +124,13 @@ fi
         const [fromNode, fromRust] = [await ask(node, request), await ask(rust, request)];
         expect(fromRust, JSON.stringify(request)).toEqual(fromNode);
         expect(fromNode.status, fromNode.text).toBe(status);
+        log.push([JSON.stringify(request), fromRust]);
         return { ...JSON.parse(fromNode.text), requests: fromNode.requests } as { entries?: { name: string }[]; nextPageToken?: string; message?: string; requests: string[] };
     }
     const names = (answer: { entries?: { name: string }[] }) => answer.entries?.map(entry => entry.name);
+
+    beforeEach(() => { log = []; });
+    afterEach(() => expectLogged(log));
 
     it('lists GitHub repos with the token of the chosen account', async () => {
         const all = await same({ github: {} });

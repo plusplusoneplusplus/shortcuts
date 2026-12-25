@@ -1,0 +1,297 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front remote repos > lists Azure DevOps organizations, projects and pages of repos 1`] = `
+[
+  [
+    "{"login":"ann","adoOrgs":{}}",
+    {
+      "requests": [
+        "Bearer az-ann application/json coc /_apis/profile/profiles/me?api-version=7.1",
+        "Bearer az-ann application/json coc /_apis/accounts?memberId=member%201&api-version=7.1",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"Contoso"},{"kind":"CONTEXT_KIND_ADO","name":"fabrikam"}]}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"adoOrgs":{}}",
+    {
+      "requests": [
+        "Bearer az-active application/json coc /_apis/profile/profiles/me?api-version=7.1",
+        "Bearer az-active application/json coc /_apis/accounts?memberId=member%201&api-version=7.1",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"Contoso"},{"kind":"CONTEXT_KIND_ADO","name":"fabrikam"}]}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"login":"BOB","adoProjects":{"org":" contoso "}}",
+    {
+      "requests": [
+        "Bearer az-bob application/json coc /contoso/_apis/projects?$top=500&api-version=7.1",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"Éa"},{"kind":"CONTEXT_KIND_ADO","name":"My Web"},{"kind":"CONTEXT_KIND_ADO","name":"web"}]}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","pageSize":3}}",
+    {
+      "requests": [
+        "Bearer az-ann application/json coc /contoso/My%20Web/_apis/git/repositories?api-version=7.1",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"bare","url":"https://dev.azure.com/contoso/My%20Web/_git/bare"},{"kind":"CONTEXT_KIND_ADO","name":"old-web","url":"https://dev.azure.com/contoso/My%20Web/_git/old-web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/old-web","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"ss","url":"https://dev.azure.com/contoso/My%20Web/_git/ss","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/ss","defaultBranch":"dev"}],"nextPageToken":"3","totalCount":8}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","pageSize":3,"pageToken":"3"}}",
+    {
+      "requests": [],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"ß","url":"https://dev.azure.com/contoso/My%20Web/_git/ß","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/ß","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"svc-10","url":"https://dev.azure.com/contoso/My%20Web/_git/svc-10","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/svc-10","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"svc-2","url":"https://dev.azure.com/contoso/My%20Web/_git/svc-2","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/svc-2","defaultBranch":"dev"}],"nextPageToken":"6","totalCount":8}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","pageSize":3,"pageToken":"6"}}",
+    {
+      "requests": [],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"web","url":"https://dev.azure.com/contoso/My%20Web/_git/web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/web","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"Web-api","url":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","defaultBranch":"dev"}],"totalCount":8}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","pageToken":"99"}}",
+    {
+      "requests": [],
+      "status": 200,
+      "text": "{"totalCount":8}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","pageSize":-1}}",
+    {
+      "requests": [],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"bare","url":"https://dev.azure.com/contoso/My%20Web/_git/bare"},{"kind":"CONTEXT_KIND_ADO","name":"old-web","url":"https://dev.azure.com/contoso/My%20Web/_git/old-web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/old-web","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"ss","url":"https://dev.azure.com/contoso/My%20Web/_git/ss","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/ss","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"ß","url":"https://dev.azure.com/contoso/My%20Web/_git/ß","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/ß","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"svc-10","url":"https://dev.azure.com/contoso/My%20Web/_git/svc-10","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/svc-10","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"svc-2","url":"https://dev.azure.com/contoso/My%20Web/_git/svc-2","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/svc-2","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"web","url":"https://dev.azure.com/contoso/My%20Web/_git/web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/web","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"Web-api","url":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","defaultBranch":"dev"}],"totalCount":8}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","query":"none"}}",
+    {
+      "requests": [],
+      "status": 200,
+      "text": "{}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","query":"WEB"}}",
+    {
+      "requests": [],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"web","url":"https://dev.azure.com/contoso/My%20Web/_git/web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/web","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"Web-api","url":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"old-web","url":"https://dev.azure.com/contoso/My%20Web/_git/old-web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/old-web","defaultBranch":"dev"}],"totalCount":3}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"login":"bob","ado":{"org":"contoso","project":"My Web"}}",
+    {
+      "requests": [
+        "Bearer az-bob application/json coc /contoso/My%20Web/_apis/git/repositories?api-version=7.1",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_ADO","name":"bare","url":"https://dev.azure.com/contoso/My%20Web/_git/bare"},{"kind":"CONTEXT_KIND_ADO","name":"old-web","url":"https://dev.azure.com/contoso/My%20Web/_git/old-web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/old-web","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"ss","url":"https://dev.azure.com/contoso/My%20Web/_git/ss","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/ss","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"ß","url":"https://dev.azure.com/contoso/My%20Web/_git/ß","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/ß","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"svc-10","url":"https://dev.azure.com/contoso/My%20Web/_git/svc-10","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/svc-10","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"svc-2","url":"https://dev.azure.com/contoso/My%20Web/_git/svc-2","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/svc-2","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"web","url":"https://dev.azure.com/contoso/My%20Web/_git/web","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/web","defaultBranch":"dev"},{"kind":"CONTEXT_KIND_ADO","name":"Web-api","url":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","webUrl":"https://dev.azure.com/contoso/My%20Web/_git/Web-api","defaultBranch":"dev"}],"totalCount":8}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"broken"}}",
+    {
+      "requests": [
+        "Bearer az-ann application/json coc /contoso/broken/_apis/git/repositories?api-version=7.1",
+      ],
+      "status": 503,
+      "text": "{"code":"unavailable","message":"500 from dev.azure.com: {\\"message\\":\\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"missing"}}",
+    {
+      "requests": [
+        "Bearer az-ann application/json coc /contoso/missing/_apis/git/repositories?api-version=7.1",
+      ],
+      "status": 503,
+      "text": "{"code":"unavailable","message":"404 from dev.azure.com: {\\"message\\":\\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}",
+      "type": "application/json",
+    },
+  ],
+]
+`;
+
+exports[`Rust front remote repos > lists GitHub repos with the token of the chosen account 1`] = `
+[
+  [
+    "{"github":{}}",
+    {
+      "requests": [
+        "Bearer gh-Octo application/json coc /user/repos?per_page=100&sort=pushed",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_GITHUB","name":"octo/app","url":"https://github.com/octo/app.git","webUrl":"https://github.com/octo/app","defaultBranch":"main","private":true},{"kind":"CONTEXT_KIND_GITHUB","name":"Octo/Site","url":"https://github.com/Octo/Site.git","webUrl":"https://github.com/Octo/Site"},{"kind":"CONTEXT_KIND_GITHUB","name":"acme/é😀","url":"https://github.com/acme/é😀.git","webUrl":"https://github.com/acme/é😀","defaultBranch":"main","private":true}]}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"login":"HUBOT","github":{"host":"GitHub.com","query":" SITE "}}",
+    {
+      "requests": [
+        "Bearer gh-hubot application/json coc /user/repos?per_page=100&sort=pushed",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_GITHUB","name":"Octo/Site","url":"https://github.com/Octo/Site.git","webUrl":"https://github.com/Octo/Site"}]}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"github":{"query":"Other/Lib"}}",
+    {
+      "requests": [
+        "Bearer gh-Octo application/json coc /user/repos?per_page=100&sort=pushed",
+        "Bearer gh-Octo application/json coc /repos/other/lib",
+      ],
+      "status": 200,
+      "text": "{"entries":[{"kind":"CONTEXT_KIND_GITHUB","name":"other/lib","url":"https://github.com/other/lib.git","webUrl":"https://github.com/other/lib","defaultBranch":"main","private":true}]}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"github":{"query":"other/none"}}",
+    {
+      "requests": [
+        "Bearer gh-Octo application/json coc /user/repos?per_page=100&sort=pushed",
+        "Bearer gh-Octo application/json coc /repos/other/none",
+      ],
+      "status": 200,
+      "text": "{}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"github":{"query":"other/broken"}}",
+    {
+      "requests": [
+        "Bearer gh-Octo application/json coc /user/repos?per_page=100&sort=pushed",
+        "Bearer gh-Octo application/json coc /repos/other/broken",
+      ],
+      "status": 503,
+      "text": "{"code":"unavailable","message":"500 from api.github.com: {\\"message\\":\\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"login":"ended","github":{}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"failed_precondition","message":"This repo uses the github.com account \\"ended\\" (its token is missing or has ended), which is not signed in on this server. Sign in under Settings > Accounts."}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"login":"nobody","github":{}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"failed_precondition","message":"This repo uses the github.com account \\"nobody\\" (not connected), which is not signed in on this server. Sign in under Settings > Accounts."}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"github":{"host":"ghe.invalid"}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"failed_precondition","message":"Connect a ghe.invalid account under Settings > Accounts first"}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"invalid_argument","message":"source is required"}",
+      "type": "application/json",
+    },
+  ],
+]
+`;
+
+exports[`Rust front remote repos > refuses the same Azure DevOps requests 1`] = `
+[
+  [
+    "{"adoProjects":{}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"invalid_argument","message":"org is required"}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"adoProjects":{"org":"a/b"}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"invalid_argument","message":"org is required"}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso"}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"invalid_argument","message":"project is required"}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"ado":{"org":"contoso","project":"My Web","pageToken":"x"}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"invalid_argument","message":"page_token is not valid"}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"login":"nobody","adoOrgs":{}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"failed_precondition","message":"This repo uses the dev.azure.com account \\"nobody\\" (not connected), which is not signed in on this server. Sign in under Settings > Accounts."}",
+      "type": "application/json",
+    },
+  ],
+  [
+    "{"login":"cat","adoOrgs":{}}",
+    {
+      "requests": [],
+      "status": 400,
+      "text": "{"code":"failed_precondition","message":"This repo uses the dev.azure.com account \\"cat\\" (its Azure CLI account is not known), which is not signed in on this server. Sign in under Settings > Accounts."}",
+      "type": "application/json",
+    },
+  ],
+]
+`;

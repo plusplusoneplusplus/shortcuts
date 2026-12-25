@@ -205,10 +205,9 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
         assert_ne!(taken(&calls), Vec::<String>::new());
         assert_eq!(asked(&front), [SCOPE; 3]);
     }
-    // Node answers for what the chat database keeps while this front does not
-    // have it open.
-    assert_eq!(rpc("ListPullRequestChats", seven).await, "node");
-    assert_eq!(asked(&front), ["/rpc/coc.v1.PullRequestService/ListPullRequestChats"]);
+    // This front has not opened the chat database.
+    assert_eq!(rpc("ListPullRequestChats", seven).await["code"], "unavailable");
+    assert_eq!(asked(&front), Vec::<String>::new());
     let gone = rpc("GetPullRequest", json!({ "repoId": "gone", "number": 1 })).await;
     assert_eq!(gone["message"], "Repo gone not found");
     // A failed query is an error, not a call for Node to answer.
