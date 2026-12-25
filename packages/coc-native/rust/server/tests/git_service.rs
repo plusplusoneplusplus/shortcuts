@@ -528,6 +528,44 @@ async fn unsolved_rebase_reports_gits_reason() {
 }
 
 #[tokio::test]
+async fn rewording_an_older_commit_preserves_its_complete_body() {
+    for commit_message in [
+        "line one\nline two\n\nFirst paragraph.\n\n# Keep this line\n\nAnother paragraph.\n\nCo-authored-by: Test <test@example.com>\n",
+        "title without description",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let (root, registry, stores, _, _) = writable(dir.path()).await;
+        let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
+        stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+        std::fs::write(root.join("a.txt"), "two\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git_text(&root, &["-c", "commit.cleanup=verbatim", "commit", "-q", "-F", "-"], Some(commit_message));
+        let old = git_text(&root, &["rev-parse", "HEAD"], None);
+        std::fs::write(root.join("a.txt"), "three\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-q", "-m", "third"]);
+        let title = "New \"title\" $x `quoted`";
+        let request = json!({"repoId": "r", "reword": {"sha": old, "title": title}}).to_string();
+        let start = message(call(&registry, "Run", &request).await);
+        let job = job_result(&registry, &start).await;
+        assert_eq!(job["operation"]["status"], "success", "{job}");
+        let original = git_output(&root, &["cat-file", "commit", &old], None);
+        let rewritten = git_output(&root, &["cat-file", "commit", "HEAD~1"], None);
+        assert!(original.status.success() && rewritten.status.success());
+        let original = std::str::from_utf8(&original.stdout).unwrap().split_once("\n\n").unwrap().1;
+        let rewritten = std::str::from_utf8(&rewritten.stdout).unwrap().split_once("\n\n").unwrap().1;
+        let expected = if let Some((_, body)) = original.split_once("\n\n") {
+            format!("{title}\n\n{body}")
+        } else {
+            format!("{title}\n")
+        };
+        assert_eq!(rewritten, expected);
+        assert_eq!(git_text(&root, &["log", "-1", "--format=%s"], None), "third");
+    }
+}
+
+#[tokio::test]
 async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
