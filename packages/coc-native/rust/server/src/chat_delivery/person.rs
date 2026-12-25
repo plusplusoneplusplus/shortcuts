@@ -172,6 +172,13 @@ impl ChatDelivery {
             }
         }
         tell_delivered(node, chat, turn, &message, input).await;
+        // The turn it was to join is still starting its agent, or just ends.
+        if let Some(turns) = turns.filter(|_| {
+            !starts && work.running && input.prop("deliveryMode") == Js::str("immediate")
+        }) {
+            let id = message.prop("id").js_string();
+            tokio::spawn(self.clone().join_early(node.clone(), turns.clone(), chat.to_owned(), id));
+        }
         Ok(Delivered::Taken(answer(chat, turn, input)))
     }
 

@@ -121,12 +121,19 @@ async fn the_servers_browser_follows_the_settings() {
 async fn a_chats_app_needs_its_workspace_and_its_folder() {
     let setup = setup().await;
     let data = setup.data();
-    let open = json!({ "known": true, "done": false, "folder": data, "dataDir": data });
+    let settings = json!({ "enabled": true, "sharing": false, "apps": false });
+    let unknown = json!({ "known": false, "settings": settings });
+    let open = json!({
+        "known": true, "done": false, "folder": data, "dataDir": data, "settings": settings,
+    });
     assert_eq!(setup.chat("ws", "c1").await, open);
-    assert_eq!(setup.chat("other", "c1").await, json!({ "known": false }));
-    assert_eq!(setup.chat("ws", "gone").await, json!({ "known": false }));
+    assert_eq!(setup.chat("other", "c1").await, unknown);
+    assert_eq!(setup.chat("ws", "gone").await, unknown);
     setup.change(json!({ "archived": true })).await;
     assert_eq!(setup.chat("ws", "c1").await["done"], true);
+    // Saved, so known here at once.
+    setup.set("browserControl.serverBrowserEnabled", false);
+    assert_eq!(setup.chat("ws", "c1").await["settings"]["enabled"], false);
 }
 
 #[tokio::test]

@@ -208,6 +208,53 @@ describe('steer end to end (mock Copilot)', () => {
             .toEqual([['content', 'one'], ['steering', 'initial-marker'], ['content', 'two']]);
     });
 
+    it('steers messages sent while the agent starts once its session is known, and leaves a queued one', async () => {
+        const id = 'proc-early';
+        await store.addProcess(createProcessFixture({ id, status: 'running', conversationTurns: [
+            { role: 'user', content: 'first', timestamp: new Date(), turnIndex: 0, timeline: [] },
+        ] }));
+        const task = { id: 'early-task', type: 'chat', priority: 'normal', status: 'running',
+            createdAt: Date.now(), processId: id,
+            payload: { kind: 'chat', processId: id, prompt: 'first' }, config: {},
+        } as unknown as QueuedTask;
+        let ready!: () => void;
+        let finish!: () => void;
+        const steered: string[] = [];
+        sdkMocks.mockSteerSession.mockImplementation(async (_session: string, prompt: string) => {
+            steered.push(prompt);
+            return true;
+        });
+        const starting = new Promise<void>(resolve => {
+            sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
+                resolve();
+                await new Promise<void>(done => { ready = done; });
+                opts.onSessionCreated('late-session');
+                await new Promise<void>(done => { finish = done; });
+                return { success: true, response: 'done', sessionId: 'late-session', toolCalls: [] };
+            });
+        });
+        const running = executor.execute(task);
+        await starting;
+        const service = new ProcessMessageDeliveryService({ store, bridge: {
+            enqueue: vi.fn(), findTaskByProcessId: () => task,
+            steerProcess: (pid, message, steeringId) => executor.steerProcess(pid, message, steeringId),
+            steerOnceStarted: (pid, message) => executor.steerOnceStarted(pid, message),
+        } as unknown as QueueExecutorBridge });
+        const send = async (text: string, mode: 'immediate' | 'enqueue') =>
+            (await service.deliver((await store.getProcess(id))!, input(text, mode))).path;
+        expect([await send('later', 'enqueue'), await send('one', 'immediate'), await send('two', 'immediate')])
+            .toEqual(['buffered', 'buffered', 'buffered']);
+        expect(steered).toEqual([]);
+
+        ready();
+        await vi.waitFor(() => expect(steered).toEqual(['one', 'two']), { timeout: 5_000 });
+        await vi.waitFor(async () => expect((await store.getProcess(id))!.pendingMessages?.map(({ content }) => content))
+            .toEqual(['later']), { timeout: 5_000 });
+        finish();
+        await running;
+        expect(steered).toEqual(['one', 'two']);
+    });
+
     it('steers into the running turn and runs the queued message only after it ends', async () => {
         const proc = createProcessFixture({ id: 'proc-e2e', status: 'running', conversationTurns: [
             { role: 'user', content: 'first', timestamp: new Date(), turnIndex: 0, timeline: [] },

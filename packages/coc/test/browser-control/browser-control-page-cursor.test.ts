@@ -100,7 +100,7 @@ describe('browser control cursor overlay wiring', () => {
         vi.spyOn(field, 'getBoundingClientRect').mockReturnValue({ x: 100, y: 200, width: 40, height: 20 } as DOMRect);
         field.focus();
         page.setCursorOverlay(true);
-        await page.pasteHtml('e1', () => {}, new AbortController().signal);
+        await page.pasteHtml('e1', async () => {}, new AbortController().signal);
         const cursor = drawn(send);
         expect(cursor).toEqual([{ op: 'field', label: 'pasting…' }]);
         expect(send.mock.calls.find(([, params]) => String(params?.expression).includes('__cocCursorOverlay'))![1]).toMatchObject({ contextId: 1 });

@@ -37,11 +37,19 @@ const SHORTEST_KEY: usize = 32;
 const SHARING_OFF: &str = "Sharing sign-ins is turned off on this server (Admin > Browser)";
 
 /// What Node's settings say.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Settings {
     pub enabled: bool,
     pub sharing: bool,
     pub apps: bool,
+}
+
+impl Settings {
+    pub fn of(said: &Js) -> Self {
+        let on = |key: &str| said.prop(key) == Js::Bool(true);
+        let enabled = on("enabled");
+        Self { enabled, sharing: on("sharing"), apps: enabled && on("apps") }
+    }
 }
 
 struct Watching {
@@ -220,23 +228,31 @@ impl Viewers {
         })
     }
 
+    /// The settings as they are now, once they have arrived here (a change that
+    /// was just saved may still be on its way), and whether the chat is known.
+    pub async fn latest(&self, workspace: &str, process: &str) -> Result<(Settings, bool), String> {
+        let late = || "The browser's settings did not arrive in time".to_owned();
+        let mut arrived = self.settings.subscribe();
+        let connected = tokio::time::timeout(CONNECT_WAIT, arrived.wait_for(Option::is_some)).await;
+        connected.map_err(|_| late())?.map_err(|_| late())?;
+        let node = self.node.get().ok_or_else(late)?;
+        let chat = json!({ "workspaceId": workspace, "processId": process });
+        let chat = rpc::query(node, CHAT_QUERY, &chat).await.map_err(|error| error.to_string())?;
+        let now = Settings::of(&Js::from_value(&chat["settings"]));
+        let same = arrived.wait_for(|settings| *settings == Some(now));
+        tokio::time::timeout(CONNECT_WAIT, same).await.map_err(|_| late())?.map_err(|_| late())?;
+        Ok((now, chat["known"] == true))
+    }
+
     /// Whether the viewer may watch this chat; else why its connection ends.
     async fn admit(&self, workspace: &str, process: &str) -> Result<(), Message> {
-        let failed = || closing(1011, "Internal server error");
-        let mut known = self.settings.subscribe();
-        let known = tokio::time::timeout(CONNECT_WAIT, known.wait_for(Option::is_some)).await;
-        let settings = known.ok().and_then(Result::ok).and_then(|settings| *settings);
-        if !settings.ok_or_else(failed)?.enabled {
-            return Err(closing(4003, "Server browser is off"));
-        }
-        let node = self.node.get().ok_or_else(failed)?;
-        let chat = json!({ "workspaceId": workspace, "processId": process });
-        match rpc::query(node, CHAT_QUERY, &chat).await {
-            Ok(known) if known["known"] == true => Ok(()),
+        match self.latest(workspace, process).await {
+            Ok((settings, _)) if !settings.enabled => Err(closing(4003, "Server browser is off")),
+            Ok((_, true)) => Ok(()),
             Ok(_) => Err(closing(4001, "Unknown chat")),
             Err(error) => {
                 eprintln!("[coc-server] a browser viewer's chat could not be looked up: {error}");
-                Err(failed())
+                Err(closing(1011, "Internal server error"))
             }
         }
     }

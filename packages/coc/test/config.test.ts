@@ -476,6 +476,8 @@ timeout: 300
                 '  theme: light',
                 '  serverName: MBP',
                 '  devTunnelPhonePortEnabled: false',
+                '  webSocketOrigins:',
+                '    - http://coc.example.test:4000',
                 'terminal:',
                 '  enabled: true',
                 'myWork:',
@@ -648,6 +650,7 @@ timeout: 300
             const notFromFile = CONFIG_SOURCE_KEYS.filter((key) => result.sources[key] !== 'file');
             expect(notFromFile).toEqual([]);
             expect(result.resolved.serve.devTunnelPhonePortEnabled).toBe(false);
+            expect(result.resolved.serve.webSocketOrigins).toEqual(['http://coc.example.test:4000']);
             expect(result.resolved.features.chatPad).toBe(true);
             expect(result.resolved.canvasExtensions).toEqual({ enabled: true });
             expect(result.resolved.plugins).toEqual({ enabled: true });
@@ -1017,6 +1020,7 @@ timeout: 300
                     "port": 8081,
                     "serverName": "local-dev",
                     "theme": "dark",
+                    "webSocketOrigins": [],
                   },
                   "skills": {
                     "autoDetectDefaultFolders": true,
@@ -1171,6 +1175,7 @@ timeout: 300
                   "serve.port": "file",
                   "serve.serverName": "file",
                   "serve.theme": "file",
+                  "serve.webSocketOrigins": "default",
                   "teamsIc3OwnCommands.workspaceId": "default",
                   "teamsOutboundCompliance.prompt": "default",
                   "teamsReactionDelegation.dispatcherSkill": "default",
