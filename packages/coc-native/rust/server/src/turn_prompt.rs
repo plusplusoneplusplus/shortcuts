@@ -17,6 +17,7 @@
 //! No turn takes this path yet. Tests compare it with Node's over the internal
 //! channel (`turn_prompt/prompt`).
 
+mod stopped;
 mod written;
 
 use std::sync::{Arc, OnceLock};
@@ -630,6 +631,8 @@ impl Writer<'_> {
         let sent = self.settings.project_context.as_deref();
         let sent = sent.filter(|block| !resumes || lacks_project_context(&turns, block, compacted));
         self.record("repo_group_context", sent);
+        // Right before the message, which may ask about the stopped reply.
+        let message = before(stopped::note(&self.ask.chat).as_deref(), message);
         let prompt = before(Some(&before_prompt), message);
         let images = payload.map(sent_images).unwrap_or_default();
         let prompt = self.decorated(prompt, get(context, "skills"), sent, &images)?;
