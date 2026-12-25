@@ -109,11 +109,17 @@ test("the server archive has what coc-server reads, and no Node server", t => {
     };
     const dist = "packages/coc/dist";
     write(`${dist}/server/core/build-info.js`, 'exports.BUILD_VERSION = exports.BUILD_COMMIT = void 0;\nexports.BUILD_VERSION = "1.2.3";\n');
-    for (const file of ["index.js", "server/spa/client/dist/bundle.js", "server/spa/client/dist/bundle.js.map", "server/canvas-extensions/coc-sdk-resolver.mjs"]) {write(`${dist}/${file}`);}
+    for (const file of ["index.js", "server/spa/client/dist/bundle.js", "server/spa/client/dist/bundle.js.map", "server/canvas-extensions/coc-sdk-resolver.mjs", "server/canvas-extensions/tool-script-adapter.mjs"]) {write(`${dist}/${file}`);}
     write("packages/forge/resources/bundled-skills/a/SKILL.md");
     write("LICENSE");
     for (const name of ["coc-server", "coc-symbols-lsp"]) {write(`packages/coc-native/prebuilt/linux-x64-gnu/${name}.linux-x64-gnu`);}
     for (const name of ["@github/copilot-sdk-linux-x64", "@openai/codex", "@openai/codex/node_modules/@openai/codex-linux-x64"]) {write(`node_modules/${name}/package.json`);}
+    // The SDK brings one of its dependencies in its own folder.
+    write("node_modules/@github/copilot-sdk/package.json", '{"dependencies":{"own":"2","shared":"1"}}');
+    write("node_modules/@github/copilot-sdk/node_modules/own/package.json");
+    write("node_modules/own/package.json");
+    write("node_modules/shared/package.json", '{"dependencies":{"deep":"1"}}');
+    write("node_modules/deep/package.json", "{}");
     const out = path.join(root, "out");
     mkdirSync(out);
     assert.throws(() => buildServerArchive("linux-x64-gnu", out, root), /claude-agent-sdk-linux-x64 is not installed/);
@@ -130,12 +136,17 @@ test("the server archive has what coc-server reads, and no Node server", t => {
         "coc-symbols-lsp",
         "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/package.json",
         "node_modules/@github/copilot-sdk-linux-x64/package.json",
+        "node_modules/@github/copilot-sdk/node_modules/own/package.json",
+        "node_modules/@github/copilot-sdk/package.json",
         "node_modules/@openai/codex-linux-x64/package.json",
         "node_modules/@openai/codex/package.json",
         `${coc}/canvas-extensions/coc-sdk-resolver.mjs`,
+        `${coc}/canvas-extensions/tool-script-adapter.mjs`,
         `${coc}/core/build-info.js`,
         `${coc}/spa/client/dist/bundle.js`,
         "node_modules/@plusplusoneplusplus/forge/resources/bundled-skills/a/SKILL.md",
+        "node_modules/deep/package.json",
+        "node_modules/shared/package.json",
     ]);
 });
 

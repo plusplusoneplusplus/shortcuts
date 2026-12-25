@@ -421,8 +421,9 @@ impl CanvasExtensions {
 
     /// Node's check mode reads the file without running it.
     async fn check_syntax(&self, path: &str, signal: &CancellationToken) -> Done<()> {
-        let command = self.state().runtime.command.clone();
-        let child = tokio::process::Command::new(command)
+        let runtime = self.state().runtime.clone();
+        runtime.check_node()?;
+        let child = tokio::process::Command::new(runtime.command)
             .args(["--check", path])
             .env("ELECTRON_RUN_AS_NODE", "1")
             .stdin(Stdio::null())

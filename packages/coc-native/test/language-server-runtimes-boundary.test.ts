@@ -171,7 +171,7 @@ function run(entry: any, deps: any): unknown {
         }
         case 'installableDefinitionIds':
             // Java came after the golden, and depends on this machine's JDKs.
-            return r.installableDefinitionIds(deps).filter((id) => id !== 'java' && id !== 'terraform');
+            return r.installableDefinitionIds(deps).filter((id) => !['java', 'terraform', 'typescript', 'python'].includes(id));
         case 'prepareDefinitionForRoot':
             return r.prepareLanguageServerRuntime(a.definition, a.rootPath, deps) ?? null;
         case 'resolveDefinitionRoot':

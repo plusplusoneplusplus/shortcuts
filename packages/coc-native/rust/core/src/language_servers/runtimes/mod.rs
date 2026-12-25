@@ -18,6 +18,7 @@ mod find_executable;
 mod installer;
 mod java;
 pub(crate) mod native;
+mod node;
 pub(crate) use native::native_realpath;
 pub mod npath;
 mod python;
@@ -37,6 +38,8 @@ pub use installer::{
     install_failure_message, installable_definition_ids, plan_install, InstallCommand, InstallPlan,
 };
 pub use native::{native_is_executable, NativeHost};
+pub(crate) use node::has_node;
+pub use node::{explain_missing_node, needs_node};
 
 /// The packages CoC ships that an adapter asks [`RuntimeHost::resolve_bundled`] for.
 pub const BUNDLED_SPECIFIERS: [&str; 3] = [
