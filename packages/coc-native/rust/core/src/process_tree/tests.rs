@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use super::*;
 
 fn row(pid: u32, ppid: u32, pgid: Option<u32>, name: &str) -> ProcessRow {
-    ProcessRow { pid, ppid, pgid, name: name.to_owned() }
+    ProcessRow { pid, ppid, pgid, name: name.to_owned(), started: None }
 }
 
 /// In-memory process table: signals remove rows unless a PID ignores SIGTERM.
@@ -15,6 +15,8 @@ struct Fake {
     ended: RefCell<Vec<u32>>,
     /// A row that appears when this PID is SIGKILLed: it forked just before.
     fork_on_kill: RefCell<Vec<(u32, ProcessRow)>>,
+    /// What starts while the kill waits.
+    start_in_sleep: RefCell<Vec<ProcessRow>>,
     /// When this PID dies, its children move to the given new parent.
     reparent_on_term: Vec<(u32, u32)>,
 }
@@ -28,6 +30,7 @@ impl Fake {
             signals: RefCell::default(),
             ended: RefCell::default(),
             fork_on_kill: RefCell::default(),
+            start_in_sleep: RefCell::default(),
             reparent_on_term: Vec::new(),
         }
     }
@@ -76,7 +79,8 @@ impl ProcessHost for Fake {
         Ok(())
     }
 
-    fn end(&self, pid: u32, tree: bool) {
+    fn end(&self, process: &ProcessRow, tree: bool) {
+        let pid = process.pid;
         self.ended.borrow_mut().push(pid);
         let mut rows = self.rows.borrow_mut();
         let mut doomed: HashSet<u32> = [pid].into();
@@ -98,7 +102,9 @@ impl ProcessHost for Fake {
         100
     }
 
-    fn sleep(&self, _duration: Duration) {}
+    fn sleep(&self, _duration: Duration) {
+        self.rows.borrow_mut().append(&mut self.start_in_sleep.borrow_mut());
+    }
 }
 
 // 1 init; 50 the shell that started CoC (ancestor); 100 CoC (self, group 50);
@@ -212,7 +218,7 @@ fn a_missing_root_or_a_failed_listing_captures_nothing() {
         fn signal(&self, _: u32, _: Signal) -> io::Result<()> {
             panic!("must not signal")
         }
-        fn end(&self, _: u32, _: bool) {
+        fn end(&self, _: &ProcessRow, _: bool) {
             panic!("must not kill")
         }
         fn self_pid(&self) -> u32 {
@@ -273,6 +279,22 @@ fn does_not_signal_a_recycled_pid_that_now_runs_another_program() {
     let result = terminate(&snapshot, DEFAULT_GRACE, &fake);
     assert!(result.signalled.is_empty());
     assert!(fake.pids().contains(&202));
+}
+
+#[test]
+fn leaves_a_new_agent_alone_that_got_the_pid_of_an_ended_one() {
+    let agent = |started| ProcessRow { started: Some(started), ..row(200, 100, None, "claude") };
+    let others = || windows_table().into_iter().filter(|row| row.pid != 200);
+    let fake = Fake::new(true, others().chain([agent(1)]).collect());
+    let snapshot = capture(200, &fake);
+    // While the kill waits for the rest of the tree to go.
+    fake.start_in_sleep.replace(vec![agent(2)]);
+    let result = terminate(&snapshot, DEFAULT_GRACE, &fake);
+    assert_eq!((result.signalled, result.survivors), (vec![200], vec![]));
+    assert_eq!(*fake.ended.borrow(), [200]);
+    assert!(fake.rows.borrow().contains(&agent(2)));
+    // And before it.
+    assert_eq!(terminate(&snapshot, DEFAULT_GRACE, &fake), TerminateResult::default());
 }
 
 #[test]

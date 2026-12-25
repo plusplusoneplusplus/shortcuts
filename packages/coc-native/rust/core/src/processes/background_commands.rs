@@ -253,7 +253,8 @@ mod tests {
         }
 
         fn add(&self, pid: u32, ppid: u32, birth: &str) {
-            let row = ProcessRow { pid, ppid, pgid: Some(pid), name: "sleep".into() };
+            let row =
+                ProcessRow { pid, ppid, pgid: Some(pid), name: "sleep".into(), started: None };
             self.rows.borrow_mut().push((row, birth.to_owned()));
         }
 
@@ -279,7 +280,7 @@ mod tests {
             Ok(())
         }
 
-        fn end(&self, _pid: u32, _tree: bool) {}
+        fn end(&self, _process: &ProcessRow, _tree: bool) {}
 
         fn self_pid(&self) -> u32 {
             1000
