@@ -1,0 +1,38 @@
+name: mac account import check
+on:
+  push:
+    branches: ['claude/mac-account-import-179822796120940']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with: { name: coc-native-macos-15, path: packages/coc-native, run-id: 51813019231, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: coc-server-macos-15, path: packages/coc-native, run-id: 51813019231, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: server-build, run-id: 51813019231, github-token: '${{ github.token }}' }
+      - run: tar -xzf server-build.tar.gz && rm server-build.tar.gz && chmod +x packages/coc-native/skiff.darwin-* packages/coc-native/coc-server.*
+      - name: What the import reads
+        working-directory: packages/coc-native
+        run: |
+          mkdir -p "$RUNNER_TEMP/gh"
+          printf 'ghe.invalid:\n  users:\n    dana: {}\n    "../x": {}\n  user: erin\n' > "$RUNNER_TEMP/gh/hosts.yml"
+          node -e 'const n=require("./dist/index.js"); console.log(JSON.stringify(n.parseGhHosts(require("fs").readFileSync(process.env.RUNNER_TEMP+"/gh/hosts.yml","utf8"))))'
+          env | grep -E '^(GH_|XDG_|TMPDIR|HOME)' | sed 's/=.*TOKEN.*/=x/'
+      - name: The account tests
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          COC_SERVER_BIN=$(ls "$PWD"/../coc-native/coc-server.darwin-*)
+          export COC_SERVER_BIN
+          npx vitest run test/conformance/rust-front-accounts.conformance.test.ts
