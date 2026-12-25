@@ -147,6 +147,25 @@ describe('UsageLimitRetryService', () => {
         expect(enqueued).toHaveLength(0);
     });
 
+    it.each(['running', 'completed', 'failed'] as const)('plans no retry when the chat went on (%s) while the quota was read', async status => {
+        let answer!: (quota: undefined) => void;
+        const { change, state } = setup(chat(), { getProviderQuota: () => new Promise(resolve => { answer = resolve; }) });
+        await change(chat());
+        await change(chat({ status, endTime: status === 'running' ? undefined : new Date(NOW), error: 'Internal error' }));
+        answer(undefined);
+        await flush();
+        expect(state()).toBeUndefined();
+        expect(enqueued).toHaveLength(0);
+    });
+
+    it('retryNow sends nothing while the retry already runs', async () => {
+        const { service, change, processes } = setup(chat());
+        await change(chat());
+        processes.set('p1', { ...processes.get('p1')!, status: 'running' });
+        expect(await service.retryNow('p1')).toBe(false);
+        expect(enqueued).toHaveLength(1);
+    });
+
     it('cancels the pending retry when the user starts a turn first', async () => {
         const { change, state, processes } = setup(chat());
         await change(chat());

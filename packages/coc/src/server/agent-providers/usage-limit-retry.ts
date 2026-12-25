@@ -14,7 +14,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProviderQuotaResult, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt, readUsageLimitRetryState as readRetryStateFromMetadata, USAGE_LIMIT_RETRY_METADATA_KEY, USAGE_LIMIT_RETRY_WAKEUP_PREFIX, usageRetryChange, usageRetryPlan, type UsageRetryPlan } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -74,13 +74,14 @@ export class UsageLimitRetryService {
 
     /** Fire a pending retry now instead of at reset time. Returns false when none is pending. */
     async retryNow(processId: string): Promise<boolean> {
-        const process = await this.deps.store.getProcess(processId);
+        const process = await getProcessInfo(this.deps.store, processId);
         const state = readUsageLimitRetryState(process);
         const wakeups = this.deps.getWakeups();
         if (!process || !state || !wakeups) return false;
         wakeups.cancel(state.wakeupId);
         const wakeupId = this.newWakeupId();
-        await this.writeState(processId, { ...state, wakeupId, firesAt: new Date(this.now()).toISOString() });
+        const next = { ...state, wakeupId, firesAt: new Date(this.now()).toISOString() };
+        if (!await this.writeState(processId, next, process)) return false;
         wakeups.enqueue({
             processId, wakeupId, prompt: USAGE_LIMIT_RETRY_PROMPT, delayMs: 0,
             ...this.workspaceOf(process),
@@ -90,7 +91,7 @@ export class UsageLimitRetryService {
 
     /** Cancel a pending retry. Returns false when none is pending. */
     async cancel(processId: string): Promise<boolean> {
-        const process = await this.deps.store.getProcess(processId);
+        const process = await getProcessInfo(this.deps.store, processId);
         const state = readUsageLimitRetryState(process);
         if (!state) return false;
         this.deps.getWakeups()?.cancel(state.wakeupId);
@@ -140,7 +141,8 @@ export class UsageLimitRetryService {
                 attempt: plan.attempt,
                 wakeupId,
             };
-            await this.writeState(process.id, next);
+            // The user may have gone on while the quota was read.
+            if (!await this.writeState(process.id, next, process)) return;
             wakeups.enqueue({
                 processId: process.id, wakeupId, prompt: USAGE_LIMIT_RETRY_PROMPT,
                 delayMs: Math.max(0, plan.firesAt - now),
@@ -170,14 +172,19 @@ export class UsageLimitRetryService {
         return usageRetryPlan({ ...facts, quota: { resetsAt } })!;
     }
 
-    private async writeState(processId: string, state: UsageLimitRetryState | undefined): Promise<void> {
-        const current = await this.deps.store.getProcess(processId);
-        if (!current) return;
+    /** Store a plan, unless the chat went on since it `failed`, or drop the stored one. Returns whether it did. */
+    private async writeState(processId: string, state: UsageLimitRetryState, failed: AIProcess): Promise<boolean>;
+    private async writeState(processId: string, state: undefined): Promise<boolean>;
+    private async writeState(processId: string, state: UsageLimitRetryState | undefined, failed?: AIProcess): Promise<boolean> {
+        const current = await getProcessInfo(this.deps.store, processId);
+        if (!current) return false;
+        if (failed && (current.status !== 'failed' || toIso(current.endTime) !== toIso(failed.endTime))) return false;
         const metadata = { ...(current.metadata ?? { type: 'chat' }) } as NonNullable<AIProcess['metadata']>;
         if (state) metadata[USAGE_LIMIT_RETRY_METADATA_KEY] = state;
         else if (USAGE_LIMIT_RETRY_METADATA_KEY in metadata) delete metadata[USAGE_LIMIT_RETRY_METADATA_KEY];
-        else return;
+        else return false;
         await this.deps.store.updateProcess(processId, { metadata }, current.metadata);
+        return true;
     }
 
     private workspaceOf(process: AIProcess): { workspaceId?: string } {
