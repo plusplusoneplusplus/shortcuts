@@ -152,13 +152,19 @@ describe('pulling repositories with submodules', () => {
         git(work, 'submodule', 'update', '--no-fetch', '--', subPath);
         expect(await checkSafePull(work)).toBeUndefined();
         expect(git(nested, 'rev-parse', 'HEAD')).toBe(git(nestedAuthor, 'rev-parse', 'HEAD'));
+
+        fs.writeFileSync(path.join(nested, 'nested.txt'), 'local nested edit');
+        const skip = await checkSafePull(work);
+        expect(skip?.outcome).toBe('skipped-dirty');
+        expect(skip?.message).toBe(`Skipped: uncommitted changes in submodule(s): ${subPath}/nested.`);
+        expect(fs.readFileSync(path.join(nested, 'nested.txt'), 'utf8')).toBe('local nested edit');
     });
 
     it('names a changed submodule and leaves its edits alone', async () => {
         fs.writeFileSync(path.join(work, subPath, 'tracked.txt'), 'local edit');
         const skip = await checkSafePull(work);
         expect(skip?.outcome).toBe('skipped-dirty');
-        expect(skip?.message).toContain(subPath);
+        expect(skip?.message).toBe(`Skipped: uncommitted changes in submodule(s): ${subPath}.`);
         expect(fs.readFileSync(path.join(work, subPath, 'tracked.txt'), 'utf8')).toBe('local edit');
     });
 

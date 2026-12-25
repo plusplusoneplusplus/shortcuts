@@ -319,12 +319,15 @@ fn plan_repair(
     let mut changed = Vec::new();
     let mut names = Vec::new();
     let mut other = false;
+    let mut parent_dirty = false;
     for entry in status.split('\0').filter(|entry| !entry.is_empty()) {
         if entry.starts_with("2 ") || entry.starts_with("u ") {
             let count = if entry.starts_with("2 ") { 10 } else { 11 };
             let fields: Vec<&str> = entry.splitn(count, ' ').collect();
             if fields.len() == count && fields[2].starts_with('S') {
                 names.push(child(parent, fields[count - 1]));
+            } else {
+                parent_dirty = true;
             }
             other = true;
             continue;
@@ -332,16 +335,22 @@ fn plan_repair(
         let fields: Vec<&str> = entry.splitn(9, ' ').collect();
         if fields.len() != 9 || fields[0] != "1" {
             other = true;
+            parent_dirty = true;
             continue;
         }
         if fields[2].starts_with('S') {
             names.push(child(parent, fields[8]));
+        } else {
+            parent_dirty = true;
         }
         if fields[1] != ".M" || (fields[2] != "SC.." && fields[2] != "S.M.") {
             other = true;
         } else {
             changed.push((fields[8].to_owned(), fields[7].to_owned(), fields[2] == "S.M."));
         }
+    }
+    if parent_dirty && parent != "." {
+        names.push(parent.to_owned());
     }
     let reason = || {
         if names.is_empty() {
