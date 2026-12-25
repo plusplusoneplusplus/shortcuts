@@ -56,6 +56,12 @@ const SERVICES: &[&str] = &[
     "AutomationService",
     "WorkItemService",
     "GitService",
+    "ChatService",
+    "ProjectService",
+    "SandboxService",
+    "ServerService",
+    "EventService",
+    "ExtensionService",
 ];
 
 /// What stays off without a Node server too, until it was tried with real

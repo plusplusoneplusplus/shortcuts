@@ -73,7 +73,7 @@ import { DateDivider } from '../chat/conversation/DateDivider';
 import { PROJECT_SETTINGS_SAVED_EVENT, restartProjectChat, setProjectPaused } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
-import { setProjectPanelHost } from './projectPageLinks';
+import { setProjectPanelHost, useLinkedProjectPanel } from './projectPageLinks';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
@@ -1536,7 +1536,9 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     // Projects always show Threads/Context; a plain chat or repo chat shows only
     // its own resource tabs, so a new chat there has no panel.
     const hasThreads = scopeHasThreads(scope);
-    const showPanel = hasThreads || taskId !== null;
+    // A link to a note, file or tool opened on a page without a panel shows the panel for as long as it has a tab.
+    const linkedPanel = useLinkedProjectPanel(workspaceId, !hasThreads && taskId === null && !remoteChatId);
+    const showPanel = hasThreads || taskId !== null || linkedPanel;
     // A sandbox thread in the center: the panel follows its shown chat, so its links open there.
     const groupScope = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
     const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupScope ? groupScope.workspaceId : null, groupScope?.baseUrl);
