@@ -74,7 +74,7 @@ impl StorageApp for App {
     async fn open(&self, folder: &Path) -> Result<Arc<dyn Provider>, String> {
         let denied = |error: AuthError| format!("Can't keep storage keys here ({:?})", error.code);
         let locks = folder.join("auth").join("buckets");
-        make_private(&locks).await.map_err(denied)?;
+        make_private(&locks).map_err(denied)?;
         let keys = AppSecretStore::new(AppSecretStoreOptions {
             namespace: format!("buckets:{}", folder.display()),
             file: folder.join("storage-keys.json"),

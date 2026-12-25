@@ -5,9 +5,14 @@
 
 use coc_api::v1::queue_item::Kind;
 use coc_api::v1::{PauseMarker, QueueItem, QueueScope, QueueTask};
+use coc_native_core::canvas::js::{utf16_len, utf16_prefix};
+use coc_native_core::executors::normalize_chat_mode;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repos::pr_review_state::date_parse;
+use coc_native_core::schedules::iso_from_ms;
+use coc_native_core::shared_reference::is_style;
 use coc_native_core::store::job_modes::ChatJob;
+use serde_json::Value;
 
 use crate::json::json_struct;
 use crate::chat_messages::values::{number, object, string, text, timestamp, Read};
@@ -16,6 +21,8 @@ use crate::chats::{display_title, Entry};
 /// UTF-16 units of a prompt and an error a row shows.
 const PROMPT_LENGTH: usize = 200;
 const ERROR_LENGTH: usize = 500;
+/// UTF-16 units of the prompt a chat's record shows in a list.
+const PREVIEW_LENGTH: usize = 57;
 /// The prefix of the chat a queue task runs in.
 pub const QUEUE_PREFIX: &str = "queue_";
 
@@ -348,6 +355,10 @@ pub fn first_task(chat: &Js) -> Js {
     let dream = dream(chat);
     let timeout = dream.iter().find(|(key, _)| *key == "timeoutMs");
     let timeout = timeout.map_or(Js::Undef, |(_, timeout)| timeout.clone());
+    let at = |key| match string(chat, key) {
+        Some(at) if !at.is_empty() => Js::Num(date_parse(at)),
+        _ => Js::Undef,
+    };
     for (key, value) in dream {
         if !matches!(key, "kind" | "provider") {
             payload.set(key, value);
@@ -365,7 +376,14 @@ pub fn first_task(chat: &Js) -> Js {
         ),
         ("payload", payload),
         ("displayName", Js::str(if title.is_empty() { id.to_owned() } else { title })),
+        ("processId", Js::str(id)),
         ("repoId", metadata.prop("workspaceId")),
+        ("createdAt", at("startTime")),
+        ("startedAt", at("startTime")),
+        ("completedAt", at("endTime")),
+        ("customTitle", chat.prop("customTitle")),
+        ("lastMessagePreview", chat.prop("lastMessagePreview")),
+        ("title", chat.prop("title")),
         ("error", chat.prop("error")),
         (
             "config",
@@ -375,6 +393,54 @@ pub fn first_task(chat: &Js) -> Js {
                 ("timeoutMs", timeout),
             ]),
         ),
+    ])
+}
+
+/// The record that the chat of a waiting `task` gets once it starts, as far as
+/// the task tells it: coc's `queuedTaskToProcess`.
+pub fn waiting_record(task: &Js) -> Js {
+    let (payload, kind) = (task.prop("payload"), text(task, "type"));
+    let first = |values: [Js; 2]| values.into_iter().find(|v| !v.is_nullish());
+    let kind = if kind.is_empty() { "chat" } else { kind };
+    let prompt = first([task.prop("displayName"), payload.prop("prompt")]);
+    let prompt = prompt.map_or(String::new(), |prompt| prompt.js_string());
+    let short = utf16_prefix(&prompt, PREVIEW_LENGTH);
+    let is_long = utf16_len(&prompt) > PREVIEW_LENGTH;
+    let context = payload.prop("context");
+    let mode = string(&payload, "mode").map(Value::from);
+    let is_chat = text(&payload, "kind") == "chat";
+    let own_repo = string(task, "repoId").is_some_and(|repo| {
+        !repo.is_empty() && string(&payload, "workspaceId") == Some(repo)
+    });
+    let is_bots = kind == "chat" && is_chat && own_repo && !payload.prop("processId").truthy();
+    let bot = Some(task.prop("botControl")).filter(|bot| is_bots && bot.truthy());
+    let commit = object(&context, "commitChat").filter(|_| is_chat).and_then(commit_context);
+    let style = string(&payload, "chatStyle").filter(|style| {
+        is_style(&style.encode_utf16().collect::<Vec<_>>(), false)
+    });
+    let browser = context.prop("browserMode") == Js::Bool(true);
+    let metadata = Js::obj(vec![
+        ("type", Js::str(kind)),
+        ("queueTaskId", task.prop("id")),
+        ("mode", Js::opt_str(normalize_chat_mode(mode.as_ref()))),
+        ("workspaceId", payload.prop("workspaceId")),
+        ("browserMode", if browser { Js::Bool(true) } else { Js::Undef }),
+        ("botControl", bot.unwrap_or(Js::Undef)),
+        ("commitChat", commit.unwrap_or(Js::Undef)),
+        ("chatStyle", Js::opt_str(style)),
+    ]);
+    let created = number(task, "createdAt").and_then(|at| iso_from_ms(at).ok());
+    let folder = first([task.prop("folderPath"), payload.prop("workingDirectory")]);
+    Js::obj(vec![
+        ("id", Js::Str(format!("{QUEUE_PREFIX}{}", text(task, "id")))),
+        ("type", Js::str(kind)),
+        ("status", task.prop("status")),
+        ("promptPreview", Js::Str(if is_long { format!("{short}...") } else { short })),
+        ("fullPrompt", Js::Str(prompt)),
+        ("startTime", Js::opt_str(created.as_deref())),
+        ("title", task.prop("displayName")),
+        ("workingDirectory", folder.unwrap_or(Js::Undef)),
+        ("metadata", metadata),
     ])
 }
 

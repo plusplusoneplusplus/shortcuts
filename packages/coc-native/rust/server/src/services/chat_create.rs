@@ -259,7 +259,7 @@ fn first_message(chat: &str, req: CreateChatRequest) -> Message {
 }
 
 /// A chat's record as the store read it.
-fn whole_chat(read: Result<Option<String>, SqliteError>) -> Read<Option<Js>> {
+pub(super) fn whole_chat(read: Result<Option<String>, SqliteError>) -> Read<Option<Js>> {
     let chat = read.map_err(|error| failed("reading a chat", error))?;
     let parsed = |chat: String| {
         Js::parse(&chat).ok_or_else(|| failed("reading a chat", "its record is not JSON"))
@@ -351,14 +351,19 @@ impl ChatQueue {
     }
 
     async fn check_provider(&self, provider: &str) -> Read<()> {
+        self.why_unavailable(provider).await?.map_or(Ok(()), |why| Err(invalid(why)))
+    }
+
+    /// Why no chat can go to `provider`; `None` when one can.
+    pub(super) async fn why_unavailable(&self, provider: &str) -> Read<Option<String>> {
         let what = "asking Node whether the provider is there";
         let body = json!({ "provider": provider });
         let answer = slow_query(&self.reads.node, "queue-provider", &body)
             .await
             .map_err(|error| node_query_failed(what, error))?;
         match answer.get("unavailable") {
-            Some(Value::Null) => Ok(()),
-            Some(Value::String(why)) => Err(invalid(why)),
+            Some(Value::Null) => Ok(None),
+            Some(Value::String(why)) => Ok(Some(why.clone())),
             _ => Err(failed(what, "it did not say")),
         }
     }
@@ -508,7 +513,7 @@ impl ChatQueue {
         }
     }
 
-    async fn settings(&self, task: &Js) -> Read<Settings> {
+    pub(super) async fn settings(&self, task: &Js) -> Read<Settings> {
         let what = "asking Node for a new chat's settings";
         new_chat_settings(&self.reads.node, task).await.map_err(|error| match error {
             NoSettings::Query(error) => node_query_failed(what, error),
