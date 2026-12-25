@@ -19,7 +19,7 @@ import { toQueueProcessId, toTaskId, type AIProcess, type ProcessStore, type Que
 import { readAutoCompact } from '../processes/auto-compact';
 import type { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { getRepoDataPath } from '../paths';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { onTaskTerminal } from './chat-target';
 import { RELAY_ANSWER_TEXT, findRequestFailureText, isTerminalStatus, type RelayTerminalStatus } from './relay-answer';
 import {
@@ -149,7 +149,7 @@ export class MessagingJobNotices implements JobNoticeCalls {
         dataDir: string;
         delegatedJobs?: Pick<DelegatedJobStore, 'list'>;
         store: Pick<ProcessStore, 'getProcess' | 'getWorkspaces'>;
-        queue: Pick<ScheduleQueueEventBus, 'on' | 'off'> & { getAll?: () => QueuedTask[] };
+        queue: Pick<QueueEventBus, 'on' | 'off'> & { getAll?: () => QueuedTask[] };
         /** The triggering request's own bound origin for an automatic compaction, if any. */
         locateAutoCompactionOrigin?: (proc: AIProcess, turnIndex: number) => Promise<MessagingJobOrigin | undefined>;
         /** Rechecks that origin before each send; `wait` holds notices behind the triggering answer. */

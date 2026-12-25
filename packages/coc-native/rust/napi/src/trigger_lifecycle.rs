@@ -72,44 +72,6 @@ pub fn trigger_stale_repair_check(
 }
 
 #[napi(object)]
-pub struct NativeTriggerStatusChange {
-    pub patch: Vec<NativeTriggerPatchOp>,
-    pub arm: bool,
-    pub emit: String,
-    pub error: Option<String>,
-}
-
-/// Pause / resume / stop a watch; throws `Invalid time value` where the old
-/// code threw its `RangeError`.
-#[napi]
-pub fn trigger_set_status(
-    trigger_json: String,
-    target: String,
-    now: f64,
-) -> Result<NativeTriggerStatusChange> {
-    let change = lifecycle::set_status(&trigger(&trigger_json)?, &target, now).map_err(invalid)?;
-    Ok(NativeTriggerStatusChange {
-        patch: patch_out(change.patch),
-        arm: change.arm,
-        emit: change.emit.into(),
-        error: change.error.map(str::to_owned),
-    })
-}
-
-#[napi(object)]
-pub struct NativeTriggerRemoval {
-    pub patch: Vec<NativeTriggerPatchOp>,
-    /// Keep the row (a fix is in flight).
-    pub keep: bool,
-}
-
-#[napi]
-pub fn trigger_remove(trigger_json: String) -> Result<NativeTriggerRemoval> {
-    let (patch, keep) = lifecycle::remove(&trigger(&trigger_json)?);
-    Ok(NativeTriggerRemoval { patch: patch_out(patch), keep })
-}
-
-#[napi(object)]
 pub struct NativeTriggerActionRoute {
     pub owner_check: bool,
     pub error: Option<String>,

@@ -169,16 +169,3 @@ pub fn ralph_build_iteration_task(input_json: String) -> Result<String> {
     let task = tasks::build_iteration_task(&parse(&input_json)?).map_err(Error::from_reason)?;
     Ok(task.to_json())
 }
-
-/// `buildRalphSubmitTask`, as JSON.
-#[napi]
-pub fn ralph_build_submit_task(input_json: String) -> Result<String> {
-    let task = tasks::build_submit_task(&parse(&input_json)?).map_err(Error::from_reason)?;
-    Ok(task.to_json())
-}
-
-/// `planRalphSubmit` for a session record, as JSON.
-#[napi]
-pub fn ralph_plan_submit(record_json: String) -> Result<String> {
-    Ok(tasks::plan_submit(&parse(&record_json)?).to_json())
-}

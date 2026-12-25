@@ -1,8 +1,9 @@
 /**
  * A chat's own automations (`AutomationService`: crons, wake-ups and pull
- * request watches) answered by coc-server while it keeps their timers must be
- * the ones Node answers from the same rows, byte for byte. Each change is made
- * by both, on two rows that are the same but for their ids.
+ * request watches) answered by coc-server. A call that reaches Node first
+ * (`?node`: phones and other computers do) must get the same answer, byte for
+ * byte. Each change is made both ways, on two rows that are the same but for
+ * their ids.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
@@ -69,7 +70,7 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
         }
     }
 
-    /** `?node` makes coc-server leave a request to Node. */
+    /** `?node` sends a request through Node. */
     async function post(service: string, method: string, request: object, node = false): Promise<string> {
         const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}${node ? '?node' : ''}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
@@ -105,7 +106,7 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
     }, 180_000);
     afterAll(() => front?.close());
 
-    it('reads them like the Node server', async () => {
+    it('reads them, directly and through Node', async () => {
         const reads: [string, object][] = [
             ['ListAutomations', { repoId: REPO, includeChats: true }], ['ListAutomations', { includeChats: true }], ['ListAutomations', { repoId: REPO }],
             ...['chat-a', 'chat-b', 'nobody'].flatMap((chatId): [string, object][] => [['ListAutomations', { chatId }], ['ListAutomations', { repoId: REPO, chatId }]]),
@@ -120,7 +121,7 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
         expect(automations).toHaveLength(1 + 9 + 5 + WATCHES.length);
     }, 60_000);
 
-    it('changes them like the Node server', async () => {
+    it('changes them', async () => {
         /** What a change answers and leaves, with ids and times named. */
         const change = async (kind: string, id: string, method: string, over: object, node: boolean) => {
             const key = encodeAutomationId(REPO, `chat-${kind}:${id}`);
@@ -140,8 +141,8 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
         expect(rows((crons, wakeups, watches) => [crons.getById('twin')?.status, wakeups.getById('twin')?.status, watches.getById('twin') ?? null])).toEqual(['cancelled', 'cancelled', null]);
     }, 60_000);
 
-    it('creates pull request watches like the Node server', async () => {
-        /** What a request for a chat answers and leaves; the other server gets the same for the chat's twin. */
+    it('creates pull request watches', async () => {
+        /** What a request for a chat answers and leaves; the call through Node is for the chat's twin. */
         const create = async (chat: string, pr: string, over: object, node: boolean) => {
             const [name, number] = node ? [`${chat}2`, String(Number(pr) + 1)] : [chat, pr];
             const pullRequest = { originId: ORIGIN, prId: pr && number, fixConflicts: 'wide' in over };

@@ -1,6 +1,6 @@
 import { isTeamsCommandChat, isTeamsSourceMessageId } from '@plusplusoneplusplus/coc-native';
 import { toQueueProcessId, type QueuedTask } from '@plusplusoneplusplus/forge';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { onTaskTerminal } from './chat-target';
 import { TeamsReactionLaunchError, type createTeamsReactionLaunch } from './teams-reaction-launch';
 
@@ -21,7 +21,7 @@ function terminal(status: string): status is TerminalStatus {
 
 /** Keep one server-owned instance across account/config/session reconnects. */
 export function createTeamsReactionExecution(options: {
-    queue: ScheduleQueueEventBus;
+    queue: QueueEventBus;
     launch: ReturnType<typeof createTeamsReactionLaunch>;
 }) {
     const lanes = new Map<string, Lane>();

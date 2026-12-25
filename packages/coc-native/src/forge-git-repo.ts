@@ -23,7 +23,6 @@ import { storeOwner } from './store-owner';
 const FUNCTIONS = [
     'forgeGitExec',
     'forgeGitReadBlob',
-    'forgeGitRemoteUrl',
     'forgeGitDetectRemoteUrl',
     'forgeGitHistory',
     'forgeGitExecutionPath',
@@ -159,14 +158,6 @@ export async function readGitBlob(repoRoot: string, sha: string, options: ReadGi
 }
 
 // ── Routed reads ────────────────────────────────────────────────────────────
-
-/**
- * The URL configured for `remote` (default `origin`), or `null` when it does
- * not exist or cannot be read.
- */
-export async function getRemoteUrl(repoRoot: string, remote = 'origin'): Promise<string | null> {
-    return loadNativeForgeGitRepo().forgeGitRemoteUrl(repoRoot, remote);
-}
 
 /**
  * The primary remote URL: `origin`, else the first remote; `undefined` when

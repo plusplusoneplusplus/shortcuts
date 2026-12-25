@@ -6,10 +6,11 @@
 //! without coc-server in front has none of them and owns everything itself.
 //!
 //! `=node` keeps a part in Node, and then the defaults that need that part
-//! stay there too.
+//! stay there too. Where Node has no code for one of those, the start refuses
+//! the `=node`.
 
-use coc_base::service_owner::{env_var, ServiceOwners};
-use coc_base::store_owner::{StoreId, StoreOwners};
+use coc_base::service_owner::{self, env_var, ServiceOwners};
+use coc_base::store_owner::{self, StoreId, StoreOwners};
 
 use crate::services;
 
@@ -67,7 +68,14 @@ pub fn take() {
     }
 }
 
-/// Those of `defaults` that nobody set and that have what they need.
+/// Whether Node has no code for the part of this switch.
+fn only_here(switch: &str) -> bool {
+    store_owner::ONLY_IN_SERVER.iter().any(|store| store.env_var() == switch)
+        || service_owner::ONLY_IN_SERVER.iter().any(|service| env_var(service) == switch)
+}
+
+/// Those of `defaults` that nobody set and that have what they need, or that
+/// Node cannot take.
 fn to_set(mut defaults: Vec<String>, set: impl Fn(&str) -> Option<String>) -> Vec<String> {
     defaults.retain(|name| set(name).is_none_or(|value| value.trim().is_empty()));
     loop {
@@ -83,6 +91,7 @@ fn to_set(mut defaults: Vec<String>, set: impl Fn(&str) -> Option<String>) -> Ve
             return defaults;
         };
         let without_its_need = crate::unmet_needs(&stores, &services)
+            .filter(|unmet| !only_here(&unmet.switch))
             .find_map(|unmet| defaults.iter().position(|switch| *switch == unmet.switch));
         match without_its_need {
             Some(index) => defaults.remove(index),
@@ -115,15 +124,23 @@ mod tests {
 
     #[test]
     fn what_needs_a_part_kept_in_node_stays_there_too() {
-        assert_eq!(with(&[(DATABASE, "node")]), [SCHEDULES]);
-        assert_eq!(with(&[(QUEUE, "node")]), [CHATS, DATABASE, SCHEDULES]);
+        assert_eq!(with(&[(DATABASE, "node")]), [RUNS, SCHEDULES]);
+        assert_eq!(with(&[(QUEUE, "node")]), [CHATS, RUNS, DATABASE, SCHEDULES]);
         assert_eq!(with(&[(CHATS, "node")]), [RUNS, QUEUE, DATABASE, SCHEDULES]);
+    }
+
+    /// Schedule runs are only here, so they stay and the start refuses their missing queue.
+    #[test]
+    fn a_part_that_only_this_server_has_stays() {
+        assert!(only_here(RUNS) && !only_here(QUEUE));
+        assert!(only_here("COC_SERVICE_OWNER_COMMENT_SERVICE") && !only_here(CHATS));
+        assert!(with(&[(QUEUE, "node")]).contains(&RUNS.to_owned()));
     }
 
     /// The start refuses these itself, and names the switch.
     #[test]
     fn a_switch_that_somebody_set_wrong_is_left_alone() {
-        assert_eq!(with(&[(DATABASE, "node"), (QUEUE, "server")]), [SCHEDULES]);
+        assert_eq!(with(&[(DATABASE, "node"), (QUEUE, "server")]), [RUNS, SCHEDULES]);
         assert_eq!(with(&[(DATABASE, "rust")]), [CHATS, RUNS, QUEUE, SCHEDULES]);
     }
 }

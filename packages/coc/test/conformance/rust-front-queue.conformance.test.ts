@@ -1,6 +1,6 @@
 /**
  * The task queue with coc-server deciding what starts
- * (`COC_STORE_OWNER_QUEUE=server`), and the same with Node doing it: every task runs once and in order, is
+ * (`COC_STORE_OWNER_QUEUE=server`): every task runs once and in order, is
  * stored before a call that changed it answers, and survives coc-server being killed. The
  * tasks are scripts that write down when they start and end.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -18,8 +18,8 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const why = rustFrontUnavailable();
 const REPO = 'ws-queue';
 
-describe.skipIf(why !== undefined).each(['server', 'node'])(`Rust front task queue, owner %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
-    const ENV = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: owner };
+describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${why}]` : ''}`, () => {
+    const ENV = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server' };
     let front: RustFront;
     let root: string;
     let log: string;

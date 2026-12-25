@@ -2,7 +2,7 @@ import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@pluspluso
 import { delegatedReviewReceipt, projectReplyPrompt } from '@plusplusoneplusplus/coc-native';
 import { onTaskTerminal } from '../messaging/chat-target';
 import { isTerminalStatus } from '../messaging/relay-answer';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import {
     emitDeliveryEvents, ProcessMessageDeliveryService, ReviewDeliveryRejectedError,
 } from '../processes/process-message-delivery-service';
@@ -18,7 +18,7 @@ export class DelegatedJobReviews {
         jobs: DelegatedJobStore;
         store: ProcessStore;
         delivery: Pick<ProcessMessageDeliveryService, 'deliverOnce' | 'deliverNoticeOnce'>;
-        queue: ScheduleQueueEventBus;
+        queue: QueueEventBus;
         getRetainedTask?: (workspaceId: string, taskId: string) => QueuedTask | undefined;
         reconcileMessagingNotices?: () => Promise<void>;
         recoverPendingMessages?: (workspaceId: string, processId: string) => Promise<void>;

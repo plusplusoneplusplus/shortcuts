@@ -63,7 +63,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
             [`src/x.ts@${ELSEWHERE.base}`]: 'one\ntwo\nthree\n', [`src/x.ts@${ELSEWHERE.head}`]: 'one\ntwo\nTHREE\n',
             [`src/new.ts@${ELSEWHERE.head}`]: 'export {};\n',
         });
-        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_SERVICE_OWNER_PULL_REQUEST_SERVICE: owner, COC_STORE_OWNER_SQLITE: owner });
+        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_SERVICE_OWNER_PULL_REQUEST_SERVICE: owner, COC_STORE_OWNER_SQLITE: 'server' });
         return { front, github, ids: new Map() };
     };
     const token = (value: string | undefined) => {

@@ -1,21 +1,20 @@
-//! What starts the user's and the repos' schedules, and their runs, when this
-//! front owns them (`COC_STORE_OWNER_SCHEDULE_RUNS=server`). For `node` they
-//! are coc's `server/schedule/schedule-manager.ts` and `schedule-executor.ts`.
+//! What starts the user's and the repos' schedules, and their runs.
 //!
 //! This process keeps the clocks, builds each run's task (`schedules::tasks`),
 //! hears from the task queue how it ended ([`TaskQueues::listen`]) and writes
-//! the run rows. A schedule is read from its file each time it matters: Node
-//! says that a workspace's schedules changed (`schedule_runs/changed`; without
-//! Node, `own_schedules.rs`), and that something other than a clock fires one
-//! (`schedule_runs/fire`: by hand, its API trigger, a repo event). A schedule runs once at a time, except by
-//! hand: a clock that comes due meanwhile is recorded as missed, and a few
-//! fires wait their turn.
+//! the run rows. A schedule is read from its file each time it matters; the
+//! clocks follow the files of the repos in the chat database (Node says when
+//! those changed, `schedule_runs/repos`, and passes the fires of other
+//! computers on, `schedule_runs/fire`), whose folders are watched too
+//! (`schedule_folders.rs`). A schedule runs once at a time, except by hand: a
+//! clock that comes due meanwhile is recorded as missed, and a few fires wait
+//! their turn.
 //!
 //! Node puts the task into its queue (`schedule-task`), starts a Ralph run
 //! (`schedule-ralph`) and says when its session ended
-//! (`schedule_runs/ralph_ended`; without Node, `own_ralph.rs` does both). It tells the open pages of each run (the
-//! `schedule-run` event), and hears when a fire it named has run or never
-//! will (`schedule-settled`). What happens in the repos comes from
+//! (`schedule_runs/ralph_ended`; without Node, `own_ralph.rs` does both). It
+//! tells the open pages of each run (`schedule-run`) and of changed schedules
+//! (`schedule-changed`). What happens in the repos comes from
 //! [`crate::repo_events`].
 //!
 //! The clocks start once Node is healthy ([`ScheduleRuns::start`]) and stop
@@ -27,8 +26,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
+use coc_api::v1::Repo;
 use coc_base::store_owner::StoreId;
 use coc_native_core::cron::{next_cron_time, resolve_time_zone};
 use coc_native_core::preferences::{read_repo_preferences, resolve_default_model, ToolPolicy};
@@ -59,9 +59,14 @@ use crate::chat_database::ChatDatabase;
 use crate::clocks::Clocks;
 use crate::file_store::FileStore;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
+use crate::own_answers::time_zone;
 use crate::repo_events::{RepoEvents, POLL_EVERY};
 use crate::rpc::{self, Upstream};
+use crate::schedule_folders::ScheduleFolders;
+use crate::services::project_service::registered_repos;
 use crate::services::pull_request_cache::now_ms;
+use crate::services::schedule_fires::answer as answer_fire;
+use crate::services::Answer;
 use crate::task_queues::{Ended, TaskQueues};
 
 const HOUR_MS: f64 = 3_600_000.0;
@@ -92,6 +97,8 @@ struct Shared {
     reading: tokio::sync::Mutex<()>,
     /// Held during a pass over the repos.
     events: tokio::sync::Mutex<RepoEvents>,
+    /// The watched schedule files; empty until the first [`ScheduleRuns::follow`].
+    folders: tokio::sync::Mutex<Option<ScheduleFolders>>,
     state: Mutex<State>,
 }
 
@@ -103,8 +110,10 @@ struct Key {
 }
 
 struct State {
-    /// The workspaces Node named, with their folders.
+    /// The followed workspaces, with their folders.
     workspaces: HashMap<String, Option<String>>,
+    /// The schedules of the last read, by workspace.
+    known: HashMap<String, HashSet<String>>,
     /// The schedules that wait for repo events, by workspace.
     watched: HashMap<String, Vec<Js>>,
     /// How watching each workspace's repo goes, as the pages show it.
@@ -138,13 +147,9 @@ struct Fire {
     over: Option<Over>,
 }
 
-/// Who hears that a fire's run has ended, or that it will never start.
-enum Over {
-    /// Node, by its name for the fire.
-    Node(String),
-    /// Dropping it says the same.
-    Here(oneshot::Sender<()>),
-}
+/// Who hears that a fire's run has ended or will never start: dropping it says
+/// so.
+type Over = oneshot::Sender<()>;
 
 impl Fire {
     fn trigger(&self) -> String {
@@ -225,8 +230,10 @@ impl ScheduleRuns {
             clocks: Clocks::new(now),
             reading: tokio::sync::Mutex::default(),
             events: tokio::sync::Mutex::new(events),
+            folders: tokio::sync::Mutex::default(),
             state: Mutex::new(State {
                 workspaces: HashMap::new(),
+                known: HashMap::new(),
                 watched: HashMap::new(),
                 event_sources: HashMap::new(),
                 time_zone: "UTC".to_owned(),
@@ -245,18 +252,10 @@ impl ScheduleRuns {
     pub fn register(&self, registry: &mut Registry) {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
-        struct Changed {
-            workspace_id: String,
-            root_path: Option<String>,
-            time_zone: String,
-        }
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
         struct Fired {
-            workspace_id: String,
-            schedule_id: String,
-            fire: Value,
-            name: Option<String>,
+            path: String,
+            authorization: Option<String>,
+            body: String,
         }
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -266,29 +265,22 @@ impl ScheduleRuns {
         }
         let store = StoreId::ScheduleRuns.as_str();
         let runs = self.clone();
-        registry.register(store, "changed", move |body| {
+        registry.register(store, "repos", move |_| {
             let runs = runs.clone();
             async move {
-                let Changed { workspace_id, root_path, time_zone } = argument(body)?;
-                {
-                    let mut state = runs.state();
-                    state.time_zone = time_zone;
-                    let root = root_path.filter(|root| !root.is_empty());
-                    state.workspaces.insert(workspace_id.clone(), root);
-                }
-                runs.read_again(&workspace_id).await;
-                Ok(Value::Null)
+                let followed = runs.follow_registered().await;
+                let failed = |error| ChannelError::new(ErrorCode::Internal, error);
+                followed.map(|()| Value::Null).map_err(failed)
             }
         });
         let runs = self.clone();
         registry.register(store, "fire", move |body| {
             let runs = runs.clone();
             async move {
-                let Fired { workspace_id, schedule_id, fire, name } = argument(body)?;
-                let key = Key { workspace: workspace_id, schedule: schedule_id };
-                let fire = Fire { what: Js::from_value(&fire), over: name.map(Over::Node) };
-                let fired = runs.fire(key, fire).await;
-                fired.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
+                let Fired { path, authorization, body } = argument(body)?;
+                let (status, body) =
+                    answer_fire(&runs, &runs.0.chats, &path, authorization.as_deref(), &body).await;
+                Ok(json!({ "status": status.as_u16(), "body": body }))
             }
         });
         let runs = self.clone();
@@ -317,7 +309,7 @@ impl ScheduleRuns {
         let _ = waits.map(|waits| waits.send(outcome));
     }
 
-    /// Set the clocks of every workspace Node named, and follow the queue.
+    /// Set the clocks of every followed workspace, and follow the queue.
     pub async fn start(self, node: Upstream) {
         let mut ended = self.0.queues.listen();
         // Before the files are read: a change from now on reads them again.
@@ -332,10 +324,7 @@ impl ScheduleRuns {
         if let Err(error) = self.take_over().await {
             eprintln!("[coc-server] schedule runs from before the start not read: {error}");
         }
-        let workspaces: Vec<String> = self.state().workspaces.keys().cloned().collect();
-        for workspace in &workspaces {
-            self.read(workspace).await;
-        }
+        self.read_all().await;
         eprintln!("[coc-server] schedules: {} with a time set", self.state().armed.len());
         loop {
             tokio::time::sleep(POLL_EVERY).await;
@@ -346,20 +335,41 @@ impl ScheduleRuns {
         }
     }
 
-    /// Keep the clocks of `workspaces`, each with its folder, and of no others.
-    /// For a server without Node, which names them one by one.
-    pub(crate) async fn follow(&self, workspaces: HashMap<String, String>, time_zone: &str) {
+    /// Keep the clocks and watch the schedule files of the repos and projects in
+    /// the chat database, and of no others.
+    pub(crate) async fn follow_registered(&self) -> Result<(), String> {
+        // Held over the read and the clocks: an older list must not follow a
+        // newer one.
+        let mut folders = self.0.folders.lock().await;
+        let repos = registered_repos(&self.0.chats, Vec::new()).await;
+        let repos = repos.map_err(|answer| match answer {
+            Answer::Error(error) => error.message,
+            _ => "the chat database is not open".to_owned(),
+        })?;
+        let watched = folders.get_or_insert_with(|| ScheduleFolders::new(self.weak()));
+        watched.follow(&repos).await;
+        self.follow(repos).await;
+        Ok(())
+    }
+
+    fn weak(&self) -> impl Fn() -> Option<Self> + Send + Sync + 'static {
+        let shared: Weak<Shared> = Arc::downgrade(&self.0);
+        move || shared.upgrade().map(Self)
+    }
+
+    async fn follow(&self, repos: Vec<Repo>) {
         let (gone, new) = {
             let mut state = self.state();
-            state.time_zone = time_zone.to_owned();
-            let new = workspaces
+            state.time_zone = time_zone();
+            let new = repos
                 .into_iter()
-                .map(|(id, root)| (id, Some(root).filter(|root| !root.is_empty())));
+                .map(|repo| (repo.id, Some(repo.root_path).filter(|root| !root.is_empty())));
             let new: HashMap<String, Option<String>> = new.collect();
             let old = std::mem::replace(&mut state.workspaces, new.clone());
             let gone: Vec<String> =
                 old.keys().filter(|id| !new.contains_key(*id)).cloned().collect();
             for id in &gone {
+                state.known.remove(id);
                 state.watched.remove(id);
                 state.event_sources.remove(id);
             }
@@ -367,20 +377,35 @@ impl ScheduleRuns {
             (gone, changed.map(|(id, _)| id).collect::<Vec<_>>())
         };
         for id in gone {
-            for fire in self.forget_all_but(&id, &HashSet::new()) {
-                self.settled(fire.over).await;
-            }
+            self.forget_all_but(&id, &HashSet::new());
         }
-        for id in new {
-            self.read_again(&id).await;
+        // Until then `start` reads every workspace.
+        if self.0.node.get().is_some() {
+            for id in new {
+                self.read(&id).await;
+            }
         }
     }
 
-    /// A schedule of `workspace` changed. [`Self::start`] reads every workspace.
-    pub(crate) async fn read_again(&self, workspace: &str) {
-        if self.0.node.get().is_some() {
+    /// Read the schedules of every followed workspace again.
+    pub(crate) async fn read_all(&self) {
+        let workspaces: Vec<String> = self.state().workspaces.keys().cloned().collect();
+        for workspace in &workspaces {
             self.read(workspace).await;
         }
+    }
+
+    /// A schedule of `workspace` was added, changed or deleted, or one of its
+    /// files (`schedule` is empty then): set the clocks by it and tell the
+    /// pages.
+    pub async fn changed(&self, workspace: &str, schedule: &str) {
+        let Some(node) = self.0.node.get() else { return };
+        self.read(workspace).await;
+        let mut body = json!({ "workspaceId": workspace });
+        if !schedule.is_empty() {
+            body["scheduleId"] = json!(schedule);
+        }
+        rpc::send_event(node, "schedule-changed", &body).await;
     }
 
     /// The schedules of `workspace` with a run in progress.
@@ -432,7 +457,7 @@ impl ScheduleRuns {
         Ok(RepoSchedules::new(Path::new(data_dir), workspace, root.as_deref()))
     }
 
-    /// A workspace's folder, once Node knows it.
+    /// The folder of a followed workspace.
     pub(crate) fn root(&self, workspace: &str) -> Option<String> {
         self.state().workspaces.get(workspace).cloned().flatten()
     }
@@ -487,30 +512,50 @@ impl ScheduleRuns {
         }
         let waits = |schedule: &Js| matches!(schedule.prop("events"), Js::Arr(events) if !events.is_empty());
         let watched = entries.into_iter().filter(waits).collect();
-        self.state().watched.insert(workspace.to_owned(), watched);
-        for fire in self.forget_all_but(workspace, &there) {
-            self.settled(fire.over).await;
+        let known = there.iter().map(|key| key.schedule.clone()).collect();
+        let old = {
+            let mut state = self.state();
+            state.watched.insert(workspace.to_owned(), watched);
+            state.known.insert(workspace.to_owned(), known)
+        };
+        self.forget_all_but(workspace, &there);
+        let gone = old
+            .into_iter()
+            .flatten()
+            .map(|schedule| Key { workspace: workspace.to_owned(), schedule });
+        self.forget_events(gone.filter(|key| !there.contains(key)).collect()).await;
+    }
+
+    /// Delete what is stored of the repo events of schedules that are gone.
+    async fn forget_events(&self, gone: Vec<Key>) {
+        let Some(database) = self.0.chats.get().filter(|_| !gone.is_empty()) else { return };
+        let forget = move || {
+            let events = RepoEventStore::new(database).map_err(|error| error.to_string())?;
+            gone.iter()
+                .try_for_each(|key| events.remove_schedule(&key.workspace, &key.schedule))
+                .map_err(|error| error.to_string())
+        };
+        if let Err(error) = blocking(forget).await {
+            eprintln!("[coc-server] events of deleted schedules not deleted: {error}");
         }
     }
 
-    /// Drop what is kept of a workspace's schedules that are gone; answers the
-    /// fires that waited for one.
-    fn forget_all_but(&self, workspace: &str, there: &HashSet<Key>) -> Vec<Fire> {
+    /// Drop what is kept of a workspace's schedules that are gone, and
+    /// the fires that waited for one.
+    fn forget_all_but(&self, workspace: &str, there: &HashSet<Key>) {
         let mut state = self.state();
         let known = state.armed.keys().chain(state.waiting.keys());
         let gone: HashSet<Key> = known
             .filter(|key| key.workspace == workspace && !there.contains(key))
             .cloned()
             .collect();
-        let mut dropped = Vec::new();
         for key in &gone {
             state.armed.remove(key);
             self.0.clocks.clear(key);
-            dropped.extend(state.waiting.remove(key).into_iter().flatten());
+            state.waiting.remove(key);
             state.api_limit.forget(&key.name());
             state.event_limit.forget(&key.name());
         }
-        dropped
     }
 
     /// Set the clock of a schedule that has a time and is active, unless it
@@ -599,7 +644,7 @@ impl ScheduleRuns {
             what.set("text", Js::str(text));
         }
         let (over, ended) = oneshot::channel();
-        let fired = self.fire(key, Fire { what, over: Some(Over::Here(over)) }).await?;
+        let fired = self.fire(key, Fire { what, over: Some(over) }).await?;
         let Some(run) = fired["run"]["id"].as_str() else { return Ok(None) };
         let _ = ended.await;
         Ok(Some(run.to_owned()))
@@ -634,13 +679,13 @@ impl ScheduleRuns {
         self.fire(key, Fire { what, over: None }).await
     }
 
-    /// Note a workspace's folder, which Node may not have named yet.
+    /// Note a workspace's folder, which may be too new to be followed.
     fn know(&self, workspace: &str, root: Option<String>) {
         self.state().workspaces.entry(workspace.to_owned()).or_insert(root);
     }
 
     /// Fire a schedule for a repo event: `what` is `{text, summary, event}`.
-    pub(crate) async fn fire_event(
+    pub async fn fire_event(
         &self,
         workspace: &str,
         schedule: &str,
@@ -649,7 +694,7 @@ impl ScheduleRuns {
     ) -> Result<Value, String> {
         let key = Key { workspace: workspace.to_owned(), schedule: schedule.to_owned() };
         let what = what.spread(vec![("trigger", Js::str("event"))]);
-        self.fire(key, Fire { what, over: Some(Over::Here(over)) }).await
+        self.fire(key, Fire { what, over: Some(over) }).await
     }
 
     /// Start a run for something other than a clock, or have it wait.
@@ -692,16 +737,6 @@ impl ScheduleRuns {
             state.running.insert(key.clone(), 1);
         }
         Ok(json!({ "run": self.begin(key, schedule, fire).await }))
-    }
-
-    async fn settled(&self, over: Option<Over>) {
-        match (over, self.0.node.get()) {
-            (Some(Over::Node(name)), Some(node)) => {
-                rpc::send_event(node, "schedule-settled", &json!({ "name": name })).await;
-            }
-            (Some(Over::Here(over)), _) => drop(over.send(())),
-            _ => {}
-        }
     }
 
     // ------------------------------------------------------------------
@@ -942,7 +977,7 @@ impl ScheduleRuns {
             left == 0
         };
         self.tell("schedule-run-complete", &run).await;
-        self.settled(run.over).await;
+        drop(run.over);
         if idle {
             self.next(&key).await;
         }
@@ -958,15 +993,11 @@ impl ScheduleRuns {
             Ok(schedules) => update(schedules).await,
             Err(error) => Err(error),
         };
-        match (stopped, self.0.node.get()) {
-            (Ok(_), Some(node)) => {
-                let body = json!({ "workspaceId": key.workspace, "scheduleId": key.schedule });
-                rpc::send_event(node, "schedule-changed", &body).await;
-            }
-            (Err(error), _) => {
+        match stopped {
+            Ok(_) => self.changed(&key.workspace, &key.schedule).await,
+            Err(error) => {
                 eprintln!("[coc-server] schedule {} failed and goes on: {error}", key.schedule);
             }
-            _ => {}
         }
     }
 
@@ -1007,9 +1038,9 @@ impl ScheduleRuns {
                     }
                     Some(_) => {
                         self.state().running.remove(key);
-                        self.settled(fire.over).await;
+                        drop(fire);
                     }
-                    None => self.settled(fire.over).await,
+                    None => drop(fire),
                 }
             }
         }

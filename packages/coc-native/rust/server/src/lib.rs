@@ -101,7 +101,6 @@ mod own_questions;
 mod own_queues;
 mod own_ralph;
 mod own_sandboxes;
-mod own_schedules;
 mod own_skills;
 pub mod own_start;
 mod own_stop;
@@ -137,6 +136,7 @@ mod sandbox_plugins;
 mod sandbox_pull_requests;
 mod sandbox_setup;
 pub mod sandboxes;
+mod schedule_folders;
 pub mod schedule_runs;
 mod serve_loop;
 pub mod server_browser;
@@ -1158,7 +1158,10 @@ mod tests {
             services::SERVICE_STORES.iter().find(|(s, _)| *s == service).map(|(_, n)| n.to_vec())
         };
         assert_eq!(needs(services::comment_service::SERVICE), Some(vec![StoreId::Comments]));
-        assert_eq!(needs(services::automation_service::SERVICE), Some(vec![StoreId::Schedules]));
+        assert_eq!(
+            needs(services::automation_service::SERVICE),
+            Some(services::automation_service::STORES.to_vec())
+        );
         assert_eq!(needs(services::chat_service::SERVICE), Some(vec![StoreId::Sqlite]));
         assert_eq!(
             needs(services::project_service::SERVICE),

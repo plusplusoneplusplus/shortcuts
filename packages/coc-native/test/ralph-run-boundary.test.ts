@@ -15,8 +15,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     buildRalphIterationTask,
-    buildRalphSubmitTask,
-    planRalphSubmit,
     runRalphFinalCheck,
     runRalphIteration,
     runRalphSubmit,
@@ -127,10 +125,5 @@ describe('Ralph tasks', () => {
         for (const { input, task } of golden.tasks) {
             expect(scrub(buildRalphIterationTask(input), '<root>')).toStrictEqual(task);
         }
-        for (const { input, task } of golden.submitTasks) expect(buildRalphSubmitTask(input)).toStrictEqual(task);
-    });
-
-    it('plans the next submit as the TypeScript did', () => {
-        for (const { record, plan } of golden.submitPlans) expect(planRalphSubmit(record)).toStrictEqual(plan);
     });
 });

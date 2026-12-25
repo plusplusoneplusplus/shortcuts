@@ -83,7 +83,7 @@ export class WrittenTurns<Service extends ISDKService> {
         const dir = this.dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'turn-writes-')));
         const info = path.join(dir, 'front.json');
         const front = this.front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: { ...process.env, ...defaultsInNode(), [`COC_TURN_OWNER_${provider}`]: 'server', COC_STORE_OWNER_SQLITE: 'server', FRONT_INFO_FILE: info },
+            env: { ...process.env, ...defaultsInNode(), [`COC_TURN_OWNER_${provider}`]: 'server', COC_STORE_OWNER_AGENT_TOOLS: 'server', FRONT_INFO_FILE: info },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
         let stderr = '';

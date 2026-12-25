@@ -1,9 +1,8 @@
 /**
- * Starting Ralph sessions (CreateAutomation `ralph`) answered by coc-server
- * while it owns the task queues: launches, interviews, the start of an
+ * Starting Ralph sessions (CreateAutomation `ralph`): launches, interviews, the start of an
  * interview's goal here or elsewhere, and Ask chats that become an interview.
- * Everything is done once by coc-server and once by Node (`?node`) on a twin,
- * and both must give the same answer, session files, tasks, chats and
+ * Everything is asked once directly and once through Node (`?node`) for a
+ * twin, and both must give the same answer, session files, tasks, chats and
  * worktrees. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
@@ -21,7 +20,7 @@ type Loose = Record<string, any>;
 
 const why = rustFrontUnavailable();
 const [REPO, PLAIN] = ['ws-start', 'ws-plain'];
-/** coc-server starts the first of a pair, Node the second. */
+/** The first of a pair is asked directly, the second through Node. */
 const SIDES = ['ours', 'node'];
 const AT = '2026-12-01T10:00:00.000Z';
 const GOAL = '## Goal\nMake it work é 😀\n\n## Notes\nnone';
@@ -53,7 +52,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
         // The queue of a new worktree is not paused, so its task may have started.
         .map(task => task.status === 'running' ? { ...task, status: 'queued', started_at: null, queue_position: 0 } : task)
         .map(({ payload, config, ...task }) => ({ ...Object.fromEntries(Object.entries(task).sort()), payload: inOrder(JSON.parse(payload)), config: JSON.parse(config) }));
-    /** Node keeps the place of a field that was left out and is filled in later. */
+    /** The place of a field that is filled in later does not matter. */
     const inOrder = ({ workingDirectory, provider, ...payload }: Loose) => ({ ...payload, workingDirectory, provider });
 
     /** Everything a start left behind of a session and its chat. */
@@ -79,7 +78,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
 
     interface Side { names?: string[]; chat?: string; session?: string; ralph: Loose }
 
-    /** Start both of a pair and compare; answers what coc-server did. */
+    /** Start both of a pair and compare; answers what the direct call did. */
     async function pair(make: (side: string) => Side | Promise<Side>): Promise<{ status: number; body: Loose; left: string; sides: Side[]; bodies: Loose[] }> {
         const [sides, seen, bodies]: [Side[], string[][], Loose[]] = [[], [], []];
         for (const [index, side] of SIDES.entries()) {
@@ -386,7 +385,6 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
                 { capabilities: {} }, { launch: { goalSpec: GOAL, repoId: REPO, entryPoint: 'grill' } }, { launch: { goalSpec: GOAL, repoId: REPO, requestId: randomUUID() } },
                 { launch: { goalSpec: GOAL, repoId: REPO, worktree: { enabled: true } } },
             ]) {expect(await start(request, false, off)).toEqual(await start(request, true, off));}
-            // Node says only "internal error".
             const auto = await start({ launch: { goalSpec: GOAL, repoId: REPO, ai: { autoProviderRouting: true } } }, false, off);
             expect(auto.body.message).toBe('Failed to enqueue the first iteration: Auto provider routing requires features.autoAgentProviderRouting: true.');
         } finally {

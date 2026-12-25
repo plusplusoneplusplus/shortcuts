@@ -59,6 +59,8 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
             return { topics: ['work_items'], ids: str(m.itemId) };
         case 'work-item-pr-created':
             return { topics: ['work_items'], ids: str(m.workItemId) };
+        case 'schedules-changed':
+            return { topics: ['schedules'] };
         case 'git-changed':
             return { topics: ['git'] };
         case 'comment-added':
@@ -75,7 +77,6 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
         case 'canvas-updated':
             return { topics: ['canvases'], ids: str(m.canvasId) };
         default:
-            if (/^schedule-/.test(type)) return { topics: ['schedules'] };
             if (/^ralph-session-/.test(type)) return { topics: ['ralph'], ids: str(m.sessionId) };
             if (/^(cron|trigger|wakeup)-/.test(type)) return { topics: ['crons'], ids: str(m.processId) };
             return { topics: [] };
