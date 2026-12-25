@@ -414,6 +414,10 @@ jobs:
             echo "SCCACHE_GHA_ENABLED=true"
             echo "SCCACHE_GHA_RW_MODE=$RW_MODE"
             echo "RUSTC_WRAPPER=sccache"
+            # The server stops after 10 idle minutes by default, and one
+            # release link of coc-server can take longer than that on Windows
+            # (Dec 25: it stopped mid-build and the rest compiled uncached).
+            echo "SCCACHE_IDLE_TIMEOUT=0"
           } >> "$GITHUB_ENV"
 
       # The N-API suite spawns this debug build; the Rust lint and crate suites
