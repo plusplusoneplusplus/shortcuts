@@ -353,7 +353,9 @@ fn repo_of(remote: &str) -> Option<Js> {
 async fn send(request: &Js, token: &auth::Secret) -> Option<Js> {
     static CLIENT: OnceLock<Option<reqwest::Client>> = OnceLock::new();
     let client = CLIENT.get_or_init(|| {
-        let client = reqwest::Client::builder().timeout(READ_TIMEOUT);
+        let client = reqwest::Client::builder()
+            .user_agent(coc_native_core::github::request::default_user_agent())
+            .timeout(READ_TIMEOUT);
         client.redirect(reqwest::redirect::Policy::none()).build().ok()
     });
     let mut url = request.prop("url").js_string();
