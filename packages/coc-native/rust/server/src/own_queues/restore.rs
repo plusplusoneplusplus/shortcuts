@@ -20,6 +20,24 @@ impl OwnQueues {
         self.0.restore()
     }
 
+    /// Forget every task and pause, before an import replaces all data.
+    pub async fn reset(&self) -> Result<(), String> {
+        self.blocking(|inner| {
+            let mut state = inner.lock();
+            // The folders of the repos come with the import.
+            state.loaded = false;
+            (1..=state.folders.len() as u64)
+                .try_for_each(|queue| inner.queues.make(queue, "reset", &[]).map(drop))
+        })
+        .await
+    }
+
+    /// Read the stored queues again, which an import replaced.
+    pub async fn read_again(&self) -> Result<(), String> {
+        self.blocking(Inner::restore).await?;
+        self.begin().await
+    }
+
     /// Let the queues that were brought back start tasks.
     pub async fn begin(&self) -> Result<(), String> {
         self.blocking(|inner| {

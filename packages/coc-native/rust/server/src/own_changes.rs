@@ -201,7 +201,9 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "config-saved" => of(&["config"], None),
         "queue-changed" => vec![signal("queue", None, None)],
         // Everything but the repos' Git, the sandboxes, servers and settings.
-        "wipe-end" if body["wiped"] == true => of(
+        "import-wiped" => of(&["chats", "projects"], None),
+        "wipe-end" if body["wiped"] != true => vec![],
+        "import-end" | "wipe-end" => of(
             &[
                 "chats",
                 "projects",
