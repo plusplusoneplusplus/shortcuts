@@ -31,6 +31,7 @@ use crate::copilot_cli::CopilotCli;
 use crate::copilot_request::configured_servers;
 use crate::copilot_run::{Run, Shared};
 use crate::copilot_turns::Conn;
+use crate::own_answers::temp_dir;
 use crate::proxy_check;
 
 /// How long a Copilot turn that should have ended may take to say so.
@@ -287,7 +288,7 @@ impl OneShots {
         });
         if question.text_only {
             let options = &mut turn["options"];
-            options["workingDirectory"] = std::env::temp_dir().to_string_lossy().into();
+            options["workingDirectory"] = temp_dir().into();
             options["baseInstructions"] = TEXT_ONLY_INSTRUCTIONS.into();
             options["ephemeral"] = true.into();
         }

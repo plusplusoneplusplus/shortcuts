@@ -27,6 +27,7 @@ use super::{LiveRequest, Request};
 use crate::agent_catalog::Launch;
 use crate::chat_turns::{Compaction, Prepared};
 use crate::one_shot::{Question, TEXT_ONLY_INSTRUCTIONS};
+use crate::own_answers::temp_dir;
 use crate::turn_writes::Reply;
 use crate::wsl_agent::{host_folder, Launch as Launched, WslAgent};
 
@@ -68,7 +69,7 @@ impl Host {
         Self {
             env: env.filter_map(|(key, value)| Some((text(key)?, text(value)?.into()))).collect(),
             home: std::env::home_dir().unwrap_or_default(),
-            temp: std::env::temp_dir(),
+            temp: temp_dir().into(),
         }
     }
 
@@ -663,7 +664,7 @@ mod tests {
         for arg in ["--safe-mode", "--permission-mode=default", "--no-session-persistence"] {
             assert!(args.iter().any(|given| given == arg), "{args:?}");
         }
-        assert_eq!(made.launch.cwd, Some(std::env::temp_dir().to_string_lossy().into_owned()));
+        assert_eq!(made.launch.cwd, Some(temp_dir()));
         let env = made.launch.env.unwrap();
         for name in ["CLAUDE_CODE_DISABLE_THINKING", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] {
             assert!(env.contains(&(name.into(), "1".into())), "{name}");
