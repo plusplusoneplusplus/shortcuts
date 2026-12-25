@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConnectError } from '@connectrpc/connect';
-import { ReviewTestState, type PastBug, type ReviewTest } from '@plusplusoneplusplus/coc-api';
+import { ReviewTestState, type PastBug, type ReviewRuleTest, type ReviewTest, type TestedReviewer } from '@plusplusoneplusplus/coc-api';
 import { useAgentProviders } from '../../hooks/useAgentProviders';
 import { useCocClient } from '../../repos/cloneRouting';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
@@ -11,6 +11,7 @@ import { reviewTestingRpc } from '../../api/reviewTesting';
 import { PROVIDER_LABELS } from '../../shared/providerVisuals';
 import { Button } from '../../ui';
 import { REVIEW_PROVIDERS } from './reviewPrompt';
+import { ReviewRules } from './ReviewRules';
 import { ReviewTestResults } from './ReviewTestResults';
 import { tr } from '../../../i18n';
 
@@ -40,15 +41,18 @@ export function ReviewTestingPanel({ workspaceId, onOpenPullRequest, onBack }: R
 
     const [loaded, setLoaded] = useState(false);
     const [test, setTest] = useState<ReviewTest | undefined>();
+    const [ruleTest, setRuleTest] = useState<ReviewRuleTest | undefined>();
     const [bugs, setBugs] = useState<PastBug[]>([]);
     const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
     const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
     const [search, setSearch] = useState<{ token: string; checked: number; total: number } | null>(null);
-    const [busy, setBusy] = useState<'search' | 'start' | 'stop' | null>(null);
+    const [busy, setBusy] = useState<'search' | 'start' | 'stop' | 'rules' | 'pull-request' | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [attempt, setAttempt] = useState(0);
     /** Ends a search, and drops answers that come after the panel is gone. */
     const searching = useRef<AbortController | null>(null);
+
+    const show = (latest: { test?: ReviewTest; ruleTest?: ReviewRuleTest }) => { setTest(latest.test); setRuleTest(latest.ruleTest); };
 
     useEffect(() => {
         let current = true;
@@ -58,27 +62,28 @@ export function ReviewTestingPanel({ workspaceId, onOpenPullRequest, onBack }: R
             if (!current) return;
             setBugs(cases?.bugs ?? []);
             setPicked(new Set(cases?.bugs.map(fixOf)));
-            setTest(latest.test);
+            show(latest);
             setLoaded(true);
         }, failure => { if (current) setError(words(failure)); });
         return () => { current = false; searching.current?.abort(); };
     }, [rpc, workspaceId, attempt]);
 
     const running = test?.state === ReviewTestState.RUNNING;
+    const reading = running || ruleTest?.state === ReviewTestState.RUNNING;
     useEffect(() => {
-        if (!running) return;
+        if (!reading) return;
         let current = true;
         const read = async () => {
             try {
                 const latest = await rpc.getReviewTest({ repoId: workspaceId });
-                if (current) { setTest(latest.test); setError(null); }
+                if (current) { show(latest); setError(null); }
             } catch (failure) {
                 if (current) setError(words(failure));
             }
         };
         const live = startLiveRead({ read, everyMs: READ_EVERY_MS, readNow: false });
         return () => { current = false; live.stop(); };
-    }, [rpc, workspaceId, running]);
+    }, [rpc, workspaceId, reading]);
 
     async function act(what: NonNullable<typeof busy>, work: () => Promise<void>) {
         setBusy(what);
@@ -111,14 +116,21 @@ export function ReviewTestingPanel({ workspaceId, onOpenPullRequest, onBack }: R
     });
 
     const reviewers = choices.filter(id => !left.has(id));
+    const start = async (who: TestedReviewer[] | Array<{ provider: string }>) => {
+        show(await rpc.startReviewTest({ repoId: workspaceId, reviewers: who }));
+    };
     const run = () => act('start', async () => {
         await rpc.setReviewTestCases({ repoId: workspaceId, fixCommitShas: bugs.map(fixOf).filter(fix => picked.has(fix)) });
-        setTest((await rpc.startReviewTest({ repoId: workspaceId, reviewers: reviewers.map(provider => ({ provider })) })).test);
+        await start(reviewers.map(provider => ({ provider })));
     });
-    const goOn = () => act('start', async () => {
-        setTest((await rpc.startReviewTest({ repoId: workspaceId, reviewers: test!.scores.map(score => score.reviewer!) })).test);
+    const goOn = () => act('start', () => start(test!.scores.map(score => score.reviewer!)));
+    const stop = () => act('stop', async () => { show(await rpc.stopReviewTest({ repoId: workspaceId })); });
+    const suggestRules = (reviewer: number) => act('rules', async () => {
+        setRuleTest((await rpc.startReviewRuleTest({ repoId: workspaceId, reviewer })).ruleTest);
     });
-    const stop = () => act('stop', async () => { setTest((await rpc.stopReviewTest({ repoId: workspaceId })).test); });
+    const openRules = (rules: string[]) => act('pull-request', async () => {
+        setRuleTest((await rpc.createReviewRulesPullRequest({ repoId: workspaceId, rules })).ruleTest);
+    });
 
     const toggle = (set: ReadonlySet<string>, id: string) => {
         const next = new Set(set);
@@ -146,9 +158,19 @@ export function ReviewTestingPanel({ workspaceId, onOpenPullRequest, onBack }: R
             )}
             {!loaded && !error && <div role="status" className="text-gray-500">{tr('common.loadingDots')}</div>}
             {loaded && test && (
-                <ReviewTestResults test={test} link={link} busy={busy === 'stop' || busy === 'start'} onStop={() => void stop()} onContinue={() => void goOn()} />
+                <ReviewTestResults test={test} link={link} busy={busy !== null || reading && !running} onStop={() => void stop()} onContinue={() => void goOn()} />
             )}
-            {loaded && !running && (
+            {loaded && test && !running && (
+                <ReviewRules
+                    test={test}
+                    ruleTest={ruleTest}
+                    busy={busy === 'rules' || busy === 'pull-request' ? busy : busy && 'other'}
+                    onStart={reviewer => void suggestRules(reviewer)}
+                    onStop={() => void stop()}
+                    onOpenPullRequest={rules => void openRules(rules)}
+                />
+            )}
+            {loaded && !reading && (
                 <section className="rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900" aria-label={tr('reviewTesting.pastBugs')}>
                     <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2 dark:border-gray-700">
                         <h3 className="m-0 text-sm font-semibold">{tr('reviewTesting.pastBugs')}</h3>

@@ -2,15 +2,23 @@
 
 mod common;
 
+use std::convert::Infallible;
 use std::path::Path;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 
+use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_server::live_config::LiveConfig;
 use coc_server::stores::Stores;
 use common::{Front, NodeAnswer};
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::{Request, Response};
+use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
+use tokio::net::TcpListener;
 
 fn git(cwd: &Path, args: &[&str]) {
     let names = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
@@ -30,6 +38,51 @@ fn node() -> String {
 
 fn has_node() -> bool {
     Command::new(node()).arg("--version").output().is_ok_and(|output| output.status.success())
+}
+
+const GITHUB: &str = "https://github.com/acme/app.git";
+
+/// GitHub, where a new pull request becomes number 7, and what it was asked for.
+async fn github() -> (String, Arc<Mutex<Value>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(Value::Null));
+    let record = Arc::clone(&asked);
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let record = Arc::clone(&record);
+            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                let record = Arc::clone(&record);
+                async move {
+                    let creates = req.method() == "POST";
+                    let body = req.into_body().collect().await.unwrap().to_bytes();
+                    let mut answer = json!([]);
+                    if creates {
+                        let asked: Value = serde_json::from_slice(&body).unwrap();
+                        let at = "2026-01-01T00:00:00Z";
+                        answer = json!({
+                            "id": 1, "number": 7, "title": asked["title"], "state": "open",
+                            "html_url": "https://github.com/acme/app/pull/7",
+                            "user": { "id": 1, "login": "me" },
+                            "head": { "sha": "bbb", "ref": asked["head"] },
+                            "base": { "sha": "aaa", "ref": asked["base"] },
+                            "created_at": at, "updated_at": at,
+                        });
+                        *record.lock().unwrap() = asked;
+                    }
+                    let response = Response::builder()
+                        .status(if creates { 201 } else { 200 })
+                        .header("content-type", "application/json")
+                        .body(Full::new(Bytes::from(answer.to_string())));
+                    Ok::<_, Infallible>(response.unwrap())
+                }
+            });
+            let io = TokioIo::new(stream);
+            tokio::spawn(hyper::server::conn::http1::Builder::new().serve_connection(io, service));
+        }
+    });
+    (url, asked)
 }
 
 struct Server {
@@ -57,7 +110,17 @@ impl Server {
             };
             json!({ "result": launch }).to_string()
         });
-        let answers = [("agent-launch", launch)].into();
+        let answer =
+            |value: Value| NodeAnswer::reply(move |_| json!({ "result": value }).to_string());
+        let folder = data.path().to_string_lossy().into_owned();
+        let tokens = json!({
+            "namespace": "test", "file": format!("{folder}/tokens.json"),
+            "coordinationDirectory": folder, "osStore": false,
+        });
+        let account = json!({
+            "dataDir": folder, "tokenStore": tokens, "context": { "remoteUrl": GITHUB },
+        });
+        let answers = [("agent-launch", launch), ("account-context", answer(account))].into();
         let front = Front::start_with("SETTING_SERVICE", stores, answers, None).await;
         front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
         let database = Database::open(data.path().join("processes.db"), false).unwrap();
@@ -200,12 +263,14 @@ const read = name => fs.readFileSync(name, 'utf8');
 function answer() {
     const seen = fs.readdirSync('.').sort();
     fs.appendFileSync(process.env.REVIEW_LOG, `${JSON.stringify({ model: given('--model'), seen, args: process.argv.slice(2) })}\n`);
+    if (seen.includes('1')) return JSON.stringify(read('1/change.diff').includes('worse') ? ['Look for worse  code.'] : ['Look for bad code.']);
     if (seen.includes('fix.diff')) {
         const found = JSON.parse(read('findings.json')).find(({ text }) => read('fix.diff').includes(`-${text}`));
         return JSON.stringify({ finding: found?.id ?? null });
     }
     const found = read('change.diff').split('\n').filter(line => /^\+[a-z]/.test(line)).map(line => line.slice(1));
-    const wanted = { 'claude-good': text => /bad|worse/.test(text), 'claude-loud': () => true, 'claude-blind': () => false }[given('--model')];
+    const rules = seen.includes('REVIEW.md') ? read('REVIEW.md') : '';
+    const wanted = { 'claude-learns': () => rules.includes('- Look for'), 'claude-good': text => /bad|worse/.test(text), 'claude-loud': () => true, 'claude-blind': () => false }[given('--model')];
     return JSON.stringify(found.filter(wanted).map(text => ({ file: 'x.ts', line: 1, serious: true, text })));
 }
 require('readline').createInterface({ input: process.stdin }).on('line', line => {
@@ -319,4 +384,87 @@ async fn refuses_a_test_it_cannot_run() {
         let refused = server.rpc("StartReviewTest", body.clone()).await;
         assert_eq!(refused["code"], code, "{body}: {refused}");
     }
+}
+
+#[tokio::test]
+async fn rules_learned_from_a_missed_bug_are_tested_on_the_others() {
+    if !has_node() {
+        return eprintln!("skipped: node not found");
+    }
+    let server = Server::start(true).await;
+    let start = |reviewer: usize| json!({ "repoId": "app", "reviewer": reviewer });
+    let untested = server.rpc("StartReviewRuleTest", start(0)).await;
+    assert_eq!(untested["code"], "failed_precondition", "{untested}");
+    server.pick_all().await;
+    server.start_test(&["claude-good", "claude-learns"]).await;
+    server.test_when(state_is("DONE")).await;
+    for (reviewer, code) in [(0, "failed_precondition"), (2, "invalid_argument")] {
+        let refused = server.rpc("StartReviewRuleTest", start(reviewer)).await;
+        assert_eq!(refused["code"], code, "{refused}");
+    }
+    let started = server.rpc("StartReviewRuleTest", start(1)).await;
+    assert_eq!(started["ruleTest"]["state"], "REVIEW_TEST_STATE_RUNNING", "{started}");
+
+    let app = json!({ "repoId": "app" });
+    let mut latest = Value::Null;
+    for _ in 0..600 {
+        latest = server.rpc("GetReviewTest", app.clone()).await;
+        if state_is("DONE")(&latest["ruleTest"]) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(latest["test"]["state"], "REVIEW_TEST_STATE_DONE", "the other test is as it was");
+    let rules = &latest["ruleTest"];
+    assert_eq!(numbers(&rules["learnedFrom"]), [(1, 4)], "{rules}");
+    assert_eq!(rules["rules"], json!(["Look for bad code."]));
+    assert_eq!(
+        (&rules["before"]["caughtBugs"], &rules["before"]["bugs"]),
+        (&Value::Null, &json!(1))
+    );
+    assert_eq!(
+        (&rules["after"]["caughtBugs"], &rules["after"]["falseAlarms"]),
+        (&json!(1), &json!(1))
+    );
+    assert_eq!((&rules["doneReviews"], &rules["totalReviews"]), (&json!(2), &json!(2)));
+
+    let open = |rules: Value| json!({ "repoId": "app", "rules": rules });
+    let none = server.rpc("CreateReviewRulesPullRequest", open(json!([" "]))).await;
+    assert_eq!(none["code"], "invalid_argument", "{none}");
+    let (url, asked) = github().await;
+    // Only this test reads it.
+    std::env::set_var("COC_TEST_GITHUB_API", url);
+    let data = server.data.path();
+    let providers = json!({ "providers": { "github": { "token": "fake-token" } } }).to_string();
+    std::fs::write(data.join("providers.json"), providers).unwrap();
+    git(data, &["init", "-q", "--bare", "-b", "main", "remote.git"]);
+    let remote = data.join("remote.git").to_string_lossy().replace('\\', "/");
+    let repo = data.join("app");
+    for (key, value) in [
+        ("user.name", "T"),
+        ("user.email", "t@example.com"),
+        (&*format!("url.{remote}.insteadOf"), GITHUB),
+    ] {
+        git(&repo, &["config", key, value]);
+    }
+    git(&repo, &["remote", "add", "origin", GITHUB]);
+    git(&repo, &["push", "-q", "origin", "main"]);
+    let opened = server.rpc("CreateReviewRulesPullRequest", open(json!(["Look for it."]))).await;
+    let link = "https://github.com/acme/app/pull/7";
+    assert_eq!(opened["ruleTest"]["pullRequestUrl"], link, "{opened}");
+    let asked = asked.lock().unwrap().clone();
+    assert_eq!((&asked["title"], &asked["base"]), (&json!("Add review rules"), &json!("main")));
+    let body = asked["body"].as_str().unwrap();
+    assert!(body.contains("pull requests 1.") && body.contains("0 of 1 bugs without"), "{body}");
+    assert!(body.contains("in their first wording"), "{body}");
+    let pushed = format!("{}:REVIEW.md", asked["head"].as_str().unwrap());
+    let mut show = Command::new("git");
+    show.current_dir(data.join("remote.git")).args(["show", &pushed]);
+    let shown = show.output().unwrap().stdout;
+    assert_eq!(String::from_utf8(shown).unwrap(), "# Review rules\n\n- Look for it.\n");
+
+    // The rules belong to the test that they came from.
+    server.start_test(&["claude-good"]).await;
+    server.test_when(state_is("DONE")).await;
+    assert_eq!(server.rpc("GetReviewTest", app).await["ruleTest"], Value::Null);
 }

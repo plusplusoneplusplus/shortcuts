@@ -12,7 +12,7 @@
 //! `script`.
 //!
 //! A dream's task is in `dream`. What it cannot do yet fails the task and says
-//! so: a provider that CoC picks, and the pull request gate of plans.
+//! so: the pull request gate of plans.
 
 mod dream;
 mod follow_up;
@@ -30,7 +30,9 @@ use coc_native_core::executors::{chat_mode, prompt_text};
 use coc_native_core::mcp_oauth::RegisterMcpOAuthInput;
 use coc_native_core::messaging::job_ledger::is_job_origin;
 use coc_native_core::preferences::Val;
-use coc_native_core::queue_ops::create::{chat_mode as known_mode, provider as known_provider};
+use coc_native_core::queue_ops::create::{
+    chat_mode as known_mode, provider as known_provider, settle_auto_tier,
+};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Result as Stored};
 use coc_native_core::store::process_ops::{
@@ -51,6 +53,7 @@ use crate::live_config::LiveConfig;
 use crate::mcp_sign_ins::McpSignIns;
 use crate::own_dreams::DREAM_RUN;
 use crate::own_mcp_servers::{signs_in, tell};
+use crate::own_providers::OwnProviders;
 use crate::running_work::RunningWork;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::sandbox_thread_asks::relay_sender;
@@ -82,6 +85,7 @@ struct Inner {
     scripts: ShellScripts,
     data_dir: String,
     places: TurnPlaces,
+    providers: Arc<OwnProviders>,
     /// By task.
     turns: Mutex<HashMap<String, Begun>>,
 }
@@ -121,6 +125,7 @@ enum End {
 }
 
 /// A task that its queue has started.
+#[derive(Clone)]
 pub struct Started {
     queue: u64,
     folder: String,
@@ -164,7 +169,12 @@ fn cancelled() -> Value {
 
 impl TurnStarts {
     /// `None` unless this process owns the queues and the chats.
-    pub fn new(stores: &Stores, data_dir: &str, places: TurnPlaces) -> Option<Self> {
+    pub fn new(
+        stores: &Stores,
+        data_dir: &str,
+        places: TurnPlaces,
+        providers: Arc<OwnProviders>,
+    ) -> Option<Self> {
         Some(Self(Arc::new(Inner {
             chats: stores.chats.clone()?,
             queues: stores.queue.clone()?,
@@ -176,6 +186,7 @@ impl TurnStarts {
             scripts: stores.shell_scripts.clone(),
             data_dir: data_dir.to_owned(),
             places,
+            providers,
             turns: Mutex::default(),
         })))
     }
@@ -278,9 +289,12 @@ impl Inner {
             return failed(&needs_node(&format!("tasks of the kind '{kind}'")));
         }
         let later = started.later();
-        let start = match later {
-            true => self.begin_later(started).await,
-            false => self.begin(started).await,
+        let picked = if later { Ok(None) } else { self.pick_provider(started).await };
+        let started = picked.as_ref().ok().and_then(Option::as_ref).unwrap_or(started);
+        let start = match &picked {
+            Err(error) => Err(error.clone()),
+            Ok(_) if later => self.begin_later(started).await,
+            Ok(_) => self.begin(started).await,
         };
         let begun = match start {
             Ok(Start::Turn(begun)) => begun,
@@ -344,6 +358,46 @@ impl Inner {
                 failed(&message)
             }
         }
+    }
+
+    /// Choose the provider of a new chat that leaves it to CoC, with the model
+    /// of its effort tier, and store them with its task (coc's
+    /// `resolveExecutionProvider`). `None` for a chat that has its provider.
+    async fn pick_provider(&self, started: &Started) -> Result<Option<Started>, String> {
+        let mut payload = started.task.prop("payload");
+        let context = payload.prop("context");
+        let asked = is_true(&context.prop("autoProviderRouting"), "requested");
+        if !asked || known_provider(&payload.prop("provider")).is_some() {
+            return Ok(None);
+        }
+        let picked = Js::from_value(&self.providers.pick().await?);
+        let named = picked.prop("provider");
+        let provider = known_provider(&named)
+            .ok_or_else(|| format!("CoC does not know the provider {}", named.js_string()))?;
+        let mut routing = vec![("requested", Js::Bool(true))];
+        for key in
+            ["selectedByAuto", "provider", "fallbackUsed", "warnings", "decisions", "fallback"]
+        {
+            routing.push((key, picked.prop(key)));
+        }
+        payload.set("provider", Js::str(provider));
+        let routing = Js::obj(routing);
+        payload.set("context", context.spread(vec![("autoProviderRouting", routing)]));
+
+        let settings = self.settings.snapshot().ok_or("the settings are not open")?.config;
+        let of = settings.prop("models").prop("providers").prop(provider);
+        // Why there is no list is the turn's to report.
+        let models = self.providers.models(provider).await.unwrap_or_default();
+        let models = (!models.is_empty()).then(|| Js::Arr(models.to_vec()));
+        let mut config = started.task.prop("config");
+        settle_auto_tier(&mut config, provider, &of.prop("effortTiers"), models.as_ref())?;
+
+        let mut task = started.task.clone();
+        task.set("payload", payload.clone());
+        task.set("config", config.clone());
+        let chosen = Js::obj(vec![("payload", payload), ("config", config)]);
+        self.queues.make(started.queue, "amendTask", &[Js::str(&*started.id), chosen])?;
+        Ok(Some(Started { task, ..started.clone() }))
     }
 
     /// Do what comes before a chat's first turn.
@@ -613,9 +667,6 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
     let (own, default) = (payload.prop("provider"), config.prop("defaultProvider"));
     let named = match known_provider(&own) {
         Some(named) => named,
-        None if is_true(&context.prop("autoProviderRouting"), "requested") => {
-            return Err(needs_node("chats whose provider CoC picks"));
-        }
         None => known_provider(&default).unwrap_or("copilot"),
     };
     let model = models::resolve_for_provider(&Js::str(named), &asked.prop("model"))?;

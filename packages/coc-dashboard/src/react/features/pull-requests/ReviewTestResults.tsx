@@ -7,7 +7,7 @@ import { formatDuration } from '../../utils/format';
 import { Button } from '../../ui';
 import { locale, tr } from '../../../i18n';
 
-const nameOf = (reviewer?: TestedReviewer) =>
+export const nameOf = (reviewer?: TestedReviewer) =>
     [PROVIDER_LABELS[reviewer!.provider as keyof typeof PROVIDER_LABELS] ?? reviewer!.provider, reviewer!.model].filter(Boolean).join(' · ');
 
 /** One number for how many false alarms a pull request brings. */
@@ -20,6 +20,33 @@ function verdict(test: ReviewTest): string | null {
     if (test.scores.length < 2 || test.state === ReviewTestState.RUNNING) return null;
     const best = test.scores.find(score => score.isClearlyBest);
     return best ? tr('reviewTesting.best', { name: nameOf(best.reviewer) }) : tr('reviewTesting.tooClose');
+}
+
+/** One row for each way of reviewing. */
+export function ScoreTable({ rows }: { rows: Array<{ name: string; score: ReviewerScore }> }) {
+    const cell = 'px-4 py-2 text-right tabular-nums';
+    return (
+        <table className="w-full border-collapse">
+            <thead className="text-xs text-gray-500">
+                <tr>
+                    <th className="px-4 py-2 text-left font-normal">{tr('reviewTesting.reviewer')}</th>
+                    <th className={`${cell} font-normal`}>{tr('reviewTesting.caught')}</th>
+                    <th className={`${cell} font-normal`} title={tr('reviewTesting.falseAlarmsHint')}>{tr('reviewTesting.falseAlarms')}</th>
+                    <th className={`${cell} font-normal`}>{tr('reviewTesting.time')}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {rows.map(({ name, score }) => (
+                    <tr key={name} className={`border-t border-gray-200 dark:border-gray-700 ${score.isClearlyBest ? 'bg-[#5b4bdb]/10 font-semibold' : ''}`} data-testid="review-testing-score">
+                        <td className="px-4 py-2">{name}</td>
+                        <td className={cell}>{score.bugs ? tr('reviewTesting.ofBugs', { caught: score.caughtBugs, bugs: score.bugs }) : '–'}</td>
+                        <td className={cell}>{alarmsPer(score)}</td>
+                        <td className={cell}>{score.seconds ? formatDuration(score.seconds * 1000) : '–'}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
 }
 
 export interface ReviewTestResultsProps {
@@ -40,30 +67,10 @@ export function ReviewTestResults({ test, link, busy, onStop, onContinue }: Revi
         ...bugs.map(bug => ({ key: bug.fix!.commitSha, change: bug.cause!, fix: bug.fix })),
         ...(test.cases?.clean ?? []).map(change => ({ key: change.commitSha, change, fix: undefined })),
     ];
-    const cell = 'px-4 py-2 text-right tabular-nums';
 
     return (
         <section className="overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900" aria-label={tr('reviewTesting.results')} data-testid="review-testing-results">
-            <table className="w-full border-collapse">
-                <thead className="text-xs text-gray-500">
-                    <tr>
-                        <th className="px-4 py-2 text-left font-normal">{tr('reviewTesting.reviewer')}</th>
-                        <th className={`${cell} font-normal`}>{tr('reviewTesting.caught')}</th>
-                        <th className={`${cell} font-normal`} title={tr('reviewTesting.falseAlarmsHint')}>{tr('reviewTesting.falseAlarms')}</th>
-                        <th className={`${cell} font-normal`}>{tr('reviewTesting.time')}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {test.scores.map(score => (
-                        <tr key={nameOf(score.reviewer)} className={`border-t border-gray-200 dark:border-gray-700 ${score.isClearlyBest ? 'bg-[#5b4bdb]/10 font-semibold' : ''}`} data-testid="review-testing-score">
-                            <td className="px-4 py-2">{nameOf(score.reviewer)}</td>
-                            <td className={cell}>{score.bugs ? tr('reviewTesting.ofBugs', { caught: score.caughtBugs, bugs: score.bugs }) : '–'}</td>
-                            <td className={cell}>{alarmsPer(score)}</td>
-                            <td className={cell}>{score.seconds ? formatDuration(score.seconds * 1000) : '–'}</td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+            <ScoreTable rows={test.scores.map(score => ({ name: nameOf(score.reviewer), score }))} />
             <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-4 py-2 dark:border-gray-700">
                 <span className="min-w-0 flex-1 text-gray-600 dark:text-gray-300" role="status" data-testid="review-testing-verdict">
                     {test.state === ReviewTestState.DONE ? conclusion : tr('reviewTesting.progress', { done, count: test.reviews.length })}

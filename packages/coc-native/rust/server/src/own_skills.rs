@@ -28,6 +28,8 @@ use crate::services::sandbox_service::blocking;
 use crate::start_chores::shipped;
 use crate::turn_end::to_value;
 
+mod thread_extras;
+
 /// The folders and settings of the skills here.
 pub struct OwnSkills {
     chats: ChatDatabase,
@@ -161,11 +163,15 @@ fn project_of(database: &Database, data_dir: &str, workspace: &str, repos: &Js) 
     if !record.prop("local").truthy() || !project.truthy() {
         return Some(extensions::read_saved(data_dir, workspace));
     }
-    let id = project.js_string();
-    if !is_group_id(&id) || read(data_dir, &id, false).is_none() {
+    own_project(data_dir, &project.js_string(), repos)
+}
+
+/// The skills that project `id` of this server adds, as they are now.
+fn own_project(data_dir: &str, id: &str, repos: &Js) -> Option<Js> {
+    if !is_group_id(id) || read(data_dir, id, false).is_none() {
         return None;
     }
-    let repo = items(repos).iter().find(|repo| repo.prop("id") == project)?;
+    let repo = items(repos).iter().find(|repo| repo.prop("id") == Js::str(id))?;
     let mut found = Js::obj(vec![("skillsOff", repo.prop("disabledSkills"))]);
     let root = repo.prop("rootPath").js_string();
     if !root.is_empty() {

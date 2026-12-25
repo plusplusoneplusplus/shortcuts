@@ -21,14 +21,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use bytes::Bytes;
 use chrono::{SecondsFormat, Utc};
-use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
+use coc_api::v1::{
+    GetChatRequest, GetStatusRequest, ListMessagesRequest, ListReposRequest, ListReposResponse,
+    Repo, UpdateChatRequest,
+};
 use coc_base::logging::hostname;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::{count_processes, get_process_ids};
+use coc_native_core::store::process_ops::get_process_head_json;
 use futures_util::future::{BoxFuture, FutureExt};
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
@@ -48,12 +53,14 @@ use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
+use crate::own_comments;
 use crate::own_dreams::OwnDreams;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
 use crate::own_phones::OwnPhones;
+use crate::own_project_care::ProjectCare;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
@@ -62,13 +69,19 @@ use crate::own_schedules::OwnSchedules;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
+use crate::rpc::Upstream;
 use crate::running_work::{head, RunningWork};
 use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
+use crate::services::chat_reads::blocking;
+use crate::services::chat_service::{
+    resolve_with, stored_ids, GET_CHAT, LIST_MESSAGES, UPDATE_CHAT,
+};
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
-use crate::services::{Answer, Handler, Registry};
+use crate::services::watch_chat::not_found;
+use crate::services::{decode, Answer, Codec, Handler, Registry};
 use crate::stores::Stores;
 use crate::turn_after::known_provider;
 use crate::turn_context::TurnPlaces;
@@ -80,12 +93,11 @@ use crate::without_node::json_answer;
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
 
-/// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 2] = ["config-saved", "repo-changed"];
-
 /// Notices for what only Node keeps in memory. Here it is read each time, or
 /// kept by the part that sends the notice.
-const IN_NODES_MEMORY: [&str; 5] = [
+const IN_NODES_MEMORY: [&str; 7] = [
+    "open-repos-changed",
+    "repo-files-changed",
     "remote-servers-listed",
     "mcp-config-changed",
     "agent-quota-read",
@@ -103,6 +115,8 @@ pub struct OwnAnswers {
     calls: Registry,
     /// The calls this process serves, known once it does.
     pub(crate) served: Arc<OnceLock<Registry>>,
+    /// Where this process answers for the Node server, known once it does.
+    pub(crate) here: OnceLock<Upstream>,
     pub(crate) data_dir: String,
     config_file: String,
     identity: String,
@@ -115,6 +129,8 @@ pub struct OwnAnswers {
     git_roots: Option<GitRoots>,
     pub(crate) queues: Option<OwnQueues>,
     pub(crate) turn_tools: Arc<OwnTurnTools>,
+    /// Usage, upkeep and notifications of the projects.
+    pub(crate) care: ProjectCare,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
@@ -192,15 +208,17 @@ impl OwnAnswers {
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
+            care: ProjectCare::new(turn_tools.projects.clone()),
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
             sandboxes,
             schedules: OwnSchedules::new(&stores, changes.clone()),
-            turns: TurnStarts::new(&stores, &data_dir, places.clone()),
+            turns: TurnStarts::new(&stores, &data_dir, places.clone(), providers.clone()),
             places,
             clones_heard: Default::default(),
             importing: Default::default(),
+            here: OnceLock::new(),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
@@ -255,8 +273,9 @@ impl OwnAnswers {
     }
 
     /// Get what is JavaScript going, which `node` runs: the chats' canvas
-    /// extensions, and some language servers once a page needs them.
+    /// extensions, the agents' tool scripts, and some language servers once a page needs them.
     pub async fn start_extensions(&self, node: &OsStr) {
+        self.turn_tools.runs_with(node);
         if let Some(pages) = &self.pages {
             pages.runs_with(node);
         }
@@ -370,6 +389,13 @@ impl OwnAnswers {
                 self.places.clones.start(project, item).await.map(|()| json!({}))
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
+            "chat-pull-request-states" => {
+                let ids = body["chatIds"].as_array()?.iter().filter_map(Value::as_str);
+                Ok(self.chat_context.as_ref()?.pull_request_states(ids).await)
+            }
+            "project-usage-threads" | "thread-archive-settings" | "active-chats" => {
+                return self.care.answer(name, body).await;
+            }
             "schedule-context" => self.schedule_context(body).await?,
             "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
@@ -409,7 +435,17 @@ impl OwnAnswers {
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "kusto-run" => self.turn_tools.kusto_run(body).await,
-            "terminal-launch" => self.default_agent(),
+            "terminal-launch" => self.default_agent().await,
+            "prompt-completion" => self.providers.completes_prompts(body["launch"] == true),
+            "comments-ask-ai" => {
+                let (transforms, here) = (self.stores.transforms.as_ref()?, self.here.get()?);
+                Ok(own_comments::ask_ai(transforms, here, body["prompt"].as_str()?).await)
+            }
+            "comments-resolve-chat" => {
+                let added = self.queue("queue-add", &own_comments::resolve_task(body)?).await?;
+                Ok(own_comments::resolve_started(added))
+            }
+            "page-comments-send" => own_comments::send_page(self.served.get(), body).await,
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
             "agent-launch" => Ok(self.providers.agent_launch(body)),
@@ -484,8 +520,16 @@ impl OwnAnswers {
             }
             _ if name.starts_with("ralph-") => return self.ralph(name, body).await,
             _ if name.starts_with("project-") => return self.project(name, body).await,
+            "sandbox-thread-extras" => {
+                let config = self.stores.settings.as_ref()?.snapshot()?.config;
+                let project = body["projectId"].as_str()?;
+                Ok(self.skills.as_ref()?.thread_extras(project, &config).await)
+            }
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
+                if name == "sandbox-threads-listed" {
+                    self.care.listed(body);
+                }
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
             }
             _ if name.starts_with("mcp-s") => {
@@ -736,12 +780,14 @@ impl OwnAnswers {
     }
 
     /// `terminal-launch`: the agent of a new terminal, and this process's folder.
-    fn default_agent(&self) -> Result<Value, String> {
+    async fn default_agent(&self) -> Result<Value, String> {
         let config = self.stores.settings.as_ref().and_then(|live| live.snapshot());
-        let config = config.ok_or("the settings are not open here")?.config;
+        let mut config = config.ok_or("the settings are not open here")?.config;
         if config.prop("features").prop("autoAgentProviderRouting") == Js::Bool(true) {
-            let error = "this CoC server runs without Node, which picking an agent still needs";
-            return Ok(json!({ "error": error }));
+            match self.providers.pick().await {
+                Ok(picked) => config.set("defaultProvider", Js::from_value(&picked["provider"])),
+                Err(error) => return Ok(json!({ "error": error })),
+            }
         }
         let provider = known_provider(&config.prop("defaultProvider")).unwrap_or("copilot");
         let folder = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -768,7 +814,7 @@ impl OwnAnswers {
             peers.given_up(body).await;
             return true;
         }
-        if IN_NODES_MEMORY.contains(&name) {
+        if IN_NODES_MEMORY.contains(&name) || self.care.hear(name, body) {
             return true;
         }
         if name == "provider-install" {
@@ -813,6 +859,9 @@ impl OwnAnswers {
         if folders {
             self.watch_folders().await;
         }
+        if let Some(repo) = body["repoId"].as_str() {
+            self.repo_changed(name, repo, &body["action"]).await;
+        }
         if let ("schedule-changed", Some(schedules)) = (name, &self.schedules) {
             schedules.changed(body["workspaceId"].as_str().unwrap_or_default()).await;
         }
@@ -842,7 +891,21 @@ impl OwnAnswers {
         }
         let told = self.changes.tell(name, body);
         let canvas = name == "canvas-extension-saved" && self.canvases.is_some();
-        accounts || canvas || (told && !MORE_IN_NODE.contains(&name))
+        accounts || canvas || told
+    }
+
+    /// A repo's Git, its fields (`action`) or its place in the list changed.
+    async fn repo_changed(&self, name: &str, repo: &str, action: &Value) {
+        let updated = name == "repo-changed" && action == "updated";
+        if let (true, Some(status)) = (updated || name == "git-changed", &self.stores.git_status) {
+            status.invalidate(repo);
+        }
+        let removed = name == "repo-changed" && action == "removed";
+        if let (true, Some(servers)) = (removed, &self.stores.language_servers) {
+            if let Err(error) = servers.dispose_workspace(repo).await {
+                eprintln!("[coc-server] could not end a removed repo's language servers: {error}");
+            }
+        }
     }
 
     /// Whoever follows the turn of `chat` hears of a message: coc's
@@ -1018,6 +1081,40 @@ impl OwnAnswers {
     /// The handler of the API call `method`, when it is answered here.
     pub fn call(&self, method: &str) -> Option<Handler> {
         self.calls.handler(method)
+    }
+
+    /// The answer to a call that its service left to Node because the chat it
+    /// is about is not stored: Node would look in its queue. `None` for another
+    /// call, or a chat that is there.
+    pub async fn no_such_chat(&self, method: &str, codec: Codec, body: Bytes) -> Option<Answer> {
+        let (id, workspace) = match method {
+            GET_CHAT => {
+                let asked: GetChatRequest = decode(codec, body).ok()?;
+                (asked.id, asked.workspace_id)
+            }
+            LIST_MESSAGES => {
+                let asked: ListMessagesRequest = decode(codec, body).ok()?;
+                (asked.chat_id, asked.workspace_id)
+            }
+            UPDATE_CHAT => {
+                let asked: UpdateChatRequest = decode(codec, body).ok()?;
+                (asked.chat?.id, String::new())
+            }
+            _ => return None,
+        };
+        let queued = |id| self.queues.as_ref().is_some_and(|queues| queues.has_task(id));
+        if stored_ids(&id).any(queued) {
+            return None;
+        }
+        let (database, asked) = (self.stores.chats.as_ref()?.get()?, id.clone());
+        let found = blocking(move || {
+            let read = |id: &str| get_process_head_json(&database, id, true);
+            resolve_with(&asked, &workspace, read).map(|found| found.is_some())
+        });
+        match found.await {
+            Ok(false) => Some(not_found(&id)),
+            _ => None,
+        }
     }
 
     /// Whether coc-server answers the API call `method` for its clients.

@@ -36,9 +36,18 @@ const STORES: &[StoreId] = &[
     StoreId::LanguageServers,
     StoreId::Sandboxes,
     StoreId::RunningWork,
+    StoreId::GitOps,
+    StoreId::ChatTimers,
+    StoreId::NotesSync,
 ];
-const SERVICES: &[&str] =
-    &["SettingService", "FileService", "CommentService", "AutomationService", "WorkItemService"];
+const SERVICES: &[&str] = &[
+    "SettingService",
+    "FileService",
+    "CommentService",
+    "AutomationService",
+    "WorkItemService",
+    "GitService",
+];
 
 /// The switch of every default.
 pub fn switches() -> Vec<String> {

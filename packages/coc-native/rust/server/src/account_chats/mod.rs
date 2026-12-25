@@ -274,14 +274,20 @@ impl AccountChats {
         let chats = self.clone();
         registry.register(store, "notify", move |body| {
             let groups = GroupAlerts::named(body["groups"].as_str().unwrap_or_default());
-            let saved = chats
-                .accounts
-                .iter()
-                .try_for_each(|account| account.set_notify(groups, body["doNotDisturb"] == true));
+            let saved = chats.set_notify(groups, body["doNotDisturb"] == true);
             let failed = |e: ConnectError| ChannelError::new(ErrorCode::Internal, e.message);
             std::future::ready(saved.map(|()| Value::Null).map_err(failed))
         });
         register_calls(registry, self);
+    }
+
+    /// Which messages notify, the same for every account.
+    pub(crate) fn set_notify(
+        &self,
+        groups: GroupAlerts,
+        do_not_disturb: bool,
+    ) -> Result<(), ConnectError> {
+        self.accounts.iter().try_for_each(|account| account.set_notify(groups, do_not_disturb))
     }
 
     pub(crate) fn configure(&self, body: &Value) -> Result<(), ChannelError> {

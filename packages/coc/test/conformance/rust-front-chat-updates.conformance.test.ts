@@ -24,6 +24,8 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
     let page: WebSocket;
     const events: Loose[] = [];
     let twins = 0;
+    let marker: string;
+    let marks = 0;
 
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1', {
@@ -34,6 +36,7 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'P', members: [] })).id;
         folder = new ChatLayout(store.getDatabase()).createFolder(project, { name: 'F' }).id;
+        marker = await addChat(store, 'marker', project, ended);
         page = new WebSocket(`${front.url.replace('http', 'ws')}/ws`);
         page.on('message', data => { events.push(JSON.parse(String(data)) as Loose); });
         await new Promise((resolve, reject) => { page.once('open', resolve); page.once('error', reject); });
@@ -44,24 +47,16 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
         await front?.close();
     });
 
-    /**
-     * Wait until the page has heard everything told so far. A pong is not enough
-     * when coc-server serves the page: what Node tells it comes on another
-     * stream. So Node marks another chat read, and its news comes after the rest.
-     */
-    let marks = 0;
-    async function heardAll(): Promise<void> {
-        const marker = 'heard-marker';
-        if (marks === 0) {await addChat(store, marker, project, ended);}
-        const heard = events.length;
-        const request = { chat: { id: marker, unread: ++marks % 2 === 0 }, updateMask: 'unread' };
-        await oneAnswer(front.url, 'updateChat', request, true);
-        await vi.waitFor(() => expect(events.slice(heard).some(event => JSON.stringify(event).includes(marker))).toBe(true), { timeout: 10_000, interval: 5 });
-    }
-
     /** Without the chat's own id and with every time of now as one word. */
     const plain = (value: unknown, id: string) => JSON.parse(JSON.stringify(value ?? null)
         .replaceAll(id, 'ID').replace(/"20(?!26-01-02)\d\d-\d\d-\d\dT[\d:.]+Z"/g, '"NOW"')) as unknown;
+
+    /** Until the page has heard everything so far: updates come in order, so a later one is the last. */
+    async function heard(): Promise<void> {
+        const title = `Mark ${++marks}`;
+        await oneAnswer(front.url, 'updateChat', { chat: { id: marker, title }, updateMask: 'title' });
+        await vi.waitFor(() => expect(JSON.stringify(events)).toContain(`"${title}"`), { timeout: 10_000, interval: 5 });
+    }
 
     /** Make the changes to a chat with coc-server and to its twin with Node. */
     async function same(chat: Loose, changes: { method?: ChatMethod; request: (id: string) => object }[], byFront = true): Promise<Loose> {
@@ -75,7 +70,7 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
                 const answer = await oneAnswer(front.url, method, request(id), node);
                 expect(answer.byFront).toBe(byFront && !node);
                 answers.push({ status: answer.status, body: answer.body });
-                await heardAll();
+                await heard();
                 // Node may tell of one request in steps; coc-server tells of the result.
                 pages.push(...events.filter(event => JSON.stringify(event).includes(id)).slice(-1));
             }

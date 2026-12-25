@@ -423,6 +423,18 @@ pub(crate) async fn resolved(
     found.await.map_err(reason)
 }
 
+/// [`of_project`] for a thread that goes to another server.
+pub(crate) async fn added_by_project(
+    chats: &ChatDatabase,
+    id: String,
+    home: String,
+) -> Result<Option<Js>, String> {
+    let added = with_database(chats, move |database, data_dir| {
+        Ok(of_project(&Known::read(database, data_dir)?, &id, &home))
+    });
+    added.await.map_err(reason)
+}
+
 /// What a project adds to its threads' sandboxes on this server: its own
 /// servers, and the names of those it turned off.
 pub(super) fn of_project(known: &Known, id: &str, home: &str) -> Option<Js> {

@@ -6,6 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use coc_api::v1::{
+    CreateReviewRulesPullRequestRequest, CreateReviewRulesPullRequestResponse, ReviewRuleTest,
+    StartReviewRuleTestRequest, StartReviewRuleTestResponse,
     GetReviewTestCasesRequest, GetReviewTestCasesResponse, GetReviewTestRequest,
     GetReviewTestResponse, ListPastBugsRequest, ListPastBugsResponse, MergedPullRequest, PastBug,
     ReviewFinding, ReviewTest, ReviewTestCases, ReviewTestState, ReviewerScore,
@@ -16,8 +18,11 @@ use coc_api::v1::{
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::review_testing::cases::{self, Cases};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::review_testing::history::{Bug, History, Merged};
+use coc_native_core::review_testing::rules::{self, RuleTest};
 use coc_native_core::review_testing::test::{self, Outcome, Review, Reviewer, Test};
+use coc_native_core::review_testing::{folder, review};
 use coc_native_core::sqlite::Database;
 
 use super::git_service::time;
@@ -28,7 +33,9 @@ use super::{failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::live_config::LiveConfig;
-use crate::review_tests::{Place, ReviewTests};
+use crate::pull_request_opener::Opener;
+use crate::review_tests::{folders, Place, ReviewTests};
+use crate::rpc::Upstream;
 
 const SWITCH: &str = "reviewTesting";
 const PAGE_SIZE: usize = 20;
@@ -46,6 +53,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         settings: settings.clone(),
         remotes: Arc::default(),
         tests: ReviewTests::new(&context.node),
+        node: context.node.clone(),
+        opener: Opener::default(),
     };
     macro_rules! serve {
         ($($method:literal => $handler:ident),* $(,)?) => {$(
@@ -62,6 +71,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         "StartReviewTest" => start_test,
         "GetReviewTest" => test,
         "StopReviewTest" => stop_test,
+        "StartReviewRuleTest" => start_rule_test,
+        "CreateReviewRulesPullRequest" => open_rules,
     }
 }
 
@@ -71,6 +82,8 @@ struct Testing {
     settings: LiveConfig,
     remotes: Arc<Remotes>,
     tests: ReviewTests,
+    node: Upstream,
+    opener: Opener,
 }
 
 struct Repo<'a> {
@@ -202,28 +215,132 @@ impl Testing {
         if !started.map_err(|error| failed("starting the review test", error))? {
             return Err(refused("A review test of this repo is running."));
         }
-        Ok(StartReviewTestResponse { test: self.latest_test(req.repo_id).await? })
+        Ok(StartReviewTestResponse { test: self.latest_tests(req.repo_id).await?.0 })
     }
 
     async fn test(self, req: GetReviewTestRequest) -> Read<GetReviewTestResponse> {
-        Ok(GetReviewTestResponse { test: self.latest_test(req.repo_id).await? })
+        let (test, rule_test) = self.latest_tests(req.repo_id).await?;
+        Ok(GetReviewTestResponse { test, rule_test })
     }
 
     async fn stop_test(self, req: StopReviewTestRequest) -> Read<StopReviewTestResponse> {
         let origin = self.clone().run(req.repo_id.clone(), |repo| Ok(repo.origin.clone())).await?;
         self.tests.stop(&origin).await;
-        Ok(StopReviewTestResponse { test: self.latest_test(req.repo_id).await? })
+        let (test, rule_test) = self.latest_tests(req.repo_id).await?;
+        Ok(StopReviewTestResponse { test, rule_test })
     }
 
-    async fn latest_test(self, repo_id: String) -> Read<Option<ReviewTest>> {
+    async fn start_rule_test(
+        self,
+        req: StartReviewRuleTestRequest,
+    ) -> Read<StartReviewRuleTestResponse> {
+        let at = usize::try_from(req.reviewer).map_err(|_| invalid("reviewer is not valid"))?;
+        let prepared = self.clone().run(req.repo_id.clone(), move |repo| {
+            let test = latest(repo)?.ok_or_else(|| refused("Test the reviewers first."))?;
+            let provider = test.reviewers.get(at).map(|reviewer| reviewer.provider.clone());
+            let provider = provider.ok_or_else(|| invalid("reviewer is not in the test"))?;
+            let new = RuleTest::new(&test, at, now_millis()).ok_or_else(|| {
+                refused("Rules need at least two pull requests whose bug this reviewer missed.")
+            })?;
+            Ok((repo.place(), provider, new.going_on(latest_rules(repo)?)))
+        });
+        let (place, provider, rules) = prepared.await?;
+        self.tests.launch(&provider).await.map_err(refused)?;
+        let started = self.tests.start_rules(place, rules).await;
+        if !started.map_err(|error| failed("starting the rule test", error))? {
+            return Err(refused("A review test of this repo is running."));
+        }
+        Ok(StartReviewRuleTestResponse { rule_test: self.latest_tests(req.repo_id).await?.1 })
+    }
+
+    async fn open_rules(
+        self,
+        req: CreateReviewRulesPullRequestRequest,
+    ) -> Read<CreateReviewRulesPullRequestResponse> {
+        let picked = review::clean_rules(&req.rules);
+        if picked.is_empty() || picked.len() > review::MAX_RULES {
+            return Err(invalid(format!("Pick 1 to {} rules", review::MAX_RULES)));
+        }
+        const TITLE: &str = "Add review rules";
+        let tests = self.tests.clone();
+        let made = self.clone().run(req.repo_id.clone(), move |repo| {
+            if tests.is_running(&repo.origin, true) {
+                return Err(refused("The rules are still being tested."));
+            }
+            let rules = current_rules(repo)?.ok_or_else(|| refused("Test rules first."))?;
+            let place = repo.place();
+            let git = RepoGit::open(repo.root.as_str(), None);
+            let commit = folder::commit_rules(&git, &picked, TITLE, &folders(&place));
+            let commit = commit.map_err(|error| failed("writing REVIEW.md", error))?;
+            Ok((place, commit, pull_request_body(&rules, &picked)))
+        });
+        let (place, commit, body) = made.await?;
+        let input = Js::obj(vec![
+            ("repoRoot", Js::str(place.root.as_str())),
+            ("title", Js::str(TITLE)),
+            ("body", Js::Str(body)),
+            ("commits", Js::str(commit.as_str())),
+        ]);
+        let opened = self.opener.create(&self.node, input).await;
+        let opened = opened.map_err(|error| failed("opening the pull request", error.message))?;
+        if let Js::Str(why) = opened.prop("refused").prop("message") {
+            return Err(refused(why));
+        }
+        let url = opened.prop("url").js_string();
+        let kept = self.clone().run(req.repo_id.clone(), move |repo| {
+            let Some(mut rules) = current_rules(repo)? else { return Ok(()) };
+            rules.pull_request = url;
+            rules::put(repo.database, &repo.origin, &rules, now_millis())
+                .map_err(|error| failed("saving the pull request", error))
+        });
+        kept.await?;
+        let rule_test = self.latest_tests(req.repo_id).await?.1;
+        Ok(CreateReviewRulesPullRequestResponse { rule_test })
+    }
+
+    async fn latest_tests(
+        self,
+        repo_id: String,
+    ) -> Read<(Option<ReviewTest>, Option<ReviewRuleTest>)> {
         let tests = self.tests.clone();
         self.run(repo_id, move |repo| {
             // Asked first: a test that ends in between then still reads as running.
-            let running = tests.is_running(&repo.origin);
-            Ok(latest(repo)?.map(|test| test_message(test, running)))
+            let running = [false, true].map(|of_rules| tests.is_running(&repo.origin, of_rules));
+            let rules = current_rules(repo)?.map(|rules| rule_test_message(rules, running[1]));
+            Ok((latest(repo)?.map(|test| test_message(test, running[0])), rules))
         })
         .await
     }
+}
+
+fn latest_rules(repo: &Repo) -> Read<Option<RuleTest>> {
+    rules::get(repo.database, &repo.origin).map_err(|error| failed("reading the rule test", error))
+}
+
+/// The rule test of the latest test, not of one before it.
+fn current_rules(repo: &Repo) -> Read<Option<RuleTest>> {
+    let of = latest(repo)?.map(|test| test.started_at);
+    Ok(latest_rules(repo)?.filter(|rules| Some(rules.of) == of))
+}
+
+fn pull_request_body(rules: &RuleTest, picked: &[String]) -> String {
+    let (before, after) = (rules.test.score(rules::BEFORE), rules.test.score(rules::AFTER));
+    let missed = rules.learned_from.iter().map(|bug| bug.cause.number.to_string());
+    let mut body = format!(
+        "These rules come from bugs that an AI reviewer missed in pull requests {}.\n",
+        missed.collect::<Vec<_>>().join(", ")
+    );
+    if rules.test.is_complete() {
+        body += &format!(
+            "\nOn other pull requests, it caught {} of {} bugs without them and {} of {} with them. \
+False alarms went from {} to {}.\n",
+            before.caught, before.bugs, after.caught, after.bugs, before.false_alarms, after.false_alarms
+        );
+        if picked != rules.rules {
+            body += "The test had all suggested rules, in their first wording.\n";
+        }
+    }
+    body
 }
 
 fn latest(repo: &Repo) -> Read<Option<Test>> {
@@ -296,12 +413,16 @@ fn reviewer(asked: TestedReviewer) -> Reviewer {
     Reviewer { provider: asked.provider, model: asked.model, effort: asked.effort }
 }
 
-fn test_message(test: Test, running: bool) -> ReviewTest {
+fn state(test: &Test, running: bool) -> i32 {
     let state = match (running, test.is_complete()) {
         (true, _) => ReviewTestState::Running,
         (false, true) => ReviewTestState::Done,
         (false, false) => ReviewTestState::Stopped,
     };
+    state as i32
+}
+
+fn scores(test: &Test) -> Vec<ReviewerScore> {
     let best = test.best();
     let scores = test.reviewers.iter().enumerate().map(|(at, reviewer)| {
         let score = test.score(at);
@@ -321,10 +442,35 @@ fn test_message(test: Test, running: bool) -> ReviewTest {
             is_clearly_best: best == Some(at),
         }
     });
+    scores.collect()
+}
+
+fn rule_test_message(rules: RuleTest, running: bool) -> ReviewRuleTest {
+    let test = &rules.test;
+    let mut both = scores(test).into_iter();
+    let again = test.reviews.iter().filter(|review| review.reviewer == rules::AFTER);
+    let failure = again.clone().find_map(|review| match &review.outcome {
+        Some(Outcome::Failed(error)) => Some(error.clone()),
+        _ => None,
+    });
+    ReviewRuleTest {
+        state: state(test, running),
+        before: both.next(),
+        after: both.next(),
+        done_reviews: test.score(rules::AFTER).done as i32,
+        total_reviews: again.count() as i32,
+        error: failure.unwrap_or(rules.error),
+        rules: rules.rules,
+        learned_from: rules.learned_from.into_iter().map(past_bug).collect(),
+        pull_request_url: rules.pull_request,
+    }
+}
+
+fn test_message(test: Test, running: bool) -> ReviewTest {
     ReviewTest {
-        state: state as i32,
+        state: state(&test, running),
         started_at: time(&iso_from_millis(test.started_at)),
-        scores: scores.collect(),
+        scores: scores(&test),
         reviews: test.reviews.iter().map(|review| review_message(&test, review)).collect(),
         cases: Some(message(test.cases)),
     }

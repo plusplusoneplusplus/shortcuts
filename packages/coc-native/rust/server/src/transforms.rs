@@ -176,9 +176,19 @@ impl Transforms {
         prompt: String,
         limit: Duration,
     ) -> Result<Transformed, Failure> {
+        self.ask_cli(node, Question { prompt, ..Question::default() }, limit).await
+    }
+
+    /// The CLI's answer, whatever `copilot.transformTransport` says.
+    pub(crate) async fn ask_cli(
+        &self,
+        node: &Upstream,
+        question: Question,
+        limit: Duration,
+    ) -> Result<Transformed, Failure> {
         let deadline = Instant::now() + limit;
         let launch = cli(node, deadline).await?;
-        self.with_cli(&launch, Question { prompt, ..Question::default() }, deadline).await
+        self.with_cli(&launch, question, deadline).await
     }
 
     /// The answer about the picture in the file `path`, of the CLI's own model
@@ -191,8 +201,6 @@ impl Transforms {
         path: &str,
         limit: Duration,
     ) -> Result<Transformed, Failure> {
-        let deadline = Instant::now() + limit;
-        let launch = cli(node, deadline).await?;
         let picture = Js::obj(vec![
             ("type", Js::str("file")),
             ("path", Js::str(path)),
@@ -200,7 +208,7 @@ impl Transforms {
         ]);
         let attachments = Js::Arr(vec![picture]);
         let question = Question { prompt, model, attachments, ..Question::default() };
-        self.with_cli(&launch, question, deadline).await
+        self.ask_cli(node, question, limit).await
     }
 
     async fn with_cli(

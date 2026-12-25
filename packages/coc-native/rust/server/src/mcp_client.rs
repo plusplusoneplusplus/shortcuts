@@ -282,6 +282,19 @@ impl McpClients {
         Ok(answer)
     }
 
+    /// Keeps a scope of this process until [`Self::end`].
+    pub(crate) fn hold(&self, id: &str, scope: McpScope) {
+        self.lock().insert(id.to_owned(), Arc::new(scope));
+    }
+
+    /// Ends the servers of a scope, if it is open.
+    pub(crate) async fn end(&self, id: &str) {
+        let scope = self.lock().remove(id);
+        if let Some(scope) = scope {
+            scope.close().await;
+        }
+    }
+
     /// Ends every scope's servers.
     pub async fn stop(&self) {
         let scopes: Vec<_> = self.lock().drain().map(|(_, scope)| scope).collect();
