@@ -107,9 +107,9 @@ describe('chat command replies through the addon', () => {
                 quotaTypes: provider.windows.map((w: any) => ({
                     type: w.type, isUnlimitedEntitlement: w.unlimited, remainingPercentage: w.remaining, resetDate: w.reset,
                 })),
-            })) })).toBe(row.reply);
+            })) }, golden.now)).toBe(row.reply);
         }
-        expect(formatQuotaReply(null)).toBe('Quota data is unavailable.');
+        expect(formatQuotaReply(null, golden.now)).toBe('Quota data is unavailable.');
         for (const { counts: [staged, unstaged, untracked, conflicts], ahead, reply } of golden.git) {
             const summary = formatGitSummary({ staged, unstaged, untracked, conflicts, ahead: optional(ahead) });
             expect(formatGitReply(1, [`r - ${summary}`])).toBe(reply);

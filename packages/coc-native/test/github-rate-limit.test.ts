@@ -10,9 +10,12 @@ afterEach(async () => {
     server = undefined;
 });
 
+/** The form that apps look for to show the time in the user's zone. */
+const RESET = /is used up until \d{4}-\d\d-\d\dT\d\d:\d\d:00Z\.$/;
+
 describe('GitHub rate limits', () => {
     it.each([
-        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1893456000' }, 'UTC'],
+        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1893456000' }, RESET],
         [429, { 'retry-after': '120' }, undefined],
     ])('sanitizes a %i response from a local GitHub stand-in', async (status, headers, expected) => {
         server = createServer((_request, response) => {
@@ -30,7 +33,7 @@ describe('GitHub rate limits', () => {
         expect(error.message).toContain("GitHub's request limit");
         expect(error.message).not.toContain('12345');
         expect(error.response?.data).toBeUndefined();
-        if (expected) expect(error.message).toContain(expected);
+        if (expected) expect(error.message).toMatch(expected);
         else expect(error.retryAt).toBeGreaterThanOrEqual(before + 120_000);
     });
 
@@ -45,7 +48,7 @@ describe('GitHub rate limits', () => {
         const client = new NativeGitHubRestClient({ baseUrl: `http://127.0.0.1:${address.port}`, token: 'test-token' });
         const error = await client.graphql('query { viewer { login } }').catch((err: unknown) => err);
         expect(error).toBeInstanceOf(GitHubRateLimitError);
-        expect(error.message).toContain('UTC');
+        expect(error.message).toMatch(RESET);
         expect(JSON.stringify(error)).not.toContain('12345');
     });
 
