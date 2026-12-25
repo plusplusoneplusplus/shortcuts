@@ -82,21 +82,6 @@ pub fn ralph_build_submit_prompt(input_json: String) -> Result<String> {
     Ok(prompts::build_ralph_submit_prompt(&input(&input_json)?))
 }
 
-/// `buildRalphSynthesisPrompt`.
-#[napi]
-pub fn ralph_build_synthesis_prompt(
-    extra_guidance: Option<String>,
-    seed_goal: Option<String>,
-) -> String {
-    prompts::build_ralph_synthesis_prompt(extra_guidance.as_deref(), seed_goal.as_deref())
-}
-
-/// `RALPH_SYNTHESIS_HINT_MAX_LENGTH`.
-#[napi]
-pub fn ralph_synthesis_hint_max_length() -> u32 {
-    prompts::RALPH_SYNTHESIS_HINT_MAX_LENGTH as u32
-}
-
 /// `parseRalphSubmitResult`, as JSON.
 #[napi]
 pub fn ralph_parse_submit_result(

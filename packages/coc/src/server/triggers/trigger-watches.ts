@@ -59,7 +59,6 @@ export interface TriggerWatches {
     onActionComplete(triggerId: string, success: boolean, deliveryId?: string): Promise<void> | void;
     findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined>;
     releaseStaleRepair(triggerId: string, deliveryId: string, reason: string): Promise<void> | void;
-    repairNow(triggerId: string): Promise<void>;
 }
 
 /**
@@ -103,6 +102,5 @@ export function createMissingTriggerWatches(deps: Pick<TriggerWatchesDeps, 'stor
         onActionComplete() {},
         findStaleRepairReason: (triggerId, deliveryId) => findStaleRepairReason(deps, triggerId, deliveryId),
         releaseStaleRepair() {},
-        async repairNow() { throw refusal(); },
     };
 }

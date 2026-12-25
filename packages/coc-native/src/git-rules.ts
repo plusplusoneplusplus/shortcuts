@@ -61,11 +61,6 @@ export function cloneDirectoryName(url: string): string {
     return run({ op: 'cloneName', url });
 }
 
-/** The github.com repository behind a remote URL; undefined for any other host. */
-export function parseGitHubOrigin(url: string): { owner: string; repo: string; url: string } | undefined {
-    return run<{ owner: string; repo: string; url: string } | null>({ op: 'githubRemote', url }) ?? undefined;
-}
-
 // ── AI commit messages ──────────────────────────────────────────────────────
 
 /** The prompt that asks for a Conventional Commits message for the changes in `context`. */

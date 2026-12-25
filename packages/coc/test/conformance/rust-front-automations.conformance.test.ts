@@ -1,11 +1,9 @@
 /**
- * Schedules (`AutomationService`) must be the same whoever serves them. Three
- * fronts get the same requests: Node owns the files and the service (today's
- * default), coc-server owns the files and Node calls it, and coc-server owns
- * both. A read answered by coc-server must match Node's answer to the same
- * request byte for byte; the answers to changes, whose ids and times differ,
- * and the files they leave must match once those are named. Node runs the
- * schedules, so a change made in coc-server must reach its timers.
+ * Schedules (`AutomationService`), which coc-server keeps and runs. A call that
+ * reaches Node first (`?node`: phones and other computers do) is passed on, so
+ * a read must match the direct answer byte for byte. The answers to changes,
+ * whose ids and times differ, and the files they leave must match on two
+ * servers, one asked directly and one through Node, once those are named.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -24,7 +22,7 @@ const why = rustFrontUnavailable();
 type Method = keyof typeof AutomationService.method;
 interface Answer { status: number; type?: string; body: Buffer }
 
-/** One raw request; `?node` makes coc-server leave it to Node. */
+/** One raw request; `?node` sends it through Node. */
 function post(baseUrl: string, method: Method, request: object, { proto = false, node = false } = {}): Promise<Answer> {
     const { name, input } = AutomationService.method[method] as { name: string; input: DescMessage };
     const text = JSON.stringify(request);
@@ -55,12 +53,7 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
     let project = '';
 
     beforeAll(async () => {
-        fronts = await Promise.all([
-            { COC_STORE_OWNER_SCHEDULES: 'node', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node' },
-            { COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node' },
-            // With the chat database too, coc-server also answers the runs.
-            { COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server', COC_STORE_OWNER_SQLITE: 'server' },
-        ].map(env => startRustFront('127.0.0.1', env)));
+        fronts = await Promise.all([1, 2].map(() => startRustFront(undefined, { COC_STORE_OWNER_QUEUE: 'server' })));
         for (const front of fronts) {
             const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-automations-')));
             roots.set(front, root);
@@ -98,7 +91,8 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             .replace(/coc_at_[A-Za-z0-9_-]{43}/g, 'TOKEN')
             .replace(/[0-9a-f]{64}/g, 'HASH')
             .replaceAll(roots.get(front)!, 'ROOT')
-            .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => new Date(value).getTime() > Date.now() ? value : 'TIME');
+            .replace(/"timeZone":"[^"]+"/g, '"timeZone":"ZONE"')
+            .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, value => new Date(value).getTime() > Date.now() ? 'NEXT' : 'TIME');
     }
 
     /** Every schedule file the front has. */
@@ -111,10 +105,10 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
     }
 
     it('writes the same schedules', async () => {
-        const run = async (front: RustFront, proto: boolean): Promise<string[]> => {
+        const run = async (front: RustFront, node: boolean, proto: boolean): Promise<string[]> => {
             const log: string[] = [];
             const call = async (method: Method, request: object): Promise<any> => { // eslint-disable-line @typescript-eslint/no-explicit-any
-                const answer = await post(front.url, method, request, { proto });
+                const answer = await post(front.url, method, request, { proto, node });
                 const output = AutomationService.method[method].output as DescMessage;
                 const text = proto && answer.status === 200 ? toJsonString(output, fromBinary(output, answer.body)) : answer.body.toString();
                 log.push(named(front, `${method} ${answer.status} ${answer.type}\n${text}\n${files(front)}`));
@@ -165,14 +159,15 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             return log;
         };
         for (const proto of [false, true]) {
-            const [expected, ...others] = await Promise.all(fronts.map(front => run(front, proto)));
-            expect(expected[0]).toMatch(/^createAutomation 200/);
-            for (const other of others) {expect(other).toEqual(expected);}
+            const [direct, throughNode] = await Promise.all(fronts.map((front, index) => run(front, index === 1, proto)));
+            expect(direct[0]).toMatch(/^createAutomation 200/);
+            expect(throughNode).toEqual(direct);
+            expect(direct).toMatchSnapshot(proto ? 'proto' : 'json');
         }
     }, 180_000);
 
     it('reads the same bytes', async () => {
-        const front = fronts[2];
+        const [front] = fronts;
         const made: string[] = [];
         for (const request of [
             { repoId: REPO, automation: input() },
@@ -182,7 +177,7 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             made.push(JSON.parse((await post(front.url, 'createAutomation', request)).body.toString()).automation.id);
         }
         await post(front.url, 'updateAutomation', { automation: { id: made[0], triggers: [{ api: {} }] }, updateMask: 'apiToken' });
-        // A finished run, which only Node knows.
+        // A finished run.
         await post(front.url, 'runAutomation', { id: made[2] });
         await expect.poll(async () => JSON.parse((await post(front.url, 'getAutomation', { id: made[2] })).body.toString()).automation.running ?? false, { timeout: 30_000 }).toBe(false);
 
@@ -223,7 +218,7 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
         for (const front of fronts) {
             const answers = await Promise.all(Array.from({ length: 12 }, (_, i) => post(front.url, 'createAutomation', { repoId: REPO, automation: input({ name: `n${i}` }) })));
             const ids = answers.map(answer => JSON.parse(answer.body.toString()).automation.id as string);
-            // One schedule changed through both servers: no field is lost.
+            // One schedule changed both ways: no field is lost.
             await Promise.all([['name', { name: 'both' }], ['state', { state: 'AUTOMATION_STATE_PAUSED' }], ['onFailureStop', { onFailureStop: true }], ['triggers', { triggers: [] }]]
                 .map(([updateMask, fields], i) => post(front.url, 'updateAutomation', { automation: { id: ids[0], ...fields as object }, updateMask }, { node: i % 2 === 0 })));
             for (const node of [false, true]) {
@@ -236,8 +231,8 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
         }
     }, 60_000);
 
-    it('runs a schedule changed in coc-server from Node, at its new time', async () => {
-        const front = fronts[2];
+    it('runs a schedule that was changed at its new time', async () => {
+        const [front] = fronts;
         const client = createClient(AutomationService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
         const make = async (name: string) => (await client.createAutomation({
             repoId: REPO, automation: { name, state: AutomationState.ACTIVE, triggers: [{ kind: { case: 'cron', value: { expression: '30 9 1 1 *' } } }], action: { prompt: 'p' } },

@@ -12,7 +12,7 @@
 
 import { afterAll, describe, expect, it } from 'vitest';
 import * as ts from '@plusplusoneplusplus/coc-shared/coc';
-import { inspectCron, nextCronTime, validateCronExpression } from '../../src/server/schedule/schedule-manager';
+import { inspectCron, nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
 
 const ZONES = ['UTC', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe', 'Asia/Kolkata', 'America/Santiago'];
 const FIELD_PARTS = [

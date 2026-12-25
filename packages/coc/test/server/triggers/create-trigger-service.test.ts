@@ -96,15 +96,6 @@ describe('shared trigger creation', () => {
         expect(ctx.store.getById(original.id)?.event).toMatchObject({ repairScope: 'ci' });
     });
 
-    it('creates a paused writer receipt for a manual repair without opting into polling', async () => {
-        const receipt = await createTrigger(ctx, 'ws', body, true, false);
-        expect(receipt).toMatchObject({ status: 'paused', nextTickAt: null, event: { repairScope: 'ci' } });
-        // Scheduler arm is inert for paused records.
-        const same = await createTrigger(ctx, 'ws', body, true, false);
-        expect(same.id).toBe(receipt.id);
-        expect(same.status).toBe('paused');
-    });
-
     it('rejects PR binding/owner failures before persisting', async () => {
         ctx.validatePrOwner = async () => { throw new Error('PR belongs to another chat'); };
         await expect(createTrigger(ctx, 'ws', body)).rejects.toMatchObject({ statusCode: 409 });

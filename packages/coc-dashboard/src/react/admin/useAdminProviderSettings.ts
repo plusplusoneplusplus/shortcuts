@@ -87,6 +87,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     const [availability, setAvailability] = useState<Record<string, { available: boolean; error?: string }>>({});
     const [installStatuses, setInstallStatuses] = useState<Record<string, ProviderInstallStatus>>({});
     const [installErrors, setInstallErrors] = useState<Record<string, string | undefined>>({});
+    const [toolVersions, setToolVersions] = useState<Record<string, string>>({});
     const installPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const [quotaData, setQuotaData] = useState<ProviderQuotaList | null>(null);
@@ -156,8 +157,11 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         const api = agentProvidersApi(adminServer.client);
         api.sdkAvailability().then(setAvailability).catch(() => { /* rows keep saying "Checking" */ });
         api.list()
-            .then(data => setInstallStatuses(Object.fromEntries(
-                (data?.providers ?? []).flatMap(p => p.installStatus ? [[p.id, p.installStatus]] : []))))
+            .then(data => {
+                const providers = data?.providers ?? [];
+                setInstallStatuses(Object.fromEntries(providers.flatMap(p => p.installStatus ? [[p.id, p.installStatus]] : [])));
+                setToolVersions(Object.fromEntries(providers.flatMap(p => p.toolVersion ? [[p.id, p.toolVersion]] : [])));
+            })
             .catch(() => { /* non-fatal */ });
     }, [adminServer]);
 
@@ -228,7 +232,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
 
     return {
         settings, update, setProviderEnabled, saving, restartPending,
-        availability, installStatuses, installErrors, install,
+        availability, installStatuses, installErrors, toolVersions, install,
         quotaData, quotaLoading, quotaError, refresh, testProxy,
         hydrate,
     };

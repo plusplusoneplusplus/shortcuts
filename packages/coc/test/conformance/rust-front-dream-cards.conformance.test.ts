@@ -1,7 +1,6 @@
 /**
- * Dream cards must be the same whoever answers: coc-server's list must match
- * Node's, and a review must give the same card. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * Dream cards, listed and reviewed: a call that reaches Node first must get
+ * the direct call's answer. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,7 +38,7 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
         });
         return visible ? store.promoteCandidate(REPO, candidate.id, { criticRationale: 'Concrete and actionable.' }) : candidate;
     }
-    /** Runs a review on one card in Node and on another in coc-server; the answers must match but for what tells the cards apart. */
+    /** Runs a review on one card through Node and on another directly; the answers must match but for what tells the cards apart. */
     async function review(change: object, cards?: [string, string], more: object = {}): Promise<{ status: number; body: { code?: string; message?: string; card?: Record<string, unknown> } }> {
         const [a, b] = cards ?? [(await card()).id, (await card()).id];
         const run = async (id: string, node: boolean) => {
@@ -49,10 +48,10 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
                 .replace(/"dedupFingerprint":"[^"]*"/, '"dedupFingerprint":"<own>"').replace(/"sourceRanges":\[[^\]]*\]/, '"sourceRanges":[]');
             return { status, body: JSON.parse(text) as { code?: string; message?: string; card?: Record<string, unknown> } };
         };
-        const fromNode = await run(a, true);
-        const fromRust = await run(b, false);
-        expect(fromRust, JSON.stringify(change)).toEqual(fromNode);
-        return fromRust;
+        const throughNode = await run(a, true);
+        const direct = await run(b, false);
+        expect(direct, JSON.stringify(change)).toEqual(throughNode);
+        return direct;
     }
 
     beforeAll(async () => {

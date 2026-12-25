@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
     autoPullStatus, BranchService, buildCommitMessagePrompt, checkCommitHash, checkSafePull, cleanCommitMessage, cloneDirectoryName,
-    gitStatusFromChar,     parseGitHubOrigin, patchBranchRefusal, patchFailure, patchRefusal, patchRepoStateRefusal, planAutoPull, readGitHashes, RuleError, runSafePull,
+    gitStatusFromChar, patchBranchRefusal, patchFailure, patchRefusal, patchRepoStateRefusal, planAutoPull, readGitHashes, RuleError, runSafePull,
 } from '../src';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,7 +19,6 @@ const rules: Record<string, (op: Op) => unknown> = {
     hashList: op => ({ hashes: readGitHashes(op.value, op.field) }),
     commitHash: op => checkCommitHash(op.value, op.field),
     cloneName: op => cloneDirectoryName(op.url),
-    githubRemote: op => parseGitHubOrigin(op.url),
     commitPrompt: op => buildCommitMessagePrompt(op.repoRoot, op.context),
     cleanMessage: op => cleanCommitMessage(op.raw),
     patchRefusal: op => patchRefusal(op.body, { identity: op.target, name: op.name }),

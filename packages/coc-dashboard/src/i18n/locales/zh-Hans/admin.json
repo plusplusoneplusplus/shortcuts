@@ -46,6 +46,8 @@
     "alwaysOn": "始终开启",
     "tryAgain": "重试",
     "install": "安装",
+    "toolVersion": "版本 {{version}}",
+    "installsShippedVersion": "安装此 CoC 附带的版本。",
     "useName": "使用 {{name}}",
     "usage": "用量",
     "models": "模型",

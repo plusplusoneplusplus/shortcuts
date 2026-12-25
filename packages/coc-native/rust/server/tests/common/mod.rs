@@ -23,19 +23,23 @@ use coc_server::accounts::{self, Providers};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_skills::ChatSkills;
+use coc_server::chat_timers::ChatTimers;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
 use coc_server::language_servers::LanguageServers;
 use coc_server::live_config::LiveConfig;
 use coc_server::pairings::PhonePairings;
 use coc_server::peer_links::PeerLinks;
+use coc_server::pr_watches::PrWatches;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
 use coc_server::sandboxes::Sandboxes;
+use coc_server::schedule_runs::ScheduleRuns;
 use coc_server::services::repo_status::RepoStatus;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
+use coc_server::task_queues::TaskQueues;
 use coc_server::teams_chats::TeamsChats;
 use coc_server::terminals::Terminals;
 use coc_server::transforms::Transforms;
@@ -148,6 +152,22 @@ pub async fn node_answering(
 ) -> (Upstream, Seen) {
     let (addr, seen) = fake_node(answers.into_iter().collect(), Arc::default()).await;
     (Upstream { addr, secret: HeaderValue::from_static("s") }, seen)
+}
+
+/// `stores` with everything the automations need besides the files.
+fn with_automation_parts(stores: Stores, chats: &ChatDatabase, schedules: &FileStore) -> Stores {
+    let queue = stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()));
+    let runs = || ScheduleRuns::new(chats.clone(), schedules.clone(), queue.clone());
+    let timers = || ChatTimers::new(chats.clone(), None);
+    let watches = || PrWatches::new(chats.clone(), None);
+    Stores {
+        schedule_runs: Some(stores.schedule_runs.unwrap_or_else(runs)),
+        chat_timers: Some(stores.chat_timers.unwrap_or_else(timers)),
+        pr_watches: Some(stores.pr_watches.unwrap_or_else(watches)),
+        transforms: Some(stores.transforms.unwrap_or_default()),
+        queue: Some(queue),
+        ..stores
+    }
 }
 
 pub struct Front {
@@ -305,11 +325,16 @@ impl Front {
         sandboxes.connect(node.clone());
         let git_status = stores.git_status.clone();
         let git_status = git_status.unwrap_or_else(|| RepoStatus::new(chats.clone()));
+        let schedules = stores.schedules.clone().unwrap_or_else(FileStore::schedules);
+        let stores = match env {
+            "AUTOMATION_SERVICE" => with_automation_parts(stores, &chats, &schedules),
+            _ => stores,
+        };
         let stores = Stores {
             sandboxes: Some(sandboxes),
             git_status: Some(git_status),
             comments: Some(FileStore::comments()),
-            schedules: stores.schedules.clone().or_else(|| Some(FileStore::schedules())),
+            schedules: Some(schedules),
             accounts: Some(FileStore::accounts()),
             chats: Some(chats),
             ..stores

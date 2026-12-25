@@ -8,7 +8,6 @@ import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import * as configModule from '../../../src/config';
 import { createTeamsReactionLaunch, TeamsReactionLaunchError } from '../../../src/server/messaging/teams-reaction-launch';
 import { createTeamsReactionExecution } from '../../../src/server/messaging/teams-reaction-execution';
-import { createScheduleQueueEventBus } from '../../../src/server/schedule/schedule-queue-await';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import type { QueueRouteContext } from '../../../src/server/routes/queue-shared';
@@ -426,8 +425,7 @@ describe('Teams reaction separate Ask job admission', () => {
 
     it('serializes separate Ask jobs through real queue execution without sharing their process', async () => {
         const facade = bridge.createAggregateQueueFacade();
-        const bus = createScheduleQueueEventBus(facade)!;
-        const execution = createTeamsReactionExecution({ queue: bus, launch });
+        const execution = createTeamsReactionExecution({ queue: facade, launch });
         const source = {
             tenantId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
             userId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',

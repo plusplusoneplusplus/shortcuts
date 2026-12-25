@@ -472,16 +472,6 @@ export async function pullRequestsServiceOptions(
 }
 
 /**
- * The GitHub token for a remote: the connected account the resolver picks,
- * else the legacy providers.json token. `undefined` when neither exists.
- * Throws {@link AccountNotSignedInError} when the chosen account needs sign-in.
- */
-export async function githubTokenFor(dataDir: string, context: AccountContext): Promise<string | undefined> {
-    const { githubToken } = await getAccountsService(dataDir).credentialsFor(context);
-    return githubToken ?? (await readProvidersConfig(dataDir)).providers.github?.token;
-}
-
-/**
  * {@link AccountsService.githubCredential} with the legacy providers.json token
  * as the last resort for github.com. `undefined` when there is no token at all.
  */

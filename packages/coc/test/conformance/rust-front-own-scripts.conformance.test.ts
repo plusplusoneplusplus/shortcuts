@@ -152,7 +152,8 @@ describe.skipIf(why !== undefined)(`Scripts without Node${why ? ` [skipped: ${wh
             side.front = await again[side === own ? 'own' : 'node']();
             const next = await ended(side, await start(side, script('next', '', 0)));
             const { chat } = await call(side, 'GetChat', { id, view: 'CHAT_VIEW_FULL' });
-            return { state: chat.state, error: chat.detail?.error, next, runs: fs.readFileSync(runs, 'utf8') };
+            // Node adds how it lost coc-server.
+            return { state: chat.state, error: chat.detail?.error?.replace(/ \(.*\)$/, ''), next, runs: fs.readFileSync(runs, 'utf8') };
         });
         expect(seen).toMatchObject({ next: { chat: { status: 'completed' } }, runs: 'xx' });
         expect((seen as { state: string }).state).not.toBe('CHAT_STATE_WORKING');

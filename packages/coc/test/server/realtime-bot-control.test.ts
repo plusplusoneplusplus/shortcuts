@@ -12,7 +12,6 @@ import type { ConversationSnapshotPayload } from '@plusplusoneplusplus/coc-share
 import { createWebSocketInfrastructure } from '../../src/server/infrastructure/websocket-infrastructure';
 import { toProcessSummary, type ProcessWebSocketServer, type ServerMessage } from '../../src/server/streaming/websocket';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
-import type { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
 import { readRepoQueueSnapshot } from '../../src/server/routes/queue-stats';
 import type { ApiRouteContext } from '../../src/server/routes/api-shared';
@@ -46,7 +45,7 @@ describe('bot control realtime read boundary', () => {
         }
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         const socket = createWebSocketInfrastructure(server, store, bridge, bridge.registry,
-            new EventEmitter() as ScheduleManager, undefined, undefined, getEnabled);
+            undefined, undefined, getEnabled);
         servers.push(server);
         sockets.push(socket);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

@@ -31,14 +31,16 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
+use coc_native_core::linked_prs::plans::Plans;
 use coc_native_core::processes::relay_sender::is_orchestrator;
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::sandbox_manager::date_parse;
-use coc_native_core::sqlite::{Database, Error};
+use coc_native_core::sqlite::{Database, Error, Value as SqlValue};
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::store::process_ops::get_process_head_json;
+use coc_native_core::store::queue::get_queue_task_row;
 use coc_native_core::store::trigger::{self, TriggerRecord};
 use coc_native_core::triggers::create::{
     build_trigger, plan_monitor_reuse, validate_create_trigger_body,
@@ -155,9 +157,6 @@ struct Answered {
 /// Why a watch was not created.
 #[derive(Debug)]
 pub enum NotCreated {
-    /// This database does not have the chat, or not its workspace; it may still
-    /// wait in Node's queue.
-    UnknownChat,
     Invalid(String),
     /// The chat does not own the pull request, or a fix is in the way.
     Conflict(String),
@@ -165,9 +164,8 @@ pub enum NotCreated {
 }
 
 impl NotCreated {
-    fn text(self) -> String {
+    pub(crate) fn text(self) -> String {
         match self {
-            Self::UnknownChat => "its chat is not stored here".to_owned(),
             Self::Invalid(why) | Self::Conflict(why) | Self::Failed(why) => why,
         }
     }
@@ -261,14 +259,6 @@ impl PrWatches {
             }
         });
         let watches = self.clone();
-        registry.register(store, "repair_now", move |body| {
-            let watches = watches.clone();
-            async move {
-                let id = argument::<Call>(body)?.id;
-                Ok(json!({ "error": watches.tick(id, true).await.err() }))
-            }
-        });
-        let watches = self.clone();
         registry.register(store, "turn_ended", move |body| {
             #[derive(Deserialize)]
             #[serde(rename_all = "camelCase")]
@@ -281,6 +271,18 @@ impl PrWatches {
             async move {
                 let Ended { chat_id, auto_fix } = argument(body)?;
                 let ended = watches.turn_ended(chat_id, auto_fix).await;
+                ended.map(|()| Value::Null).map_err(failed)
+            }
+        });
+        let watches = self.clone();
+        registry.register(store, "end_workspace", move |body| {
+            #[derive(Deserialize)]
+            struct Deleted {
+                workspace: String,
+            }
+            let watches = watches.clone();
+            async move {
+                let ended = watches.end_workspace(argument::<Deleted>(body)?.workspace).await;
                 ended.map(|()| Value::Null).map_err(failed)
             }
         });
@@ -498,7 +500,8 @@ impl PrWatches {
     }
 
     /// Watch the pull request a project thread opened, conflicts included, unless
-    /// that was done before: a watch that was turned off since stays off.
+    /// that was done before: a watch that was turned off since stays off. A plan
+    /// of linked pull requests asks its threads for these fixes itself.
     pub async fn create_once(
         &self,
         workspace: String,
@@ -516,6 +519,9 @@ impl PrWatches {
         // The watch and the note that it was made are one write: a restart in
         // between would turn a watch on again that a person turned off.
         let made = self.add(move |database| {
+            if in_linked_plan(database, &workspace)? {
+                return Ok(None);
+            }
             trigger::ensure_auto_repair_table(database)?;
             if trigger::auto_repair_armed(database, &origin, &pr, &task)? {
                 return Ok(None);
@@ -1000,7 +1006,10 @@ fn create(
     let candidate = new.view()?;
     let chat = &candidate.process_id;
     match workspace_of_chat(database, chat)? {
-        None => return Err(NotCreated::UnknownChat.into()),
+        None => {
+            let why = "PR repair owner workspace is missing or changed";
+            return Err(NotCreated::Conflict(why.to_owned()).into());
+        }
         Some(owner) if owner != workspace => {
             let why = "processId belongs to a different workspace";
             return Err(NotCreated::Invalid(why.to_owned()).into());
@@ -1030,7 +1039,8 @@ fn create(
     Ok((new, Some("trigger-created")))
 }
 
-/// The workspace of a stored chat, by its id or the one it has in the queue.
+/// The workspace of a chat, by its id or the one it has in the queue, where a
+/// chat that has not started yet only is.
 pub(crate) fn workspace_of_chat(database: &Database, chat: &str) -> Result<Option<String>, Error> {
     let other = to_task_id(chat).unwrap_or_else(|| to_queue_process_id(chat));
     for id in [chat, &other] {
@@ -1042,7 +1052,11 @@ pub(crate) fn workspace_of_chat(database: &Database, chat: &str) -> Result<Optio
             });
         }
     }
-    Ok(None)
+    let task = to_task_id(chat).unwrap_or_else(|| chat.to_owned());
+    Ok(get_queue_task_row(database, &task)?.and_then(|row| match row.get("repo_id") {
+        Some(SqlValue::Text(repo)) if !repo.is_empty() => Some(repo.clone()),
+        _ => None,
+    }))
 }
 
 /// Only the chat bound to a pull request may be sent fixes for it. One of a
@@ -1077,6 +1091,13 @@ fn sandbox_gone(database: &Database, workspace: &str) -> Result<bool, Error> {
     let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
     let record = sandbox_record(database, sandbox).map_err(Error::InvalidArgument)?;
     Ok(record.is_nullish() || record.prop("status") == Js::str("removed"))
+}
+
+/// Whether the workspace is the sandbox of a part of an open linked plan.
+fn in_linked_plan(database: &Database, workspace: &str) -> Result<bool, Error> {
+    let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
+    let plans = Plans::new(database.clone()).map_err(Error::InvalidArgument)?;
+    plans.has_thread(sandbox).map_err(Error::InvalidArgument)
 }
 
 /// A look that read the pull request ends a run of failed ones.

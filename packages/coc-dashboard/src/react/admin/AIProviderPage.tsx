@@ -341,7 +341,7 @@ function ProviderConnection({ proxy, onTest }: { proxy: ReturnType<typeof usePro
 }
 
 function ProviderRow({ id, providers, children }: { id: Provider; providers: AdminProviderSettings; children?: ReactNode }) {
-    const { settings, setProviderEnabled, installStatuses, install, quotaData } = providers;
+    const { settings, setProviderEnabled, installStatuses, toolVersions, install, quotaData } = providers;
     const [open, setOpen] = useState(false);
     const name = PROVIDER_LABELS[id];
     const status = rowStatus(id, providers);
@@ -358,7 +358,10 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                     <span className={`aip-chevron${open ? ' is-open' : ''}`} aria-hidden="true">›</span>
                     <ProviderAvatar provider={id} />
                     <span className="aip-row-main">
-                        <span className="aip-provider-main">{name}</span>
+                        <span className="aip-provider-main">
+                            {name}
+                            {toolVersions[id] && <span className="aip-provider-version" data-testid={`provider-version-${id}`}>{tr('admin.toolVersion', { version: toolVersions[id] })}</span>}
+                        </span>
                         <span className={`aip-status is-${status.tone}`} data-testid={`provider-status-${id}`}><i aria-hidden="true" />{status.text}</span>
                     </span>
                 </button>
@@ -366,11 +369,12 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
                 <div className="aip-row-action">
                     {id === 'copilot' ? <span className="aip-provider-meta">{tr('admin.alwaysOn')}</span>
                         : installStatus === 'installing' ? <Spinner size="sm" />
-                            : canInstall ? (
+                            : canInstall ? (<>
+                                <span className="aip-provider-meta" data-testid={`install-note-${id}`}>{tr('admin.installsShippedVersion')}</span>
                                 <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" onClick={() => void install(id as 'codex' | 'claude')} data-testid={`btn-install-${id}`}>
                                     {installStatus === 'install-failed' ? tr('admin.tryAgain') : tr('admin.install')}
                                 </button>
-                            ) : (
+                            </>) : (
                                 <AdminToggle checked={settings.enabled[id]} onChange={on => void setProviderEnabled(id, on)}
                                     aria-label={tr('admin.useName', { name })} data-testid={`toggle-${id}-enabled`} />
                             )}

@@ -205,5 +205,5 @@ async fn a_new_pull_request_is_watched_by_itself_only_once() {
     for _ in 0..2 {
         assert!(matches!(watch("queue_b", "7").await, Err(NotCreated::Conflict(_))));
     }
-    assert!(matches!(watch("queue_new", "7").await, Err(NotCreated::UnknownChat)));
+    assert!(matches!(watch("queue_new", "7").await, Err(NotCreated::Conflict(_))));
 }

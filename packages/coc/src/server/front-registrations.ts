@@ -61,9 +61,7 @@ import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox
 import type { MessagingConnectionOps } from './rpc/messaging-connections';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
-import { scheduleRunsFrontRegistration } from './schedule/front-schedules';
-import { scheduleFrontRegistration } from './schedule/schedule-context';
-import type { ScheduleManager } from './schedule/schedule-manager';
+import type { FrontSchedules } from './schedule/front-schedules';
 import { remoteServersFrontRegistration, type FrontRemoteServers } from './servers/front-remote-servers';
 import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { skillsFrontRegistration } from './skills/front-registration';
@@ -84,7 +82,7 @@ export interface FrontRegistrationDeps {
     admin: AdminFrontDeps['admin'];
     dataDir: string;
     store: ProcessStore;
-    scheduleManager: ScheduleManager;
+    schedules: FrontSchedules;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastGitInfoRefreshed' | 'broadcastFileEvent' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
@@ -177,7 +175,7 @@ export interface FrontRegistrationDeps {
 }
 
 export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistration[] {
-    const { dataDir, store, scheduleManager: manager, config, cronEnabled } = deps;
+    const { dataDir, store, config, cronEnabled } = deps;
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
         accountChatsFrontRegistration(deps),
@@ -224,8 +222,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
-        scheduleFrontRegistration({ dataDir, store, manager }),
-        scheduleRunsFrontRegistration(deps),
+        deps.schedules.front(deps.getWsServer),
         serverBrowserFrontRegistration(deps),
         serverInfoFrontRegistration(deps.serverInfo),
         sideNotesFrontRegistration(),

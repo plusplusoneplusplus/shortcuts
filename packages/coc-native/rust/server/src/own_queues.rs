@@ -182,8 +182,8 @@ impl OwnQueues {
         self.blocking(move |inner| inner.add(task, place)).await
     }
 
-    /// `schedule-task` `{task}`: queue the task of a schedule's run as coc's
-    /// `FrontScheduleManager.queueTask` does, answering `{id}` or `{error}`,
+    /// `schedule-task` `{task}`: queue the task of a schedule's run as
+    /// coc's `schedule-task` query does, answering `{id}` or `{error}`,
     /// which the run records. It goes to the queue of its repo; without one, to
     /// that of its folder or of this process's, as Node's router puts it.
     async fn schedule_task(&self, body: &Value) -> Answer {

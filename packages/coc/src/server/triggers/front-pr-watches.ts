@@ -17,9 +17,6 @@ import type { FrontRegistration } from '../front-events';
 import { findStaleRepairReason, type TriggerWatches, type TriggerWatchesDeps } from './trigger-watches';
 import type { Trigger, TriggerChangeEvent } from './trigger-types';
 
-/** A repair by hand reads the pull request and its failed jobs' logs first. */
-const REPAIR_NOW_TIMEOUT_MS = 10 * 60_000;
-
 export interface FrontPrWatchesDeps extends TriggerWatchesDeps {
     /** The repo of a watch and the account to read it with, never a token. */
     repoScope?: (watch: { workspaceId: string; originId: string }) => Promise<{ repoId: string; scope: object }>;
@@ -42,6 +39,11 @@ export class FrontPrWatches implements TriggerWatches {
         this.tell('changed', { id });
     }
 
+    /** A sandbox was deleted: nothing is left for the watches of its workspace to fix. */
+    endWorkspace(workspace: string): void {
+        this.tell('end_workspace', { workspace });
+    }
+
     shutdownAll(): void {
         this.tell('stop', {});
     }
@@ -56,11 +58,6 @@ export class FrontPrWatches implements TriggerWatches {
 
     releaseStaleRepair(id: string, deliveryId: string, reason: string): Promise<void> {
         return this.channel.call('pr_watches', 'release', { id, deliveryId, reason });
-    }
-
-    async repairNow(id: string): Promise<void> {
-        const { error } = await this.channel.call<{ error: string | null }>('pr_watches', 'repair_now', { id }, REPAIR_NOW_TIMEOUT_MS);
-        if (error) {throw new Error(error);}
     }
 
     /**

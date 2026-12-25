@@ -131,12 +131,6 @@ pub async fn forge_git_read_blob(
     .await
 }
 
-/// `getRemoteUrl`: `null` when the remote is missing or anything fails.
-#[napi]
-pub async fn forge_git_remote_url(repo_root: String, remote: String) -> Result<Option<String>> {
-    with_repo(repo_root, move |repo| Ok(repo.remote_url(&remote))).await
-}
-
 /// `detectRemoteUrl`: `origin`, else the first remote; `null` for none.
 #[napi]
 pub async fn forge_git_detect_remote_url(repo_root: String) -> Result<Option<String>> {
