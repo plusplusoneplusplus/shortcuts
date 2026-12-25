@@ -55,6 +55,15 @@ fn invalid_utf8_task_text_is_readable_but_cannot_be_saved_or_changed() {
     assert_eq!(fs::read(&path).unwrap(), original);
 }
 
+#[test]
+fn writing_a_task_folder_keeps_the_existing_refusal() {
+    let world = World::new(&json!({}));
+    let repo = world.repo(&json!("ws-a"));
+    let expected =
+        Failure::Refused(Refusal { status_code: 400, error: "Path is not a file".into() });
+    assert_eq!(repo.write("feature", "text", None, "").unwrap_err(), expected);
+}
+
 fn members(v: &Value) -> Vec<MemberRoot> {
     list(v)
         .map(|m| MemberRoot {

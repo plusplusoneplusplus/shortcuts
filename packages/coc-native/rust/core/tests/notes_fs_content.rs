@@ -119,6 +119,23 @@ fn read_replaces_invalid_utf8_the_way_node_does() {
 }
 
 #[test]
+fn write_to_a_folder_keeps_the_original_rename_error() {
+    let root = TempDir::new("write-folder");
+    let folder = root.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let expected_temp = root.path().join("reference.tmp");
+    fs::write(&expected_temp, "text").unwrap();
+    let expected = fs::rename(&expected_temp, &folder).unwrap_err();
+    let ContentError::Io(actual) =
+        write_note(root.path(), "folder", "text", None, selected_root()).unwrap_err()
+    else {
+        panic!("expected an I/O error");
+    };
+    assert_eq!(actual.raw_os_error(), expected.raw_os_error());
+    assert!(folder.is_dir());
+}
+
+#[test]
 fn read_refuses_to_escape_a_selected_root() {
     let root = TempDir::new("read-escape");
     write_file(&root.path().parent().unwrap().join("outside-secret.md"), "secret");

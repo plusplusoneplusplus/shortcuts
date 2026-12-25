@@ -134,9 +134,12 @@ pub(super) fn is_binary(bytes: &[u8]) -> bool {
 /// file is written in place, as it always has been.
 pub fn write_blob(root: &Path, relative: &str, content: &str) -> Result<(), RepoFilesError> {
     let path = resolve_in_root(root, relative)?;
-    match fs::read(&path) {
-        Ok(existing) if std::str::from_utf8(&existing).is_err() => {
-            return Err(RepoFilesError::InvalidUtf8);
+    match fs::metadata(&path) {
+        Ok(metadata) if metadata.is_file() => {
+            let existing = fs::read(&path)?;
+            if std::str::from_utf8(&existing).is_err() {
+                return Err(RepoFilesError::InvalidUtf8);
+            }
         }
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

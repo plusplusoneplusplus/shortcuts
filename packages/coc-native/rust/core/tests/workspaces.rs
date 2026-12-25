@@ -27,6 +27,20 @@ fn project_text_writes_refuse_invalid_utf8_but_binary_writes_still_work() {
     assert_eq!(fs::read(root.to_owned() + "/new.txt").unwrap(), b"new");
 }
 
+#[test]
+fn project_text_write_reports_folder_as_before() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join("folder")).unwrap();
+    let root = root.path().to_str().unwrap();
+    for path in ["folder", ""] {
+        let expected = project_files::write(root, path, b"text").unwrap_err();
+        let actual = project_files::write_text(root, path, "text").unwrap_err();
+        assert_eq!(actual, expected);
+    }
+    let error = project_files::write_text(root, "folder", "text").unwrap_err();
+    assert_eq!((error.kind, error.message.as_str()), ("path", "A folder with that name exists"));
+}
+
 fn items(value: &Js) -> Vec<Js> {
     match value {
         Js::Arr(items) => items.clone(),

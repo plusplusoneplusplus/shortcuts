@@ -159,8 +159,13 @@ pub fn write_note(
 ) -> Result<WriteOutcome, ContentError> {
     let resolved = resolve_content_path(notes_root, requested_path, options)?;
 
-    match fs::read(&resolved) {
-        Ok(bytes) if std::str::from_utf8(&bytes).is_err() => return Err(ContentError::InvalidUtf8),
+    match fs::metadata(&resolved) {
+        Ok(metadata) if metadata.is_file() => {
+            let bytes = fs::read(&resolved).map_err(ContentError::Io)?;
+            if std::str::from_utf8(&bytes).is_err() {
+                return Err(ContentError::InvalidUtf8);
+            }
+        }
         Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(ContentError::Io(error)),

@@ -225,6 +225,18 @@ fn write_refuses_to_overwrite_invalid_utf8_without_changing_bytes() {
     assert_eq!(fs::read(path).unwrap(), original);
 }
 
+#[test]
+fn write_to_a_folder_keeps_the_original_io_error() {
+    let dir = repo();
+    let folder = dir.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let expected = fs::write(&folder, "text").unwrap_err();
+    let RepoFilesError::Io(actual) = write_blob(dir.path(), "folder", "text").unwrap_err() else {
+        panic!("expected an I/O error");
+    };
+    assert_eq!(actual.raw_os_error(), expected.raw_os_error());
+}
+
 #[cfg(unix)]
 #[test]
 fn symlinks_inside_the_root_are_followed() {
