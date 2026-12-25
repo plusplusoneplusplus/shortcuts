@@ -34,13 +34,14 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     let chat: string;
     /** A chat for the agent to find. */
     let other: string;
-    let turns = 0;
     /** Ids made along the way, and what the comparison calls them. */
     let made: [id: string, name: string][] = [];
 
     const client = <T extends Parameters<typeof createClient>[0]>(service: T) =>
         createClient(service, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
     const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 15_000, interval: 50 });
+    const said = (message: Message) => message.parts.map(part => part.kind.case === 'text' ? part.kind.value : '').join('');
+    /** The finished replies, each with the message before it. */
     const replies = async () => {
         const messages: Message[] = [];
         let pageToken = '';
@@ -49,18 +50,28 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             messages.unshift(...page.messages);
             pageToken = page.nextPageToken;
         } while (pageToken);
-        return messages.filter(message => message.role === Role.ASSISTANT)
-            .map(message => message.parts.map(part => part.kind.case === 'text' ? part.kind.value : '').join(''));
+        return messages.flatMap((message, at) => message.role === Role.ASSISTANT && !message.streaming
+            ? [{ id: message.id, text: said(message), to: at > 0 ? said(messages[at - 1]) : '' }] : []);
     };
-    /** The answer of the endpoint to what the agent asked in this turn. */
-    const answer = async () => {
-        turns++;
-        // A call is answered as one server-sent event, a list as plain JSON.
-        return until(async () => JSON.parse((await replies())[turns - 1].replace(/^[^{]*/, '')).result);
+    /** The reply that `act` brings, to `text` if given. */
+    const replyTo = async (act: () => Promise<unknown>, text?: string) => {
+        const before = new Set((await replies()).map(reply => reply.id));
+        await act();
+        return until(async () => {
+            const reply = (await replies()).find(({ id, to }) => !before.has(id) && (text === undefined || to === text));
+            expect(reply, `a reply to ${text}`).toBeDefined();
+            return reply!.text;
+        });
     };
+    /** What the endpoint answered: a call as one server-sent event, a list as plain JSON. */
+    const answerIn = (reply: string) => JSON.parse(reply.replace(/^[^{]*/, '')).result;
+    /** The answer in the reply that opens a new chat. */
+    const firstAnswer = async () =>
+        answerIn(await until(async () => { const all = await replies(); expect(all).toHaveLength(1); return all[0].text; }));
+    const send = async (text: string) =>
+        answerIn(await replyTo(() => client(ChatService).sendMessage({ chatId: chat, text, workspaceId: project }), text));
     const ask = async (text: string) => {
-        await client(ChatService).sendMessage({ chatId: chat, text, workspaceId: project });
-        const result = await answer();
+        const result = await send(text);
         answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
             .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{8}-\d{6}-\d+/g, '<shot>').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
@@ -102,7 +113,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         // The project's own chat, whose turns have the decision tools too.
         const created = await client(ChatService).createChat({ repoId: project, text: 'COCLIST', title: 'Tools', model: { provider: 'freehand' } });
         chat = created.chat!.id;
-        expect((await answer()).tools.length).toBeGreaterThan(5);
+        expect((await firstAnswer()).tools.length).toBeGreaterThan(5);
     }, 180_000);
     afterAll(async () => {
         await front?.close();
@@ -214,9 +225,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             const waiting = await until(() => { const sent = got.find(message => message.request?.command.action === 'wait'); expect(sent).toBeDefined(); return sent!; });
             await client(ChatService).stopChat({ id: chat, workspaceId: project });
             await until(() => expect(got).toContainEqual({ type: 'browser-command-cancel', id: waiting.request!.id }));
-            // Until the turn has ended, what it said so far may still go.
             await until(async () => expect((await client(ChatService).getChat({ id: chat, workspaceId: project })).chat!.state).not.toBe(ChatState.WORKING));
-            turns = (await replies()).length;
         } finally {
             window.close();
         }
@@ -296,9 +305,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const posted = await call('request_decision', card);
         const id = JSON.parse(posted.text).decision_id as string;
         expect((await decisions()).map(d => [d.id, d.question, d.state])).toEqual([[id, 'Which color?', 'open']]);
-        await client(ChatService).answerQuestion({ chatId: chat, questionId: id, answer: 'Blue' });
-        turns++;
-        await until(async () => expect(await replies()).toHaveLength(turns));
+        await replyTo(() => client(ChatService).answerQuestion({ chatId: chat, questionId: id, answer: 'Blue' }));
         expect((await decisions())[0]).toMatchObject({ state: 'answered', chosen: 1, answeredBy: 'user' });
         await expect(client(ChatService).answerQuestion({ chatId: chat, questionId: id, answer: 'Red' })).rejects.toThrow(/answered/);
 
@@ -312,12 +319,9 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const open = async () => (await client(ChatService).getChat({ id: chat, workspaceId: project, view: ChatView.FULL })).chat!.pendingQuestions;
         const color = { question: 'Which color?', type: 'select', options: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }] };
         const ask = async (...questions: object[]) => {
-            turns++;
             const already = (await open()).length;
-            await client(ChatService).sendMessage({ chatId: chat, text: `COCTOOL ask_user ${JSON.stringify({ questions })}`, workspaceId: project });
-            await until(async () => expect(await replies()).toHaveLength(turns));
+            const result = await send(`COCTOOL ask_user ${JSON.stringify({ questions })}`);
             const posted = (await open()).slice(already);
-            const { result } = JSON.parse((await replies())[turns - 1].replace(/^[^{]*/, ''));
             const { batchId, questionIds } = JSON.parse(result.content[0].text) as { batchId: string; questionIds: string[] };
             made.push([batchId, `<batch ${made.length}>`], ...questionIds.map((id, at): [string, string] => [id, `<question ${made.length + at}>`]));
             expect(posted.map(question => question.id)).toEqual(questionIds);
@@ -325,9 +329,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         };
 
         const [tapped] = await ask(color);
-        await client(ChatService).answerQuestion({ chatId: chat, questionId: tapped, answer: 'blue' });
-        turns++;
-        await until(async () => expect(await replies()).toHaveLength(turns));
+        await replyTo(() => client(ChatService).answerQuestion({ chatId: chat, questionId: tapped, answer: 'blue' }));
         expect(await open()).toEqual([]);
 
         const [said, left] = await ask(color, { question: 'Why?', type: 'text' });
@@ -429,8 +431,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         made.push([chat, '<first chat>']);
         // From here on the agent is the one of the project's own chat, which has the tools for its threads.
         chat = (await client(ChatService).createChat({ projectId: project, text: 'COCLIST', title: 'Main', model: { provider: 'freehand' } })).chat!.id;
-        turns = 0;
-        expect((await answer()).tools.map((tool: { name: string }) => tool.name)).toContain('project_threads');
+        expect((await firstAnswer()).tools.map((tool: { name: string }) => tool.name)).toContain('project_threads');
         const thread = (await client(ChatService).createChat({ repoId: project, text: 'grey horse', title: 'Donkey', model: { provider: 'freehand' } })).chat!.id;
         made.push([thread, '<thread>']);
         await until(async () => expect((await client(ChatService).listMessages({ chatId: thread, workspaceId: project })).messages).toHaveLength(2));
