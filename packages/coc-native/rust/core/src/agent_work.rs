@@ -364,7 +364,8 @@ mod tests {
 
     #[test]
     fn a_process_that_has_ended_is_listed_while_its_pid_is_held() {
-        const GONE: u32 = 2_147_483_646;
+        // No process gets these: `ps` on macOS refuses a PID above its largest.
+        const GONE: u32 = if cfg!(target_os = "macos") { 99_999 } else { 2_147_483_646 };
         let me = std::process::id();
         let row = ProcessRow { pid: GONE, ppid: me, pgid: None, name: "agent".into() };
         let held = HashMap::from([(GONE, (row.clone(), "a".to_owned()))]);
