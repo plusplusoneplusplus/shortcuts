@@ -56,6 +56,20 @@ test("ci builds the image (no push) and smoke-tests health, loopback-only bind, 
     assert.match(job, /docker run --rm --entrypoint coc coc:ci --version/);
 });
 
+test("the image without Node comes from the server archive, is tried on Linux and never pushed", () => {
+    const job = /^  server-archive:\n[\s\S]*?(?=\n  [\w-]+:\n)/m.exec(release)[0];
+    assert.match(job, /if: startsWith\(matrix\.triple, 'linux-'\)\n\s+run: bash scripts\/ci\/smoke-server-image\.sh server-archive$/m);
+    assert.doesNotMatch(job, /docker\/login-action|docker push|push: true/);
+    assert.doesNotMatch(/^  build-docker:\n[\s\S]*?(?=\n  [\w-]+:\n)/m.exec(release)[0], /server\.Dockerfile/);
+
+    const image = readFileSync(new URL("../docker/server.Dockerfile", import.meta.url), "utf8");
+    assert.doesNotMatch(image, /^FROM (?!debian:bookworm-slim)/m);
+    assert.doesNotMatch(image.replace(/^\s*#.*$/gm, ""), /\b(node|npm)\b/);
+    // Both images have the same GitHub CLI until this one replaces the other.
+    const cli = text => text.match(/^ARG GH_.*$/gm);
+    assert.deepEqual(cli(image), cli(readFileSync(new URL("../Dockerfile", import.meta.url), "utf8")));
+});
+
 test("docker-build-smoke is a required job in the ci gate", () => {
     // The gate checks every job it needs (toJSON(needs)), so being listed is enough.
     assert.ok(loadWorkflow().jobs.ci.needs.includes("docker-build-smoke"));

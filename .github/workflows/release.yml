@@ -559,6 +559,11 @@ jobs:
         shell: bash
         run: node scripts/smoke-server-archive.mjs server-archive/coc-server-*.tar.gz
 
+      # Not the image a release pushes (build-docker), which still has Node.
+      - name: Build and try the server image without Node
+        if: startsWith(matrix.triple, 'linux-')
+        run: bash scripts/ci/smoke-server-image.sh server-archive
+
       - name: Upload the server archive
         uses: actions/upload-artifact@v4
         with:
