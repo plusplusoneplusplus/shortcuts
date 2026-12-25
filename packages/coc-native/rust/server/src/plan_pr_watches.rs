@@ -215,8 +215,8 @@ async fn read(pull_requests: &Actions, repo: &str, number: f64) -> Result<Looked
     }
 }
 
-/// Whether there is such a chat.
-fn annotate(database: &Database, chat: &str, mark: Js) -> Result<bool, SqliteError> {
+/// Show the pull request `mark` in the chat of its plan; false without such a chat.
+pub(crate) fn annotate(database: &Database, chat: &str, mark: Js) -> Result<bool, SqliteError> {
     let head = get_process_head_json(database, chat, true)?;
     let Some(head) = head.as_deref().and_then(Js::parse) else { return Ok(false) };
     let mut metadata = match head.prop("metadata") {
