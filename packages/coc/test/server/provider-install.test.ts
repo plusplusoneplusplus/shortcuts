@@ -1,5 +1,5 @@
 /**
- * Optional provider SDK installs (ExtensionService.InstallExtension, providers) and their
+ * What Node tells coc-server about optional provider SDK installs, and their
  * status. No real npm installs run: the test packages are already installed.
  */
 
@@ -8,9 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { createRequire } from 'module';
-import { Code } from '@connectrpc/connect';
 import {
-    installProviderSdk,
     clearInstallStates,
     getInstallState,
     getResolvedInstallState,
@@ -62,29 +60,6 @@ describe('Provider SDK installs', () => {
             expect(shipped.dependencies['@openai/codex-sdk']).toBe(CODEX_SDK_VERSION);
             expect(providerInstallSpec('codex')).toBe(`@openai/codex-sdk@${CODEX_SDK_VERSION}`);
             expect(providerInstallSpec('unknown')).toBeUndefined();
-        });
-    });
-
-    describe('installProviderSdk', () => {
-        it('rejects an unknown provider as InvalidArgument', () => {
-            expect(() => installProviderSdk('unknown', dataDir)).toThrow(expect.objectContaining({ code: Code.InvalidArgument }));
-        });
-
-        it('answers installed (and re-registers) when the package is already there', () => {
-            expect(installProviderSdk('codex', dataDir)).toMatchObject({ status: 'installed' });
-            expect(installProviderSdk('claude', dataDir)).toMatchObject({ status: 'installed' });
-            expect(getInstallState('claude').status).toBe('installed');
-        });
-
-        it('fails as Internal when the install directory is missing', () => {
-            const badDir = path.join(os.tmpdir(), 'no-such-dir-' + Date.now());
-            expect(() => installProviderSdk('codex', badDir)).toThrow(expect.objectContaining({ code: Code.Internal }));
-        });
-
-        it('fails as Internal when the install directory is a file', () => {
-            const file = path.join(dataDir, 'not-a-dir');
-            fs.writeFileSync(file, '');
-            expect(() => installProviderSdk('codex', file)).toThrow(expect.objectContaining({ code: Code.Internal }));
         });
     });
 

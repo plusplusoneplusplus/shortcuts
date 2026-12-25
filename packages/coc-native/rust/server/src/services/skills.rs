@@ -71,7 +71,6 @@ use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::{Picked, Place};
 use crate::rpc::{self, Upstream};
-use crate::stores::Stores;
 
 const CONTEXT_QUERY: &str = "skill-context";
 const ASKING: &str = "asking Node for the skill folders";
@@ -990,10 +989,8 @@ struct Installed {
 #[derive(Clone)]
 pub(super) struct Skills {
     node: Upstream,
-    /// Holds the repos' own settings; `None` while Node owns it.
-    chats: Option<ChatDatabase>,
-    /// Whether this process writes the settings files.
-    settings: bool,
+    /// Holds the repos' own settings.
+    chats: ChatDatabase,
 }
 
 /// Runs a change on its own task: a client that goes away must not leave it
@@ -1006,19 +1003,8 @@ async fn to_the_end<T: Send + 'static>(
 }
 
 impl Skills {
-    pub(super) fn new(node: &Upstream, stores: &Stores) -> Self {
-        Self { node: node.clone(), chats: stores.chats.clone(), settings: stores.settings.is_some() }
-    }
-
-    /// Whether this process writes the settings of a repo, or without one the
-    /// Global ones.
-    fn check_owner(&self, repo_id: &str) -> Result<(), Answer> {
-        let ours = if repo_id.is_empty() { self.settings } else { self.chats.is_some() };
-        if ours {
-            Ok(())
-        } else {
-            Err(Answer::Decline)
-        }
+    pub(super) fn new(node: &Upstream, chats: &ChatDatabase) -> Self {
+        Self { node: node.clone(), chats: chats.clone() }
     }
 
     async fn changed(&self) {
@@ -1034,7 +1020,6 @@ impl Skills {
             return Err(invalid("source is required"));
         }
         if req.kind == ExtensionKind::SkillFolder as i32 {
-            self.check_owner(&req.repo_id)?;
             let extension = to_the_end(self.add_folder(req.repo_id, source)).await?;
             let extension = Some(extension);
             return Ok(InstallExtensionResponse { extension, ..Default::default() });
@@ -1052,10 +1037,11 @@ impl Skills {
     }
 
     pub(super) async fn delete(self, req: DeleteExtensionRequest) -> Result<(), Answer> {
-        let Some((kind, key)) = parse_id(&req.id) else { return Err(Answer::Decline) };
+        let Some((kind, key)) = parse_id(&req.id) else {
+            return Err(invalid("not the id of a skill"));
+        };
         let key = key.to_owned();
         if kind == ExtensionKind::SkillFolder {
-            self.check_owner(&req.repo_id)?;
             return to_the_end(self.remove_folder(req.repo_id, key)).await;
         }
         to_the_end(async move {
@@ -1078,7 +1064,6 @@ impl Skills {
             if extension.auto_detect == ExtensionSetting::Unspecified as i32 {
                 return Err(invalid("auto_detect must be ON or OFF"));
             }
-            self.check_owner("")?;
             let on = extension.auto_detect == ExtensionSetting::On as i32;
             let change = move |skills: &mut Js| skills.set("autoDetectDefaultFolders", on.into());
             to_the_end(async move { self.change_config(change).await }).await?;
@@ -1102,12 +1087,6 @@ impl Skills {
             return Err(invalid("repo_id is required for repo_setting"));
         }
         // Both, before anything is written.
-        if global {
-            self.check_owner("")?;
-        }
-        if repo {
-            self.check_owner(&req.repo_id)?;
-        }
         let (name, repo_id) = (name.to_owned(), req.repo_id);
         let off = |setting: i32| setting == ExtensionSetting::Off as i32;
         let (global_off, repo_off) = (off(extension.global_setting), off(extension.repo_setting));
@@ -1179,9 +1158,8 @@ impl Skills {
         key: &'static str,
         change: impl FnOnce(&mut Vec<String>) + Send + 'static,
     ) -> Result<(), Answer> {
-        let chats = self.chats.as_ref().ok_or(Answer::Decline)?;
         let id = repo_id.to_owned();
-        with_database(chats, move |database, data_dir| {
+        with_database(&self.chats, move |database, data_dir| {
             let missing = || not_found(format!("repo {id} not found"));
             let save = |error| failed("saving the repo's skill settings", error);
             // One step with the read, so that no change undoes another.

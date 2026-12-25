@@ -2,7 +2,7 @@
 //! of its own opens a session with just that server and answers the page to
 //! open. The CLI listens for the browser's answer and saves the token in
 //! `~/.copilot/mcp-oauth-config`, so it runs until the sign-in ends or was
-//! given up. The same as coc's `server/mcp-oauth/mcp-oauth-initiator.ts`.
+//! given up.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -250,5 +250,13 @@ mod tests {
         let said =
             event("assistant.message", r#"{"serverName":"a","content":"mcp.oauth_required"}"#);
         assert_eq!(wants_sign_in(&said, "a"), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_server_ends_with_its_own_message() {
+        let limit = Duration::from_secs(1);
+        let silent = std::future::pending::<Result<(), String>>();
+        assert_eq!(within(limit, "too slow", silent).await, Err("too slow".into()));
+        assert_eq!(within(limit, "too slow", async { Ok(1) }).await, Ok(1));
     }
 }

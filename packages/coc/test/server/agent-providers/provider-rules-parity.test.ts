@@ -7,15 +7,17 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { expect, it } from 'vitest';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { QuotaPauseWatcher } from '../../../src/server/agent-providers/quota-pause-watcher';
 import { RestartResumeService } from '../../../src/server/agent-providers/restart-resume';
 import { UsageLimitRetryService } from '../../../src/server/agent-providers/usage-limit-retry';
 import {
-    clearProviderModelCache, getProviderEffortTiers, getProviderModelSettings, queryProviderModel, replaceProviderEffortTiers,
-    replaceProviderModelEfforts, setProviderEnabledModels, type AgentProvidersRouteContext,
-} from '../../../src/server/agent-providers/agent-providers-routes';
+    checkAgentProvider, checkEffortTiers, checkEffortTiersOffered, cleanModelEfforts, providerModelSettings, updateProviderModelSettings,
+} from '@plusplusoneplusplus/coc-native';
+import { getDefaultEffortTiers, mergeEffortTiersWithDefaults } from '../../../src/agents';
+import { queryProviderModel, type AgentProvidersRouteContext } from '../../../src/server/agent-providers/agent-providers-routes';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -193,24 +195,37 @@ async function modelSettings(): Promise<unknown[]> {
             } as any;
             return {
                 runtimeConfigService: { config: { claude: { enabled: true } } }, getCopilotSdkService: () => service, getClaudeSdkService: () => service,
-                getFreehandSdkService: () => service, loadConfigFile: () => config, updateConfigFile: async (_path: string, change: (current: unknown) => unknown) => { written.push(change(config)); }, getConfigFilePath: () => 'config.yaml',
+                getFreehandSdkService: () => service,
             } as any;
         };
         const attempt = async (name: string, run: () => unknown) => {
             written.length = 0;
             queried = undefined;
-            clearProviderModelCache();
             try { results.push(stable([name, await run(), [...written], queried])); }
-            catch (error) { results.push(stable([name, { code: (error as any).code, message: (error as Error).message }, [...written], queried])); }
+            catch (error) {
+                const { code, message } = error instanceof ConnectError ? error : new ConnectError((error as Error).message, Code.InvalidArgument);
+                results.push(stable([name, { code, message }, [...written], queried]));
+            }
         };
         const ctx = make(catalog);
-        await attempt('settings', () => getProviderModelSettings(config, provider));
-        await attempt('enable', () => setProviderEnabledModels(ctx, provider, ['x', 'y']));
-        await attempt('efforts', () => replaceProviderModelEfforts(ctx, provider, { a: 'low', b: '', '': 'high', 7: 'max' }));
-        await attempt('tiers', () => getProviderEffortTiers(ctx, provider));
+        // As coc-server's ExtensionService puts the rules together (`agent_providers.rs`).
+        const save = (update: object) => { written.push({ ...config, models: updateProviderModelSettings(config?.models, provider, update) }); };
+        const merged = (saved: any) => ({ effortTiers: mergeEffortTiersWithDefaults(provider, saved), defaults: getDefaultEffortTiers(provider) ?? {} });
+        const change = (update: any, answer: unknown) => { checkAgentProvider(provider); save(update); return answer; };
+        const replaceTiers = (next: any, models: any[]) => {
+            checkAgentProvider(provider);
+            const effortTiers = checkEffortTiers(next);
+            checkEffortTiersOffered(provider, effortTiers, models);
+            return change({ effortTiers }, merged(effortTiers));
+        };
+        const efforts = cleanModelEfforts({ a: 'low', b: '', '': 'high', 7: 'max' });
+        await attempt('settings', () => providerModelSettings(config?.models, provider));
+        await attempt('enable', () => change({ enabled: ['x', 'y'] }, ['x', 'y']));
+        await attempt('efforts', () => change({ reasoningEfforts: efforts }, efforts));
+        await attempt('tiers', () => { checkAgentProvider(provider); return merged(providerModelSettings(config?.models, provider).effortTiers); });
         for (const next of tiers) {
-            await attempt('replaceTiers', () => replaceProviderEffortTiers(ctx, provider, next));
-            await attempt('replaceTiers without a catalog', () => replaceProviderEffortTiers(make([]), provider, next));
+            await attempt('replaceTiers', () => replaceTiers(next, catalog));
+            await attempt('replaceTiers without a catalog', () => replaceTiers(next, []));
         }
         for (const error of errors) await attempt('query', () => queryProviderModel(make([], error), provider, { prompt: ' hi ', model: ' ' }));
         for (const timeoutMs of [0, 5, 90_000.5, 1e9, NaN, -4]) await attempt('query timeout', () => queryProviderModel(ctx, provider, { prompt: 'hi', model: ' m ', timeoutMs }));

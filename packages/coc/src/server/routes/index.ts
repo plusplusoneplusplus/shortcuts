@@ -46,7 +46,6 @@ import { ProcessMessageDeliveryService } from '../processes/process-message-deli
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
-import { createLanguageServerOps } from '../language-servers';
 import { createFrontVoiceOps } from '../voice/front-voice';
 import { createMissingVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
@@ -54,17 +53,13 @@ import { setPageCommentListener } from '../comments/page-comments';
 import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
-import { createSkillOps } from '../skills/skill-ops';
+import { createSkillOps, type SkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps, type McpConfigOps } from './mcp-config-ops';
-import { createMcpExtensions } from '../rpc/mcp-extensions';
 import type { ChangeFeed } from '../rpc/change-feed';
-import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
-import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { registerNotesImageRoutes } from '../notes/notes-handler';
-import { readRepoPreferences, updateRepoPreferences } from '../preferences-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
@@ -83,11 +78,10 @@ import type { NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { createFrontTerminalOps } from '../terminal/front-terminals';
 import { createMissingTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
-import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
-import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, updateConfigFile, getConfigFilePath } from '../../config';
+import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
@@ -128,19 +122,18 @@ import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-types';
 import type { WakeupStore } from '../cron/wakeup-types';
 import type { FrontPrWatches } from '../triggers/front-pr-watches';
-import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
+import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, type McpOauthOpsContext } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
 import type { ProjectFrontDeps } from '../workspaces/front-projects';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
-import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
-import type { ExtensionServiceDeps } from '../rpc/extension-service';
+import type { AgentProvidersFrontDeps } from '../agent-providers/front-agent-providers';
 import type { SettingServiceDeps } from '../rpc/setting-service';
 import { checkSdkAvailability } from '../agent-providers/sdk-availability';
 import { agentCatalogInServer } from '../../agents/server-agent-catalog';
 import { readServerQuota } from '../agent-providers/front-agent-providers';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
-import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
+import { warmProviders, type AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
@@ -277,7 +270,10 @@ export interface RpcRouteDeps {
     chatUpdates: ChatUpdates;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ChatProvider>;
-    extensions: ExtensionServiceDeps;
+    /** The skills among a chat's slash commands. */
+    chatSkills: Pick<SkillOps, 'list'>;
+    /** What sign-ins to MCP servers share with coc-server; absent when MCP OAuth is off. */
+    mcpSignIns?: McpOauthOpsContext;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Compacts a chat for somebody in a chat app. */
     compactFromMessaging: MessagingCompactor;
@@ -290,7 +286,7 @@ export interface RpcRouteDeps {
     projectActivity: ProjectActivityOps;
     projects: ProjectServiceDeps & ProjectFrontDeps;
     promptSuggestions: PromptSuggestionOps;
-    providers?: ProviderExtensionDeps;
+    providers?: AgentProvidersFrontDeps;
     pullRequestActions: PullRequestActions;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
@@ -785,30 +781,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     registerScheduleRoutes(routes, schedules);
 
-    // MCP sign-in ops (feature-flagged via mcpOauth.enabled), called by
-    // ExtensionService (rpc/mcp-auth.ts).
-    let mcpAuthOps: McpOauthOps | undefined;
-    if (opts.mcpOauthManager) {
-        mcpAuthOps = createMcpOauthOps({
-            dataDir,
-            startTeamsOAuth: (serverUrl, context) => teamsMessagingManager.startOAuth(serverUrl, context),
-            cancelTeamsOAuth: requestId => teamsMessagingManager.cancelOAuth(requestId),
-            isTeamsOAuthPending: requestId => teamsMessagingManager.isOAuthPending(requestId),
-            manager: opts.mcpOauthManager,
-            store,
-            executeFollowUp: (processId, message) => bridge.executeFollowUp(processId, message),
-            aiService: opts.resolvedConfig?.mcpOauth?.enabled === false ? undefined : resolvedAiService,
-            resolveWorkspaceRoot: async (workspaceId) => {
-                const workspaces = await store.getWorkspaces();
-                return workspaces.find(w => w.id === workspaceId)?.rootPath;
-            },
-            resolveWorkspaceServer: async (workspaceId, serverName) => {
-                const workspace = (await store.getWorkspaces()).find(w => w.id === workspaceId);
-                if (!workspace) return undefined;
-                return (await resolveWorkspaceMcp({ store, dataDir, workspace })).servers[serverName]?.config;
-            },
-        });
-    }
+    // What sign-ins to MCP servers need of this process (`mcpOauth.enabled`).
+    const mcpSignIns: McpOauthOpsContext | undefined = opts.mcpOauthManager && {
+        cancelTeamsOAuth: requestId => teamsMessagingManager.cancelOAuth(requestId),
+        isTeamsOAuthPending: requestId => teamsMessagingManager.isOAuthPending(requestId),
+        store,
+        executeFollowUp: (processId, message) => bridge.executeFollowUp(processId, message),
+        aiService: opts.resolvedConfig?.mcpOauth?.enabled === false ? undefined : resolvedAiService,
+    };
 
     // Agent providers route — always registered, reads live config + SDK state.
     let agentProvidersContext: AgentProvidersRouteContext | undefined;
@@ -841,8 +821,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             },
             getFreehandSdkService: () => sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND) ?? undefined,
             configPath,
-            loadConfigFile,
-            updateConfigFile,
             getConfigFilePath,
         };
         agentProvidersQuotaCache = new AgentProvidersQuotaCache(agentProvidersCtx, agentCatalogInServer() ? { read: () => readServerQuota(agentProvidersCtx) } : {});
@@ -893,6 +871,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? [])
             .finally(() => opts.onRestartResumesScheduled?.());
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
+        warmProviders(agentProvidersContext);
     } else {
         opts.onRestartResumesScheduled?.();
     }
@@ -1539,7 +1518,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             queue: queueOps,
             chatGroups: taskGroupService,
             sandboxes: sandboxRpc,
-            extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(mcpConfig), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
+            chatSkills: createSkillOps({ store, dataDir }),
+            mcpSignIns,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 pause: projectPause,
@@ -1566,7 +1546,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ...(agentProvidersContext ? { providers: {
                 agentProviders: agentProvidersContext,
                 getDefaultProvider: concreteDefaultProvider,
-                warmModels: true,
                 // On-demand SDK installs land in coc's own node_modules: __dirname at runtime = dist/server/routes/.
                 cocInstallDir: path.join(__dirname, '../../..'),
                 checkSdks: () => checkSdkAvailability(sdkServiceRegistry),

@@ -1,7 +1,8 @@
 /**
  * ExtensionService's language server calls and its list of canvas extensions
- * must be the same whoever answers them: coc-server's and Node's answers must
- * match, and so must the files they save. The sessions run in one of the two
+ * must be the same whichever way a call comes: straight to coc-server, or
+ * through its Node server (`?node`), as from a phone. The files that are saved
+ * must match too; a snapshot keeps the answers of the saves. The sessions run in one of the two
  * servers (COC_STORE_OWNER_LANGUAGE_SERVERS) and are shared by both; editors
  * must see the same wherever they run. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -16,6 +17,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import { ExtensionService, ProjectService, SettingService } from '@plusplusoneplusplus/coc-api';
 import { createRepoGroup, languageServerConfigPath } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -41,6 +43,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`Rust front extensio
     let repoId: string;
     let root: string;
     const sockets: WebSocket[] = [];
+    const saves: string[] = [];
 
     const same = <T = Answer>(method: string, request: object) => sameServiceAnswer<T>(front.url, ExtensionService, method, request);
     const one = async (method: string, request: object, node: boolean) => {
@@ -49,7 +52,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`Rust front extensio
         return { status, body: body as Answer };
     };
     const get = async (id = repoId) => (await same('getLanguageServers', { repoId: id })).languageServers!;
-    /** Runs a change in Node, then in coc-server from the same start; the answers and the saved files must match. */
+    /** Runs a change through Node, then straight from the same start; the answers and the saved files must match. */
     async function save(request: JsonObject): Promise<Answer> {
         const file = languageServerConfigPath(front.dataDir, repoId);
         const read = () => fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : undefined;
@@ -61,6 +64,10 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`Rust front extensio
         expect(fromRust).toEqual(fromNode);
         expect(JSON.stringify(fromRust.body)).toBe(JSON.stringify(fromNode.body));
         expect(read()).toBe(saved);
+        const { status, body: { languageServers, ...error } } = fromRust;
+        // Without what depends on the tools this machine has, and on CoC's presets.
+        const { definitions, searchPaths, disabled, warnings } = languageServers ?? {};
+        saves.push(loggedAnswer(JSON.stringify(request), status, JSON.stringify({ ...error, definitions, searchPaths, disabled, warnings }), { [process.execPath]: 'NODE', [ECHO_SERVER]: 'ECHO' }));
         return fromRust.body;
     }
     async function sessions(check: (sessions: Session[]) => boolean): Promise<Session[]> {
@@ -139,6 +146,7 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
         expect(await get()).toMatchObject({ status: 'invalid' });
         await save({ languageServers: { disabled: ['go'] }, updateMask: 'disabled' });
         await save({});
+        expectLogged(saves);
     }, 60_000);
 
     it('keep every change made at the same time', async () => {

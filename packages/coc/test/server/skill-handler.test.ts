@@ -1,807 +1,187 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as http from 'http';
-import * as path from 'path';
+/** The skills among a chat's slash commands: which folders they come from, what is read of each, and how long a list is kept. */
 import * as fs from 'fs';
 import * as os from 'os';
-
-// Mock os.homedir to prevent real OneDrive skill directories from polluting tests.
-// eslint-disable-next-line no-var
-var _realHomedir: string;
-
-vi.mock('os', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('os')>();
-    _realHomedir = actual.homedir();
-    return {
-        ...actual,
-        homedir: vi.fn(() => _realHomedir),
-    };
-});
-
-import { registerSkillRoutes } from './helpers/skill-rpc-routes';
-import { skillCache, workspaceSkillCacheKey, loadSkillsForWorkspace } from '../../src/server/skills/skill-handler';
-import { createMockProcessStore } from './helpers/mock-process-store';
-import type { Route } from '../../src/server/types';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ExtensionSetting, SkillOrigin } from '@plusplusoneplusplus/coc-api';
 import { getRepoDataPath, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { ENDEV_STATUS_CACHE_FILE, ENDEV_XDPU_SKILL_NAME } from '../../src/server/endev/endev-detector';
+import { loadSkillsForWorkspace, skillCache } from '../../src/server/skills/skill-handler';
+import { createSkillOps, readSkillFolderConfig } from '../../src/server/skills/skill-ops';
+import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { createMockProcessStore } from './helpers/mock-process-store';
 
-// ============================================================================
-// Test Helpers
-// ============================================================================
+// Skill folders in the home folder of this machine are not looked at.
+vi.mock('os', async importOriginal => {
+    const actual = await importOriginal<typeof import('os')>();
+    return { ...actual, homedir: vi.fn(actual.homedir) };
+});
 
-function createMockResponse(): {
-    res: http.ServerResponse;
-    getStatusCode: () => number;
-    getBody: () => any;
-} {
-    let statusCode = 0;
-    let body = '';
+const ID = 'ws-skills';
+let dir: string;
+let repo: string;
+let dataDir: string;
+let workspaces: WorkspaceInfo[];
+let config: { globalExtraFolders?: unknown; autoDetectDefaultFolders?: unknown } | undefined;
+let store: ReturnType<typeof createMockProcessStore>;
 
-    const res = {
-        writeHead: vi.fn((code: number) => { statusCode = code; }),
-        end: vi.fn((data?: string) => { if (data) body = data; }),
-    } as unknown as http.ServerResponse;
+const folder = (...names: string[]) => {
+    const made = path.join(dir, ...names);
+    fs.mkdirSync(made, { recursive: true });
+    return made;
+};
+const skill = (root: string, name: string, text = `# ${name}`) => {
+    fs.mkdirSync(path.join(root, name), { recursive: true });
+    fs.writeFileSync(path.join(root, name, 'SKILL.md'), text);
+    return path.join(root, name);
+};
+const own = () => path.join(repo, '.github', 'skills');
+const configFile = {
+    loadConfigFile: () => {
+        if (config === undefined) {throw new Error('not a config file');}
+        return { skills: config } as never;
+    },
+    getConfigFilePath: () => 'config.yaml',
+};
+const list = (repoId = ID) => createSkillOps({ store, dataDir, config: configFile }).list(repoId);
+const names = async (repoId = ID) => (await list(repoId)).map(s => s.name).sort();
 
-    return {
-        res,
-        getStatusCode: () => statusCode,
-        getBody: () => { try { return JSON.parse(body); } catch { return body; } },
-    };
-}
+beforeEach(() => {
+    skillCache.clear();
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-skills-')));
+    vi.mocked(os.homedir).mockReturnValue(folder('home'));
+    [repo, dataDir] = [folder('repo'), folder('data')];
+    workspaces = [{ id: ID, name: 'Repo', rootPath: repo }];
+    config = {};
+    store = createMockProcessStore();
+    store.getWorkspaces = vi.fn(async () => workspaces);
+});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-function makeRequest(method: string, url: string, body?: any): http.IncomingMessage {
-    const req = Object.assign(
-        new (require('events').EventEmitter)(),
-        { method, url }
-    ) as unknown as http.IncomingMessage;
-
-    if (body !== undefined) {
-        process.nextTick(() => {
-            (req as any).emit('data', Buffer.from(JSON.stringify(body)));
-            (req as any).emit('end');
+describe('the skills of a repo', () => {
+    it('come with their frontmatter, references and scripts, and no body', async () => {
+        const one = skill(own(), 'one', '---\nname: one\ndescription: A test skill\nversion: 1.2.0\nvariables: [input, context]\noutput: [result, summary]\n---\n\n# One\n');
+        for (const file of ['references/ref1.prompt.md', 'references/ref2.prompt.md', 'scripts/helper.py']) {
+            fs.mkdirSync(path.dirname(path.join(one, file)), { recursive: true });
+            fs.writeFileSync(path.join(one, file), 'x');
+        }
+        const [listed] = await list();
+        expect(listed).toMatchObject({
+            id: 'skill:one', name: 'one', description: 'A test skill', version: '1.2.0', variables: ['input', 'context'], output: ['result', 'summary'],
+            references: ['ref1.prompt.md', 'ref2.prompt.md'], scripts: ['helper.py'], origin: SkillOrigin.REPO, enabled: true, installed: true,
         });
-    } else {
-        process.nextTick(() => (req as any).emit('end'));
-    }
+        expect(listed.body).toBe('');
+    });
 
-    return req;
-}
+    it('are those of the repo, the global folder, extra folders and other repos', async () => {
+        const [extra, everywhere, linked] = [folder('extra'), folder('everywhere'), folder('linked')];
+        skill(own(), 'local');
+        skill(path.join(dataDir, 'skills'), 'global');
+        skill(extra, 'extra');
+        skill(everywhere, 'everywhere');
+        skill(path.join(linked, '.github', 'skills'), 'linked');
+        config = { globalExtraFolders: [everywhere] };
+        workspaces = [{ ...workspaces[0], extraSkillFolders: [extra, linked] }, { id: 'ws-linked', name: 'Linked', rootPath: linked }];
+        const from = Object.fromEntries((await list()).map(s => [s.name, [s.origin, s.path, s.originRepoId]]));
+        expect(from).toEqual({
+            local: [SkillOrigin.REPO, own(), ''], global: [SkillOrigin.GLOBAL, path.join(dataDir, 'skills'), ''],
+            extra: [SkillOrigin.EXTRA_FOLDER, extra, ''], everywhere: [SkillOrigin.GLOBAL_EXTRA_FOLDER, everywhere, ''],
+            linked: [SkillOrigin.LINKED_REPO, path.join(linked, '.github', 'skills'), 'ws-linked'],
+        });
+    });
 
-async function dispatchRoute(
-    routes: Route[],
-    method: string,
-    url: string,
-    body?: any
-): Promise<{ statusCode: number; body: any }> {
-    const { res, getStatusCode, getBody } = createMockResponse();
-    const req = makeRequest(method, url, body);
-
-    // Match routes against pathname only, mirroring the production router which
-    // strips the query string before pattern matching.
-    const qIdx = url.indexOf('?');
-    const pathname = qIdx >= 0 ? url.slice(0, qIdx) : url;
-
-    for (const route of routes) {
-        const pattern = route.pattern;
-        let match: RegExpMatchArray | null = null;
-
-        if (typeof pattern === 'string') {
-            if (pattern === pathname) match = [pathname];
-        } else {
-            match = pathname.match(pattern);
-        }
-
-        if (match && route.method === method) {
-            await route.handler(req, res, match);
-            return { statusCode: getStatusCode(), body: getBody() };
-        }
-    }
-
-    return { statusCode: 404, body: { error: 'No route matched' } };
-}
-
-// ============================================================================
-// Tests
-// ============================================================================
-
-describe('registerSkillRoutes', () => {
-    let routes: Route[];
-    let store: ReturnType<typeof createMockProcessStore>;
-    let workspaceDir: string;
-    const workspaceId = 'ws-test-123';
-    const cacheKey = () => workspaceSkillCacheKey({ id: workspaceId, rootPath: workspaceDir }, path.join(workspaceDir, 'data'));
-
-    beforeEach(() => {
+    it('are kept until the list is forgotten', async () => {
+        const first = skill(own(), 'first');
+        expect(await names()).toEqual(['first']);
+        fs.rmSync(first, { recursive: true });
+        skill(own(), 'second');
+        expect(await names()).toEqual(['first']);
         skillCache.clear();
-        routes = [];
-        workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-api-'));
-        // Point homedir to a temp dir so OneDrive skill scanning doesn't pick up real user skills.
-        vi.mocked(os.homedir).mockReturnValue(workspaceDir);
-        store = createMockProcessStore({
-            initialWorkspaces: [{
-                id: workspaceId,
-                name: 'Test Workspace',
-                rootPath: workspaceDir,
-            } as WorkspaceInfo],
-        });
-        store.getWorkspaces = vi.fn(async () => [{
-            id: workspaceId,
-            name: 'Test Workspace',
-            rootPath: workspaceDir,
-        } as WorkspaceInfo]);
-        // Inject an empty global-extra-folder reader so these tests stay hermetic
-        // and never pick up the host's ~/.coc/config.yaml.
-        registerSkillRoutes(routes, store, path.join(workspaceDir, 'data'), () => []);
+        expect(await names()).toEqual(['second']);
     });
 
-    describe('EnDev xDPU wrapper visibility', () => {
-        let dataDir: string;
-        let routesWithDataDir: Route[];
-
-        function writeEnDevStatus(eligible: boolean, pluginSkillFolder?: string): void {
-            const statusPath = getRepoDataPath(dataDir, workspaceId, ENDEV_STATUS_CACHE_FILE);
-            fs.mkdirSync(path.dirname(statusPath), { recursive: true });
-            fs.writeFileSync(statusPath, JSON.stringify({
-                workspaceId,
-                workspaceRoot: workspaceDir,
-                eligible,
-                reason: eligible ? 'eligible' : 'not-xdpu-workspace',
-                nativeWsl: true,
-                xDpuWorkspace: eligible,
-                hasSetupFiles: eligible,
-                setupFiles: eligible ? ['.endev'] : [],
-                pluginSkillFolder,
-                checkedAt: new Date().toISOString(),
-                cached: false,
-            }));
-        }
-
-        beforeEach(() => {
-            dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-endev-data-'));
-            routesWithDataDir = [];
-            registerSkillRoutes(routesWithDataDir, store, dataDir, () => []);
-        });
-
-        afterEach(() => {
-            fs.rmSync(dataDir, { recursive: true, force: true });
-        });
-
-        it('hides EnDev-xDpu from workspace skill lists when the workspace is ineligible', async () => {
-            const skillsDir = path.join(workspaceDir, '.github', 'skills', ENDEV_XDPU_SKILL_NAME);
-            fs.mkdirSync(skillsDir, { recursive: true });
-            fs.writeFileSync(path.join(skillsDir, 'SKILL.md'), '# EnDev xDPU');
-            writeEnDevStatus(false);
-
-            const { statusCode, body } = await dispatchRoute(
-                routesWithDataDir, 'GET', `/api/workspaces/${workspaceId}/skills`
-            );
-
-            expect(statusCode).toBe(200);
-            expect(body.skills.map((s: any) => s.name)).not.toContain(ENDEV_XDPU_SKILL_NAME);
-        });
-
-        it('shows EnDev-xDpu by default when the workspace is eligible', async () => {
-            const skillsDir = path.join(workspaceDir, '.github', 'skills', ENDEV_XDPU_SKILL_NAME);
-            fs.mkdirSync(skillsDir, { recursive: true });
-            fs.writeFileSync(path.join(skillsDir, 'SKILL.md'), '# EnDev xDPU');
-            writeEnDevStatus(true);
-
-            const { statusCode, body } = await dispatchRoute(
-                routesWithDataDir, 'GET', `/api/workspaces/${workspaceId}/skills`
-            );
-
-            expect(statusCode).toBe(200);
-            expect(body.skills.map((s: any) => s.name)).toContain(ENDEV_XDPU_SKILL_NAME);
-        });
-    });
-
-    afterEach(() => {
-        fs.rmSync(workspaceDir, { recursive: true, force: true });
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills
-    // -----------------------------------------------------------------------
-
-    it('GET /api/workspaces/:id/skills returns 404 for unknown workspace', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/unknown-id/skills`
-        );
-        expect(statusCode).toBe(404);
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills/bundled
-    // -----------------------------------------------------------------------
-
-    it('GET /api/workspaces/:id/skills/bundled returns array', async () => {
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills/bundled`
-        );
-        expect(statusCode).toBe(200);
-        expect(Array.isArray(body.skills)).toBe(true);
-    });
-
-    // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/skills/scan
-    // -----------------------------------------------------------------------
-
-    it('POST /api/workspaces/:id/skills/scan returns error for missing url', async () => {
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'POST', `/api/workspaces/${workspaceId}/skills/scan`, {}
-        );
-        expect(statusCode).toBe(400);
-        expect(body.error).toContain('url');
-    });
-
-    it('POST /api/workspaces/:id/skills/scan returns failure for invalid GitHub URL', async () => {
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'POST', `/api/workspaces/${workspaceId}/skills/scan`,
-            { url: 'https://github.com/x' }
-        );
-        expect(statusCode).toBe(200);
-        expect(body.success).toBe(false);
-    });
-
-    // -----------------------------------------------------------------------
-    // POST /api/workspaces/:id/skills/install (bundled)
-    // -----------------------------------------------------------------------
-
-    it('POST /api/workspaces/:id/skills/install with source=bundled returns result', async () => {
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'POST', `/api/workspaces/${workspaceId}/skills/install`,
-            { source: 'bundled', skills: [] }
-        );
-        expect(statusCode).toBe(200);
-        expect(typeof body.installed).toBe('number');
-    });
-
-    it('POST /api/workspaces/:id/skills/install returns 400 for missing url', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'POST', `/api/workspaces/${workspaceId}/skills/install`, {}
-        );
-        expect(statusCode).toBe(400);
-    });
-
-    // -----------------------------------------------------------------------
-    // DELETE /api/workspaces/:id/skills/:name
-    // -----------------------------------------------------------------------
-
-    it('DELETE /api/workspaces/:id/skills/:name returns 404 for non-existent skill', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'DELETE', `/api/workspaces/${workspaceId}/skills/nonexistent`
-        );
-        expect(statusCode).toBe(404);
-    });
-
-    it('DELETE /api/workspaces/:id/skills/:name deletes an installed skill', async () => {
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        fs.mkdirSync(skillsDir, { recursive: true });
-        const skillDir = path.join(skillsDir, 'my-skill');
-        fs.mkdirSync(skillDir);
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# My Skill');
-
-        const { statusCode } = await dispatchRoute(
-            routes, 'DELETE', `/api/workspaces/${workspaceId}/skills/my-skill`
-        );
-        expect(statusCode).toBe(204);
-        expect(fs.existsSync(skillDir)).toBe(false);
-    });
-
-    it('GET /api/workspaces/:id/skills returns enriched fields with frontmatter', async () => {
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        const skillDir = path.join(skillsDir, 'test-skill');
-        fs.mkdirSync(skillDir, { recursive: true });
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), [
-            '---',
-            'name: test-skill',
-            'description: A test skill',
-            'version: 1.2.0',
-            'variables: [input, context]',
-            'output: [result, summary]',
-            '---',
-            '',
-            '# Test Skill',
-            '',
-            'Do the thing.',
-        ].join('\n'));
-
-        // Create references and scripts subdirectories
-        const refsDir = path.join(skillDir, 'references');
-        fs.mkdirSync(refsDir);
-        fs.writeFileSync(path.join(refsDir, 'ref1.prompt.md'), '# Ref');
-        fs.writeFileSync(path.join(refsDir, 'ref2.prompt.md'), '# Ref2');
-
-        const scriptsDir = path.join(skillDir, 'scripts');
-        fs.mkdirSync(scriptsDir);
-        fs.writeFileSync(path.join(scriptsDir, 'helper.py'), 'print("hi")');
-
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills`
-        );
-        expect(statusCode).toBe(200);
-        expect(body.skills).toHaveLength(1);
-        const skill = body.skills[0];
-        expect(skill.name).toBe('test-skill');
-        expect(skill.description).toBe('A test skill');
-        expect(skill.version).toBe('1.2.0');
-        expect(skill.variables).toEqual(['input', 'context']);
-        expect(skill.output).toEqual(['result', 'summary']);
-        // The list carries frontmatter only; the body comes from the detail route.
-        expect(skill).not.toHaveProperty('promptBody');
-        expect(skill.references).toEqual(['ref1.prompt.md', 'ref2.prompt.md']);
-        expect(skill.scripts).toEqual(['helper.py']);
-    });
-
-    it('GET /api/workspaces/:id/skills leaves the body out of cached lists too', async () => {
-        const skillDir = path.join(workspaceDir, '.github', 'skills', 'cached-skill');
-        fs.mkdirSync(skillDir, { recursive: true });
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\ndescription: Cached\n---\n# Body text');
-        await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
-        const { body } = await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
-        expect(body.skills[0]).toMatchObject({ name: 'cached-skill', description: 'Cached' });
-        expect(body.skills[0]).not.toHaveProperty('promptBody');
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills/:name (detail endpoint)
-    // -----------------------------------------------------------------------
-
-    it('GET /api/workspaces/:id/skills/:name returns full skill detail', async () => {
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        const skillDir = path.join(skillsDir, 'detail-skill');
-        fs.mkdirSync(skillDir, { recursive: true });
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), [
-            '---',
-            'name: detail-skill',
-            'description: Detailed skill',
-            'version: 2.0.0',
-            '---',
-            '',
-            '# Detail Skill',
-            '',
-            'Full prompt content here.',
-        ].join('\n'));
-        const refsDir = path.join(skillDir, 'references');
-        fs.mkdirSync(refsDir);
-        fs.writeFileSync(path.join(refsDir, 'deep-dive.prompt.md'), '# Deep');
-
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills/detail-skill`
-        );
-        expect(statusCode).toBe(200);
-        expect(body.skill.name).toBe('detail-skill');
-        expect(body.skill.description).toBe('Detailed skill');
-        expect(body.skill.version).toBe('2.0.0');
-        expect(body.skill.promptBody).toContain('Full prompt content here.');
-        expect(body.skill.references).toEqual(['deep-dive.prompt.md']);
-        expect(body.skill.scripts).toEqual([]);
-        expect(body.skill.relativePath).toContain('detail-skill');
-    });
-
-    it('GET /api/workspaces/:id/skills/:name reads configured global skill details', async () => {
-        const configuredRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'detail-global-extra-'));
-        const skillDir = path.join(configuredRoot, 'external-detail');
-        fs.mkdirSync(skillDir, { recursive: true });
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\ndescription: External detail\n---');
-        const detailRoutes: Route[] = [];
-        registerSkillRoutes(detailRoutes, store, undefined, () => ({
-            globalExtraFolders: [configuredRoot],
-            autoDetectDefaultFolders: false,
-        }));
-
-        const { statusCode, body } = await dispatchRoute(
-            detailRoutes, 'GET', `/api/workspaces/${workspaceId}/skills/external-detail`,
-        );
-
-        expect(statusCode).toBe(200);
-        expect(body.skill.description).toBe('External detail');
-        expect(body.skill.folderPath).toBe(configuredRoot);
-        fs.rmSync(configuredRoot, { recursive: true, force: true });
-    });
-
-    it('GET /api/workspaces/:id/skills/:name returns 404 for non-existent skill', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills/nonexistent`
-        );
-        expect(statusCode).toBe(404);
-    });
-
-    it('GET /api/workspaces/:id/skills/:name returns 404 for unknown workspace', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/unknown-ws/skills/any-skill`
-        );
-        expect(statusCode).toBe(404);
-    });
-
-    function makeFileSkill(): string {
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        const skillDir = path.join(skillsDir, 'file-skill');
-        fs.mkdirSync(path.join(skillDir, 'references'), { recursive: true });
-        fs.mkdirSync(path.join(skillDir, 'scripts'), { recursive: true });
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# File Skill');
-        fs.writeFileSync(path.join(skillDir, 'references', 'spec.md'), '# Reference\nDetails here.');
-        fs.writeFileSync(path.join(skillDir, 'scripts', 'run.py'), 'print("ok")\n');
-        return skillDir;
-    }
-
-    it('GET /api/workspaces/:id/skills/:name/file returns reference file content', async () => {
-        makeFileSkill();
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET',
-            `/api/workspaces/${workspaceId}/skills/file-skill/file?path=${encodeURIComponent('references/spec.md')}`,
-        );
-        expect(statusCode).toBe(200);
-        expect(body.path).toBe('references/spec.md');
-        expect(body.content).toBe('# Reference\nDetails here.');
-        expect(body.size).toBeGreaterThan(0);
-    });
-
-    it('GET /api/workspaces/:id/skills/:name/file reads from a nested root in a manual container', async () => {
-        const container = path.join(workspaceDir, 'manual-skill-container');
-        const nestedRoot = path.join(container, '.github', 'skills');
-        const skillDir = path.join(nestedRoot, 'nested-file-skill');
-        fs.mkdirSync(path.join(skillDir, 'references'), { recursive: true });
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Nested File Skill');
-        fs.writeFileSync(path.join(skillDir, 'references', 'spec.md'), 'nested reference');
-
-        store.getWorkspaces = vi.fn(async () => [{
-            id: workspaceId,
-            name: 'Test Workspace',
-            rootPath: workspaceDir,
-            extraSkillFolders: [container],
-        } as WorkspaceInfo]);
-
-        const { statusCode, body } = await dispatchRoute(
-            routes,
-            'GET',
-            `/api/workspaces/${workspaceId}/skills/nested-file-skill/file?path=${encodeURIComponent('references/spec.md')}`,
-        );
-
-        expect(statusCode).toBe(200);
-        expect(body.content).toBe('nested reference');
-    });
-
-    it('GET /api/workspaces/:id/skills/:name/file rejects path escaping the skill directory', async () => {
-        makeFileSkill();
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET',
-            `/api/workspaces/${workspaceId}/skills/file-skill/file?path=${encodeURIComponent('../other/secret.txt')}`,
-        );
-        expect(statusCode).toBe(400);
-    });
-
-    it('GET /api/workspaces/:id/skills/:name/file requires path query parameter', async () => {
-        makeFileSkill();
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET',
-            `/api/workspaces/${workspaceId}/skills/file-skill/file`,
-        );
-        expect(statusCode).toBe(400);
-    });
-
-    it('GET /api/workspaces/:id/skills/:name/file returns 404 when file does not exist', async () => {
-        makeFileSkill();
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET',
-            `/api/workspaces/${workspaceId}/skills/file-skill/file?path=${encodeURIComponent('references/missing.md')}`,
-        );
-        expect(statusCode).toBe(404);
-    });
-
-    it('GET /api/workspaces/:id/skills/:name/file returns 404 for unknown skill', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET',
-            `/api/workspaces/${workspaceId}/skills/nonexistent-skill/file?path=${encodeURIComponent('SKILL.md')}`,
-        );
-        expect(statusCode).toBe(404);
-    });
-
-    it('GET /api/workspaces/:id/skills/:name/file rejects directories', async () => {
-        makeFileSkill();
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET',
-            `/api/workspaces/${workspaceId}/skills/file-skill/file?path=${encodeURIComponent('references')}`,
-        );
-        expect(statusCode).toBe(400);
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills-path
-    // -----------------------------------------------------------------------
-
-    it('GET /api/workspaces/:id/skills-path returns path and zero count when folder missing', async () => {
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills-path`
-        );
-        expect(statusCode).toBe(200);
-        expect(body.path).toContain('.github');
-        expect(body.path).toContain('skills');
-        expect(body.skillCount).toBe(0);
-        expect(body.accessible).toBe(false);
-    });
-
-    it('GET /api/workspaces/:id/skills-path returns correct count when skills exist', async () => {
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        for (const name of ['skill-a', 'skill-b']) {
-            const dir = path.join(skillsDir, name);
-            fs.mkdirSync(dir, { recursive: true });
-            fs.writeFileSync(path.join(dir, 'SKILL.md'), `# ${name}`);
-        }
-
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills-path`
-        );
-        expect(statusCode).toBe(200);
-        expect(body.skillCount).toBe(2);
-        expect(body.accessible).toBe(true);
-    });
-
-    it('GET /api/workspaces/:id/skills-path returns 404 for unknown workspace', async () => {
-        const { statusCode } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/unknown-id/skills-path`
-        );
-        expect(statusCode).toBe(404);
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills — extra folders + linked repo attribution
-    // -----------------------------------------------------------------------
-
-    it('GET /api/workspaces/:id/skills recognizes a linked workspace from its container root', async () => {
-        const linkedWsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'linked-ws-'));
-        const linkedSkillsDir = path.join(linkedWsDir, '.github', 'skills');
-        fs.mkdirSync(path.join(linkedSkillsDir, 'linked-skill'), { recursive: true });
-        fs.writeFileSync(path.join(linkedSkillsDir, 'linked-skill', 'SKILL.md'), '# linked-skill');
-
-        const linkedWsId = 'linked-ws-999';
-        store.getWorkspaces = vi.fn(async () => [
-            { id: workspaceId, name: 'Main', rootPath: workspaceDir, extraSkillFolders: [linkedWsDir] } as WorkspaceInfo,
-            { id: linkedWsId, name: 'Linked Repo', rootPath: linkedWsDir } as WorkspaceInfo,
+    it('say which are off, also of a name that no folder has', async () => {
+        skill(own(), 'here');
+        workspaces = [{ ...workspaces[0], disabledSkills: ['here', 'gone'] }];
+        fs.writeFileSync(path.join(dataDir, 'preferences.json'), JSON.stringify({ globalDisabledSkills: ['elsewhere'] }));
+        const { OFF, UNSPECIFIED } = ExtensionSetting;
+        expect((await list()).map(s => [s.name, s.installed, s.enabled, s.globalSetting, s.repoSetting])).toEqual([
+            ['here', true, false, UNSPECIFIED, OFF], ['elsewhere', false, false, OFF, UNSPECIFIED], ['gone', false, false, UNSPECIFIED, OFF],
         ]);
-
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills`
-        );
-        expect(statusCode).toBe(200);
-        const linkedSkill = body.skills.find((s: any) => s.name === 'linked-skill');
-        expect(linkedSkill).toBeDefined();
-        expect(linkedSkill.source).toBe('linked-repo');
-        expect(linkedSkill.sourceRepoId).toBe(linkedWsId);
-
-        fs.rmSync(linkedWsDir, { recursive: true, force: true });
     });
 
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/skills — folderPath and source tagging
-    // -----------------------------------------------------------------------
-
-    it('GET /api/workspaces/:id/skills includes global skills from dataDir when provided', async () => {
-        // Create local skill
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        fs.mkdirSync(path.join(skillsDir, 'local-skill'), { recursive: true });
-        fs.writeFileSync(path.join(skillsDir, 'local-skill', 'SKILL.md'), '# local-skill');
-
-        // Create dataDir with global skills
-        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-data-'));
-        const globalSkillsDir = path.join(dataDir, 'skills');
-        fs.mkdirSync(path.join(globalSkillsDir, 'global-skill'), { recursive: true });
-        fs.writeFileSync(path.join(globalSkillsDir, 'global-skill', 'SKILL.md'), '---\ndescription: A global skill\n---');
-
-        const globalRoutes: Route[] = [];
-        registerSkillRoutes(globalRoutes, store, dataDir, () => []);
-
-        const { statusCode, body } = await dispatchRoute(
-            globalRoutes, 'GET', `/api/workspaces/${workspaceId}/skills`
-        );
-        expect(statusCode).toBe(200);
-        const names = body.skills.map((s: any) => s.name);
-        expect(names).toContain('local-skill');
-        expect(names).toContain('global-skill');
-
-        const globalSkill = body.skills.find((s: any) => s.name === 'global-skill');
-        expect(globalSkill.source).toBe('global');
-        expect(globalSkill.folderPath).toBe(globalSkillsDir);
-
-        fs.rmSync(dataDir, { recursive: true, force: true });
+    it('of a repo that is not known are an error', async () => {
+        await expect(list('nobody')).rejects.toThrow('repo nobody not found');
     });
 
-    it('GET /api/workspaces/:id/skills extra-folder skills tagged with source=extra-folder', async () => {
-        const extraDir = fs.mkdtempSync(path.join(os.tmpdir(), 'extra-skills-'));
-        fs.mkdirSync(path.join(extraDir, 'extra-skill'), { recursive: true });
-        fs.writeFileSync(path.join(extraDir, 'extra-skill', 'SKILL.md'), '# extra-skill');
-
-        store.getWorkspaces = vi.fn(async () => [{
-            id: workspaceId,
-            name: 'Test Workspace',
-            rootPath: workspaceDir,
-            extraSkillFolders: [extraDir],
-        } as WorkspaceInfo]);
-
-        const { statusCode, body } = await dispatchRoute(
-            routes, 'GET', `/api/workspaces/${workspaceId}/skills`
-        );
-        expect(statusCode).toBe(200);
-        const extraSkill = body.skills.find((s: any) => s.name === 'extra-skill');
-        expect(extraSkill).toBeDefined();
-        expect(extraSkill.source).toBe('extra-folder');
-        expect(extraSkill.folderPath).toBe(extraDir);
-
-        fs.rmSync(extraDir, { recursive: true, force: true });
-    });
-    // -----------------------------------------------------------------------
-    // Cache behavior
-    // -----------------------------------------------------------------------
-
-    it('GET /api/workspaces/:id/skills does not trigger background refresh when cache is fresh', async () => {
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        fs.mkdirSync(path.join(skillsDir, 'fresh-skill'), { recursive: true });
-        fs.writeFileSync(path.join(skillsDir, 'fresh-skill', 'SKILL.md'), '# fresh-skill');
-
-        // First GET populates cache
-        await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
-
-        // Replace skill on disk
-        fs.rmSync(path.join(skillsDir, 'fresh-skill'), { recursive: true, force: true });
-        fs.mkdirSync(path.join(skillsDir, 'replaced-skill'), { recursive: true });
-        fs.writeFileSync(path.join(skillsDir, 'replaced-skill', 'SKILL.md'), '# replaced');
-
-        // Second GET within TTL — no background refresh should occur
-        const call2 = await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
-        expect(call2.body.skills[0].name).toBe('fresh-skill');
-
-        await new Promise(resolve => setTimeout(resolve, 100));
-
-        // Third GET — still serves fresh cache, no refresh was triggered
-        const call3 = await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
-        expect(call3.body.skills[0].name).toBe('fresh-skill');
-    });
-
-    it('DELETE /api/workspaces/:id/skills/:name clears the skill cache for that workspace', async () => {
-        const skillsDir = path.join(workspaceDir, '.github', 'skills');
-        fs.mkdirSync(path.join(skillsDir, 'del-skill'), { recursive: true });
-        fs.writeFileSync(path.join(skillsDir, 'del-skill', 'SKILL.md'), '# del-skill');
-
-        // Populate cache
-        skillCache.set(cacheKey(), { skills: [{ name: 'del-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
-
-        await dispatchRoute(routes, 'DELETE', `/api/workspaces/${workspaceId}/skills/del-skill`);
-        expect(skillCache.has(cacheKey())).toBe(false);
-    });
-
-    it('POST /api/workspaces/:id/skills/install clears the skill cache for that workspace', async () => {
-        // Populate cache
-        skillCache.set(cacheKey(), { skills: [{ name: 'stale-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
-
-        await dispatchRoute(routes, 'POST', `/api/workspaces/${workspaceId}/skills/install`, { source: 'bundled', skills: [] });
-        expect(skillCache.has(cacheKey())).toBe(false);
-    });
-
-});
-
-// ============================================================================
-// AC #2 — configured global extra skill folders
-// ============================================================================
-
-describe('loadSkillsForWorkspace — configured global extra folders (AC #2)', () => {
-    let store: ReturnType<typeof createMockProcessStore>;
-    let repoDir: string;
-    let tmpDirs: string[];
-    const wsId = 'ws-ge-1';
-
-    function mkSkill(root: string, name: string, frontmatter = ''): void {
-        const dir = path.join(root, name);
-        fs.mkdirSync(dir, { recursive: true });
-        const body = frontmatter ? `---\n${frontmatter}\n---\n# ${name}` : `# ${name}`;
-        fs.writeFileSync(path.join(dir, 'SKILL.md'), body);
-    }
-
-    function mkTmp(prefix: string): string {
-        const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-        tmpDirs.push(d);
-        return d;
-    }
-
-    function ws(extraSkillFolders?: string[]): WorkspaceInfo {
-        return { id: wsId, name: 'GE WS', rootPath: repoDir, extraSkillFolders } as WorkspaceInfo;
-    }
-
-    beforeEach(() => {
-        skillCache.clear();
-        tmpDirs = [];
-        repoDir = mkTmp('ge-repo-');
-        store = createMockProcessStore({ initialWorkspaces: [ws()] });
-        store.getWorkspaces = vi.fn(async () => [ws()]);
-    });
-
-    afterEach(() => {
-        for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-    });
-
-    it('when two global extra folders share a skill name, the first folder wins', async () => {
-        const first = mkTmp('ge-first-');
-        const second = mkTmp('ge-second-');
-        mkSkill(first, 'shared', 'description: from first');
-        mkSkill(second, 'shared', 'description: from second');
-
-        const skills = await loadSkillsForWorkspace(ws(), undefined, store, { globalExtraFolders: [first, second] });
-        const shared = skills.filter(x => x.name === 'shared');
-        expect(shared).toHaveLength(1);
-        expect(shared[0].folderPath).toBe(first);
-        expect(shared[0].description).toBe('from first');
-    });
-
-    it('ignores invalid global extra folder entries (empty, whitespace, relative, non-string) without throwing', async () => {
-        const geDir = mkTmp('ge-folder-');
-        mkSkill(geDir, 'valid', 'description: valid');
-
-        const skills = await loadSkillsForWorkspace(ws(), undefined, store, {
-            globalExtraFolders: ['', '   ', 'relative/path', 42 as any, null as any, undefined as any, geDir],
-        });
-        expect(skills.map(s => s.name)).toEqual(['valid']);
-        expect(skills[0].source).toBe('global-extra-folder');
-    });
-
-    it('expands ~ in a configured global extra folder path', async () => {
-        const home = mkTmp('ge-home-');
-        mkSkill(path.join(home, 'my-skills'), 'tilde-skill', 'description: via tilde');
-        // os.homedir is mocked at the module level, so point it at the temp home
-        // to drive `~` expansion instead of mutating process.env.
-        vi.mocked(os.homedir).mockReturnValue(home);
-        try {
-            const skills = await loadSkillsForWorkspace(ws(), undefined, store, { globalExtraFolders: ['~/my-skills'] });
-            const s = skills.find(x => x.name === 'tilde-skill');
-            expect(s).toBeDefined();
-            expect(s!.source).toBe('global-extra-folder');
-        } finally {
-            vi.mocked(os.homedir).mockReturnValue(_realHomedir);
+    it('have the EnDev ones only where EnDev works', async () => {
+        const plugins = folder('repo', '.endev', 'copilot', 'skills');
+        skill(own(), ENDEV_XDPU_SKILL_NAME);
+        skill(plugins, 'endev-plugin-skill');
+        const status = getRepoDataPath(dataDir, ID, ENDEV_STATUS_CACHE_FILE);
+        fs.mkdirSync(path.dirname(status), { recursive: true });
+        for (const eligible of [false, true]) {
+            fs.writeFileSync(status, JSON.stringify({
+                workspaceId: ID, workspaceRoot: repo, eligible, reason: eligible ? 'eligible' : 'not-xdpu-workspace', nativeWsl: true, xDpuWorkspace: eligible,
+                hasSetupFiles: eligible, setupFiles: eligible ? ['.endev'] : [], ...(eligible ? { pluginSkillFolder: plugins } : {}), checkedAt: new Date().toISOString(), cached: false,
+            }));
+            skillCache.clear();
+            expect(await names()).toEqual(eligible ? [ENDEV_XDPU_SKILL_NAME, 'endev-plugin-skill'].sort() : []);
         }
     });
 });
 
-describe('GET /api/workspaces/:id/skills — configured global extra folders (AC #2 wiring)', () => {
-    it('includes global-extra-folder skills from the injected config reader', async () => {
-        const geDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ge-route-'));
-        const skillDir = path.join(geDir, 'route-ge-skill');
-        fs.mkdirSync(skillDir, { recursive: true });
-        fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# route-ge-skill');
+it('the global skills come most recently used first', async () => {
+    for (const name of ['alpha', 'beta', 'gamma']) {skill(path.join(dataDir, 'skills'), name);}
+    fs.writeFileSync(path.join(dataDir, 'preferences.json'), JSON.stringify({ globalSkillUsage: { gamma: '2026-01-15T10:00:00.000Z', beta: '2026-01-10T10:00:00.000Z' } }));
+    expect((await list('')).map(s => s.name)).toEqual(['gamma', 'beta', 'alpha']);
+});
 
-        const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ge-route-ws-'));
-        const id = 'ws-ge-route';
-        const store = createMockProcessStore({ initialWorkspaces: [{ id, name: 'W', rootPath: wsDir } as WorkspaceInfo] });
-        store.getWorkspaces = vi.fn(async () => [{ id, name: 'W', rootPath: wsDir } as WorkspaceInfo]);
-        skillCache.clear();
+it('a project has the skills of the repos that are still there', async () => {
+    skill(path.join(dataDir, 'skills'), 'review');
+    skill(own(), 'deploy');
+    const group = await createRepoGroup(dataDir, store, { name: 'Both', members: [ID] });
+    workspaces = [...workspaces, { id: group.id, name: 'Both', rootPath: path.join(dataDir, 'repos', group.id) }];
+    const member = (await list(group.id)).find(s => s.name === 'deploy');
+    expect(member).toMatchObject({ origin: SkillOrigin.PROJECT_REPO, originRepoId: ID });
+    expect(await names(group.id)).toEqual(['deploy', 'review']);
+    fs.rmSync(repo, { recursive: true });
+    skillCache.clear();
+    expect(await names(group.id)).toEqual(['review']);
+    expect(fs.existsSync(path.join(dataDir, 'repos', group.id, '.github'))).toBe(false);
+});
 
-        const routes: Route[] = [];
-        registerSkillRoutes(routes, store, undefined, () => [geDir]);
+describe('the global extra folders', () => {
+    const load = (globalExtraFolders: string[]) => loadSkillsForWorkspace(workspaces[0], undefined, store, { globalExtraFolders });
 
-        const { statusCode, body } = await dispatchRoute(routes, 'GET', `/api/workspaces/${id}/skills`);
-        expect(statusCode).toBe(200);
-        const s = body.skills.find((x: any) => x.name === 'route-ge-skill');
-        expect(s).toBeDefined();
-        expect(s.source).toBe('global-extra-folder');
-
-        fs.rmSync(geDir, { recursive: true, force: true });
-        fs.rmSync(wsDir, { recursive: true, force: true });
+    it('the first folder with a name wins', async () => {
+        const [first, second] = [folder('first'), folder('second')];
+        skill(first, 'shared', '---\ndescription: from first\n---');
+        skill(second, 'shared', '---\ndescription: from second\n---');
+        expect(await load([first, second])).toMatchObject([{ name: 'shared', folderPath: first, description: 'from first' }]);
     });
 
-    it('passes autoDetectDefaultFolders false through the workspace route', async () => {
-        const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'route-auto-home-'));
-        const oneDriveSkills = path.join(fakeHome, 'OneDrive', 'skills', 'auto-skill');
-        fs.mkdirSync(oneDriveSkills, { recursive: true });
-        fs.writeFileSync(path.join(oneDriveSkills, 'SKILL.md'), '# auto-skill');
-        vi.mocked(os.homedir).mockReturnValue(fakeHome);
+    it('entries that are no folder are left out, and ~ is the home folder', async () => {
+        skill(folder('valid'), 'valid');
+        skill(folder('home', 'my-skills'), 'tilde');
+        const found = await load(['', '   ', 'relative/path', 42 as never, null as never, undefined as never, path.join(dir, 'valid'), '~/my-skills']);
+        expect(found.map(s => [s.name, s.source])).toEqual([['valid', 'global-extra-folder'], ['tilde', 'global-extra-folder']]);
+    });
 
-        const wsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'route-auto-ws-'));
-        const id = 'ws-auto-route';
-        const store = createMockProcessStore({ initialWorkspaces: [{ id, name: 'W', rootPath: wsDir } as WorkspaceInfo] });
-        store.getWorkspaces = vi.fn(async () => [{ id, name: 'W', rootPath: wsDir } as WorkspaceInfo]);
-        const routes: Route[] = [];
-        registerSkillRoutes(routes, store, undefined, () => ({ autoDetectDefaultFolders: false }));
+    it('default ones are found unless that is off', async () => {
+        skill(folder('home', 'OneDrive', 'skills'), 'auto');
+        expect(await names()).toEqual(['auto']);
+        skillCache.clear();
+        config = { autoDetectDefaultFolders: false };
+        expect(await names()).toEqual([]);
+    });
 
-        const { body } = await dispatchRoute(routes, 'GET', `/api/workspaces/${id}/skills`);
-
-        expect(body.skills.some((skill: any) => skill.name === 'auto-skill')).toBe(false);
-        fs.rmSync(fakeHome, { recursive: true, force: true });
-        fs.rmSync(wsDir, { recursive: true, force: true });
+    it('a config file that cannot be read gives the defaults', () => {
+        config = { globalExtraFolders: ['/a', 3], autoDetectDefaultFolders: false };
+        expect(readSkillFolderConfig(configFile)).toEqual({ globalExtraFolders: ['/a'], autoDetectDefaultFolders: false });
+        config = { globalExtraFolders: 'x', autoDetectDefaultFolders: 'x' };
+        expect(readSkillFolderConfig(configFile)).toEqual({ globalExtraFolders: [], autoDetectDefaultFolders: true });
+        config = undefined;
+        expect(readSkillFolderConfig(configFile)).toEqual({ globalExtraFolders: [], autoDetectDefaultFolders: true });
     });
 });

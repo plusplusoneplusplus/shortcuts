@@ -10,7 +10,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
 import { adminFrontRegistration, type AdminFrontDeps } from './admin/admin-front';
-import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
+import { agentProvidersFrontRegistration, type AgentProvidersFrontDeps } from './agent-providers/front-agent-providers';
 import type { CanvasSaves } from './canvas/canvas-saves';
 import { artifactsFrontRegistration } from './canvas/front-registration';
 import type { CanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
@@ -56,7 +56,6 @@ import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
-import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import type { MessagingConnectionOps } from './rpc/messaging-connections';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
@@ -89,7 +88,7 @@ export interface FrontRegistrationDeps {
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
     /** ExtensionService's agent providers; undefined without a live config. */
-    agentProviders: ProviderExtensionDeps | undefined;
+    agentProviders: AgentProvidersFrontDeps | undefined;
     /** The agent the server runs on, which completes prompts. */
     completionAi: ISDKService | undefined;
     /** Where comments go to the AI. */

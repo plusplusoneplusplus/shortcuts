@@ -1,8 +1,5 @@
-//! `ExtensionService`'s agent providers (kind PROVIDER, ids `provider:<id>`)
-//! while this front owns the agent catalog: their state, models, plan usage
-//! and model settings, answered as coc's `server/rpc/provider-extensions.ts`
-//! does. The settings are `models` in `config.yaml`; changing them needs the
-//! settings files too.
+//! `ExtensionService`'s agent providers (kind PROVIDER, ids `provider:<id>`):
+//! their state, models, plan usage and model settings, which are `models` in `config.yaml`.
 //!
 //! Node says which providers are turned on and whether their tools are there
 //! ([`Provider`]), and lists Freehand's models and asks them. An install runs
@@ -383,6 +380,9 @@ fn known(id: &str) -> Result<&str, Answer> {
     Ok(id)
 }
 
+/// How long Node may take to end a Freehand answer that took too long.
+const FREEHAND_ENDS: Duration = Duration::from_secs(15);
+
 /// One prompt to a provider's model, outside any chat.
 pub(crate) async fn query_model(
     node: Upstream,
@@ -401,11 +401,11 @@ pub(crate) async fn query_model(
     if prompt.is_empty() {
         return Err(invalid("prompt is required"));
     }
-    if id == "freehand" {
-        return Err(Answer::Decline);
-    }
     let model = js_trim(&req.model);
     let limit = provider_rules::model_query_timeout(Some(f64::from(req.timeout_ms)));
+    if id == "freehand" {
+        return ask_freehand(&node, prompt, model, Duration::from_millis(limit as u64)).await;
+    }
     let question = Question {
         prompt: prompt.to_owned(),
         model: Some(model.to_owned()).filter(|model| !model.is_empty()),
@@ -426,6 +426,37 @@ pub(crate) async fn query_model(
         model: model.to_owned(),
         session_id: answer.session_id,
         duration_ms: started.elapsed().as_millis() as i64,
+    })
+}
+
+/// Node runs Freehand, so it asks the model; it ends that itself after `limit`.
+async fn ask_freehand(
+    node: &Upstream,
+    prompt: &str,
+    model: &str,
+    limit: Duration,
+) -> Result<QueryModelResponse, Answer> {
+    #[derive(Default, Deserialize)]
+    #[serde(default, rename_all = "camelCase")]
+    struct Told {
+        response: String,
+        session_id: String,
+        duration_ms: i64,
+        error: Option<String>,
+    }
+    const ASKING: &str = "asking Freehand's model";
+    let body = json!({ "prompt": prompt, "model": model, "timeoutMs": limit.as_millis() as u64 });
+    let told = rpc::query_within(node, "freehand-ask", &body, limit + FREEHAND_ENDS).await;
+    let told = told.map_err(|error| node_query_failed(ASKING, error))?;
+    let told: Told = serde_json::from_value(told).map_err(|error| failed(ASKING, error))?;
+    if let Some(error) = told.error {
+        return Err(ConnectError::new(Code::Unknown, error).into());
+    }
+    Ok(QueryModelResponse {
+        response: told.response,
+        model: model.to_owned(),
+        session_id: told.session_id,
+        duration_ms: told.duration_ms,
     })
 }
 

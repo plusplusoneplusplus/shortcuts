@@ -7,7 +7,6 @@ import {
     buildAgentProvidersResponse,
 } from '../../src/server/agent-providers/agent-providers-routes';
 import { AgentProvidersQuotaCache, fetchAgentProvidersQuota } from '../../src/server/agent-providers/quota-cache';
-import { registerProviderQuotaTestRoute } from './helpers/agent-provider-test-routes';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { IAvailabilityResult } from '../../src/agents';
 
@@ -446,383 +445,34 @@ describe('AgentProvidersQuotaCache', () => {
 
 // ── Quota route registration ──────────────────────────────────────────────────
 
-describe('provider quota (ExtensionService.ListExtensions provider_quota over the old REST wire)', () => {
-    function makeRes() {
-        const written: string[] = [];
-        let statusCode = 200;
-        return {
-            res: {
-                writeHead: (code: number) => { statusCode = code; },
-                setHeader: () => {},
-                write: (chunk: string) => written.push(chunk),
-                end: (chunk?: string) => { if (chunk) written.push(chunk); },
-                get statusCode() { return statusCode; },
-            } as any,
-            written,
-            getBody: () => written.join(''),
-        };
-    }
+describe('the usage of each provider', () => {
+    const none = { getAccountQuota: async () => ({ quotaSnapshots: {} }) };
+    const read = async (codex: boolean, claude: boolean, services: object) => {
+        const { providers } = await fetchAgentProvidersQuota({ runtimeConfigService: makeService(codex, claude), ...services } as never);
+        return providers;
+    };
 
-    it('returns error for copilot when getCopilotSdkService is not provided', async () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-            // no getCopilotSdkService
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        expect(body.providers).toHaveLength(1);
-        expect(body.providers[0].id).toBe('copilot');
-        expect(body.providers[0].error).toMatch(/not available/i);
+    it('of Copilot, or why it has none', async () => {
+        expect(await read(false, false, {})).toEqual([{ id: 'copilot', quotaTypes: [], error: expect.stringMatching(/not available/i) }]);
+        expect(await read(false, false, { getCopilotSdkService: () => ({ getAccountQuota: async () => quotaResult('chat', 30, 0.7) }) })).toEqual([
+            { id: 'copilot', quotaTypes: [expect.objectContaining({ type: 'chat', usedRequests: 30, entitlementRequests: 100, remainingPercentage: 0.7 })] },
+        ]);
+        expect(await read(false, false, { getCopilotSdkService: () => ({ getAccountQuota: async () => { throw new Error('SDK unavailable'); } }) })).toEqual([
+            { id: 'copilot', quotaTypes: [], error: 'SDK unavailable' },
+        ]);
     });
 
-    it('returns copilot quota from sdk service when available', async () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        const mockSdkService = {
-            getAccountQuota: vi.fn().mockResolvedValue({
-                quotaSnapshots: {
-                    chat: {
-                        isUnlimitedEntitlement: false,
-                        entitlementRequests: 100,
-                        usedRequests: 30,
-                        remainingPercentage: 0.7,
-                        usageAllowedWithExhaustedQuota: false,
-                        overage: 0,
-                    },
-                },
-            }),
+    it.each([['codex', 'getCodexSdkService'], ['claude', 'getClaudeSdkService']])('of %s when it is on', async (id, getter) => {
+        const of = async (service?: object) => {
+            const providers = await read(id === 'codex', id === 'claude', { getCopilotSdkService: () => none, ...(service ? { [getter]: () => service } : {}) });
+            expect(providers.map(p => p.id)).toEqual(['copilot', id]);
+            return providers[1];
         };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => mockSdkService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        expect(body.providers).toHaveLength(1);
-        expect(body.providers[0].id).toBe('copilot');
-        expect(body.providers[0].error).toBeUndefined();
-        expect(body.providers[0].quotaTypes).toHaveLength(1);
-        const chatQuota = body.providers[0].quotaTypes[0];
-        expect(chatQuota.type).toBe('chat');
-        expect(chatQuota.usedRequests).toBe(30);
-        expect(chatQuota.entitlementRequests).toBe(100);
-        expect(chatQuota.remainingPercentage).toBe(0.7);
-        expect(body.lastUpdated).toEqual(expect.any(String));
-    });
-
-    it('returns copilot error when sdk service throws', async () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        const mockSdkService = {
-            getAccountQuota: vi.fn().mockRejectedValue(new Error('SDK unavailable')),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => mockSdkService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        expect(body.providers[0].id).toBe('copilot');
-        expect(body.providers[0].error).toBe('SDK unavailable');
-    });
-
-    it('includes codex provider with empty quotaTypes when codex is enabled but no codex service', async () => {
-        const svc = makeService(true);
-        const routes: any[] = [];
-        const mockSdkService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexAvailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => mockSdkService as any,
-            // no getCodexSdkService
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        expect(body.providers).toHaveLength(2);
-        const codex = body.providers.find((p: any) => p.id === 'codex');
-        expect(codex).toBeDefined();
-        expect(codex.quotaTypes).toHaveLength(0);
-        expect(codex.error).toBeUndefined();
-    });
-
-    it('returns codex quota data when codex service provides rate limits', async () => {
-        const svc = makeService(true);
-        const routes: any[] = [];
-        const mockCopilotService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        const mockCodexService = {
-            getAccountQuota: vi.fn().mockResolvedValue({
-                quotaSnapshots: {
-                    codex: {
-                        isUnlimitedEntitlement: false,
-                        entitlementRequests: 100,
-                        usedRequests: 5,
-                        remainingPercentage: 0.95,
-                        usageAllowedWithExhaustedQuota: false,
-                        overage: 0,
-                        resetDate: '2025-06-01T00:00:00.000Z',
-                    },
-                },
-            }),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexAvailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => mockCopilotService as any,
-            getCodexSdkService: () => mockCodexService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        expect(body.providers).toHaveLength(2);
-        const codex = body.providers.find((p: any) => p.id === 'codex');
-        expect(codex).toBeDefined();
-        expect(codex.quotaTypes).toHaveLength(1);
-        expect(codex.quotaTypes[0].type).toBe('codex');
-        expect(codex.quotaTypes[0].usedRequests).toBe(5);
-        expect(codex.quotaTypes[0].remainingPercentage).toBe(0.95);
-        expect(codex.quotaTypes[0].resetDate).toBe('2025-06-01T00:00:00.000Z');
-        expect(codex.error).toBeUndefined();
-    });
-
-    it('returns codex error when codex service throws', async () => {
-        const svc = makeService(true);
-        const routes: any[] = [];
-        const mockCopilotService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        const mockCodexService = {
-            getAccountQuota: vi.fn().mockRejectedValue(new Error('Codex CLI not installed')),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexAvailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => mockCopilotService as any,
-            getCodexSdkService: () => mockCodexService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        const codex = body.providers.find((p: any) => p.id === 'codex');
-        expect(codex).toBeDefined();
-        expect(codex.error).toBe('Codex CLI not installed');
-        expect(codex.quotaTypes).toHaveLength(0);
-    });
-
-    it('returns claude quota data when Claude service has rate-limit state', async () => {
-        const svc = makeService(false, true);
-        const routes: any[] = [];
-        const mockCopilotService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        const mockClaudeService = {
-            getAccountQuota: vi.fn().mockResolvedValue({
-                quotaSnapshots: {
-                    five_hour: {
-                        isUnlimitedEntitlement: false,
-                        entitlementRequests: 100,
-                        usedRequests: 72,
-                        remainingPercentage: 0.28,
-                        usageAllowedWithExhaustedQuota: true,
-                        overage: 0,
-                        resetDate: '2025-06-01T00:00:00.000Z',
-                    },
-                },
-            }),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeAvailable,
-            getCopilotSdkService: () => mockCopilotService as any,
-            getClaudeSdkService: () => mockClaudeService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        const claude = body.providers.find((p: any) => p.id === 'claude');
-        expect(claude).toBeDefined();
-        expect(claude.quotaTypes).toHaveLength(1);
-        expect(claude.quotaTypes[0].type).toBe('five_hour');
-        expect(claude.quotaTypes[0].usedRequests).toBe(72);
-        expect(claude.quotaTypes[0].usageAllowedWithExhaustedQuota).toBe(true);
-        expect(claude.error).toBeUndefined();
-    });
-
-    it('still emits a claude entry (with empty quotaTypes) when no rate-limit or accountInfo snapshot is available', async () => {
-        const svc = makeService(false, true);
-        const routes: any[] = [];
-        const mockCopilotService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        const mockClaudeService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeAvailable,
-            getCopilotSdkService: () => mockCopilotService as any,
-            getClaudeSdkService: () => mockClaudeService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        const claude = body.providers.find((p: any) => p.id === 'claude');
-        expect(claude).toBeDefined();
-        expect(claude.quotaTypes).toEqual([]);
-        expect(claude.error).toBeUndefined();
-    });
-
-    it('includes claude provider with empty quotaTypes when claude is enabled but no claude service is registered', async () => {
-        const svc = makeService(false, true);
-        const routes: any[] = [];
-        const mockCopilotService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeAvailable,
-            getCopilotSdkService: () => mockCopilotService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        const claude = body.providers.find((p: any) => p.id === 'claude');
-        expect(claude).toBeDefined();
-        expect(claude.quotaTypes).toEqual([]);
-        expect(claude.error).toBeUndefined();
-    });
-
-    it('returns claude error when Claude quota lookup throws', async () => {
-        const svc = makeService(false, true);
-        const routes: any[] = [];
-        const mockCopilotService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        const mockClaudeService = {
-            getAccountQuota: vi.fn().mockRejectedValue(new Error('Claude SDK error')),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeAvailable,
-            getCopilotSdkService: () => mockCopilotService as any,
-            getClaudeSdkService: () => mockClaudeService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        const claude = body.providers.find((p: any) => p.id === 'claude');
-        expect(claude).toBeDefined();
-        expect(claude.error).toBe('Claude SDK error');
-        expect(claude.quotaTypes).toHaveLength(0);
-    });
-
-    it('does not include codex provider when codex is disabled', async () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        const mockSdkService = {
-            getAccountQuota: vi.fn().mockResolvedValue({ quotaSnapshots: {} }),
-        };
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => mockSdkService as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-        const { res, getBody } = makeRes();
-        await quotaRoute.handler({} as any, res);
-        const body = JSON.parse(getBody());
-        expect(body.providers.find((p: any) => p.id === 'codex')).toBeUndefined();
-    });
-
-    it('serves cached quota data by default after the lazy first fetch', async () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        const getAccountQuota = vi.fn()
-            .mockResolvedValueOnce(quotaResult('chat', 1, 0.99))
-            .mockResolvedValueOnce(quotaResult('chat', 2, 0.98));
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => ({ getAccountQuota }) as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-
-        const first = makeRes();
-        await quotaRoute.handler({ url: '/api/agent-providers/quota' } as any, first.res);
-        const firstBody = JSON.parse(first.getBody());
-
-        const second = makeRes();
-        await quotaRoute.handler({ url: '/api/agent-providers/quota' } as any, second.res);
-        const secondBody = JSON.parse(second.getBody());
-
-        expect(getAccountQuota).toHaveBeenCalledTimes(1);
-        expect(firstBody.providers[0].quotaTypes[0].usedRequests).toBe(1);
-        expect(secondBody.providers[0].quotaTypes[0].usedRequests).toBe(1);
-        expect(secondBody.lastUpdated).toBe(firstBody.lastUpdated);
-    });
-
-    it('force=1 bypasses cached quota data and updates the cache', async () => {
-        const svc = makeService(false);
-        const routes: any[] = [];
-        const getAccountQuota = vi.fn()
-            .mockResolvedValueOnce(quotaResult('chat', 1, 0.99))
-            .mockResolvedValueOnce(quotaResult('chat', 2, 0.98));
-        registerProviderQuotaTestRoute(routes, {
-            runtimeConfigService: svc,
-            getCodexAvailability: codexUnavailable,
-            getClaudeAvailability: claudeUnavailable,
-            getCopilotSdkService: () => ({ getAccountQuota }) as any,
-        });
-        const quotaRoute = routes.find(r => r.pattern === '/api/agent-providers/quota');
-
-        const initial = makeRes();
-        await quotaRoute.handler({ url: '/api/agent-providers/quota' } as any, initial.res);
-
-        const forced = makeRes();
-        await quotaRoute.handler({ url: '/api/agent-providers/quota?force=1' } as any, forced.res);
-        const forcedBody = JSON.parse(forced.getBody());
-
-        const cachedAfterForce = makeRes();
-        await quotaRoute.handler({ url: '/api/agent-providers/quota' } as any, cachedAfterForce.res);
-        const cachedBody = JSON.parse(cachedAfterForce.getBody());
-
-        expect(getAccountQuota).toHaveBeenCalledTimes(2);
-        expect(forcedBody.providers[0].quotaTypes[0].usedRequests).toBe(2);
-        expect(cachedBody.providers[0].quotaTypes[0].usedRequests).toBe(2);
-        expect(cachedBody.lastUpdated).toBe(forcedBody.lastUpdated);
+        expect(await of()).toEqual({ id, quotaTypes: [] });
+        expect(await of(none)).toEqual({ id, quotaTypes: [] });
+        expect(await of({ getAccountQuota: async () => { throw new Error('its tool is gone'); } })).toEqual({ id, quotaTypes: [], error: 'its tool is gone' });
+        const { quotaSnapshots } = quotaResult('five_hour', 72, 0.28);
+        const resets = { ...quotaSnapshots.five_hour, usageAllowedWithExhaustedQuota: true, resetDate: '2025-06-01T00:00:00.000Z' };
+        expect(await of({ getAccountQuota: async () => ({ quotaSnapshots: { five_hour: resets } }) })).toEqual({ id, quotaTypes: [{ type: 'five_hour', ...resets }] });
     });
 });

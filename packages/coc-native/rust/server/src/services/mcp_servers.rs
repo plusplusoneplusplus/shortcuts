@@ -1,6 +1,5 @@
 //! ExtensionService's MCP servers: what a repo's chats can use, the config
-//! files that define them, the repo's policy, and edits to all of these. The
-//! messages follow coc's `server/rpc/mcp-extensions.ts`.
+//! files that define them, the repo's policy, and edits to all of these.
 //!
 //! Three kinds of file define servers (`coc_native_core::mcp_config`): the
 //! global `~/.copilot/mcp-config.json`, the repo's `.vscode/mcp.json`, and for
@@ -44,7 +43,7 @@ use serde_json::json;
 
 use super::opened_pull_requests::reason;
 use super::project_service::{text, with_database, Known};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, ServiceContext};
+use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::json::{json_struct, json_value};
 use crate::rpc::{self, Upstream};
@@ -58,9 +57,7 @@ const ENABLED_TOOLS: &str = "mcp_policy.enabled_tools";
 #[derive(Clone)]
 pub(super) struct McpServers {
     node: Upstream,
-    chats: Option<ChatDatabase>,
-    /// Whether this process writes the preferences.
-    settings: bool,
+    chats: ChatDatabase,
 }
 
 fn refused(code: Code, message: impl Into<String>) -> Answer {
@@ -669,23 +666,19 @@ impl Resolution {
 // ── Methods ─────────────────────────────────────────────────────────────────
 
 impl McpServers {
-    pub(super) fn new(context: &ServiceContext) -> Self {
-        let stores = &context.stores;
-        let settings = stores.settings.is_some();
-        Self { node: context.node.clone(), chats: stores.chats.clone(), settings }
+    pub(super) fn new(node: &Upstream, chats: &ChatDatabase) -> Self {
+        Self { node: node.clone(), chats: chats.clone() }
     }
 
-    /// Runs `work` on a blocking thread with the repo. Node answers while it
-    /// owns the chat database, which has the repos.
+    /// Runs `work` on a blocking thread with the repo.
     async fn with_repo<T: Send + 'static>(
         &self,
         repo_id: &str,
         home: String,
         work: impl FnOnce(&Known, &Repo) -> Result<T, Answer> + Send + 'static,
     ) -> Result<T, Answer> {
-        let chats = self.chats.as_ref().ok_or(Answer::Decline)?;
         let repo_id = repo_id.to_owned();
-        with_database(chats, move |database, data_dir| {
+        with_database(&self.chats, move |database, data_dir| {
             let known = Known::read(database, data_dir)?;
             work(&known, &Repo::find(&known, &repo_id, home)?)
         })
@@ -931,11 +924,7 @@ impl McpServers {
         });
         let tools =
             has(ENABLED_TOOLS).then(|| policy.tools_restricted.then_some(policy.enabled_tools));
-        // The tools are in the settings files.
-        if tools.is_some() && !self.settings {
-            return Err(Answer::Decline);
-        }
-        let chats = self.chats.clone().ok_or(Answer::Decline)?;
+        let chats = self.chats.clone();
         let saved = finish(async move {
             let (id, told) = (repo_id.clone(), tools.is_some());
             let saved = with_database(&chats, move |database, data_dir| {

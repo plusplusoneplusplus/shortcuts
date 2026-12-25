@@ -9,7 +9,6 @@ import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import { prepareTaskForEnqueue } from '../../../src/server/routes/queue-enqueue';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import type { Route } from '../../../src/server/types';
-import { registerLlmToolsRpcRoutes } from '../helpers/llm-tools-rpc-routes';
 import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 
@@ -35,7 +34,6 @@ describe('browser mode live config and durable owner-scoped activation', () => {
                 defaultChatStyle: 'default' }) };
         registerChatMessageTestRoutes(routes, ctx);
         registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
-        registerLlmToolsRpcRoutes(routes, { store, dataDir: dir, getLiveFeatureFlags: ctx.getLiveFeatureFlags });
         server = http.createServer(createRouter({ routes, spaHtml: '' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;
@@ -48,11 +46,9 @@ describe('browser mode live config and durable owner-scoped activation', () => {
     const request = (url: string, method = 'GET', body?: unknown) => fetch(baseUrl + url, {
         method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    it('settings registry and queued activation change live, and per-repo disable wins', async () => {
+    it('queued activation changes live, and per-repo disable wins', async () => {
         for (const flag of [false, true, false]) {
             enabled = flag;
-            const result = await (await request('/api/workspaces/ws-browser/llm-tools-config')).json();
-            expect(result.tools.some((tool: { name: string }) => tool.name === 'browser')).toBe(flag);
             const input: any = { type: 'chat', payload: { kind: 'chat', workspaceId: 'ws-browser',
                 mode: 'ask', prompt: '/browser browse', context: { browserMode: true } }, config: {} };
             await prepareTaskForEnqueue(input, { dataDir: dir, browserControlEnabled: () => enabled });

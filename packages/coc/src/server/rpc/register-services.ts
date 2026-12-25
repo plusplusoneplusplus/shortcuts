@@ -12,14 +12,13 @@
 import type { ChangeFeed } from './change-feed';
 import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, CommentService, createEventService, EventService, FileService, watchChanges, WorkItemService, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, CommentService, createEventService, EventService, ExtensionService, FileService, watchChanges, WorkItemService, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
 import { changedFeedTopics, createChangeScopes } from '@plusplusoneplusplus/coc-native';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
 import { createChatPullRequests } from './chat-pull-requests';
 import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
-import { registerExtensionService } from './extension-service';
 import { registerInCocServer } from './in-coc-server';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
@@ -97,17 +96,13 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         reads: deps.chatReads,
         repoChatHistory: deps.repoChatHistory,
         sideNotes: deps.sideNotes,
-        skills: deps.extensions.skills,
+        skills: deps.chatSkills,
         turnActions: deps.turnActions,
     });
 
     registerInCocServer(router, CommentService, 'Comments need');
 
-    registerExtensionService(router, {
-        ...deps.extensions,
-        canvasExtensions: ctx.canvasExtensions,
-        providers: deps.providers,
-    });
+    registerInCocServer(router, ExtensionService, 'Extensions need');
 
     registerInCocServer(router, FileService, 'Files need', {
         runCanvas: openExtensionCanvas({ store: ctx.store, canvasExtensions: ctx.canvasExtensions }),

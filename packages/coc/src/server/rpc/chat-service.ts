@@ -1610,7 +1610,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async listCommands(req) {
             const repoId = req.chatId ? (await load(req.chatId)).chat.repoId : req.repoId;
-            return { commands: commandsFor(deps.skills ? await deps.skills.list(repoId, false) : []) };
+            return { commands: commandsFor(deps.skills ? await deps.skills.list(repoId) : []) };
         },
 
         getQueue: (req) => getQueue(queueOps(), req),

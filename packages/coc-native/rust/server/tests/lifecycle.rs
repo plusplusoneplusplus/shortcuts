@@ -226,7 +226,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     // These are answered here whatever is switched on.
     let always = |method: &&str| {
         ONLY_HERE.contains(method)
-            || ["Comment", "Automation", "File", "WorkItem"]
+            || ["Comment", "Automation", "Extension", "File", "WorkItem"]
                 .iter()
                 .any(|service| method.starts_with(&format!("coc.v1.{service}Service/")))
             || method.contains("/schedules/")

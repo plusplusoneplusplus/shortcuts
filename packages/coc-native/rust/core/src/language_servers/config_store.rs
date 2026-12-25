@@ -1,9 +1,7 @@
 //! The workspace language-server configuration on disk
 //! (`<dataDir>/repos/<workspaceId>/language-servers.json`): reading it with
 //! its warnings, writing it atomically, the definitions a workspace may
-//! start, and the settings response built from them (was coc's
-//! `server/language-servers/repository.ts` and the response half of
-//! `config-ops.ts`). The rules themselves are in [`super::config`].
+//! start, and the settings response built from them. The rules themselves are in [`super::config`].
 
 use std::path::Path;
 
