@@ -29,8 +29,6 @@ const ORIGIN = 'https://github.com/acme/app.git', ELSEWHERE = 'ssh://git@127.0.0
 const STILL_NODES = [
     // A chat with its place in the queue or a preview of its job.
     'some kind of request to coc.v1.ChatService/GetChat',
-    'the query dreams-enabled',
-    'the query dreams-idle',
 ];
 
 type Loose = any;

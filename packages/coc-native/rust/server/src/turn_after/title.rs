@@ -173,6 +173,7 @@ impl TurnAfter {
             model: Some(policy.model.to_owned()),
             effort: policy.reasoning_effort.map(str::to_owned),
             limit: LIMIT,
+            text_only: true,
             environment,
             ..Question::default()
         };

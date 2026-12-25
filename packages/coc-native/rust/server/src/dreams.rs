@@ -6,6 +6,8 @@
 //!   and then every `dreams.idleCheckIntervalMs`. The chats and the queue are
 //!   here; Node says what the settings are (`dreams-idle`) and queues a run for
 //!   a repo that is idle (`dreams-enqueue`), as it does for one a person asked for.
+//!   Without Node, [`crate::own_dreams`] answers these, and `turn_start` runs the
+//!   task's side.
 //! - **Running**: the task goes to Node's `run-task` stream, as a chat's turn
 //!   does ([`crate::chat_runner`]). Node makes and ends the task's own chat, and
 //!   sends the dream back when its provider runs here. A dream that came here is

@@ -381,7 +381,7 @@ fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> 
 /// no chat has any now.
 fn drop_status_lines(database: &Database) -> Stored<()> {
     for chat in process::idle_chats_with_status_line(database)? {
-        database.transaction(|| write_status_line(database, &chat, &json!([])))?;
+        database.transaction(|| write_status_line(database, &chat, &json!([]), false))?;
     }
     Ok(())
 }

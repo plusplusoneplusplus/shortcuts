@@ -82,6 +82,7 @@ mod own_chat_edits;
 mod own_chat_ends;
 mod own_chat_histories;
 mod own_comments;
+mod own_dreams;
 mod own_mcp;
 mod own_mcp_servers;
 mod own_messages;
@@ -476,7 +477,7 @@ impl Ended {
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
-    owner_defaults::take(options.without_node);
+    owner_defaults::take();
     let found = || {
         let exe = std::env::current_exe().ok();
         let cwd = std::env::current_dir().ok();

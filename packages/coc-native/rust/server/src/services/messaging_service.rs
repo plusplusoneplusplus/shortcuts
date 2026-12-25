@@ -97,10 +97,21 @@ pub(super) use methods;
 
 /// The network whose account answers a request; Teams without one. coc's
 /// `messaging-accounts.ts` has the same rule for Node's. Ids of other networks
-/// start with their name and a slash, which no Teams chat id has. WhatsApp has
-/// no chats here, so a request that names it is Teams' too.
-fn network(request: &impl About) -> Option<Network> {
-    Network::of_provider(request.provider()).or(Network::of_id(request.conversation_id()))
+/// start with their name and a slash; Teams has a slash only in a channel's. A
+/// network without chats here is refused, or Teams would answer with its own.
+fn network(request: &impl About) -> Answered<Option<Network>> {
+    let refused = |why| Err(ConnectError::new(Code::InvalidArgument, why));
+    let (provider, id) = (request.provider(), request.conversation_id());
+    let teams = [MessagingProvider::Unspecified as i32, MessagingProvider::Teams as i32];
+    let network = Network::of_provider(provider);
+    if network.is_none() && !teams.contains(&provider) {
+        return refused("this messaging provider has no chats in CoC");
+    }
+    let of_id = Network::of_id(id);
+    if of_id.is_none() && id.contains('/') && !id.starts_with("channel/") {
+        return refused("the id is of no messaging network that CoC knows");
+    }
+    Ok(network.or(of_id))
 }
 
 /// What a request is about.
@@ -190,7 +201,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             registry.register_unary(path, move |request| {
                 let (chats, accounts) = (chats.clone(), accounts.clone());
                 async move {
-                    let answer = match (network(&request), accounts) {
+                    let answer = match (network(&request)?, accounts) {
                         (None, _) => detached($handler(chats, request)).await,
                         (Some(network), Some(accounts)) => {
                             let account = accounts.account(network);
@@ -210,7 +221,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         async move {
             // Node hands a policy to the accounts while they are its own.
             let accounts = match accounts {
-                None if network(&request).is_some() || notify_settings(&request).is_some() => {
+                None if network(&request)?.is_some() || notify_settings(&request).is_some() => {
                     return Err(Answer::Decline);
                 }
                 accounts => accounts,
@@ -234,7 +245,7 @@ async fn update_anywhere(
     request: UpdateConversationRequest,
 ) -> Answered<UpdateConversationResponse> {
     let policy = notify_settings(&request);
-    let mut answer = match (network(&request), &accounts) {
+    let mut answer = match (network(&request)?, &accounts) {
         (Some(network), Some(accounts)) => {
             messaging_accounts::update(accounts.account(network), request).await?
         }

@@ -12,8 +12,9 @@
 //! `script`; what a plan needs whose repo waits for its pull request is in
 //! `plan_gate`.
 //!
-//! What it cannot do yet fails the task and says so: dreams.
+//! A dream's task is in `dream`.
 
+mod dream;
 mod follow_up;
 mod plan_gate;
 mod script;
@@ -51,6 +52,7 @@ use crate::chat_delivery::{ChatDelivery, ChatLocks};
 use crate::chat_messages::values::{is_true, object, slice, string, text};
 use crate::live_config::LiveConfig;
 use crate::mcp_sign_ins::McpSignIns;
+use crate::own_dreams::DREAM_RUN;
 use crate::own_mcp_servers::{signs_in, tell};
 use crate::own_providers::OwnProviders;
 use crate::running_work::RunningWork;
@@ -278,6 +280,9 @@ impl Inner {
     ) -> Value {
         let payload = started.task.prop("payload");
         let kind = text(&payload, "kind");
+        if kind == DREAM_RUN {
+            return self.dream(started, lines).await;
+        }
         if kind == "run-script" {
             return self.run_script(started, changed).await;
         }
@@ -332,6 +337,11 @@ impl Inner {
             () = lines.closed() => None,
         };
         let end = end.unwrap_or(End::Failed { message: None });
+        // The chat is idle now: its line names what the turn left running, as
+        // Node's end of a turn does.
+        if let Some(work) = &self.running_work {
+            work.turn_ended(&started.chat).await;
+        }
         if later {
             return self.end_later(started, end).await;
         }
@@ -748,6 +758,16 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
             metadata.push((key, if read.is_null() { Js::Undef } else { Js::from_value(&read) }));
         }
     }
+    let dream = (text(&payload, "kind") == DREAM_RUN).then(|| {
+        let of = |key| payload.prop(key);
+        let timeout = asked.prop("timeoutMs");
+        Js::obj(vec![
+            ("workspaceId", of("workspaceId")),
+            ("trigger", of("trigger")),
+            ("timeoutMs", timeout),
+        ])
+    });
+    metadata.push(("dream", dream.unwrap_or(Js::Undef)));
     metadata.push(("autoProviderRouting", context.prop("autoProviderRouting")));
     metadata.push(("messagingOrigin", messaging_origin(&context.prop("messagingOrigin"))));
     metadata.push(("chatStyle", Js::opt_str(style.as_ref().map(|style| style.name.as_str()))));

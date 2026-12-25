@@ -10,7 +10,8 @@
 //!   this process has them, so after a restart there are none (which normally
 //!   ends them too). While some run, an idle chat's status line names them.
 //!   Node, which still shows and counts them, hears of a chat's when they
-//!   change (`background-commands`).
+//!   change (`background-commands`). Without Node nobody else needs to: the
+//!   status line is written here and [`RunningWork::total`] counts them.
 //! - **Tasks that hang**: one that ran past its time limit and
 //!   [`GRACE_MS`] more is marked failed.
 //! - **Tasks marked failed**, by that or by a person: the work is stopped and
@@ -200,6 +201,12 @@ impl RunningWork {
         self.commands().keys().cloned().collect()
     }
 
+    /// How many commands all chats left running: the server's
+    /// `runningBackgroundCommands`.
+    pub fn total(&self) -> usize {
+        self.commands().values().map(Vec::len).sum()
+    }
+
     /// Keep the commands of `chat` that `keep` says; whether that changed any.
     fn keep(&self, chat: &str, keep: impl Fn(&Arc<Command>) -> bool) -> bool {
         let mut all = self.commands();
@@ -284,6 +291,17 @@ impl RunningWork {
 
     /// Bring an idle chat's status line and Node up to its commands.
     async fn show(&self, chat: &str) {
+        self.show_with(chat, false).await;
+    }
+
+    /// The turn of `chat` has ended: its line names what the turn left
+    /// running, in place of the turn's own line (coc's chat executor at the end
+    /// of a turn). Node does this while it runs.
+    pub(crate) async fn turn_ended(&self, chat: &str) {
+        self.show_with(chat, true).await;
+    }
+
+    async fn show_with(&self, chat: &str, ended: bool) {
         let _showing = self.0.showing.lock().await;
         let commands: Vec<Named> = self.of(chat).iter().map(|command| command.shown()).collect();
         let list = serde_json::to_value(&commands).unwrap_or_default();
@@ -292,7 +310,7 @@ impl RunningWork {
             send_event(node, "background-commands", &body).await;
         }
         let id = chat.to_owned();
-        let write = move |database: &Database| write_status_line(database, &id, &list);
+        let write = move |database: &Database| write_status_line(database, &id, &list, ended);
         match self.0.chats.transaction(write).await {
             Ok(true) => self.changed(chat).await,
             Ok(false) => {}
@@ -542,11 +560,13 @@ pub(crate) fn end_reply(
 
 /// Rewrite, or without `commands` take off, the line of an idle chat that names
 /// what still runs; whether it changed. A running chat's line is its turn's,
-/// and any other line is left alone.
+/// and any other line is left alone, unless its turn has just `ended` and left
+/// `commands`.
 pub(crate) fn write_status_line(
     database: &Database,
     chat: &str,
     commands: &Value,
+    ended: bool,
 ) -> Result<bool, SqliteError> {
     let Some(head) = head(database, chat)? else { return Ok(false) };
     if matches!(head.prop("status").js_string().as_str(), "running" | "cancelling") {
@@ -555,10 +575,11 @@ pub(crate) fn write_status_line(
     let mut metadata = head.prop("metadata");
     let line = metadata.prop("liveStatus").prop("text").js_string();
     let ask = |operation, value: &Value| shared_runtime::call(operation, &json!([value]));
-    if ask("isResidualTasksStatus", &json!(line)) != Ok(Value::Bool(true)) {
+    let some = commands.as_array().is_some_and(|commands| !commands.is_empty());
+    let residual = ask("isResidualTasksStatus", &json!(line)) == Ok(Value::Bool(true));
+    if !residual && !(ended && some) {
         return Ok(false);
     }
-    let some = commands.as_array().is_some_and(|commands| !commands.is_empty());
     let next = ask("formatResidualTasksStatus", commands).ok().filter(|_| some);
     // Its UTF-16 units, as the text can be cut inside a character.
     let next = next.and_then(|units| serde_json::from_value::<Vec<u16>>(units).ok());

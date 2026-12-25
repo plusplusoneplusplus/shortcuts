@@ -543,7 +543,9 @@ mod tests {
     #[test]
     fn what_is_too_large_is_refused() {
         let root = tempfile::tempdir().unwrap();
-        write(root.path(), "data/skills/big/SKILL.md", &"x".repeat(MAX_BYTES as usize + 1));
+        // Not in SKILL.md, which has to be read within [`WAIT`].
+        write(root.path(), "data/skills/big/SKILL.md", "x");
+        write(root.path(), "data/skills/big/data.txt", &"x".repeat(MAX_BYTES as usize));
         let error = sources(root.path()).snapshot("group-p").unwrap_err();
         assert!(error.contains(TOO_LARGE) && error.ends_with("#skills/installed/big"), "{error}");
         // Not when it is off.
