@@ -24,7 +24,10 @@ import {
 } from '../../../src/react/layout/dashboardRoutes';
 import { splitWorkspaceMobilePaneStorageKey } from '../../../src/react/features/repo-detail/mobileWorkspacePane';
 import { setWorkspaceDockOpen, workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
-import { openProjectPageLink, planProjectPageLink } from '../../../src/react/features/projects-shell/projectPageLinks';
+import { renderHook, act } from '@testing-library/react';
+import { writeUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { EMPTY_UNIFIED_PANEL } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
+import { openProjectPageLink, planProjectPageLink, useLinkedProjectPanel, setProjectPanelHost } from '../../../src/react/features/projects-shell/projectPageLinks';
 import { parseShellRoute } from '../../../src/react/features/projects-shell/projectsModel';
 import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 
@@ -588,6 +591,35 @@ describe('repo page links in the Projects look', () => {
                 expect(open).toHaveBeenCalledTimes(1);
                 expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([]);
             } finally { open.mockRestore(); }
+        });
+
+        it('shows the panel of a page that has none while a link has a tab open in it, and hides it with the last tab', () => {
+            localStorage.clear();
+            setProjectPanelHost(null);
+            const page = { hash: '#repos/ws1/project', route: parseShellRoute('#repos/ws1/project') };
+            const own = renderHook(() => useLinkedProjectPanel('ws1', true));
+            const other = renderHook(() => useLinkedProjectPanel('ws2', true));
+            expect(own.result.current).toBe(false);
+            const link = parseProjectPageLink('#repos/ws1/explorer/a.txt')!;
+            act(() => openProjectPageLink(link, planProjectPageLink(link, page, null), vi.fn()));
+            expect(own.result.current).toBe(true);
+            expect(other.result.current).toBe(false);
+            act(() => writeUnifiedPanelState('ws1', EMPTY_UNIFIED_PANEL));
+            expect(own.result.current).toBe(false);
+            own.unmount();
+            other.unmount();
+        });
+
+        it('leaves a page without a link, or one that has a panel, as it is', () => {
+            localStorage.clear();
+            const page = { hash: '#repos/ws1/project', route: parseShellRoute('#repos/ws1/project') };
+            const link = parseProjectPageLink('#repos/ws1/git')!;
+            const view = renderHook(() => useLinkedProjectPanel('ws1', false));
+            setProjectPanelHost({ workspaceId: 'ws1', chatId: null });
+            act(() => openProjectPageLink(link, planProjectPageLink(link, page), vi.fn()));
+            expect(view.result.current).toBe(false);
+            setProjectPanelHost(null);
+            view.unmount();
         });
 
         it('opens a schedule on the Scheduled page', () => {
