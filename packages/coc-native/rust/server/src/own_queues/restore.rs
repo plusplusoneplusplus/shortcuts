@@ -38,6 +38,12 @@ impl OwnQueues {
         self.begin().await
     }
 
+    /// Forget all queues, once their data is deleted for good.
+    pub async fn empty(&self) -> Result<(), String> {
+        self.reset().await?;
+        self.read_again().await
+    }
+
     /// Let the queues that were brought back start tasks.
     pub async fn begin(&self) -> Result<(), String> {
         self.blocking(|inner| {
