@@ -4,8 +4,8 @@
 //! (`dream_cards`) when this front owns the chat database (`sqlite`). Running
 //! a schedule by hand and its repo events need `schedule_runs` too, and a
 //! chat's own automations their timers (`chat_automations`). `ralph_runs` has
-//! the Ralph sessions. Dream runs, new pull request watches and
-//! prompt refinement live in Node, so requests for those are declined.
+//! the Ralph sessions. A better prompt for a draft is asked for here when this
+//! front starts the agents' tools (`transforms`).
 //!
 //! The Node implementation is coc's `server/rpc/automation-service.ts` over
 //! `server/schedule/schedule-manager.ts`; checks run in its order and with
@@ -17,6 +17,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -36,7 +37,7 @@ use coc_native_core::comments::stored::is_valid_workspace_id;
 use coc_native_core::cron::{inspect_cron, resolve_time_zone, CronClock};
 use coc_native_core::dreams::now_millis;
 use coc_native_core::repo_groups::values::GROUP_ID_PREFIX;
-use coc_native_core::schedules::fire::create_api_token;
+use coc_native_core::schedules::fire::{create_api_token, refine_prompt, refined_instructions};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::repo_event_store::RepoEventStore;
 use coc_native_core::schedules::repo_on::repo_on_block_error;
@@ -62,8 +63,10 @@ use crate::services::ServiceContext;
 use crate::chat_database::ChatDatabase;
 use crate::own_answers::time_zone;
 use crate::file_store::FileStore;
+use crate::one_shot::Question;
 use crate::rpc::Upstream;
 use crate::schedule_runs::ScheduleRuns;
+use crate::transforms::{Failure, Transforms};
 
 pub const SERVICE: &str = "AutomationService";
 /// Works only while this process owns these stores; the start checks.
@@ -81,6 +84,8 @@ pub const CHECK_CRON: &str = "coc.v1.AutomationService/CheckCronExpression";
 /// (`server/front-events.ts`).
 const CHANGED_EVENT: &str = "schedule-changed";
 const CONTEXT_QUERY: &str = "schedule-context";
+/// How long a model may take to rewrite a prompt.
+const REFINE_LIMIT: Duration = Duration::from_secs(120);
 const UPDATABLE: [&str; 7] =
     ["name", "triggers", "action", "state", "on_failure_stop", "source", "api_token"];
 
@@ -100,6 +105,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         chats: context.stores.chats.clone(),
         runs: context.stores.schedule_runs.clone(),
         chat_automations: ChatAutomations::new(&context.stores),
+        transforms: context.stores.transforms.clone(),
     };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
@@ -530,6 +536,21 @@ struct Service {
     /// `None` while Node owns the chats' timers.
     chat_automations: Option<ChatAutomations>,
     ralph: RalphRuns,
+    /// `None` while Node starts the agents' tools.
+    transforms: Option<Transforms>,
+}
+
+fn not_refined(failure: Failure) -> Answer {
+    let (code, message) = match failure {
+        Failure::TimedOut => {
+            (Code::DeadlineExceeded, "Instruction refinement timed out".to_owned())
+        }
+        Failure::Unavailable { .. } => (Code::Unavailable, failure.to_string()),
+        Failure::Failed { error, .. } => {
+            (Code::Internal, format!("Instruction refinement failed: {error}"))
+        }
+    };
+    ConnectError::new(code, message).into()
 }
 
 /// The repo and Ralph session an automation id names.
@@ -859,11 +880,11 @@ impl Service {
         }
         check_triggers(&wanted)?;
         if req.refine_prompt {
-            // Node asks a model for the better prompt.
-            return Err(match req.validate_only {
-                true => Answer::Decline,
-                false => invalid("refine_prompt needs validate_only"),
-            });
+            if !req.validate_only {
+                return Err(invalid("refine_prompt needs validate_only"));
+            }
+            let workspace = if req.project_id.is_empty() { req.repo_id } else { req.project_id };
+            return self.refine(&workspace, wanted, &req.refine_hint).await;
         }
         let workspace = if req.project_id.is_empty() { req.repo_id } else { req.project_id };
         if !is_valid_workspace_id(&workspace) {
@@ -886,6 +907,40 @@ impl Service {
         self.changed(&workspace.id, text(&entry, "id")?).await;
         let automation = automation(&workspace, &time_zone, &entry, false).map_err(written)?;
         Ok(CreateAutomationResponse { automation: Some(automation), ..Default::default() })
+    }
+
+    /// The draft with a model's rewrite of its prompt; Node asks the model
+    /// while it starts the agents' tools.
+    async fn refine(
+        &self,
+        workspace: &str,
+        mut wanted: Automation,
+        hint: &str,
+    ) -> Result<CreateAutomationResponse, Answer> {
+        let transforms = self.transforms.as_ref().ok_or(Answer::Decline)?;
+        let action = wanted.action.get_or_insert_default();
+        let prompt = refine_prompt(&action.prompt, hint)
+            .ok_or_else(|| invalid("Missing required field: instructions"))?;
+        let scope = Scope { repo_id: workspace.to_owned(), ..Default::default() };
+        let known = self.context(scope).await?.workspaces.pop();
+        let question = Question {
+            prompt,
+            model: Some(js_trim(&action.model).to_owned()).filter(|model| !model.is_empty()),
+            folder: known.and_then(|known| known.root_path).filter(|root| !root.is_empty()),
+            ..Default::default()
+        };
+        let answer = transforms.ask_cli(&self.node, question, REFINE_LIMIT).await;
+        let raw_prompt = answer.map_err(not_refined)?.text;
+        action.prompt = refined_instructions(&raw_prompt);
+        if action.prompt.is_empty() {
+            let message = "Instruction refinement returned an empty result";
+            return Err(ConnectError::new(Code::Internal, message).into());
+        }
+        Ok(CreateAutomationResponse {
+            automation: Some(wanted),
+            raw_prompt,
+            ..Default::default()
+        })
     }
 
     async fn update(
