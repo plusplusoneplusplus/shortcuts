@@ -130,7 +130,8 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         }
     });
 
-    it('tracks the active repo per client', async () => {
+    // Only coc-server follows the open repos.
+    it.skipIf(factory.name === 'node server')('tracks the active repo per client', async () => {
         const { repo } = await client().createRepo({ rootPath: dir, name: uniqueLabel('conformance-active') });
         const clientId = uniqueLabel('conformance-client');
         try {

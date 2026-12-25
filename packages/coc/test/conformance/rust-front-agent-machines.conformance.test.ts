@@ -100,7 +100,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for mac
                 GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1', COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'), ...env,
             }, false, data);
         };
-        far = await start('far', {});
+        far = await start('far', { COC_STORE_OWNER_SQLITE: 'server' });
         here = await start('here', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner, COC_STORE_OWNER_SANDBOXES: owner,
             COC_STORE_OWNER_REMOTE_SERVERS: owner, COC_STORE_OWNER_PEER_CHANNEL: owner,

@@ -148,6 +148,7 @@ import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-watch
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
+import type { ProjectFrontDeps } from '../workspaces/front-projects';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
@@ -319,7 +320,7 @@ export interface RpcRouteDeps {
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectActivity: ProjectActivityOps;
     projectFiles: ProjectFileOps;
-    projects: ProjectServiceDeps;
+    projects: ProjectServiceDeps & ProjectFrontDeps;
     promptSuggestions: PromptSuggestionOps;
     providers?: ProviderExtensionDeps;
     pullRequestActions: PullRequestActions;
@@ -637,7 +638,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpTokenStore = resolvedAiService instanceof ClaudeSDKService ? createClaudeMcpOAuthStore()
         : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
         : undefined;
-    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
+    registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
     // The follow-up message and note retarget ops ChatService calls.
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);

@@ -20,7 +20,6 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { withScheduleRpc } from './helpers/schedule-rpc';
 import { mcpRequest } from './helpers/mcp-rpc-routes';
-import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
 
 // ============================================================================
 // Helpers
@@ -54,9 +53,7 @@ function rawRequest(
     });
 }
 
-const scheduleRequest = withScheduleRpc(rawRequest);
-// git-info moved to ProjectService.ListRepos; keep the old wire's scenarios.
-const request: typeof scheduleRequest = (url, options) => isGitInfoUrl(url) ? gitInfoWireRequest(url, options) : scheduleRequest(url, options);
+const request = withScheduleRpc(rawRequest);
 
 function postJSON(url: string, data: unknown) {
     return request(url, {
@@ -104,10 +101,6 @@ describe('Invalid Workspace ID → 404 NOT 500', () => {
 
     it('GET /api/workspaces/:id/git/branches → 404', async () => {
         await assert404('GET', `${server.url}/api/workspaces/${nonexistent}/git/branches`);
-    });
-
-    it('GET /api/workspaces/:id/git-info → 404', async () => {
-        await assert404('GET', `${server.url}/api/workspaces/${nonexistent}/git-info`);
     });
 
     it('GET /api/workspaces/:id/tasks → 404', async () => {

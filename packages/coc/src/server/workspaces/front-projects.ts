@@ -4,17 +4,18 @@
  * process knows.
  */
 
-import { toJson, type JsonValue } from '@bufbuild/protobuf';
-import { RepoGitSchema } from '@plusplusoneplusplus/coc-api';
 import { projectUsageWithTimes } from '@plusplusoneplusplus/coc-native';
+import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import type { FrontRegistration } from '../front-events';
 import { invalidateGitStatus } from '../git/repo-git-status';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import type { ProjectServiceDeps } from '../rpc/project-service';
-import { readRepoGitSummaries } from './repo-git-summary';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'activeRepos' | 'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'pause' | 'notifier' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'changes' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'usage' | 'pause' | 'notifier' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'> & {
+    /** Hears which repos the open pages show. */
+    activeRepos?: ActiveWorkspaceTracker;
+};
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');
 
@@ -61,7 +62,7 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
                 },
             },
             /** The open pages show other repos than before; `repoIds` is a JSON list. */
-            'open-repos-changed': { fields: ['repoIds'], handle: ({ repoIds }) => deps.activeRepos?.setFromFront(JSON.parse(repoIds) as string[]) },
+            'open-repos-changed': { fields: ['repoIds'], handle: ({ repoIds }) => deps.activeRepos?.set(JSON.parse(repoIds) as string[]) },
         },
         queries: {
             /** The threads a project's usage counts, with the answers of the other servers they run on. */
@@ -72,12 +73,6 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             },
             /** The pull requests of each chat, as last read. */
             'chat-pull-request-states': async ({ chatIds }) => isStrings(chatIds) ? deps.usage?.pullRequests(chatIds) : undefined,
-            /** The git status of the repos `ids`, by id, for a repo list. */
-            'repo-git-status': async ({ ids, refresh, trigger }) => {
-                if (!isStrings(ids)) {return undefined;}
-                const read = await readRepoGitSummaries(ids, { refresh: refresh === true, trigger: String(trigger), cache: deps.gitInfo });
-                return Object.fromEntries([...read].map(([id, git]): [string, JsonValue] => [id, toJson(RepoGitSchema, git)]));
-            },
             /** What a project change is checked against. */
             'project-rules': async () => ({
                 exclusiveWriter: deps.exclusiveWriter?.() === true,

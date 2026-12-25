@@ -33,6 +33,7 @@ use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
 use coc_server::sandboxes::Sandboxes;
+use coc_server::services::repo_status::RepoStatus;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
@@ -302,8 +303,11 @@ impl Front {
         let sandboxes = stores.sandboxes.clone();
         let sandboxes = sandboxes.unwrap_or_else(|| Sandboxes::new(chats.clone()));
         sandboxes.connect(node.clone());
+        let git_status = stores.git_status.clone();
+        let git_status = git_status.unwrap_or_else(|| RepoStatus::new(chats.clone()));
         let stores = Stores {
             sandboxes: Some(sandboxes),
+            git_status: Some(git_status),
             comments: Some(FileStore::comments()),
             schedules: stores.schedules.clone().or_else(|| Some(FileStore::schedules())),
             accounts: Some(FileStore::accounts()),

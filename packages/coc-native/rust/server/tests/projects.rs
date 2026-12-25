@@ -113,11 +113,6 @@ async fn node_answers_what_only_it_knows() {
     assert_eq!(front.rpc(LIST, json!({ "access": true })).await["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
     assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
-    // Nor the git status of repos, which it caches.
-    assert_eq!(front.rpc(LIST, json!({ "git": true })).await["code"], "internal");
-    let got = front.node_got();
-    assert_eq!(got[0].0, "/__coc_internal/v1/query/repo-git-status");
-    assert_eq!(got.len(), 1);
     // It only hears of a new repo.
     let create = json!({ "rootPath": data.path() });
     let created = front.rpc("ProjectService/CreateRepo", create).await;

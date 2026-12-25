@@ -1,7 +1,6 @@
 /**
- * The git status in repo lists must be the same whether coc-server keeps it
- * (`COC_STORE_OWNER_GIT_STATUS=server`) or Node does: two servers list the same
- * folders. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The git status in repo lists, which coc-server keeps, whoever answers
+ * `ListRepos`: two servers list the same folders. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -18,11 +17,10 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
-const SQLITE = { COC_STORE_OWNER_SQLITE: 'server' };
-const KEPT = { ...SQLITE, COC_STORE_OWNER_GIT_STATUS: 'server' };
+const KEPT = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_GIT_STATUS: 'server' };
 
 describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** Node keeps the status; coc-server does, with Node answering ListRepos; coc-server does both. */
+    /** Node answers ListRepos; coc-server does. */
     const fronts: RustFront[] = [];
     let clients: Client<typeof ProjectService>[];
     let dir: string;
@@ -50,13 +48,13 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
     };
     /** Every server's answer, which must be the same. */
     async function same(refresh: boolean) {
-        const [node, ...rust] = await Promise.all(clients.map(client => status(client, refresh)));
-        for (const answer of rust) {expect(answer).toEqual(node);}
+        const [node, rust] = await Promise.all(clients.map(client => status(client, refresh)));
+        expect(rust).toEqual(node);
         return node;
     }
 
     beforeAll(async () => {
-        fronts.push(...await Promise.all([SQLITE, KEPT, { ...KEPT, COC_SERVICE_OWNER_PROJECT_SERVICE: 'server' }].map(env => startRustFront('127.0.0.1', env))));
+        fronts.push(...await Promise.all([KEPT, { ...KEPT, COC_SERVICE_OWNER_PROJECT_SERVICE: 'server' }].map(env => startRustFront('127.0.0.1', env))));
         clients = fronts.map(front => createClient(ProjectService, transport(front)));
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-status-')));
         const commit = (root: string, name: string) => { git(root, 'commit', '-q', '--allow-empty', '-m', name); };
@@ -92,11 +90,15 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
 
     it('is the same on a first read and after a refresh', async () => {
         const first = await same(false);
-        expect(first).toMatchObject({
-            plain: {}, folder: { remoteUrl: 'https://github.com/owner/folder.git' }, clean: { isGitRepo: true, branch: 'main' },
-            untracked: { dirty: true }, detached: { detached: true }, diverged: { branch: 'topic', ahead: 1, behind: 2, upstream: 'main' },
+        const remote = (id: string) => ({ remoteUrl: `https://github.com/owner/${id}.git` });
+        const on = (id: string, branch: string) => ({ ...remote(id), isGitRepo: true, branch });
+        expect(first).toEqual({
+            plain: {}, folder: remote('folder'), gone: remote('gone'), broken: remote('broken'),
+            unborn: on('unborn', 'tôpic/a-b'), clean: on('clean', 'main'), untracked: { ...on('untracked', 'main'), dirty: true },
+            detached: { ...on('detached', expect.any(String)), detached: true },
+            diverged: { ...on('diverged', 'topic'), ahead: 1, behind: 2, upstream: 'main' },
+            'upstream-gone': { ...on('upstream-gone', 'main'), upstream: 'origin/main' },
         });
-        expect(first.broken).not.toHaveProperty('isGitRepo');
         expect((await same(true)).broken).toEqual({ error: true });
     });
 
@@ -113,7 +115,7 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
         expect(await report(' ', 'clean')).toBe('[invalid_argument] client_id is required');
         expect(await report('tab-b', '')).toEqual(['broken']);
         // One that a phone's gate leaves to Node and one of a page count together.
-        const viaNode = createClient(ProjectService, transport(fronts[2]));
+        const viaNode = createClient(ProjectService, transport(fronts[1]));
         const phone = await viaNode.reportActiveRepo({ clientId: 'phone', repoId: 'clean' }, { headers: { 'X-Coc-Device': 'phone' } });
         expect(phone.activeRepoIds).toEqual(['broken', 'clean']);
         expect((await viaNode.reportActiveRepo({ clientId: 'tab-a', repoId: '' })).activeRepoIds).toEqual(['clean']);

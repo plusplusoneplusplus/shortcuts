@@ -9,8 +9,7 @@ async function flushPromises(): Promise<void> {
 
 describe('ActiveWorkspaceBackgroundRefresher', () => {
     it('refreshes a newly active workspace immediately and active workspaces on each interval', async () => {
-        let now = 1000;
-        const tracker = new ActiveWorkspaceTracker(10_000, () => now);
+        const tracker = new ActiveWorkspaceTracker();
         const refreshWorkspace = vi.fn().mockResolvedValue(undefined);
         const intervalHandle = { unref: vi.fn() } as unknown as ReturnType<typeof setInterval>;
         let intervalCallback: (() => void) | undefined;
@@ -34,21 +33,19 @@ describe('ActiveWorkspaceBackgroundRefresher', () => {
         expect(intervalHandle.unref).toHaveBeenCalledTimes(1);
         expect(refreshWorkspace).not.toHaveBeenCalled();
 
-        tracker.reportActiveWorkspace({ clientId: 'tab-a', workspaceId: 'ws-one' });
+        tracker.set(['ws-one']);
         await flushPromises();
 
         expect(refreshWorkspace).toHaveBeenCalledTimes(1);
         expect(refreshWorkspace).toHaveBeenLastCalledWith('ws-one', 'active-workspace-change');
 
-        now += 1000;
         intervalCallback?.();
         await flushPromises();
 
         expect(refreshWorkspace).toHaveBeenCalledTimes(2);
         expect(refreshWorkspace).toHaveBeenLastCalledWith('ws-one', 'interval');
 
-        now += 500;
-        tracker.reportActiveWorkspace({ clientId: 'tab-b', workspaceId: 'ws-two' });
+        tracker.set(['ws-one', 'ws-two']);
         await flushPromises();
 
         expect(refreshWorkspace).toHaveBeenCalledTimes(4);
@@ -63,8 +60,7 @@ describe('ActiveWorkspaceBackgroundRefresher', () => {
     });
 
     it('preserves the interval loop when a background refresh fails', async () => {
-        let now = 1000;
-        const tracker = new ActiveWorkspaceTracker(10_000, () => now);
+        const tracker = new ActiveWorkspaceTracker();
         const errors: unknown[] = [];
         const refreshWorkspace = vi.fn()
             .mockRejectedValueOnce(new Error('provider down'))
@@ -83,13 +79,12 @@ describe('ActiveWorkspaceBackgroundRefresher', () => {
         });
 
         refresher.start();
-        tracker.reportActiveWorkspace({ clientId: 'tab-a', workspaceId: 'ws-one' });
+        tracker.set(['ws-one']);
         await flushPromises();
 
         expect(errors).toHaveLength(1);
         expect(refreshWorkspace).toHaveBeenCalledTimes(1);
 
-        now += 1000;
         intervalCallback?.();
         await flushPromises();
 

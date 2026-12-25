@@ -1,8 +1,4 @@
-/**
- * Tests for:
- * - POST /api/git-info/batch — batch git-info fetch
- * - GitService.Run stage / unstage with several paths
- */
+/** GitService.Run stage / unstage with several paths. */
 
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
@@ -12,13 +8,6 @@ import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitRun, withGitRpc } from './helpers/git-rpc';
-import { gitInfoCache } from '../../src/server/git/git-info-cache';
-import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
-
-const gitServiceMocks = vi.hoisted(() => ({
-    detectRemoteUrl: vi.fn(),
-    getRepositoryStatus: vi.fn(),
-}));
 
 // ============================================================================
 // Test Constants
@@ -29,14 +18,6 @@ const WORKSPACE_1 = {
     name: 'project-a',
     rootPath: process.platform === 'win32' ? 'C:\\projects\\a' : '/projects/a',
     remoteUrl: 'https://github.com/user/a',
-    isGitRepo: true,
-};
-
-const WORKSPACE_2 = {
-    id: 'ws-2',
-    name: 'project-b',
-    rootPath: process.platform === 'win32' ? 'C:\\projects\\b' : '/projects/b',
-    remoteUrl: 'https://github.com/user/b',
     isGitRepo: true,
 };
 
@@ -98,145 +79,12 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
             getFileDiff: vi.fn(async () => ''),
             deleteUntrackedFile: vi.fn(async function () { return ({ success: true }); }),
         }); }),
-        detectRemoteUrl: gitServiceMocks.detectRemoteUrl,
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getRepositoryStatus: gitServiceMocks.getRepositoryStatus,
-        }); }),
     };
 });
 
 // ============================================================================
 // Tests
 // ============================================================================
-
-describe('POST /api/git-info/batch', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let store: MockProcessStore;
-
-    beforeEach(() => {
-        gitInfoCache.clear();
-        gitServiceMocks.getRepositoryStatus.mockReset().mockResolvedValue({
-            branch: 'main', isDetached: false, dirty: true, ahead: 1, behind: 0,
-            trackingBranch: 'origin/main', unborn: false,
-        });
-    });
-
-    beforeAll(async () => {
-        store = createMockProcessStore();
-        (store.getWorkspaces as any).mockResolvedValue([WORKSPACE_1, WORKSPACE_2]);
-
-        const routes: Route[] = [];
-        registerApiRoutes(routes, store);
-        registerGitInfoRpcRoutes(routes, { store });
-
-        const handler = createRouter({ routes, spaHtml: '<html></html>' });
-        server = http.createServer(handler);
-        await new Promise<void>((resolve) => {
-            server.listen(0, '127.0.0.1', () => resolve());
-        });
-        const addr = server.address() as { port: number };
-        baseUrl = `http://127.0.0.1:${addr.port}`;
-    });
-
-    afterAll(async () => {
-        await new Promise<void>((resolve) => server.close(() => resolve()));
-    });
-
-    it('returns git-info for all requested workspaces', async () => {
-        const resp = await request(`${baseUrl}/api/git-info/batch`, {
-            method: 'POST',
-            body: JSON.stringify({ workspaceIds: ['ws-1', 'ws-2'] }),
-        });
-
-        expect(resp.status).toBe(200);
-        const data = resp.json();
-        expect(data.results).toBeDefined();
-        expect(data.results['ws-1']).toBeDefined();
-        expect(data.results['ws-1'].branch).toBe('main');
-        expect(data.results['ws-1'].dirty).toBe(true);
-        expect(data.results['ws-1'].isGitRepo).toBe(true);
-        expect(data.results['ws-1'].remoteUrl).toBe(WORKSPACE_1.remoteUrl);
-        // ahead/behind name their comparison base so clients never guess 0/0.
-        expect(data.results['ws-1'].upstream).toBe('origin/main');
-        expect(data.results['ws-1'].detached).toBe(false);
-        expect(data.results['ws-2']).toBeDefined();
-        expect(gitServiceMocks.detectRemoteUrl).not.toHaveBeenCalled();
-    });
-
-    it('manual single and batch status reads bypass fresh server metadata', async () => {
-        const initial = await request(`${baseUrl}/api/workspaces/ws-1/git-info`);
-        expect(initial.json().branch).toBe('main');
-        gitServiceMocks.getRepositoryStatus.mockResolvedValue({
-            branch: 'feature', dirty: false, ahead: 4, behind: 2, trackingBranch: 'origin/feature',
-        });
-        expect((await request(`${baseUrl}/api/workspaces/ws-1/git-info`)).json().branch).toBe('main');
-        const fresh = await request(`${baseUrl}/api/workspaces/ws-1/git-info?refresh=true`);
-        expect(fresh.status).toBe(200);
-        expect(fresh.json()).toMatchObject({ branch: 'feature', dirty: false, ahead: 4, behind: 2 });
-        gitServiceMocks.getRepositoryStatus.mockResolvedValue({ branch: 'next', dirty: true });
-        const batch = await request(`${baseUrl}/api/git-info/batch`, {
-            method: 'POST', body: JSON.stringify({ workspaceIds: ['ws-1', 'ws-2'], refresh: true }),
-        });
-        expect(batch.json().results['ws-1'].branch).toBe('next');
-        expect(batch.json().results['ws-2'].branch).toBe('next');
-    });
-
-    it('manual failures are unavailable, with successful batch members preserved', async () => {
-        await request(`${baseUrl}/api/workspaces/ws-1/git-info`);
-        gitServiceMocks.getRepositoryStatus.mockResolvedValueOnce(null);
-        const single = await request(`${baseUrl}/api/workspaces/ws-1/git-info?refresh=true`);
-        expect(single.status).toBe(503);
-        expect(single.json()).toEqual({ error: 'Could not read Git status.' });
-        gitServiceMocks.getRepositoryStatus.mockResolvedValueOnce(null);
-        const batch = await request(`${baseUrl}/api/git-info/batch`, {
-            method: 'POST', body: JSON.stringify({ workspaceIds: ['ws-1', 'ws-2'], refresh: true }),
-        });
-        expect(batch.json().results['ws-1']).toBeNull();
-        expect(batch.json().results['ws-2'].branch).toBe('main');
-    });
-
-    it('returns null for unknown workspace IDs', async () => {
-        const resp = await request(`${baseUrl}/api/git-info/batch`, {
-            method: 'POST',
-            body: JSON.stringify({ workspaceIds: ['ws-1', 'ws-nonexistent'] }),
-        });
-
-        expect(resp.status).toBe(200);
-        const data = resp.json();
-        expect(data.results['ws-1']).toBeDefined();
-        expect(data.results['ws-nonexistent']).toBeNull();
-    });
-
-    it('returns empty results for empty array', async () => {
-        const resp = await request(`${baseUrl}/api/git-info/batch`, {
-            method: 'POST',
-            body: JSON.stringify({ workspaceIds: [] }),
-        });
-
-        expect(resp.status).toBe(200);
-        const data = resp.json();
-        expect(data.results).toEqual({});
-    });
-
-    it('returns 400 when workspaceIds is not an array', async () => {
-        const resp = await request(`${baseUrl}/api/git-info/batch`, {
-            method: 'POST',
-            body: JSON.stringify({ workspaceIds: 'not-an-array' }),
-        });
-
-        expect(resp.status).toBe(400);
-    });
-
-    it('returns 400 for invalid JSON body', async () => {
-        const resp = await request(`${baseUrl}/api/git-info/batch`, {
-            method: 'POST',
-            body: 'not-json',
-        });
-
-        expect(resp.status).toBe(400);
-    });
-});
 
 describe('GitService.Run stage/unstage with several paths', () => {
     let server: http.Server;
@@ -249,7 +97,6 @@ describe('GitService.Run stage/unstage with several paths', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
-        registerGitInfoRpcRoutes(routes, { store });
 
         server = http.createServer(withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store }));
         await new Promise<void>((resolve) => {
