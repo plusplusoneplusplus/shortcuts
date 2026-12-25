@@ -106,6 +106,8 @@ pub struct OwnAnswers {
     schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
     places: TurnPlaces,
+    /// Held while [`Self::hear_of_clones`] works.
+    clones_heard: tokio::sync::Mutex<()>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     pub(crate) ends: Option<ChatEnds>,
@@ -173,6 +175,7 @@ impl OwnAnswers {
             schedules: OwnSchedules::new(&stores, changes.clone()),
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
+            clones_heard: Default::default(),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
@@ -219,7 +222,15 @@ impl OwnAnswers {
     }
 
     /// Go on with what was brought back, now that this server is ready.
-    pub async fn begin(&self) {
+    pub async fn begin(self: &Arc<Self>) {
+        let (clones, this) = (self.places.clones.clone(), Arc::downgrade(self));
+        tokio::spawn(async move {
+            loop {
+                clones.registered().await;
+                let Some(this) = this.upgrade() else { return };
+                this.hear_of_clones().await;
+            }
+        });
         if let Some(peers) = &self.peers {
             peers.start();
         }
@@ -309,6 +320,10 @@ impl OwnAnswers {
             }
             "project-clones" => {
                 Ok(json!({ "hostname": hostname(), "clones": self.places.clones.states() }))
+            }
+            "project-clone" => {
+                let (project, item) = (body["projectId"].as_str()?, body["itemId"].as_str()?);
+                self.places.clones.start(project, item).await.map(|()| json!({}))
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "schedule-context" => self.schedule_context(body).await?,
@@ -413,11 +428,18 @@ impl OwnAnswers {
         })
     }
 
-    /// What follows from the answer to `turn-context`.
-    async fn turn_prepared(&self, body: &Value) {
+    /// What follows when repos of a project were cloned and registered.
+    async fn hear_of_clones(&self) {
+        // A turn waits until this is done, whoever does it.
+        let _held = self.clones_heard.lock().await;
         if self.places.clones.took_new() {
             self.hear("repo-changed", &json!({})).await;
         }
+    }
+
+    /// What follows from the answer to `turn-context`.
+    async fn turn_prepared(&self, body: &Value) {
+        self.hear_of_clones().await;
         let turns = self.ends.as_ref().and_then(|ends| ends.turns.get()).cloned();
         let (left, chat) = (body["left"].as_str(), body["chatId"].as_str());
         if let (Some(turns), Some(left), Some(chat)) = (turns, left, chat) {

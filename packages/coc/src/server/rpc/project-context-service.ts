@@ -122,14 +122,7 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
     /** Start cloning an item with no checkout here; answer once the clone started (the item's checkout shows the end). */
     async function startClone(projectId: string, itemId: string): Promise<{ items: ContextItem[] }> {
         checkProject(projectId);
-        let job: Promise<unknown>;
-        try {
-            job = clones.cloneItem(projectId, itemId);
-        } catch (err) {
-            rethrow(err);
-        }
-        job.catch(() => { /* the failure shows on the item */ });
-        await Promise.race([job.then(() => undefined, () => undefined), new Promise(resolve => setImmediate(resolve))]);
+        await clones.start(projectId, itemId);
         return items(projectId);
     }
 

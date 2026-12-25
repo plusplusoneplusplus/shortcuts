@@ -1,7 +1,7 @@
 /**
  * Where chats of sandboxes and projects run on a coc-server without a Node server
  * (`COC_SERVER_WITHOUT_NODE`): a sandbox that was put aside comes back for a message, with the plugins
- * and skills it came with, a project's repos are cloned before its chat runs, and a program starts
+ * and skills it came with, a project's repos are cloned before its chat runs or when asked, and a program starts
  * threads in sandboxes over `/mcp`. The CLI is the fake one of other tests and `https://github.com/o/app` is a local repo. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -19,6 +19,7 @@ import { startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
 const URL_APP = 'https://github.com/o/app';
+const URL_ASKED = 'https://github.com/o/asked';
 const URL_GONE = 'https://github.com/o/gone';
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 30_000, interval: 100 });
 const text = (words: string) => ({ content: Buffer.from(words).toString('base64') });
@@ -57,7 +58,7 @@ describe.skipIf(why !== undefined)(`Where turns run without Node${why ? ` [skipp
         fs.mkdirSync(path.join(dir, 'home'));
         const config = path.join(dir, 'home/.gitconfig');
         const slashes = (file: string) => file.replace(/\\/g, '/');
-        execFileSync('git', ['config', '--file', config, `url.${slashes(work)}.insteadOf`, URL_APP]);
+        for (const url of [URL_APP, URL_ASKED]) {execFileSync('git', ['config', '--file', config, '--add', `url.${slashes(work)}.insteadOf`, url]);}
         execFileSync('git', ['config', '--file', config, `url.${slashes(path.join(dir, 'gone'))}.insteadOf`, URL_GONE]);
         front = await startWithoutNode(dir, 'ws', {}, 'plugins:\n  enabled: true\nsandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\n');
     }, 120_000);
@@ -127,6 +128,29 @@ describe.skipIf(why !== undefined)(`Where turns run without Node${why ? ` [skipp
         expect(prompt).toContain(path.join(dir, 'data/clones/github.com/o/app'));
         expect(prompt).toMatch(/gone[^]*clone/i);
     }, 120_000);
+
+    it("a project's repo is cloned when the user asks for it", async () => {
+        const projects = client(ProjectService);
+        const id = 'group-asked';
+        const rootPath = path.join(dir, 'data/repos', id, 'workspace');
+        fs.mkdirSync(rootPath, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'data/repos', id, 'group.json'), JSON.stringify({ name: 'Asked', members: [], remoteRepos: [] }));
+        await projects.createRepo({ id, rootPath, name: 'Asked' });
+        const { items } = await projects.createContextItems({ projectId: id, repos: [{ url: URL_ASKED }, { url: URL_GONE }] });
+        const clone = (item: string) => projects.updateContextItem({ projectId: id, item: { id: item, checkout: CheckoutState.CLONING }, updateMask: { paths: ['checkout'] } });
+        const states = async () => (await projects.listContextItems({ projectId: id })).items.map(item => item.checkout);
+        expect((await clone(items[0].id)).items).toHaveLength(2);
+        await until(async () => expect((await states())[0]).toBe(CheckoutState.MANAGED));
+        const root = path.join(dir, 'data/clones/github.com/o/asked');
+        expect(fs.readFileSync(path.join(root, 'README.md'), 'utf8')).toBe('hello\n');
+        expect((await projects.listRepos({})).repos.map(repo => repo.rootPath)).toContain(root);
+
+        await clone(items[1].id);
+        await until(async () => expect(await states()).toEqual([CheckoutState.MANAGED, CheckoutState.FAILED]));
+        // Nothing is left to clone of the first.
+        await clone(items[0].id);
+        expect((await states())[0]).toBe(CheckoutState.MANAGED);
+    }, 60_000);
 
     it('a program starts threads in sandboxes over /mcp', async () => {
         const send = async (args: object) => {
