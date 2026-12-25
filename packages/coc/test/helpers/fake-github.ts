@@ -94,7 +94,13 @@ export async function startFakeGitHub(pulls: FakePull[], files: Record<string, s
                 for (const t of threads) {if (String(t.id) === id) {t.resolved = !/unresolveReviewThread/.test(query);}}
                 return [200, { data: {} }];
             }
-            return [200, /enablePullRequestAutoMerge/.test(query) ? { errors: [{ message: 'Pull request is in clean status' }] } : { data: {} }];
+            if (/enablePullRequestAutoMerge/.test(query)) {
+                // Like GitHub, which merges what is ready at once and takes no order for it.
+                const waits = pulls.some(p => p.mergeable === false && JSON.stringify(body.variables).includes(`"PR_${p.number}"`));
+                const autoMergeRequest = { enabledAt: AT, mergeMethod: 'SQUASH', enabledBy: { login: 'me' } };
+                return [200, waits ? { data: { enablePullRequestAutoMerge: { pullRequest: { id: 'x', autoMergeRequest } } } } : { errors: [{ message: 'Pull request is in clean status' }] }];
+            }
+            return [200, { data: {} }];
         }
         if (path === '/repos/acme/app') {return [200, { full_name: 'acme/app' }];}
         if (repo === '/pulls') {

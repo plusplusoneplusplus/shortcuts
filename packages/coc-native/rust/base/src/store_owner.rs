@@ -162,8 +162,7 @@ pub enum StoreId {
     /// What the chat apps do with messages: commands, requests, answers,
     /// questions and job notices, for WhatsApp and Teams at once, since they
     /// share a file (`rust/server/src/messaging.rs`). Needs `Whatsapp`,
-    /// `TeamsConnection`, `Sqlite`, `Queue` and `AgentCatalog` moved too. Not
-    /// ready for a server that uses Teams: only WhatsApp is there yet.
+    /// `TeamsConnection`, `Sqlite`, `Queue`, `Settings` and `AgentCatalog` moved too.
     Messaging,
     /// When a repo dreams, and running the dreams (`rust/server/src/dreams.rs`).
     /// Needs `Sqlite` and `Queue` moved too.

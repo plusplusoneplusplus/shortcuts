@@ -230,7 +230,8 @@ const TALLY_EVERY: Duration = Duration::from_secs(600);
 /// The stores this front owns.
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     let owners = process_store_owners().map_err(|error| error.to_string())?;
-    check_needs(owners, services)?;
+    let turns = process_turn_owners().map_err(|error| error.to_string())?;
+    check_needs(owners, services, turns)?;
     Ok(Stores::for_owners(owners))
 }
 
@@ -241,9 +242,13 @@ struct Unmet {
     why: String,
 }
 
-/// Refuses a store or service without the stores that it needs.
-fn check_needs(stores: &StoreOwners, services: &ServiceOwners) -> Result<(), String> {
-    match unmet_needs(stores, services).next() {
+/// Refuses a store, service or agent's turns without the stores that they need.
+fn check_needs(
+    stores: &StoreOwners,
+    services: &ServiceOwners,
+    turns: &TurnOwners,
+) -> Result<(), String> {
+    match unmet_needs(stores, services, turns).next() {
         Some(Unmet { switch, needs, why }) => {
             Err(format!("{switch}=server needs {needs}=server: {why}"))
         }
@@ -251,11 +256,12 @@ fn check_needs(stores: &StoreOwners, services: &ServiceOwners) -> Result<(), Str
     }
 }
 
-/// Every `server` store and service whose own needs are still Node's. Each
+/// Every `server` store, service and agent's turns whose own needs are still Node's. Each
 /// service names the stores it needs in its own file (`STORES`).
 fn unmet_needs<'a>(
     owners: &'a StoreOwners,
     services: &'a ServiceOwners,
+    turns: &'a TurnOwners,
 ) -> impl Iterator<Item = Unmet> + 'a {
     let needed = [
         (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
@@ -305,6 +311,12 @@ fn unmet_needs<'a>(
         .map(|(service, store)| {
             (env_var(service), store, "a service moves after the stores it uses".to_owned())
         });
+    let of_turns = turns
+        .iter()
+        .filter(|&(provider, owner)| provider != TurnProvider::Acp && owner == StoreOwner::Server)
+        .map(|(provider, _)| {
+            (provider.env_var(), StoreId::AgentTools, "its turns get CoC's tools there".to_owned())
+        });
     let of_stores = needed.map(|(store, needs, why)| (store, needs, why.to_owned())).into_iter();
     let in_database = in_database
         .map(|(store, what)| (store, StoreId::Sqlite, format!("the {what} in the chat database")))
@@ -314,6 +326,7 @@ fn unmet_needs<'a>(
         .filter(move |&(store, ..)| !is_node(store))
         .map(|(store, needs, why)| (store.env_var(), needs, why))
         .chain(of_services)
+        .chain(of_turns)
         .filter(move |&(_, needs, _)| is_node(needs))
         .map(|(switch, needs, why)| Unmet { switch, needs: needs.env_var(), why })
 }
@@ -332,19 +345,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
     if !copilot && !claude && !codex {
         return Ok(None);
     }
-    let Some(agent_tools) = &stores.agent_tools else {
-        return Err(format!(
-            "{}=server with {}=server needs {}=server: a turn from this queue gets its tools here",
-            match (copilot, claude) {
-                (true, _) => TurnProvider::Copilot,
-                (_, true) => TurnProvider::Claude,
-                _ => TurnProvider::Codex,
-            }
-            .env_var(),
-            StoreId::Queue.env_var(),
-            StoreId::AgentTools.env_var()
-        ));
-    };
+    let agent_tools = stores.agent_tools.as_ref().ok_or("the agents' tools are not here")?;
     let wsl = WslAgents::for_process()?;
     let copilot = if copilot {
         let settings = CliSettings::for_process(entry).ok_or("the home folder is not known")?;
@@ -1165,10 +1166,15 @@ mod tests {
     #[test]
     fn the_remote_servers_need_the_database() {
         let alone = [("COC_STORE_OWNER_REMOTE_SERVERS", "server")];
-        let error = check_needs(&store_owners(&alone), &ServiceOwners::default()).unwrap_err();
+        let error =
+            check_needs(&store_owners(&alone), &ServiceOwners::default(), &TurnOwners::default())
+                .unwrap_err();
         assert!(error.contains("needs COC_STORE_OWNER_SQLITE=server"), "{error}");
         let both = [alone[0], ("COC_STORE_OWNER_SQLITE", "server")];
-        assert_eq!(check_needs(&store_owners(&both), &ServiceOwners::default()), Ok(()));
+        assert_eq!(
+            check_needs(&store_owners(&both), &ServiceOwners::default(), &TurnOwners::default()),
+            Ok(())
+        );
     }
 
     #[test]
@@ -1176,7 +1182,8 @@ mod tests {
         for &(service, needs) in services::SERVICE_STORES {
             assert!(services::SERVED.contains(&service), "{service}");
             assert!(!needs.is_empty(), "{service}");
-            let error = check_needs(&store_owners(&[]), &service_owners(service));
+            let error =
+                check_needs(&store_owners(&[]), &service_owners(service), &TurnOwners::default());
             let expected = format!(
                 "{}=server needs {}=server: a service moves after the stores it uses",
                 env_var(service),
@@ -1186,14 +1193,22 @@ mod tests {
             let owned: Vec<(String, &str)> =
                 needs.iter().map(|store| (store.env_var(), "server")).collect();
             let owned: Vec<(&str, &str)> = owned.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-            assert_eq!(check_needs(&store_owners(&owned), &service_owners(service)), Ok(()));
+            assert_eq!(
+                check_needs(
+                    &store_owners(&owned),
+                    &service_owners(service),
+                    &TurnOwners::default()
+                ),
+                Ok(())
+            );
         }
     }
 
     #[test]
     fn the_stores_in_the_chat_database_need_it() {
-        let check =
-            |vars: &[(&str, &str)]| check_needs(&store_owners(vars), &ServiceOwners::default());
+        let check = |vars: &[(&str, &str)]| {
+            check_needs(&store_owners(vars), &ServiceOwners::default(), &TurnOwners::default())
+        };
         for store in ["COC_STORE_OWNER_QUEUE", "COC_STORE_OWNER_SANDBOXES"] {
             let error = check(&[(store, "server")]).unwrap_err();
             assert!(

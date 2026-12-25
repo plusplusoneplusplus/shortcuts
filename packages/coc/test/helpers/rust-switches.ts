@@ -42,7 +42,8 @@ export function defaultsInRust(): Record<string, string> {
     const named = (list: string, name: RegExp) => [...new RegExp(`^const ${list}: [^=]*= &\\[([^\\]]*)\\]`, 'm').exec(source)![1].matchAll(name)].map(match => snake(match[1]));
     const stores = named('STORES', /\bStoreId::(\w+)/g).map(id => `STORE_OWNER_${id}`);
     const services = named('SERVICES', /"(\w+)"/g).map(service => `SERVICE_OWNER_${service}`);
-    return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'server']));
+    const turns = named('TURNS', /\bTurnProvider::(\w+)/g).map(provider => `TURN_OWNER_${provider}`);
+    return Object.fromEntries([...stores, ...services, ...turns].map(name => [`COC_${name}`, 'server']));
 }
 
 /** What the parts need that only coc-server has: it refuses to start with one of these at Node. */

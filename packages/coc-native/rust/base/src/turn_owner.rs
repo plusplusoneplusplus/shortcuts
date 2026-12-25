@@ -1,5 +1,6 @@
 //! Which process runs each agent provider's chat turns: the Node server
-//! (`node`, the default) or the Rust front `coc-server` (`server`).
+//! (`node`) or the Rust front `coc-server` (`server`). `coc-server` gives
+//! itself those its `owner_defaults` lists; without it every turn is Node's.
 //!
 //! The switch is per provider, read once per process from
 //! `COC_TURN_OWNER_<PROVIDER>=node|server` (`COC_TURN_OWNER_ACP`,

@@ -14,7 +14,7 @@
 
 use coc_base::service_owner::{self, env_var, ServiceOwners};
 use coc_base::store_owner::{self, StoreId, StoreOwners};
-use coc_base::turn_owner::TurnProvider;
+use coc_base::turn_owner::{TurnOwners, TurnProvider};
 
 use crate::services;
 
@@ -48,6 +48,11 @@ const STORES: &[StoreId] = &[
     StoreId::RemoteServers,
     StoreId::PeerChannel,
     StoreId::TurnAfter,
+    StoreId::AgentTools,
+    StoreId::ToolScripts,
+    StoreId::McpClient,
+    StoreId::PageSockets,
+    StoreId::ServerBrowser,
 ];
 const SERVICES: &[&str] = &[
     "SettingService",
@@ -62,7 +67,10 @@ const SERVICES: &[&str] = &[
     "ServerService",
     "EventService",
     "ExtensionService",
+    "PullRequestService",
 ];
+/// The agents whose chat turns run here.
+const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot];
 
 /// What stays off without a Node server too, until it was tried with real
 /// accounts and phones: the chat apps, the ways in for phones, and Freehand.
@@ -82,7 +90,8 @@ const LEFT_OUT: &[&str] = &[
 pub fn switches(without_node: bool) -> Vec<String> {
     if !without_node {
         let stores = STORES.iter().map(|store| store.env_var());
-        return stores.chain(SERVICES.iter().map(|service| env_var(service))).collect();
+        let services = SERVICES.iter().map(|service| env_var(service));
+        return stores.chain(services).chain(TURNS.iter().map(|turns| turns.env_var())).collect();
     }
     every_switch().filter(|switch| !LEFT_OUT.contains(&switch.as_str())).collect()
 }
@@ -134,11 +143,15 @@ fn to_set(mut defaults: Vec<String>, set: impl Fn(&str) -> Option<String>) -> Ve
         let services = services::SERVED.iter().map(|service| env_var(service));
         let services = services.filter_map(|name| value(&name).map(|value| (name, value)));
         let services = ServiceOwners::from_vars(services::SERVED, services);
-        let (Ok(stores), Ok(services)) = (StoreOwners::from_env(value), services) else {
+        let turns = TurnProvider::ALL.into_iter().map(TurnProvider::env_var);
+        let turns = turns.filter_map(|name| value(&name).map(|value| (name, value)));
+        let turns = TurnOwners::from_vars(turns);
+        let (Ok(stores), Ok(services), Ok(turns)) = (StoreOwners::from_env(value), services, turns)
+        else {
             // A bad value stops the start right after this, with its own message.
             return defaults;
         };
-        let without_its_need = crate::unmet_needs(&stores, &services)
+        let without_its_need = crate::unmet_needs(&stores, &services, &turns)
             .filter(|unmet| !only_here(&unmet.switch))
             .find_map(|unmet| defaults.iter().position(|switch| *switch == unmet.switch));
         match without_its_need {
@@ -157,6 +170,9 @@ mod tests {
     const RUNS: &str = "COC_STORE_OWNER_SCHEDULE_RUNS";
     const SCHEDULES: &str = "COC_STORE_OWNER_SCHEDULES";
     const CHATS: &str = "COC_SERVICE_OWNER_CHAT_SERVICE";
+    const TOOLS: &str = "COC_STORE_OWNER_AGENT_TOOLS";
+    const CLAUDE: &str = "COC_TURN_OWNER_CLAUDE";
+    const CODEX: &str = "COC_TURN_OWNER_CODEX";
 
     fn with(vars: &[(&str, &str)]) -> Vec<String> {
         let defaults = [CHATS, RUNS, QUEUE, DATABASE, SCHEDULES].map(str::to_owned).to_vec();
@@ -175,6 +191,17 @@ mod tests {
         assert_eq!(with(&[(DATABASE, "node")]), [RUNS, SCHEDULES]);
         assert_eq!(with(&[(QUEUE, "node")]), [CHATS, RUNS, DATABASE, SCHEDULES]);
         assert_eq!(with(&[(CHATS, "node")]), [RUNS, QUEUE, DATABASE, SCHEDULES]);
+    }
+
+    #[test]
+    fn turns_stay_in_node_with_their_tools_or_one_agent_at_a_time() {
+        let set = |name: &str, value: &str| {
+            let defaults = [TOOLS, CLAUDE, CODEX, DATABASE].map(str::to_owned).to_vec();
+            to_set(defaults, |asked| (asked == name).then(|| value.to_owned()))
+        };
+        assert_eq!(set("", ""), [TOOLS, CLAUDE, CODEX, DATABASE]);
+        assert_eq!(set(TOOLS, "node"), [DATABASE]);
+        assert_eq!(set(CLAUDE, "node"), [TOOLS, CODEX, DATABASE]);
     }
 
     #[test]
