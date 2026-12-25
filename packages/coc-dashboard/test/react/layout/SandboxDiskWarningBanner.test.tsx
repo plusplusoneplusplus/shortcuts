@@ -1,5 +1,5 @@
-import { act, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SandboxDiskWarningBanner } from '../../../src/react/layout/SandboxDiskWarningBanner';
 
 const mocks = vi.hoisted(() => ({
@@ -34,6 +34,13 @@ const status = {
 
 describe('SandboxDiskWarningBanner', () => {
     beforeEach(() => mocks.capacity.mockReset());
+    afterEach(() => { delete (window as any).matchMedia; });
+    const setNarrow = () => {
+        window.matchMedia = ((query: string) => ({
+            matches: query.includes('max-width: 767px'), media: query,
+            addEventListener: () => {}, removeEventListener: () => {},
+        })) as any;
+    };
 
     it('combines both remote problems in one low-space notice with thread links', async () => {
         mocks.capacity.mockResolvedValue(status);
@@ -62,5 +69,38 @@ describe('SandboxDiskWarningBanner', () => {
         await act(async () => { render(<SandboxDiskWarningBanner />); });
         expect(mocks.capacity).toHaveBeenCalled();
         expect(screen.queryByTestId('sandbox-disk-notices')).not.toBeInTheDocument();
+    });
+
+    it('leaves sandboxes under 1 GB out of the low-space list and drops Details when none is left', async () => {
+        const small = (id: string, size: bigint) => ({ id, title: `Small ${id}`, chatId: id, measuredSizeBytes: size });
+        mocks.capacity.mockResolvedValue({ ...status, largestSandboxes: [small('a', gib / 5n), small('b', gib / 10n)] });
+        render(<SandboxDiskWarningBanner />);
+        const low = await screen.findByTestId('sandbox-disk-warning-free');
+        expect(low).toHaveTextContent('Low disk space');
+        expect(within(low).queryByRole('link')).not.toBeInTheDocument();
+        expect(low).not.toHaveTextContent('Largest sandboxes');
+        expect(low).not.toHaveTextContent('not been measured');
+        expect(within(low).queryByRole('button', { name: 'Details' })).not.toBeInTheDocument();
+    });
+
+    it('still says sizes are not measured when nothing was measured', async () => {
+        mocks.capacity.mockResolvedValue({ ...status, largestSandboxes: [] });
+        render(<SandboxDiskWarningBanner />);
+        expect(await screen.findByTestId('sandbox-disk-warning-free')).toHaveTextContent('not been measured');
+    });
+
+    it('folds the list behind a Details button on narrow screens', async () => {
+        setNarrow();
+        mocks.capacity.mockResolvedValue(status);
+        render(<SandboxDiskWarningBanner />);
+        const low = await screen.findByTestId('sandbox-disk-warning-free');
+        const button = within(low).getByRole('button', { name: 'Details' });
+        expect(button).toHaveAttribute('aria-expanded', 'false');
+        expect(within(low).queryByRole('link')).not.toBeInTheDocument();
+        fireEvent.click(button);
+        expect(button).toHaveAttribute('aria-expanded', 'true');
+        expect(within(low).getByRole('link', { name: 'Build thread' })).toBeInTheDocument();
+        fireEvent.click(button);
+        expect(within(low).queryByRole('link')).not.toBeInTheDocument();
     });
 });

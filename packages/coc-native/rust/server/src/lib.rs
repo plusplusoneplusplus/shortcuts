@@ -994,6 +994,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     // Last, so that whoever started this process shows the reason.
     let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
         Some(reason) => {
+            startup_retry::end();
             eprintln!("{CANNOT_START}{reason}");
             CANNOT_START_EXIT
         }

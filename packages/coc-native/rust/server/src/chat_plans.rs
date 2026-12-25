@@ -66,19 +66,21 @@ impl ChatPlans {
         named.then_some(plan)
     }
 
-    /// Send `chat` the message in `delay` ms, as `plan` then says.
+    /// Send `chat` the message in `delay` ms, as `plan` then says; false when
+    /// the chat went on since `failed`, its record, was read. The plan and its
+    /// message are stored at once, so that a change of the chat finds both.
     pub async fn make(
         &self,
         timers: &ChatTimers,
         chat: &str,
+        failed: &Js,
         mut plan: Js,
         delay: f64,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let id = random_uuid().replace('-', "");
         let id = format!("{}{}", self.kind.prefix, &id[..16]);
         plan.set("wakeupId", Js::str(&*id));
         plan.set("firesAt", Js::str(iso_from_millis(now_millis() + delay as i64)));
-        let Some(head) = self.write(chat, Some(plan)).await? else { return Ok(()) };
         let wakeup = WakeupRecord {
             id,
             process_id: chat.to_owned(),
@@ -90,9 +92,20 @@ impl ChatPlans {
             fires_at: String::new(),
             fired_at: None,
             failure_reason: None,
-            workspace_id: text(&head.prop("metadata"), "workspaceId").map(str::to_owned),
+            workspace_id: text(&failed.prop("metadata"), "workspaceId").map(str::to_owned),
         };
-        timers.add_wakeup(wakeup, delay).await
+        let (chat, key, ended) = (chat.to_owned(), self.kind.key, failed.prop("endTime"));
+        let store = move |database: &Database| {
+            let Some(head) = head(database, &chat)? else { return Ok(false) };
+            if text(&head, "status") != Some("failed") || head.prop("endTime") != ended {
+                return Ok(false);
+            }
+            let mut metadata = head.prop("metadata");
+            metadata.set(key, plan);
+            update(database, &chat, vec![("metadata", metadata)])?;
+            Ok(true)
+        };
+        timers.add_wakeup_when(wakeup, delay, store).await
     }
 
     /// Drop `plan` of `chat` with its message.

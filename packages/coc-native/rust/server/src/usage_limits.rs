@@ -116,7 +116,8 @@ impl UsageLimits {
 /// A turn that ended because its provider hit a limit.
 struct Failure {
     at: String,
-    error: Js,
+    /// The chat's record.
+    head: Js,
     provider: String,
     /// The plan that led to this turn.
     earlier: Option<Js>,
@@ -161,7 +162,6 @@ impl Inner {
         if known || !(kind.is_nullish() || kind == Js::str("chat")) {
             return Ok(None);
         }
-        let error = head.prop("error");
         let limit = helper("isUsageLimitError", json!([text(head, "error")]))? == json!(true);
         if !limit || self.plans.timers().is_none() || !self.enabled(head).await? {
             if let Some(plan) = plan {
@@ -177,7 +177,7 @@ impl Inner {
         ]))?;
         let failure = Failure {
             at: at.to_owned(),
-            error,
+            head: head.clone(),
             provider: session.prop("provider").js_string(),
             earlier: plan,
         };
@@ -208,7 +208,7 @@ impl Inner {
             Js::Num(attempt) => Some(attempt),
             _ => None,
         });
-        let stated = stated_reset(&failure.error, now)?;
+        let stated = stated_reset(&failure.head.prop("error"), now)?;
         let random = f64::from(uuid::Uuid::new_v4().as_fields().0) / 2f64.powi(32);
         let plan = |quota| usage_retry_plan(attempt, stated, quota, now, random);
         let next = match plan(None) {
@@ -227,7 +227,9 @@ impl Inner {
         plan.push(("resetSource", Js::str(next.source)));
         plan.push(("attempt", Js::Num(next.attempt)));
         let delay = (next.fires_at - now).max(0.0);
-        self.plans.make(timers, chat, Js::obj(plan), delay).await?;
+        if !self.plans.make(timers, chat, &failure.head, Js::obj(plan), delay).await? {
+            return Ok(());
+        }
         eprintln!(
             "[coc-server] the chat {chat} hit the usage limit of {}: try {} is at {}",
             failure.provider,
@@ -250,12 +252,12 @@ impl Inner {
     }
 
     async fn try_now(&self, chat: &str) -> Result<bool, String> {
-        let head = self.plans.head(chat).await?;
-        let plan = head.and_then(|head| self.plans.of(&head));
-        let (Some(plan), Some(timers)) = (plan, self.plans.timers()) else { return Ok(false) };
+        let Some(head) = self.plans.head(chat).await? else { return Ok(false) };
+        let (Some(plan), Some(timers)) = (self.plans.of(&head), self.plans.timers()) else {
+            return Ok(false);
+        };
         self.plans.cancel_message(&plan).await?;
-        self.plans.make(timers, chat, plan, 0.0).await?;
-        Ok(true)
+        self.plans.make(timers, chat, &head, plan, 0.0).await
     }
 
     async fn cancel(&self, chat: &str) -> Result<bool, String> {

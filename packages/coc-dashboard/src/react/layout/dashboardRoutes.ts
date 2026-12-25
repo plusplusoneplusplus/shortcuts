@@ -264,6 +264,8 @@ export interface RouteContext {
     selectedRepoId: string | null;
     repoRouteState: Record<string, string>;
     repoTabState: Record<string, RepoSubTab>;
+    /** The Projects look owns repo page links (see {@link parseProjectPageLink}); the router leaves them alone. */
+    projectsShell?: boolean;
 }
 
 /** A single ordered side effect a resolved route asks the applier to perform. */
@@ -297,12 +299,57 @@ function isWorkspacePanelOnlySegment(segment: string | undefined, next: string |
 const isGitList = (address: PanelPageAddress) => address.kind === 'git' && !address.view && !address.gitMemberId;
 
 /** The `coc://` page a panel-only route names, or null when its path is not valid. */
-function panelPageAddress(segments: string[]): PanelPageAddress | null {
+export function panelPageAddress(segments: string[]): PanelPageAddress | null {
     const [page, ...path] = segments;
     if (page === 'terminal') return { kind: 'terminal' };
     if (page !== 'git' && page !== 'notes') return { kind: 'settings' };
     const address = parseCocAddress(['coc:/', page, ...path].join('/'));
     return 'error' in address ? null : address as PanelPageAddress;
+}
+
+/** The Settings section a `settings/<section>` (or old `copilot/<section>`) route names. */
+function routeSettingsSection(parts: string[]): SettingsSection {
+    const path = parts[2] === 'copilot' ? '/settings/' + (parts[3] ?? 'mcp') : '/' + parts.slice(2).join('/');
+    return parseSettingsSection('#repos/' + parts[1] + path);
+}
+
+/** What a repo page link opens in the Projects look, which has no page for them. */
+export type ProjectPageLinkTarget =
+    | { type: 'panel'; address: PanelPageAddress; settingsSection?: SettingsSection }
+    | { type: 'file'; path: string }
+    | { type: 'schedules'; scheduleId?: string };
+
+export interface ProjectPageLink {
+    /** The repo or group the link names (a raw id, or a remote clone key). */
+    selectionId: string;
+    target: ProjectPageLinkTarget;
+}
+
+/**
+ * Parse `#repos/<id>/notes|explorer|git|terminal|settings|schedules/...` the way the classic look reads it. Null for
+ * any other hash, for a path that is not valid, and for My Work / My Life, which keep real pages.
+ */
+export function parseProjectPageLink(rawHash: string): ProjectPageLink | null {
+    if (hasInvalidHashPath(rawHash)) return null;
+    const parts = stripHash(rawHash).split('?')[0].split('/');
+    if (parts.length < 3 || parts[0] !== 'repos' || !parts[1]) return null;
+    const selectionId = decodeSegment(parts[1]);
+    if (selectionId === null || isVirtualWorkspaceId(selectionId)) return null;
+    if (parts[2] === 'explorer' && parts[3]) {
+        const path = decodeSegment(parts.slice(3).join('/'));
+        return path ? { selectionId, target: { type: 'file', path } } : null;
+    }
+    if (parts[2] === 'schedules') {
+        const scheduleId = parts[3] && parts[3] !== 'new' ? decodeSegment(parts[3]) : null;
+        return { selectionId, target: { type: 'schedules', ...(scheduleId ? { scheduleId } : {}) } };
+    }
+    if (!isWorkspacePanelOnlySegment(parts[2], parts[3])) return null;
+    const address = panelPageAddress(parts.slice(2));
+    if (!address) return null;
+    return {
+        selectionId,
+        target: { type: 'panel', address, ...(address.kind === 'settings' ? { settingsSection: routeSettingsSection(parts) } : {}) },
+    };
 }
 
 /**
@@ -329,6 +376,7 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         hash = stripHash(nextHash).split('?')[0];
         parts = hash.split('/');
     }
+    if (explicitPage && ctx.projectsShell && parseProjectPageLink('#' + hash)) return;
     effects.push({ kind: 'app', action: { type: 'SET_SELECTED_REPO', id: repoId } });
 
     if (parts[2] === 'panel') {
@@ -363,8 +411,7 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         // The Git list is part of the workspace, which an open chat hides on a phone.
         const chatId = address && isGitList(address) ? null : ctx.queueState.selectedTaskIdByRepo?.[repoId] ?? null;
         if (address?.kind === 'settings') {
-            const section = parts[2] === 'copilot' ? '/settings/' + (parts[3] ?? 'mcp') : '/' + parts.slice(2).join('/');
-            effects.push({ kind: 'app', action: { type: 'SET_SETTINGS_SECTION', section: parseSettingsSection('#repos/' + parts[1] + section) } });
+            effects.push({ kind: 'app', action: { type: 'SET_SETTINGS_SECTION', section: routeSettingsSection(parts) } });
         }
         if (address) effects.push({ kind: 'panelPage', selectionId: repoId, address, chatId });
         effects.push({

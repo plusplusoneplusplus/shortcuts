@@ -35,10 +35,12 @@ import { KustoView } from '../../../../src/react/features/canvas/KustoView';
 
 /** jsdom has no layout engine — see the same block in KustoChart.test.tsx. */
 beforeAll(() => {
-    const define = (prop: 'offsetWidth' | 'offsetHeight', value: number) =>
+    const define = (prop: 'offsetWidth' | 'offsetHeight' | 'clientWidth' | 'clientHeight', value: number) =>
         Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value });
     define('offsetWidth', 640);
+    define('clientWidth', 640);
     define('offsetHeight', 360);
+    define('clientHeight', 360);
     Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
         configurable: true,
         value: () => ({

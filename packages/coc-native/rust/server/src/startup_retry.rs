@@ -1,10 +1,38 @@
-//! Retry read-only startup queries until Node answers or the server stops.
+//! Retry read-only startup queries until Node answers or the server stops,
+//! and keep what background tasks say from coming after the reason a start
+//! failed.
 
 use std::fmt::Display;
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
+
+/// Whether the start failed and said why: nothing comes after that.
+static ENDED: AtomicBool = AtomicBool::new(false);
+/// Read while a line is checked and printed, written by [`end`].
+static SAYING: RwLock<()> = RwLock::new(());
+
+/// A background task's line on stderr, unless the start already failed;
+/// whether it was printed.
+pub fn say(line: impl Display) -> bool {
+    let _saying = SAYING.read().unwrap_or_else(PoisonError::into_inner);
+    let open = !ENDED.load(Ordering::SeqCst);
+    if open {
+        eprintln!("{line}");
+    }
+    open
+}
+
+/// The start failed: [`say`] prints nothing from now on, so the caller's
+/// next line, the reason, is the last one. A line being printed now is
+/// finished first.
+pub fn end() {
+    ENDED.store(true, Ordering::SeqCst);
+    drop(SAYING.write().unwrap_or_else(PoisonError::into_inner));
+}
 
 pub async fn until_ready<T, E: Display, F: Future<Output = Result<T, E>>>(
     stop: &CancellationToken,
@@ -22,7 +50,7 @@ pub async fn until_ready<T, E: Display, F: Future<Output = Result<T, E>>>(
         match answer {
             Ok(answer) => {
                 if failures > 0 {
-                    eprintln!("{what}: recovered");
+                    say(format_args!("{what}: recovered"));
                 }
                 return Some(answer);
             }
@@ -30,7 +58,7 @@ pub async fn until_ready<T, E: Display, F: Future<Output = Result<T, E>>>(
             Err(_) if stop.is_cancelled() => return None,
             Err(error) => {
                 let pause = pauses[failures.min(pauses.len() - 1)];
-                eprintln!("{what}: failed: {error}; retrying in {pause}s");
+                say(format_args!("{what}: failed: {error}; retrying in {pause}s"));
                 failures = failures.saturating_add(1);
                 tokio::select! {
                     biased;
@@ -48,6 +76,15 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+
+    #[test]
+    fn says_nothing_once_the_start_has_failed() {
+        assert!(say("[test] before the start failed"));
+        end();
+        assert!(!say("[test] after the start failed"));
+        end();
+        assert!(!say("[test] still nothing"));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn backs_off_until_the_third_answer() {
