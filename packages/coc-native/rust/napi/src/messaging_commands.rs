@@ -262,7 +262,7 @@ pub struct NativeChatProviderQuota {
 
 /// The `quota` reply.
 #[napi]
-pub fn chat_quota_reply(providers: Vec<NativeChatProviderQuota>) -> String {
+pub fn chat_quota_reply(providers: Vec<NativeChatProviderQuota>, now_ms: f64) -> String {
     let window = |w: NativeChatQuotaWindow| QuotaWindow {
         kind: w.kind,
         unlimited: w.unlimited,
@@ -277,7 +277,7 @@ pub fn chat_quota_reply(providers: Vec<NativeChatProviderQuota>) -> String {
             windows: p.windows.into_iter().map(window).collect(),
         })
         .collect();
-    status::quota_reply(&providers)
+    status::quota_reply(&providers, now_ms)
 }
 
 #[napi(object)]

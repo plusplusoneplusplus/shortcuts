@@ -206,11 +206,17 @@ pub fn mode_notice(chat: &Js, mode: &str, previous: &str) -> Option<String> {
 
 /// The chat's metadata with what this message changes in it; `None` when it
 /// changes nothing.
-fn metadata_update(chat: &Js, style_now: Option<&str>, browser: bool) -> Option<Js> {
+fn metadata_update(
+    chat: &Js,
+    style_now: Option<&str>,
+    browser: bool,
+    zone: Option<&str>,
+) -> Option<Js> {
     let metadata = chat.prop("metadata");
     let recorded = metadata.prop("chatStyle");
     let changed = style_now.filter(|now| *now != style(&recorded).unwrap_or(DEFAULT_STYLE));
-    if changed.is_none() && !browser {
+    let zone = zone.filter(|zone| metadata.prop("timeZone") != Js::str(*zone));
+    if changed.is_none() && !browser && zone.is_none() {
         return None;
     }
     let mut update = Js::obj(vec![("type", Js::str("chat"))]);
@@ -224,6 +230,9 @@ fn metadata_update(chat: &Js, style_now: Option<&str>, browser: bool) -> Option<
     }
     if browser {
         update.set("browserMode", Js::Bool(true));
+    }
+    if let Some(zone) = zone {
+        update.set("timeZone", Js::str(zone));
     }
     Some(update)
 }
@@ -343,7 +352,9 @@ pub fn prepare(chat: &Js, body: &Js, settings: &Settings, tmp_dir: &Path) -> Res
     set("resumeSessionId", resumed);
     set("optimisticId", Some(body.prop("optimisticId")).filter(|id| text(id).is_some()));
     set("pasteExternalized", Some(Js::Bool(utf16_len(content) > PASTE_THRESHOLD)));
-    set("metadataUpdate", metadata_update(chat, style, browser));
+    let zone = body.prop("timeZone");
+    let zone = text(&zone).filter(|zone| !zone.is_empty());
+    set("metadataUpdate", metadata_update(chat, style, browser, zone));
     set("provider", Some(Js::str(provider)));
     Ok(input)
 }
@@ -410,6 +421,15 @@ mod tests {
             input.prop("metadataUpdate").to_json(),
             r#"{"type":"chat","mode":"ask","provider":"claude","workspaceId":"w","chatStyle":"human","browserMode":true}"#
         );
+        // So is the time zone it was written in, until it is another one.
+        let zoned = r#"{"content":"Hi","chatStyle":"terse","timeZone":"America/Phoenix"}"#;
+        let update = prepared(CHAT, zoned).unwrap().prop("metadataUpdate");
+        assert_eq!(update.prop("timeZone"), Js::str("America/Phoenix"));
+        let known = CHAT.replace(r#""mode":"ask""#, r#""mode":"ask","timeZone":"America/Phoenix""#);
+        assert_eq!(prepared(&known, zoned).unwrap().prop("metadataUpdate"), Js::Undef);
+        let moved = zoned.replace("Phoenix", "New_York");
+        let update = prepared(&known, &moved).unwrap().prop("metadataUpdate");
+        assert_eq!(update.prop("timeZone"), Js::str("America/New_York"));
         // A Ralph chat has no style of its own.
         let ralph = r#"{"status":"completed","metadata":{"mode":"ralph"}}"#;
         let input = prepared(ralph, r#"{"content":"Hi"}"#).unwrap();

@@ -976,9 +976,11 @@ message CreateChatRequest {
   // Enqueue this task as the chat: the queue task body (type, payload,
   // config, priority, display_name, repo_id, folder_path, client_token...,
   // in camelCase as the queue stores it). The server validates it like any
-  // queued task; other request fields are ignored. Chat.queue carries the
-  // created task.
+  // queued task; other request fields but time_zone are ignored. Chat.queue
+  // carries the created task.
   google.protobuf.Struct task = 23;
+  // As SendMessageRequest.time_zone; read with every way to start a chat.
+  string time_zone = 24;
 }
 
 message CreateChatResponse {
@@ -1122,6 +1124,9 @@ message SendMessageRequest {
   // Ask a Quick Ask side note about a selection instead (side_note.proto):
   // the answer comes back as a ROLE_SIDE_NOTE message and chat stays unset.
   SideNoteRequest side_note = 12;
+  // The IANA time zone of the device the user writes on ("America/New_York").
+  // The chat keeps the last one, and its agent is told it.
+  string time_zone = 13;
 }
 
 message SendMessageResponse {

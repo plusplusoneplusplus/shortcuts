@@ -111,6 +111,8 @@ export interface SandboxFirstChatRequest {
     model?: string;
     reasoningEffort?: string;
     effortTier?: string;
+    /** The user's time zone. */
+    timeZone?: string;
     /** Task attachments (`payload.attachments`) for uploads the content names, sent by another server. */
     attachments?: unknown[];
 }
@@ -671,6 +673,8 @@ export interface StartRemoteProjectChatRequest {
     model?: string;
     reasoningEffort?: string;
     effortTier?: string;
+    /** The user's time zone; a thread a chat starts has that chat's. */
+    timeZone?: string;
     title?: string;
     /** Orchestrator chat starting this thread (server-internal callers). */
     parentProcessId?: string;

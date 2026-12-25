@@ -350,6 +350,9 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
             metadataUpdate = { ...proc.metadata,
                 ...metadataUpdate, browserMode: true } as typeof metadataUpdate;
         }
+        if (fields.timeZone && fields.timeZone !== proc.metadata?.timeZone) {
+            metadataUpdate = { type: proc.metadata?.type ?? 'chat', ...proc.metadata, ...metadataUpdate, timeZone: fields.timeZone } as typeof metadataUpdate;
+        }
         // Pass content through as-is — /skill tokens are kept in the prompt
         // so the AI SDK receives the full user intent (e.g. "/impl fix the bug").
         const messageContent = body.content as string;

@@ -254,7 +254,7 @@ describe('thread run reports', () => {
         expect(parent.conversationTurns).toHaveLength(1);
         expect(parent.conversationTurns?.[0]).toMatchObject({ role: 'assistant', displayOnly: true });
         expect(parent.conversationTurns?.[0].content).toContain(
-            `Thread "Fix login" hit its ${provider[0].toUpperCase() + provider.slice(1)} usage limit and retries on Mon, 21 Dec 2026 09:07:00 GMT.`);
+            `Thread "Fix login" hit its ${provider[0].toUpperCase() + provider.slice(1)} usage limit and retries at 2026-12-21T09:07:00Z.`);
         expect(parent.conversationTurns?.[0].content).toContain('#chat-references/remote-identity/sandbox-sb1/queue_thread');
         expect(queue.getAll()).toHaveLength(0);
         expect(parent.pendingMessages ?? []).toHaveLength(0);

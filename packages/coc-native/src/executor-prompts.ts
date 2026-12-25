@@ -494,6 +494,8 @@ export interface ChatTurnSystemMessageInput {
     decisionToolsAvailable?: boolean;
     /** Note being edited by a note chat. */
     notePath?: string;
+    /** Time zone of the device the user writes on; an unknown one is left out. */
+    timeZone?: string;
 }
 
 /**

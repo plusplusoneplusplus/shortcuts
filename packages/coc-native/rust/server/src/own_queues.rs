@@ -741,6 +741,10 @@ fn new_record(chat: &str, task: &Js, default_provider: &str, now: i64) -> Js {
             metadata.set("chatStyle", style);
         }
     }
+    let zone = payload.prop("timeZone");
+    if zone.truthy() {
+        metadata.set("timeZone", zone);
+    }
     let named = either(payload.prop("provider"), Js::str(default_provider));
     let workspace = if workspace.is_empty() { repo } else { workspace };
     for (key, value) in [

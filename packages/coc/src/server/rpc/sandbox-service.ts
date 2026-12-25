@@ -162,6 +162,7 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
                 ...(req.provider ? { provider: req.provider } : {}), ...(req.model ? { model: req.model } : {}),
                 ...(req.reasoningEffort ? { reasoningEffort: req.reasoningEffort } : {}),
                 ...(req.effortTier ? { effortTier: req.effortTier } : {}), ...(req.title ? { title: req.title } : {}),
+                ...(req.timeZone ? { timeZone: req.timeZone } : {}),
             };
             return { thread: sandboxThreadMessage(await threads().start(projectId(req.projectId), body), machine()) };
         }),

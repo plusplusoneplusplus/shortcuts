@@ -237,6 +237,15 @@ fn github_git_rate_limit_errors_are_sanitized() {
     .is_none());
 }
 
+#[test]
+fn a_rate_limit_names_its_end_in_utc() {
+    let message = coc_native_core::github::response::rate_limit_message(Some(1_797_844_021_000));
+    assert_eq!(
+        message,
+        "GitHub's request limit for this account is used up until 2026-12-21T09:08:00Z."
+    );
+}
+
 // ── transport against a fixture server ───────────────────────
 
 struct Scripted {

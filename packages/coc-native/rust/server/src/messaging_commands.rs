@@ -208,7 +208,7 @@ impl Commands {
         let verbose = command.verbose.unwrap_or(false);
         match &*command.kind {
             "help" => return Ok(style.help()),
-            "quota" => return Ok(self.quota().await),
+            "quota" => return Ok(self.quota(now).await),
             "list-remotes" => return Ok(self.list_remotes(chat_key, style).await),
             "list-topics" if !command.args.is_empty() => {
                 return Ok(self.remote_topics(chat_key, &command.args, style, verbose, now).await);
@@ -284,9 +284,9 @@ impl Commands {
     }
 
     /// The plan usage of each agent provider.
-    pub async fn quota(&self) -> String {
+    pub async fn quota(&self, now: f64) -> String {
         match self.sources.quota().await {
-            Ok(providers) => quota_reply(&providers),
+            Ok(providers) => quota_reply(&providers, now),
             Err(error) => {
                 eprintln!("[coc-server] the plan usage a chat asked for was not read: {error}");
                 NO_QUOTA.into()

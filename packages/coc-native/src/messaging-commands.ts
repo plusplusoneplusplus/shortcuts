@@ -189,14 +189,14 @@ export function formatQuotaReply(data: {
         id: string; error?: string;
         quotaTypes?: readonly { type: string; isUnlimitedEntitlement?: boolean; remainingPercentage?: number; resetDate?: string }[];
     }[];
-} | null | undefined): string {
+} | null | undefined, now: number): string {
     return native().chatQuotaReply((data?.providers ?? []).map(provider => ({
         id: provider.id, failed: !!provider.error,
         windows: (provider.quotaTypes ?? []).map(quota => ({
             type: quota.type, unlimited: !!quota.isUnlimitedEntitlement,
             remaining: set(quota.remainingPercentage), resetDate: set(quota.resetDate),
         })),
-    })));
+    })), now);
 }
 
 /** `git status` output split into ordinary changes and conflicts. */

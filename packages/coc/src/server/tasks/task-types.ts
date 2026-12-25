@@ -305,6 +305,8 @@ export interface ChatPayload {
      * boundary; omission on a new task uses the configured server default.
      */
     chatStyle?: ChatStyle;
+    /** Time zone of the device the user wrote on; the chat's agent is told it. */
+    timeZone?: string;
     /** Process ID of the failed chat this task restarts (`POST /api/queue/:id/retry`). */
     restartedFrom?: string;
 }

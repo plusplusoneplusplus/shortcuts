@@ -1123,6 +1123,16 @@ describe('POST /api/processes/:id/message', () => {
             expect(JSON.parse(res.body).code).toBe('PROVIDER_SWITCH_REQUIRES_IDLE');
         });
 
+        it('keeps the time zone of the device the message came from', async () => {
+            await addChat('proc-time-zone');
+            for (const timeZone of ['America/Phoenix', 'America/New_York', undefined]) {
+                const res = await postJSON(`${baseUrl}/api/processes/proc-time-zone/message`, { content: 'Hello', timeZone });
+                expect(res.status).toBeLessThan(300);
+                const kept = (await store.getProcess('proc-time-zone'))?.metadata?.timeZone;
+                expect(kept).toBe(timeZone ?? 'America/New_York');
+            }
+        });
+
         it('still allows a same-provider follow-up while running (buffered as today)', async () => {
             await addChat('proc-prov-running-same', { status: 'running' });
             const res = await postJSON(`${baseUrl}/api/processes/proc-prov-running-same/message`, {

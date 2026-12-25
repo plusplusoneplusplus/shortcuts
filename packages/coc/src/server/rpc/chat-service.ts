@@ -1021,7 +1021,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     /** Hands a follow-up to the chat. The delivery is plain JSON: dates as strings, no undefined members (a Struct takes neither). */
     async function deliver(chatId: string, text: string, options: {
         model?: ModelChoice; mode?: ChatMode; delivery?: DeliveryMode; attachments?: ReturnType<typeof attachmentsPayload>; images?: string[]; skills?: string[];
-        extra?: Record<string, unknown>; workspaceId?: string; deliveryOnly?: boolean;
+        extra?: Record<string, unknown>; workspaceId?: string; deliveryOnly?: boolean; timeZone?: string;
     }): Promise<AcceptedSend> {
         const before = options.deliveryOnly ? new Set<string>() : new Set(((await load(chatId)).process.pendingMessages ?? []).map(m => m.id));
         const extra = options.extra ?? {};
@@ -1038,6 +1038,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             ...(options.attachments?.length ? { attachments: options.attachments } : {}),
             ...(options.images?.length ? { images: options.images } : {}),
             ...(options.skills?.length ? { skillNames: options.skills } : {}),
+            ...(options.timeZone ? { timeZone: options.timeZone } : {}),
         }, options.workspaceId));
         return {
             delivery: JSON.parse(JSON.stringify(result)) as JsonObject,
@@ -1197,7 +1198,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async createChat(req) {
-            if (req.task) {return createFromQueue(await queueCall(() => queueOps().create(req.task)));}
+            const zone = req.timeZone ? { timeZone: req.timeZone } : {};
+            if (req.task) {
+                const task = req.task;
+                const payload = task.payload && typeof task.payload === 'object' ? { payload: { ...task.payload, ...zone } } : {};
+                return createFromQueue(await queueCall(() => queueOps().create({ ...task, ...payload })));
+            }
             if (req.retryChatId) {return createFromQueue(await queueCall(() => queueOps().retry(req.retryChatId, req.model?.provider ? { provider: req.model.provider } : {})));}
             if (req.summarizeChatIds.length > 0) {
                 const { taskId } = await queueCall(() => queueOps().summarize({
@@ -1225,6 +1231,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     ...(req.attachments.length > 0 ? { attachments: attachmentsPayload(req.attachments) } : {}),
                     ...(req.title ? { customTitle: req.title } : {}),
                     ...modelPayload,
+                    ...zone,
                     ...(Object.keys(context).length > 0 ? { context } : {}),
                 },
             }));
@@ -1440,7 +1447,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     if (!req.deliveryOnly) {await load(req.chatId);}
                     return deliver(req.chatId, req.text, {
                         model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments), skills: req.skills,
-                        extra, workspaceId: req.workspaceId, deliveryOnly: req.deliveryOnly,
+                        extra, workspaceId: req.workspaceId, deliveryOnly: req.deliveryOnly, timeZone: req.timeZone,
                     });
                 })();
                 entry = { accepted };

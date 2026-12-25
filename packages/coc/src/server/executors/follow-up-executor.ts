@@ -712,6 +712,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 decisionToolsAvailable: filteredTools.some(tool => tool.name === 'request_decision')
                     && filteredTools.some(tool => tool.name === 'close_decision'),
                 notePath,
+                timeZone: process.metadata?.timeZone,
             });
 
             this.persistSystemPromptAsync(processId, 'chat', systemMessage?.content);

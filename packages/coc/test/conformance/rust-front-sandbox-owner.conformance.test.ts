@@ -325,7 +325,13 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
             await settled(thread!.sandboxId);
             for (let tries = 0; tries < 200 && stored().find(({ id }) => id === thread!.id)?.state === 'preparing'; tries++) {await new Promise(resolve => setTimeout(resolve, 100));}
             const [row] = stored().filter(({ id }) => id === thread!.id);
-            const list = (await client.listSandboxThreads({ projectId: 'group-p' })).threads.filter(({ id }) => id === thread!.id);
+            const listed = async () => (await client.listSandboxThreads({ projectId: 'group-p' })).threads.filter(({ id }) => id === thread!.id);
+            let list = await listed();
+            // A listing that began before the thread's last change isn't used for it, so the chat can come one listing later.
+            for (let tries = 0; tries < 100 && !list[0]?.chatStatus; tries++) {
+                await new Promise(resolve => setTimeout(resolve, 100));
+                list = await listed();
+            }
             return plain([toJson(SandboxThreadSchema, thread!), { ...row, recordMs: 0 }, list.map(item => toJson(SandboxThreadSchema, item)), files(thread!.sandboxId)]);
         };
         const attachment = { name: 'a.txt', mimeType: '', data: Buffer.from('attached') };
