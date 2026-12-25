@@ -101,3 +101,50 @@ jobs:
         run: |
           gh api "repos/${{ github.repository }}/actions/caches?per_page=100&ref=${{ github.ref }}" --jq '[.actions_caches[]|select(.key|test("sccache|checks-trial|registry-trial"))|.size_in_bytes]|add' || true
           gh api "repos/${{ github.repository }}/actions/caches?per_page=100&ref=${{ github.ref }}" --jq '.actions_caches[]|select(.key|test("registry-trial"))|"\(.size_in_bytes) \(.key)"' || true
+  release:
+    name: release ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
+          shared-key: coc-native-release-registry-trial
+          cache-targets: false
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - shell: bash
+        run: |
+          {
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_GHA_VERSION=release-trial-1"
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+            echo "RUSTC_WRAPPER=sccache"
+          } >> "$GITHUB_ENV"
+      - name: Build addon crate, language server and coc-server (release)
+        shell: bash
+        run: |
+          t=$(rustc -vV | sed -n 's/^host: //p')
+          start=$(date +%s)
+          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native -p coc-symbols-lsp -p coc-server --target "$t"
+          echo "::notice::release ${{ matrix.os }}: $(( $(date +%s) - start )) s"
+      - if: always()
+        shell: bash
+        run: sccache --show-stats
