@@ -1,12 +1,15 @@
-//! `GetChat` while this process has the task queues: also for a chat that waits
-//! in one without a record, and with what the queue knows of a chat's task (its
-//! whole row, images, prompt, and the providers it can still go to). Was the
-//! queue half of `getChat` in coc's `server/rpc/chat-service.ts`, which Node
-//! still uses.
+//! `GetChat` and `ListMessages` while this process has the task queues: also for
+//! a chat that waits in one without a record, and with what the queue knows of a
+//! chat's task (its whole row, images, prompt, and the providers it can still go
+//! to). Was the queue half of `getChat` in coc's `server/rpc/chat-service.ts`,
+//! which Node still uses.
 
 use std::sync::Arc;
 
-use coc_api::v1::{Chat, GetChatRequest, GetChatResponse, QueueTask};
+use coc_api::v1::{
+    Chat, GetChatRequest, GetChatResponse, ListMessagesRequest, ListMessagesResponse, MessageView,
+    QueueTask,
+};
 use coc_native_core::queue_ops::create::PROVIDERS;
 use coc_native_core::queue_ops::restart::{stands_alone, NOT_WAITING};
 use coc_native_core::queue_support::image_blobs::load_images;
@@ -85,6 +88,24 @@ impl ChatQueue {
             return Ok(None);
         }
         Arc::clone(&self.reads).record(req.clone(), Some(waiting_record(&waiting))).await
+    }
+
+    /// `ListMessages` for a chat without a record: one that waits in a queue, or
+    /// ended there before it ran, has no messages yet.
+    pub fn messages_of_waiting(
+        &self,
+        req: &ListMessagesRequest,
+    ) -> Read<ListMessagesResponse> {
+        let task = req.chat_id.strip_prefix(QUEUE_PREFIX).filter(|_| !req.pinned_only);
+        // Only whole turns ask which repo the chat is of.
+        let any_repo = req.view() != MessageView::Full || req.workspace_id.is_empty();
+        let known = task
+            .and_then(|task| self.tracked(task))
+            .is_some_and(|task| any_repo || text(&task, "repoId") == req.workspace_id);
+        if known {
+            return Ok(ListMessagesResponse::default());
+        }
+        Err(refuse(Code::NotFound, format!("chat {} not found", req.chat_id)))
     }
 
     /// The task as a queue has it: waiting, running or ended there.

@@ -166,6 +166,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
 
     it('reads one chat with what the queue knows of it', async () => {
         const get = (request: object) => sameAnswer<{ chat?: Loose }>(front.url, 'getChat', request);
+        const messages = (request: object) => sameAnswer<{ messages?: Loose[] }>(front.url, 'listMessages', request);
         const own = 'ws-reads';
         chats[own] = [];
         fs.mkdirSync(path.join(root, own));
@@ -190,7 +191,12 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
                 { includeQueueTask: true }, { includeQueueTask: true, view: 'CHAT_VIEW_RECORD' }, { includeQueueTask: true, workspaceId: 'elsewhere' },
                 { includeQueueImages: true }, { includeResolvedPrompt: true }, { includeQueueProviders: true }, everything,
             ]) {await get({ id, ...over });}
+            for (const over of [{}, { view: 'MESSAGE_VIEW_FULL' }, { pinnedOnly: true }, { workspaceId: own }, { workspaceId: 'elsewhere' }, { pageToken: '3' }]) {
+                await messages({ chatId: id, ...over });
+            }
         }
+        // A script that waits has no record, and nothing was said in it.
+        expect(await messages({ chatId: script })).toEqual({});
         expect((await get({ id: withImages, includeQueueTask: true, includeQueueImages: true })).chat?.queue.images).toEqual(['data:image/png;base64,AAAA']);
         expect((await get({ id: plain, includeResolvedPrompt: true })).chat?.queue.resolvedPrompt).toMatchObject({ resolvedPrompt: expect.stringContaining('What is this?') });
         expect((await get({ id: 'queue_ended', includeQueueTask: true })).chat?.queue).toBeTruthy();

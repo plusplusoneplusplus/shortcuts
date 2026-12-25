@@ -163,6 +163,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         registry.register_unary(UPDATE_QUEUE, move |request| Arc::clone(&changes).update(request));
     }
     let edits = queue.clone();
+    let waiting = queue.clone();
     registry.register_unary(UPDATE_CHAT, move |request| {
         let (queue, updates) = (queue.clone(), Arc::clone(&updates));
         async move {
@@ -185,13 +186,21 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let database = chats.clone();
     registry.register_unary(LIST_MESSAGES, move |request: ListMessagesRequest| {
         let (database, notes) = (database.get(), Arc::clone(&notes));
+        let waiting = waiting.clone();
         async move {
             if request.side_notes_only {
                 let messages = notes.side_notes(&request.workspace_id, &request.chat_id).await?;
                 return Ok(ListMessagesResponse { messages, ..Default::default() });
             }
             let database = database.ok_or(Answer::Decline)?;
-            blocking(move || list_messages(&database, &request)).await
+            let asked = request.clone();
+            match blocking(move || list_messages(&database, &asked)).await {
+                Err(Answer::Decline) => match waiting {
+                    Some(queue) => queue.messages_of_waiting(&request),
+                    None => Err(Answer::Decline),
+                },
+                answer => answer,
+            }
         }
     });
     register_read(registry, &chats, GET_ATTACHMENT, chat_lookups::attachment);
@@ -383,8 +392,13 @@ fn list_messages(
     if full {
         return full_messages(database, req, limit, before);
     }
-    let (id, workspace) = (&req.chat_id, &req.workspace_id);
-    let history = History::read_whole_replies(database, id, workspace, limit, before)?;
+    let mut history = None;
+    for id in stored_ids(&req.chat_id) {
+        history = History::read_whole_replies(database, id, &req.workspace_id, limit, before)?;
+        if history.is_some() {
+            break;
+        }
+    }
     // Node looks for a chat that is not here in its queue.
     let history = history.ok_or(Answer::Decline)?;
     let mut messages = Chat::of(&req.chat_id, &history.process)?.messages(&history.turns)?;
