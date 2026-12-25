@@ -104,7 +104,7 @@ describe('SandboxListCard', () => {
         mocks.fetch.mockImplementation(async () => listBody([ROWS[1]]));
         render(<SandboxListCard />);
         fireEvent.click(await screen.findByTestId('sandbox-discard'));
-        expect(await screen.findByTestId('sandbox-discard-question')).toHaveTextContent('Remove Fix login for good?');
+        expect(await screen.findByTestId('sandbox-discard-question')).toHaveTextContent('Remove "Fix login" for good?');
     });
 
     describe('on a phone', () => {
@@ -130,7 +130,7 @@ describe('SandboxListCard', () => {
             fireEvent.click(within(parked).getByTestId('sandbox-details'));
             expect(within(parked).getByRole('button', { name: 'Hide details' })).toBeInTheDocument();
             fireEvent.click(within(parked).getByTestId('sandbox-discard'));
-            expect(await within(parked).findByTestId('sandbox-discard-question')).toHaveTextContent('Remove Dark mode for good?');
+            expect(await within(parked).findByTestId('sandbox-discard-question')).toHaveTextContent('Remove "Dark mode" for good?');
             expect(within(parked).getByTestId('sandbox-discard-confirm')).toBeInTheDocument();
         });
     });

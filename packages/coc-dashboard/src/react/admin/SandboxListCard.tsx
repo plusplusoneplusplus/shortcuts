@@ -150,6 +150,12 @@ export function SandboxListCard() {
             {row.state === SandboxState.PARKED && (
                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy !== null} data-testid="sandbox-restore" onClick={() => void act(row, 'restore')}>{tr('admin.restore')}</button>
             )}
+            {confirm?.id === row.id && (
+                <p role="alert" className="mb-1 w-full max-w-[220px] whitespace-normal text-[12.5px] font-semibold" data-testid="sandbox-discard-question">{tr('admin.removeNamedForGood', { name: row.title })}</p>
+            )}
+            {confirm?.id === row.id && confirm.warning && (
+                <p role="alert" className="mb-1 w-full max-w-[220px] whitespace-normal text-[11.5px] text-[var(--ar-danger)]" data-testid="sandbox-discard-warning">{confirm.warning}</p>
+            )}
             {state !== 'running' && state !== 'preparing' && (confirm?.id === row.id
                 ? <button type="button" className="ar-btn ar-btn-danger ar-btn-sm" disabled={busy !== null} data-testid="sandbox-discard-confirm" onClick={() => void act(row, 'discard')}>
                     {busy === row.id ? tr('admin.removing') : tr('admin.removeForGood')}
@@ -157,12 +163,6 @@ export function SandboxListCard() {
                 : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy !== null} data-testid="sandbox-discard" onClick={() => void askDiscard(row)}>
                     {row.state === SandboxState.READY ? tr('admin.discard') : tr('common.remove')}
                 </button>)}
-            {confirm?.id === row.id && (
-                <p role="alert" className="mt-1 max-w-[260px] whitespace-normal text-[12.5px] font-semibold" data-testid="sandbox-discard-question">{tr('admin.removeNamedForGood', { name: row.title })}</p>
-            )}
-            {confirm?.id === row.id && confirm.warning && (
-                <p role="alert" className="mt-1 max-w-[260px] whitespace-normal text-[11.5px] text-[var(--ar-danger)]" data-testid="sandbox-discard-warning">{confirm.warning}</p>
-            )}
         </>
     );
 
@@ -269,7 +269,7 @@ export function SandboxListCard() {
                                                 </>}
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{formatRelativeTime(row.activityAt ? timestampDate(row.activityAt).toISOString() : null)}</td>
-                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">
+                                            <td className={`border-b border-[var(--ar-border)] px-2 py-2 ${confirm?.id === row.id ? 'min-w-[200px] whitespace-normal' : 'whitespace-nowrap'}`}>
                                                 {renderActions(row, state, chat)}
                                             </td>
                                         </tr>

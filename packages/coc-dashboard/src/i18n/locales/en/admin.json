@@ -1053,7 +1053,7 @@
     "storagePublicAddress": "Public address (only if files open at another one, such as your own domain)",
     "storageKeyRights": "The key must be able to write, read and delete files. It is kept on this server, and the AI never gets it.",
     "storageChecking": "Trying it with a test file…",
-    "removeNamedForGood": "Remove {{name}} for good?",
+    "removeNamedForGood": "Remove \"{{name}}\" for good?",
     "hideDetails": "Hide details",
     "sandboxCardMeta": "{{size}} · last used {{last}}"
 }
