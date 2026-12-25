@@ -18,6 +18,7 @@ use coc_api::v1::{
 };
 use coc_api::Name;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::remote_servers::directory::clone_key;
 use futures_util::future::join_all;
 use prost_types::Timestamp;
 use tokio::time::Instant;
@@ -111,7 +112,7 @@ impl Target<'_> {
     /// An id of that server as the tools give it.
     fn shown(&self, id: &str) -> Js {
         match &self.remote {
-            Some(server) if !id.is_empty() => clone_key(server, id),
+            Some(server) if !id.is_empty() => Js::Str(clone_key(server, id)),
             _ => Js::str(id),
         }
     }
@@ -194,11 +195,6 @@ impl Seen {
         let status = self.summary.prop("status").js_string();
         ["queued", "running", "cancelling"].contains(&status.as_str())
     }
-}
-
-fn clone_key(server: &str, id: &str) -> Js {
-    let args = vec![("serverId", Js::str(server)), ("workspaceId", Js::str(id))];
-    rule("cloneKey", args).unwrap_or(Js::Undef)
 }
 
 fn first<'a>(one: &'a str, other: &'a str) -> &'a str {
@@ -353,7 +349,7 @@ impl ChatTools {
             // A folder of another computer is no use here, so it is left out.
             workspaces.extend(repos.iter().flatten().map(|repo| {
                 Js::obj(vec![
-                    ("id", clone_key(&id.js_string(), &repo.id)),
+                    ("id", Js::Str(clone_key(&id.js_string(), &repo.id))),
                     ("name", Js::str(&repo.name)),
                     ("server", label.clone()),
                 ])
@@ -599,4 +595,24 @@ impl ChatTools {
 fn name(server: &Js) -> String {
     let label = Some(server.prop("label")).filter(Js::truthy);
     label.unwrap_or_else(|| server.prop("id")).js_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_of_another_server_lead_back_to_it() {
+        let tools =
+            ChatTools { served: Arc::default(), agent_tools: None, remotes: None, projects: None };
+        let shown = |remote: Option<&str>| {
+            let (server, remote) = (Server::Here(&tools), remote.map(str::to_owned));
+            Target { server, id: String::new(), remote }.shown("queue:a b")
+        };
+        assert_eq!(shown(None), Js::str("queue:a b"));
+        let id = shown(Some("server-1"));
+        let parsed = rule("parseCloneKey", vec![("value", id)]).unwrap();
+        assert_eq!(parsed.prop("serverId"), Js::str("server-1"));
+        assert_eq!(parsed.prop("workspaceId"), Js::str("queue:a b"));
+    }
 }

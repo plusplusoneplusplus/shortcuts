@@ -55,6 +55,7 @@ use crate::calls;
 use crate::json;
 use crate::phone_ports::decoded_path;
 use crate::proxy::{self, ProxyBody};
+use crate::remote_relay::{self, RemoteRelay};
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 use crate::streams::{self, Item, Items};
@@ -345,6 +346,8 @@ pub struct Registry {
     sockets: HashMap<&'static str, SocketHandler>,
     /// Whether browsers learn here what they may send ([`Registry::preflight`]).
     preflights: bool,
+    /// Asks other servers for pages, where Node doesn't.
+    relay: Option<RemoteRelay>,
     tally: Arc<Tally>,
 }
 
@@ -572,9 +575,14 @@ impl Registry {
         headers: &HeaderMap,
         caller: Caller,
     ) -> Option<HttpHandler> {
-        if self.http.is_empty() || !caller.may_ask(headers) {
+        if !caller.may_ask(headers) {
             return None;
         }
+        self.http_route(method, uri)
+    }
+
+    /// Who answers a plain HTTP request, whoever makes it.
+    pub fn http_route(&self, method: &Method, uri: &hyper::Uri) -> Option<HttpHandler> {
         let route = self.http.get(&format!("{method} {}", uri.path()));
         let page = || self.http.get(&format!("GET {}", web_pages::EVERY_PAGE));
         let fire = || {
@@ -605,7 +613,7 @@ impl Registry {
         // Only these answer such a request in their own way.
         let path = decoded_path(uri.path())?;
         if path == web_pages::MCP
-            || ["/remote/", "/__coc_internal/"].iter().any(|own| path.starts_with(own))
+            || [remote_relay::PREFIX, "/__coc_internal/"].iter().any(|own| path.starts_with(own))
         {
             return None;
         }
@@ -619,6 +627,22 @@ impl Registry {
     /// Answer the WebSockets of `path` here.
     pub fn accept_sockets(&mut self, path: &'static str, handler: SocketHandler) {
         self.sockets.insert(path, handler);
+    }
+
+    /// Pass on here what pages ask of other servers.
+    pub fn relay_with(&mut self, relay: RemoteRelay) {
+        self.relay = Some(relay);
+    }
+
+    /// The way to the other server that a request is for.
+    pub fn relay(
+        &self,
+        uri: &hyper::Uri,
+        headers: &HeaderMap,
+        caller: Caller,
+    ) -> Option<&RemoteRelay> {
+        let asks = uri.path().starts_with(remote_relay::PREFIX) && caller.may_ask(headers);
+        self.relay.as_ref().filter(|_| asks)
     }
 
     /// Who answers a WebSocket that this front takes itself.
@@ -814,6 +838,11 @@ pub fn from_phone(headers: &HeaderMap) -> bool {
     PHONE_HEADERS.iter().any(|name| headers.contains_key(*name))
 }
 
+/// Whether a web page of another machine asks.
+pub fn from_elsewhere(headers: &HeaderMap) -> bool {
+    headers.contains_key(header::ORIGIN) && local_origin(headers).is_none()
+}
+
 /// The `Origin` of a page of this machine; `None` for any other.
 fn local_origin(headers: &HeaderMap) -> Option<&HeaderValue> {
     let mut origins = headers.get_all(header::ORIGIN).iter();
@@ -862,7 +891,7 @@ pub fn from_this_machine(peer: SocketAddr, headers: &HeaderMap) -> bool {
     is_loopback(peer.ip())
         && !from_phone(headers)
         && host.is_some_and(|host| is_loopback_origin(&format!("http://{host}")))
-        && (!headers.contains_key(header::ORIGIN) || local_origin(headers).is_some())
+        && !from_elsewhere(headers)
 }
 
 /// The offset that a page token names; none starts at the first item.

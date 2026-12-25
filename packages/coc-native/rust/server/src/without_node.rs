@@ -29,7 +29,11 @@ use tokio::net::TcpListener;
 use crate::internal;
 use crate::own_answers::OwnAnswers;
 use crate::own_chat_activity;
-use crate::services::{event_service, Answer, Code, Codec, ConnectError, SERVED};
+use crate::phone_ports::decoded_path;
+use crate::proxy::is_upgrade;
+use crate::services::{
+    add_http_cors, event_service, from_elsewhere, Answer, Code, Codec, ConnectError, SERVED,
+};
 use crate::streams;
 
 /// The switches that leave to Node what this process then misses, for its log.
@@ -96,6 +100,13 @@ fn refuse(
     answers: &OwnAnswers,
     req: &Request<()>,
 ) -> Response<Full<Bytes>> {
+    if let Some(answer) = no_such_route(answers, req) {
+        return answer;
+    }
+    if is_upgrade(req.headers()) && from_elsewhere(req.headers()) {
+        let forbidden = r#"{"error":"Forbidden"}"#;
+        return json_answer(StatusCode::FORBIDDEN, forbidden.into());
+    }
     let what = asked_for(answers, req);
     let news = asked.lock().unwrap_or_else(PoisonError::into_inner).insert(what.clone());
     if news {
@@ -109,6 +120,19 @@ fn refuse(
         return refusal(req, NO_CHAT_APPS);
     }
     refusal(req, &format!("this CoC server runs without Node, which {what} still needs"))
+}
+
+/// Node's answer at an address of the API that no server has.
+fn no_such_route(answers: &OwnAnswers, req: &Request<()>) -> Option<Response<Full<Bytes>>> {
+    let path = decoded_path(req.uri().path()).filter(|_| req.uri().path().starts_with("/api/"))?;
+    if answers.has_route(req.method(), req.uri()) {
+        return None;
+    }
+    let error = serde_json::json!({ "error": format!("API route not found: {path}") });
+    let kind = "application/json; charset=utf-8";
+    let mut answer = answered(StatusCode::NOT_FOUND, kind, error.to_string().into());
+    add_http_cors(answer.headers_mut(), req.headers());
+    Some(answer)
 }
 
 /// The name of a stream this process has. Only this process may follow it, as
