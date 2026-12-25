@@ -300,12 +300,17 @@ fn change<T>(
     Ok(done)
 }
 
-/// Saves a new environment and answers it. `input` is an update with a `name`.
-pub fn create(data_dir: &str, input: &Js) -> Outcome {
+/// Refuses what [`create`] would refuse, and saves nothing.
+pub fn check(input: &Js) -> Result<(), OpError> {
+    let mut record = new_record(input)?;
+    apply(&mut record, &mut Js::obj(vec![]), input)
+}
+
+fn new_record(input: &Js) -> Outcome {
     let name = clean_name(&input.prop("name"))?;
     let at = Js::Str(iso_from_millis(now_millis()));
     let id = uuid::Uuid::new_v4().simple().to_string();
-    let mut record = Js::obj(vec![
+    Ok(Js::obj(vec![
         ("id", Js::Str(format!("env_{}", &id[..12]))),
         ("name", Js::Str(name)),
         ("repos", Js::obj(vec![])),
@@ -313,7 +318,12 @@ pub fn create(data_dir: &str, input: &Js) -> Outcome {
         ("secretNames", Js::Arr(vec![])),
         ("createdAt", at.clone()),
         ("updatedAt", at),
-    ]);
+    ]))
+}
+
+/// Saves a new environment and answers it. `input` is an update with a `name`.
+pub fn create(data_dir: &str, input: &Js) -> Outcome {
+    let mut record = new_record(input)?;
     change(data_dir, |records, secrets| {
         apply(&mut record, secrets, input)?;
         records.push(record.clone());

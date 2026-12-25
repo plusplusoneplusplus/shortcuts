@@ -126,6 +126,17 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
     message
 }
 
+/// Name in `message` the files that `queue_ops::create::save_attachments` saved
+/// for it.
+pub fn add_files(message: &mut Js, files: &Js) {
+    for key in ["attachments", "images", "imageTempDir", "fileAttachmentMeta"] {
+        let value = files.prop(key);
+        if value.truthy() {
+            message.set(key, value);
+        }
+    }
+}
+
 /// A message a person sends, as it waits in its chat until its turn: `input` is
 /// what `queue_ops::message` makes of it.
 ///

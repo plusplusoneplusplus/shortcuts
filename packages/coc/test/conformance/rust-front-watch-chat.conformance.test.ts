@@ -31,6 +31,8 @@ describe.skipIf(why)('a chat watched in the Rust front', () => {
         control = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-turns-')), 'port');
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_TURN_OWNER_CODEX: 'server', COC_TURN_CONTROL: control,
+            // Its queue runs a turn only with the agents' tools beside it.
+            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_QUEUE: 'node' }),
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'turn-control.mjs')).href}`,
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });

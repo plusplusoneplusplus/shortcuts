@@ -11,6 +11,15 @@ import type { NativeAddonStatus } from './types';
 
 export type NativeSqliteValue = number | string | Buffer | null;
 export type NativeSqliteRow = Record<string, NativeSqliteValue>;
+
+/** Storage-only fields needed to attribute a turn's usage. */
+export interface StoredTokenUsageTurn {
+    processId: string;
+    timestamp: string;
+    tokenUsage: unknown;
+    model?: string;
+    provider?: string;
+}
 /**
  * Parameters intentionally accept unknown application row shapes, matching
  * existing store row objects' structural call surface. The native boundary remains the
@@ -209,6 +218,25 @@ export class NativeDatabase {
         } catch (error) {
             return withSqliteError(() => { throw error; });
         }
+    }
+
+    /** Reads usage metadata only; the native reader batches process ids for SQLite. */
+    public async getTokenUsageTurns(processIds?: string[]): Promise<StoredTokenUsageTurn[]> {
+        const turns: StoredTokenUsageTurn[] = [];
+        for (const row of await this.handle.getTokenUsageTurns(processIds)) {
+            const rawUsage = row.token_usage;
+            if (typeof row.process_id !== 'string' || typeof row.timestamp !== 'string' || typeof rawUsage !== 'string') {
+                throw new TypeError('Stored token usage turn has invalid required fields');
+            }
+            turns.push({
+                processId: row.process_id,
+                timestamp: row.timestamp,
+                tokenUsage: JSON.parse(rawUsage) as unknown,
+                ...(typeof row.model === 'string' ? { model: row.model } : {}),
+                ...(typeof row.provider === 'string' ? { provider: row.provider } : {}),
+            });
+        }
+        return turns;
     }
 
     public async getAllProcesses(

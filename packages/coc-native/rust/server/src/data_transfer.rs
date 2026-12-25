@@ -9,7 +9,8 @@
 //! site cannot send without a preflight. A replace import deletes everything
 //! first (`storage_snapshot::wipe_plan`). The queue, the open canvases and the
 //! pages are Node's: its `import-begin`, `import-wiped` and `import-end`
-//! queries (coc's `server/admin/admin-front.ts`) stop and restart them.
+//! queries (coc's `server/admin/admin-front.ts`) stop and restart them;
+//! `own_answers` does when no Node server runs.
 //!
 //! `ServerService/WipeData` deletes the same and puts nothing back, like coc's
 //! `server/storage/data-wiper.ts`. This process closes the canvases it runs

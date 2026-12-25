@@ -16,6 +16,7 @@ import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJo
 import { aiSelectionFromModelChoice, modelChoiceFromAiSelection, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { AppearancePicker } from './ProjectMenu';
 import { ArtifactsFolderRow } from './ArtifactsFolderRow';
+import { ProjectConfigRows } from './ProjectConfigRows';
 import { ProjectAccountRows } from './ProjectAccountRows';
 import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectRepoExtensions } from './ProjectRepoExtensions';
@@ -114,7 +115,7 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                     {section === 'extensions' && <ProjectRepoExtensions projectId={project.workspaceId} baseUrl={project.baseUrl} />}
                     {details && section === 'notifications' && <NotificationsSection project={project} details={details} onDetails={setDetails} />}
                     {section === 'usage' && <ProjectUsageSection project={project} onClose={onClose} />}
-                    {details && section === 'advanced' && <AdvancedSection project={project} details={details} onClose={onClose} />}
+                    {details && section === 'advanced' && <AdvancedSection project={project} details={details} onClose={onClose} onImported={next => { setDetails(next); onAppearanceSaved(); }} />}
                 </div>
             </div>
         </Dialog>
@@ -457,7 +458,12 @@ function NotificationsSection({ project, details, onDetails }: { project: ShellP
     );
 }
 
-function AdvancedSection({ project, details, onClose }: { project: ShellProject; details: Project; onClose: () => void }) {
+function AdvancedSection({ project, details, onClose, onImported }: {
+    project: ShellProject;
+    details: Project;
+    onClose: () => void;
+    onImported: (details: Project) => void;
+}) {
     const rows: Array<[string, ReactNode]> = [
         [tr('projects.projectId'), <code key="id" className="text-[12px]">{project.workspaceId}</code>],
         [tr('projects.server'), project.serverLabel ?? tr('projects.thisComputer2')],
@@ -472,6 +478,7 @@ function AdvancedSection({ project, details, onClose }: { project: ShellProject;
             <h3 className="m-0 mb-2 text-[14px] font-semibold">{tr('projects.advanced')}</h3>
             {rows.map(([label, value]) => <Row key={label} label={label}>{value}</Row>)}
             {project.kind === 'group' && <ArtifactsFolderRow project={project} />}
+            {project.kind === 'group' && <ProjectConfigRows project={project} onImported={onImported} />}
         </div>
     );
 }

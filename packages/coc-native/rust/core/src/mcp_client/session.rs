@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use coc_base::CancellationToken;
@@ -190,6 +190,8 @@ struct Inner {
     transport: Transport,
     inbox: Arc<Inbox>,
     next: AtomicU32,
+    /// What the server calls itself.
+    name: OnceLock<String>,
 }
 
 /// A connected server. Dropping it ends the connection at once.
@@ -221,7 +223,12 @@ impl Session {
                 })
             }
         };
-        let session = Session(Arc::new(Inner { transport, inbox, next: AtomicU32::new(0) }));
+        let session = Session(Arc::new(Inner {
+            transport,
+            inbox,
+            next: AtomicU32::new(0),
+            name: OnceLock::new(),
+        }));
         if let Err(error) = session.initialize(timeout, cancel).await {
             session.close().await;
             return Err(error);
@@ -255,6 +262,10 @@ impl Session {
                 "Server's protocol version is not supported: {version}"
             )));
         }
+        let name = result.get("serverInfo").and_then(|info| info.get("name"));
+        if let Some(name) = name.and_then(Json::as_str) {
+            let _ = self.0.name.set(name.to_owned());
+        }
         match &self.0.transport {
             Transport::Stdio(_) => {}
             Transport::Http(http) => http.set_protocol_version(version),
@@ -262,6 +273,10 @@ impl Session {
         }
         let initialized = wire::notification_line(INITIALIZED, None);
         self.0.transport.send(initialized, INITIALIZED).await
+    }
+
+    pub fn server_name(&self) -> Option<&str> {
+        self.0.name.get().map(String::as_str)
     }
 
     pub async fn request(

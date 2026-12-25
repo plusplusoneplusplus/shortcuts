@@ -193,12 +193,15 @@ fn dirs() -> Dirs {
 }
 
 #[tokio::test]
-async fn by_default_node_answers_every_method() {
+async fn by_default_node_answers_every_method_it_has() {
     let owners =
         ServiceOwners::from_vars(services::SERVED, Vec::<(String, String)>::new()).unwrap();
     let node =
         Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
-    assert!(Registry::for_owners(&owners, &node, &Stores::default()).is_empty());
+    let registry = Registry::for_owners(&owners, &node, &Stores::default());
+    let mut switched = registry.methods();
+    switched.retain(|method| !services::ONLY_HERE.contains(method));
+    assert!(switched.is_empty(), "{switched:?}");
 }
 
 #[tokio::test]

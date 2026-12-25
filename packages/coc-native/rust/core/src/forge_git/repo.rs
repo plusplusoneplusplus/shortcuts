@@ -251,6 +251,18 @@ impl<'a> RepoGit<'a> {
         Ok(self.spawn(&self.invocation(args, options))?)
     }
 
+    /// Read patch text without removing a CR that belongs to the last line.
+    pub fn exec_patch(&self, args: &[String], options: &ExecOptions) -> RepoResult<String> {
+        if options.safe_directory {
+            self.ensure_safe_directory(args)?;
+        }
+        let invocation = self.invocation(args, options);
+        if invocation.program.is_empty() {
+            return Err(GitError::from_parts(GitErrorKind::Spawn, args, "").into());
+        }
+        Ok(self.spawner.run_patch(&invocation)?)
+    }
+
     /// Add this repository's `safe.directory` entry (`ensureGitSafeDirectoryAsync`).
     pub fn ensure_safe_directory_entry(&self) -> Result<(), GitError> {
         safe_directory::ensure(self.safe_directory.as_deref())

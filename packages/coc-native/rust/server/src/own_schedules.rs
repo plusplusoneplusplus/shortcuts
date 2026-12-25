@@ -1,34 +1,24 @@
 //! Schedules when no Node server runs (`own_answers`): which repos and projects
-//! [`ScheduleRuns`] keeps the clocks of, the schedule files in those repos,
-//! which people and Git change, and what the automation calls ask for
-//! (`schedule-context`). Coc's `schedule/schedule-manager.ts`,
-//! `repo-schedule-watcher.ts` and `schedule-context.ts`.
+//! [`ScheduleRuns`] keeps the clocks of, and the schedule files in those repos,
+//! which people and Git change. Coc's `schedule/schedule-manager.ts` and
+//! `repo-schedule-watcher.ts`.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use coc_api::v1::Repo;
-use coc_native_core::ralph::json::Js;
-use coc_native_core::schedules::store_service::RepoSchedules;
-use coc_native_core::store::schedule_run::load_runs;
 use coc_native_core::watch::{WatchBatch, WatchFilter, WatchService, WatchSubscription};
-use serde_json::{json, Map, Value};
+use serde_json::json;
 use tokio::runtime::Handle;
 
-use crate::chat_database::ChatDatabase;
-use crate::file_store::FileStore;
 use crate::own_changes::OwnChanges;
-use crate::own_skills::members;
-use crate::schedule_runs::{blocking, js, run_json, ScheduleRuns};
-use crate::services::pull_request_cache::now_ms;
+use crate::schedule_runs::ScheduleRuns;
 use crate::stores::Stores;
 
 const DEBOUNCE_MS: u32 = 300;
 
 pub struct OwnSchedules {
-    chats: ChatDatabase,
-    files: FileStore,
     /// `None` while the schedules' clocks are left to Node.
     runs: Option<ScheduleRuns>,
     watcher: Arc<WatchService>,
@@ -41,7 +31,7 @@ pub struct OwnSchedules {
 impl OwnSchedules {
     /// `None` unless this process owns the schedules.
     pub fn new(stores: &Stores, changes: Arc<OwnChanges>) -> Option<Self> {
-        let (chats, files) = (stores.chats.clone()?, stores.schedules.clone()?);
+        stores.chats.as_ref().and(stores.schedules.as_ref())?;
         let runs = stores.schedule_runs.clone();
         let watches: Arc<Mutex<HashMap<u32, String>>> = Arc::default();
         let (of, told, runtime) = (watches.clone(), runs.clone(), Handle::current());
@@ -59,14 +49,7 @@ impl OwnSchedules {
                 changes.tell("schedule-changed", &json!({ "workspaceId": workspace }));
             });
         });
-        Some(Self {
-            chats,
-            files,
-            runs,
-            watcher: Arc::new(watcher),
-            watches,
-            followed: Default::default(),
-        })
+        Some(Self { runs, watcher: Arc::new(watcher), watches, followed: Default::default() })
     }
 
     /// Keep the clocks and watch the schedule files of `repos`, and of no
@@ -112,83 +95,6 @@ impl OwnSchedules {
         if let Some(runs) = &self.runs {
             runs.read_again(workspace).await;
         }
-    }
-
-    /// `schedule-context`: the workspaces a request covers, among `repos`, with
-    /// what runs there and the latest runs.
-    pub async fn context(
-        &self,
-        body: &Value,
-        repos: Vec<Repo>,
-        data_dir: &str,
-        time_zone: String,
-    ) -> Result<Value, String> {
-        let database = self.chats.get().ok_or("the chat database is not open")?;
-        let files = self.files.data_dir().ok_or("the schedules store is not open")?.to_owned();
-        let given = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
-        let (project, repo) = (given("projectId"), given("repoId"));
-        let (alone, no_runs) = (body["projectOnly"] == true, body["skipLastRun"] == true);
-        let (runs, data_dir) = (self.runs.clone(), data_dir.to_owned());
-        blocking(move || {
-            let ids = scope(&data_dir, &repos, project, repo, alone);
-            let workspace = |id: String| {
-                let root = repos.iter().find(|repo| repo.id == id);
-                let root = root.map(|repo| repo.root_path.as_str()).filter(|root| !root.is_empty());
-                let mut last_runs = Map::new();
-                if !no_runs {
-                    let schedules = RepoSchedules::new(Path::new(&files), &id, root);
-                    let mut entries = schedules.user_entries()?;
-                    entries.extend(schedules.repo_entries(now_ms())?);
-                    for entry in entries {
-                        let schedule = js(&entry).prop("id").js_string();
-                        let runs = load_runs(&database, &id, &schedule);
-                        let runs = runs.map_err(|error| error.to_string())?;
-                        if let Some(run) = runs.first() {
-                            last_runs.insert(schedule, run_json(run));
-                        }
-                    }
-                }
-                let running = runs.as_ref().map(|runs| runs.running(&id)).unwrap_or_default();
-                Ok(json!({ "id": id, "rootPath": root, "running": running, "lastRuns": last_runs }))
-            };
-            let workspaces = ids.into_iter().map(workspace).collect::<Result<Vec<_>, String>>()?;
-            Ok(json!({ "timeZone": time_zone, "workspaces": workspaces }))
-        })
-        .await
-    }
-}
-
-/// A project and its repos, one repo, or all.
-fn scope(
-    data_dir: &str,
-    repos: &[Repo],
-    project: String,
-    repo: String,
-    alone: bool,
-) -> Vec<String> {
-    if !project.is_empty() {
-        let known = |repo: &Repo| {
-            Js::obj(vec![
-                ("id", Js::str(&*repo.id)),
-                ("name", Js::str(&*repo.name)),
-                ("rootPath", Js::str(&*repo.root_path)),
-            ])
-        };
-        let mut ids = vec![project];
-        if !alone {
-            let known = Js::Arr(repos.iter().map(known).collect());
-            for member in members(data_dir, &ids[0], known) {
-                let id = member["workspaceId"].as_str().unwrap_or_default().to_owned();
-                if !ids.contains(&id) {
-                    ids.push(id);
-                }
-            }
-        }
-        return ids;
-    }
-    match repo.is_empty() {
-        true => repos.iter().map(|repo| repo.id.clone()).collect(),
-        false => vec![repo],
     }
 }
 

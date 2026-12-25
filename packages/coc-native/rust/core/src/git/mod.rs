@@ -290,6 +290,17 @@ pub fn run_git(
     run_command(command, args, options)
 }
 
+/// Patch lines may end in CR; remove only Git's final LF, not file content.
+pub fn run_git_patch(
+    repo_root: &Path,
+    args: &[String],
+    options: &GitCommandOptions,
+) -> Result<String, GitError> {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(repo_root).args(args);
+    run_command_patch(command, args, options)
+}
+
 /// `options` plus `GIT_OPTIONAL_LOCKS=0`, the environment form of
 /// `--no-optional-locks`. `git status` and `git diff` otherwise refresh and
 /// rewrite `.git/index` (through `index.lock`) while only reading, which stirs
@@ -333,6 +344,17 @@ pub fn run_program(
     run_command(command, error_args, options)
 }
 
+pub fn run_program_patch(
+    program: &str,
+    argv: &[String],
+    error_args: &[String],
+    options: &GitCommandOptions,
+) -> Result<String, GitError> {
+    let mut command = Command::new(program);
+    command.args(argv);
+    run_command_patch(command, error_args, options)
+}
+
 /// Spawn a prepared `git` command, drain both pipes, and render the outcome.
 ///
 /// `args` is carried separately from the command because it is what the error
@@ -373,6 +395,16 @@ fn run_command(
 ) -> Result<String, GitError> {
     let bytes = run_command_bytes(command, args, options, false)?;
     Ok(strip_one_trailing_newline(&String::from_utf8_lossy(&bytes)).to_string())
+}
+
+fn run_command_patch(
+    command: Command,
+    args: &[String],
+    options: &GitCommandOptions,
+) -> Result<String, GitError> {
+    let bytes = run_command_bytes(command, args, options, false)?;
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(text.strip_suffix('\n').unwrap_or(&text).to_owned())
 }
 
 fn run_command_bytes(

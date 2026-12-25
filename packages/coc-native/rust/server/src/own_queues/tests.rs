@@ -441,22 +441,25 @@ async fn a_schedule_s_new_chat_is_queued_in_its_repo() {
 }
 
 #[tokio::test]
-async fn a_schedule_s_script_with_no_folder_is_queued_where_the_server_runs() {
+async fn a_schedule_s_script_with_no_folder_is_queued_with_its_repo() {
     use coc_native_core::schedules::tasks::script_task;
     let server = Server::new("{}");
     let schedule = r#"{"id":"s1","name":"Tidy","target":"echo hi"}"#;
     let task = script_task(&run_of(schedule), &Js::str("run-script"));
     let answer = schedule_task(&server, &task).await;
     let id = answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned();
-    // The folder's queue, as Node's router finds it; the task keeps its repo
-    // and its empty folder.
-    let here = resolve(WIN32, &cwd(), &cwd());
-    assert_eq!(server.queued(), [(1, here.clone(), here, vec![id.clone()])]);
+    // As Node's router finds it; the task keeps its repo and its empty folder.
+    assert_eq!(server.queued(), [(1, "repo".into(), folder("repo"), vec![id.clone()])]);
     let kept = server.queues.0.queues.read(None, |q| q.tasks.task(&id).cloned());
     let kept = kept[0].clone().unwrap();
     assert_eq!(kept.prop("repoId"), Js::str("repo"));
     assert_eq!(kept.prop("payload").prop("workingDirectory"), Js::str(""));
     assert!(server.chat(&id).is_none());
+
+    // Without a repo it is this process's folder.
+    let gone = task.spread(vec![("repoId", Js::str("gone"))]);
+    schedule_task(&server, &gone).await;
+    assert_eq!(server.queued()[1].2, resolve(WIN32, &cwd(), &cwd()));
 }
 
 #[tokio::test]

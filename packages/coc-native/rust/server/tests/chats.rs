@@ -498,6 +498,11 @@ async fn a_search_finds_only_what_can_be_listed_and_read() {
 
     let search = json!({ "query": "zebra", "messagesOnly": true, "limit": 100 });
     let found = ask("SearchChats", search).await;
+    let prefix = ask("SearchChats", json!({ "query": "zebr", "messagesOnly": true })).await;
+    assert_eq!(prefix["total"], 8);
+    assert!(prefix["results"][0]["rawSnippet"].as_str().unwrap().contains("<mark>zebra</mark>"));
+    let whole = ask("SearchChats", json!({ "query": "zebr ", "messagesOnly": true })).await;
+    assert_eq!(whole.get("total"), None);
     let listed = ask("ListChats", json!({ "allWorkspaces": true, "pageSize": 100 })).await;
     let listed: Vec<&Value> =
         listed["chats"].as_array().unwrap().iter().map(|chat| &chat["id"]).collect();
