@@ -288,6 +288,29 @@ fn steers_the_running_turn_and_refuses_otherwise() {
 }
 
 #[test]
+fn a_turn_that_is_starting_takes_a_steer_once_it_runs() {
+    for cancelled in [false, true] {
+        let mut fake = fake!();
+        let env = fake.spawn.env.as_mut().expect("env");
+        env.push(("FAKE_TURN_START_MS".into(), "500".into()));
+        let client = CodexClient::new(false);
+        let turn = start(&client, &fake, None, "please wait");
+        while fake.count("turn/start") == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!client.has_active_turn("thread-1"));
+        let steer = client.steer("thread-1".into(), json(r#""also do X""#).stringify());
+        if cancelled {
+            client.cancel(turn.id);
+        }
+        assert_eq!(block(steer), !cancelled);
+        let (_, end) = turn.finish();
+        assert_eq!(end, if cancelled { Err(ABORTED.into()) } else { Ok(()) });
+        assert_eq!(fake.count("turn/steer"), usize::from(!cancelled));
+    }
+}
+
+#[test]
 fn cancel_interrupts_and_ends_request_aborted() {
     let fake = fake!();
     let client = CodexClient::new(false);

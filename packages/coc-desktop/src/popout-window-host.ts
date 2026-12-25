@@ -20,7 +20,7 @@
  */
 
 import * as path from 'path';
-import { BrowserWindow, WebContentsView, clipboard, ipcMain, shell } from 'electron';
+import { BrowserWindow, WebContentsView, ipcMain, shell } from 'electron';
 import {
     CHROME_BAR_HEIGHT,
     POPOUT_COPY_URL_CHANNEL,
@@ -35,6 +35,7 @@ import {
     parsePopOutWindowSize,
     resolveTypedUrl,
 } from './popout-chrome';
+import { copyText } from './desktop-clipboard';
 import { shouldOpenExternally } from './lifecycle';
 import { PdfChildWindow, isSameOriginPdfChildUrl, wirePdfChildWindowClose } from './pdf-child-window';
 
@@ -195,7 +196,7 @@ export function registerPopOutIpc(): void {
     ipcMain.on(POPOUT_COPY_URL_CHANNEL, (event) => {
         const entry = entriesByContentsId.get(event.sender.id);
         if (entry && !entry.pageView.webContents.isDestroyed()) {
-            clipboard.writeText(entry.pageView.webContents.getURL());
+            copyText(entry.pageView.webContents.getURL());
         }
     });
 }

@@ -23,7 +23,7 @@ import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { saveSandboxPluginSnapshot } from '../../src/server/sandboxes/sandbox-plugins';
 import { waitForChange } from '../helpers/watch-changes';
-import { loggedAnswer } from './answer-log';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { addChat } from './front-chats';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -1025,7 +1025,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
         }, 60_000);
         // Windows has other paths, and no file links here.
-        afterEach(() => { if (process.platform !== 'win32') {expect(log).toMatchSnapshot();} });
+        afterEach(() => expectLogged(log));
         afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 
         const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string, kept = true): Promise<Answer> => {

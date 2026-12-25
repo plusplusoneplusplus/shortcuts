@@ -88,6 +88,9 @@ export const DEFAULT_FOLLOW_UP_SUGGESTIONS = { enabled: true, count: 3 } as cons
 
 export type ResolveDefaultProviderForExecution = (options?: { forceAuto?: boolean }) => Promise<AutoProviderResolutionResult>;
 
+/** How long a message that was to join a turn asks one whose agent is still starting. */
+const EARLY_STEER_FOR_MS = 60_000;
+
 /** Waits before asking again to deliver queued messages to an idle chat. */
 const IDLE_DELIVERY_RETRY_MS = [300, 1_000, 3_000, 8_000];
 
@@ -166,6 +169,8 @@ export interface QueueExecutorBridge {
     /** Abort the chat's live turn and session; its queued tasks stay. */
     abortTurn?(processId: string): Promise<void>;
     steerProcess?(processId: string, message: string, steeringId?: string, attachments?: Attachment[]): Promise<boolean | SteeringBoundary>;
+    /** See {@link QueueExecutorBridge.steerOnceStarted} of the API handler. */
+    steerOnceStarted?(processId: string, pendingMessageId: string): void;
     /**
      * End the background tasks of a running turn whose reply is finished, so
      * the turn completes normally. False when the turn is not in that state.
@@ -273,6 +278,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * recorded provider names the provider actually running the turn.
      */
     private readonly inFlightTurns = new Map<string, InFlightTurn>();
+    /** Waiting messages that join their turn once its agent has started. */
+    private readonly earlySteers = new Set<string>();
     private readonly queuedMessageSteer: { afterMs: number; checkEveryMs: number };
 
     constructor(store: ProcessStore, options: CLITaskExecutorOptions = {}) {
@@ -1473,6 +1480,43 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         } catch (err) {
             getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not deliver queued messages to idle ${processId}: ${err instanceof Error ? err.message : String(err)}`);
         }
+    }
+
+    /**
+     * A steer that came before the turn's agent could take one (it takes
+     * seconds to start) waits in the chat: ask again until it is in, instead of
+     * leaving it behind the turn.
+     */
+    steerOnceStarted(processId: string, pendingMessageId: string): void {
+        const until = Date.now() + EARLY_STEER_FOR_MS;
+        this.earlySteers.add(pendingMessageId);
+        let wait = 100;
+        const ask = async (): Promise<boolean> => {
+            const turn = this.inFlightTurns.get(processId);
+            if (!turn || !(turn.sessionId || turn.server)) { return true; }
+            // Those that came before this one for the same go first.
+            await processOperationAdmission.runExclusive(processId, () => steerPendingMessagesWhileIdle({
+                store: this.store,
+                steer: (id, content, steeringId) => this.steerProcess(id, content, steeringId),
+                provider: turn.provider,
+                only: this.earlySteers,
+            }, processId));
+            wait = Math.min(wait * 2, 1_000);
+            const proc = await getProcessInfo(this.store, processId);
+            const message = proc?.pendingMessages?.find(({ id }) => id === pendingMessageId);
+            return proc?.status === 'running' && !!message && canSteerPendingMessage(message, turn.provider);
+        };
+        const again = () => {
+            setTimeout(() => {
+                ask().then(waits => {
+                    if (waits && Date.now() < until) { again(); } else { this.earlySteers.delete(pendingMessageId); }
+                }, err => {
+                    this.earlySteers.delete(pendingMessageId);
+                    getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not steer an early message into ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+                });
+            }, wait).unref?.();
+        };
+        again();
     }
 
     /**

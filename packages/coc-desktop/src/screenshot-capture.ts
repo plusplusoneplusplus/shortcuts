@@ -972,7 +972,7 @@ export function buildAnnotationHtml(): string {
 // (b) the active chat draft in the main CoC window. Saving to a file is NO
 // LONGER part of finishing (AC-03): it is its own toolbar button routed through
 // `SCREENSHOT_ANNOTATE_SAVE_CHANNEL`, so Done never forces a Save-As dialog. The
-// Electron wiring (`clipboard.writeImage`, `webContents.send`,
+// Electron wiring (`clipboard.write`, `webContents.send`,
 // `dialog.showSaveDialog` + `fs`) lives in `screenshot-capture-host.ts`;
 // everything testable is here: the push-channel constant, the ordered dispatcher
 // (with injected sinks), and the default save filename.
@@ -992,7 +992,7 @@ export const SCREENSHOT_ATTACH_CHANNEL = 'coc-desktop:screenshot-attach';
  */
 export interface AnnotationSinks {
     /** (a) Copy the flattened PNG to the OS clipboard. */
-    writeClipboard: (pngDataUrl: string) => void;
+    writeClipboard: (pngDataUrl: string) => Promise<void>;
     /** (b) Push the PNG to the active chat draft in the main window. */
     attachToChat: (pngDataUrl: string) => void;
 }
@@ -1022,7 +1022,7 @@ export async function dispatchAnnotationSinks(
 ): Promise<AnnotationDispatchResult> {
     const result: AnnotationDispatchResult = { clipboard: false, attached: false };
     try {
-        sinks.writeClipboard(pngDataUrl);
+        await sinks.writeClipboard(pngDataUrl);
         result.clipboard = true;
     } catch (err) {
         onError?.('clipboard', err);

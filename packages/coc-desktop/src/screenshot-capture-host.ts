@@ -15,11 +15,9 @@ import * as path from 'path';
 import * as fs from 'fs';
 import {
     BrowserWindow,
-    clipboard,
     desktopCapturer,
     dialog,
     ipcMain,
-    nativeImage,
     screen,
     shell,
     systemPreferences,
@@ -45,6 +43,7 @@ import {
     MediaAccessStatus,
     ScreenCaptureAccess,
 } from './screenshot-capture';
+import { copyPng } from './desktop-clipboard';
 import { tr } from './i18n';
 
 /** macOS deep link to the Screen Recording pane of System Settings. */
@@ -384,9 +383,7 @@ function dispatchAnnotationResult(pngDataUrl: string): void {
         pngDataUrl,
         {
             // (a) OS clipboard.
-            writeClipboard: (url) => {
-                clipboard.writeImage(nativeImage.createFromDataURL(url));
-            },
+            writeClipboard: copyPng,
             // (b) Active chat draft in the main SPA window (never the editor). A
             //     missing/destroyed window simply skips — the clipboard stays.
             attachToChat: (url) => {

@@ -53,7 +53,7 @@ describe('engine-neutral trusted CDP actions', () => {
         await page.snapshot();
         send.mockClear();
         const controller = new AbortController();
-        const write = vi.fn(() => {
+        const write = vi.fn(async () => {
             if (outcome === 'cancel') controller.abort(new Error('Synthetic cancellation'));
             if (outcome === 'navigate-before') listener('Page.navigatedWithinDocument', { frameId: 'root' });
         });
