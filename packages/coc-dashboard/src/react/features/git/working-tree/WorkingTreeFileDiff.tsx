@@ -63,6 +63,7 @@ export interface WorkingTreeFileDiffProps {
     /** Concrete repo owner for selection attachments. */
     attachmentDestinationId?: string;
     filePath: string;
+    oldPath?: string;
     stage: 'staged' | 'unstaged' | 'untracked';
     /** Workspace repo root; used to convert the absolute `filePath` to a
      * repo-relative path for saves, previews and definitions. */
@@ -140,12 +141,14 @@ export interface WorkingTreeDefinitionHistory {
     back(): void;
 }
 
-export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, filePath, stage, repoRoot, workingTreeFiles, onNavigateToFile, definitionFiles, onNavigateDefinitionFile, definitionTarget, definitionHistory, initialHunkTarget, contentSearchTarget, onFileMissing, createDiffEditor, onDirtyChange, onRegisterSave, refreshKey, onSaved }: WorkingTreeFileDiffProps) {
+export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, filePath, oldPath, stage, repoRoot, workingTreeFiles, onNavigateToFile, definitionFiles, onNavigateDefinitionFile, definitionTarget, definitionHistory, initialHunkTarget, contentSearchTarget, onFileMissing, createDiffEditor, onDirtyChange, onRegisterSave, refreshKey, onSaved }: WorkingTreeFileDiffProps) {
     const [untrackedPreviewFallback, setUntrackedPreviewFallback] = useState(false);
     const { dispatch: queueDispatch } = useQueue();
     const copyPath = useCopyChangedFilePath();
     const [diff, setDiff] = useState<string | null>(null);
-    const patchContentKey = JSON.stringify([workspaceId, stage, filePath]);
+    const renameOnly = !!diff && /^rename from /m.test(diff) && /^rename to /m.test(diff)
+        && !/^(?:@@|Binary files |GIT binary patch$)/m.test(diff);
+    const patchContentKey = JSON.stringify([workspaceId, stage, filePath, oldPath]);
     const [loadedPatchKey, setLoadedPatchKey] = useState<string>();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -521,7 +524,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                 if (generation === patchGeneration.current && !saveStateRef.current.isDirty) setUntrackedPreviewFallback(content.binary || content.tooLarge);
                 return { diff: content.binary || content.tooLarge ? '' : untrackedContentAsDiff(content.head.content ?? ''), truncated: false, totalLines: 0 };
             })
-            : gitService(cloneClient).diff({ repoId: workspaceId, path: filePath, full, source: { case: 'stage', value: changeStageOf(stage === 'staged' ? 'staged' : 'unstaged') } }).then(diffPatchOf);
+            : gitService(cloneClient).diff({ repoId: workspaceId, path: filePath, oldPath: oldPath ?? '', full, source: { case: 'stage', value: changeStageOf(stage === 'staged' ? 'staged' : 'unstaged') } }).then(diffPatchOf);
         request.then(data => {
             if (generation !== patchGeneration.current) return;
             setLoadedPatchKey(patchContentKey);
@@ -531,7 +534,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
             if (stage === 'untracked' && err.status === 404) handlePreviewNotFound();
             setError(err.message || tr('git.failedToLoadDiff'));
         }).finally(() => { if (generation === patchGeneration.current) setLoading(false); });
-    }, [workspaceId, filePath, stage, cloneClient, handlePreviewNotFound, patchContentKey]);
+    }, [workspaceId, filePath, oldPath, stage, cloneClient, handlePreviewNotFound, patchContentKey]);
 
     useEffect(() => {
         setFullRequested(false);
@@ -716,6 +719,8 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
                                 onRegisterSave={onRegisterSave}
                             />
                         </div>
+                    ) : !loading && !error && renameOnly ? (
+                        <div className="text-xs text-[#848484]" data-testid="working-tree-file-diff-empty">{tr('git.renamedWithoutContentChanges')}</div>
                     ) : editorSides ? (
                         <MonacoFileDiffViewer
                             key={editorGeneration}

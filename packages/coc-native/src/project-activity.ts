@@ -380,6 +380,13 @@ export interface UsageChat {
     provider?: string;
     /** Chats without usage are left out. */
     usage?: TokenUsage;
+    /** Retained turn usage and the model/provider active for each turn. */
+    usageTurns?: Array<{
+        timestamp: string | number | Date;
+        model?: unknown;
+        provider?: unknown;
+        tokenUsage?: unknown;
+    }>;
     /** Pull requests bound to the chat. */
     boundPullRequests: number;
     /** The pull requests the chat opened, as last read. */

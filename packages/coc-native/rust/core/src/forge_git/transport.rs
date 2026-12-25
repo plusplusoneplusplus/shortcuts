@@ -3,7 +3,7 @@
 //! `BranchService.runGit` chose between in TypeScript.
 //!
 //! Both paths take an argv array (no shell), layer the caller's environment on
-//! the inherited one, strip one trailing newline and fail as
+//! the inherited one, strip one trailing line ending (only LF for patches) and fail as
 //! `git <args> failed: <stderr>`, so nothing above can tell them apart. The
 //! WSL path keeps what Node's `execFile` did: `env K=V ... git <args>` inside
 //! the distro, path-shaped arguments translated into the distro's namespace,
@@ -17,8 +17,8 @@ use coc_base::workspace::{
 };
 
 use crate::git::{
-    run_git, run_git_bytes, run_program, run_program_bytes, GitCommandOptions, GitError,
-    GitErrorKind,
+    run_git, run_git_bytes, run_git_patch, run_program, run_program_bytes, run_program_patch,
+    GitCommandOptions, GitError, GitErrorKind,
 };
 
 /// Node's `execFile` default `maxBuffer`, which the WSL path never overrode.
@@ -76,6 +76,11 @@ pub struct Invocation {
 pub trait Spawner: Send + Sync {
     fn run(&self, invocation: &Invocation) -> Result<String, GitError>;
 
+    /// Patch text retains the CR in a final content line.
+    fn run_patch(&self, invocation: &Invocation) -> Result<String, GitError> {
+        self.run(invocation)
+    }
+
     /// Raw stdout, the child stopped once it passes `max_buffer_bytes`
     /// (`BlobTooLarge`). A double that only records text answers its bytes.
     fn run_bytes(&self, invocation: &Invocation) -> Result<Vec<u8>, GitError> {
@@ -91,6 +96,18 @@ impl Spawner for ProcessSpawner {
         match &invocation.repo_root {
             Some(repo_root) => run_git(repo_root, &invocation.argv, &invocation.options),
             None => run_program(
+                &invocation.program,
+                &invocation.argv,
+                &invocation.error_args,
+                &invocation.options,
+            ),
+        }
+    }
+
+    fn run_patch(&self, invocation: &Invocation) -> Result<String, GitError> {
+        match &invocation.repo_root {
+            Some(repo_root) => run_git_patch(repo_root, &invocation.argv, &invocation.options),
+            None => run_program_patch(
                 &invocation.program,
                 &invocation.argv,
                 &invocation.error_args,

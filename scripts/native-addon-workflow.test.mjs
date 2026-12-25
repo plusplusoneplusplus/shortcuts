@@ -1247,7 +1247,7 @@ test("coc-native reuses binaries built from the same sources", () => {
     const raw = jobOf("coc-native").steps;
     const rawNamed = (name) => raw.find((step) => step.name === name);
     const gated = raw.slice(raw.indexOf(rawNamed("Look up a passing N-API run on the same sources")) + 1, raw.indexOf(rawNamed("Verify both native binaries survived the suite")));
-    assert.deepEqual(gated.map((step) => step.name), ["Reuse compiled Rust dependencies", "Build the debug browser helper", "Install dependencies",
+    assert.deepEqual(gated.map((step) => step.name), ["Reuse compiled Rust dependencies", "Cache compiled CoC crates", "Compile through sccache", "Build the debug browser helper", "Install dependencies",
         "Restore dependencies", "Build the addon", "Build the SDK addon", "Build the Intel WKWebView helper", "Check the generated bindings are current",
         "Run N-API boundary and parity tests"]);
     for (const step of gated) {
@@ -1257,6 +1257,16 @@ test("coc-native reuses binaries built from the same sources", () => {
             assert.equal(step.uses, "Swatinem/rust-cache@v2");
             assert.deepEqual(step.with.workspaces.trim().split("\n"), ["packages/coc-native/rust", "packages/coc-native/sdks/addon"]);
             assert.equal(step.with["save-if"], "${{ github.ref == 'refs/heads/main' }}");
+        } else if (step.name === "Cache compiled CoC crates" || step.name === "Compile through sccache") {
+            // CoC's own crates, which rust-cache drops. Like rust-cache, only main writes.
+            assert.equal(step.if, `${miss} || ${sdksMiss}`, "the crate cache is set up only for a Rust build");
+            if (step.uses) assert.equal(step.uses, "mozilla-actions/sccache-action@v0.0.9");
+            else {
+                assert.equal(step.env.RW_MODE, "${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}");
+                for (const line of ["SCCACHE_GHA_ENABLED=true", "SCCACHE_GHA_RW_MODE=$RW_MODE", "RUSTC_WRAPPER=sccache", "SCCACHE_IDLE_TIMEOUT=0"]) {
+                    assert.ok(step.run.includes(line), `${line} must reach the build`);
+                }
+            }
         } else if (step.name === "Install dependencies" || step.name === "Restore dependencies") {
             // Linux builds in the bookworm image and installs its own; macOS and Windows restore main's copy.
             const os = step.name === "Install dependencies" ? "runner.os == 'Linux'" : "runner.os != 'Linux'";

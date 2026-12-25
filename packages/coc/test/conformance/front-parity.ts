@@ -47,15 +47,16 @@ function hasMap(message: DescMessage, seen = new Set<DescMessage>()): boolean {
 
 /**
  * Both servers' answers to a request must match; answers the JSON one. `byFront`: coc-server answers it itself.
- * `except`: a field each server fills with its own time.
+ * `except`: a field each server fills with its own time. `inTurn`: ask one after the other, for changes that would collide.
  */
-export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: string, service: DescService, method: string, request: object, byFront = true, except?: string): Promise<T> {
+export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: string, service: DescService, method: string, request: object, byFront = true, except?: string, inTurn = false): Promise<T> {
     const { output } = service.method[method];
     const unordered = hasMap(output);
     const asked = `${method} ${JSON.stringify(request)}`;
     let answer: Answer | undefined;
     for (const proto of [true, false]) {
-        const [ours, node] = await Promise.all([post(baseUrl, service, method, request, { proto }), post(baseUrl, service, method, request, { proto, node: true })]);
+        const ask = (node: boolean) => post(baseUrl, service, method, request, { proto, node });
+        const [ours, node] = inTurn ? [await ask(false), await ask(true)] : await Promise.all([ask(false), ask(true)]);
         const content = (body: Buffer) => {
             if (except) {
                 const { [except]: own, ...rest } = (proto ? toJson(output, fromBinary(output, body)) : JSON.parse(body.toString())) as Record<string, unknown>;

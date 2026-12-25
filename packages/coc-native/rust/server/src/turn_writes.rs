@@ -97,7 +97,7 @@ pub const AREA: &str = "turn_writes";
 /// failure to write.
 pub const SWITCH: &str = "COC_STORE_OWNER_SQLITE=server";
 /// forge's `USER_STOP_INTERRUPTION_REASON`.
-const STOPPED: &str = "Stopped by user";
+pub(crate) const STOPPED: &str = "Stopped by user";
 /// coc's `BaseExecutor` throttle: the reply's row is stored on its first
 /// chunk, then every 400 chunks or 5 s. Unlike coc's, what is left when no more
 /// chunks come is stored too, 5 s after the last write ([`LiveTurn::store_if`]):

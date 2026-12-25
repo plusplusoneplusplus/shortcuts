@@ -367,14 +367,20 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
     let session_id = uuid::Uuid::new_v4().to_string();
     let options = json!({
         "sessionId": session_id,
-        "allowedTools": plan.ask_mode_allowed_tools,
+        "allowedTools": if asked.only_reads { Vec::new() } else { plan.ask_mode_allowed_tools },
         "disallowedTools": plan.disallowed_tools,
         "additionalDirectories": plan.additional_directories,
         "model": plan.model,
         "effort": plan.effort,
-        "tools": asked.instructions.as_ref().map(|_| json!([])),
+        "tools": match &asked.instructions {
+            Some(_) => json!([]),
+            None if asked.only_reads => json!(["Read", "Grep", "Glob"]),
+            None => Value::Null,
+        },
+        "safeMode": asked.only_reads,
         "includePartialMessages": true,
-        "permissionMode": plan.permission_mode,
+        // It then refuses what it would have to ask for: files elsewhere.
+        "permissionMode": if asked.only_reads { "dontAsk" } else { plan.permission_mode },
         "allowDangerouslySkipPermissions": plan.allow_dangerously_skip_permissions,
     });
     let options = options.as_object().cloned().unwrap_or_default();

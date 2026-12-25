@@ -27,7 +27,7 @@ const SECTIONS: ProjectSection[] = [
 ];
 
 function renderView(sections: ProjectSection[] = SECTIONS, loading = false) {
-    render(<ProjectsListView projectSections={sections} onNewProject={vi.fn()} loading={loading} />);
+    render(<ProjectsListView projectSections={sections} onNewProject={vi.fn()} onImportProject={vi.fn()} loading={loading} />);
 }
 
 const cardNames = () => screen.queryAllByTestId('projects-list-card').map(card => card.querySelector('.font-semibold')?.textContent);
@@ -101,7 +101,7 @@ describe('ProjectsListView empty states', () => {
 
     it('says the load failed and offers Try again, not "No projects yet"', () => {
         const onRetry = vi.fn();
-        render(<ProjectsListView projectSections={none} onNewProject={vi.fn()} loadError onRetry={onRetry} />);
+        render(<ProjectsListView projectSections={none} onNewProject={vi.fn()} onImportProject={vi.fn()} loadError onRetry={onRetry} />);
         expect(screen.queryByTestId('projects-list-empty')).toBeNull();
         expect(screen.getByTestId('projects-list-status-error')).toBeTruthy();
         fireEvent.click(screen.getByTestId('projects-list-status-retry'));
@@ -133,7 +133,7 @@ describe('ProjectsListView remote read failures', () => {
 
     it('keeps the online server section with the older-version hint and a Retry', async () => {
         const onRetry = vi.fn().mockResolvedValue(undefined);
-        render(<ProjectsListView projectSections={failed(OUTDATED, true)} onNewProject={vi.fn()} onRetry={onRetry} />);
+        render(<ProjectsListView projectSections={failed(OUTDATED, true)} onNewProject={vi.fn()} onImportProject={vi.fn()} onRetry={onRetry} />);
         expect(screen.getByText('ubuntu-arm (remote)')).toBeTruthy();
         expect(screen.getByTestId('projects-section-error').textContent).toContain(OUTDATED);
         expect(screen.getByTestId('projects-section-error').getAttribute('data-outdated')).toBe('true');
@@ -144,7 +144,7 @@ describe('ProjectsListView remote read failures', () => {
     });
 
     it('shows the real error for other failures', () => {
-        render(<ProjectsListView projectSections={failed('database is locked', false)} onNewProject={vi.fn()} onRetry={vi.fn()} />);
+        render(<ProjectsListView projectSections={failed('database is locked', false)} onNewProject={vi.fn()} onImportProject={vi.fn()} onRetry={vi.fn()} />);
         const error = screen.getByTestId('projects-section-error');
         expect(error.textContent).toContain('database is locked');
         expect(error.textContent).not.toContain('older');
@@ -152,8 +152,8 @@ describe('ProjectsListView remote read failures', () => {
     });
 
     it('drops the error and shows the projects after a successful retry', () => {
-        const { rerender } = render(<ProjectsListView projectSections={failed(OUTDATED, true)} onNewProject={vi.fn()} onRetry={vi.fn()} />);
-        rerender(<ProjectsListView projectSections={SECTIONS} onNewProject={vi.fn()} onRetry={vi.fn()} />);
+        const { rerender } = render(<ProjectsListView projectSections={failed(OUTDATED, true)} onNewProject={vi.fn()} onImportProject={vi.fn()} onRetry={vi.fn()} />);
+        rerender(<ProjectsListView projectSections={SECTIONS} onNewProject={vi.fn()} onImportProject={vi.fn()} onRetry={vi.fn()} />);
         expect(screen.queryByTestId('projects-section-error')).toBeNull();
         expect(cardNames()).toEqual(['Alpha', 'Beta Tools', 'coc', 'Gamma']);
     });
@@ -174,7 +174,7 @@ describe('ProjectsListView card status', () => {
     const card = (name: string) => screen.getAllByTestId('projects-list-card').find(c => c.querySelector('.font-semibold')?.textContent === name)!;
 
     it('shows working, needs-you, last activity and repo count', () => {
-        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} />);
+        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} onImportProject={vi.fn()} />);
         const alpha = card('Alpha');
         expect(alpha.querySelector('[data-testid="projects-list-card-location"]')!.textContent).toBe('On this machine · 3 repos');
         expect(alpha.querySelector('[data-testid="projects-list-card-working"]')!.textContent).toContain('2 working');
@@ -183,7 +183,7 @@ describe('ProjectsListView card status', () => {
     });
 
     it('shows an offline project its cached status, without an error', () => {
-        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} />);
+        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} onImportProject={vi.fn()} />);
         const gamma = card('Gamma');
         expect(gamma.querySelector('[data-testid="projects-list-card-location"]')!.textContent).toBe('Server offline · 1 repo');
         expect(gamma.querySelector('[data-testid="projects-list-card-working"]')).toBeNull();
@@ -192,19 +192,19 @@ describe('ProjectsListView card status', () => {
     });
 
     it('holds back the activity time, keeping its space, until the thread states are known', () => {
-        const { rerender } = render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} statusesReady={false} onNewProject={vi.fn()} />);
+        const { rerender } = render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} statusesReady={false} onNewProject={vi.fn()} onImportProject={vi.fn()} />);
         const alpha = card('Alpha');
         expect(alpha.querySelector('[data-testid="projects-list-card-activity"]')).toBeNull();
         expect(alpha.textContent).not.toContain('5m');
         expect(alpha.querySelector('[data-testid="projects-list-card-activity-pending"]')).toBeTruthy();
         expect(alpha.querySelector('[data-testid="projects-list-card-working"]')!.textContent).toContain('2 working');
-        rerender(<ProjectsListView projectSections={SECTIONS} statuses={statuses} statusesReady onNewProject={vi.fn()} />);
+        rerender(<ProjectsListView projectSections={SECTIONS} statuses={statuses} statusesReady onNewProject={vi.fn()} onImportProject={vi.fn()} />);
         expect(card('Alpha').querySelector('[data-testid="projects-list-card-activity"]')!.textContent).toContain('Active 5m ago');
         expect(card('Alpha').querySelector('[data-testid="projects-list-card-activity-pending"]')).toBeNull();
     });
 
     it('shows no status line for a project with no known status', () => {
-        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} />);
+        render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} onImportProject={vi.fn()} />);
         const beta = card('Beta Tools');
         expect(beta.querySelector('[data-testid="projects-list-card-status"]')).toBeNull();
         expect(beta.querySelector('[data-testid="projects-list-card-location"]')!.textContent).toBe('On this machine');

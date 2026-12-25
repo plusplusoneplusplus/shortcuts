@@ -15,6 +15,7 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     getApiBase: () => '',
+    isReviewTestingEnabled: () => false,
     isRalphEnabled: () => false,
     getActiveProvider: () => 'copilot',
     getDefaultProvider: () => 'copilot',

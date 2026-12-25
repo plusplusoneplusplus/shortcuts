@@ -27,7 +27,7 @@ use crate::git::commit::{
 };
 use crate::git::patch::{
     parse_patch, process_patch, process_working_tree_patch, revision_patch_args,
-    working_tree_patch_args, PatchFile, PatchResult,
+    working_tree_patch_args_for_paths, PatchFile, PatchResult,
 };
 use crate::git::patch_store::{
     PatchCancellation, PatchExecution, PatchScope, PatchSource, PatchStore, PatchStoreError,
@@ -47,7 +47,7 @@ pub enum LocalPatchSource {
     /// `commit` or `show` (one revision), `range` or `comparison` (two).
     Revision { mode: String, base: String, head: Option<String> },
     /// `all`, `staged` or `unstaged`; `headings` titles each section (pending changes).
-    WorkingTree { scope: String, headings: bool },
+    WorkingTree { scope: String, headings: bool, old_path: Option<String> },
 }
 
 /// `GetFileDiffOptions` after the TypeScript's coercion.
@@ -126,14 +126,15 @@ pub fn load_local_patch(
                 .map_err(store_error)?;
             repo.ensure_safe_directory_entry().map_err(|e| e.to_string())?;
             let result = match source {
-                LocalPatchSource::WorkingTree { scope, headings } => store.working_tree_patch(
-                    ticket,
-                    scope,
-                    file,
-                    options.context_lines,
-                    options.max_lines,
-                    *headings,
-                ),
+                LocalPatchSource::WorkingTree { scope, headings, old_path } => store
+                    .working_tree_patch_for_paths(
+                        ticket,
+                        scope,
+                        &old_path.as_deref().into_iter().chain(file).collect::<Vec<_>>(),
+                        options.context_lines,
+                        options.max_lines,
+                        *headings,
+                    ),
                 LocalPatchSource::Revision { mode, base, head } => {
                     let defaults = GitCommandOptions::default();
                     let git_options = if comparison {
@@ -183,8 +184,12 @@ pub fn load_local_patch(
             };
             check()?;
             let batch = match source {
-                LocalPatchSource::WorkingTree { scope, .. } => {
-                    working_tree_patch_args(scope, file, options.context_lines)
+                LocalPatchSource::WorkingTree { scope, old_path, .. } => {
+                    working_tree_patch_args_for_paths(
+                        scope,
+                        &old_path.as_deref().into_iter().chain(file).collect::<Vec<_>>(),
+                        options.context_lines,
+                    )
                 }
                 LocalPatchSource::Revision { mode, base, head } => {
                     revision_patch_args(mode, base, head.as_deref(), file, options.context_lines)
@@ -204,7 +209,7 @@ pub fn load_local_patch(
                 cancellation: stop,
                 ..ExecOptions::exec()
             };
-            let outputs = run_batch(repo, &batch, &exec)?;
+            let outputs = run_batch(repo, &batch, &exec, true)?;
             check()?;
             let headings = matches!(source, LocalPatchSource::WorkingTree { headings: true, .. });
             let working_tree = matches!(source, LocalPatchSource::WorkingTree { .. });
@@ -237,13 +242,20 @@ fn run_batch(
     repo: &RepoGit,
     batch: &[Vec<String>],
     options: &ExecOptions,
+    patch: bool,
 ) -> Result<Vec<String>, String> {
+    let run = |args: &[String]| {
+        if patch {
+            repo.exec_patch(args, options)
+        } else {
+            repo.exec(args, options)
+        }
+    };
     if batch.len() == 1 {
-        return repo.exec(&batch[0], options).map(|out| vec![out]).map_err(|e| e.to_string());
+        return run(&batch[0]).map(|out| vec![out]).map_err(|e| e.to_string());
     }
     std::thread::scope(|scope| {
-        let handles: Vec<_> =
-            batch.iter().map(|args| scope.spawn(move || repo.exec(args, options))).collect();
+        let handles: Vec<_> = batch.iter().map(|args| scope.spawn(move || run(args))).collect();
         handles
             .into_iter()
             .map(|handle| match handle.join() {
@@ -263,7 +275,7 @@ pub fn load_commit_metadata(
     if repo.is_wsl() {
         let batch = commit_files_args(commit);
         let exec = ExecOptions { timeout_ms, ..ExecOptions::exec() };
-        let outputs = run_batch(repo, &batch, &exec)?;
+        let outputs = run_batch(repo, &batch, &exec, false)?;
         return Ok(process_commit_metadata(&outputs[0], &outputs[1], &outputs[2]));
     }
     repo.ensure_safe_directory_entry().map_err(|e| e.to_string())?;

@@ -50,7 +50,7 @@ fn query_of(req: &ListChatsRequest, asked: &ProjectFeedQuery) -> Read<Js> {
         ("statuses", given(&asked.statuses.join(","))),
         ("archived", given(&asked.archived)),
         ("type", given(&asked.r#type)),
-        ("q", given(js_trim(&asked.query))),
+        ("q", given(&asked.query).filter(|q| !js_trim(q).is_empty())),
     ];
     let params = params.into_iter().filter_map(|(name, value)| {
         value.map(|value| Js::Arr(vec![Js::str(name), Js::Str(value)]))

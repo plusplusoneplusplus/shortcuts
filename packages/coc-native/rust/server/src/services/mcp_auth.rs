@@ -192,7 +192,7 @@ impl Calls {
     /// works.
     async fn teams_token(&self, url: &str) -> Result<(), AuthError> {
         let folder = self.chats.data_dir().ok_or(AuthError::new(ErrorCode::StorageFailed))?;
-        self.all.teams_token(&folder, url).await
+        self.all.teams_token(&folder, url).await.map(drop)
     }
 
     /// A Teams request is only done once its account can be used.

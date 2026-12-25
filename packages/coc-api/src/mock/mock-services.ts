@@ -51,6 +51,7 @@ import { applyMockProjectGroupMask, mockCreateProjectRepos } from './mock-projec
 import { createMockAdmin, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
+import { ReviewTestingService } from '../gen/coc/v1/review_testing_pb';
 import { ShareService } from '../gen/coc/v1/share_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
@@ -58,9 +59,11 @@ import { createMockRemoteServers, defaultMockRemoteServers } from './mock-remote
 import { applyAutomationExtras, MOCK_AUTOMATION_EXTRA_PATHS, mockEventStatus, mockRefinePrompt } from './mock-automation-extras';
 import { createMockTerminals } from './mock-terminals';
 import { createMockVoice } from './mock-voice';
+import { createMockProjectConfig } from './mock-project-config';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 import { createMockRepos, mockDiscoverRepos } from './mock-repos';
 import { createMockChatList, mockUnreadCount } from './mock-chat-list';
+import { createMockReviewTestingService } from './mock-review-testing';
 import { createMockShareService } from './mock-shares';
 import { createMockSideNotes } from './mock-side-notes';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
@@ -428,6 +431,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
         listLinkedPlans: (req) => { store.project(req.projectId); return { plans: [] }; },
         retryLinkedPlanPart: () => { throw new ConnectError('The plan was stopped', Code.Internal); },
         deleteLinkedPlan: () => ({}),
+        ...createMockProjectConfig(id => store.project(id), name => {
+            const project = create(ProjectSchema, { id: store.id('proj'), name });
+            store.data.projects.push(project);
+            return project;
+        }, project => changedProject(project)),
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
             const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));
@@ -1191,6 +1199,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(PeerService, createMockPeerService(heartbeatMs));
         router.service(ProjectService, project);
         router.service(PullRequestService, pullRequests);
+        router.service(ReviewTestingService, createMockReviewTestingService());
         router.service(SandboxService, sandboxes);
         router.service(ServerService, { ...server, ...(({ dataStats: _, ...methods }) => methods)(admin), ...remoteServers, ...device });
         router.service(SettingService, notifyOnWrites(settings, changes, ['config']));
@@ -1209,6 +1218,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         MessagingService,
         ProjectService,
         PullRequestService,
+        ReviewTestingService,
         SandboxService,
         ServerService,
         SettingService,

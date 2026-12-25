@@ -24,7 +24,7 @@ pub use pricing::{
 pub use stats::{
     aggregate_chat_usage, aggregate_token_usage_stats, is_valid_time_zone, sum_token_usage,
     usage_day, usage_model_key, ChatTokenUsage, ChatUsageAggregate, UsageDay, UsageRecord,
-    UsageStats,
+    UsageStats, UsageTurn,
 };
 
 #[cfg(test)]

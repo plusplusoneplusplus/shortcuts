@@ -17,6 +17,7 @@ import pullRequests from './pullRequests.json';
 import repoDetail from './repoDetail.json';
 import repoSettings from './repoSettings.json';
 import repos from './repos.json';
+import reviewTesting from './reviewTesting.json';
 import schedules from './schedules.json';
 import serverText from './serverText.json';
 import servers from './servers.json';
@@ -46,6 +47,7 @@ export default {
     repoDetail,
     repoSettings,
     repos,
+    reviewTesting,
     schedules,
     serverText,
     servers,

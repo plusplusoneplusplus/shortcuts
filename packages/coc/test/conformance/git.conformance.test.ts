@@ -257,6 +257,55 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
     });
 
     describe('on the temp repo', () => {
+        for (const stage of [ChangeStage.STAGED, ChangeStage.UNSTAGED]) {
+            itGit(`pairs rename paths and preserves CRLF for stage ${stage}`, async () => {
+                const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rename-rpc-')));
+                let renamedRepo: AddedRepo | undefined;
+                const scenarios: Array<{ oldPath: string; path: string; base: string; head: string; changes: number }> = JSON.parse(
+                    fs.readFileSync(path.join(__dirname, '../../../coc-native/rust/core/tests/fixtures/git_reads/renames.json'), 'utf8'),
+                );
+                try {
+                    git(root, 'init', '-q');
+                    git(root, 'config', 'user.name', 'Conformance');
+                    git(root, 'config', 'user.email', 'conformance@example.com');
+                    git(root, 'config', 'commit.gpgsign', 'false');
+                    git(root, 'config', 'core.autocrlf', 'false');
+                    git(root, 'config', 'core.quotepath', 'false');
+                    const prefix = (index: number) => `case ${index}\n`;
+                    scenarios.forEach((s, index) => fs.writeFileSync(path.join(root, `${index}-${s.oldPath}`), prefix(index) + s.base));
+                    git(root, 'add', '-A');
+                    git(root, 'commit', '-qm', 'Initial');
+                    scenarios.forEach((s, index) => {
+                        const oldPath = `${index}-${s.oldPath}`, newPath = `${index}-${s.path}`;
+                        if (stage === ChangeStage.STAGED) git(root, 'mv', '--', oldPath, newPath);
+                        else fs.renameSync(path.join(root, oldPath), path.join(root, newPath));
+                        fs.writeFileSync(path.join(root, newPath), prefix(index) + s.head);
+                        if (stage === ChangeStage.STAGED) git(root, 'add', '--', newPath);
+                        else git(root, 'add', '-N', '--', newPath);
+                    });
+                    renamedRepo = await t.addRepo!(root, uniqueLabel('renames'));
+                    const status = await client().getStatus({ repoId: renamedRepo.id, refresh: true });
+                    for (const [index, s] of scenarios.entries()) {
+                        const change = status.changes.find(row => row.path === `${index}-${s.path}`)!;
+                        expect(change).toMatchObject({ oldPath: `${index}-${s.oldPath}`, status: FileStatus.RENAMED, stage, additions: s.changes, deletions: s.changes });
+                        const { diff } = await client().diff({
+                            repoId: renamedRepo.id, path: change.path, oldPath: change.oldPath, source: { case: 'stage', value: stage },
+                        });
+                        expect(diff).toContain(`rename from ${change.oldPath}`);
+                        expect(diff).toContain(`rename to ${change.path}`);
+                        expect(diff).not.toContain('new file mode');
+                        expect(diff.split('\n').filter(line => line.startsWith('+') && !line.startsWith('+++'))).toHaveLength(s.changes);
+                        expect(diff.split('\n').filter(line => line.startsWith('-') && !line.startsWith('---'))).toHaveLength(s.changes);
+                        if (s.changes) expect(diff).toContain(s.base.includes('\r') ? '-b\r\n+c\r' : '-b\n+c');
+                        else expect(diff).not.toContain('@@');
+                    }
+                } finally {
+                    await renamedRepo?.remove();
+                    fs.rmSync(root, { recursive: true, force: true });
+                }
+            });
+        }
+
         itGit('reads the branch, its upstream and each change with its stage', async () => {
             const status = await client().getStatus({ repoId });
             expect(status).toMatchObject({ branch: 'main', detachedSha: '', upstream: 'origin/main', ahead: 1, behind: 0, operation: '', untrackedTruncated: false });

@@ -140,7 +140,7 @@ pub(super) fn not_found(project: &str) -> Answer {
 }
 
 /// A string field; empty when it is missing.
-pub(super) fn text(value: &Js, key: &str) -> String {
+pub(crate) fn text(value: &Js, key: &str) -> String {
     match value.get(key) {
         Some(Js::Str(text)) => text.clone(),
         _ => String::new(),
@@ -154,7 +154,7 @@ fn flag(value: &Js, key: &str) -> Option<bool> {
     }
 }
 
-pub(super) fn items(value: &Js) -> &[Js] {
+pub(crate) fn items(value: &Js) -> &[Js] {
     match value {
         Js::Arr(items) => items,
         _ => &[],

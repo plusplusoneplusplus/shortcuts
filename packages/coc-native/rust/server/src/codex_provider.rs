@@ -379,7 +379,7 @@ impl Turn<'_> {
         let mut usage =
             tokio::time::interval_at(tokio::time::Instant::now() + USAGE_POLL, USAGE_POLL);
         let (mut stopped, mut steerable) = (false, true);
-        // Questions and messages still open when the turn ends are dropped with this.
+        // Questions still open when the turn ends are dropped with this.
         let mut tasks = JoinSet::new();
         loop {
             let out = tokio::select! {
@@ -393,7 +393,9 @@ impl Turn<'_> {
                     match message {
                         Some(message) => {
                             let (client, thread) = (self.lease.client(), self.thread.clone());
-                            tasks.spawn(steer(client, thread, message, self.wsl.clone()));
+                            // Not one of `tasks`: Codex may take the message and end
+                            // the turn at once, and its answer must still be heard.
+                            tokio::spawn(steer(client, thread, message, self.wsl.clone()));
                         }
                         None => steerable = false,
                     }

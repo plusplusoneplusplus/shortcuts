@@ -73,10 +73,6 @@ async fn node_answers_what_only_it_knows() {
     let front = Front::start("PROJECT_SERVICE").await;
     let data = tempfile::tempdir().unwrap();
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
-    // Node runs the clones; the other context changes are answered here.
-    let item = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "checkout" });
-    assert_eq!(front.rpc("ProjectService/UpdateContextItem", item).await, "node");
-    front.node_got();
     let project = json!({ "projectId": "group-a" });
     let note = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "note" });
     for (method, body) in [
@@ -95,6 +91,19 @@ async fn node_answers_what_only_it_knows() {
     assert_eq!(failed["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
     assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
+    // Nor does it start one, which only a project that is there asks for.
+    let start = |project: &str| {
+        let item = json!({ "id": "repo:x", "checkout": "CHECKOUT_STATE_CLONING" });
+        json!({ "projectId": project, "item": item, "updateMask": "checkout" })
+    };
+    let update = "ProjectService/UpdateContextItem";
+    assert_eq!(front.rpc(update, start("group-a")).await["code"], "not_found");
+    let folder = data.path().join("repos").join("group-b");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("group.json"), r#"{"name":"B","members":[]}"#).unwrap();
+    assert_eq!(front.rpc(update, start("group-b")).await["code"], "internal");
+    let asked = json!({ "projectId": "group-b", "itemId": "repo:x" }).to_string();
+    assert_eq!(front.node_got(), [("/__coc_internal/v1/query/project-clone".to_owned(), asked)]);
     // Nor does it answer what a change is checked against.
     let change = json!({ "project": { "id": "group-a", "name": "B" }, "updateMask": "name" });
     assert_eq!(front.rpc(UPDATE, change).await["code"], "internal");

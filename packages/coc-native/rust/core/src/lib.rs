@@ -98,6 +98,7 @@ pub mod repo_files;
 pub mod repo_groups;
 pub mod repo_index;
 pub mod repos;
+pub mod review_testing;
 pub mod sandbox_cache;
 pub mod sandbox_lifecycle;
 pub mod sandbox_manager;

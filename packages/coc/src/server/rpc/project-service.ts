@@ -52,8 +52,9 @@ import {
 import { checkUpdateMask } from './paging';
 import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
 
-/** Without what only coc-server serves: linked pull requests. */
-type NodeProjectMethods = Omit<ServiceImpl<typeof ProjectService>, 'listLinkedPlans' | 'retryLinkedPlanPart' | 'deleteLinkedPlan'>;
+/** Without what only coc-server serves: linked pull requests and project settings files. */
+type NodeProjectMethods = Omit<ServiceImpl<typeof ProjectService>,
+    'listLinkedPlans' | 'retryLinkedPlanPart' | 'deleteLinkedPlan' | 'exportProject' | 'importProject'>;
 
 export interface ProjectServiceDeps {
     dataDir: string;

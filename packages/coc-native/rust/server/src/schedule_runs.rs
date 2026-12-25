@@ -6,14 +6,14 @@
 //! hears from the task queue how it ended ([`TaskQueues::listen`]) and writes
 //! the run rows. A schedule is read from its file each time it matters: Node
 //! says that a workspace's schedules changed (`schedule_runs/changed`; without
-//! Node, `own_schedules.rs`), and that something other than a clock fires one (`schedule_runs/fire`: by hand,
-//! its API trigger, a repo event). A schedule runs once at a time, except by
+//! Node, `own_schedules.rs`), and that something other than a clock fires one
+//! (`schedule_runs/fire`: by hand, its API trigger, a repo event). A schedule runs once at a time, except by
 //! hand: a clock that comes due meanwhile is recorded as missed, and a few
 //! fires wait their turn.
 //!
 //! Node puts the task into its queue (`schedule-task`), starts a Ralph run
 //! (`schedule-ralph`) and says when its session ended
-//! (`schedule_runs/ralph_ended`). It tells the open pages of each run (the
+//! (`schedule_runs/ralph_ended`; without Node, `own_ralph.rs` does both). It tells the open pages of each run (the
 //! `schedule-run` event), and hears when a fire it named has run or never
 //! will (`schedule-settled`). What happens in the repos comes from
 //! [`crate::repo_events`].
@@ -173,26 +173,19 @@ struct Run {
 impl Run {
     /// As coc's `ScheduleRunRecord`.
     fn json(&self) -> Value {
-        let mut run = run_json(&self.row);
-        if let Some(session) = &self.session {
-            run["ralphSessionId"] = json!(session);
+        let row = &self.row;
+        let mut run = json!({
+            "id": row.id, "scheduleId": row.schedule_id, "repoId": row.repo_id,
+            "startedAt": row.started_at, "completedAt": row.completed_at, "status": row.status,
+            "trigger": row.trigger, "summary": row.summary, "error": row.error,
+            "durationMs": row.duration_ms, "processId": row.process_id, "taskId": row.task_id,
+            "ralphSessionId": self.session,
+        });
+        if let Some(fields) = run.as_object_mut() {
+            fields.retain(|_, value| !value.is_null());
         }
         run
     }
-}
-
-/// A stored run as coc's `ScheduleRunRecord`.
-pub(crate) fn run_json(row: &ScheduleRunRow) -> Value {
-    let mut run = json!({
-        "id": row.id, "scheduleId": row.schedule_id, "repoId": row.repo_id,
-        "startedAt": row.started_at, "completedAt": row.completed_at, "status": row.status,
-        "trigger": row.trigger, "summary": row.summary, "error": row.error,
-        "durationMs": row.duration_ms, "processId": row.process_id, "taskId": row.task_id,
-    });
-    if let Some(fields) = run.as_object_mut() {
-        fields.retain(|_, value| !value.is_null());
-    }
-    run
 }
 
 /// The task of a run, and what is left to do with it.
@@ -301,13 +294,7 @@ impl ScheduleRuns {
         let runs = self.clone();
         registry.register(store, "ralph_ended", move |body| {
             let ended = argument(body).map(|RalphEnded { session_id, reason }| {
-                let waits = runs.state().sessions.remove(&session_id);
-                let outcome = if ralph_reason_failed(&reason) {
-                    Outcome::Failed(reason)
-                } else {
-                    Outcome::Completed
-                };
-                let _ = waits.map(|waits| waits.send(outcome));
+                runs.ralph_ended(&session_id, reason);
                 Value::Null
             });
             std::future::ready(ended)
@@ -317,6 +304,17 @@ impl ScheduleRuns {
             runs.0.clocks.stop();
             async { Ok(Value::Null) }
         });
+    }
+
+    /// The Ralph session `session` ended for `reason`, and with it the run that
+    /// started it.
+    pub(crate) fn ralph_ended(&self, session: &str, reason: String) {
+        let waits = self.state().sessions.remove(session);
+        let outcome = match ralph_reason_failed(&reason) {
+            true => Outcome::Failed(reason),
+            false => Outcome::Completed,
+        };
+        let _ = waits.map(|waits| waits.send(outcome));
     }
 
     /// Set the clocks of every workspace Node named, and follow the queue.
@@ -1140,7 +1138,7 @@ fn taken(answer: Value) -> Result<String, String> {
     }
 }
 
-pub(crate) fn js(entry: &Json) -> Js {
+fn js(entry: &Json) -> Js {
     Js::parse(&entry.stringify()).unwrap_or(Js::Undef)
 }
 

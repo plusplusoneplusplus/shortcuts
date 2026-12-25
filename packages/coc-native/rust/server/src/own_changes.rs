@@ -200,8 +200,11 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "artifact-saved" | "canvas-extension-saved" => of(&["canvases"], one("artifactId")),
         "config-saved" => of(&["config"], None),
         "queue-changed" => vec![signal("queue", None, None)],
+        "ralph-session-changed" => of(&["ralph"], one("sessionId")),
         // Everything but the repos' Git, the sandboxes, servers and settings.
-        "wipe-end" if body["wiped"] == true => of(
+        "import-wiped" => of(&["chats", "projects"], None),
+        "wipe-end" if body["wiped"] != true => vec![],
+        "import-end" | "wipe-end" => of(
             &[
                 "chats",
                 "projects",

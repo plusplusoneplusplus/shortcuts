@@ -1,15 +1,17 @@
 /** Starts an AI review of a pull request with the provider the user picks. The review is the PR's chat. */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ConnectError } from '@connectrpc/connect';
+import type { ReviewerScore } from '@plusplusoneplusplus/coc-api';
 import { useAgentProviders } from '../../hooks/useAgentProviders';
+import { useCocClient } from '../../repos/cloneRouting';
+import { reviewTestingRpc } from '../../api/reviewTesting';
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { PROVIDER_LABELS } from '../../shared/providerVisuals';
 import { usePullRequestChatBinding } from './hooks/usePullRequestChatBinding';
-import { buildPullRequestReviewPrompt } from './reviewPrompt';
+import { buildPullRequestReviewPrompt, REVIEW_PROVIDERS } from './reviewPrompt';
 import { tr } from '../../../i18n';
-
-const REVIEW_PROVIDERS = ['claude', 'codex', 'copilot'] as const;
 
 export interface PrReviewButtonProps {
     workspaceId: string;
@@ -32,7 +34,24 @@ export function PrReviewButton({ workspaceId, remoteUrl, repoId, prId, prNumber,
     const rootRef = useRef<HTMLDivElement | null>(null);
     useDismiss(menuOpen, [rootRef], () => setMenuOpen(false));
 
-    const choices = REVIEW_PROVIDERS.filter(id => providers.some(p => p.id === id && p.enabled && p.available));
+    // How each did in the repo's review test.
+    const client = useCocClient(workspaceId);
+    const [scores, setScores] = useState<ReviewerScore[]>([]);
+    const [scoresError, setScoresError] = useState<string | null>(null);
+    useEffect(() => {
+        if (!menuOpen) return;
+        let current = true;
+        setScoresError(null);
+        reviewTestingRpc(client).getReviewTest({ repoId: workspaceId }).then(
+            ({ test }) => { if (current) setScores(test?.scores ?? []); },
+            error => { if (current) setScoresError(ConnectError.from(error).rawMessage); },
+        );
+        return () => { current = false; };
+    }, [menuOpen, client, workspaceId]);
+    const scoreOf = (id: string) => scores.find(score => score.reviewer?.provider === id && score.bugs > 0);
+    const share = (id: string) => { const score = scoreOf(id); return score ? score.caughtBugs / score.bugs : -1; };
+
+    const choices = REVIEW_PROVIDERS.filter(id => providers.some(p => p.id === id && p.enabled && p.available)).sort((a, b) => share(b) - share(a));
     const problem = providersError ?? (failed ? chatError : null);
 
     async function start(provider: string) {
@@ -65,7 +84,7 @@ export function PrReviewButton({ workspaceId, remoteUrl, repoId, prId, prNumber,
             {menuOpen && (
                 <div
                     role="menu"
-                    className="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-gray-200 bg-white py-1 text-[13px] shadow-lg dark:border-gray-700 dark:bg-gray-900"
+                    className="absolute right-0 top-full z-50 mt-1 w-56 rounded-lg border border-gray-200 bg-white py-1 text-[13px] shadow-lg dark:border-gray-700 dark:bg-gray-900"
                     data-testid="pr-review-menu"
                 >
                     {problem ? (
@@ -74,7 +93,9 @@ export function PrReviewButton({ workspaceId, remoteUrl, repoId, prId, prNumber,
                         <p className="m-0 px-3 py-1.5 text-gray-500">{tr('common.loadingDots')}</p>
                     ) : choices.length === 0 ? (
                         <p className="m-0 px-3 py-1.5 text-gray-500">{tr('pullRequests.noReviewProvider')}</p>
-                    ) : choices.map(id => (
+                    ) : choices.map(id => {
+                        const score = scoreOf(id);
+                        return (
                         <button
                             key={id}
                             type="button"
@@ -85,8 +106,11 @@ export function PrReviewButton({ workspaceId, remoteUrl, repoId, prId, prNumber,
                             data-testid={`pr-review-with-${id}`}
                         >
                             {PROVIDER_LABELS[id]}
+                            {score && <span className="float-right text-gray-500">{tr('reviewTesting.caughtNote', { caught: score.caughtBugs, bugs: score.bugs })}</span>}
                         </button>
-                    ))}
+                        );
+                    })}
+                    {scoresError && <p role="alert" className="m-0 break-words px-3 py-1.5 text-red-600 dark:text-red-400">{scoresError}</p>}
                 </div>
             )}
         </div>

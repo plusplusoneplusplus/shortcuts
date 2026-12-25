@@ -511,10 +511,7 @@ async fn runs_on_the_same_item_go_on_in_one_chat() {
 
 #[tokio::test]
 async fn a_person_runs_a_schedule_and_reads_its_events() {
-    let mut answers = answers();
-    let context = json!({ "timeZone": "UTC", "workspaces": [{ "id": "ws", "rootPath": "/repo" }] });
-    answers.insert("schedule-context", context.into());
-    let server = start(answers, now_ms).await;
+    let server = start(answers(), now_ms).await;
     let schedule = server.schedule(json!({})).await;
     let id = automation_id("ws", &schedule);
     let run = json!({ "id": id, "text": "only the docs" });
@@ -523,6 +520,9 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
         server.until("a task", || !server.tasks().is_empty()).await;
         let task = server.tasks().remove(0);
         assert_eq!(task["repoId"], "ws");
+        let got = server.front.rpc("AutomationService/GetAutomation", json!({ "id": id })).await;
+        assert_eq!(got["automation"]["running"], true);
+        assert_eq!(got["automation"]["lastRun"]["status"], "AUTOMATION_RUN_STATUS_RUNNING");
         server.end(&task, "markCompleted", json!([task["id"], null])).await;
     };
     let (ran, ()) = tokio::join!(run, work);
@@ -530,6 +530,13 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
     let summary = json!([ran["run"]["trigger"], ran["run"]["status"], ran["run"]["summary"]]);
     assert_eq!(summary, json!(["manual", "AUTOMATION_RUN_STATUS_SUCCEEDED", "only the docs"]));
     assert_eq!(server.runs(&schedule).len(), 1);
+    assert_eq!(ran["automation"]["running"], Value::Null);
+    assert_eq!(ran["automation"]["lastRun"], ran["run"]);
+    let list = json!({ "repoId": "ws", "skipLastRun": true });
+    let listed = server.front.rpc("AutomationService/ListAutomations", list).await;
+    assert_eq!(listed["automations"][0]["id"], json!(id));
+    assert_eq!(listed["automations"][0]["lastRun"], Value::Null);
+    assert!(server.asked("query/schedule-context").is_empty());
 
     let get = json!({ "id": id, "includeEvents": true });
     let got = server.front.rpc("AutomationService/GetAutomation", get).await;

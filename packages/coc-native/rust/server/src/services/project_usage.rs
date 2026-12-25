@@ -24,14 +24,14 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::chat_context::files_root;
 use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::repo_groups::values::is_group_id;
-use coc_native_core::sqlite::process_reads::ProcessFilter;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::process_reads::{get_token_usage_turns, ProcessFilter};
+use coc_native_core::sqlite::{Database, Value as SqliteValue};
 use coc_native_core::store::process_ops::get_all_processes_json;
 use serde_json::{json, Value};
 
 use super::project_changes::invalid;
 use super::project_service::{items, not_found, string_list, text, with_database};
-use super::server_stats::token_usage_message;
+use super::server_stats::{token_usage_message, token_usage_of};
 use super::{failed, node_query_failed, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{date_if_set, int32, number};
@@ -194,6 +194,35 @@ impl Found {
     fn chats(self, database: &Database, data_dir: &str) -> Read<Vec<Js>> {
         let task = |id: String| to_task_id(&id).unwrap_or(id);
         let tasks: Vec<String> = self.rows.iter().map(|(row, ..)| task(text(row, "id"))).collect();
+        let process_ids: Vec<String> = self.rows.iter().map(|(row, ..)| text(row, "id")).collect();
+        let stored_turns = get_token_usage_turns(database, Some(&process_ids))
+            .map_err(|error| failed(WHAT, error))?;
+        let mut turns_by_process = HashMap::<String, Vec<Js>>::new();
+        for row in stored_turns {
+            let Some(process_id) = row.get("process_id").and_then(|value| match value {
+                SqliteValue::Text(text) => Some(text.clone()),
+                _ => None,
+            }) else { continue };
+            let Some(timestamp) = row.get("timestamp").and_then(|value| match value {
+                SqliteValue::Text(text) => Some(text.clone()),
+                _ => None,
+            }) else { continue };
+            let Some(usage) = row.get("token_usage").and_then(|value| match value {
+                SqliteValue::Text(text) => Some(text),
+                _ => None,
+            }) else { continue };
+            let usage = Js::parse(usage).ok_or_else(|| failed(WHAT, "a turn's token usage is not JSON"))?;
+            let text = |key: &str| row.get(key).and_then(|value| match value {
+                SqliteValue::Text(text) => Some(Js::Str(text.clone())),
+                _ => None,
+            }).unwrap_or(Js::Undef);
+            turns_by_process.entry(process_id).or_default().push(Js::obj(vec![
+                ("timestamp", Js::Str(timestamp)),
+                ("tokenUsage", usage),
+                ("model", text("model")),
+                ("provider", text("provider")),
+            ]));
+        }
         let bound = ProjectChats::new(database.clone()).pull_request_counts(&tasks);
         let bound: HashMap<String, i64> =
             bound.map_err(|error| failed(WHAT, error))?.into_iter().collect();
@@ -214,6 +243,7 @@ impl Found {
                 ("model", meta.prop("model")),
                 ("provider", meta.prop("provider")),
                 ("usage", row.prop("cumulativeTokenUsage")),
+                ("usageTurns", Js::Arr(turns_by_process.get(&id).cloned().unwrap_or_default())),
                 ("boundPullRequests", Js::Num(bound.get(task).map_or(0.0, |n| *n as f64))),
                 ("artifacts", Js::Num(artifacts.get(&id).copied().unwrap_or(0.0))),
                 ("id", Js::Str(id)),
@@ -253,6 +283,43 @@ fn active_at(row: &Js) -> f64 {
 fn tokens(usage: &Js) -> Read<TokenUsage> {
     let usage = usage.stringify().unwrap_or_default();
     token_usage_message(&serde_json::from_str(&usage).map_err(|error| failed(WHAT, error))?)
+}
+
+/// `fromProjectUsageResponse`: another server's answer as `mergeUsage` takes it.
+pub(crate) fn answered(usage: &GetProjectUsageResponse) -> Result<Js, String> {
+    let tokens = |usage: &Option<TokenUsage>| {
+        let usage = token_usage_of(&usage.clone().unwrap_or_default());
+        serde_json::to_value(usage).map(|usage| Js::from_value(&usage))
+    };
+    let count = |count: i32| Js::Num(count.into());
+    let model = |row: &ProjectUsageModel| {
+        Ok(Js::obj(vec![("model", Js::str(&row.model)), ("usage", tokens(&row.usage)?)]))
+    };
+    let thread = |row: &ProjectUsageThread| {
+        let started = row.started_at.as_ref();
+        let started = started.map(|at| at.seconds as f64 * 1000.0 + f64::from(at.nanos / 1_000_000));
+        Ok(Js::obj(vec![
+            ("chatId", Js::str(&row.chat_id)),
+            ("title", Js::str(&row.title)),
+            ("workspaceId", Js::str(&row.workspace_id)),
+            ("model", Js::str(&row.model)),
+            ("usage", tokens(&row.usage)?),
+            ("pullRequests", count(row.pull_requests)),
+            ("mergedPullRequests", count(row.merged_pull_requests)),
+            ("linesAdded", count(row.lines_added)),
+            ("linesRemoved", count(row.lines_removed)),
+            ("artifacts", count(row.artifacts)),
+            ("startedAt", started.map_or(Js::Undef, Js::Num)),
+        ]))
+    };
+    let all = || {
+        Ok::<_, serde_json::Error>(Js::obj(vec![
+            ("total", tokens(&usage.total)?),
+            ("models", Js::Arr(usage.models.iter().map(model).collect::<Result<_, _>>()?)),
+            ("threads", Js::Arr(usage.threads.iter().map(thread).collect::<Result<_, _>>()?)),
+        ]))
+    };
+    all().map_err(|error| error.to_string())
 }
 
 /// `toProjectUsageResponse`.

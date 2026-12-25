@@ -35,6 +35,7 @@ impl Server {
             queue: Some(TaskQueues::new(chats.clone())),
             chats: Some(chats),
             settings: Some(settings),
+            mcp_sign_ins: Some(McpSignIns::default()),
             ..Default::default()
         };
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
@@ -211,4 +212,32 @@ async fn the_tools_of_a_turn_are_kept() {
     let database = server.turns.0.database().unwrap();
     let kept = read_inventory(&database, "repo", &format!("queue_{task}")).unwrap();
     assert!(kept.is_some());
+}
+
+#[tokio::test]
+async fn a_server_that_wants_a_sign_in_is_shown_when_the_settings_allow_it() {
+    let asked = json!({ "kind": "signIn", "value": {
+        "serverName": "mine", "serverUrl": "https://mine.example/mcp", "requestId": "auth-1",
+    } });
+    for on in [true, false] {
+        let config = json!({ "mcpOauth": { "enabled": on } }).to_string();
+        let server = Server::new(&config);
+        let task = server.start(json!({ "prompt": "Look it up" }), json!({})).await;
+        let mut running = server.run(&task);
+        let turn = running.turn().await;
+        assert_eq!(turn["signIns"], on);
+        let chat = format!("queue_{task}");
+        let live = server.turns.0.chats.live_turns().begin(&chat);
+        let (_, mut lines) = live.follow();
+        server.event(&task, asked.clone()).await;
+        let kept = server.turns.0.sign_ins.as_ref().unwrap().list(&Default::default());
+        assert_eq!(kept.len(), usize::from(on));
+        assert_eq!(lines.try_recv().is_ok(), on);
+        for entry in kept {
+            assert_eq!((&*entry.id, &*entry.server_name), ("auth-1", "mine"));
+            assert_eq!(entry.process_id.as_deref(), Some(&*chat));
+            assert_eq!(entry.workspace_id.as_deref(), Some("repo"));
+            assert_eq!(entry.original_message.as_deref(), Some("Look it up"));
+        }
+    }
 }
