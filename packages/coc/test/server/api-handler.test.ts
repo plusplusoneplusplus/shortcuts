@@ -20,7 +20,6 @@ import * as path from 'path';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
-import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../helpers/chat-message-rpc-request';
@@ -36,8 +35,6 @@ function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
-    // git-info moved to ProjectService.ListRepos; keep the old wire's scenarios.
-    if (isGitInfoUrl(url)) return gitInfoWireRequest(url, options).then(r => ({ ...r, headers: {} }));
     // Sending a message moved to ChatService.SendMessage; keep the old wire's scenarios.
     if (isChatMessageWireRequest(url, options.method)) return chatMessageRequest(url, options).then(r => ({ ...r!, headers: {} }));
     return new Promise((resolve, reject) => {
@@ -376,40 +373,6 @@ describe('API Handler', () => {
             expect(res.status).toBe(404);
         });
 
-        it('should return git-info for a workspace with git repo', async () => {
-            const srv = await startServer();
-            // Use the project root itself as a real git repo
-            const repoPath = path.resolve(__dirname, '..', '..', '..', '..');
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-git', name: 'git-test', rootPath: repoPath,
-            });
-
-            const res = await request(`${srv.url}/api/workspaces/ws-git/git-info`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.isGitRepo).toBe(true);
-            expect(typeof body.branch).toBe('string');
-            expect(body.branch.length).toBeGreaterThan(0);
-        });
-
-        it('should return isGitRepo false for non-git directory', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-nogit', name: 'no-git', rootPath: os.tmpdir(),
-            });
-
-            const res = await request(`${srv.url}/api/workspaces/ws-nogit/git-info`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.isGitRepo).toBe(false);
-        });
-
-        it('should return 404 for git-info of non-existent workspace', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/workspaces/nonexistent/git-info`);
-            expect(res.status).toBe(404);
-        });
-
         it('should auto-detect remoteUrl during workspace registration for git repos', async () => {
             const srv = await startServer();
             const repoPath = path.resolve(__dirname, '..', '..', '..', '..');
@@ -449,86 +412,6 @@ describe('API Handler', () => {
             safeRmSync(tmpDir);
         });
 
-        it('should include remoteUrl in git-info response', async () => {
-            const srv = await startServer();
-            const repoPath = path.resolve(__dirname, '..', '..', '..', '..');
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-gitinfo-remote', name: 'gitinfo-remote', rootPath: repoPath,
-            });
-            const res = await request(`${srv.url}/api/workspaces/ws-gitinfo-remote/git-info`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.isGitRepo).toBe(true);
-            expect(body).toHaveProperty('remoteUrl');
-            expect(typeof body.remoteUrl).toBe('string');
-        });
-
-        it('should return null remoteUrl in git-info for non-git dirs', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-no-gitinfo-remote', name: 'no-gitinfo-remote', rootPath: os.tmpdir(),
-            });
-            const res = await request(`${srv.url}/api/workspaces/ws-no-gitinfo-remote/git-info`);
-            const body = JSON.parse(res.body);
-            expect(body.isGitRepo).toBe(false);
-            expect(body.remoteUrl).toBeNull();
-        });
-
-        it('should return remoteUrl for a git repo with no commits (Azure DevOps grouping scenario)', async () => {
-            // Simulates adding an Azure DevOps repo that has a remote configured but no
-            // commits yet. Porcelain-v2 reports an unborn branch, and the persisted
-            // remoteUrl must still be returned so the sidebar group is created.
-            const srv = await startServer();
-            const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-git-'));
-            try {
-                childProcess.execSync('git init', { cwd: repoDir });
-                childProcess.execSync(
-                    'git remote add origin https://dev.azure.com/myorg/myproject/_git/myrepo',
-                    { cwd: repoDir },
-                );
-
-                await postJSON(`${srv.url}/api/workspaces`, {
-                    id: 'ws-empty-git', name: 'empty-git', rootPath: repoDir,
-                });
-
-                const res = await request(`${srv.url}/api/workspaces/ws-empty-git/git-info`);
-                expect(res.status).toBe(200);
-                const body = JSON.parse(res.body);
-                expect(body.isGitRepo).toBe(true);
-                expect(body.remoteUrl).toBe('https://dev.azure.com/myorg/myproject/_git/myrepo');
-            } finally {
-                safeRmSync(repoDir);
-            }
-        });
-
-        it('should return remoteUrl via batch for a git repo with no commits (Azure DevOps grouping scenario)', async () => {
-            // Same as above but exercises the POST /api/git-info/batch path.
-            const srv = await startServer();
-            const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-git-batch-'));
-            try {
-                childProcess.execSync('git init', { cwd: repoDir });
-                childProcess.execSync(
-                    'git remote add origin https://dev.azure.com/myorg/myproject/_git/myrepo',
-                    { cwd: repoDir },
-                );
-
-                await postJSON(`${srv.url}/api/workspaces`, {
-                    id: 'ws-empty-git-batch', name: 'empty-git-batch', rootPath: repoDir,
-                });
-
-                const batchRes = await postJSON(`${srv.url}/api/git-info/batch`, {
-                    workspaceIds: ['ws-empty-git-batch'],
-                });
-                expect(batchRes.status).toBe(200);
-                const batchBody = JSON.parse(batchRes.body);
-                expect(batchBody.results['ws-empty-git-batch']).toBeDefined();
-                expect(batchBody.results['ws-empty-git-batch'].remoteUrl)
-                    .toBe('https://dev.azure.com/myorg/myproject/_git/myrepo');
-            } finally {
-                safeRmSync(repoDir);
-            }
-        });
-
         it('should allow updating remoteUrl via PATCH', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/workspaces`, {
@@ -540,164 +423,6 @@ describe('API Handler', () => {
             expect(patchRes.status).toBe(200);
             const body = JSON.parse(patchRes.body);
             expect(body.workspace.remoteUrl).toBe('https://github.com/patched/repo.git');
-        });
-
-        // ================================================================
-        // git-info ahead/behind
-        // ================================================================
-
-        it('should return ahead=0 and behind=0 when branch is in sync', { timeout: 60_000 }, async () => {
-            const srv = await startServer();
-            const bareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bare-'));
-            const cloneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-'));
-            try {
-                childProcess.execSync('git init --bare', { cwd: bareDir });
-                childProcess.execSync(`git clone "${bareDir}" repo`, { cwd: cloneDir });
-                const repoDir = path.join(cloneDir, 'repo');
-                childProcess.execSync('git config user.email "test@test.com"', { cwd: repoDir });
-                childProcess.execSync('git config user.name "Test"', { cwd: repoDir });
-                fs.writeFileSync(path.join(repoDir, 'file.txt'), 'init');
-                childProcess.execSync('git add . && git commit -m "init"', { cwd: repoDir });
-                childProcess.execSync('git push origin HEAD', { cwd: repoDir });
-
-                await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-sync', name: 'sync', rootPath: repoDir });
-                const res = await request(`${srv.url}/api/workspaces/ws-sync/git-info`);
-                const body = JSON.parse(res.body);
-                expect(body.isGitRepo).toBe(true);
-                expect(body.ahead).toBe(0);
-                expect(body.behind).toBe(0);
-            } finally {
-                safeRmSync(bareDir);
-                safeRmSync(cloneDir);
-            }
-        });
-
-        it('should return ahead=1 for unpushed commit', { timeout: 60_000 }, async () => {
-            const srv = await startServer();
-            const bareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bare-'));
-            const cloneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-'));
-            try {
-                childProcess.execSync('git init --bare', { cwd: bareDir });
-                childProcess.execSync(`git clone "${bareDir}" repo`, { cwd: cloneDir });
-                const repoDir = path.join(cloneDir, 'repo');
-                childProcess.execSync('git config user.email "test@test.com"', { cwd: repoDir });
-                childProcess.execSync('git config user.name "Test"', { cwd: repoDir });
-                fs.writeFileSync(path.join(repoDir, 'file.txt'), 'init');
-                childProcess.execSync('git add . && git commit -m "init"', { cwd: repoDir });
-                childProcess.execSync('git push origin HEAD', { cwd: repoDir });
-
-                // Make one more commit locally without pushing
-                fs.writeFileSync(path.join(repoDir, 'file2.txt'), 'local');
-                childProcess.execSync('git add . && git commit -m "local"', { cwd: repoDir });
-
-                await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-ahead', name: 'ahead', rootPath: repoDir });
-                const res = await request(`${srv.url}/api/workspaces/ws-ahead/git-info`);
-                const body = JSON.parse(res.body);
-                expect(body.ahead).toBe(1);
-                expect(body.behind).toBe(0);
-            } finally {
-                safeRmSync(bareDir);
-                safeRmSync(cloneDir);
-            }
-        });
-
-        it('should return behind=1 for commits on origin not yet merged', { timeout: 120_000, retry: 2 }, async () => {
-            const srv = await startServer();
-            const bareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bare-'));
-            const cloneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-'));
-            const pusherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pusher-'));
-            try {
-                childProcess.execSync('git init --bare', { cwd: bareDir });
-                childProcess.execSync(`git clone "${bareDir}" repo`, { cwd: cloneDir });
-                const repoDir = path.join(cloneDir, 'repo');
-                childProcess.execSync('git config user.email "test@test.com"', { cwd: repoDir });
-                childProcess.execSync('git config user.name "Test"', { cwd: repoDir });
-                fs.writeFileSync(path.join(repoDir, 'file.txt'), 'init');
-                childProcess.execSync('git add . && git commit -m "init"', { cwd: repoDir });
-                childProcess.execSync('git push origin HEAD', { cwd: repoDir });
-
-                // Simulate a teammate pushing a commit via a second clone
-                childProcess.execSync(`git clone "${bareDir}" repo`, { cwd: pusherDir });
-                const pusherRepo = path.join(pusherDir, 'repo');
-                childProcess.execSync('git config user.email "other@test.com"', { cwd: pusherRepo });
-                childProcess.execSync('git config user.name "Other"', { cwd: pusherRepo });
-                fs.writeFileSync(path.join(pusherRepo, 'remote.txt'), 'remote');
-                childProcess.execSync('git add . && git commit -m "remote" && git push origin HEAD', { cwd: pusherRepo });
-
-                // Fetch in original clone so tracking ref is updated
-                childProcess.execSync('git fetch', { cwd: repoDir });
-
-                await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-behind', name: 'behind', rootPath: repoDir });
-                const res = await request(`${srv.url}/api/workspaces/ws-behind/git-info`);
-                const body = JSON.parse(res.body);
-                expect(body.ahead).toBe(0);
-                expect(body.behind).toBe(1);
-            } finally {
-                safeRmSync(bareDir);
-                safeRmSync(cloneDir);
-                safeRmSync(pusherDir);
-            }
-        });
-
-        it('should return ahead=0 and behind=0 when no upstream is configured', { timeout: 60_000 }, async () => {
-            const srv = await startServer();
-            const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-upstream-'));
-            try {
-                childProcess.execSync('git init', { cwd: tmpDir });
-                childProcess.execSync('git config user.email "test@test.com"', { cwd: tmpDir });
-                childProcess.execSync('git config user.name "Test"', { cwd: tmpDir });
-                fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'init');
-                childProcess.execSync('git add . && git commit -m "init"', { cwd: tmpDir });
-
-                await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-no-upstream', name: 'no-upstream', rootPath: tmpDir });
-                const res = await request(`${srv.url}/api/workspaces/ws-no-upstream/git-info`);
-                const body = JSON.parse(res.body);
-                expect(body.isGitRepo).toBe(true);
-                expect(body.ahead).toBe(0);
-                expect(body.behind).toBe(0);
-            } finally {
-                safeRmSync(tmpDir);
-            }
-        });
-
-        it('should return ahead=1 and behind=1 when diverged', { timeout: 60_000 }, async () => {
-            const srv = await startServer();
-            const bareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bare-'));
-            const cloneDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-'));
-            const pusherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pusher-'));
-            try {
-                childProcess.execSync('git init --bare', { cwd: bareDir });
-                childProcess.execSync(`git clone "${bareDir}" repo`, { cwd: cloneDir });
-                const repoDir = path.join(cloneDir, 'repo');
-                childProcess.execSync('git config user.email "test@test.com"', { cwd: repoDir });
-                childProcess.execSync('git config user.name "Test"', { cwd: repoDir });
-                fs.writeFileSync(path.join(repoDir, 'file.txt'), 'init');
-                childProcess.execSync('git add . && git commit -m "init"', { cwd: repoDir });
-                childProcess.execSync('git push origin HEAD', { cwd: repoDir });
-
-                // Teammate pushes a commit
-                childProcess.execSync(`git clone "${bareDir}" repo`, { cwd: pusherDir });
-                const pusherRepo = path.join(pusherDir, 'repo');
-                childProcess.execSync('git config user.email "other@test.com"', { cwd: pusherRepo });
-                childProcess.execSync('git config user.name "Other"', { cwd: pusherRepo });
-                fs.writeFileSync(path.join(pusherRepo, 'remote.txt'), 'remote');
-                childProcess.execSync('git add . && git commit -m "remote" && git push origin HEAD', { cwd: pusherRepo });
-
-                // Local commit + fetch (no merge)
-                fs.writeFileSync(path.join(repoDir, 'local.txt'), 'local');
-                childProcess.execSync('git add . && git commit -m "local"', { cwd: repoDir });
-                childProcess.execSync('git fetch', { cwd: repoDir });
-
-                await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-diverged', name: 'diverged', rootPath: repoDir });
-                const res = await request(`${srv.url}/api/workspaces/ws-diverged/git-info`);
-                const body = JSON.parse(res.body);
-                expect(body.ahead).toBe(1);
-                expect(body.behind).toBe(1);
-            } finally {
-                safeRmSync(bareDir);
-                safeRmSync(cloneDir);
-                safeRmSync(pusherDir);
-            }
         });
     });
 

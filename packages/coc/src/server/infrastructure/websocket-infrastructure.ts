@@ -9,7 +9,6 @@ import * as http from 'http';
 import type { Duplex } from 'stream';
 import { ProcessWebSocketServer, toProcessSummary, attachWebSocketUpgradeHandler } from '../streaming/websocket';
 import type { FrontPageSockets } from '../streaming/front-page-sockets';
-import { gitInfoCache } from '../git/git-info-cache';
 import { invalidateGitStatus } from '../git/repo-git-status';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
@@ -51,7 +50,6 @@ export function createWebSocketInfrastructure(
     attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer, browserWsServer);
 
     wsServer.onGitChanged(invalidateGitStatus);
-    gitInfoCache.onChanged((workspaceId) => wsServer.broadcastGitInfoRefreshed(workspaceId));
 
     // Wire drain events from multi-repo bridge to WebSocket
     bridge.on('drain-start', (event: { queued: number; running: number }) => {

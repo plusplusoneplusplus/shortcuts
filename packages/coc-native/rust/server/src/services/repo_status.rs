@@ -1,6 +1,4 @@
-//! The git status a repo list shows, read once and kept
-//! (`COC_STORE_OWNER_GIT_STATUS=server`); for `node` it is coc's
-//! `server/git/git-info-cache.ts`.
+//! The git status a repo list shows, read once and kept.
 //!
 //! A list gets the status that is known at once. One that is over ten minutes
 //! old, or older than a change of the repo, is read again behind it; when that

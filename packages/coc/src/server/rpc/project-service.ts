@@ -14,7 +14,7 @@ import {
 import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { reportOpenRepo } from '../git/repo-git-status';
+import { readRepoGitStatus, reportOpenRepo } from '../git/repo-git-status';
 import type { TokenUsage as ForgeTokenUsage } from '../../agents';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
@@ -31,10 +31,8 @@ import { toTokenUsageMessage } from './server-service';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
-import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
 import { DiscoverReposError, hasGitDirectory } from '@plusplusoneplusplus/coc-native';
 import { discoverRepos, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
-import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import {
     getRepoGroupAccess,
     readSavedProjectOrder,
@@ -59,8 +57,6 @@ type NodeProjectMethods = Omit<ServiceImpl<typeof ProjectService>,
 export interface ProjectServiceDeps {
     dataDir: string;
     store: ProcessStore;
-    /** Git summaries for ListRepos `git`; tests inject one, else the shared git-info cache. */
-    gitInfo?: GitInfoReader;
     /** Same hook the REST create route runs, so a new project can host chats right away. */
     onProjectCreated?: (ws: WorkspaceInfo) => void | Promise<void>;
     /** Tell open dashboards the project list changed. */
@@ -81,8 +77,6 @@ export interface ProjectServiceDeps {
     heartbeatMs?: number;
     /** Tell open dashboards a repo was registered, edited or forgotten (CreateRepo / UpdateRepo / DeleteRepo). */
     onRepoChanged?: (repoId: string, action: 'added' | 'updated' | 'removed') => void;
-    /** Which repos dashboard clients have open (ReportActiveRepo). */
-    activeRepos?: ActiveWorkspaceTracker;
     /** Account fetch overrides for ListRemoteRepos (tests). */
     listingDeps?: RemoteRepoListingDeps;
     /** Chat folders, group pins, pin order and read state (chat-list RPCs). */
@@ -581,7 +575,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                 repos = picked.map(w => create(RepoSchema, { id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '' }));
             }
             if (req.git) {
-                const git = await readRepoGitSummaries(repos.map(r => r.id), { refresh: req.refresh, trigger: req.trigger, cache: deps.gitInfo });
+                const git = await readRepoGitStatus(repos.map(r => r.id), req.refresh);
                 for (const repo of repos) {repo.git = git.get(repo.id);}
             }
             if (req.badges) {
@@ -679,13 +673,11 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         async reportActiveRepo(req) {
             const clientId = req.clientId.trim();
             if (!clientId) {throw new ConnectError('client_id is required', Code.InvalidArgument);}
-            const tracker = deps.activeRepos;
-            if (!tracker) {throw new ConnectError('active repo tracking is not available', Code.Unimplemented);}
             const repoId = req.repoId.trim();
             if (repoId && !(await store.getWorkspaces()).some(w => w.id === repoId)) {
                 throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);
             }
-            return { activeRepoIds: await reportOpenRepo(tracker, clientId, repoId) };
+            return { activeRepoIds: await reportOpenRepo(clientId, repoId) };
         },
 
         async deleteProject(req) {

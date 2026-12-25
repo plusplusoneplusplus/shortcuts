@@ -9,10 +9,9 @@
 //! `server/rpc/project-service.ts`, `project-context-service.ts` and
 //! `workspaces/workspace-ops.ts`.
 //!
-//! Left to Node: every other change. What only Node knows is asked for: the
-//! repos' git status while it keeps that (`repo-git-status`), whether one writer
-//! per repo is on (`project-rules`), and which repos are being cloned
-//! (`project-clones`).
+//! Left to Node: every other change. What only Node knows is asked for: whether
+//! one writer per repo is on (`project-rules`), and which repos are being
+//! cloned (`project-clones`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -43,17 +42,15 @@ use serde_json::json;
 
 use super::project_changes::{invalid, Rules};
 use super::{artifacts_folder, chat_list, context_changes, environment_changes, failed, linked_plans, node_query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
-use super::repo_status::RepoStatus;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
-use crate::json::decode;
-use crate::rpc::{query, slow_query, Upstream};
+use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "ProjectService";
 /// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite];
+pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::GitStatus];
 pub const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
 pub const CREATE_REPO: &str = "coc.v1.ProjectService/CreateRepo";
 pub const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
@@ -62,32 +59,35 @@ pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 /// Node's query for this computer's name and the clones it runs
 /// (`server/front-events.ts`).
 const CLONES_QUERY: &str = "project-clones";
-/// Node's query for the git status of repos (`workspaces/front-projects.ts`).
-const GIT_QUERY: &str = "repo-git-status";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
     let Some(chats) = context.stores.chats.clone() else { return };
+    let Some(status) = context.stores.git_status.clone() else { return };
+    open_repos::register(registry, &status, &chats);
     let of = chats.clone();
     registry.register_unary(GET_PROJECT, move |request: GetProjectRequest| {
         blocking(of.clone(), move |known| get_project(known, &request.id))
     });
     let of = chats.clone();
-    let (node, status) = (context.node.clone(), context.stores.git_status.clone());
+    let node = context.node.clone();
     registry.register_unary(LIST_REPOS, move |request: ListReposRequest| {
         let (of, node, status) = (of.clone(), node.clone(), status.clone());
         async move {
             let discover = !request.discover_path.is_empty();
             let asks_access = request.access && !discover;
             let one_writer = asks_access && Rules::ask(&node).await?.exclusive_writer;
-            let git = (request.git && !discover).then(|| GitAsk::of(&request));
+            let (git, refresh) = (request.git && !discover, request.refresh);
             let (mut answer, listed) = with_database(&of, move |database, data_dir| {
                 let known = Known::read(database, data_dir)?;
                 list_repos(database, &known, &request, one_writer)
             })
             .await?;
-            if let Some(ask) = git {
-                ask.fill(status, &node, &mut answer.repos[..listed]).await?;
+            if git {
+                let repos = &mut answer.repos[..listed];
+                let ids: Vec<&str> = repos.iter().map(|repo| repo.id.as_str()).collect();
+                let read = status.read_all(&ids, refresh).await;
+                repos.iter_mut().zip(read).for_each(|(repo, git)| repo.git = Some(git));
             }
             Ok(answer)
         }
@@ -96,10 +96,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let sandboxes = context.stores.sandboxes.as_ref();
     project_changes::register(registry, &context.node, &chats, sandboxes);
     repo_changes::register(registry, &context.node, &chats);
-    // Kept with the git status; Node answers while it keeps that.
-    if let Some(status) = &context.stores.git_status {
-        open_repos::register(registry, status, &chats);
-    }
     context_changes::register(registry, &context.node, &chats);
     chat_list::register(registry, &context.node, &chats);
     environment_changes::register(registry, &context.node, &chats);
@@ -402,42 +398,6 @@ pub(crate) async fn registered_repos(chats: &ChatDatabase, ids: Vec<String>) -> 
         list_repos(database, &Known::read(database, data_dir)?, &request, false)
     });
     Ok(listed.await?.0.repos)
-}
-
-/// How a request wants the repos' git status read.
-struct GitAsk {
-    refresh: bool,
-    trigger: String,
-}
-
-impl GitAsk {
-    fn of(request: &ListReposRequest) -> Self {
-        Self { refresh: request.refresh, trigger: request.trigger.clone() }
-    }
-
-    /// Fills `Repo.git` from what is kept here, or by Node while that is its.
-    async fn fill(
-        self,
-        status: Option<RepoStatus>,
-        node: &Upstream,
-        repos: &mut [Repo],
-    ) -> Read<()> {
-        let what = "reading the repos' git status";
-        let ids: Vec<&str> = repos.iter().map(|repo| repo.id.as_str()).collect();
-        if let Some(status) = status {
-            let read = status.read_all(&ids, self.refresh).await;
-            repos.iter_mut().zip(read).for_each(|(repo, git)| repo.git = Some(git));
-            return Ok(());
-        }
-        let ask = json!({ "ids": ids, "refresh": self.refresh, "trigger": self.trigger });
-        let answer = slow_query(node, GIT_QUERY, &ask).await;
-        let answer = answer.map_err(|error| node_query_failed(what, error))?;
-        for repo in repos {
-            let git = answer.get(&repo.id).and_then(|git| decode(git.to_string().as_bytes()).ok());
-            repo.git = Some(git.ok_or_else(|| failed(what, format!("no status of {}", repo.id)))?);
-        }
-        Ok(())
-    }
 }
 
 /// The answer without git status, and how many of its repos the request asked

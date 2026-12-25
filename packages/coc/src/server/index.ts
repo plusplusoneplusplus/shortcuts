@@ -126,7 +126,6 @@ import { startPeerLinks } from './peers/peer-links';
 import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
-import { gitInfoCache } from './git/git-info-cache';
 import { createNotesAutoCommits, type NotesAutoCommits } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { FrontRemoteServers } from './servers/front-remote-servers';
@@ -261,7 +260,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.explorerWatcher?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
-        gitInfoCache.dispose();
         deps.notesGitTimerManager.dispose();
 
         let drainOutcome: 'completed' | 'timeout' | undefined;

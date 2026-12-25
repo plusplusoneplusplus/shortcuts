@@ -21,8 +21,6 @@ import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
-import { startWorkspaceGitInfoRefresh } from '../workspaces/workspace-ops';
-import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
@@ -225,25 +223,20 @@ export function stripExcludedFields(process: any, exclude?: string[]): any {
 // ============================================================================
 
 /**
- * Starts the background jobs behind the chat and git RPCs. Registers no routes.
+ * Marks the git jobs that the last server left running. Registers no routes.
  */
 export function registerApiRoutes(
     routes: Route[], store: ProcessStore, bridge?: QueueExecutorBridge,
     dataDir?: string, getWsServer?: () => ProcessWebSocketServer | undefined,
     db?: NativeDatabase, cronEnabled?: boolean,
     getLiveFeatureFlags?: ApiRouteContext['getLiveFeatureFlags'],
-    activeWorkspaceTracker?: ActiveWorkspaceTracker,
     toolInventoryStore?: ApiRouteContext['toolInventoryStore'],
     createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
     mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
     prepareChatWorkspace?: ApiRouteContext['prepareChatWorkspace'],
 ): void {
-    // No REST routes are left here: chats are ChatService (/rpc). This only
-    // starts the background jobs the chat and git RPCs rely on.
     const gitOpsStore = new GitOpsStore({ dataDir: dataDir ?? undefined });
     gitOpsStore.markStaleRunningJobs().catch(() => {});
-    const tracker = activeWorkspaceTracker ?? new ActiveWorkspaceTracker();
-    startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
 }
 
 // ============================================================================

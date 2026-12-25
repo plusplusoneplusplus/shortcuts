@@ -14,7 +14,6 @@ import type { Route } from '../types';
 import type { CreateMcpProbeClient } from './mcp-tools-discovery';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
-import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 
 export interface ApiRouteContext {
     routes: Route[];
@@ -22,7 +21,6 @@ export interface ApiRouteContext {
     bridge?: QueueExecutorBridge;
     dataDir?: string;
     getWsServer?: () => ProcessWebSocketServer | undefined;
-    activeWorkspaceTracker?: ActiveWorkspaceTracker;
     gitOpsStore: GitOpsStore;
     db?: NativeDatabase;
     toolInventoryStore?: Pick<ConversationToolInventoryStore, 'getForProcess'>;

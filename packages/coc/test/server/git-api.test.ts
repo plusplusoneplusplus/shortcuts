@@ -21,9 +21,7 @@ import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
-import { gitInfoCache } from '../../src/server/git/git-info-cache';
 import { hostRepoPath } from '../helpers/host-repo-path';
-import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
 
 // ============================================================================
 // Mock forge git exec and child_process
@@ -171,7 +169,6 @@ describe('Git API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, tmpDir, () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any);
-        registerGitInfoRpcRoutes(routes, { store, dataDir: tmpDir });
         registerGitRestRoutes(routes, { store: store, dataDir: tmpDir, getWsServer: () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
@@ -203,7 +200,6 @@ describe('Git API endpoints', () => {
         mockGetRepositoryStatus.mockReturnValue({ branch: 'main', isDetached: false, dirty: false, ahead: 0, behind: 0, unborn: false });
         mockGetRepoState.mockReturnValue({ operation: 'none', conflictFiles: [] });
         forgetGitReads();
-        gitInfoCache.clear();
         mockForgeExecGit.mockReset();
         mockForgeExecGit.mockReturnValue('');
         mockGitCommitFiles.mockReset();
@@ -563,52 +559,6 @@ describe('Git API endpoints', () => {
 
             expect(res.status).toBe(400);
             expect(mockApplyCommitPatch).not.toHaveBeenCalled();
-        });
-    });
-
-    // ========================================================================
-    // GET /api/workspaces/:id/git-info
-    // ========================================================================
-
-    describe('GET /api/workspaces/:id/git-info', () => {
-        it('returns branch, dirty, ahead, behind for a valid git repo', async () => {
-            mockGetRepositoryStatus.mockReturnValue({ branch: 'feature/my-branch', isDetached: false, dirty: true, ahead: 2, behind: 1, unborn: false });
-            mockExecSync.mockReturnValue(''); // for detectRemoteUrl
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git-info`);
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.isGitRepo).toBe(true);
-            expect(data.branch).toBe('feature/my-branch');
-            expect(data.dirty).toBe(true);
-            expect(data.ahead).toBe(2);
-            expect(data.behind).toBe(1);
-        });
-
-        it('returns isGitRepo false when getRepositoryStatus returns null', async () => {
-            mockGetRepositoryStatus.mockReturnValue(null);
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git-info`);
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.isGitRepo).toBe(false);
-            expect(data.branch).toBeNull();
-        });
-
-        it('returns ahead=0 behind=0 when no upstream tracking branch', async () => {
-            mockGetRepositoryStatus.mockReturnValue({ branch: 'main', isDetached: false, dirty: false, ahead: 0, behind: 0, unborn: false });
-            mockExecSync.mockReturnValue('');
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git-info`);
-            const data = res.json();
-            expect(data.ahead).toBe(0);
-            expect(data.behind).toBe(0);
-            expect(data.isGitRepo).toBe(true);
-        });
-
-        it('returns 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/unknown-ws/git-info`);
-            expect(res.status).toBe(404);
         });
     });
 });
