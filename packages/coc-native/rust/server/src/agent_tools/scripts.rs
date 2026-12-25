@@ -17,6 +17,7 @@ use uuid::Uuid;
 use super::{text_result, AgentTools, ServerHost, Tool};
 use crate::mcp_client::CLOSED;
 use crate::rpc;
+use crate::script_engine;
 use crate::turn_writes::TurnWrites;
 
 /// What a script of the turn needs, on its `run_tool_script`.
@@ -26,8 +27,8 @@ pub struct Scripts {
     /// The chat whose live turn shows the calls.
     chat: String,
     /// The Node executable, and what it needs on top of this process's
-    /// environment.
-    node: String,
+    /// environment. None named: `script_engine`.
+    node: Option<String>,
     env: std::collections::HashMap<String, String>,
     /// The tools a script may call.
     tools: Vec<Tool>,
@@ -48,10 +49,7 @@ impl AgentTools {
         };
         let script = tool_script::Script {
             code: code.to_owned(),
-            node: tool_script::Node {
-                command: scripts.node.clone(),
-                env: scripts.env.clone().into_iter().collect(),
-            },
+            engine: script_engine::engine(scripts.node.clone(), scripts.env.clone()),
             tools: scripts.tools.iter().map(|tool| tool.name.clone()).collect(),
             // The live turn finds the script's row: the agent does not say which it is.
             call_id: Uuid::new_v4().to_string(),

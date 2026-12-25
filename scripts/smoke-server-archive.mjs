@@ -9,7 +9,8 @@
  *      bundled skills.
  *   3. The agents' programs start, and a canvas extension on this computer's Node
  *      loads the Copilot SDK.
- *   4. `coc serve` answers `/api/health`, serves the dashboard and its script,
+ *   4. `coc tool-script` runs an agent's script without Node.
+ *   5. `coc serve` answers `/api/health`, serves the dashboard and its script,
  *      and ends with 0 when asked to stop (Unix; Windows has no such signal).
  *
  * Usage: node scripts/smoke-server-archive.mjs <archive>
@@ -35,6 +36,20 @@ function cleanEnv(home, bin) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(COC_|NODE|npm_|PATH$)/i.test(name)));
     const folders = (process.env.PATH ?? '').split(path.delimiter).filter(dir => dir && !fs.existsSync(path.join(dir, `node${exe}`)));
     return { ...env, HOME: home, USERPROFILE: home, PATH: [bin, ...folders].join(path.delimiter) };
+}
+
+/** Run `code` as `run_tool_script` does, and give back its last message. */
+async function toolScript(coc, env, cwd, code) {
+    const worker = new URL('../packages/coc-native/rust/core/src/tool_script/worker.js', import.meta.url);
+    const start = { source: fs.readFileSync(worker, 'utf8'), workerData: { code, toolNames: [] }, maxOldGenerationSizeMb: 256 };
+    const engine = spawn(coc, ['tool-script'], { cwd, env, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, timeout: 60_000 });
+    engine.stdin.write(`${JSON.stringify(start)}\n`);
+    let output = '';
+    for await (const data of engine.stdout) {
+        output += data;
+        if (output.includes('\n')) {engine.stdin.end();}
+    }
+    return output && JSON.parse(output);
 }
 
 async function serve(coc, env, cwd) {
@@ -105,6 +120,7 @@ async function smoke(archive) {
         fs.writeFileSync(extension, "import { joinSession } from '@github/copilot-sdk/extension';\nimport '@coc/canvas-extension-tools';\nconsole.log(typeof joinSession);\n");
         const resolver = path.join(folder, files.find(name => path.basename(name) === 'coc-sdk-resolver.mjs'));
         check(run(process.execPath, '--import', pathToFileURL(resolver).href, extension) === 'function', 'a canvas extension loads the Copilot SDK');
+        check((await toolScript(coc, env, cwd, 'return 6 * 7;')).value === '42', 'a tool script runs without Node');
         await serve(coc, env, cwd);
     } finally {
         fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });

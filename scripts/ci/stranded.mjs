@@ -26,8 +26,8 @@ export const MACOS_CONSUMERS = ["coc-desktop-test-macos", "coc-test-macos", "for
 
 /**
  * Job ids with at least one stranded leg and no other unsuccessful leg. A
- * stranded macOS addon (coc-native-macos) also covers its consumers, which
- * were skipped for want of it.
+ * stranded macOS addon (coc-native-macos) or coc-server (coc-server-macos) also
+ * covers their consumers, which were skipped for want of it.
  */
 export function strandedJobs(jobs) {
     const bad = new Map();
@@ -37,7 +37,7 @@ export function strandedJobs(jobs) {
         bad.set(id, (bad.get(id) ?? true) && isStranded(job));
     }
     const stranded = [...bad].filter(([, isIt]) => isIt).map(([id]) => id);
-    if (stranded.includes("coc-native-macos")) stranded.push(...MACOS_CONSUMERS);
+    if (stranded.includes("coc-native-macos") || stranded.includes("coc-server-macos")) stranded.push(...MACOS_CONSUMERS);
     return [...new Set(stranded)].sort();
 }
 

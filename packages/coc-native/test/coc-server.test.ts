@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cocServerBinaryCandidates, cocServerBinaryName, findCocServerBinary } from '../src/coc-server';
 
 // @ts-expect-error — .mjs build scripts with no type declarations.
-import { CRATE, buildCocServer, cocServerBinaryName as scriptBinaryName } from '../scripts/build-coc-server.mjs';
+import { CRATE, buildCocServer, buildCocServerAndSymbolsLsp, cocServerBinaryName as scriptBinaryName } from '../scripts/build-coc-server.mjs';
 // @ts-expect-error — .mjs build scripts with no type declarations.
 import { cargoArgs, cargoOutputPath } from '../scripts/build-symbols-lsp.mjs';
 // @ts-expect-error — .mjs build scripts with no type declarations.
@@ -58,6 +58,15 @@ describe('the build', () => {
             profile: 'release', target: 'nonexistent-triple', run: (args: string[]) => calls.push(args), logger: { log: () => undefined },
         })).toThrow(/did not produce/);
         expect(calls[0]).toEqual(expect.arrayContaining(['-p', 'coc-server']));
+    });
+
+    it('builds the language server in the same cargo command and runs cargo once', () => {
+        const calls: string[][] = [];
+        expect(() => buildCocServerAndSymbolsLsp({
+            profile: 'release', target: 'nonexistent-triple', run: (args: string[]) => calls.push(args), logger: { log: () => undefined },
+        })).toThrow(/did not produce/);
+        expect(calls).toHaveLength(1);
+        expect(calls[0]).toEqual(expect.arrayContaining(['-p', 'coc-server', '-p', 'coc-symbols-lsp']));
     });
 });
 

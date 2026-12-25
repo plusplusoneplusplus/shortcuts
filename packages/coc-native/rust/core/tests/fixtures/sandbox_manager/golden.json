@@ -185,7 +185,7 @@
    "held": 0,
    "bytes": 96,
    "reserve": 5,
-   "error": "Not enough disk space: the checkouts need 0.00 GB, 0.00 GB is free at /loc, and 0.00 GB must stay free (Admin > Sandboxes)"
+   "error": "Not enough disk space: 0.00 GB is free at /loc, but 0.00 GB must stay free (Admin > Sandboxes)"
   },
   {
    "free": 10737418240,
@@ -213,7 +213,7 @@
    "held": 6442450944,
    "bytes": 1,
    "reserve": 0,
-   "error": "Not enough disk space: the checkouts need 0.00 GB, 0.00 GB is free at /loc, and 0.00 GB must stay free (Admin > Sandboxes)"
+   "error": "Not enough disk space: 0.00 GB is free at /loc, but 0.00 GB must stay free (Admin > Sandboxes)"
   },
   {
    "free": 123456789012,

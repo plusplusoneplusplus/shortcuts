@@ -73,6 +73,21 @@ fn repo_limits_match_golden() {
 }
 
 #[test]
+fn a_tiny_checkout_is_left_out_of_the_disk_message() {
+    let gb = 1024f64.powi(3);
+    let tiny = m::disk_shortfall(Some(4.2 * gb), 0.0, 1.0, 5.0 * gb, "/loc");
+    assert_eq!(
+        tiny.as_deref(),
+        Some("Not enough disk space: 4.2 GB is free at /loc, but 5.0 GB must stay free (Admin > Sandboxes)")
+    );
+    let edge = m::disk_shortfall(Some(4.2 * gb), 0.0, 0.01 * gb, 5.0 * gb, "/loc");
+    assert_eq!(
+        edge.as_deref(),
+        Some("Not enough disk space: the checkouts need 0.01 GB, 4.2 GB is free at /loc, and 5.0 GB must stay free (Admin > Sandboxes)")
+    );
+}
+
+#[test]
 fn checkout_bytes_match_golden() {
     for case in golden()["checkoutBytes"].as_array().unwrap() {
         assert_eq!(m::checkout_bytes(s(&case["text"])), case["bytes"].as_f64().unwrap(), "{case}");

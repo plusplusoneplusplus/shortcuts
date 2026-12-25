@@ -40,7 +40,7 @@ test("a docker failure does not block the desktop release and vice versa", () =>
 
 test("ci builds the image (no push) and smoke-tests health, loopback-only bind, drain, sidecar path, CLI", () => {
     const workflow = loadWorkflow();
-    assert.deepEqual(workflow.jobs["docker-build-smoke"].needs, ["coc-native-linux", "changes"]);
+    assert.deepEqual(workflow.jobs["docker-build-smoke"].needs, ["coc-native-linux", "coc-server-linux", "changes"]);
     const job = jobText(workflow, "docker-build-smoke");
     assert.match(job, /name: coc-native-ubuntu-latest/);
     assert.match(job, /stage-native-binaries\.mjs packages\/coc-native\/artifacts/);

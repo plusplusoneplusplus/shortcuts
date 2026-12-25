@@ -138,6 +138,7 @@ mod sandbox_setup;
 pub mod sandboxes;
 mod schedule_folders;
 pub mod schedule_runs;
+pub mod script_engine;
 mod serve_loop;
 pub mod server_browser;
 pub mod server_logs;
@@ -909,7 +910,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         page::open(public);
                     }
                     if let Some(answers) = own_answers {
-                        answers.start_extensions(&command.node).await;
+                        let archive = cli::is_without_script(&command.entry);
+                        answers.start_extensions(&command.node, archive).await;
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node");

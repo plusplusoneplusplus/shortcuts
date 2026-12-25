@@ -115,7 +115,7 @@ skippable=()
 # The macOS addon and its consumers are separate jobs (so Linux and Windows
 # never wait on the macOS queue); they skip when macOS is off.
 # macos-go, which holds them back until Linux passed, skips with them.
-[ "$macos" = true ] || skippable+=('"macos-go"' '"coc-native-macos"' '"native-rust-checks-macos"' '"forge-test-macos"' '"coc-desktop-test-macos"')
+[ "$macos" = true ] || skippable+=('"macos-go"' '"coc-native-macos"' '"coc-server-macos"' '"native-rust-checks-macos"' '"forge-test-macos"' '"coc-desktop-test-macos"')
 [ "$macos" != true ] || [ "$rust_changed" = true ] || skippable+=('"native-rust-checks-macos"')
 [ "$coc_test_macos" = true ] || skippable+=('"coc-test-macos"')
 [ "$coc_test_windows" = true ] || skippable+=('"coc-test-windows"')
