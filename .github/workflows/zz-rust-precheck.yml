@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 1bada2b69e2378ec671e17f311e85a78fc873894
+          ref: cc00d10ed59632f89fa4eb2e852ebee5241c2240
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:
