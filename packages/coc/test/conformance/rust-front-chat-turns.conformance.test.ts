@@ -409,9 +409,10 @@ require(${JSON.stringify(COC_ENTRY)});
     async settled(id: string, status: string, turns: number): Promise<void> {
         try {
             await until(() => {
-                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
                 expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
                 expect(this.chat(id).status).toBe(status);
+                // Last: before the turn is over, its task may not have started yet.
+                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
             });
         } catch (error) {
             const found = { owner: this.owner, chat: this.chat(id), turns: this.turns(id), claude: this.claude().slice(-6) };
