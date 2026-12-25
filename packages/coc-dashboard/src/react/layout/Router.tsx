@@ -19,6 +19,7 @@ import { DashboardChatReferenceRoute } from './DashboardChatReferenceRoute';
 import { ProcessLinkRoute } from './ProcessLinkRoute';
 import { useApp } from '../contexts/AppContext';
 import { useVisibleDashboardTab } from './useVisibleDashboardTab';
+import { useProjectsShellEnabled } from '../hooks/feature-flags/useProjectsShellEnabled';
 import { useQueue } from '../contexts/QueueContext';
 import { ReposView } from '../repos';
 import { isTerminalEnabled, isDreamsEnabled } from '../utils/config';
@@ -94,6 +95,8 @@ export function Router() {
     });
     const repoRouteStateRef = useRef(state.repoRouteState);
     const repoTabStateRef = useRef(state.repoTabState);
+    const projectsShellRef = useRef(false);
+    projectsShellRef.current = useProjectsShellEnabled();
     // Admin hashes open the overlay dialog without replacing the page, so the
     // view to render is the last non-admin tab, not `state.activeTab`.
     const renderedTab = useVisibleDashboardTab();
@@ -128,7 +131,7 @@ export function Router() {
                 selectedRepoId: deepLinkContext.selectedRepoId,
                 repoRouteState: repoRouteStateRef.current,
                 repoTabState: repoTabStateRef.current,
-
+                projectsShell: projectsShellRef.current,
             };
             const resolution = resolveDashboardRoute(location.hash, ctx);
             setReferenceHash(resolution.chatReference !== undefined ? location.hash : null);

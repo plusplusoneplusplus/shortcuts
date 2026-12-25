@@ -488,6 +488,16 @@ describe('UnifiedRightPanel Terminal and Settings entry points', () => {
 
 });
 
+describe('UnifiedRightPanel — Notes of another repo in the panel', () => {
+    it('shows the notes of the repo that owns the Notes tab, not the panel\'s own', () => {
+        seed(WS, browserOpenInput({ ownerWorkspaceId: 'ws-2', ownerRoutingRef: 'remote:server-a:ws-2', chatId: 'chat-1' }, 'coc://notes/a.md'));
+        renderPanel();
+        const notes = screen.getByTestId('mock-notes');
+        expect(notes.textContent).toBe('notes:ws-2');
+        expect(notes.getAttribute('data-path')).toBe('a.md');
+    });
+});
+
 describe('UnifiedRightPanel — coc://ralph follows the main pane chat', () => {
     it('hands the selected chat to the Ralph page so it can highlight that iteration', () => {
         seed(WS, ralphPageInput({ ownerWorkspaceId: WS, chatId: null }, 'ralph-1'));
