@@ -324,7 +324,7 @@ impl ChatDelivery {
         // Before the first look, so that no end is missed.
         let mut ended = self.queues.listen();
         let receipt = message.note.receipt;
-        if let Err(refused) = self.store(node, message).await? {
+        if let Err(refused) = self.store(node, message, Js::Undef).await? {
             return Ok(Outcome::Failed(refused));
         }
         let mut handed_over = Some(handed_over);
@@ -354,7 +354,7 @@ impl ChatDelivery {
         node: &Upstream,
         message: &Message<'_>,
     ) -> Result<Result<(), String>, String> {
-        if let Err(refused) = self.store(node, message).await? {
+        if let Err(refused) = self.store(node, message, Js::Undef).await? {
             return Ok(Err(refused));
         }
         Ok(match self.admit(node, message).await? {
@@ -372,7 +372,19 @@ impl ChatDelivery {
         node: &Upstream,
         message: &Message<'_>,
     ) -> Result<Result<(), String>, String> {
-        if let Err(refused) = self.store(node, message).await? {
+        self.accept_with(node, message, Js::Undef).await
+    }
+
+    /// [`ChatDelivery::accept`] of a message with `files`, which
+    /// `queue_ops::create::save_attachments` saved. Its turn removes them;
+    /// unless the chat has the message, the caller does.
+    pub async fn accept_with(
+        &self,
+        node: &Upstream,
+        message: &Message<'_>,
+        files: Js,
+    ) -> Result<Result<(), String>, String> {
+        if let Err(refused) = self.store(node, message, files).await? {
             return Ok(Err(refused));
         }
         let (chat, receipt) = (message.chat.to_owned(), message.note.receipt.to_owned());
@@ -545,6 +557,7 @@ impl ChatDelivery {
         &self,
         node: &Upstream,
         message: &Message<'_>,
+        files: Js,
     ) -> Result<Result<(), String>, String> {
         let _held = self.locks.hold(message.chat).await;
         let chat = message.chat.to_owned();
@@ -576,9 +589,10 @@ impl ChatDelivery {
                 _ => None,
             };
             let chat_now = whole.as_ref().unwrap_or(&head);
-            let waiting =
-                waiting_message::waiting(chat_now, &note, &iso_from_millis(now)).to_json();
-            edit_pending_messages(database, &chat, PendingMessageEdit::Append(&waiting))?;
+            let mut waiting = waiting_message::waiting(chat_now, &note, &iso_from_millis(now));
+            waiting_message::add_files(&mut waiting, &files);
+            let waiting = PendingMessageEdit::Append(&waiting.to_json());
+            edit_pending_messages(database, &chat, waiting)?;
             let mut stored = json!({ "chatId": chat });
             if matches!(kind, Kind::Chat { .. } | Kind::Peer) {
                 stored["wakes"] = true.into();

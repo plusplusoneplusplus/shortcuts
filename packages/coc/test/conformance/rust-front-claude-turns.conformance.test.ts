@@ -19,6 +19,7 @@ import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
 import { ClaudeSDKService } from '../../src/agents/claude-sdk-service';
 import { query, remoteQuery } from '../../src/agents/claude-cli/query';
 import type { SendMessageOptions } from '../../src/agents/types';
+import { defaultsInNode } from '../helpers/rust-switches';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
 // The fake CLI is a script started directly, which Windows can't do.
@@ -72,7 +73,7 @@ describe.skipIf(why !== undefined)(`Claude turns in coc-server${why ? ` [skipped
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'claude-remote-')));
         const info = path.join(dir, 'front.json');
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: { ...process.env, COC_TURN_OWNER_CLAUDE: 'server', FRONT_INFO_FILE: info },
+            env: { ...process.env, ...defaultsInNode(), COC_TURN_OWNER_CLAUDE: 'server', FRONT_INFO_FILE: info },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
         let stderr = '';

@@ -18,6 +18,7 @@ import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService } from '../../src/agents/copilot-sdk-service';
 import { CopilotCliClient } from '../../src/agents/copilot-cli/client';
 import type { SendMessageOptions } from '../../src/agents/types';
+import { defaultsInNode } from '../helpers/rust-switches';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
 const why = rustFrontUnavailable();
@@ -92,7 +93,7 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-remote-')));
         const info = path.join(dir, 'front.json');
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: { ...process.env, COC_TURN_OWNER_COPILOT: 'server', FRONT_INFO_FILE: info },
+            env: { ...process.env, ...defaultsInNode(), COC_TURN_OWNER_COPILOT: 'server', FRONT_INFO_FILE: info },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
         let stderr = '';

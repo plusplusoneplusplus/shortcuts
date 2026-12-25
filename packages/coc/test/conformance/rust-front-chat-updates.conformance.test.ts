@@ -26,7 +26,11 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
     let twins = 0;
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront('127.0.0.1', {
+            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
+            // Some changes stay with a Node server that owns the queue.
+            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_QUEUE: 'node' }),
+        });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'P', members: [] })).id;
         folder = new ChatLayout(store.getDatabase()).createFolder(project, { name: 'F' }).id;

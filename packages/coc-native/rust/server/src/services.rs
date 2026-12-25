@@ -426,6 +426,7 @@ impl Registry {
         schedule_fires::register(&mut registry, &context);
         review_testing::register(&mut registry, &context);
         share_service::register(&mut registry, &context);
+        project_config::register(&mut registry, &context);
         if let Some(pages) = &stores.web_pages {
             pages.serve(&mut registry);
         }
@@ -1072,7 +1073,12 @@ mod tests {
         };
         let stores = Stores::default();
         let registry = Registry::for_owners(&owners, &node, &stores);
-        let methods = [setting_service::CHECK_CLAUDE_PROXY, setting_service::GET_SETTINGS];
+        let methods = [
+            "coc.v1.ProjectService/ExportProject",
+            "coc.v1.ProjectService/ImportProject",
+            setting_service::CHECK_CLAUDE_PROXY,
+            setting_service::GET_SETTINGS,
+        ];
         assert_eq!(registry.methods(), methods);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         let mut headers = HeaderMap::new();
@@ -1135,9 +1141,9 @@ mod tests {
         headers.remove(header::CONTENT_TYPE);
         let refused = StatusCode::UNSUPPORTED_MEDIA_TYPE;
         assert_eq!(route(&Method::POST, &uri, &headers, local), Some(Err(refused)));
-        // Nothing is answered here with the default owners.
+        // With the default owners only what Node can't answer is answered here.
         let default = Registry::for_owners(&ServiceOwners::default(), &node, &stores);
-        assert!(default.is_empty());
+        assert_eq!(default.methods(), methods[..2]);
         assert!(default.route(&Method::POST, &uri, &headers, local).is_none());
     }
 

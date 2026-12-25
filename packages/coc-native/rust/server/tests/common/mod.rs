@@ -92,7 +92,8 @@ pub fn copilot_saying(reply: &str) -> NodeAnswer {
     json!({ "transport": "sdk", "launch": launch }).into()
 }
 
-/// Node's answers by query or stream name; any other query gets `"node"`.
+/// Node's answers by query or stream name, or by method (`ChatService/GetChat`); any other
+/// query gets `"node"`.
 pub type Answers = HashMap<&'static str, NodeAnswer>;
 
 async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen) {
@@ -118,7 +119,8 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
                         let name = path
                             .rsplit_once("/query/")
                             .or_else(|| path.rsplit_once("/stream/"))
-                            .map(|(_, name)| name);
+                            .map(|(_, name)| name)
+                            .or_else(|| path.strip_prefix("/rpc/coc.v1."));
                         let answer = match name.and_then(|name| answers.get(name)) {
                             Some(answer) => answer.answer(&body),
                             None if path.contains("/event/") => {

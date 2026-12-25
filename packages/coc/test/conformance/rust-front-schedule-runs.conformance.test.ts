@@ -26,7 +26,7 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
 
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
     async function call({ front }: Side, method: string, request: object): Promise<any> {
-        const service = method === 'CreateRepo' ? 'ProjectService'
+        const service = ['CreateRepo', 'CreateProject'].includes(method) ? 'ProjectService'
             : ['CreateChat', 'GetChat', 'ListMessages', 'StopChat'].includes(method) ? 'ChatService' : 'AutomationService';
         const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) });
         const text = await answer.text();
@@ -95,6 +95,30 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
             return { status: run.status, summary: run.summary, trigger: run.trigger, said: said(side), rows: rows(side, id) };
         });
         expect(seen).toMatchObject({ status: 'AUTOMATION_RUN_STATUS_SUCCEEDED', trigger: 'manual', said: ['hand'], rows: [{ status: 'completed', chat: true, ended: true }] });
+    }, 60_000);
+
+    it('says what runs now and how the last run went, for a repo, its project and all repos', async () => {
+        const seen = await onBoth(async side => {
+            const { project } = await call(side, 'CreateProject', { name: 'Runs', repoIds: [REPO] });
+            await create(side, 'never', 0);
+            const { id } = await create(side, 'slow', 3000);
+            const states = async () => {
+                const lists = [{ repoId: REPO }, { projectId: project.id }, { projectId: project.id, projectOnly: true }, {}, { repoId: REPO, skipLastRun: true }].map(async scope => {
+                    const { automations = [] } = await call(side, 'ListAutomations', scope);
+                    return automations.filter(({ name }: { name: string }) => name === 'slow' || name === 'never')
+                        .map(({ name, running, lastRun }: { name: string; running?: boolean; lastRun?: { status: string; trigger: string } }) => ({ name, running, status: lastRun?.status, trigger: lastRun?.trigger }));
+                });
+                return Promise.all(lists);
+            };
+            const run = call(side, 'RunAutomation', { id });
+            await until(async () => expect((await states())[0]).toContainEqual(expect.objectContaining({ name: 'slow', running: true, status: 'AUTOMATION_RUN_STATUS_RUNNING' })));
+            const during = await states();
+            const { automation } = await run;
+            return { during, after: await states(), answered: [automation.running, automation.lastRun.status] };
+        });
+        expect(seen.during.map(list => list.length)).toEqual([2, 2, 0, 2, 2]);
+        expect(seen.after[0]).toContainEqual({ name: 'slow', running: undefined, status: 'AUTOMATION_RUN_STATUS_SUCCEEDED', trigger: 'manual' });
+        expect(seen.answered).toEqual([undefined, 'AUTOMATION_RUN_STATUS_SUCCEEDED']);
     }, 60_000);
 
     it('stops a schedule that failed and asks for it', async () => {
