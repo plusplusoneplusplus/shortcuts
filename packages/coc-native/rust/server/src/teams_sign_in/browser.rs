@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use auth::microsoft::{Dependencies, MicrosoftOAuthSignIn, SignInResult};
 use auth::{Account, AuthError, ErrorCode};
+use coc_native_core::private_folder;
 use coc_native_core::settings_files::write_atomic;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
@@ -43,8 +44,8 @@ impl BrowserSignIn {
         dependencies: Option<Arc<Dependencies>>,
     ) -> Result<Self, AuthError> {
         let folder = &sign_in.options.coordination_dir;
-        make_private(folder.parent().ok_or_else(|| storage_denied(()))?).await?;
-        make_private(folder).await?;
+        make_private(folder.parent().ok_or_else(|| storage_denied(()))?)?;
+        make_private(folder)?;
         let expected = match sign_in.account() {
             Ok(account) => Some(account),
             Err(error) if error.code == ErrorCode::LoginRequired => None,
@@ -107,49 +108,6 @@ impl BrowserSignIn {
 }
 
 /// Makes a folder that only this user can open, also if it is there already.
-#[cfg(unix)]
-pub(crate) async fn make_private(folder: &Path) -> Result<(), AuthError> {
-    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true).mode(0o700).create(folder).map_err(storage_denied)?;
-    let found = std::fs::symlink_metadata(folder).map_err(storage_denied)?;
-    // SAFETY: it only reads the process's user id.
-    if !found.is_dir() || found.uid() != unsafe { libc::getuid() } {
-        return Err(storage_denied(()));
-    }
-    let private = std::fs::Permissions::from_mode(0o700);
-    std::fs::set_permissions(folder, private).map_err(storage_denied)
-}
-
-/// Makes a folder that only this user can open: its access list is replaced,
-/// with what was granted on a folder that is there already.
-#[cfg(windows)]
-pub(crate) async fn make_private(folder: &Path) -> Result<(), AuthError> {
-    use base64::Engine;
-    std::fs::create_dir_all(folder).map_err(storage_denied)?;
-    let found = std::fs::symlink_metadata(folder).map_err(storage_denied)?;
-    if !found.is_dir() {
-        return Err(storage_denied(()));
-    }
-    let folder = folder.to_str().ok_or_else(|| storage_denied(()))?.replace('\'', "''");
-    let script = format!(
-        "$ErrorActionPreference='Stop';\
-         $owner=[System.Security.Principal.WindowsIdentity]::GetCurrent().User;\
-         $acl=[System.Security.AccessControl.DirectorySecurity]::new();\
-         $acl.SetAccessRuleProtection($true,$false);\
-         $rule=[System.Security.AccessControl.FileSystemAccessRule]::new($owner,'FullControl',\
-         'ContainerInherit,ObjectInherit','None','Allow');\
-         $acl.AddAccessRule($rule);\
-         [System.IO.Directory]::SetAccessControl('{folder}',$acl)"
-    );
-    let script: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let mut command = tokio::process::Command::new("powershell.exe");
-    command
-        .args(["-NoProfile", "-NonInteractive", "-EncodedCommand"])
-        .arg(base64::engine::general_purpose::STANDARD.encode(script))
-        .kill_on_drop(true)
-        .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let ran = tokio::time::timeout(Duration::from_secs(10), command.output()).await;
-    let is_done = ran.is_ok_and(|ran| ran.is_ok_and(|output| output.status.success()));
-    is_done.then_some(()).ok_or_else(|| storage_denied(()))
+pub(crate) fn make_private(folder: &Path) -> Result<(), AuthError> {
+    private_folder::make_private(folder).map_err(storage_denied)
 }

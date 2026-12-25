@@ -6,16 +6,11 @@ import { AuthError } from '../src/sdks';
 const native = vi.hoisted(() => ({
     providers: [] as any[], signIns: [] as any[], result: undefined as any,
     begin: vi.fn(), wait: vi.fn(), get: vi.fn(), remove: vi.fn(),
-    initialize: vi.fn(), tools: vi.fn(), exec: vi.fn(),
+    initialize: vi.fn(), tools: vi.fn(),
 }));
-vi.mock('node:child_process', async () => {
-    const { promisify } = await import('node:util');
-    const execFile = () => {};
-    Object.assign(execFile, { [promisify.custom]: async (...args: any[]) => {
-        native.exec(...args);
-        return { stdout: 'S-1-5-21-123', stderr: '' };
-    } });
-    return { execFile };
+vi.mock('../src/private-folder', async original => {
+    const real = await original<typeof import('../src/private-folder')>();
+    return { makePrivateFolder: vi.fn(real.makePrivateFolder) };
 });
 vi.mock('../src/sdks', async original => ({
     ...await original<typeof import('../src/sdks')>(),
@@ -44,6 +39,7 @@ vi.mock('../src/teams/mcp/mcp-client', () => ({
         listTools = native.tools;
     },
 }));
+import { makePrivateFolder } from '../src/private-folder';
 import { TeamsOAuthCredential, extractTenantId } from '../src/teams/auth';
 
 const tenant = '11111111-1111-4111-8111-111111111111';
@@ -420,18 +416,21 @@ describe('native Teams OAuth owner', () => {
         native.get.mockResolvedValueOnce({ ...native.result.token, target: 'https://other.example' });
         await expect(owner().getTokenSnapshot()).rejects.toMatchObject({ code: 'AccountMismatch' });
     });
-    it('provisions private directories using the platform security boundary', async () => {
+    // What Windows grants is checked in rust/core/src/private_folder.rs.
+    it('keeps the lock and account file in private folders', async () => {
+        await login(owner());
+        const folder = native.signIns[0].options.coordinationDirectory;
+        expect(vi.mocked(makePrivateFolder).mock.calls).toEqual([[path.dirname(folder)], [folder]]);
+        if (process.platform !== 'win32') expect((await fs.stat(folder)).mode & 0o777).toBe(0o700);
+    });
+    it('tries a folder again that could not be made private', async () => {
+        vi.mocked(makePrivateFolder).mockRejectedValueOnce(new Error('private path'));
         const credential = owner();
+        await expect(credential.getToken()).rejects.toMatchObject({ code: 'StorageDenied', message: expect.not.stringContaining('private path') });
+        expect(credential.getStatus()).toBe('error');
+        await expect(credential.getToken()).rejects.toMatchObject({ code: 'LoginRequired' });
+        expect(credential.getStatus()).toBe('unauthenticated');
         await login(credential);
-        if (process.platform === 'win32') {
-            expect(native.exec).toHaveBeenCalledWith('whoami.exe', expect.any(Array), expect.any(Object));
-            const command = native.exec.mock.calls.find(call => call[0] === 'powershell.exe')!;
-            const script = Buffer.from(command[1].at(-1), 'base64').toString('utf16le');
-            expect(script).toContain('SetAccessRuleProtection($true,$false)');
-            expect(script).toContain('SetAccessControl');
-        } else {
-            const stat = await fs.stat(native.signIns[0].options.coordinationDirectory);
-            expect(stat.mode & 0o777).toBe(0o700);
-        }
+        expect(credential.getStatus()).toBe('authenticated');
     });
 });

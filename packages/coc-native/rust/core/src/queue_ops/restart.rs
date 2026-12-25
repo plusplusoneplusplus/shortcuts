@@ -202,13 +202,21 @@ fn not_movable(kind: &Js, payload: &Js) -> Option<String> {
     orchestrated.then(|| "Orchestrated chats can't be restarted on another provider".into())
 }
 
+/// Whether a waiting task is the first message of a plain chat, which can go to
+/// another provider.
+pub fn stands_alone(task: &Js) -> bool {
+    let payload = task.prop("payload");
+    !payload.prop("processId").truthy()
+        && !payload.prop("resumedFrom").truthy()
+        && not_movable(&task.prop("type"), &payload).is_none()
+}
+
 /// The `payload` and `config` of the waiting `task` once it is for the provider
 /// `to`, or for the one that `auto` routing picks. `settings` are those of `to`.
 /// Same rules as coc's `routes/queue-provider.ts`.
 pub fn move_waiting(task: &Js, to: &str, settings: &Settings) -> Result<Js, OpError> {
     let (mut payload, mut config) = (task.prop("payload"), task.prop("config"));
-    let follows = payload.prop("processId").truthy() || payload.prop("resumedFrom").truthy();
-    if follows || not_movable(&task.prop("type"), &payload).is_some() {
+    if !stands_alone(task) {
         return Err(error(409, NOT_WAITING));
     }
     let mut context = Js::Obj(payload.prop("context").spread_entries());

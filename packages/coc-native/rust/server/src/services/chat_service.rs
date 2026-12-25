@@ -89,8 +89,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         context.node.clone(),
         context.stores.transforms.clone(),
     );
-    let one = Arc::clone(&reads);
-    registry.register_unary(GET_CHAT, move |request| Arc::clone(&one).get(request));
     let updates = Arc::clone(&reads);
     let marks = Arc::clone(&reads);
     let searches = Arc::clone(&reads);
@@ -115,6 +113,16 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let queue = context.stores.queue.clone();
     let notes = Arc::clone(&updates);
     let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues, sends: Sends::default(), delivery: delivery.clone() }));
+    let (one, stored) = (queue.clone(), Arc::clone(&reads));
+    registry.register_unary(GET_CHAT, move |request| {
+        let (queue, reads) = (one.clone(), Arc::clone(&stored));
+        async move {
+            match queue {
+                Some(queue) => queue.get_chat(request).await,
+                None => reads.get(request).await,
+            }
+        }
+    });
     let feeds = queue.clone();
     registry.register_unary(LIST_CHATS, move |mut request: ListChatsRequest| {
         let (feeds, reads) = (feeds.clone(), Arc::clone(&reads));

@@ -18,7 +18,7 @@
  * targets the selected clone's server.
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, useContext, useMemo, useRef, type ComponentProps, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { RunResponse } from '@plusplusoneplusplus/coc-api';
 import { useServerChanges } from '../../hooks/useServerChanges';
@@ -59,6 +59,7 @@ import type { GitContextMenuState, PersistedGitView, RightPanelView, SkillMenuCo
 import { viewIdentity } from './repoGitTab/selectionModel';
 import { gitService } from './gitService';
 import { tr } from '../../../i18n';
+import { GitNavigatorOpenDetailContext } from '../repo-detail/unified-right-panel/gitNavigatorContext';
 
 export { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
 export { buildBranchRangeSkillPrompt } from './repoGitTab/gitPrompts';
@@ -148,6 +149,7 @@ export function RepoGitTab(props: RepoGitTabProps) {
 }
 
 function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pullAll, layout = 'split-workspace', detailContainer, detailActive, onActivateDetail, onViewChange, detailOpen, restoreView, viewScopeKey, reloadRequest, headerToolbarContainer, active = true, onDetailDirtyChange, onDetailRegisterSave }: RepoGitTabProps) {
+    const openNavigatorDetail = useContext(GitNavigatorOpenDetailContext);
     const isSplitWorkspace = layout === 'split-workspace';
     // Hoist the toolbar into the split panel's section header when a portal
     // target exists; everything in the list pane then uses the compact skin.
@@ -234,30 +236,42 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         detailGuard.onRegisterSave(save);
         onDetailRegisterSave?.(save);
     }, [detailGuard.onRegisterSave, onDetailRegisterSave]);
-    const guardedSelectors = useMemo(() => ({
-        selectCommit: guard(rawSelection.selectCommit),
-        selectCommits: guard(rawSelection.selectCommits),
-        selectCommitFile: guard(rawSelection.selectCommitFile),
-        navigateToCommitFile: guard(rawSelection.navigateToCommitFile),
-        selectBranchRange: guard(rawSelection.selectBranchRange),
-        selectBranchFile: guard(rawSelection.selectBranchFile),
-        navigateToBranchFile: guard(rawSelection.navigateToBranchFile),
-        selectWorkingTreeFile: (filePath: string, stage: 'staged' | 'unstaged' | 'untracked') => {
-            // Re-clicking the file already shown is not a navigation.
-            const current = rawSelection.getView();
-            if (current?.type === 'working-tree-all' && current.filePath === filePath && current.stage === stage) return;
-            guard(rawSelection.selectWorkingTreeFile)(filePath, stage);
-        },
-        selectWorkingTreeAll: guard(rawSelection.selectWorkingTreeAll),
-        selectWorkingTreeComments: guard(rawSelection.selectWorkingTreeComments),
-        selectBranchRangeComments: guard(rawSelection.selectBranchRangeComments),
-        lookupCommit: guard(rawSelection.lookupCommit),
-    }), [
+    const guardedSelectors = useMemo(() => {
+        const open = <A extends unknown[]>(fn: (...args: A) => unknown) => guard((...args: A) => {
+            void fn(...args);
+            openNavigatorDetail?.();
+        });
+        return {
+            selectCommit: open(rawSelection.selectCommit),
+            selectCommits: guard((commits: GitCommitItem[]) => {
+                rawSelection.selectCommits(commits);
+                if (commits.length) openNavigatorDetail?.();
+            }),
+            selectCommitFile: open(rawSelection.selectCommitFile),
+            navigateToCommitFile: open(rawSelection.navigateToCommitFile),
+            selectBranchRange: open(rawSelection.selectBranchRange),
+            selectBranchFile: open(rawSelection.selectBranchFile),
+            navigateToBranchFile: open(rawSelection.navigateToBranchFile),
+            selectWorkingTreeFile: (filePath: string, stage: 'staged' | 'unstaged' | 'untracked') => {
+                // Re-clicking the file already shown is not a navigation.
+                const current = rawSelection.getView();
+                if (current?.type === 'working-tree-all' && current.filePath === filePath && current.stage === stage) {
+                    openNavigatorDetail?.();
+                    return;
+                }
+                open(rawSelection.selectWorkingTreeFile)(filePath, stage);
+            },
+            selectWorkingTreeAll: open(rawSelection.selectWorkingTreeAll),
+            selectWorkingTreeComments: open(rawSelection.selectWorkingTreeComments),
+            selectBranchRangeComments: open(rawSelection.selectBranchRangeComments),
+            lookupCommit: guard(rawSelection.lookupCommit),
+        };
+    }, [
         guard, rawSelection.selectCommit, rawSelection.selectCommits, rawSelection.selectCommitFile,
         rawSelection.navigateToCommitFile, rawSelection.selectBranchRange, rawSelection.selectBranchFile,
         rawSelection.navigateToBranchFile, rawSelection.selectWorkingTreeFile, rawSelection.getView,
         rawSelection.selectWorkingTreeAll, rawSelection.selectWorkingTreeComments,
-        rawSelection.selectBranchRangeComments, rawSelection.lookupCommit,
+        rawSelection.selectBranchRangeComments, rawSelection.lookupCommit, openNavigatorDetail,
     ]);
     const selection = { ...rawSelection, ...guardedSelectors };
     const restoreViewRef = useRef(restoreView);
@@ -385,6 +399,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                 prevCommitsRef.current = commitsRef.current;
                 // Clear stale branch range cache so the next fetch returns current branch
                 clearBranchRangeCache(workspaceId);
+                data.fetchRepoState();
                 Promise.all([
                     data.fetchCommits(true, 0, data.searchQuery),
                     data.fetchBranchRange(false),
@@ -404,19 +419,20 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             if (pullJobId) {
                 gitService(cloneClient).getOperation({ repoId: workspaceId, id: pullJobId })
                     .then(({ operation: job }) => {
-                        if (job && job.status !== 'running') {
+                        if (job && job.status !== 'running' && actions.pullPoller.activeJobId() === pullJobId) {
                             actions.stopPullPolling();
                             if (job.status === 'failed') {
                                 actions.setActionError(job.error || tr('git.pullFailed'));
                             } else if (job.output) {
                                 actions.setActionError(job.output);
                             }
+                            data.refreshAll();
                         }
                     })
                     .catch(() => {});
             }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        }, [workspaceId, data.fetchCommits, data.fetchBranchRange, data.searchQuery, actions.pullPoller, actions.stopPullPolling]);
+        }, [workspaceId, data.fetchCommits, data.fetchBranchRange, data.fetchRepoState, data.refreshAll, data.searchQuery, actions.pullPoller, actions.stopPullPolling]);
     useServerChanges(workspaceId ? cloneClient : null, 'git', onGitChanged);
 
     // Never leave the debounce timer running past unmount / a workspace switch.

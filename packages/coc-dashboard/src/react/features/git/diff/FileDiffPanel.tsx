@@ -498,10 +498,10 @@ export function FileDiffPanel({
             onKeyDownCapture={handleDefinitionBackKey}>
             {/* ── Sticky header ── */}
             <div
-                className="sticky top-0 z-10 px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] flex items-center justify-between"
+                className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center justify-between gap-1 border-b border-[#e0e0e0] bg-[#fafafa] px-4 py-2 dark:border-[#3c3c3c] dark:bg-[#252526]"
                 data-testid="file-diff-header"
             >
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                     {onBack && (
                         <button
                             onClick={onBack}
@@ -539,7 +539,7 @@ export function FileDiffPanel({
                         </span>
                     )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                     {markdownContent && (
                         <MarkdownDiffModeToggle mode={markdownMode}
                             onChange={mode => setRenderedMarkdownKey(mode === 'rendered' ? editorContentKey : null)} />

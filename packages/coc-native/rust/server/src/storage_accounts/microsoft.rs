@@ -77,8 +77,7 @@ impl StorageApp for App {
     }
 
     async fn open(&self, folder: &Path) -> Result<Arc<dyn Provider>, String> {
-        let opened = Microsoft::open(self.clone(), folder).await;
-        let opened = opened
+        let opened = Microsoft::open(self.clone(), folder)
             .map_err(|error| format!("Can't keep storage accounts here ({:?})", error.code))?;
         Ok(Arc::new(opened))
     }
@@ -92,9 +91,9 @@ struct Microsoft {
 }
 
 impl Microsoft {
-    async fn open(app: App, folder: &Path) -> Result<Self, AuthError> {
+    fn open(app: App, folder: &Path) -> Result<Self, AuthError> {
         let locks = folder.join("auth").join("onedrive");
-        make_private(&locks).await?;
+        make_private(&locks)?;
         let secrets = AppSecretStore::new(AppSecretStoreOptions {
             namespace: format!("onedrive:{}", folder.display()),
             file: folder.join("storage-secrets.json"),

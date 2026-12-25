@@ -80,6 +80,7 @@ pub mod peer_channel;
 pub mod plugins;
 pub mod postgres;
 pub mod preferences;
+pub mod private_folder;
 pub mod process_tree;
 pub mod processes;
 pub mod project_activity;

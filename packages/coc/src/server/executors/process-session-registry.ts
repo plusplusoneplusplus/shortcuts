@@ -79,7 +79,7 @@ function createEntry(): ProcessSessionEntry {
 
 export class ProcessSessionRegistry {
     private readonly entries = new Map<string, ProcessSessionEntry>();
-    /** Outlives a turn's entry: a first turn's reply is stored after its session is cleaned up. */
+    /** Outlives a turn's entry, whose last writes may still be under way. */
     private readonly writes = new Map<string, TurnWriteState>();
 
     has(processId: string): boolean {
@@ -135,14 +135,14 @@ export class ProcessSessionRegistry {
         this.clearAskUserHandles(processId);
     }
 
-    cleanupTurn(processId: string): void {
+    /** Drops the turn's state at once; settles when the turn's last write is done. */
+    async cleanupTurn(processId: string): Promise<void> {
         this.entries.delete(processId);
         const writes = this.writes.get(processId);
         const last = writes?.chain;
+        await last;
         // Later writes still have to wait for the ones under way.
-        void last?.then(() => {
-            if (writes?.chain === last && !this.entries.has(processId)) this.writes.delete(processId);
-        });
+        if (writes?.chain === last && !this.entries.has(processId)) this.writes.delete(processId);
     }
 
     private getOrCreateEntry(processId: string): ProcessSessionEntry {

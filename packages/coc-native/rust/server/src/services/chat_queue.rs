@@ -843,13 +843,13 @@ impl ChatQueue {
             self.act(&chat.id, "queue-provider", args).await?;
         }
         let request = GetChatRequest { id: chat.id.clone(), ..Default::default() };
-        let chat = match Arc::clone(&self.reads).get(request).await {
-            Err(Answer::Decline) => {
+        let chat = match Arc::clone(&self.reads).find(request).await? {
+            None => {
                 let waiting = self.waiting_chat(&chat.id, task).await?;
                 let left = || failed("reading the changed chat", "it left the queue");
                 Some(waiting.ok_or_else(left)?)
             }
-            answer => answer?.chat,
+            Some(answer) => answer.chat,
         };
         Ok(UpdateChatResponse { chat })
     }
