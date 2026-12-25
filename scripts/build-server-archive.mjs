@@ -5,8 +5,9 @@
  *     coc[.exe]              coc-server, which is the whole `coc` command
  *     coc-symbols-lsp[.exe]  the C and C++ symbol index
  *     node_modules/          files coc-server reads where the packages have them:
- *                            the dashboard, CoC's skills, and the native
- *                            Copilot, Claude and Codex programs
+ *                            the dashboard, CoC's skills, the native Copilot,
+ *                            Claude and Codex programs, and the Copilot SDK for
+ *                            canvas extensions, which run on the user's own Node
  *
  * There is no `coc/dist/index.js` in it, which is how coc-server knows to serve
  * without Node (`cli.rs`, `is_without_script`). Building it needs Node, coc
@@ -42,6 +43,17 @@ function installed(root, name) {
     return found;
 }
 
+/** The package `name` and what it depends on, but for what its own folder already holds. */
+function withDependencies(root, name, found = new Map()) {
+    const folder = installed(root, name);
+    found.set(name, folder);
+    const { dependencies = {} } = JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8'));
+    for (const needed of Object.keys(dependencies)) {
+        if (!found.has(needed) && !fs.existsSync(path.join(folder, 'node_modules', needed))) {withDependencies(root, needed, found);}
+    }
+    return found;
+}
+
 /** What goes into the archive: `[from, to]`, `to` inside the archive's folder. */
 export function archiveFiles(root, triple) {
     const [os, arch] = triple.split('-');
@@ -56,7 +68,8 @@ export function archiveFiles(root, triple) {
         [path.join(root, 'LICENSE'), 'LICENSE'],
         [path.join(coc, 'core/build-info.js'), `${to}/core/build-info.js`],
         [path.join(coc, 'spa/client/dist'), `${to}/spa/client/dist`],
-        [path.join(coc, 'canvas-extensions/coc-sdk-resolver.mjs'), `${to}/canvas-extensions/coc-sdk-resolver.mjs`],
+        ...['coc-sdk-resolver.mjs', 'tool-script-adapter.mjs'].map(name => [path.join(coc, 'canvas-extensions', name), `${to}/canvas-extensions/${name}`]),
+        ...[...withDependencies(root, '@github/copilot-sdk')].map(([name, from]) => [from, `node_modules/${name}`]),
         [path.join(root, 'packages/forge/resources'), `node_modules/${SCOPE}/forge/resources`],
         ...agents.map(name => [installed(root, name), `node_modules/${name}`]),
         // Names Codex's version.
