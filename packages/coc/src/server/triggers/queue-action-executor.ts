@@ -6,7 +6,7 @@
  *  - Idle/terminal target → enqueue a chat follow-up via `TaskQueueManager`,
  *    tagged `context = { triggerId, source: 'trigger' }`. The lifecycle runner
  *    turns that into a `turnSource: { source: 'trigger', triggerId }` turn and,
- *    on completion, calls back into `TriggerManager.onActionComplete` (clearing
+ *    on completion, calls back into `TriggerWatches.onActionComplete` (clearing
  *    the in-flight guard).
  *  - Mid-turn target (a turn is already running/queued) → buffer the message via
  *    the existing pending-messages mechanism instead of double-enqueuing. The
@@ -24,7 +24,7 @@ import type { ProcessStore, TaskQueueManager, PendingMessage, PrAutoFixSource } 
 import { toTaskId, isQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { triggerActionRoute } from '@plusplusoneplusplus/coc-native';
-import type { ActionExecutor } from './trigger-manager';
+import type { ActionExecutor } from './trigger-watches';
 import type { Trigger, TriggerAction } from './trigger-types';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitDeliveryEvents, type ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';

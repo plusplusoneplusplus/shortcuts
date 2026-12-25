@@ -120,7 +120,7 @@ export function useGitOperationActions({
         setPulling(true);
         pullPoller.start(jobId, {
             // A missing job falls back to onSuccess → refreshAll, matching prior behavior.
-            onSuccess: () => { setPulling(false); refreshAll(); },
+            onSuccess: (job) => { setPulling(false); if (job?.output) setActionError(job.output); refreshAll(); },
             onFailure: (error) => { setPulling(false); setActionError(error || tr('git.pullFailed')); },
             onError: () => { setPulling(false); },
         });
@@ -143,6 +143,11 @@ export function useGitOperationActions({
                     const elapsed = Date.now() - timestampDate(job.finishedAt).getTime();
                     if (elapsed < PULL_FAILURE_TTL_MS) {
                         setActionError(job.error || tr('git.pullFailed'));
+                    }
+                } else if (job.status === 'success' && job.output && job.finishedAt) {
+                    const elapsed = Date.now() - timestampDate(job.finishedAt).getTime();
+                    if (elapsed < PULL_FAILURE_TTL_MS) {
+                        setActionError(job.output);
                     }
                 }
             })

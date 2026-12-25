@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import pino from 'pino';
 import { Writable } from 'stream';
-import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
+import { capturedLogs, clearCapturedLogs } from '../helpers/captured-logs';
 import { setServerLogger } from '../../src/server/logging/server-logger';
 import { recordProviderSwitchServerTelemetry } from '../../src/server/provider-switch-telemetry';
 
 describe('provider-switch server telemetry', () => {
     beforeEach(() => {
-        clearLogBuffer();
+        clearCapturedLogs();
         setServerLogger(pino({ level: 'info' }, new Writable({ write: (_chunk, _encoding, callback) => callback() })));
     });
 
     afterEach(() => {
-        clearLogBuffer();
+        clearCapturedLogs();
         setServerLogger(pino({ level: 'silent' }));
     });
 
@@ -27,7 +27,7 @@ describe('provider-switch server telemetry', () => {
             failureReason: 'after-session-creation',
         });
 
-        const [entry] = getLogHistory({ component: 'provider-switch' });
+        const [entry] = capturedLogs({ component: 'provider-switch' });
         expect(entry).toMatchObject({
             event: 'provider-switch',
             action: 'failed',

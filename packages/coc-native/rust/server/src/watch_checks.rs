@@ -1,8 +1,6 @@
 //! Reads the pull request of a watch and judges it: the checks and merge state
 //! as they are now, the logs of what failed, and the re-run of jobs that broke
-//! by themselves. For `node` this is coc's `triggers/ci-checks-fetcher.ts`,
-//! `ci-log-fetcher.ts` and `ci-failure-evaluator.ts`; the rules are
-//! `coc_native_core::triggers::evaluator`.
+//! by themselves. The rules are `coc_native_core::triggers::evaluator`.
 //!
 //! Node says which repo a watch means (`pr-watch-repo`: a sandbox's repo is not
 //! a registered one).

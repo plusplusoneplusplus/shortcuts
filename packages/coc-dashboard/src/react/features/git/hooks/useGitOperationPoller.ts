@@ -23,7 +23,7 @@ export type PolledGitOperation = Operation | null;
 
 export interface GitOperationPollerCallbacks {
     /** Job reached a terminal, non-failed state (or a missing job, when no `onMissing`). */
-    onSuccess?: () => void;
+    onSuccess?: (job?: Operation) => void;
     /** Job reached the `failed` state. Receives the job's raw error string (may be undefined). */
     onFailure?: (error: string | undefined, job: Operation) => void;
     /** `getOperation` resolved to null/undefined. Falls back to `onSuccess` when omitted. */
@@ -124,7 +124,7 @@ export function useGitOperationPoller(
             } else if (job.status === 'failed') {
                 callbacks.onFailure?.(job.error || undefined, job);
             } else {
-                callbacks.onSuccess?.();
+                callbacks.onSuccess?.(job);
             }
         }, intervalMs);
     }, [cloneClient, clearTimer, stop, intervalMs]);

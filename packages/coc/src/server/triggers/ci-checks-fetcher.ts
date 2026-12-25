@@ -1,8 +1,8 @@
 /**
  * Production CI-Checks Fetcher
  *
- * Builds the `CiChecksFetcher` injected into {@link CiFailureEvaluator} for the
- * ci-failure condition monitor. It is a thin adapter over the headless
+ * Reads a watched pull request and its checks, to see whether a waiting fix
+ * request still applies. It is a thin adapter over the headless
  * server-side checks path (`fetchOriginPullRequestChecksHeadless` in
  * `repos/pr-routes.ts`), using the SPA's origin-scoped provider service rather
  * than cached UI check snapshots. Authoritative polling pins checks to the head
@@ -11,17 +11,40 @@
  * scope is resolved through the shared storage-origin path).
  *
  * The adapter maps the provider check shape (`ProviderPullRequestCheck`) onto
- * the evaluator's minimal `CiCheckSnapshot`. The status vocabularies are
- * identical (forge `CheckStatus` ⇔ `CiCheckStatus`), so no value remapping is
- * needed — only field projection.
+ * the minimal `CiCheckSnapshot`: field projection only.
  */
 
+import type { ProviderCheckStatus } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { fetchOriginPullRequestChecksHeadless, headlessPullRequestScope, type HeadlessPullRequestRepoOptions } from '../repos/pr-routes';
-import type { CiCheckSnapshot, CiPrChecksSnapshot } from '@plusplusoneplusplus/coc-native';
-import type { CiChecksFetcher } from './ci-failure-evaluator';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { sandboxRepoInfoForOrigin } from '../sandboxes/sandbox-pr-repo';
+
+/** What is kept of one check. */
+export interface CiCheckSnapshot {
+    id: string;
+    name: string;
+    status: ProviderCheckStatus;
+    detailsUrl?: string;
+}
+
+/** One read of a pull request and its checks. */
+export interface CiPrChecksSnapshot {
+    prStatus: 'open' | 'closed' | 'merged' | 'draft';
+    prNumber: string | number;
+    prUrl?: string;
+    headRef?: string;
+    headSha?: string;
+    baseSha?: string;
+    baseRef?: string;
+    prKey?: string;
+    checksHeadSha?: string;
+    mergeability?: { state: 'mergeable' | 'conflicting' | 'unknown' | 'blocked'; blockedReason?: string };
+    checks: CiCheckSnapshot[];
+}
+
+/** Reads the current snapshot of a pull request and its checks. */
+export type CiChecksFetcher = (args: { workspaceId: string; originId: string; prId: string }) => Promise<CiPrChecksSnapshot>;
 
 export interface CreateCiChecksFetcherOptions {
     /** Root data directory (e.g. `~/.coc/`). */

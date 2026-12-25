@@ -45,8 +45,9 @@ describe('generic MCP OAuth at server startup', () => {
             const pending = await fetch(`${server.url}/rpc/coc.v1.ExtensionService/ListMcpAuthRequests`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
             });
-            expect(pending.status).toBe(200);
-            expect(await pending.json()).toEqual({});
+            // This server runs without coc-server, which keeps the sign-ins.
+            expect(pending.status).toBe(400);
+            expect(await pending.json()).toMatchObject({ code: 'failed_precondition', message: expect.stringContaining('MCP sign-ins need CoC\'s Rust server') });
             expect((await fetch(`${server.url}/api/mcp-oauth/pending`)).status).toBe(404);
         } finally {
             await server?.close();

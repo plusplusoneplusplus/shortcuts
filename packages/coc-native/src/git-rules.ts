@@ -162,7 +162,7 @@ export function autoPullStatus(
 /** How an unattended pull ended, or why it was skipped. */
 export interface SafePullResult {
     outcome: AutoPullOutcome;
-    /** Detail for skips and failures. */
+    /** Detail for skips, failures and successful pulls with submodule warnings. */
     message?: string;
     /** Set on `success` when HEAD could be read: did the pull move it? */
     updated?: boolean;
@@ -177,19 +177,25 @@ function parseLogged<T>(text: string): T {
 }
 
 /**
- * Why `repoRoot` must not be pulled unattended now: staged or unstaged
- * changes, or a rebase, merge or cherry-pick in progress. Undefined when it
- * can be.
+ * Repair safe stale submodules and return why `repoRoot` must not be pulled
+ * unattended now, or undefined when it can be pulled.
  */
 export async function checkSafePull(repoRoot: string): Promise<SafePullResult | undefined> {
-    return parseLogged<{ skip: SafePullResult | null }>(await addon().serverGitSafePullCheck(repoRoot)).skip ?? undefined;
+    let networkEnv: Record<string, string> | undefined;
+    let credentialsError: string | undefined;
+    try {
+        networkEnv = await gitNetworkEnv(repoRoot);
+    } catch (error) {
+        credentialsError = error instanceof Error ? error.message : 'Unknown error';
+    }
+    return parseLogged<{ skip: SafePullResult | null }>(await addon().serverGitSafePullCheck(repoRoot, networkEnv, credentialsError)).skip ?? undefined;
 }
 
 /**
  * `pull --rebase` on the current branch; a rebase it leaves stopped on a
  * conflict is aborted. `job` is what the job record stores.
  */
-export async function runSafePull(repoRoot: string): Promise<{ result: SafePullResult; job: { success: boolean; error?: string } }> {
+export async function runSafePull(repoRoot: string): Promise<{ result: SafePullResult; job: { success: boolean; error?: string; output?: string } }> {
     let networkEnv: Record<string, string> | undefined;
     let credentialsError: string | undefined;
     try {

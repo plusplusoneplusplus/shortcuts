@@ -9,7 +9,7 @@
  *  - `action` is a discriminated union with one variant: `send-message`.
  *
  * The framework reuses existing plumbing rather than inventing new plumbing:
- *  - the shared `BackgroundScheduler` for timing (see `TriggerManager`)
+ *  - coc-server's pull request watches for timing (see `front-pr-watches.ts`)
  *  - `TaskQueueManager` to enqueue and `FollowUpExecutor` to deliver actions
  *  - the `cron-store.ts` SQLite persistence pattern (see `trigger-store.ts`)
  *

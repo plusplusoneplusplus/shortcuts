@@ -1,6 +1,6 @@
 //! Pull request watches with their timers in this process: every look at a pull
-//! request that coc's `trigger-manager-golden.json` recorded from the
-//! TypeScript manager leaves the same rows, and the calls Node makes.
+//! request in `fixtures/pr-watch-ticks.json`, recorded from the TypeScript
+//! manager this replaced, leaves the same rows, and the calls Node makes.
 
 mod common;
 
@@ -127,10 +127,7 @@ fn scripted(
 
 #[tokio::test]
 async fn every_recorded_look_leaves_the_same_rows() {
-    let fixture = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../coc/test/server/triggers/fixtures/trigger-manager-golden.json"
-    );
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pr-watch-ticks.json");
     let scenarios: Vec<Value> =
         serde_json::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
     let (_data, chats, database) = open();
@@ -398,14 +395,11 @@ async fn answers_a_repair_by_hand_and_the_end_of_a_fix() {
     assert!(released.event.contains("outdated fix request: the PR is merged"));
 }
 
-/// What coc's `ci-evaluation-golden.test.ts` recorded: pull requests judged by
-/// coc-native's `evaluateCiFailure`, with the logs and re-runs it asked for.
+/// Pull requests the TypeScript manager judged, with the logs and re-runs it
+/// asked for.
 #[test]
-fn judges_a_pull_request_as_node_does() {
-    let fixture = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../coc/test/server/triggers/fixtures/ci-evaluation-golden.json"
-    );
+fn judges_a_pull_request_as_recorded() {
+    let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/pr-watch-judgements.json");
     let recorded = std::fs::read_to_string(fixture).unwrap();
     let Some(Js::Arr(recorded)) = Js::parse(&recorded) else { panic!("{recorded}") };
     assert!(recorded.len() > 10);

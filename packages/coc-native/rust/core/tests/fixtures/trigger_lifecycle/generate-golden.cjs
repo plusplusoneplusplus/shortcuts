@@ -3,11 +3,11 @@
 // create-trigger-service,trigger-types,queue-action-executor}.ts before the
 // Rust port, at commit 18d293bc88):
 //   build packages/coc there (and its deps), copy its dist aside, then
-//   node generate-golden.cjs golden.json <coc>/test/server/triggers/fixtures/trigger-manager-golden.json <copy>/dist
+//   node generate-golden.cjs golden.json <rust>/server/tests/fixtures/pr-watch-ticks.json <copy>/dist
 // golden.json is replayed by tests/trigger_lifecycle.rs and coc-native's
 // test/trigger-lifecycle-boundary.test.ts; the tick scenarios (whole
-// TriggerManager runs over the real trigger store) by coc's
-// test/server/triggers/trigger-manager-golden.test.ts.
+// TriggerManager runs over the real trigger store) by coc-server's
+// tests/pr_watches.rs.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -409,7 +409,7 @@ async function main() {
 }
 
 // ---------------------------------------------------------------------------
-// Whole ticks (coc replays them through its TriggerManager); claims and
+// Whole ticks (coc-server's tests/pr_watches.rs replays them); claims and
 // routes are lifted out for the Rust replay
 // ---------------------------------------------------------------------------
 

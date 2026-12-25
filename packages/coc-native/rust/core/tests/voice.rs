@@ -231,6 +231,11 @@ fn binaries_are_found_next_to_each_other_and_in_the_managed_dir() {
 
 /// A one-request-at-a-time HTTP server answering every request with `respond(path)`.
 fn http_fixture(respond: impl Fn(&str) -> (u16, Vec<u8>) + Send + 'static) -> String {
+    http_requests(move |path, _| respond(path))
+}
+
+/// The same with `respond(path, request)`.
+fn http_requests(respond: impl Fn(&str, &str) -> (u16, Vec<u8>) + Send + 'static) -> String {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -262,7 +267,7 @@ fn http_fixture(respond: impl Fn(&str) -> (u16, Vec<u8>) + Send + 'static) -> St
             }
             let request = String::from_utf8_lossy(&buf).into_owned();
             let path = request.split_whitespace().nth(1).unwrap_or("/").to_owned();
-            let (status, body) = respond(&path);
+            let (status, body) = respond(&path, &request);
             let head = format!(
                 "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
@@ -463,7 +468,6 @@ fn whisper_cli_runs_clean_and_reports_failures() {
 #[cfg(unix)]
 #[test]
 fn warm_server_start_failures_surface() {
-    // The happy path needs a real HTTP server; the boundary test runs one.
     let dir = tempfile::tempdir().unwrap();
     let bin = script(dir.path(), "whisper-server", "exec sleep 30");
     let pool = voice::server::WhisperServerPool::new(std::time::Duration::from_secs(60));
@@ -522,5 +526,276 @@ fn engine_reports_status_and_models() {
     assert_eq!(
         (foundry.ready, foundry.live, foundry.model.as_str(), foundry.problem),
         (false, false, "whisper-tiny", None)
+    );
+}
+
+#[test]
+fn a_plain_word_is_a_term_only_when_it_is_written_like_code() {
+    for word in ["GitHub", "iOS", "coc-ios", "voice_ops", "gpt4", "a-b"] {
+        assert!(voice::is_code_like_term(word), "{word}");
+    }
+    for word in ["hello", "Hello", "PR"] {
+        assert!(!voice::is_code_like_term(word), "{word}");
+    }
+    let terms = voice::extract_dictation_terms(
+        "see https://example.com/GitHub and 3.5.2 or gpt4",
+        voice::MAX_DICTATION_TERMS,
+    );
+    assert_eq!(terms, ["gpt4"]);
+}
+
+#[test]
+fn only_words_that_sound_alike_are_swapped() {
+    for (heard, meant) in [
+        ("there", "their"),
+        ("to", "two"),
+        ("write", "right"),
+        ("no", "know"),
+        ("weight", "wait"),
+        ("cash", "cache"),
+        ("cock", "CoC"),
+        ("get hub", "GitHub"),
+        ("cube control", "kubectl"),
+        ("Jason", "JSON"),
+        ("cloud", "Claude"),
+        ("post grass", "Postgres"),
+        ("sink", "sync"),
+        ("teh", "the"),
+        ("a sink", "async"),
+    ] {
+        assert!(voice::sounds_alike(heard, meant), "{heard} -> {meant}");
+    }
+    for (heard, meant) in [
+        ("it", "is"),
+        ("the", "a"),
+        ("big", "large"),
+        ("fix", "resolve"),
+        ("delete", "keep"),
+        ("key", "CoC"),
+        ("um", "the"),
+        ("...", "and"),
+    ] {
+        assert!(!voice::sounds_alike(heard, meant), "{heard} -> {meant}");
+    }
+}
+
+#[test]
+fn an_ai_reply_changes_only_misheard_words() {
+    let apply = |text: &str, edits: &[(&str, &str)]| {
+        let edits: Vec<_> = edits
+            .iter()
+            .map(|(find, replace)| dictation_ai::DictationEdit {
+                find: (*find).into(),
+                replace: (*replace).into(),
+            })
+            .collect();
+        voice::apply_dictation_edits(text, &edits)
+    };
+    let text = "um please make the big button blue";
+    let reworded = [
+        ("big button", "large button"),
+        ("um please", "please"),
+        ("button blue", "button dark blue"),
+    ];
+    assert_eq!(apply(text, &reworded), text);
+    let overlapping = [("get hub", "GitHub"), ("hub now", "hub know")];
+    assert_eq!(apply("push to get hub now", &overlapping), "push to GitHub now");
+    // Most of it would change.
+    let text = "won too free for five six seven ate";
+    let most =
+        [("seven", "sevin"), ("too", "two"), ("for", "four"), ("free", "three"), ("five", "fife")];
+    assert_eq!(apply(text, &most), text);
+
+    let broken = r#"[1, null, {"find":"a"}, {"find":1,"replace":"b"}]"#;
+    for reply in ["", "Looks fine!", r#"[{"find":"#, r#"{"find":"a","replace":"b"}"#, broken] {
+        assert!(voice::parse_dictation_edits(reply).is_empty(), "{reply}");
+    }
+}
+
+#[test]
+fn sound_captions_are_dropped_and_what_was_said_stays() {
+    // Real whisper.cpp 1.9 (base.en / small.en) output for clips with no speech.
+    for caption in [
+        " (buzzing)\n",
+        " (machine whirring)\n",
+        " (static)\n",
+        " (crickets chirping)\n",
+        " [BLANK_AUDIO]\n",
+        " [Music]\n",
+        " [ Silence ]\n",
+        " (upbeat music).\n",
+        " - [MUSIC PLAYING]\n",
+        " *soft music*\n",
+        " (clears throat)\n",
+        " ♪ ♪\n",
+    ] {
+        assert_eq!(whisper::clean_whisper_output(caption), "", "{caption}");
+    }
+    for (out, text) in [
+        (" Run the tests (keyboard clicking) in the sandbox.", "Run the tests in the sandbox."),
+        // An unlisted "-ing" caption only at the start or end.
+        (" Run the tests.\n (water spraying)\n", "Run the tests."),
+        (" [dog barking] Run the tests.", "Run the tests."),
+    ] {
+        assert_eq!(whisper::clean_whisper_output(out), text);
+    }
+    for said in [
+        "Merge it (still pending) after lunch.",
+        "Use the branch (the one we are using)",
+        "Open the sandbox settings (the advanced ones) and turn on orchestration.",
+        "Rename the music folder (the one in assets).",
+        "Use arr[0] and call fn(noise, music) here.",
+        "Mark it *important* first.",
+    ] {
+        assert_eq!(whisper::clean_whisper_output(&format!(" {said}\n")), said);
+    }
+}
+
+/// A program named `name` in `dir` that runs one of the fake scripts with Node.
+fn fake_program(dir: &Path, name: &str, script: &str) -> String {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/voice").join(script);
+    let script = script.to_str().unwrap();
+    let path = dir.join(if cfg!(windows) { format!("{name}.cmd") } else { name.to_owned() });
+    if cfg!(windows) {
+        fs::write(&path, format!("@node \"{script}\" %*\r\n")).unwrap();
+    } else {
+        fs::write(&path, format!("#!/bin/sh\nexec node '{script}' \"$@\"\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    path.to_string_lossy().into_owned()
+}
+
+/// How often the fake server for `model` started.
+fn starts(model: &str) -> usize {
+    fs::read_to_string(format!("{model}.log")).map_or(0, |log| log.lines().count())
+}
+
+const CLIP: &[u8] = b"RIFF....WAVE";
+
+#[test]
+fn one_warm_server_is_kept_per_model_until_it_is_idle() {
+    let dir = tempfile::tempdir().unwrap();
+    let model = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    let (base, small) = (model("base.bin"), model("small.bin"));
+    let key = voice::server::ServerKey {
+        binary: fake_program(dir.path(), "whisper-server", "fake-whisper-server.cjs"),
+        model_path: base.clone(),
+        language: "en".into(),
+    };
+    let pool = voice::server::WhisperServerPool::new(std::time::Duration::from_secs(60));
+    assert_eq!(
+        pool.transcribe(&key, CLIP, Some("Open the GitHub PR for")).unwrap(),
+        "heard Open the GitHub PR for wav=true"
+    );
+    assert_eq!(pool.transcribe(&key, CLIP, None).unwrap(), "heard nothing wav=true");
+    assert!(pool.is_running());
+    assert_eq!(starts(&base), 1);
+    let args: Vec<String> = serde_json::from_str(
+        fs::read_to_string(format!("{base}.log")).unwrap().lines().next().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(args[..7], ["-m", &base, "-l", "en", "--host", "127.0.0.1", "--port"]);
+    assert_eq!(args[8], "-nt");
+
+    let other = voice::server::ServerKey { model_path: small.clone(), ..key.clone() };
+    pool.transcribe(&other, CLIP, None).unwrap();
+    assert_eq!((starts(&base), starts(&small)), (1, 1));
+    pool.stop();
+    assert!(!pool.is_running());
+
+    let pool = voice::server::WhisperServerPool::new(std::time::Duration::from_millis(300));
+    pool.transcribe(&key, CLIP, None).unwrap();
+    let started = std::time::Instant::now();
+    while pool.is_running() {
+        assert!(started.elapsed().as_secs() < 15, "the idle server still runs");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_clip_goes_to_the_warm_server_and_to_the_cli_when_that_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap();
+    let cli = fake_program(dir.path(), "whisper-cli", "fake-whisper-cli.cjs");
+    let host = http_fixture(|path| match path.ends_with("/ggml-base.en.bin") {
+        true => (200, vec![7, 7]),
+        false => (404, Vec::new()),
+    });
+    let pool = voice::server::WhisperServerPool::new(std::time::Duration::from_secs(60));
+    let transcribe = |model: Option<&str>, language: Option<&str>, prompt: Option<&str>| {
+        let config = engine::VoiceConfig {
+            enabled: Some(true),
+            whisper_path: Some(cli.clone()),
+            model: model.map(Into::into),
+            language: language.map(Into::into),
+            ..Default::default()
+        };
+        engine::transcribe_with_engine(root, &config, CLIP, prompt, &pool, Some(&host))
+    };
+    // No server beside the CLI, and a model to download first.
+    let text = |text: &str| engine::Transcript { text: text.into(), server_error: None };
+    assert_eq!(transcribe(None, None, Some("p")).unwrap(), text("cli en p"));
+    let base = whisper::whisper_model_path(root, "base.en");
+    assert_eq!(fs::read(&base).unwrap(), [7, 7]);
+    assert_eq!(
+        transcribe(Some("tiny"), None, None).unwrap_err(),
+        engine::TranscribeError::Failed("Model download failed: HTTP 404".into())
+    );
+
+    fake_program(dir.path(), "whisper-server", "fake-whisper-server.cjs");
+    assert_eq!(transcribe(None, None, Some("ctx")).unwrap(), text("heard ctx wav=true"));
+    pool.stop();
+
+    fake_program(dir.path(), "whisper-server", "no-such-script.cjs");
+    fs::write(whisper::whisper_model_path(root, "small"), "").unwrap();
+    let fell_back = transcribe(Some("small"), Some(" de "), None).unwrap();
+    assert_eq!(fell_back.text, "cli de none");
+    let error = fell_back.server_error.unwrap();
+    assert!(error.contains("exited with code 1"), "{error}");
+}
+
+#[test]
+fn foundry_local_transcribes_with_a_loaded_model() {
+    use std::sync::{Arc, Mutex};
+    let transcribe = |endpoint: &str, prompt| {
+        voice::foundry::transcribe_with_foundry(endpoint, "whisper-tiny", CLIP, prompt)
+    };
+    let refused = transcribe("http://192.168.1.2:5273", None).unwrap_err();
+    assert_eq!(refused, "Foundry Local endpoint must be on localhost");
+    assert_eq!(whisper::parse_foundry_endpoint("on http://10.0.0.5:5273"), None);
+
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let requests = Arc::clone(&seen);
+    let endpoint = http_requests(move |path, request| {
+        requests.lock().unwrap().push(request.to_owned());
+        let answer = match path {
+            "/v1/models" => {
+                r#"{"data":[{"id":"phi-4"},{"id":"openai-whisper-tiny-generic-cpu:1"}]}"#
+            }
+            _ => r#"{"text":" hello world "}"#,
+        };
+        (200, answer.into())
+    });
+    assert_eq!(transcribe(&endpoint, Some("Fix the TypeScript")).unwrap(), "hello world");
+    let seen = seen.lock().unwrap();
+    assert!(seen[0].starts_with("GET /v1/models"));
+    assert!(seen[1].starts_with("POST /v1/audio/transcriptions"));
+    for part in [
+        "name=\"model\"\r\n\r\nopenai-whisper-tiny-generic-cpu:1\r\n",
+        "name=\"prompt\"\r\n\r\nFix the TypeScript\r\n",
+        "filename=\"clip.wav\"",
+    ] {
+        assert!(seen[1].contains(part), "{part}: {}", seen[1]);
+    }
+
+    let none = http_fixture(|_| (200, br#"{"data":[{"id":"phi-4"}]}"#.to_vec()));
+    assert_eq!(
+        transcribe(&none, None).unwrap_err(),
+        "No Whisper model is available in Foundry Local. Download one first, for example: \
+         foundry model download whisper-tiny"
     );
 }

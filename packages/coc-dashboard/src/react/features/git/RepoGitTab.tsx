@@ -408,6 +408,8 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                             actions.stopPullPolling();
                             if (job.status === 'failed') {
                                 actions.setActionError(job.error || tr('git.pullFailed'));
+                            } else if (job.output) {
+                                actions.setActionError(job.output);
                             }
                         }
                     })

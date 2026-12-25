@@ -4,7 +4,7 @@
 // port, at commit 19cbacf6d7):
 //   git worktree add <tmp> 19cbacf6d7 && build packages/coc there (and its deps),
 //   node generate-golden.cjs golden.json <tmp>/packages/coc/dist
-// Rust's tests/triggers.rs and coc-native's test/triggers-boundary.test.ts
+// Rust's tests/triggers.rs
 // replay every case. The evaluator cases record the requests the old class
 // made (log fetch, reruns) with the answers it got, and the outcome.
 const fs = require('fs');

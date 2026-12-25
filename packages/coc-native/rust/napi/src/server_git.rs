@@ -281,8 +281,13 @@ async fn safe_pull_step(
 /// Why the repository must not be pulled unattended now: `{ skip, logs }`,
 /// `skip` null when it can be.
 #[napi]
-pub async fn server_git_safe_pull_check(repo_root: String) -> Result<String> {
-    safe_pull_step(repo_root, Vec::new(), None, |repo| {
+pub async fn server_git_safe_pull_check(
+    repo_root: String,
+    network_env: Option<HashMap<String, String>>,
+    credentials_error: Option<String>,
+) -> Result<String> {
+    let network_env = network_env.map(|env| env.into_iter().collect()).unwrap_or_default();
+    safe_pull_step(repo_root, network_env, credentials_error, |repo| {
         vec![("skip", safe_pull::check(repo).map_or(Js::Null, |skip| skip.to_js()))]
     })
     .await

@@ -3,14 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ pass: vi.fn() }));
 vi.mock('../src/loader', () => {
     class Store { getAuthInfo() {} }
-    class Manager { getPending() {} }
     return {
         loadNativeAddon: () => ({
             readOsSecret() {}, decodeKeychainValue() {}, mcpServerStoreKey() {},
             readCopilotMcpServerAuth() {}, clearCopilotMcpServerAuth() {},
             runMcpOauthMaintenancePass: mocks.pass,
             aadTokenEndpoint() {}, composeRefreshScope() {}, sanitizeRequestScope() {},
-            McpOauthManager: Manager, ClaudeMcpOAuthStore: Store, CodexMcpOAuthStore: Store,
+            ClaudeMcpOAuthStore: Store, CodexMcpOAuthStore: Store,
         }),
     };
 });

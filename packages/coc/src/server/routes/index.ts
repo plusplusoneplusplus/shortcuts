@@ -49,7 +49,7 @@ import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { createLanguageServerOps } from '../language-servers';
 import { createFrontVoiceOps } from '../voice/front-voice';
-import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
+import { createMissingVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
@@ -93,7 +93,7 @@ import { createSafePullDepsFactory } from '../git/safe-pull';
 import type { NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { createFrontTerminalOps } from '../terminal/front-terminals';
-import { createTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
+import { createMissingTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
@@ -102,7 +102,6 @@ import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, updateConf
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import type { TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
 import { createRemoteServers, frontOwnedRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
@@ -145,7 +144,7 @@ import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
-import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-manager';
+import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-watches';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
@@ -219,7 +218,6 @@ export interface RegisterRoutesOptions {
     decisionService?: DecisionService;
     getWsServer: () => ProcessWebSocketServer;
     queuePersistence: SqliteQueuePersistence;
-    getTerminalSessionManager?: () => TerminalSessionManager | undefined;
     resolvedConfig?: ResolvedCLIConfig;
     runtimeConfigService?: RuntimeConfigService;
     canvasExtensionRuntime?: CanvasExtensionRuntime;
@@ -720,9 +718,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const chatTerminal = createChatTerminalLauncher(undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
-    const terminalOps = storeOwner('terminals') === 'server'
-        ? createFrontTerminalOps()
-        : createTerminalOps(store, opts.getTerminalSessionManager ?? (() => undefined));
+    const terminalOps = storeOwner('terminals') === 'server' ? createFrontTerminalOps() : createMissingTerminalOps();
 
     // Queue routes receive the bridge directly for per-repo routing
     const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
@@ -744,7 +740,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    const voiceOps = (storeOwner('voice') === 'server' ? createFrontVoiceOps : createVoiceOps)({
+    const voiceOps = (storeOwner('voice') === 'server' ? createFrontVoiceOps : createMissingVoiceOps)({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
     });

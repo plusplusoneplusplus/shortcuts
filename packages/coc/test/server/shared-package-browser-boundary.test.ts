@@ -95,7 +95,12 @@ describe('server shared-runtime boundary', () => {
         const runtimeLoads: string[] = [];
         for (const pkg of ['coc', 'forge', 'coc-core', 'coc-api', 'coc-native']) {
             for (const file of files(path.join(packagesRoot, pkg, 'src'))) {
-                const emitted = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+                const text = fs.readFileSync(file, 'utf8');
+                // Transpiling only drops code, so a file that never names the
+                // package can't load it. Transpiling all ~1,200 files (11 MB)
+                // took 7.5 s alone and over 60 s in a busy CI shard.
+                if (!text.includes('@plusplusoneplusplus/coc-shared')) continue;
+                const emitted = ts.transpileModule(text, {
                     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
                 }).outputText;
                 const source = ts.createSourceFile(file, emitted, ts.ScriptTarget.Latest, true);

@@ -13,7 +13,7 @@
 
 import type { PendingMessage, ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { TriggerWatches } from '../triggers/trigger-manager';
+import type { TriggerWatches } from '../triggers/trigger-watches';
 import { processOperationAdmission } from './process-operation-admission';
 
 /** What is used of the watches here. */

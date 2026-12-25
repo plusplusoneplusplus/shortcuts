@@ -151,18 +151,6 @@ export declare class CopilotHttpPrepared {
   get dispatched(): boolean
 }
 
-/** Learned fixes on this machine, kept in one JSON file. */
-export declare class DictationFixStore {
-  constructor(file: string)
-  /** Fixes made often enough to apply, longest heard phrase first. */
-  active(): Array<VoiceLearnedFix>
-  /**
-   * Count the fixes between what was dictated and what was sent at `now`
-   * (ms); returns them. Throws when the file cannot be written.
-   */
-  record(dictated: string, sent: string, now: number): Array<VoiceLearnedFix>
-}
-
 /** Cancels one `forgeGitExec` (its `AbortSignal`). */
 export declare class ForgeGitCancellation {
   constructor()
@@ -234,17 +222,6 @@ export declare class GitPatchStore {
   /** Drop retained snapshots; pending computations cannot publish. */
   refresh(): void
   dispose(): void
-}
-
-export declare class McpOauthManager {
-  constructor(ttlMs?: number | undefined | null, nowMs?: number | undefined | null)
-  addPending(input: RegisterMcpOAuthInput, nowMs?: number | undefined | null): PendingMcpOAuth
-  getPending(id: string, nowMs?: number | undefined | null): PendingMcpOAuth | null
-  listPending(status?: string | undefined | null, processId?: string | undefined | null, workspaceId?: string | undefined | null, nowMs?: number | undefined | null): Array<PendingMcpOAuth>
-  resolve(id: string, status: string, error?: string | undefined | null, nowMs?: number | undefined | null): PendingMcpOAuth | null
-  remove(id: string): boolean
-  clear(): void
-  sweepExpired(nowMs?: number | undefined | null): void
 }
 
 /**
@@ -1374,23 +1351,6 @@ export declare class NativePrReviewStateHandle {
   removeRecentOpened(workspaceId: string, repoId: string, number: number, scope?: string | NativePrStorageScope | undefined | null): string
 }
 
-export declare class NativePty {
-  /**
-   * Spawn `options.file` on a new PTY. Throws when the PTY cannot be
-   * opened or the program cannot be started.
-   */
-  constructor(options: NativePtySpawnOptions, onEvent: (arg: NativePtyEvent) => void)
-  get pid(): number
-  /** Queue UTF-8 input for the child; dropped once it has exited. */
-  write(data: string): void
-  resize(cols: number, rows: number): void
-  /**
-   * Signal the child (`SIGHUP` by default) on Unix; terminate it on
-   * Windows, where `signal` is ignored. A no-op after the exit.
-   */
-  kill(signal?: number | undefined | null): void
-}
-
 /** One forge `QueueExecutor`'s concurrency slots and cancel marks. */
 export declare class NativeQueueExecutorStateHandle {
   /** Throws the message the executor's constructor threw. */
@@ -2095,45 +2055,6 @@ export declare class NativeTeamsUserStates {
   update(user: string, changes: Array<NativeTeamsUserChange>): NativeTeamsUserState
 }
 
-/** The session map. Timestamps (`now`) are the caller's `Date.now()`. */
-export declare class NativeTerminalRegistry {
-  /** `dataDir` enables persistence under `<dataDir>/repos/<id>/terminals`. */
-  constructor(dataDir?: string | undefined | null, maxSessions?: number | undefined | null, maxClosedSessions?: number | undefined | null)
-  get persistenceEnabled(): boolean
-  get size(): number
-  get liveSize(): number
-  sessionIds(): Array<string>
-  /** The error message for one more live session, if the cap is reached. */
-  capacityError(): string | null
-  /** Register a spawned PTY's session, persist it, and return its new id. */
-  create(workspaceId: string, shell: string, cwd: string, cols: number, rows: number, now: number): string
-  /** `false` when the session is gone: schedule no flush. */
-  recordOutput(id: string, data: string, now: number): boolean
-  /**
-   * `false` when the exit was ignored (destroyed, flushed at shutdown, or
-   * already exited).
-   */
-  recordExit(id: string, exitCode: number, now: number): boolean
-  /** `"live"` (activity stamped), `"not-found"` or `"exited"`. */
-  touchLive(id: string, now: number): string
-  setSize(id: string, cols: number, rows: number): void
-  setTitle(id: string, title: string): void
-  session(id: string): NativeTerminalSession | null
-  scrollback(id: string): NativeTerminalScrollback | null
-  /** Ids of a workspace's sessions (hydrating it first), in map order. */
-  sessionIdsByWorkspace(workspaceId: string): Array<string>
-  hydrate(workspaceId: string): void
-  planRestart(id: string, fallbackCwd: string): NativeTerminalRestartPlan
-  finishRestart(oldId: string, newId: string, now: number): boolean
-  destroy(id: string): boolean
-  /**
-   * Flush running sessions as shut down, forget all; returns the ids that
-   * were running.
-   */
-  destroyAll(now: number): Array<string>
-  flush(id: string): void
-}
-
 /** The pending `set_thread_resolved` requests. */
 export declare class NativeThreadResolveRequests {
   constructor(database: NativeDatabaseHandle)
@@ -2480,23 +2401,6 @@ export declare class TranscriptStore {
   stats(): TranscriptStoreStats
 }
 
-/** One warm whisper-server at a time, keyed by binary + model + language. */
-export declare class WhisperServerPool {
-  /** A private pool that stops its server after `idleMs` (default 3 min). */
-  constructor(idleMs?: number | undefined | null)
-  /** The process-wide pool. */
-  static shared(): WhisperServerPool
-  get isRunning(): boolean
-  stop(): void
-  /** Transcribe a WAV clip on the warm server, starting it when needed. */
-  transcribe(key: WhisperServerKey, wav: Buffer, prompt?: string | undefined | null): Promise<string>
-  /**
-   * Transcribe with the configured engine, using this pool for the warm
-   * server. Never rejects: the outcome is in the result.
-   */
-  transcribeVoice(dataDir: string, config: VoiceEngineConfig, wav: Buffer, prompt?: string | undefined | null, modelBaseUrl?: string | undefined | null): Promise<VoiceTranscript>
-}
-
 /** A work item service (GitHub issues or Azure DevOps work items). */
 export declare class WorkItemsHandle {
   static github(token: string, owner: string, repo: string, baseUrl?: string | undefined | null): WorkItemsHandle
@@ -2776,9 +2680,6 @@ export interface AnchorRelocationResult {
 
 /** `text` with the safe edits applied; the rest skipped. */
 export declare function applyDictationEdits(text: string, edits: Array<VoiceDictationEdit>): string
-
-/** Learned fixes, then code-like terms split into words or cased differently. */
-export declare function applyDictationFixes(text: string, terms: Array<string>, fixes: Array<VoiceLearnedFix>): string
 
 export declare function applyGlobalPreferencesPatchJson(existingJson: string, rawPatchJson: string): PreferencesPatchJson
 
@@ -3063,13 +2964,6 @@ export interface BrowserTakeoverState {
   error?: string
 }
 
-/** `mode` is `mixed`, `rerun-unavailable` or `already-rerun`. */
-export declare function buildCiInfraSection(prNumber: string, mode: string, jobs: Array<NativeCiInfraFailedJob>): string
-
-export declare function buildConflictGaveUpNotice(args: NativeConflictGaveUpArgs): string
-
-export declare function buildConflictHeadsUp(args: NativeConflictHeadsUpArgs): string
-
 /** The AI pass's prompt for `text`. */
 export declare function buildDictationFixPrompt(text: string, context: string | undefined | null, terms: Array<string>): string
 
@@ -3078,8 +2972,6 @@ export declare function buildDiffResolvePrompt(files: Array<ResolveCommentFile>,
 
 /** Revise one document; the model outputs the whole revised document. */
 export declare function buildDocumentResolvePrompt(displayPath: string, absolutePath: string | undefined | null, documentContent: string | undefined | null, items: Array<ResolveCommentItem>, userContext?: string | undefined | null): string
-
-export declare function buildInfraRerunNote(jobs: Array<NativeCiInfraFailedJob>): string
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
@@ -3489,9 +3381,6 @@ export interface ChecklistToolCall {
  */
 export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
 
-/** Whether the job's first failed step ran before its code was checked out. */
-export declare function ciFailedBeforeCheckout(steps?: Array<NativeCiJobStep> | undefined | null): boolean
-
 export interface CiFixCheck {
   name: string
   detailsUrl?: string
@@ -3501,12 +3390,6 @@ export interface CiFixOtherChecks {
   cancelledChecks?: readonly CiFixCheck[]
   pendingChecks?: readonly CiFixCheck[]
 }
-
-/** Stable key of a workflow run across attempts. */
-export declare function ciRunKey(run: NativeGithubActionsRun): string
-
-/** The short CI infrastructure reason of a failed job, or undefined for a real failure. */
-export declare function classifyCiInfraFailure(evidence: NativeCiJobFailureEvidence): string | null
 
 /** The account info (JSON text) as a full, unused quota window. */
 export declare function claudeAccountInfoQuota(infoJson: string): Array<ClaudeQuotaEntry>
@@ -3757,8 +3640,6 @@ export declare function cleanupOrphanOutputs(dataDir: string, processIds: Array<
 /** Drop `queue.json` entries whose process is not in `process_ids`. */
 export declare function cleanupStaleQueueEntries(dataDir: string, processIds: Array<string>): Promise<number>
 
-export declare function cleanWhisperOutput(stdout: string): string
-
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */
 export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
 
@@ -3994,9 +3875,6 @@ export interface CodexTurnInput {
   text: string
   imagePaths: Array<string>
 }
-
-/** The de-duplicated workflow runs the failing checks' `detailsUrl`s name, in order. */
-export declare function collectFailingCiRuns(detailsUrls: Array<string | undefined | null>): Array<NativeGithubActionsRun>
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
@@ -4421,9 +4299,6 @@ export declare function deleteRepoScheduleYamls(dir: string): Promise<void>
 /** Delete `<dir>/<id>.yaml`; a missing file is fine. */
 export declare function deleteScheduleYaml(dir: string, id: string): Promise<void>
 
-/** Delete a downloaded model file. False while it is downloading. */
-export declare function deleteWhisperModel(dataDir: string, model: string): boolean
-
 /** Deletes the artifacts of a workspace that is being deleted. */
 export declare function deleteWorkspaceArtifacts(dataDir: string, workspaceId: string): void
 
@@ -4614,9 +4489,6 @@ export interface DiffCommentSelection {
   endColumn: number
 }
 
-/** Word runs the user changed between what was dictated and what was sent. */
-export declare function diffDictationFixes(dictated: string, sent: string): Array<VoiceLearnedFix>
-
 /**
  * `{ events, snapshot }` (JSON text) for one poll. `previousJson` is the
  * snapshot map and `pageJson` the items, as JSON text.
@@ -4704,12 +4576,6 @@ export declare function escapeTeamsMarkdown(text: string): string
  * undefined for a model without a price.
  */
 export declare function estimateCopilotTokenCost(modelId: string, usage: CopilotTokenCounts): CopilotTokenCostBreakdown | null
-
-/**
- * Evaluate one tick of a `ci-failure` monitor: the decision, or the one
- * fact it needs first (see `core::triggers::evaluator`).
- */
-export declare function evaluateCiFailure(input: NativeCiEvaluationInput): NativeCiEvaluationStep
 
 /**
  * Whether a file can go to Claude as a base64 image block (content first,
@@ -4979,9 +4845,6 @@ export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
 export declare function extractContext(content: string, start: number, end: number, options?: AnchorMatchConfig | undefined | null): AnchorContext
 
-/** Names and code-like words in `context`, most frequent first (at most `max`, default 60). */
-export declare function extractDictationTerms(context: string, max?: number | undefined | null): Array<string>
-
 export declare function extractImages(text: string): Array<MarkdownImage>
 
 export declare function extractInlineCode(text: string): Array<InlineCode>
@@ -4990,15 +4853,6 @@ export declare function extractLinks(text: string): Array<MarkdownLink>
 
 /** Extract a 1-based selection. UTF-16, including lone surrogate units. */
 export declare function extractTextFromSelection(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number): string
-
-/** The index in `jobs` of the failed job behind a failing check, if any. */
-export declare function failedJobIndexForCheck(check: NativeCiCheck, jobs: Array<NativeCiFailedJob>): number | null
-
-/**
- * Download the failed-job logs of each run, classify the jobs and cut the
- * excerpt. Never rejects: a failing run is skipped and named in `debug`.
- */
-export declare function fetchCiFailureLogs(runs: NativeCiRunToken[], maxLines: number, maxJobLines: number, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<NativeCiLogsFetch>
 
 /**
  * Whether a file is an image, text, or opaque bytes. Without a MIME type the
@@ -5049,15 +4903,6 @@ export declare function findChatWorkspace(workspaces: Array<NativeChatWorkspace>
 export declare function findEffectiveSkillsFolder(skillDirectories?: Array<string> | undefined | null): EffectiveSkillsFolder | null
 
 export declare function findFuzzyMatch(content: string, search: string, startLine: number, options?: AnchorMatchConfig | undefined | null): FuzzyMatch | null
-
-/** The whisper-cli inside a CoC-managed install, for `platform` (default this host). */
-export declare function findManagedWhisperBinary(dataDir: string, platform?: string | undefined | null): string | null
-
-/** The whisper.cpp CLI: the configured path, else on PATH or in common dirs. */
-export declare function findWhisperBinary(configuredPath?: string | undefined | null): string | null
-
-/** `whisper-server` next to the whisper-cli binary, if it is there. */
-export declare function findWhisperServerBinary(cliBinary?: string | undefined | null): string | null
 
 /** The files under a folder. */
 export interface FolderSize {
@@ -6154,9 +5999,6 @@ export declare function isCodeFenceEnd(line: string): boolean
 
 export declare function isCodeFenceStart(line: string): CodeFenceStart
 
-/** A word speech engines tend to get wrong (GitHub, coc-ios, gpt4). */
-export declare function isCodeLikeTerm(word: string): boolean
-
 /** Whether `folder` is in the config's `trusted_folders`. */
 export declare function isCopilotFolderTrusted(configPath: string, folder: string): boolean
 
@@ -6239,8 +6081,6 @@ export declare function isValidPageCommentProcessId(id: string): boolean
 /** Whether a workspace id is letters, digits, `-` and `_` only. */
 export declare function isValidWorkspaceId(id: string): boolean
 
-export declare function isWav(bytes: Buffer): boolean
-
 export declare function isWindowsDrivePath(p: string): boolean
 
 /** `isWithinDirectory`. */
@@ -6251,8 +6091,6 @@ export declare function isWslExecutionContext(context: NativeWorkspaceExecutionC
 export declare function isWslPath(pathLike: string): boolean
 
 export declare function isWslUncPath(p: string): boolean
-
-export declare function jobFailureExcerpt(log: string, maxLines: number): string
 
 /** Indexes of the ledger rows that stay when one is added at `now`. */
 export declare function jobNoticesToKeep(created: Array<number>, now: number): Array<number>
@@ -6527,9 +6365,6 @@ export interface MarkdownHighlightResult {
   isCodeFenceStart?: boolean
   isCodeFenceEnd?: boolean
 }
-
-/** The reason of the first known infrastructure signature in `text`. */
-export declare function matchCiInfraSignature(text?: string | undefined | null): string | null
 
 /**
  * Screen one shell command against the built-in disallow list.
@@ -6931,177 +6766,6 @@ export interface NativeChatWorkspace {
   rootPath?: string
 }
 
-export interface NativeCiCheck {
-  id: string
-  name: string
-  status: string
-  detailsUrl?: string
-}
-
-export interface NativeCiCountEntry {
-  key: string
-  value: number
-}
-
-export interface NativeCiEvaluationInput {
-  state: NativeCiMonitorState
-  snapshot: NativeCiSnapshot
-  inFlight: boolean
-  manualCi: boolean
-  now: number
-  hasLogFetcher: boolean
-  hasRerunner: boolean
-  /** The log fetcher answered (`logs` is what it found, if anything). */
-  logsFetched: boolean
-  logs?: NativeCiFailureLogs
-  /** Whether each requested run was re-run, in request order. */
-  reruns?: Array<boolean>
-}
-
-export interface NativeCiEvaluationOutcome {
-  fire: boolean
-  next?: NativeCiNextState
-  changed?: boolean
-  /** `merged` or `closed`: disarm. */
-  settled?: string
-  actionPrompt?: string
-  repairKind?: string
-  prAutoFix?: NativeCiPrAutoFix
-  retryLimitReached: boolean
-  notice?: NativeCiKeyedText
-  headsUp?: NativeCiKeyedText
-}
-
-/**
- * `outcome`, or a request: `fetchLogs` (indexes of the failing checks) or
- * `rerun` (the runs to re-run, in order).
- */
-export interface NativeCiEvaluationStep {
-  kind: string
-  outcome?: NativeCiEvaluationOutcome
-  failingChecks?: Array<number>
-  runs?: Array<NativeCiRunRef>
-}
-
-export interface NativeCiFailedJob {
-  name: string
-  jobId?: string
-  run: NativeCiRunRef
-  infraReason?: string
-}
-
-export interface NativeCiFailureLogs {
-  excerpt?: string
-  jobs: Array<NativeCiFailedJob>
-}
-
-export interface NativeCiInfraFailedJob {
-  name: string
-  reason: string
-}
-
-export interface NativeCiInfraReruns {
-  sha: string
-  runs: Array<NativeCiCountEntry>
-  note?: string
-}
-
-/** What the classifier looks at for one failed job. */
-export interface NativeCiJobFailureEvidence {
-  steps?: Array<NativeCiJobStep>
-  log?: string
-  annotations?: Array<string>
-}
-
-/** One step of a GitHub Actions job. */
-export interface NativeCiJobStep {
-  name?: string
-  conclusion?: string
-  number?: number
-}
-
-export interface NativeCiKeyedText {
-  key: string
-  text: string
-}
-
-/** The failed jobs found (undefined when none) and the lines for the debug log. */
-export interface NativeCiLogsFetch {
-  logs?: NativeCiFailureLogs
-  debug: Array<string>
-}
-
-export interface NativeCiMergeability {
-  state: string
-  blockedReason?: string
-}
-
-/** The monitor fields the evaluator reads and writes; records are entry lists. */
-export interface NativeCiMonitorState {
-  lastSeenChecks: Array<NativeCiStatusEntry>
-  repairScope?: string
-  prKey?: string
-  repairStatus?: string
-  conflictAttempts?: Array<NativeCiCountEntry>
-  conflictAttemptKey?: string
-  conflictAwaitingHead?: string
-  conflictBlocked?: string
-  conflictNoticeKey?: string
-  conflictSteerKey?: string
-  attemptSha?: string
-  attemptCount?: number
-  attemptNotified?: boolean
-  ciFailureWaitSince?: number
-  infraReruns?: NativeCiInfraReruns
-}
-
-export interface NativeCiNextState {
-  /** The event keys assigned, in first-assignment order. */
-  assigned: Array<string>
-  state: NativeCiMonitorState
-}
-
-export interface NativeCiPrAutoFix {
-  kind: string
-  prNumber: string
-  prUrl?: string
-  failingChecks?: number
-}
-
-export interface NativeCiRunRef {
-  host: string
-  owner: string
-  repo: string
-  runId: string
-  attempt?: number
-  completed?: boolean
-}
-
-/** A failing workflow run and the token to read it with. */
-export interface NativeCiRunToken {
-  run: NativeGithubActionsRun
-  token: string
-}
-
-export interface NativeCiSnapshot {
-  prStatus: string
-  prNumber: string
-  prUrl?: string
-  headRef?: string
-  headSha?: string
-  baseSha?: string
-  baseRef?: string
-  prKey?: string
-  checksHeadSha?: string
-  mergeability?: NativeCiMergeability
-  checks: Array<NativeCiCheck>
-}
-
-export interface NativeCiStatusEntry {
-  key: string
-  value: string
-}
-
 /**
  * A registration: send `token` as a bearer header to `mcpUrl` (HTTP MCP) or
  * give `endpoint` and `token` to the stdio bridge child.
@@ -7120,21 +6784,6 @@ export interface NativeCompactionBatch {
   bytesAfter: number
   /** The cursor for the next batch. */
   lastId: number
-}
-
-export interface NativeConflictGaveUpArgs {
-  prNumber: string
-  reason: string
-  headRef?: string
-  baseRef?: string
-}
-
-export interface NativeConflictHeadsUpArgs {
-  prNumber: string
-  headRef?: string
-  baseRef?: string
-  headSha?: string
-  baseSha?: string
 }
 
 export interface NativeConversationSearchFilter {
@@ -7299,14 +6948,6 @@ export interface NativeForkOptions {
   keepTitle?: boolean
 }
 
-/** A GitHub Actions workflow run named by a check URL. */
-export interface NativeGithubActionsRun {
-  host: string
-  owner: string
-  repo: string
-  runId: string
-}
-
 /** A help entry supplied by a consumer with its own grammar. */
 export interface NativeHelpCommandSpec {
   group: string
@@ -7330,12 +6971,6 @@ export interface NativeHelpSegment {
 export interface NativeLabeledTaskRoot {
   absolutePath: string
   label: string
-}
-
-export interface NativeLoadedTerminalSession {
-  meta: NativeTerminalMeta
-  /** Raw scrollback bytes; empty when the `.log` is missing. */
-  scrollback: Buffer
 }
 
 export interface NativeMaskVerdict {
@@ -7614,28 +7249,6 @@ export interface NativePrStatusSnapshot {
 /** `{ storageOriginId }` of a `PullRequestStorageScopeInput`. */
 export interface NativePrStorageScope {
   storageOriginId?: string
-}
-
-/**
- * One PTY event. `kind` is `"data"` (with `data`) or `"exit"` (with
- * `exitCode`, and `signal` on Unix, `0` for a normal exit).
- */
-export interface NativePtyEvent {
-  kind: string
-  data?: string
-  exitCode?: number
-  signal?: number
-}
-
-export interface NativePtySpawnOptions {
-  file: string
-  args: Array<string>
-  /** Working directory; the current directory when absent. */
-  cwd?: string
-  /** The child's whole environment; this process's when absent. */
-  env?: Record<string, string>
-  cols: number
-  rows: number
 }
 
 /**
@@ -8351,56 +7964,6 @@ export interface NativeTeamsUserState {
   lastActiveTopic: string | null
 }
 
-/** A session's `.json` record. */
-export interface NativeTerminalMeta {
-  id: string
-  workspaceId: string
-  shell: string
-  cwd: string
-  title: string
-  createdAt: number
-  lastActivity: number
-  /** `"running"` or `"exited"`. */
-  status: string
-  exitedAt?: number
-  exitCode?: number
-  truncated: boolean
-}
-
-/**
- * `kind` is `"ok"` (with `workspaceId`, `cwd`, `cwdFallback`),
- * `"not-found"` or `"running"`.
- */
-export interface NativeTerminalRestartPlan {
-  kind: string
-  workspaceId?: string
-  cwd?: string
-  cwdFallback?: boolean
-}
-
-export interface NativeTerminalScrollback {
-  data: string
-  truncated: boolean
-}
-
-/** One session's state, without its scrollback. */
-export interface NativeTerminalSession {
-  id: string
-  workspaceId: string
-  cols: number
-  rows: number
-  shell: string
-  cwd: string
-  title: string
-  createdAt: number
-  lastActivity: number
-  status: string
-  exitedAt?: number
-  exitCode?: number
-  bufferBytes: number
-  truncated: boolean
-}
-
 export interface NativeToolInventory {
   /** `unavailable`, `pending` or `captured`. */
   state: string
@@ -8424,25 +7987,6 @@ export interface NativeTriggerActionRoute {
   durable: boolean
 }
 
-/** What the tick expected the stored trigger to still be. */
-export interface NativeTriggerClaimExpectation {
-  status: string
-  revision: number
-  lastTickAt?: string
-}
-
-export interface NativeTriggerDeliveryAdmitted {
-  patch: Array<NativeTriggerPatchOp>
-  /** Cancel the timer (a paused watch ends with this repair). */
-  disarm: boolean
-}
-
-/** Before one delivery attempt: `skip`, `exhausted` or `attempt`, with its patch. */
-export interface NativeTriggerDeliveryStart {
-  kind: string
-  patch: Array<NativeTriggerPatchOp>
-}
-
 export interface NativeTriggerMonitorReuse {
   index: number
   error?: string
@@ -8463,11 +8007,6 @@ export interface NativeTriggerPatchOp {
 export interface NativeTriggerPrHead {
   prStatus: string
   headSha?: string
-}
-
-export interface NativeTriggerRecheck {
-  id: string
-  nextTickAt: string
 }
 
 /** One `triggers` row; `event`, `action`, `binding` and `delivery` are JSON text. */
@@ -8507,22 +8046,6 @@ export interface NativeTriggerStatusChange {
   patch: Array<NativeTriggerPatchOp>
   arm: boolean
   emit: string
-  error?: string
-}
-
-export interface NativeTriggerTermination {
-  patch: Array<NativeTriggerPatchOp>
-  /** `trigger-expired` or `trigger-disarmed`. */
-  emit: string
-}
-
-/** What a tick does with the evaluator's outcome. */
-export interface NativeTriggerTickRoute {
-  /** `deliverPending`, `releaseStale`, `wait`, `fire`, `suppress` or `observe`. */
-  route: string
-  deliveryId?: string
-  reason?: string
-  /** Thrown by a manual repair. */
   error?: string
 }
 
@@ -9095,8 +8618,6 @@ export declare function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrl
 /** The edits in the model's reply; none when it is not the JSON asked for. */
 export declare function parseDictationEdits(reply: string): Array<VoiceDictationEdit>
 
-export declare function parseFoundryEndpoint(output: string): string | null
-
 /** Compactions in a journal slice (text). */
 export declare function parseFreehandJournalCompactions(text: string): Array<FreehandJournalCompaction>
 
@@ -9111,8 +8632,6 @@ export declare function parseFreehandJournalUsage(text: string, tokenLimit?: num
  * implementation rather than two that drift.
  */
 export declare function parseGitBranchStatus(output: string): Promise<GitRepositoryStatus>
-
-export declare function parseGithubActionsRun(detailsUrl?: string | undefined | null): NativeGithubActionsRun | null
 
 /**
  * Parse supplied host, WSL or remote unified-patch text on a libuv worker.
@@ -9187,28 +8706,6 @@ export declare function pauseCronEntry(cron: NativeCronEntry, reason: string, re
 export declare function peerChannelRun(opJson: string): string
 
 export declare function pendingImageRules(): NativePendingImageRules
-
-export interface PendingMcpOAuth {
-  id: string
-  serverName: string
-  serverUrl: string
-  authorizationUrl?: string
-  processId?: string
-  workspaceId?: string
-  status: string
-  createdAt: number
-  updatedAt: number
-  error?: string
-  originalMessage?: string
-  originalTurnIndex?: number
-}
-
-export declare function perJobLineBudget(jobCount: number, maxLines: number, maxJobLines: number): number
-
-/** A rough sound-alike key: "get hub" and "GitHub" both give "gtb". */
-export declare function phoneticKey(text: string): string
-
-export declare function pickFoundryWhisperModel(ids: Array<string>, preferred: string): string | null
 
 /** Indexes of the topics the local list shows, in order. */
 export declare function pickLocalChatTopics(topics: Array<NativeChatTopic>, workspaceIds: Array<string>, now: number): Array<number>
@@ -10216,17 +9713,6 @@ export declare function referenceThreadPayload(content: string): string | null
 
 export declare function referenceThreadSearchText(title: string, reason: string, summary: string): string
 
-export interface RegisterMcpOAuthInput {
-  requestId?: string
-  serverName: string
-  serverUrl: string
-  authorizationUrl?: string
-  processId?: string
-  workspaceId?: string
-  originalMessage?: string
-  originalTurnIndex?: number
-}
-
 /**
  * The failure text safe to send to a chat: one of `safeTexts`, a provider
  * limit with its reset time, or the fixed text. Never the raw error.
@@ -10461,12 +9947,6 @@ export declare function repoScheduleId(file: string): string
  * `null`.
  */
 export declare function repoScheduleOnBlockError(eventsJson?: string | undefined | null): string | null
-
-/**
- * Re-run the failed jobs of a run. Resolves the failure message, or
- * undefined once GitHub accepted it.
- */
-export declare function rerunCiFailedJobs(run: NativeGithubActionsRun, token: string, fetch?: ((request: string) => Promise<string>) | undefined | null): Promise<string | undefined>
 
 export interface ResidualTask {
   type?: string
@@ -11102,7 +10582,7 @@ export declare function serverGitSafePull(repoRoot: string, networkEnv?: Record<
  * Why the repository must not be pulled unattended now: `{ skip, logs }`,
  * `skip` null when it can be.
  */
-export declare function serverGitSafePullCheck(repoRoot: string): Promise<string>
+export declare function serverGitSafePullCheck(repoRoot: string, networkEnv?: Record<string, string> | undefined | null, credentialsError?: string | undefined | null): Promise<string>
 
 export declare function serverGitSummarizeChecks(statuses: Array<string>): string
 
@@ -11176,9 +10656,6 @@ export declare function sniffUnsupportedImageFormat(bytes: Buffer): string | nul
 
 export declare function sortPullRequestsByCreatedDesc(prs: Array<PullRequestSortFacts>): Array<number>
 
-/** Whether `meant` could have been heard as `heard`. */
-export declare function soundsAlike(heard: string, meant: string): boolean
-
 export declare function splitIntoLines(content: string): Array<string>
 
 export interface SseBuffer {
@@ -11199,12 +10676,6 @@ export declare function sshPortConflict(localPort: number, hasExpected: boolean,
 
 /** Judge each running task at `now`. */
 export declare function staleTaskVerdicts(tasks: Array<NativeStaleTaskInput>, now: number, defaultTimeoutMs: number, gracePeriodMs: number): Array<NativeStaleTaskVerdict>
-
-/** Start the one-click install in the background. False when one runs already. */
-export declare function startWhisperInstall(dataDir: string, options?: WhisperInstallOptions | undefined | null): boolean
-
-/** Start a model download in the background (`baseUrl` overrides the host). */
-export declare function startWhisperModelDownload(dataDir: string, model: string, baseUrl?: string | undefined | null): void
 
 /**
  * A timeline item as cutting sees it: `kind` is `steering`, `content` or
@@ -11739,25 +11210,6 @@ export declare function teamsRequestOutcome(state: NativeTeamsRequestState): str
 
 export declare function teamsStoreConversationId(chatId: string): string
 
-/** `<dataDir>/repos/<workspaceId>/terminals`. */
-export declare function terminalPersistenceDir(dataDir: string, workspaceId: string): string
-
-/** Every persisted session of a workspace, as `exited`; corrupt entries skipped. */
-export declare function terminalPersistenceLoad(dataDir: string, workspaceId: string): Array<NativeLoadedTerminalSession>
-
-export declare function terminalPersistenceLogPath(dataDir: string, workspaceId: string, sessionId: string): string
-
-export declare function terminalPersistenceMetaPath(dataDir: string, workspaceId: string, sessionId: string): string
-
-/** Delete both files of a session; missing files are fine. */
-export declare function terminalPersistenceRemove(dataDir: string, workspaceId: string, sessionId: string): void
-
-/** Write a session's metadata and scrollback atomically. Throws on IO errors. */
-export declare function terminalPersistenceSave(dataDir: string, meta: NativeTerminalMeta, scrollback: Buffer): void
-
-/** The dim rule a restarted session's scrollback gets, for `Date` `atMs`. */
-export declare function terminalRestartSeparator(atMs: number): string
-
 /**
  * End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
  * then SIGKILL the rest (Windows: `taskkill /T /F`). Never signals this
@@ -11822,9 +11274,6 @@ export declare function toRepoScheduleOnBlock(cron?: string | undefined | null, 
 
 export declare function toWslUncPath(p: string, distro?: string | undefined | null): string
 
-/** Transcribe a WAV clip on Foundry Local at `endpoint` (loopback only). */
-export declare function transcribeWithFoundry(endpoint: string, model: string, wav: Buffer, prompt?: string | undefined | null): Promise<string>
-
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {
   /** Directories to walk recursively. Missing directories list nothing. */
@@ -11875,40 +11324,6 @@ export declare function translatePathForHostFilesystemAsync(targetPath: string, 
 
 export declare function triggerActionRoute(triggerJson: string, hasDurableAdmission: boolean): NativeTriggerActionRoute
 
-export declare function triggerBeginDelivery(triggerJson: string, now: number): NativeTriggerDeliveryStart
-
-/** Writer admission: `null` when claimed, else the blocker text. */
-export declare function triggerClaimWriter(id: string, latestJson: string | undefined | null, expected: NativeTriggerClaimExpectation, eventJson: string, repairKind: string | undefined | null, allJson: Array<string>): string | null
-
-export declare function triggerCompleteAction(triggerJson: string, success: boolean, deliveryId?: string | undefined | null): Array<NativeTriggerPatchOp> | null
-
-export declare function triggerDeliveryAdmitted(currentJson: string, receiptId: string): NativeTriggerDeliveryAdmitted | null
-
-export declare function triggerDeliveryFailed(currentJson: string, receiptId: string, attempts: number, now: number): Array<NativeTriggerPatchOp> | null
-
-/** `skip`, `stale` or `continue`, for the trigger re-read after evaluating. */
-export declare function triggerEvaluatedGate(currentJson: string | undefined | null, revision: number, manualCi: boolean): string
-
-/** A paused monitor whose repair receipt still waits to be delivered. */
-export declare function triggerHasPendingRepair(triggerJson: string): boolean
-
-/** Whether a trigger's TTL has elapsed (`null` never expires). */
-export declare function triggerIsExpired(expiresAt: string | undefined | null, now: number): boolean
-
-/** Whether the manager keeps a timer for the trigger. */
-export declare function triggerIsWatched(triggerJson: string): boolean
-
-/** JSON text of a fresh durable repair receipt (random id). */
-export declare function triggerNewRepairDelivery(prompt: string, prAutoFixJson?: string | undefined | null, attemptSha?: string | undefined | null): string
-
-/** The trigger's poll cadence (undefined for a monitor without one). */
-export declare function triggerPollInterval(triggerJson: string): number | null
-
-/** `<prefix>:<triggerId>:<first 16 hex of sha256(key)>`. */
-export declare function triggerReceiptId(prefix: string, triggerId: string, key: string): string
-
-export declare function triggerReleaseStaleRepair(triggerJson: string, deliveryId: string, reason: string): Array<NativeTriggerPatchOp> | null
-
 export declare function triggerRemove(triggerJson: string): NativeTriggerRemoval
 
 /**
@@ -11917,24 +11332,9 @@ export declare function triggerRemove(triggerJson: string): NativeTriggerRemoval
  */
 export declare function triggerSetStatus(triggerJson: string, target: string, now: number): NativeTriggerStatusChange
 
-/** After a monitored PR merged: sibling monitors to re-check soon. */
-export declare function triggerSettledRechecks(triggerJson: string, merged: boolean, allJson: Array<string>, now: number): Array<NativeTriggerRecheck>
-
 export declare function triggerStaleRepairCheck(triggerJson: string | undefined | null, deliveryId: string, canRead: boolean, pr?: NativeTriggerPrHead | undefined | null): NativeTriggerStaleCheck
 
-export declare function triggerTerminate(triggerJson: string, status: string, reason: string, outcome?: string | undefined | null): NativeTriggerTermination
-
-/** `skip`, `expire` or `evaluate`. */
-export declare function triggerTickGate(triggerJson: string, manualCi: boolean, now: number): string
-
-export declare function triggerTickRoute(currentJson: string, fire: boolean, seenHead: string | undefined | null, manualCi: boolean): NativeTriggerTickRoute
-
 export declare function trimTrailingPathSeparators(p: string): string
-
-/** The tail of `prompt` whisper can use (at most `max` chars, default 1000). */
-export declare function trimVoicePrompt(prompt?: string | undefined | null, max?: number | undefined | null): string | null
-
-export declare function truncateToLastLines(text: string, maxLines?: number | undefined | null): string
 
 /** One provider and the process that runs its turns (`node` or `server`). */
 export interface TurnOwnerEntry {
@@ -12136,92 +11536,9 @@ export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, m
 
 export declare function visiblePromptText(text?: string | undefined | null): string
 
-/** The terms of the text around a dictation. */
-export declare function voiceContextTerms(context?: string | undefined | null): Array<string>
-
 export interface VoiceDictationEdit {
   find: string
   replace: string
-}
-
-/** `voice` in the CoC config. */
-export interface VoiceEngineConfig {
-  enabled?: boolean
-  engine?: string
-  model?: string
-  whisperPath?: string
-  language?: string
-  foundryModel?: string
-}
-
-export interface VoiceEngineStatus {
-  enabled: boolean
-  engine: string
-  ready: boolean
-  modelDownloaded?: boolean
-  download?: WhisperDownloadProgress
-  model: string
-  problem?: string
-  live: boolean
-}
-
-export interface VoiceLearnedFix {
-  heard: string
-  meant: string
-}
-
-export interface VoiceModelEntry {
-  id: string
-  sizeMB: number
-  englishOnly: boolean
-  note: string
-  recommended: boolean
-  downloaded: boolean
-  sizeBytes?: number
-  download?: WhisperDownloadProgress
-  error?: string
-}
-
-/**
- * The model list with downloads and the install state; `platform` is the
- * install target (default this host).
- */
-export declare function voiceModels(dataDir: string, config: VoiceEngineConfig, platform?: string | undefined | null): VoiceModelsList
-
-export interface VoiceModelsList {
-  selected: string
-  engine: string
-  binary?: string
-  problem?: string
-  installer: string
-  homebrewInstallCommand?: string
-  install?: WhisperInstallState
-  models: Array<VoiceModelEntry>
-}
-
-/** Engine status (Foundry Local is probed with `foundry service status`). */
-export declare function voiceStatus(dataDir: string, config: VoiceEngineConfig): Promise<VoiceEngineStatus>
-
-/**
- * Whisper's prompt for a clip (a glossary from `context`, then the text
- * before the clip), with the context terms.
- */
-export declare function voiceTranscribePrompt(rawPrompt?: string | undefined | null, context?: string | undefined | null): VoiceTranscribePrompt
-
-export interface VoiceTranscribePrompt {
-  prompt?: string
-  terms: Array<string>
-}
-
-export interface VoiceTranscript {
-  /** The transcript, when it worked. */
-  text?: string
-  /** The setup is wrong; says how to fix it. */
-  userError?: string
-  /** The engine failed. */
-  error?: string
-  /** The warm server failed and whisper-cli was used instead. */
-  serverError?: string
 }
 
 /** Milliseconds until a wakeup at `Date.parse(firesAt)` is due, never negative. */
@@ -12282,73 +11599,12 @@ export declare function watchStep(now: number, readAt: number, minIntervalMs: nu
 /** The user-safe text of a WhatsApp attachment error code, or `null`. */
 export declare function whatsAppMediaErrorMessage(code: string): string | null
 
-/** The last download error for a model. */
-export declare function whisperDownloadError(dataDir: string, model: string): string | null
-
-/** Bytes received so far for a model that is downloading. */
-export declare function whisperDownloadProgress(dataDir: string, model: string): WhisperDownloadProgress | null
-
-export interface WhisperDownloadProgress {
-  receivedBytes: number
-  totalBytes?: number
-}
-
-/** `zip`, `brew` or `none` for `platform` (default this host). */
-export declare function whisperInstaller(platform?: string | undefined | null): string
-
-/** Test overrides for the one-click install. */
-export interface WhisperInstallOptions {
-  /** `process.platform` to install for. */
-  platform?: string
-  zipUrl?: string
-  /** The `brew` to run; an empty string means Homebrew is missing. */
-  brew?: string
-  tar?: string
-}
-
-/** The current or last install for this data dir. */
-export declare function whisperInstallState(dataDir: string): WhisperInstallState | null
-
-export interface WhisperInstallState {
-  status: string
-  step: string
-  receivedBytes?: number
-  totalBytes?: number
-  error?: string
-}
-
-export declare function whisperLanguage(model: string, language?: string | undefined | null): string
-
-/** The model catalog shown in Admin > Voice, fastest to most accurate. */
-export declare function whisperModelCatalog(): Array<WhisperModelInfo>
-
-export interface WhisperModelInfo {
-  id: string
-  sizeMB: number
-  englishOnly: boolean
-  note: string
-  recommended?: boolean
-}
-
-export declare function whisperModelPath(dataDir: string, model: string): string
-
-/** Whisper's prompt: a glossary of the terms, then the text before the clip. */
-export declare function whisperPromptWithTerms(terms: Array<string>, prompt?: string | undefined | null): string | null
-
-export interface WhisperServerKey {
-  binary: string
-  modelPath: string
-  language: string
-}
-
 export interface WindowsExecutionContext {
   kind: 'windows'
   workingDirectory?: string
 }
 
 export declare function windowsPathToWslPath(p: string): string | null
-
-export declare function withCiInfraSection(promptText: string, section: string): string
 
 /** Markdown without its top-level quotations. */
 export declare function withoutMarkdownBlockquotes(text: string): string

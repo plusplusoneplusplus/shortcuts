@@ -3,8 +3,7 @@
  * publishes the host for the rest of the server.
  *
  * No language server starts until a browser attaches a document that a
- * definition claims. Follows the same factory pattern as
- * terminal-infrastructure.
+ * definition claims.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';

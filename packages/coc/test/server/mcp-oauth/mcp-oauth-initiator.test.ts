@@ -5,7 +5,7 @@
  *   1. Validate transport / URL.
  *   2. Spawn a one-off SDK session via `aiService.createClient().createSession`.
  *   3. Call `session.rpc.mcp.oauth.login({ serverName })`.
- *   4. Register a pending entry in `McpOauthManager` and return the URL.
+ *   4. Register a pending entry with the manager and return the URL.
  *
  * We stub the SDK service with a minimal mock — just enough to exercise each
  * branch. The unit under test never talks to the real Copilot SDK.
@@ -13,7 +13,7 @@
 
 import * as path from 'path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { createSignIns, type SignIns } from '../../helpers/sign-ins';
 import { CopilotCliClient } from '../../../src/agents/copilot-cli/client';
 import { initiateMcpOAuth } from '../../../src/server/mcp-oauth/mcp-oauth-initiator';
 
@@ -79,10 +79,10 @@ function makeFakeAiService(opts: {
 }
 
 describe('initiateMcpOAuth', () => {
-    let manager: McpOauthManager;
+    let manager: SignIns;
 
     beforeEach(() => {
-        manager = new McpOauthManager();
+        manager = createSignIns();
         mockReadMcpServerAuthInfo.mockReset();
         // Default: no cached token (auth required).
         mockReadMcpServerAuthInfo.mockReturnValue({ status: 'required' });
