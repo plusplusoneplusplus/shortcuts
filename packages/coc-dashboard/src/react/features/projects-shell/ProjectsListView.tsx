@@ -7,6 +7,7 @@ import { ProjectListProblem } from './ProjectListStatus';
 import { useMemo, useState } from 'react';
 import { cn } from '../../ui';
 import { projectHash, type ProjectSection, type ShellProject } from './projectsModel';
+import { SettingsFileButton } from './ProjectConfigRows';
 import { ProjectIcon } from './projectAppearance';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RemoteSectionError } from './RemoteSectionError';
@@ -52,13 +53,15 @@ function ProjectCardStatus({ status, ready }: { status: ProjectStatus | undefine
     );
 }
 
-export function ProjectsListView({ projectSections, statuses, statusesReady = true, onNewProject, onRetry, loading = false, loadError = false }: {
+export function ProjectsListView({ projectSections, statuses, statusesReady = true, onNewProject, onImportProject, onRetry, loading = false, loadError = false }: {
     projectSections: ProjectSection[];
     /** Each project's status by selection id, from data the shell already reads. Missing projects show no status line. */
     statuses?: ReadonlyMap<string, ProjectStatus>;
     /** False until thread states are known; the card then holds back the activity time, which they can change. */
     statusesReady?: boolean;
     onNewProject: () => void;
+    /** Make a project from this settings file. */
+    onImportProject: (file: File) => void;
     /** Reload the project lists (Retry on a remote server whose list failed to load). */
     onRetry?: (serverId?: string) => void | Promise<void>;
     /** True until the first project list arrives; keeps "No projects yet" from flashing. */
@@ -75,10 +78,13 @@ export function ProjectsListView({ projectSections, statuses, statusesReady = tr
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
                 <header className="flex items-center justify-between gap-3">
                     <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">{tr('projects.projects')}</h1>
-                    <button type="button" onClick={onNewProject} data-testid="projects-list-new"
-                        className="rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#333] dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
-                        {tr('projects.newProject2')}
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <SettingsFileButton onFile={onImportProject} testId="projects-list-import">{tr('projects.importProject')}</SettingsFileButton>
+                        <button type="button" onClick={onNewProject} data-testid="projects-list-new"
+                            className="rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#333] dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
+                            {tr('projects.newProject2')}
+                        </button>
+                    </div>
                 </header>
                 <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
                     {tr('projects.aProjectGroupsTheReposAnd')}

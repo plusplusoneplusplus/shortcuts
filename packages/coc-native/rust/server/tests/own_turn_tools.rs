@@ -18,6 +18,7 @@ use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
 use coc_server::turn_writes::{Line, LiveTurn};
+use coc_server::without_node::stand_in;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -25,13 +26,11 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
 const CHAT: &str = "queue_task";
-/// The tools of these turns that need Node.
-const NODE_ONLY: [&str; 1] = ["run_tool_script"];
 
 struct Setup {
     dir: tempfile::TempDir,
     stores: Stores,
-    own: OwnAnswers,
+    own: Arc<OwnAnswers>,
 }
 
 /// A server with one chat of the repo `ws`, in a folder of its own.
@@ -46,6 +45,11 @@ async fn setup(case: &Value) -> Setup {
     if case["preferences"].is_object() {
         let file = repo.join("preferences.json");
         std::fs::write(file, case["preferences"].to_string()).unwrap();
+    }
+    if case["mcp"].is_object() {
+        let settings = dir.path().join(".vscode");
+        std::fs::create_dir(&settings).unwrap();
+        std::fs::write(settings.join("mcp.json"), case["mcp"].to_string()).unwrap();
     }
     let stores = Stores::for_owners(&StoreOwners::from_env(|_| Some("server".to_owned())).unwrap());
     let live = stores.settings.as_ref().unwrap();
@@ -88,6 +92,13 @@ async fn setup(case: &Value) -> Setup {
         Default::default(),
     )
     .unwrap();
+    let own = Arc::new(own);
+    if case["config"]["canvasExtensions"]["enabled"] == true {
+        let addr = stand_in(Arc::clone(&own)).await.unwrap();
+        let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+        stores.canvas_extensions.as_ref().unwrap().connect(&node);
+        own.start_extensions("node".as_ref()).await;
+    }
     Setup { own, dir, stores }
 }
 
@@ -168,8 +179,23 @@ async fn offers_what_node_offers() {
         let mut tools = answer["tools"].as_array().unwrap().clone();
         for tool in &mut tools {
             let tool = tool.as_object_mut().unwrap();
-            assert!(!tool.remove("description").unwrap().as_str().unwrap().is_empty(), "{name}");
+            let description = tool.remove("description").unwrap();
+            assert!(!description.as_str().unwrap().is_empty(), "{name}");
             assert_eq!(tool.remove("inputSchema").unwrap()["type"], "object", "{name}");
+            if let Some(scripts) = tool.get_mut("scripts") {
+                assert_eq!(scripts["chat"], CHAT);
+                let callable = scripts["tools"].as_array().unwrap();
+                let names = |asks: bool| {
+                    let tools = callable.iter().filter(|tool| !asks || tool["approval"] == true);
+                    tools.map(|tool| tool["name"].as_str().unwrap()).collect::<Vec<_>>().join(" ")
+                };
+                *scripts = json!({ "callable": names(false), "asks": names(true) });
+                if case["mcp"].is_object() {
+                    scripts["description"] = description;
+                }
+                assert_eq!(tool.remove("context").unwrap(), Value::Null);
+                continue;
+            }
             let context = tool["context"].as_object_mut().unwrap();
             if let Some(key) = context.get("browserKey") {
                 let mut key: Value = serde_json::from_str(key.as_str().unwrap()).unwrap();
@@ -187,15 +213,15 @@ async fn offers_what_node_offers() {
                 context.insert("workingDirectory".into(), json!("$DIR"));
             }
         }
-        let mut expected = case["answer"]["tools"].as_array().unwrap().clone();
-        expected.retain(|tool| !NODE_ONLY.contains(&tool["name"].as_str().unwrap()));
-        assert_eq!(json!(tools), json!(expected), "{name}");
+        assert_eq!(json!(tools), case["answer"]["tools"], "{name}");
         let names: Vec<&Value> = tools.iter().map(|tool| &tool["name"]).collect();
         assert_eq!(answer["told"]["names"], json!(names), "{name}");
         assert_eq!(answer["overrides"], case["answer"]["overrides"], "{name}");
         assert_eq!(answer["told"]["guidance"], case["answer"]["guidance"], "{name}");
         let browser = &answer["told"]["browserGuidance"];
         assert_eq!(browser, &case["answer"]["browserGuidance"], "{name}");
+        let extensions = &answer["told"]["canvasExtensions"];
+        assert_eq!(extensions, &case["answer"]["canvasExtensions"], "{name}");
     }
 }
 

@@ -12,8 +12,9 @@
 //! more are in [`crate::own_projects`] and [`crate::own_messages`], what
 //! `create_pull_request` needs is in [`crate::own_pull_requests`].
 //!
-//! Tool scripts and the tools of canvas extensions need Node.js itself, so they
-//! are not offered.
+//! What canvas extensions bring to a turn, and what they may use of the chat's
+//! tools themselves, is in [`extensions`], and what a tool script may call in
+//! [`scripts`].
 //!
 //! A tool that the user has to approve and a dangerous command wait for the
 //! answer on a card ([`crate::own_cards`]). `ask_user` takes no secrets: the
@@ -22,14 +23,18 @@
 //! Nothing a turn's end took away can be approved later: an unknown turn is
 //! refused, and so is anything this module does not know.
 
+pub(crate) mod extensions;
+mod scripts;
+
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::logging::hostname;
 use coc_native_core::executors::tool_approval::{
     card_args, gated_tools, label, DENIED_MESSAGE, KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
-    KUSTO_COMMAND_TOOL,
+    KUSTO_COMMAND_TOOL, UNATTENDED_DENIED_MESSAGE,
 };
 use coc_native_core::executors::tool_preferences::{self, web_search_guidance_suffix, Addon};
 use coc_native_core::executors::turn_context::{
@@ -50,6 +55,7 @@ use coc_native_core::store::process_index::next_turn_index;
 use coc_native_core::store::process_ops::{
     get_conversation_turns_json, get_process_head_json, get_workspaces_json,
 };
+use coc_native_core::tool_script::TOOL_NAME;
 use coc_native_core::workspace_id::compute_workspace_id;
 use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
@@ -58,6 +64,7 @@ use uuid::Uuid;
 use crate::agent_git::comparable;
 use crate::agent_tools::questions::{list, post};
 use crate::agent_tools::tool_result;
+use crate::canvas_extensions::TOOLS as CANVAS_TOOLS;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::string;
 use crate::decisions;
@@ -89,6 +96,8 @@ pub struct OwnTurnTools {
     /// Tells this process's browsers from those of earlier ones.
     browsers: String,
     turns: Mutex<HashMap<String, Turn>>,
+    /// What runs the tool scripts.
+    node: OnceLock<OsString>,
     pub(crate) cards: Cards,
     pub(crate) projects: Projects,
     pull_requests: PullRequests,
@@ -148,6 +157,8 @@ struct Asked<'a> {
     browser_input: bool,
     /// Whether the agent may change files.
     writes: bool,
+    /// Codex runs scripts of its own.
+    scripts: bool,
 }
 
 /// The tools of a turn, before it has a name.
@@ -187,14 +198,20 @@ impl OwnTurnTools {
             identity,
             browsers: Uuid::new_v4().to_string(),
             turns: Mutex::default(),
+            node: OnceLock::new(),
             approved: Approvals::default(),
         }
+    }
+
+    /// `node` runs the tool scripts.
+    pub fn runs_with(&self, node: &OsStr) {
+        let _ = self.node.set(node.to_owned());
     }
 
     /// `turn-tools`: the turn's tools, or the `error` that stops it.
     pub async fn open(&self, body: &Value) -> Result<Value, String> {
         match self.build(&body["request"]).await {
-            Ok((turn, standard, mut answer)) => {
+            Ok((mut turn, standard, mut answer)) => {
                 if let (true, true, Some(project)) =
                     (standard, turn.place.orchestrator, &turn.workspace)
                 {
@@ -202,7 +219,14 @@ impl OwnTurnTools {
                     let digest = self.projects.digest(&turn.chat, project, carries).await;
                     answer["told"]["threadsDigest"] = json!(digest);
                 }
+                if let Err(error) = self.add_extensions(&turn, &mut answer).await {
+                    return Ok(json!({ "error": error }));
+                }
                 let name = body["turn"].as_str().ok_or("the turn has no name")?;
+                let folder = body["request"]["workingDirectory"].as_str().unwrap_or_default();
+                if let Err(error) = self.add_scripts(name, folder, &mut turn, &mut answer).await {
+                    return Ok(json!({ "error": error }));
+                }
                 self.turns().insert(name.to_owned(), turn);
                 Ok(answer)
             }
@@ -217,6 +241,9 @@ impl OwnTurnTools {
         let turn = self.turns().remove(name);
         if let Some(turn) = turn {
             self.cards.end(name, &turn.chat).await;
+        }
+        if let Some(clients) = &self.stores.mcp_client {
+            clients.end(name).await;
         }
     }
 
@@ -317,6 +344,8 @@ impl OwnTurnTools {
                 let text = |at: usize| args.get(at).filter(|arg| arg.truthy()).map(Js::js_string);
                 cancel(text(0).unwrap_or_default(), text(1)).await
             }
+            // The scripts' MCP servers are held by the turn's name.
+            Some(_) if op == "mcp.scope" => Ok(Js::from_value(&body["turn"])),
             Some(turn) => {
                 self.answer(&turn, &op, list(request.prop("args"))).await.unwrap_or_else(|| {
                     Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))
@@ -354,6 +383,38 @@ impl OwnTurnTools {
         let kusto = self.config()?.prop("kusto");
         let azure_cli = to_value(&kusto.prop("azureCli"));
         Ok(json!({ "enabled": on(&kusto, &["enabled"]), "azureCli": azure_cli }))
+    }
+
+    /// `kusto-run`: the same, and whether a canvas of this chat may run.
+    pub async fn kusto_run(&self, body: &Value) -> Result<Value, String> {
+        const TOOL: &str = "execute_kusto_query";
+        let mut answer = self.kusto_settings()?;
+        let named = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
+        let (repo, chat) = (named("repoId"), named("chatId"));
+        if answer["enabled"] != true {
+            answer["refused"] = json!("Kusto is disabled on the server host.");
+        } else {
+            let chats = self.stores.chats.as_ref().ok_or("the chat database is not open")?;
+            let owner = chats
+                .transaction(move |database| get_process_head_json(database, &chat, false))
+                .await?;
+            let owner = owner.as_deref().and_then(Js::parse).unwrap_or(Js::Undef);
+            let live = owner.prop("type") == Js::str("chat")
+                && !owner.prop("archived").truthy()
+                && owner.prop("metadata").prop("workspaceId") == Js::str(&*repo);
+            if !live {
+                answer["refused"] = json!("Kusto canvas owner chat is unavailable; open a canvas linked to a live conversation.");
+            }
+        }
+        let policy = tool_policy(&repo_data_path(&self.data_dir, &repo, "preferences.json"));
+        let has = |names: &[String]| names.iter().any(|name| name == TOOL);
+        if has(&policy.disabled) {
+            answer["denied"] = json!(format!("The {TOOL} tool is turned off for this repo."));
+        } else if has(&policy.approval_required) {
+            // Nobody is there to approve a call, as in any unattended script.
+            answer["denied"] = json!(UNATTENDED_DENIED_MESSAGE);
+        }
+        Ok(answer)
     }
 
     fn turns(&self) -> MutexGuard<'_, HashMap<String, Turn>> {
@@ -478,6 +539,7 @@ impl OwnTurnTools {
         let first = request["first"] == true;
         let payload = request["payload"].clone();
         let writes = request["mode"] != "ask";
+        let scripts = request["provider"] != "codex" && self.stores.tool_scripts.is_some();
         let (config, stores) = (self.config()?, self.stores.clone());
         let (data_dir, browsers) = (self.data_dir.clone(), self.browsers.clone());
         let identity = self.identity.clone();
@@ -503,6 +565,7 @@ impl OwnTurnTools {
                 browser_input: first
                     || context.prop("browserDemo").prop("inputAllowed") != Js::Bool(false),
                 writes,
+                scripts,
             };
             let offer = Offer {
                 stores: &stores,
@@ -532,6 +595,14 @@ impl OwnTurnTools {
             Ok((turn, standard, answer))
         };
         tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
+    }
+}
+
+/// The tools that are off in a repo, and those the user has to approve.
+fn policy(data_dir: &str, repo: Option<&str>) -> (Vec<String>, Vec<String>) {
+    match repo.map(|repo| tool_policy(&repo_data_path(data_dir, repo, "preferences.json"))) {
+        Some(policy) => (policy.disabled, policy.approval_required),
+        None => (default_disabled(), Vec::new()),
     }
 }
 
@@ -684,6 +755,11 @@ impl Offer<'_> {
             if self.stores.comments.is_some() {
                 parts.push(all(&["reply_page_comment"]));
             }
+            if self.stores.canvas_extensions.is_some()
+                && on(self.config, &["canvasExtensions", "enabled"])
+            {
+                parts.push(all(&CANVAS_TOOLS));
+            }
             if on(self.config, &["kusto", "enabled"]) {
                 parts.push(all(&["kusto_query", "execute_kusto_query", "execute_kusto_command"]));
             }
@@ -692,6 +768,9 @@ impl Offer<'_> {
         parts.extend(self.pull_requests());
         parts.extend(self.pad());
         parts.extend(self.new_pull_requests());
+        // `add_scripts` says what they may call.
+        let scripts = self.asked.scripts.then_some((TOOL_NAME, Value::Null));
+        parts.push(Part::silent(scripts.into_iter().collect()));
         Built { whole: true, ..self.chosen(parts) }
     }
 
@@ -703,14 +782,7 @@ impl Offer<'_> {
 
     /// The tools of `parts` that the repo's settings leave on.
     fn chosen(&self, parts: Vec<Part>) -> Built {
-        let policy = self
-            .asked
-            .workspace
-            .map(|repo| tool_policy(&repo_data_path(self.data_dir, repo, "preferences.json")));
-        let (mut disabled, asking) = match policy {
-            Some(policy) => (policy.disabled, policy.approval_required),
-            None => (default_disabled(), Vec::new()),
-        };
+        let (mut disabled, asking) = policy(self.data_dir, self.asked.workspace);
         let names: Vec<Vec<String>> = (parts.iter())
             .map(|part| part.tools.iter().map(|(tool, _)| (*tool).to_owned()).collect())
             .collect();

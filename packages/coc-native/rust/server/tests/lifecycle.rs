@@ -14,6 +14,7 @@ use coc_base::store_owner::ONLY_IN_SERVER;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::process::insert_process;
 use coc_native_core::store::schema;
+use coc_server::services::ONLY_HERE;
 
 const BIN: &str = env!("CARGO_BIN_EXE_coc-server");
 const WAIT: Duration = Duration::from_secs(30);
@@ -213,11 +214,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     );
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
-    // These exist only in coc-server, so no switch turns them on.
-    let own =
-        ["coc.v1.ShareService/", "ProjectService/ExportProject", "ProjectService/ImportProject"];
-    let switched = line.split(", ").filter(|method| !own.iter().any(|own| method.contains(own)));
-    let switched: Vec<_> = switched.collect();
+    let switched: Vec<_> = line.split(", ").filter(|method| !ONLY_HERE.contains(method)).collect();
     assert_eq!(
         switched,
         ["coc.v1.SettingService/CheckClaudeProxy", "coc.v1.SettingService/GetSettings"]
@@ -394,7 +391,7 @@ fn takes_other_servers_events_without_node() {
         Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &env);
     let port = front.port();
     front.line("[coc-server] ready, without Node, so these are missing:");
-    let missing = front.line("[coc-server]   - opening what phones");
+    let missing = front.line("[coc-server]   - what chats that hang");
     assert!(!missing.contains("other CoC servers"), "{missing}");
     assert!(dir.path().join("peer-channel.db").is_file());
 
@@ -658,6 +655,15 @@ fn a_config_file_it_cannot_read_stops_a_start_without_node() {
         Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &[]);
     front.line("[coc-server] CoC can't start: ");
     assert_eq!(front.wait().code(), Some(78));
+}
+
+/// The tokens of another Dev Tunnel profile are still Node's to make.
+#[test]
+fn another_dev_tunnel_profile_leaves_phones_unpaired_without_node() {
+    let env = [("COC_STORE_OWNER_PAIRINGS", "server"), ("SHORTCUTS_PROFILE", "other.json")];
+    let front = Front::without_node(&[], &env);
+    front.line("[devices] phones cannot pair: SHORTCUTS_PROFILE names another Dev Tunnel profile");
+    front.line("[coc-server] ready, without Node");
 }
 
 #[test]

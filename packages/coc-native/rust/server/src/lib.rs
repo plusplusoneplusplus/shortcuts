@@ -81,15 +81,21 @@ pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
 mod own_chat_histories;
+mod own_comments;
 mod own_mcp;
+mod own_mcp_servers;
 mod own_messages;
+mod own_pages;
 mod own_peers;
+mod own_phones;
+mod own_project_care;
 mod own_project_pauses;
 mod own_projects;
 mod own_providers;
 mod own_pull_requests;
 mod own_questions;
 mod own_queues;
+mod own_ralph;
 mod own_sandboxes;
 mod own_schedules;
 mod own_skills;
@@ -117,6 +123,7 @@ pub mod queue_place;
 pub mod remote_servers;
 pub mod repo_events;
 mod restart_recovery;
+mod review_tests;
 pub mod rpc;
 pub mod running_work;
 mod sandbox_checks;
@@ -712,6 +719,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 health_done = true;
                 if let Ok(Some((upstream, own_answers))) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
+                    if let Some(own) = &own_answers {
+                        let _ = own.here.set(node.clone());
+                    }
                     if let (Some(own), Some(here)) = (&own_answers, &turns_here) {
                         own.runs_turns(&here.turns);
                     }

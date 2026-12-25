@@ -33,11 +33,7 @@ use crate::streams;
 
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
-const NOT_MOVED: &[&str] = &[
-    "opening what phones and terminals keep, which Node's first calls do",
-    "tasks that are no chats",
-    "what chats that hang or leave commands running need, dreams",
-];
+const NOT_MOVED: &[&str] = &["what chats that hang or leave commands running need, dreams"];
 
 /// The lines that say what this process misses, for its log.
 pub fn missing(stores: &StoreOwners, services: &ServiceOwners, turns: &TurnOwners) -> Vec<String> {
@@ -114,9 +110,15 @@ fn refuse(
 /// for [`own_answer`].
 fn own_stream(req: &Request<()>) -> Option<&str> {
     let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?.strip_prefix("stream/")?;
-    let own =
-        matches!(name, "changes" | "run-task" | "page-updates" | "browser-updates" | "chat-hold")
-            || name.starts_with("canvas-");
+    let own = matches!(
+        name,
+        "changes"
+            | "run-task"
+            | "page-updates"
+            | "browser-updates"
+            | "chat-hold"
+            | "project-chat-changes"
+    ) || name.starts_with("canvas-");
     (own && !req.headers().contains_key("x-forwarded-for")).then_some(name)
 }
 
@@ -133,6 +135,7 @@ async fn answer_stream(
         let lines = match name {
             "run-task" => answers.run_task(body)?,
             "chat-hold" => answers.hold_chat(&body)?,
+            "project-chat-changes" => answers.care.follow()?,
             "page-updates" | "browser-updates" => answers.browser.follow(name)?,
             _ => answers.canvases.as_ref()?.follow(name, &body)?,
         };
@@ -152,27 +155,33 @@ async fn answer_stream(
 }
 
 /// The answer to a question this process knows. Only this process may ask: a
-/// client's request, passed on by the front, always says where it came from.
+/// client's request, passed on by the front, always says where it came from,
+/// and gets an answer only when it is about a chat that does not exist.
 async fn own_answer(
     answers: &OwnAnswers,
     req: &Request<()>,
     body: Incoming,
 ) -> Option<Response<Full<Bytes>>> {
-    if req.headers().contains_key("x-forwarded-for") {
-        return None;
-    }
+    let from_client = req.headers().contains_key("x-forwarded-for");
     let path = req.uri().path();
     if let Some(method) = path.strip_prefix("/rpc/") {
         let codec = Codec::of(req.headers().get(header::CONTENT_TYPE)?.to_str().ok()?)?;
-        let call = answers.call(method)?;
+        let call = answers.call(method).filter(|_| !from_client);
         let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
-        return match call(codec, body).await {
+        let answer = match call {
+            Some(call) => call(codec, body).await,
+            None => answers.no_such_chat(method, codec, body).await?,
+        };
+        return match answer {
             Answer::Message(message) => {
                 Some(answered(StatusCode::OK, codec.content_type(), message))
             }
             Answer::Error(error) => Some(json_answer(error.code.status(), error.json())),
             Answer::Decline => None,
         };
+    }
+    if from_client {
+        return None;
     }
     let path = path.strip_prefix(internal::PATH_PREFIX)?;
     if let Some(name) = path.strip_prefix("event/") {

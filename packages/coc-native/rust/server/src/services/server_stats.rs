@@ -15,6 +15,8 @@
 //! which is an error here as it is in Node (coc never writes one; Node's `Date`
 //! may read some such texts).
 
+use std::collections::HashMap;
+
 use bytes::Bytes;
 use coc_api::json::{Kind, Value};
 use coc_api::v1::{
@@ -23,7 +25,7 @@ use coc_api::v1::{
 };
 use coc_api::{Message, Name};
 use coc_native_core::agent_contract::{
-    AgentCostSource, PartialTokenUsage, TokenUsage as Usage,
+    AgentCostSource, PartialTokenUsage, TokenCostBreakdown as CostBreakdown, TokenUsage as Usage,
 };
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_ai::turn_performance::{
@@ -31,12 +33,12 @@ use coc_native_core::forge_ai::turn_performance::{
 };
 use coc_native_core::repo_groups::values::date_parse;
 use coc_native_core::schedules::js_trim;
-use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::sqlite::process_reads::{get_token_usage_turns, ProcessFilter};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::get_all_processes_json;
 use coc_native_core::store::turn_performance::{query_turns, TurnPerformanceFilter};
 use coc_native_core::transcripts::json::{write_js_number, write_js_string};
-use coc_native_core::usage_cost::{aggregate_token_usage_stats, usage_model_key, UsageRecord};
+use coc_native_core::usage_cost::{aggregate_token_usage_stats, usage_model_key, UsageRecord, UsageTurn};
 use prost_types::Timestamp;
 use serde_json::Value as Json;
 
@@ -61,9 +63,48 @@ pub fn token_usage(database: &Database, days: i32, time_zone: &str) -> Result<An
         .map_err(|error| failed(TOKEN_USAGE, error))?;
     let processes: Vec<Json> =
         serde_json::from_str(&json).map_err(|error| failed(TOKEN_USAGE, error))?;
+    let process_ids: Vec<String> = processes
+        .iter()
+        .filter_map(|process| process.get("id").and_then(Json::as_str).map(str::to_owned))
+        .collect();
+    let turn_rows = get_token_usage_turns(database, Some(&process_ids))
+        .map_err(|error| failed("reading stored turn usage", error))?;
+    let mut turns_by_process = HashMap::<String, Vec<StoredUsageTurn>>::new();
+    for row in turn_rows {
+        let Some(process_id) = row.get("process_id").and_then(|value| match value {
+            coc_native_core::sqlite::Value::Text(text) => Some(text.clone()),
+            _ => None,
+        }) else { continue };
+        let Some(timestamp) = row.get("timestamp").and_then(|value| match value {
+            coc_native_core::sqlite::Value::Text(text) => Some(text.clone()),
+            _ => None,
+        }) else { continue };
+        let Some(usage_json) = row.get("token_usage").and_then(|value| match value {
+            coc_native_core::sqlite::Value::Text(text) => Some(text),
+            _ => None,
+        }) else { continue };
+        let usage_json: Json = serde_json::from_str(usage_json)
+            .map_err(|error| failed("reading a turn's token usage", error))?;
+        if !usage_json.is_object() {
+            continue;
+        }
+        let usage: PartialTokenUsage = serde_json::from_value(usage_json)
+            .map_err(|error| failed("reading a turn's token usage", error))?;
+        let text = |key: &str| row.get(key).and_then(|value| match value {
+            coc_native_core::sqlite::Value::Text(text) => Some(text.clone()),
+            _ => None,
+        });
+        turns_by_process.entry(process_id).or_default().push(StoredUsageTurn {
+            timestamp,
+            model: text("model"),
+            provider: text("provider"),
+            usage,
+        });
+    }
     let mut records = Vec::new();
     for process in &processes {
-        if let Some(record) = record(process)? {
+        let id = process.get("id").and_then(Json::as_str).unwrap_or_default();
+        if let Some(record) = record(process, turns_by_process.get(id).map(Vec::as_slice).unwrap_or_default())? {
             records.push(record);
         }
     }
@@ -88,20 +129,41 @@ pub fn token_usage(database: &Database, days: i32, time_zone: &str) -> Result<An
 
 /// A stored chat's usage record, as coc-native's `records` reads it; `None`
 /// for a chat without usage.
-fn record(process: &Json) -> Result<Option<UsageRecord>, Answer> {
+struct StoredUsageTurn {
+    timestamp: String,
+    model: Option<String>,
+    provider: Option<String>,
+    usage: PartialTokenUsage,
+}
+
+fn record(process: &Json, stored_turns: &[StoredUsageTurn]) -> Result<Option<UsageRecord>, Answer> {
     let usage = match process.get("cumulativeTokenUsage") {
-        // `usage && typeof usage === 'object'`: an array reads as no counts.
-        Some(Json::Array(_)) => PartialTokenUsage::default(),
-        Some(usage @ Json::Object(_)) => serde_json::from_value(usage.clone())
-            .map_err(|error| failed("reading a chat's token usage", error))?,
-        _ => return Ok(None),
+        Some(Json::Array(_)) => None,
+        Some(usage @ Json::Object(_)) => Some(serde_json::from_value(usage.clone())
+            .map_err(|error| failed("reading a chat's token usage", error))?),
+        _ => None,
     };
     let text = |key: &str| process.get("metadata").and_then(|m| m.get(key)).and_then(Json::as_str);
+    if usage.is_none() && stored_turns.is_empty() {
+        return Ok(None);
+    }
+    let turns = stored_turns.iter().map(|turn| {
+        let model = turn.model.as_deref().filter(|model| !model.trim().is_empty())
+            .or_else(|| text("model"));
+        let provider = turn.provider.as_deref().filter(|provider| !provider.trim().is_empty())
+            .or_else(|| text("provider"));
+        UsageTurn {
+            timestamp_ms: date_parse(&turn.timestamp),
+            model_key: usage_model_key(model, provider),
+            usage: turn.usage.clone(),
+        }
+    }).collect();
     Ok(Some(UsageRecord {
         id: process.get("id").and_then(Json::as_str).unwrap_or_default().to_owned(),
         start_ms: start_ms(process.get("startTime")),
         model_key: usage_model_key(text("model"), text("provider")),
         usage,
+        turns,
     }))
 }
 
@@ -186,6 +248,42 @@ pub(super) fn token_usage_message(usage: &Usage) -> Result<TokenUsage, Answer> {
         pricing_unavailable: usage.pricing_unavailable == Some(true),
         duration_ms: usage.duration.map(whole).transpose()?,
     })
+}
+
+/// The usage in a message of another server (coc's `fromTokenUsageMessage`).
+pub(super) fn token_usage_of(message: &TokenUsage) -> Usage {
+    Usage {
+        input_tokens: message.input_tokens as f64,
+        output_tokens: message.output_tokens as f64,
+        cache_read_tokens: message.cache_read_tokens as f64,
+        cache_write_tokens: message.cache_write_tokens as f64,
+        total_tokens: message.total_tokens as f64,
+        turn_count: message.turn_count.into(),
+        cost: message.cost,
+        actual_usd_cost: message.actual_usd_cost,
+        estimated_usd_cost: message.estimated_usd_cost,
+        displayed_usd_cost: message.displayed_usd_cost,
+        displayed_usd_cost_source: match message.displayed_usd_cost_source.as_str() {
+            "native" => Some(AgentCostSource::Native),
+            "estimated" => Some(AgentCostSource::Estimated),
+            "mixed" => Some(AgentCostSource::Mixed),
+            _ => None,
+        },
+        cost_breakdown: message.cost_breakdown.as_ref().map(|b| CostBreakdown {
+            input_usd: b.input_usd,
+            cached_input_usd: b.cached_input_usd,
+            cache_write_usd: b.cache_write_usd,
+            output_usd: b.output_usd,
+        }),
+        pricing_source: Some(message.pricing_source.clone()).filter(|source| !source.is_empty()),
+        pricing_unavailable: message.pricing_unavailable.then_some(true),
+        duration: None,
+        token_limit: None,
+        current_tokens: None,
+        system_tokens: None,
+        tool_definitions_tokens: None,
+        conversation_tokens: None,
+    }
 }
 
 // ── Turn performance ────────────────────────────────────────────────────────

@@ -355,7 +355,7 @@ impl ChatReads {
 
 /// Copilot's answer. A model its own endpoint does not serve, as a chat's may
 /// be, is replaced by the default one.
-async fn ask_copilot(
+pub(crate) async fn ask_copilot(
     transforms: &Transforms,
     node: &Upstream,
     prompt: &str,

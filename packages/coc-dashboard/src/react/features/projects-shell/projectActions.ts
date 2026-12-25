@@ -42,7 +42,11 @@ export async function createProject(name: string, members: string[], baseUrl?: s
     const project = await createRepoGroup({
         name: trimmed, repoIds: members, ...(baseUrl ? {} : { runServerId: LOCAL_SANDBOX_SERVER_ID }),
     }, baseUrl);
-    // The project's workspace row, as the repo list shows it.
+    return projectWorkspace(project, baseUrl);
+}
+
+/** The project's workspace row, as the repo list shows it. */
+export async function projectWorkspace(project: Pick<Project, 'id' | 'name'>, baseUrl?: string): Promise<WorkspaceInfo> {
     const { repos } = await projectRpc(baseUrl).listRepos({ ids: [project.id], all: true });
     return repos[0] ? workspaceInfoFromRepo(repos[0]) : { id: project.id, name: project.name, rootPath: '', virtual: true } as WorkspaceInfo;
 }

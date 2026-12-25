@@ -39,7 +39,7 @@ mod messages;
 mod projects;
 pub(crate) mod questions;
 mod resolved_comments;
-mod scripts;
+pub(crate) mod scripts;
 mod timers;
 mod web_search;
 
@@ -473,6 +473,13 @@ impl AgentTools {
     fn data_dir(&self) -> Result<String, ToolError> {
         let data_dir = self.0.chats.data_dir().ok_or_else(database_closed)?;
         Ok(data_dir.to_string_lossy().into_owned())
+    }
+
+    /// Run one tool of `turn` that is answered here, whose result comes as it is.
+    pub(crate) async fn run_tool(&self, turn: &str, tool: &Tool, args: &Js) -> ToolResult {
+        let context = tool.context.as_ref().map_or(Js::Undef, Js::from_value);
+        let host = ServerHost { tools: self, node_turn: Some((turn, &tool.name)) };
+        host.run(&tool.name, args, context).await
     }
 
     fn linked_plans(&self) -> Result<&LinkedPlans, ToolError> {

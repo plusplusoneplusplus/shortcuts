@@ -566,7 +566,8 @@ impl TaskQueues {
         queues.map(&mut read).collect()
     }
 
-    /// What still runs for a task the queues know.
+    /// What still runs for a task the queues know. A chat that moved away and
+    /// back has its first task in two queues: the one that runs it counts.
     pub fn work_of(&self, id: &str) -> Option<Work> {
         let state = self.lock();
         let of = |queue: &Queue| {
@@ -578,7 +579,21 @@ impl TaskQueues {
                 runs: run.map(|run| (run.cancel.clone(), run.over.clone())),
             })
         };
-        state.queues.values().find_map(of)
+        state.queues.values().filter_map(of).max_by_key(|work| work.runs.is_some())
+    }
+
+    /// Whether an attempt for `chat` still runs, also after its task's end is
+    /// stored.
+    pub(crate) fn works_for(&self, chat: &str) -> bool {
+        let state = self.lock();
+        let mut tasks = state
+            .queues
+            .values()
+            .flat_map(|queue| queue.runs.values().filter_map(|run| queue.tasks.task(&run.task)));
+        tasks.any(|task| {
+            let first = || format!("{QUEUE_PREFIX}{}", task.prop("id").js_string());
+            chat_of(task).unwrap_or_else(first) == chat
+        })
     }
 
     /// Every task that ends from now on, once its end is stored. What ended
@@ -948,6 +963,38 @@ pub(crate) mod tests {
         node.send("cancelTask", json!(["a"]));
         assert!(node.is_stopped(2));
         assert_eq!(node.turn(2), None);
+    }
+
+    #[test]
+    fn the_work_of_a_task_is_found_where_it_runs() {
+        let mut node = Node::new();
+        let task = json!({ "id": "a", "type": "chat", "priority": "normal", "repoId": "repo",
+            "processId": "queue_a", "payload": { "kind": "chat", "mode": "ask" }, "config": {} });
+        let ops =
+            [("open", json!([100])), ("enqueue", json!([task])), ("cancelTask", json!(["a"]))];
+        // The chat moved away and back: its first task is in both sandboxes' queues.
+        for queue in [0, 2] {
+            let op = |(at, (op, args)): (usize, &(&str, Value))| {
+                let body = json!({
+                    "queue": queue, "seq": at + 1, "repoId": "old", "rootPath": "/old",
+                    "op": op, "args": args.to_string(), "made": "made", "now": NOW,
+                });
+                serde_json::from_value::<Op>(body).unwrap()
+            };
+            node.queues.apply(&ops.iter().enumerate().map(op).collect::<Vec<_>>()).unwrap();
+        }
+        node.enqueue("a", "ask");
+        assert!(!node.queues.works_for("queue_a"));
+        node.start();
+        let (cancel, _) = node.queues.work_of("a").unwrap().runs.unwrap();
+        cancel.cancel();
+        assert!(node.is_stopped(1));
+
+        node.send("forceFailTask", json!(["a", "Stopped"]));
+        assert!(node.queues.works_for("queue_a"), "marked failed, but not over");
+        node.free(1);
+        assert!(!node.queues.works_for("queue_a"));
+        assert!(node.queues.work_of("a").unwrap().runs.is_none());
     }
 
     #[test]

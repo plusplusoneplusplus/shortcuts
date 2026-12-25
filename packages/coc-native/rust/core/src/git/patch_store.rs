@@ -4,9 +4,9 @@
 use super::commit::validate_ref;
 use super::patch::{
     process_patch, process_working_tree_patch, revision_patch_args, truncate_patch,
-    working_tree_patch_outputs, PatchResult,
+    working_tree_patch_outputs_for_paths, PatchResult,
 };
-use super::{run_git, GitCommandOptions, GitError};
+use super::{run_git_patch, GitCommandOptions, GitError};
 use parking_lot::{Condvar, Mutex};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -476,8 +476,29 @@ impl PatchStore {
         max_lines: Option<i64>,
         headings: bool,
     ) -> Result<PatchResult, PatchStoreError> {
+        self.working_tree_patch_for_paths(
+            ticket,
+            scope,
+            &path.into_iter().collect::<Vec<_>>(),
+            context,
+            max_lines,
+            headings,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn working_tree_patch_for_paths(
+        &self,
+        ticket: PatchTransport,
+        scope: &str,
+        paths: &[&str],
+        context: Option<u32>,
+        max_lines: Option<i64>,
+        headings: bool,
+    ) -> Result<PatchResult, PatchStoreError> {
         let options = self.host_options(&ticket, &GitCommandOptions::default())?;
-        let outputs = working_tree_patch_outputs(&self.scope.root, scope, path, context, &options);
+        let outputs =
+            working_tree_patch_outputs_for_paths(&self.scope.root, scope, paths, context, &options);
         self.check_ticket(&ticket)?;
         self.complete_working_tree_transport(&self.scope, ticket, outputs?, max_lines, headings)
     }
@@ -502,7 +523,7 @@ impl PatchStore {
         let root = &self.scope.root;
         let run = |base: &str, head: Option<&str>, max_lines| {
             let args = revision_patch_args(mode, base, head, path, context)?;
-            run_git(root, &args, &options).map(|raw| process_patch(raw, max_lines))
+            run_git_patch(root, &args, &options).map(|raw| process_patch(raw, max_lines))
         };
         let resolve = |rev: &str| validate_ref(root, rev).ok().flatten();
         let resolved = match head {

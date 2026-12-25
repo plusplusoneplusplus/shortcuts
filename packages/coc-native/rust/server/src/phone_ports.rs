@@ -15,7 +15,8 @@
 //! `open`, which it does before it takes requests, the gate refuses everything.
 //!
 //! Node opens and closes the ports over the internal channel (coc's
-//! `server/front-phone-ports.ts`), because it runs the pairing calls.
+//! `server/front-phone-ports.ts`), because it runs the pairing calls; with no
+//! Node server, [`crate::own_phones`] does.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -262,7 +263,7 @@ impl PhonePorts {
         });
         serve!("pairing", |ports: Self, _| async move { ports.pairing().await.map(Value::from) });
         serve!("close-pairing", |ports: Self, _| async move {
-            ports.ports.lock().await.pairing = None;
+            ports.close_pairing().await;
             Ok::<_, ChannelError>(Value::Null)
         });
         serve!("tunnel", |ports: Self, _| async move { ports.tunnel().await.map(Value::from) });
@@ -293,6 +294,31 @@ impl PhonePorts {
         Ok(())
     }
 
+    /// [`Self::open`] in `data_dir`, for a public port at `host` and `port`.
+    pub(crate) async fn open_at(
+        &self,
+        data_dir: PathBuf,
+        host: &str,
+        port: u16,
+        tunnel_port: bool,
+    ) -> Result<(), ChannelError> {
+        self.open(Options { data_dir, host: host.to_owned(), port, tunnel_port }).await
+    }
+
+    /// The public port.
+    pub(crate) fn main(&self) -> Result<u16, ChannelError> {
+        self.opened().map(|(options, _)| options.port)
+    }
+
+    /// Whether Dev Tunnel phones have a port of their own.
+    pub(crate) fn has_tunnel_port(&self) -> bool {
+        self.options.get().is_some_and(|options| options.tunnel_port)
+    }
+
+    pub(crate) async fn close_pairing(&self) {
+        self.ports.lock().await.pairing = None;
+    }
+
     fn opened(&self) -> Result<(&Options, &Front), ChannelError> {
         self.options
             .get()
@@ -317,7 +343,7 @@ impl PhonePorts {
     }
 
     /// Where phones on the tailnet reach this server, listening there now.
-    async fn tailnet(&self) -> Result<SocketAddr, ChannelError> {
+    pub(crate) async fn tailnet(&self) -> Result<SocketAddr, ChannelError> {
         let (options, front) = self.opened()?;
         let address = (self.find_address)()
             .ok_or_else(|| failed("Tailscale is not running on this server"))?;
@@ -363,7 +389,7 @@ impl PhonePorts {
 
     /// The loopback port that serves only `CreateDevice`, open until
     /// `close-pairing`.
-    async fn pairing(&self) -> Result<u16, ChannelError> {
+    pub(crate) async fn pairing(&self) -> Result<u16, ChannelError> {
         let (_, front) = self.opened()?;
         let mut ports = self.ports.lock().await;
         if let Some(port) = &ports.pairing {
@@ -376,7 +402,7 @@ impl PhonePorts {
     }
 
     /// The loopback port that Dev Tunnel phones reach.
-    async fn tunnel(&self) -> Result<u16, ChannelError> {
+    pub(crate) async fn tunnel(&self) -> Result<u16, ChannelError> {
         let (options, front) = self.opened()?;
         let mut ports = self.ports.lock().await;
         if let Some(port) = &ports.tunnel {

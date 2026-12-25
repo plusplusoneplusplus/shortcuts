@@ -169,9 +169,9 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         await set({ note: 'x' }, undefined, 400);
         await set({ id: 'ws-a' }, [], 400);
         await set({ id: 'ws-a', name: 'x', url: 'y' }, undefined, 400);
-        // Node runs clones, so it answers these.
         await set({ id: 'ws-a', checkout: 'CHECKOUT_STATE_OWN' }, undefined, 400);
-        await set({ id: 'ws-a', checkout: 'CHECKOUT_STATE_CLONING' });
+        await set({ id: 'ws-a', checkout: 'CHECKOUT_STATE_CLONING', note: 'x' }, undefined, 400);
+        for (const id of ['ws-a', 'repo:none']) {await set({ id, checkout: 'CHECKOUT_STATE_CLONING' });}
         await same('UpdateContextItem', { projectId, updateMask: 'note' }, 400);
 
         for (const itemId of ['ws-c', 'repo:github.com/acme/app', 'ws-a']) {await same('DeleteContextItem', { projectId, itemId });}
@@ -179,6 +179,7 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         for (const missing of ['', 'group-none', 'ws-a']) {
             await same('CreateContextItems', { projectId: missing }, 404);
             await same('UpdateContextItem', { projectId: missing, item: { id: 'x' }, updateMask: 'note' }, 404);
+            await same('UpdateContextItem', { projectId: missing, item: { id: 'x', checkout: 'CHECKOUT_STATE_CLONING' }, updateMask: 'checkout' }, 404);
             await same('DeleteContextItem', { projectId: missing, itemId: 'x' }, 404);
         }
     });

@@ -1,8 +1,9 @@
-//! What a chat turn asks about the agents' tools when no Node server runs
-//! ([`crate::own_answers`]): the entry of its model, which Claude Code to
-//! start, which version runs in WSL, whether a provider is there, and how
-//! Copilot is asked for a small answer. Node's words for them are in coc's
-//! `server/executors/front-turns.ts`, `server/queue/front-queue.ts` and
+//! What a chat turn and the provider settings ask about the agents' tools when
+//! no Node server runs ([`crate::own_answers`]): the entry of its model, which
+//! Claude Code to start, which version runs in WSL, which providers there are,
+//! how one is installed, and how Copilot is asked for a small answer. Node's
+//! words for them are in coc's `server/executors/front-turns.ts`,
+//! `server/queue/front-queue.ts` and
 //! `server/agent-providers/front-agent-providers.ts`.
 //!
 //! A tool is looked for on every question, so one installed meanwhile is found.
@@ -13,11 +14,15 @@
 //! - Only native programs are started, never a tool's JavaScript.
 //! - Freehand stays Node's.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use tokio::time::Instant;
 
+use chrono::{DateTime, TimeDelta, Utc};
 use coc_native_core::agent_rules;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::shared_helpers;
 use serde_json::{json, Value};
 
 use crate::agent_catalog::{AgentCatalog, Asked, Launch, Models, Quota};
@@ -27,8 +32,14 @@ use crate::codex_provider::find_codex;
 use crate::copilot_clis::CliSettings;
 use crate::live_config::LiveConfig;
 use crate::one_shot::{OneShots, Question, Reply, STUCK};
+use crate::own_pages::installed;
 use crate::services::sandbox_service::{blocking, read_records};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
+
+/// How long plan usage that was read is good for choosing an agent (coc's
+/// `AGENT_PROVIDERS_QUOTA_REFRESH_INTERVAL_MS`).
+const USAGE_AGE: TimeDelta = TimeDelta::minutes(5);
 
 /// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
 const CLAUDE_VERSION: &str = "0.3.327";
@@ -42,6 +53,8 @@ pub struct OwnProviders {
     /// The coc package's `dist`: the tools are in a `node_modules` above it.
     dist: PathBuf,
     questions: OneShots,
+    /// How the last install of a provider went: its `status`, and the `error`.
+    installs: Mutex<HashMap<String, Value>>,
 }
 
 impl OwnProviders {
@@ -53,6 +66,7 @@ impl OwnProviders {
             data_dir,
             dist: dist.to_owned(),
             questions: OneShots::default(),
+            installs: Mutex::default(),
         }
     }
 
@@ -93,6 +107,46 @@ impl OwnProviders {
             }
         }
         self.catalog.fresh_quota(asked).await
+    }
+
+    /// The agent of new chats and terminals by the rules of the settings (coc's
+    /// `resolveDefaultProvider` in `server/routes/index.ts`): `provider` and why
+    /// that one. The error is why there is none.
+    pub async fn pick(&self) -> Result<Value, String> {
+        let config = self.config()?;
+        if config.prop("features").prop("autoAgentProviderRouting") != Js::Bool(true) {
+            return Err(
+                "Auto provider routing requires features.autoAgentProviderRouting: true".into()
+            );
+        }
+        let usage = match self.catalog.known_quota().filter(is_recent) {
+            Some(usage) => usage,
+            None => self.usage().await?,
+        };
+        let mut available = json!({});
+        for id in ["copilot", "codex", "claude", "freehand"] {
+            let why = match self.enabled(id)? {
+                // Why Copilot does not start is the turn's to report.
+                true if id == "copilot" => None,
+                true => self.launch(id).and_then(|launch| launch).err(),
+                false => Some(format!("{} provider is disabled.", label(id)?)),
+            };
+            available[id] = json!({ "enabled": self.enabled(id)?, "available": why.is_none() });
+            if let Some(why) = why {
+                available[id]["reason"] = json!(why);
+            }
+        }
+        let rules = value(&config.prop("agentProviderRouting").prop("auto"));
+        let known =
+            json!({ "providerAvailability": available, "quotaData": usage, "quotaStale": false });
+        let picked = shared_helpers::pick_provider(&rules, &known);
+        if picked["provider"].is_string() {
+            return Ok(picked);
+        }
+        Err(match text(&picked["error"]) {
+            "" => "Auto provider routing did not select a provider.".to_owned(),
+            error => error.to_owned(),
+        })
     }
 
     /// `claude-cli`: the Claude Code to start, or the `error` that stops the turn.
@@ -139,6 +193,108 @@ impl OwnProviders {
         Ok(json!({ "unavailable": why }))
     }
 
+    /// `agent-launch`: how `provider`'s tool starts, or the `error` why not.
+    pub fn agent_launch(&self, body: &Value) -> Value {
+        let provider = text(&body["provider"]);
+        let launch = self.check_enabled(provider).and_then(|()| self.launch(provider)?);
+        match launch {
+            Ok(launch) => json!(launch),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
+    pub(crate) fn default_provider(&self) -> Result<String, String> {
+        Ok(match self.config()?.prop("defaultProvider") {
+            Js::Str(name) if label(&name).is_ok() => name,
+            _ => "copilot".to_owned(),
+        })
+    }
+
+    /// `agent-providers`: every provider, whether it is on and its tool there;
+    /// with `check` also the tools of those that are off.
+    pub fn all(&self, config_file: &str, check: bool) -> Result<Value, String> {
+        let default = self.default_provider()?;
+        let provider = |id: &str| {
+            let on = self.enabled(id)?;
+            let found = self.launch(id).and_then(|launch| launch);
+            let error = found.as_ref().err().cloned().unwrap_or_default();
+            let there = found.is_ok();
+            let (locked, mut install) = (id == "copilot", json!({}));
+            if ["codex", "claude"].contains(&id) {
+                install = self.install_state(id, there);
+            }
+            let launch = match found {
+                Ok(launch) if on => launch,
+                _ if on => Launch { error: Some(error.clone()), ..<_>::default() },
+                _ => {
+                    let error = Some("its tool is not started here".to_owned());
+                    Launch { error, ..<_>::default() }
+                }
+            };
+            Ok(json!({
+                "id": id,
+                "label": label(id)?,
+                "enabled": on,
+                // Copilot can't be turned off; why it doesn't start is the turn's to report.
+                "available": locked || (on && there),
+                "reason": if on && !locked { &*error } else { "" },
+                "locked": locked,
+                "installStatus": text(&install["status"]),
+                "installError": text(&install["error"]),
+                "sdkAvailable": check && there,
+                "sdkError": if check { &*error } else { "" },
+                "launch": launch,
+            }))
+        };
+        let all = ["copilot", "codex", "claude", "freehand"].into_iter().map(provider);
+        Ok(json!({
+            "configPath": config_file,
+            "defaultProvider": default,
+            "providers": all.collect::<Result<Vec<_>, String>>()?,
+        }))
+    }
+
+    /// `provider-install`: what to give `npm install` and in which folder, or
+    /// the providers that can be installed.
+    pub fn install_plan(&self, provider: &str) -> Value {
+        let spec = match provider {
+            "codex" => Ok("@openai/codex-sdk".to_owned()),
+            "claude" => claude_packages().map(|all| format!("{}@{CLAUDE_VERSION}", all[0])),
+            _ => return json!({ "known": ["codex", "claude"] }),
+        };
+        // Beside `dist`, so that it lands in coc's own `node_modules`.
+        let (Ok(spec), Some(folder)) = (spec, self.dist.parent()) else {
+            return json!({ "available": false });
+        };
+        let there = matches!(self.launch(provider), Ok(Ok(_)));
+        let mut state = self.install_state(provider, there);
+        if state["status"] == "install-failed" {
+            state = json!({ "status": "not-installed" });
+        }
+        json!({ "spec": spec, "folder": folder, "status": state["status"] })
+    }
+
+    /// The event `provider-install`: how one goes.
+    pub fn installs(&self, body: &Value) {
+        let state = body["state"].as_str().and_then(|state| serde_json::from_str(state).ok());
+        if let (Some(provider), Some(state)) = (body["provider"].as_str(), state) {
+            let mut installs = self.installs.lock().unwrap_or_else(PoisonError::into_inner);
+            installs.insert(provider.to_owned(), state);
+        }
+    }
+
+    /// `there`: whether the provider's tool is.
+    fn install_state(&self, provider: &str, there: bool) -> Value {
+        let installs = self.installs.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = installs.get(provider);
+        let open =
+            |last: &&Value| ["installing", "install-failed"].contains(&text(&last["status"]));
+        match last.filter(open) {
+            Some(last) => last.clone(),
+            None => json!({ "status": if there { "installed" } else { "not-installed" } }),
+        }
+    }
+
     /// `copilot-transform`: over Copilot's own endpoint, or with its CLI, which
     /// a question with `cli` always needs.
     pub fn copilot_transform(&self, body: &Value) -> Result<Value, String> {
@@ -154,6 +310,21 @@ impl OwnProviders {
         let launch = self.launch("copilot")?;
         let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
         Ok(json!({ "transport": "sdk", "launch": launch }))
+    }
+
+    /// `prompt-completion`: the default agent, and with `launch` how its tool
+    /// starts. No agent for Freehand, which only Node can ask.
+    pub fn completes_prompts(&self, launch: bool) -> Result<Value, String> {
+        let provider = known_provider(&self.config()?.prop("defaultProvider")).unwrap_or("copilot");
+        if provider == "freehand" {
+            return Ok(json!({}));
+        }
+        if !launch {
+            return Ok(json!({ "provider": provider }));
+        }
+        let launch = self.launch(provider)?;
+        let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+        Ok(json!({ "provider": provider, "launch": launch }))
     }
 
     /// The answer of `provider`'s model, outside any chat and with no tools of
@@ -191,14 +362,17 @@ impl OwnProviders {
     }
 
     fn setting(&self, provider: &str, name: &str) -> Result<Js, String> {
+        Ok(self.config()?.prop(provider).prop(name))
+    }
+
+    fn config(&self) -> Result<Js, String> {
         let live = self.settings.as_ref().and_then(LiveConfig::snapshot);
-        let live = live.ok_or("the settings are not open here")?;
-        Ok(live.config.prop(provider).prop(name))
+        Ok(live.ok_or("the settings are not open here")?.config)
     }
 
     /// How the provider's tool starts, or why it can't. The outer error is for
     /// one that is never started here.
-    fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
+    pub(crate) fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
         Ok(match provider {
             "copilot" => CliSettings::in_folder(&self.dist)
                 .ok_or_else(|| "the home folder is not known".to_owned())
@@ -230,7 +404,7 @@ impl OwnProviders {
     fn claude(&self) -> Result<String, String> {
         let packages = claude_packages()?;
         let program = if cfg!(windows) { "claude.exe" } else { "claude" };
-        let find = |name: &String| self.installed(&format!("{name}/{program}"));
+        let find = |name: &String| installed(&self.dist, &format!("{name}/{program}"));
         if let Some(found) = packages.iter().find_map(find) {
             return Ok(found.to_string_lossy().into_owned());
         }
@@ -249,7 +423,7 @@ impl OwnProviders {
             "copilot" => format!("@github/copilot-sdk-{}-{}", platform(), arch()),
             _ => return Err(format!("{provider} does not run in WSL")),
         };
-        let file = self.installed(&format!("{package}/package.json"));
+        let file = installed(&self.dist, &format!("{package}/package.json"));
         let file = file.ok_or_else(|| format!("{package} is not installed"))?;
         let about = std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
         let about: Value = serde_json::from_slice(&about).unwrap_or_default();
@@ -257,12 +431,6 @@ impl OwnProviders {
             .as_str()
             .map(str::to_owned)
             .ok_or_else(|| format!("{} has no version", file.display()))
-    }
-
-    /// `file` in the nearest `node_modules` that has it.
-    fn installed(&self, file: &str) -> Option<PathBuf> {
-        let places = self.dist.ancestors().map(|dir| dir.join("node_modules").join(file));
-        places.into_iter().find(|place| place.is_file())
     }
 
     /// Whether `folder` belongs to a sandbox in a WSL distribution.
@@ -317,7 +485,7 @@ fn claude_packages() -> Result<Vec<String>, String> {
 }
 
 /// `process.platform`.
-fn platform() -> &'static str {
+pub(crate) fn platform() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",
@@ -332,6 +500,11 @@ fn arch() -> &'static str {
         "aarch64" => "arm64",
         other => other,
     }
+}
+
+fn is_recent(usage: &Quota) -> bool {
+    DateTime::parse_from_rfc3339(&usage.last_updated)
+        .is_ok_and(|read| Utc::now().signed_duration_since(read) < USAGE_AGE)
 }
 
 fn text(value: &Value) -> &str {
@@ -364,6 +537,7 @@ mod tests {
             data_dir: "/data".into(),
             dist,
             questions: OneShots::default(),
+            installs: Mutex::default(),
         }
     }
 

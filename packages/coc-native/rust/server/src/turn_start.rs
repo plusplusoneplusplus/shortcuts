@@ -8,12 +8,14 @@
 //! [`crate::own_queues`] stored with its task, adds the user's message and hands
 //! the turn over. Then it waits for the turn's end, and settles a chat whose turn
 //! ended without saying so in the database. What a later message of a chat needs
-//! before and after its turn is in `follow_up`.
+//! before and after its turn is in `follow_up`; a task that runs a script is in
+//! `script`.
 //!
-//! What it cannot do yet fails the task and says so: tasks that are no chats, a
-//! provider that CoC picks, and the pull request gate of plans.
+//! What it cannot do yet fails the task and says so: dreams, and the pull
+//! request gate of plans.
 
 mod follow_up;
+mod script;
 
 pub(crate) use follow_up::came_since;
 
@@ -24,9 +26,12 @@ use coc_native_core::agent_rules::{self, models};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::executors::process_lifecycle::{as_plan_file_path, settled_status, Outcome};
 use coc_native_core::executors::{chat_mode, prompt_text};
+use coc_native_core::mcp_oauth::RegisterMcpOAuthInput;
 use coc_native_core::messaging::job_ledger::is_job_origin;
 use coc_native_core::preferences::Val;
-use coc_native_core::queue_ops::create::{chat_mode as known_mode, provider as known_provider};
+use coc_native_core::queue_ops::create::{
+    chat_mode as known_mode, provider as known_provider, settle_auto_tier,
+};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Result as Stored};
 use coc_native_core::store::process_ops::{
@@ -44,9 +49,13 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, ChatLocks};
 use crate::chat_messages::values::{is_true, object, slice, string, text};
 use crate::live_config::LiveConfig;
+use crate::mcp_sign_ins::McpSignIns;
+use crate::own_mcp_servers::{signs_in, tell};
+use crate::own_providers::OwnProviders;
 use crate::running_work::RunningWork;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::sandbox_thread_asks::relay_sender;
+use crate::shell_scripts::ShellScripts;
 use crate::stores::Stores;
 use crate::task_queues::TaskQueues;
 use crate::turn_after::TurnAfter;
@@ -69,9 +78,12 @@ struct Inner {
     settings: LiveConfig,
     locks: ChatLocks,
     running_work: Option<RunningWork>,
+    sign_ins: Option<McpSignIns>,
     after: Option<TurnAfter>,
+    scripts: ShellScripts,
     data_dir: String,
     places: TurnPlaces,
+    providers: Arc<OwnProviders>,
     /// By task.
     turns: Mutex<HashMap<String, Begun>>,
 }
@@ -111,6 +123,7 @@ enum End {
 }
 
 /// A task that its queue has started.
+#[derive(Clone)]
 pub struct Started {
     queue: u64,
     folder: String,
@@ -154,16 +167,24 @@ fn cancelled() -> Value {
 
 impl TurnStarts {
     /// `None` unless this process owns the queues and the chats.
-    pub fn new(stores: &Stores, data_dir: &str, places: TurnPlaces) -> Option<Self> {
+    pub fn new(
+        stores: &Stores,
+        data_dir: &str,
+        places: TurnPlaces,
+        providers: Arc<OwnProviders>,
+    ) -> Option<Self> {
         Some(Self(Arc::new(Inner {
             chats: stores.chats.clone()?,
             queues: stores.queue.clone()?,
             settings: stores.settings.clone()?,
             locks: stores.chat_delivery.as_ref().map(ChatDelivery::locks).unwrap_or_default(),
             running_work: stores.running_work.clone(),
+            sign_ins: stores.mcp_sign_ins.clone(),
             after: stores.turn_after.clone(),
+            scripts: stores.shell_scripts.clone(),
             data_dir: data_dir.to_owned(),
             places,
+            providers,
             turns: Mutex::default(),
         })))
     }
@@ -215,6 +236,13 @@ impl Inner {
         self.turns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Where the sign-ins that a turn's MCP servers want are kept, when the
+    /// settings let CoC sign in to them.
+    fn sign_ins(&self) -> Option<&McpSignIns> {
+        let on = self.settings.snapshot().is_some_and(|settings| signs_in(&settings.config));
+        self.sign_ins.as_ref().filter(|_| on)
+    }
+
     fn database(&self) -> Result<Database, String> {
         turn_writes::TurnWrites::database(&self.chats)
     }
@@ -249,13 +277,19 @@ impl Inner {
     ) -> Value {
         let payload = started.task.prop("payload");
         let kind = text(&payload, "kind");
+        if kind == "run-script" {
+            return self.run_script(started, changed).await;
+        }
         if kind != "chat" {
             return failed(&needs_node(&format!("tasks of the kind '{kind}'")));
         }
         let later = started.later();
-        let start = match later {
-            true => self.begin_later(started).await,
-            false => self.begin(started).await,
+        let picked = if later { Ok(None) } else { self.pick_provider(started).await };
+        let started = picked.as_ref().ok().and_then(Option::as_ref).unwrap_or(started);
+        let start = match &picked {
+            Err(error) => Err(error.clone()),
+            Ok(_) if later => self.begin_later(started).await,
+            Ok(_) => self.begin(started).await,
         };
         let begun = match start {
             Ok(Start::Turn(begun)) => begun,
@@ -287,8 +321,7 @@ impl Inner {
             "processId": started.chat,
             "metadata": metadata,
             "enqueuedAt": to_value(&started.task.prop("createdAt")),
-            // Nothing here can show one yet.
-            "signIns": false,
+            "signIns": self.sign_ins().is_some(),
             "payload": payload,
             "config": started.task.prop("config").stringify().unwrap_or_else(|| "{}".to_owned()),
         }}));
@@ -317,6 +350,46 @@ impl Inner {
         }
     }
 
+    /// Choose the provider of a new chat that leaves it to CoC, with the model
+    /// of its effort tier, and store them with its task (coc's
+    /// `resolveExecutionProvider`). `None` for a chat that has its provider.
+    async fn pick_provider(&self, started: &Started) -> Result<Option<Started>, String> {
+        let mut payload = started.task.prop("payload");
+        let context = payload.prop("context");
+        let asked = is_true(&context.prop("autoProviderRouting"), "requested");
+        if !asked || known_provider(&payload.prop("provider")).is_some() {
+            return Ok(None);
+        }
+        let picked = Js::from_value(&self.providers.pick().await?);
+        let named = picked.prop("provider");
+        let provider = known_provider(&named)
+            .ok_or_else(|| format!("CoC does not know the provider {}", named.js_string()))?;
+        let mut routing = vec![("requested", Js::Bool(true))];
+        for key in
+            ["selectedByAuto", "provider", "fallbackUsed", "warnings", "decisions", "fallback"]
+        {
+            routing.push((key, picked.prop(key)));
+        }
+        payload.set("provider", Js::str(provider));
+        let routing = Js::obj(routing);
+        payload.set("context", context.spread(vec![("autoProviderRouting", routing)]));
+
+        let settings = self.settings.snapshot().ok_or("the settings are not open")?.config;
+        let of = settings.prop("models").prop("providers").prop(provider);
+        // Why there is no list is the turn's to report.
+        let models = self.providers.models(provider).await.unwrap_or_default();
+        let models = (!models.is_empty()).then(|| Js::Arr(models.to_vec()));
+        let mut config = started.task.prop("config");
+        settle_auto_tier(&mut config, provider, &of.prop("effortTiers"), models.as_ref())?;
+
+        let mut task = started.task.clone();
+        task.set("payload", payload.clone());
+        task.set("config", config.clone());
+        let chosen = Js::obj(vec![("payload", payload), ("config", config)]);
+        self.queues.make(started.queue, "amendTask", &[Js::str(&*started.id), chosen])?;
+        Ok(Some(Started { task, ..started.clone() }))
+    }
+
     /// Do what comes before a chat's first turn.
     async fn begin(&self, started: &Started) -> Result<Start, String> {
         let database = self.database()?;
@@ -334,11 +407,14 @@ impl Inner {
         let mut tools =
             tools_of(&started.chat, &workspace.unwrap_or_default(), plan.provider.clone(), 0.0);
         let (chat, task) = (started.chat.clone(), started.id.clone());
+        let agent = text(&started.task.prop("payload"), "kind") == "chat";
         let tools = blocking(&database, "the start of a chat", move |database| {
             ensure_tool_inventory_table(database)?;
             database.transaction(|| {
                 tools.turn_index = register(database, &chat, &task, plan)? as f64;
-                begin_turn(database, &tools)?;
+                if agent {
+                    begin_turn(database, &tools)?;
+                }
                 Ok(tools)
             })
         });
@@ -436,6 +512,28 @@ impl Inner {
                 }
             }
             "backgroundTasks" => self.background(&chat, &value).await?,
+            // An MCP server wants a sign-in: the pages offer it, and the message
+            // is sent again after it.
+            "signIn" => {
+                let message = self.turns().get(task).and_then(|turn| {
+                    let message = string(&turn.payload, "prompt").map(str::to_owned);
+                    message.filter(|message| !message.is_empty())
+                });
+                if let Some(sign_ins) = self.sign_ins() {
+                    let given = |key: &str| value[key].as_str().map(str::to_owned);
+                    let entry = sign_ins.add(RegisterMcpOAuthInput {
+                        request_id: given("requestId"),
+                        server_name: given("serverName").unwrap_or_default(),
+                        server_url: given("serverUrl").unwrap_or_default(),
+                        authorization_url: given("authorizationUrl"),
+                        workspace_id: Some(tools.workspace_id).filter(|repo| !repo.is_empty()),
+                        process_id: Some(chat),
+                        original_message: message,
+                        ..Default::default()
+                    });
+                    tell(&self.chats, "mcp-oauth-required", &entry);
+                }
+            }
             _ => {}
         }
         Ok(Some(json!({})))
@@ -559,9 +657,6 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
     let (own, default) = (payload.prop("provider"), config.prop("defaultProvider"));
     let named = match known_provider(&own) {
         Some(named) => named,
-        None if is_true(&context.prop("autoProviderRouting"), "requested") => {
-            return Err(needs_node("chats whose provider CoC picks"));
-        }
         None => known_provider(&default).unwrap_or("copilot"),
     };
     let model = models::resolve_for_provider(&Js::str(named), &asked.prop("model"))?;
@@ -759,8 +854,12 @@ fn register(database: &Database, chat: &str, task: &str, plan: Plan) -> Stored<u
     let Some(earlier) = earlier else {
         let id = ("id", Js::str(chat));
         let record = Js::obj(std::iter::once(id).chain(record).collect());
-        insert_process_json(database, &record.stringify().unwrap_or_default(), "[]")?;
-        return add_turns(database, chat, turns);
+        let count = turns.len();
+        let turns = turns.into_iter().enumerate();
+        let turns = turns.map(|(at, turn)| turn.spread(vec![("turnIndex", Js::Num(at as f64))]));
+        let turns = Js::Arr(turns.collect()).stringify().unwrap_or_default();
+        insert_process_json(database, &record.stringify().unwrap_or_default(), &turns)?;
+        return Ok(count);
     };
     let known = earlier.prop("metadata");
     let same = text(&known, "queueTaskId") == task;

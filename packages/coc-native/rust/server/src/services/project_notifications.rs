@@ -188,7 +188,7 @@ impl News {
                 let mut op = vec![("op", Js::str("notificationEvent")), ("change", Js::str(change))];
                 match (change, decision) {
                     ("failed", _) => op.push(("text", chat.prop("error"))),
-                    ("finished", _) => op.push(("text", chat.prop("result"))),
+                    ("finished", _) => op.push(("text", reply(chat.prop("result")))),
                     ("ask", _) => {
                         let asked = chat.prop("pendingAskUser");
                         // Answered since: nothing waits any more.
@@ -234,6 +234,17 @@ impl News {
         }
         Ok(made)
     }
+}
+
+/// What the agent said in the turn that ended with `result`: a chat's first turn
+/// is stored as JSON with its session and tokens, a later one as its text.
+fn reply(result: Js) -> Js {
+    let stored = match &result {
+        Js::Str(text) if text.starts_with('{') => Js::parse(text),
+        _ => None,
+    };
+    let said = stored.map(|stored| stored.prop("response"));
+    said.filter(|said| matches!(said, Js::Str(_))).unwrap_or(result)
 }
 
 fn run(op: Vec<(&str, Js)>) -> Read<Option<Js>> {
