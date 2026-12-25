@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
     menu: vi.fn((_template: any[]) => ({ popup: vi.fn() })), confirm: vi.fn(() => 0),
 }));
 vi.mock('electron', () => ({
-    clipboard: { availableFormats: () => [], write: vi.fn() },
     Menu: { buildFromTemplate: (...args: any[]) => mocks.menu(...args) },
     app: { on: vi.fn(), getPath: () => 'downloads' }, webContents: { getAllWebContents: () => [] },
     BrowserWindow: { fromWebContents: (sender: unknown) => mocks.windows.get(sender) },

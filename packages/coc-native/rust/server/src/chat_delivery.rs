@@ -52,7 +52,7 @@ mod steer;
 
 pub use steer::Joining;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -181,6 +181,8 @@ pub struct ChatDelivery {
     node: Arc<OnceLock<Upstream>>,
     /// The turns this process runs, if it runs any.
     turns: Arc<OnceLock<steer::Turns>>,
+    /// The waiting messages that join their turn once its agent has started.
+    early: Arc<Mutex<HashSet<String>>>,
 }
 
 impl ChatDelivery {
@@ -191,6 +193,7 @@ impl ChatDelivery {
             locks: ChatLocks::default(),
             node: Arc::default(),
             turns: Arc::default(),
+            early: Arc::default(),
         }
     }
 

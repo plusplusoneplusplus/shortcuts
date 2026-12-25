@@ -841,8 +841,10 @@ export class ProcessMessageDeliveryService {
                     : this.bridge.steerProcess!(id, steerContent, steeringId));
                 if (!steered) {
                     // No live turn accepted it (ended, settling, or provider
-                    // cannot steer); buffer for server-side drain.
+                    // cannot steer); buffer for server-side drain. An agent
+                    // that is still starting gets it as soon as it can.
                     await bufferAsPendingMessage();
+                    this.bridge.steerOnceStarted?.(id, pendingMessageId!);
                 } else {
                     steerSucceeded = true;
                     if (typeof steered === 'object') steeringBoundary = steered;

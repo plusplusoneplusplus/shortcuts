@@ -444,7 +444,7 @@ export class BrowserControlPage {
         return this.pressKey(shortcut);
     }
 
-    async pasteHtml(ref: string, write: () => void, signal: AbortSignal): Promise<void> {
+    async pasteHtml(ref: string, write: () => Promise<void>, signal: AbortSignal): Promise<void> {
         if (!this.frames) throw new Error('Rich paste requires browser frame control');
         const frames = this.frames;
         const frame = this.frameFor(ref)!;
@@ -462,7 +462,7 @@ export class BrowserControlPage {
             await run('check');
             signal.throwIfAborted();
             frames.assert(revision);
-            write();
+            await write();
             await run('check');
             signal.throwIfAborted();
             frames.assert(revision);

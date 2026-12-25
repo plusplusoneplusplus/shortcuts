@@ -50,6 +50,8 @@ export interface QueueExecutorBridge {
     cancelProcess?(processId: string): Promise<void>;
     /** Steer a running process by injecting an immediate message into its SDK session. */
     steerProcess?(processId: string, message: string, steeringId?: string, attachments?: Attachment[]): Promise<boolean | SteeringBoundary>;
+    /** Steer the waiting message in once the agent of the running turn has started, without waiting for it here. */
+    steerOnceStarted?(processId: string, pendingMessageId: string): void;
     /** End the background tasks of a running turn whose reply is finished; the turn then completes. */
     stopBackgroundTasks?(processId: string): Promise<boolean>;
     /** Update the displayName of a queue task associated with a process. */

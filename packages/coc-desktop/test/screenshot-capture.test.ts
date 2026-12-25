@@ -1053,7 +1053,7 @@ describe('dispatchAnnotationSinks (AC-04 DoD #2 — the finish dispatcher)', () 
     } {
         const order: string[] = [];
         const sinks: AnnotationSinks = {
-            writeClipboard: vi.fn(() => { order.push('clipboard'); }),
+            writeClipboard: vi.fn(async () => { order.push('clipboard'); }),
             attachToChat: vi.fn(() => { order.push('attach'); }),
             ...overrides,
         };
@@ -1072,7 +1072,7 @@ describe('dispatchAnnotationSinks (AC-04 DoD #2 — the finish dispatcher)', () 
     it('isolates each sink — a clipboard failure still lets attach run', async () => {
         const onError = vi.fn();
         const { sinks, order } = recordingSinks({
-            writeClipboard: vi.fn(() => { order.push('clipboard'); throw new Error('no clipboard'); }),
+            writeClipboard: vi.fn(async () => { order.push('clipboard'); throw new Error('no clipboard'); }),
         });
         const result = await dispatchAnnotationSinks(PNG, sinks, onError);
         expect(order).toEqual(['clipboard', 'attach']);

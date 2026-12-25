@@ -20,7 +20,7 @@
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
-const { app, BrowserWindow, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, dialog, clipboard, nativeImage } = require('electron');
 
 const DIST = path.join(__dirname, '..', '..', 'dist');
 const host = require(path.join(DIST, 'screenshot-capture-host.js'));
@@ -319,12 +319,16 @@ app.whenReady().then(async () => {
         const dialogsBeforeDone = saveCalls.length;
         await clickControl(wc, 'annotate-done');
         await sleep(700);
+        const png = (await clipboard.read()).find((item) => item.types.includes('image/png'));
+        const copied = png
+            ? nativeImage.createFromBuffer(Buffer.from(await (await png.getType('image/png')).arrayBuffer()))
+            : nativeImage.createEmpty();
         emit('done', {
             dialogsBeforeDone,
             dialogsAfterDone: saveCalls.length,
             editorClosed: editor.isDestroyed(),
-            clipboardHasImage: !clipboard.readImage().isEmpty(),
-            clipboardSize: clipboard.readImage().isEmpty() ? null : clipboard.readImage().getSize(),
+            clipboardHasImage: !copied.isEmpty(),
+            clipboardSize: copied.isEmpty() ? null : copied.getSize(),
             channels: sent.map((s) => s.channel),
             attachPayloadPrefix: (sent.find((s) => s.channel.includes('attach')) || {}).payload,
         });
