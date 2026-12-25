@@ -163,18 +163,25 @@ impl OwnProviders {
         }
     }
 
-    /// `wsl-agent`: the version to run in WSL for a chat in `folder`, missing
-    /// when its tool runs on this computer.
+    /// `wsl-agent`: [`version_in_wsl`](Self::version_in_wsl).
     pub async fn wsl_agent(&self, body: &Value) -> Value {
-        let (provider, folder) = (text(&body["provider"]), text(&body["folder"]));
-        let version = match self.is_sandbox_in_wsl(folder).await {
-            Ok(false) => return json!({}),
-            Ok(true) => self.version(provider),
-            Err(error) => Err(error),
-        };
-        match version {
-            Ok(version) => json!({ "version": version }),
+        match self.version_in_wsl(text(&body["provider"]), text(&body["folder"])).await {
+            Ok(Some(version)) => json!({ "version": version }),
+            Ok(None) => json!({}),
             Err(error) => json!({ "error": error }),
+        }
+    }
+
+    /// The version to run in WSL for `folder`; `None` when its tool runs on
+    /// this computer.
+    pub async fn version_in_wsl(
+        &self,
+        provider: &str,
+        folder: &str,
+    ) -> Result<Option<String>, String> {
+        match self.is_sandbox_in_wsl(folder).await? {
+            true => self.version(provider).map(Some),
+            false => Ok(None),
         }
     }
 
@@ -370,13 +377,15 @@ impl OwnProviders {
         Ok(live.ok_or("the settings are not open here")?.config)
     }
 
+    pub(crate) fn copilot(&self) -> Result<CliSettings, String> {
+        CliSettings::in_folder(&self.dist).ok_or_else(|| "the home folder is not known".to_owned())
+    }
+
     /// How the provider's tool starts, or why it can't. The outer error is for
     /// one that is never started here.
     pub(crate) fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
         Ok(match provider {
-            "copilot" => CliSettings::in_folder(&self.dist)
-                .ok_or_else(|| "the home folder is not known".to_owned())
-                .and_then(|settings| settings.catalog_launch()),
+            "copilot" => self.copilot().and_then(|settings| settings.catalog_launch()),
             "codex" => {
                 let proxy = self.base_url("codex")?;
                 find_codex(&self.dist).map(|program| Launch {

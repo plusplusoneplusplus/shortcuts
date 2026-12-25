@@ -32,25 +32,17 @@ use crate::own_chat_activity;
 use crate::services::{Answer, Code, Codec, ConnectError, SERVED};
 use crate::streams;
 
-/// What no switch moves: the work of the Node server that has no Rust yet.
-/// Whoever moves one takes its line out.
-const NOT_MOVED: &[&str] = &["what chats that hang need"];
-
-/// The lines that say what this process misses, for its log.
+/// The switches that leave to Node what this process then misses, for its log.
 pub fn missing(stores: &StoreOwners, services: &ServiceOwners, turns: &TurnOwners) -> Vec<String> {
     let node = StoreOwner::Node;
-    let mut switches: Vec<String> = stores
+    let mut missing: Vec<String> = stores
         .iter()
         .filter(|(_, owner)| *owner == node)
         .map(|(store, _)| store.env_var())
         .collect();
-    switches.extend(SERVED.iter().filter(|name| services.owner(name) == node).map(|s| env_var(s)));
-    switches.extend(turns.iter().filter(|(_, owner)| *owner == node).map(|(t, _)| t.env_var()));
-    let mut lines: Vec<String> = NOT_MOVED.iter().map(|&line| line.to_owned()).collect();
-    if !switches.is_empty() {
-        lines.push(format!("what these leave to Node: {}", switches.join(", ")));
-    }
-    lines
+    missing.extend(SERVED.iter().filter(|name| services.owner(name) == node).map(|s| env_var(s)));
+    missing.extend(turns.iter().filter(|(_, owner)| *owner == node).map(|(t, _)| t.env_var()));
+    missing
 }
 
 /// Take the Node server's place on a loopback port, until the runtime ends.
@@ -273,11 +265,11 @@ mod tests {
     fn names_the_switches_that_need_node() {
         let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
         let stores = StoreOwners::from_env(vars).unwrap();
-        let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default());
-        let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
-        assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
-        assert!(switches.contains("COC_SERVICE_OWNER_CHAT_SERVICE"), "{switches}");
-        assert!(switches.contains("COC_TURN_OWNER_CLAUDE"), "{switches}");
-        assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
+        let missing = missing(&stores, &ServiceOwners::default(), &TurnOwners::default());
+        let has = |switch: &str| missing.iter().any(|name| name == switch);
+        assert!(has("COC_STORE_OWNER_SQLITE"), "{missing:?}");
+        assert!(has("COC_SERVICE_OWNER_CHAT_SERVICE"), "{missing:?}");
+        assert!(has("COC_TURN_OWNER_CLAUDE"), "{missing:?}");
+        assert!(!has("COC_STORE_OWNER_SETTINGS"), "{missing:?}");
     }
 }

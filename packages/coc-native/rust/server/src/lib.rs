@@ -899,9 +899,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.start_extensions(&command.node).await;
                         answers.begin().await;
                         own = Some(answers);
-                        eprintln!("[coc-server] ready, without Node, so these are missing:");
-                        for line in missing() {
-                            eprintln!("[coc-server]   - {line}");
+                        eprintln!("[coc-server] ready, without Node");
+                        let missing = missing();
+                        if !missing.is_empty() {
+                            eprintln!(
+                                "[coc-server] missing is what these leave to Node: {}",
+                                missing.join(", ")
+                            );
                         }
                         continue;
                     }
