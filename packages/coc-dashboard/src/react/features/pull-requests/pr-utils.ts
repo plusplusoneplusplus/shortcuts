@@ -139,6 +139,8 @@ export interface PullRequest {
     diffStats?: PullRequestDiffStats;
     /** Auto-merge configuration and state. */
     autoMerge?: PullRequestAutoMerge;
+    /** Whether the provider can merge it now (detail only). */
+    mergeability?: { state: 'unknown' | 'mergeable' | 'conflicting' | 'blocked' };
 }
 
 export interface StatusBadge {

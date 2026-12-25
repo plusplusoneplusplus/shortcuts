@@ -299,6 +299,16 @@ export function prReads(client: CocClient) {
             await call(() => rpc.setAutoMerge({ ...key(prId, o), enabled, mergeMethod: o.mergeMethod ?? '' }, opts(o)));
             return { enabled };
         },
+        /** Merges the pull request; refused with the provider's reason when it can't be merged. */
+        async mergeForOrigin(_originId: string, prId: string, o: PrReadOptions & { mergeMethod: string; expectedHeadSha?: string; deleteSourceBranch?: boolean }) {
+            const r = await call(() => rpc.mergePullRequest({
+                ...key(prId, o),
+                mergeMethod: o.mergeMethod,
+                expectedHeadSha: o.expectedHeadSha ?? '',
+                deleteSourceBranch: o.deleteSourceBranch === true,
+            }, opts(o)));
+            return { merged: r.state === PullRequestState.MERGED, ...(r.mergeCommitSha ? { mergeCommitSha: r.mergeCommitSha } : {}) };
+        },
 
         /** One page of a repo's pull requests, newest first, in the provider JSON shape. */
         async listForOrigin(_originId: string, o: PrListOptions, init?: { signal?: AbortSignal }) {

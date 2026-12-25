@@ -231,5 +231,21 @@
     "nameFailed": "{{name}} failed.",
     "threadId": "thread {{id}}",
     "countTopics_one": "{{count}} topic",
-    "countTopics_other": "{{count}} topics"
+    "countTopics_other": "{{count}} topics",
+    "merge": "Merge",
+    "merging": "Merging…",
+    "mergePullRequest": "Merge pull request",
+    "mergeConfirm": "Merge {{name}} into {{target}} with “{{method}}”?",
+    "mergeMethod": "Method",
+    "squashAndMerge": "Squash and merge",
+    "mergeCommit": "Merge commit",
+    "rebaseAndMerge": "Rebase and merge",
+    "deleteBranchAfterMerge": "Delete the branch after merging",
+    "mergeStarted": "The merge has started and finishes shortly.",
+    "mergeFailed": "The merge failed.",
+    "mergeBlockedNotOpen": "Not open",
+    "mergeBlockedDraft": "Still a draft",
+    "mergeBlockedConflicts": "Has conflicts",
+    "mergeBlockedChecksFailing": "Checks are failing",
+    "mergeBlockedChecksRunning": "Checks are still running"
 }
