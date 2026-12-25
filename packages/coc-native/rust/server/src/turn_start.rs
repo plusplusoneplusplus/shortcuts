@@ -26,6 +26,7 @@ use coc_native_core::agent_rules::{self, models};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::executors::process_lifecycle::{as_plan_file_path, settled_status, Outcome};
 use coc_native_core::executors::{chat_mode, prompt_text};
+use coc_native_core::mcp_oauth::RegisterMcpOAuthInput;
 use coc_native_core::messaging::job_ledger::is_job_origin;
 use coc_native_core::preferences::Val;
 use coc_native_core::queue_ops::create::{chat_mode as known_mode, provider as known_provider};
@@ -46,6 +47,8 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, ChatLocks};
 use crate::chat_messages::values::{is_true, object, slice, string, text};
 use crate::live_config::LiveConfig;
+use crate::mcp_sign_ins::McpSignIns;
+use crate::own_mcp_servers::{signs_in, tell};
 use crate::running_work::RunningWork;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::sandbox_thread_asks::relay_sender;
@@ -72,6 +75,7 @@ struct Inner {
     settings: LiveConfig,
     locks: ChatLocks,
     running_work: Option<RunningWork>,
+    sign_ins: Option<McpSignIns>,
     after: Option<TurnAfter>,
     scripts: ShellScripts,
     data_dir: String,
@@ -165,6 +169,7 @@ impl TurnStarts {
             settings: stores.settings.clone()?,
             locks: stores.chat_delivery.as_ref().map(ChatDelivery::locks).unwrap_or_default(),
             running_work: stores.running_work.clone(),
+            sign_ins: stores.mcp_sign_ins.clone(),
             after: stores.turn_after.clone(),
             scripts: stores.shell_scripts.clone(),
             data_dir: data_dir.to_owned(),
@@ -218,6 +223,13 @@ impl TurnStarts {
 impl Inner {
     fn turns(&self) -> MutexGuard<'_, HashMap<String, Begun>> {
         self.turns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Where the sign-ins that a turn's MCP servers want are kept, when the
+    /// settings let CoC sign in to them.
+    fn sign_ins(&self) -> Option<&McpSignIns> {
+        let on = self.settings.snapshot().is_some_and(|settings| signs_in(&settings.config));
+        self.sign_ins.as_ref().filter(|_| on)
     }
 
     fn database(&self) -> Result<Database, String> {
@@ -295,8 +307,7 @@ impl Inner {
             "processId": started.chat,
             "metadata": metadata,
             "enqueuedAt": to_value(&started.task.prop("createdAt")),
-            // Nothing here can show one yet.
-            "signIns": false,
+            "signIns": self.sign_ins().is_some(),
             "payload": payload,
             "config": started.task.prop("config").stringify().unwrap_or_else(|| "{}".to_owned()),
         }}));
@@ -447,6 +458,28 @@ impl Inner {
                 }
             }
             "backgroundTasks" => self.background(&chat, &value).await?,
+            // An MCP server wants a sign-in: the pages offer it, and the message
+            // is sent again after it.
+            "signIn" => {
+                let message = self.turns().get(task).and_then(|turn| {
+                    let message = string(&turn.payload, "prompt").map(str::to_owned);
+                    message.filter(|message| !message.is_empty())
+                });
+                if let Some(sign_ins) = self.sign_ins() {
+                    let given = |key: &str| value[key].as_str().map(str::to_owned);
+                    let entry = sign_ins.add(RegisterMcpOAuthInput {
+                        request_id: given("requestId"),
+                        server_name: given("serverName").unwrap_or_default(),
+                        server_url: given("serverUrl").unwrap_or_default(),
+                        authorization_url: given("authorizationUrl"),
+                        workspace_id: Some(tools.workspace_id).filter(|repo| !repo.is_empty()),
+                        process_id: Some(chat),
+                        original_message: message,
+                        ..Default::default()
+                    });
+                    tell(&self.chats, "mcp-oauth-required", &entry);
+                }
+            }
             _ => {}
         }
         Ok(Some(json!({})))

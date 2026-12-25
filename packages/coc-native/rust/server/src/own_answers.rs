@@ -9,7 +9,8 @@
 //! [`crate::own_chat_ends`], what shortens its history in
 //! [`crate::own_chat_histories`], the user's answers to posted questions in
 //! [`crate::own_questions`], the other changes to a chat in
-//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
+//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`]. The
+//! MCP servers and signing in to them are in [`crate::own_mcp_servers`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -48,6 +49,7 @@ use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
 use crate::own_phones::OwnPhones;
@@ -116,6 +118,7 @@ pub struct OwnAnswers {
     providers: Arc<OwnProviders>,
     /// What the pages' services ask.
     pages: Option<OwnPages>,
+    mcp_servers: Option<OwnMcpServers>,
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
     schedules: Option<OwnSchedules>,
@@ -202,6 +205,7 @@ impl OwnAnswers {
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
             phones: OwnPhones::new(&stores, identity.clone()),
             canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
+            mcp_servers: OwnMcpServers::new(&stores, providers.clone(), served.clone(), &data_dir),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
             providers,
@@ -468,6 +472,9 @@ impl OwnAnswers {
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
+            }
+            _ if name.starts_with("mcp-s") => {
+                return self.mcp_servers.as_ref()?.answer(name, body).await;
             }
             _ => {
                 if let Some(pages) = &self.pages {

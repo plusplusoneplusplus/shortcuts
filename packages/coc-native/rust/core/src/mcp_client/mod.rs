@@ -170,6 +170,13 @@ impl McpScope {
         Ok(tools.iter().filter(|tool| self.allows(server, &tool.name)).cloned().collect())
     }
 
+    /// What a server that is connected calls itself.
+    pub fn server_name(&self, server: &str) -> Option<String> {
+        let state = self.lock();
+        let connected = state.connections.get(server)?.borrow().clone()?.ok()?;
+        connected.session.server_name().map(str::to_owned)
+    }
+
     /// Runs a tool and answers its text (or with `complete_results`, its whole
     /// result as JSON). `args` is an object.
     pub async fn call_tool(
