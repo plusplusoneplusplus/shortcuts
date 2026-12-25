@@ -134,6 +134,11 @@ impl OwnQueues {
         })))
     }
 
+    /// Whether the task `id` is known here: waiting, running or over.
+    pub fn has_task(&self, id: &str) -> bool {
+        self.0.queue_of(id).is_some()
+    }
+
     /// The answer to the query `name`; `None` for one that isn't about queues.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Answer> {
         let work = match name {

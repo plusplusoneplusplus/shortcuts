@@ -12,17 +12,13 @@ use coc_native_core::executors::tool_approval::UNATTENDED_DENIED_MESSAGE;
 use coc_native_core::mcp_client::{McpScope, ScopeOptions, CONNECT_TIMEOUT};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
+use coc_native_core::tool_script::TOOL_NAME;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::{to_value, OwnTurnTools, Turn, CANVAS_TOOLS};
 use crate::agent_tools::{AgentTools, Tool};
-use crate::mcp_client::servers_of;
 use crate::services::extension_service::tool_policy;
-use crate::services::turn_place;
-use crate::services::Answer;
-
-const TOOL_SCRIPT: &str = "run_tool_script";
 
 impl OwnTurnTools {
     /// Adds what the chat's extensions bring to the `answer` to `turn-tools`, in
@@ -100,7 +96,6 @@ impl OwnTurnTools {
         home: &Path,
     ) -> Result<Unattended, String> {
         let agent = self.stores.agent_tools.clone().ok_or("the agents' tools are not here")?;
-        let chats = self.stores.chats.as_ref().ok_or("the chat database is not open")?;
         let request = json!({
             "chatId": owner.process_id,
             "first": false,
@@ -118,21 +113,11 @@ impl OwnTurnTools {
         let policy = tool_policy(&repo_data_path(&self.data_dir, repo, "preferences.json"));
         let mut off = policy.disabled;
         off.extend(turn.place.excluded().iter().map(|tool| (*tool).to_owned()));
-        let asked = turn_place::Asked {
-            repo_id: repo.clone(),
-            folder,
-            home: home.to_string_lossy().into_owned(),
-            clone_failures: Js::Undef,
-            model_slot: "followUp",
-        };
-        let place = turn_place::find(chats, asked).await.map_err(|answer| match answer {
-            Answer::Error(error) => error.message,
-            _ => "the chat database is not open".to_owned(),
-        })?;
+        let servers = self.mcp_servers(repo, &folder).await?;
         // The servers go with the scripts.
-        let mcp = (!off.iter().any(|tool| tool == TOOL_SCRIPT)).then(|| {
+        let mcp = (!off.iter().any(|tool| tool == TOOL_NAME)).then(|| {
             McpScope::new(ScopeOptions {
-                servers: servers_of(&place.mcp_servers),
+                servers,
                 excluded: off.clone(),
                 connect_timeout: CONNECT_TIMEOUT,
                 token_cache: home.join(".copilot").join("mcp-oauth-config"),
