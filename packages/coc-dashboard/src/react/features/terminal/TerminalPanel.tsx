@@ -15,6 +15,8 @@ import {
 import { useDesktopTerminalCopy } from './hooks/useDesktopTerminalCopy';
 import { ContextMenu } from '../../tasks/comments/ContextMenu';
 import { detectDarkMode } from '../../utils/theme';
+import { isLoopbackUrl } from '../../utils/isLoopbackUrl';
+import { tr } from '../../../i18n';
 import type { ITheme } from '@xterm/xterm';
 import type { TerminalSessionInfo } from './hooks/useTerminalWebSocket';
 
@@ -36,6 +38,7 @@ export interface TerminalPanelProps {
     onExit?: (code: number) => void;
     onTitleChange?: (title: string) => void;
     onServerSessionCreated?: (session: TerminalSessionInfo) => void;
+    onConnected?: () => void;
 }
 
 const DARK_THEME: ITheme = {
@@ -101,14 +104,16 @@ export function TerminalPanel({
     onExit,
     onTitleChange,
     onServerSessionCreated,
+    onConnected,
 }: TerminalPanelProps) {
     const termRef = useRef<HTMLDivElement>(null);
     const xtermRef = useRef<Terminal | null>(null);
     const fitAddonRef = useRef<FitAddon | null>(null);
     const attachSessionId = connectionMode === 'attach' ? serverSessionId : undefined;
 
-    const { connect, disconnect, sendInput, sendResize } = useTerminalWebSocket({
+    const { connect, disconnect, sendInput, sendResize, initialConnectionFailed } = useTerminalWebSocket({
         routingRef,
+        onConnect: onConnected,
         onMessage: (msg) => {
             const term = xtermRef.current;
             if (!term) return;
@@ -172,6 +177,7 @@ export function TerminalPanel({
     }, [clipboard]);
 
     const closeMenu = useCallback(() => setMenu(null), []);
+    const unavailableAtAddress = initialConnectionFailed && !isLoopbackUrl(window.location.origin);
 
     // Initialize xterm.js once on mount
     useEffect(() => {
@@ -313,29 +319,41 @@ export function TerminalPanel({
 
     return (
         <>
-            <div
-                ref={termRef}
-                className="h-full w-full"
-                data-testid={`terminal-panel-${sessionId}`}
-                onContextMenu={handleContextMenu}
-                onKeyDownCapture={(event) => {
-                    // Listen to keys, not xterm data: pasted newlines are input,
-                    // and disableStdin keeps exited terminals read-only.
-                    if (!readOnly || !isActive || !onRestart || event.key !== 'Enter'
-                        || !event.currentTarget.contains(document.activeElement)) {
-                        return;
-                    }
-                    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
-                        || event.nativeEvent.isComposing) {
-                        return;
-                    }
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (!event.repeat) {
-                        onRestart();
-                    }
-                }}
-            />
+            <div className="relative h-full w-full">
+                <div
+                    ref={termRef}
+                    className="h-full w-full"
+                    style={{ visibility: unavailableAtAddress ? 'hidden' : undefined }}
+                    data-testid={`terminal-panel-${sessionId}`}
+                    onContextMenu={handleContextMenu}
+                    onKeyDownCapture={(event) => {
+                        // Listen to keys, not xterm data: pasted newlines are input,
+                        // and disableStdin keeps exited terminals read-only.
+                        if (!readOnly || !isActive || !onRestart || event.key !== 'Enter'
+                            || !event.currentTarget.contains(document.activeElement)) {
+                            return;
+                        }
+                        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+                            || event.nativeEvent.isComposing) {
+                            return;
+                        }
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (!event.repeat) {
+                            onRestart();
+                        }
+                    }}
+                />
+                {unavailableAtAddress && (
+                    <div
+                        role="status"
+                        className="absolute inset-0 flex items-center justify-center bg-white px-4 text-center text-sm text-gray-500 dark:bg-[#1e1e1e] dark:text-gray-400"
+                        data-testid="terminal-unavailable-at-address"
+                    >
+                        {tr('terminal.terminalUnavailableAtAddress')}
+                    </div>
+                )}
+            </div>
             {menu && (
                 <ContextMenu
                     position={{ x: menu.x, y: menu.y }}

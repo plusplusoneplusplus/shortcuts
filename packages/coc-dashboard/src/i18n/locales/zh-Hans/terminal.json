@@ -20,6 +20,7 @@
     "selectAll": "全选",
     "clearTerminal": "清空终端",
     "cannotAttachTerminalWebSocketWithoutA": "没有服务器会话 ID，无法附加终端 WebSocket",
+    "terminalUnavailableAtAddress": "终端在此地址不可用。请在运行 CoC 的电脑上通过 localhost 打开 CoC。",
     "previousTerminalSessionIsGoneStarted": "之前的终端会话已不存在，已启动新的 Shell。",
     "terminalN": "终端 {{n}}"
 }

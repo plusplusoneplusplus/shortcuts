@@ -536,6 +536,7 @@
     "sharedSignInSignedIn": "共享的登录：{{signedIn}}",
     "stopSharing": "停止共享",
     "theBrowserOnTheChatsServer": "对话所在服务器上的浏览器已关闭。",
+    "browserUnavailableAtAddress": "浏览器在此地址不可用。请在运行 CoC 的电脑上通过 localhost 打开 CoC。",
     "reconnecting": "正在重新连接…",
     "openAgain": "重新打开",
     "page": "网页",

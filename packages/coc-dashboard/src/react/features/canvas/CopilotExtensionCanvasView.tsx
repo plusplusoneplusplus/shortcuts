@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCloneBaseUrl } from '../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
+import { randomId } from '../../utils/randomId';
 import { tr } from '../../../i18n';
 
 export interface ExtensionCanvasBridge {
@@ -64,7 +65,7 @@ export function CopilotExtensionCanvasView({
 
     useEffect(() => {
         if (!enabled || !bridge) return;
-        let viewId = `extension-canvas-${crypto.randomUUID()}`;
+        let viewId = `extension-canvas-${randomId()}`;
         const requested = reloadRequested.current;
         const reload = !!requested && requested.workspaceId === workspaceId && requested.canvasId === canvasId
             && requested.routingRef === routingRef;
@@ -144,7 +145,7 @@ export function CopilotExtensionCanvasView({
                 guest?.remove();
                 guest = undefined;
                 bridge.close(viewId);
-                viewId = `extension-canvas-${crypto.randomUUID()}`;
+                viewId = `extension-canvas-${randomId()}`;
                 setStatus('loading');
                 void open(previousSrc);
             } else setStatus(state.status);

@@ -17,9 +17,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { AIProcess, ProcessCompactionState } from '@plusplusoneplusplus/forge';
 import type { MarkdownComment } from '@plusplusoneplusplus/coc-shared';
 import { getServerLogger } from '../logging/server-logger';
-import { isLoopbackOrigin } from '../shared/cors';
 import { protectWebSocketMessage } from '../shared/websocket-message';
-import { InvalidRequestAddress, parseRequestPath, respondToUpgradeError } from '../shared/request-boundary';
 import { clientAddress } from '../front';
 import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
@@ -29,6 +27,8 @@ import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
 import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
 import { openAskUserCount } from '../llm-tools/ask-user-resume';
+import { attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './websocket-upgrade';
+export { attachWebSocketUpgradeHandler, isWebSocketOriginAllowed };
 
 // ============================================================================
 // Types
@@ -41,7 +41,6 @@ export interface WSClient {
     close: () => void;
     lastSeen: number;
 }
-
 /** Lightweight comment projection for WebSocket messages. */
 export interface MarkdownCommentSummary {
     id: string;
@@ -527,89 +526,4 @@ export function toCommentSummary(comment: MarkdownComment): MarkdownCommentSumma
         createdAt: comment.createdAt,
         updatedAt: comment.updatedAt,
     };
-}
-
-// ============================================================================
-// Upgrade Dispatch
-// ============================================================================
-
-/**
- * Standalone upgrade dispatcher that routes incoming WebSocket upgrades
- * to the correct server based on the request URL pathname.
- *
- * - `/ws`                 → processWs (ProcessWebSocketServer)
- * - `/ws/terminal`        → terminalWs, if provided
- * - `/ws/language-server` → languageServerWs (LanguageServerWebSocketServer), if provided
- * - `/ws/browser`         → browserWs (BrowserStreamServer), if provided
- * - anything else         → socket.destroy()
- *
- * Cross-origin policy (mirrors the REST CORS layer via {@link isLoopbackOrigin}):
- * a browser always sends an `Origin` on a WS upgrade. When present, it MUST be a
- * loopback origin — this lets the dashboard SPA open the terminal/activity WS on
- * a forwarded remote CoC at `http://127.0.0.1:{localPort}` while rejecting any
- * non-loopback page (e.g. http://evil.com). A missing Origin (non-browser
- * clients such as tooling) is allowed, matching the REST path.
- */
-export function attachWebSocketUpgradeHandler(
-    server: http.Server,
-    processWs: ProcessWebSocketServer,
-    terminalWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-    languageServerWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-    rpcWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-    browserWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
-): void {
-    server.on('upgrade', (req, socket: Duplex, head: Buffer) => {
-        try {
-            parseRequestPath(req.url);
-            if (!isWebSocketOriginAllowed(req.headers['origin'])) {
-                // Reject cross-origin (non-loopback) browser upgrades before handing
-                // off to any ws server. Reply with 403 then destroy the socket.
-                socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
-                socket.destroy();
-                return;
-            }
-            let url: URL;
-            try {
-                url = new URL(req.url!, `http://${req.headers.host}`);
-            } catch (error) {
-                if (error instanceof TypeError) {throw new InvalidRequestAddress();}
-                throw error;
-            }
-            if (url.pathname === '/ws') {
-                processWs.handleUpgrade(req, socket, head);
-            } else if (url.pathname === '/ws/terminal' && terminalWs) {
-                terminalWs.handleUpgrade(req, socket, head);
-            } else if (url.pathname === '/ws/language-server' && languageServerWs) {
-                languageServerWs.handleUpgrade(req, socket, head);
-            } else if (url.pathname === '/ws/rpc' && rpcWs) {
-                rpcWs.handleUpgrade(req, socket, head);
-            } else if (url.pathname === '/ws/browser' && browserWs) {
-                browserWs.handleUpgrade(req, socket, head);
-            } else {
-                socket.destroy();
-            }
-        } catch (error) {
-            respondToUpgradeError(req, socket, error);
-        }
-    });
-}
-
-/**
- * WebSocket-origin acceptance decision, shared with the REST CORS layer via
- * {@link isLoopbackOrigin}. Returns true when the upgrade may proceed:
- *   - no `Origin` header (non-browser client) → allowed
- *   - `Origin` is a loopback origin           → allowed
- *   - any other `Origin`                       → rejected
- *
- * Exported for direct unit testing of the WS-origin rule.
- */
-export function isWebSocketOriginAllowed(origin: string | string[] | undefined): boolean {
-    if (origin === undefined) {
-        return true;
-    }
-    // A duplicated Origin header (string[]) is non-conformant for upgrades; reject.
-    if (Array.isArray(origin)) {
-        return false;
-    }
-    return isLoopbackOrigin(origin);
 }

@@ -549,6 +549,7 @@
     "sharedSignInSignedIn": "Shared sign-in: {{signedIn}}",
     "stopSharing": "Stop sharing",
     "theBrowserOnTheChatsServer": "The browser on the chat's server is turned off.",
+    "browserUnavailableAtAddress": "The browser isn't available at this address. Open CoC on the computer it runs on, at localhost.",
     "reconnecting": "Reconnecting…",
     "openAgain": "Open again",
     "page": "Page",

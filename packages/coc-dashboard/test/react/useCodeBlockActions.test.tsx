@@ -148,6 +148,15 @@ describe('useCodeBlockActions', () => {
         expect(writeTextSpy).toHaveBeenCalledWith('&lt;div&gt;&amp;&quot;test&quot;&lt;/div&gt;');
     });
 
+    it('handles a failed copy without the clipboard API', async () => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+        container.innerHTML = '<div class="code-block-container" data-raw="code"><button class="code-block-copy">Copy</button></div>';
+        const button = container.querySelector('button')!;
+        renderHook(() => useCodeBlockActions(createRef(container)));
+        expect(() => button.click()).not.toThrow();
+        await waitFor(() => expect(button.getAttribute('data-copy-state')).toBe('failed'));
+    });
+
     // ── Table copy ───────────────────────────────────────────────────
 
     it('copies table markdown on table copy button click', async () => {
@@ -169,6 +178,13 @@ describe('useCodeBlockActions', () => {
         btn.click();
 
         expect(writeTextSpy).toHaveBeenCalledWith('| A | B |\n| --- | --- |\n| 1 | 2 |');
+    });
+
+    it('does not throw when table copy has no clipboard API', () => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+        container.innerHTML = '<button class="md-table-copy-btn" data-table-markdown="text">Copy</button>';
+        renderHook(() => useCodeBlockActions(createRef(container)));
+        expect(() => container.querySelector('button')!.click()).not.toThrow();
     });
 
     // ── No-op on unrelated clicks ────────────────────────────────────

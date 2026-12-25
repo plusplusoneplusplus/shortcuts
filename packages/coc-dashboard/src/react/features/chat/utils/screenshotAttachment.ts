@@ -12,6 +12,7 @@ import {
     getAttachmentCategory,
 } from '../../../types/attachments';
 import { tr } from '../../../../i18n';
+import { randomId } from '../../../utils/randomId';
 
 /**
  * Estimate the decoded byte size of a base64 data URL without materializing the bytes. Every 4 base64 chars encode 3
@@ -72,7 +73,7 @@ export function buildScreenshotAttachment(
     const name = `screenshot-${now}.png`;
     return {
         attachment: {
-            id: crypto.randomUUID(),
+            id: randomId(),
             name,
             mimeType,
             size,

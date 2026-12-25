@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use auth::pairing::gate::Door;
 use bytes::Bytes;
+use coc_native_core::ralph::json::Js;
 use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
@@ -19,6 +20,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use crate::live_config::LiveConfig;
 use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
 use crate::services::{Caller, Route};
@@ -72,6 +74,7 @@ struct Shared {
     client: Client<HttpConnector, UpstreamBody>,
     ready: watch::Receiver<Readiness>,
     local: Arc<OnceLock<services::Registry>>,
+    settings: Option<LiveConfig>,
     /// `None` while Node has the phones' ports.
     gate: Option<Gate>,
 }
@@ -111,7 +114,22 @@ impl Front {
         connector.set_nodelay(true);
         let client =
             Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
-        Self(Arc::new(Shared { secret, client, ready, local, gate }))
+        Self(Arc::new(Shared { secret, client, ready, local, gate, settings: None }))
+    }
+
+    /// [`Front::new`] with the live config used for the WebSocket origin list.
+    pub fn new_with_settings(
+        secret: HeaderValue,
+        ready: watch::Receiver<Readiness>,
+        local: Arc<OnceLock<services::Registry>>,
+        gate: Option<Gate>,
+        settings: Option<LiveConfig>,
+    ) -> Self {
+        let mut connector = HttpConnector::new();
+        connector.set_nodelay(true);
+        let client =
+            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
+        Self(Arc::new(Shared { secret, client, ready, local, gate, settings }))
     }
 
     /// Accept connections on `listener` until `closed`, or until the task is
@@ -195,17 +213,21 @@ async fn handle(
         return relay.answer(req, upgrades).await;
     }
     if upgrades {
+        let allowed = configured_websocket_origins(shared.settings.as_ref());
         let local = shared.local.get();
-        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), caller).cloned());
+        let here = local.and_then(|l| {
+            l.socket_with_origins(req.uri(), req.headers(), caller, &allowed).cloned()
+        });
         if let Some(accept) = here {
             return accept(req).map(|body| body.map_err(|never| match never {}).boxed());
         }
         if let Some(local) =
-            shared.local.get().filter(|local| websocket::is_ours(local, &req, caller))
+            shared.local.get().filter(|local| websocket::is_ours(local, &req, caller, &allowed))
         {
             let node = Upstream { addr: upstream, secret: shared.secret.clone() };
             return websocket::accept(local.clone(), node, req);
         }
+
         return upgrade(shared, upstream, req, peer).await;
     }
     let preflight = shared
@@ -556,6 +578,20 @@ pub(crate) fn local_error(status: StatusCode, message: &str) -> Response<ProxyBo
     *res.status_mut() = status;
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     res
+}
+
+fn configured_websocket_origins(settings: Option<&LiveConfig>) -> Vec<String> {
+    let Some(snapshot) = settings.and_then(LiveConfig::snapshot) else { return Vec::new() };
+    match snapshot.config.prop("serve").prop("webSocketOrigins") {
+        Js::Arr(origins) => origins
+            .into_iter()
+            .filter_map(|origin| match origin {
+                Js::Str(origin) => Some(origin),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 #[cfg(test)]

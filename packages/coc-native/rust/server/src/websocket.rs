@@ -100,7 +100,12 @@ pub fn query(uri: &hyper::Uri, name: &str) -> Option<String> {
 
 /// Whether an upgrade request opens a socket this front serves. Node gets
 /// every other one, also one it would refuse.
-pub fn is_ours(local: &Registry, req: &Request<Incoming>, caller: Caller) -> bool {
+pub fn is_ours(
+    local: &Registry,
+    req: &Request<Incoming>,
+    caller: Caller,
+    allowed: &[String],
+) -> bool {
     let headers = req.headers();
     let is = |name: HeaderName, wanted: &str| {
         headers
@@ -111,7 +116,7 @@ pub fn is_ours(local: &Registry, req: &Request<Incoming>, caller: Caller) -> boo
         && req.method() == hyper::Method::GET
         && req.uri().path() == PATH
         && req.uri().query().is_none()
-        && caller.may_open(headers)
+        && caller.may_open_with_origins(headers, allowed)
         && is(header::UPGRADE, "websocket")
         && is(header::SEC_WEBSOCKET_VERSION, "13")
         && headers.contains_key(header::SEC_WEBSOCKET_KEY)
