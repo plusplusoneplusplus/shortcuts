@@ -200,9 +200,18 @@ impl<'a> History<'a> {
 }
 
 fn run(git: &RepoGit, args: &[&str]) -> Result<String, String> {
+    run_with(git, args, &[])
+}
+
+pub(super) fn run_with(
+    git: &RepoGit,
+    args: &[&str],
+    env: &[(&str, String)],
+) -> Result<String, String> {
     let args = ["-c", "core.quotePath=false"].iter().chain(args);
     let args: Vec<String> = args.map(|arg| (*arg).to_owned()).collect();
-    let options = ExecOptions { timeout_ms: TIMEOUT_MS, ..ExecOptions::exec() };
+    let env = env.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect();
+    let options = ExecOptions { timeout_ms: TIMEOUT_MS, env, ..ExecOptions::exec() };
     git.exec(&args, &options).map_err(|error| error.to_string())
 }
 

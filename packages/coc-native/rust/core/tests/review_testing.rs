@@ -5,6 +5,7 @@ use std::process::Command;
 
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::review_testing::cases::{self, Cases};
+use coc_native_core::review_testing::folder;
 use coc_native_core::review_testing::history::History;
 
 #[path = "support/chat_database.rs"]
@@ -157,4 +158,39 @@ fn picked_cases_are_kept_per_repo() {
     cases::put(&database, "gh_a", &picked, 1).unwrap();
     assert_eq!(cases::get(&database, "gh_a").unwrap(), picked);
     assert_eq!(cases::get(&database, "gh_b").unwrap(), Cases::default());
+}
+
+#[test]
+fn a_reviewer_sees_the_code_of_then_and_nothing_later() {
+    let repo = Repo::new();
+    repo.commit("Rules", &[("REVIEW.md", "Old rules\n"), ("src/kept.ts", "kept();\n")]);
+    repo.commit("One (#1)", &[("src/a b.ts", "bad();\n"), ("REVIEW.md", "New rules\n")]);
+    repo.commit("Fix one (#2)", &[("src/a b.ts", "good();\n"), ("later.ts", "later();\n")]);
+    std::fs::write(repo.path().join("src/kept.ts"), "not committed").unwrap();
+    let git = repo.open();
+    let history = History::read(&git).unwrap();
+    let bug = history.trace(history.fixes()[0]).unwrap().unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let parent = parent.path().join("reviews");
+
+    let made = folder::for_review(&git, &bug.cause, &parent).unwrap();
+    let names = |folder: &Path| {
+        let entries = std::fs::read_dir(folder).unwrap();
+        let mut names: Vec<_> =
+            entries.map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    };
+    let read = |name: &str| std::fs::read_to_string(made.path().join(name)).unwrap();
+    assert_eq!(names(made.path()), ["REVIEW.md", "change.diff", "code"]);
+    assert_eq!(names(&made.path().join("code")), ["README.md", "REVIEW.md", "src"]);
+    assert_eq!((read("code/src/a b.ts").trim(), read("REVIEW.md").trim()), ("bad();", "Old rules"));
+    assert_eq!(read("code/src/kept.ts").trim(), "kept();");
+    assert!(read("change.diff").contains("+bad();"));
+    drop(made);
+    assert!(names(&parent).is_empty());
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M src/kept.ts", "the repo is as it was");
+
+    let check = folder::for_check(&git, &bug.cause, &bug.fix, "[]", &parent).unwrap();
+    assert_eq!(names(check.path()), ["change.diff", "findings.json", "fix.diff"]);
 }
