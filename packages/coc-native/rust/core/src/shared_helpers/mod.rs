@@ -53,6 +53,24 @@ pub fn runtime_flags(config: &Value) -> Value {
     flags
 }
 
+/// The provider that the rules of Auto routing pick (coc's
+/// `resolveAutoAgentProvider`), with why, or the `error` that there is none.
+pub fn pick_provider(rules: &Value, known: &Value) -> Value {
+    fn told(value: &mut Value) {
+        match value {
+            Value::Array(items) => items.iter_mut().for_each(told),
+            Value::Object(entries) => {
+                entries.retain(|_, value| !undefined(value));
+                entries.values_mut().for_each(told);
+            }
+            _ => {}
+        }
+    }
+    let mut picked = provider::resolve(rules, known);
+    told(&mut picked);
+    picked
+}
+
 pub fn call(operation: &str, args: &Value) -> Result<Value, String> {
     let marker = args["marker"].as_str().unwrap_or("\0coc-wire");
     let _scope = WireScope(WIRE_KEY.with(|key| key.replace(marker.into())));

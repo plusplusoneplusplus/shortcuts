@@ -21,14 +21,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use bytes::Bytes;
 use chrono::{SecondsFormat, Utc};
-use coc_api::v1::{GetStatusRequest, ListReposRequest, ListReposResponse, Repo};
+use coc_api::v1::{
+    GetChatRequest, GetStatusRequest, ListMessagesRequest, ListReposRequest, ListReposResponse,
+    Repo, UpdateChatRequest,
+};
 use coc_base::logging::hostname;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::{count_processes, get_process_ids};
+use coc_native_core::store::process_ops::get_process_head_json;
 use futures_util::future::{BoxFuture, FutureExt};
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
@@ -67,10 +72,15 @@ use crate::rpc::Upstream;
 use crate::running_work::head;
 use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
+use crate::services::chat_reads::blocking;
+use crate::services::chat_service::{
+    resolve_with, stored_ids, GET_CHAT, LIST_MESSAGES, UPDATE_CHAT,
+};
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
-use crate::services::{Answer, Handler, Registry};
+use crate::services::watch_chat::not_found;
+use crate::services::{decode, Answer, Codec, Handler, Registry};
 use crate::stores::Stores;
 use crate::turn_after::known_provider;
 use crate::turn_context::TurnPlaces;
@@ -201,7 +211,7 @@ impl OwnAnswers {
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
             sandboxes,
             schedules: OwnSchedules::new(&stores, changes.clone()),
-            turns: TurnStarts::new(&stores, &data_dir, places.clone()),
+            turns: TurnStarts::new(&stores, &data_dir, places.clone(), providers.clone()),
             places,
             clones_heard: Default::default(),
             importing: Default::default(),
@@ -419,7 +429,7 @@ impl OwnAnswers {
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "kusto-run" => self.turn_tools.kusto_run(body).await,
-            "terminal-launch" => self.default_agent(),
+            "terminal-launch" => self.default_agent().await,
             "prompt-completion" => self.providers.completes_prompts(body["launch"] == true),
             "comments-ask-ai" => {
                 let (transforms, here) = (self.stores.transforms.as_ref()?, self.here.get()?);
@@ -759,12 +769,14 @@ impl OwnAnswers {
     }
 
     /// `terminal-launch`: the agent of a new terminal, and this process's folder.
-    fn default_agent(&self) -> Result<Value, String> {
+    async fn default_agent(&self) -> Result<Value, String> {
         let config = self.stores.settings.as_ref().and_then(|live| live.snapshot());
-        let config = config.ok_or("the settings are not open here")?.config;
+        let mut config = config.ok_or("the settings are not open here")?.config;
         if config.prop("features").prop("autoAgentProviderRouting") == Js::Bool(true) {
-            let error = "this CoC server runs without Node, which picking an agent still needs";
-            return Ok(json!({ "error": error }));
+            match self.providers.pick().await {
+                Ok(picked) => config.set("defaultProvider", Js::from_value(&picked["provider"])),
+                Err(error) => return Ok(json!({ "error": error })),
+            }
         }
         let provider = known_provider(&config.prop("defaultProvider")).unwrap_or("copilot");
         let folder = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -1054,6 +1066,40 @@ impl OwnAnswers {
     /// The handler of the API call `method`, when it is answered here.
     pub fn call(&self, method: &str) -> Option<Handler> {
         self.calls.handler(method)
+    }
+
+    /// The answer to a call that its service left to Node because the chat it
+    /// is about is not stored: Node would look in its queue. `None` for another
+    /// call, or a chat that is there.
+    pub async fn no_such_chat(&self, method: &str, codec: Codec, body: Bytes) -> Option<Answer> {
+        let (id, workspace) = match method {
+            GET_CHAT => {
+                let asked: GetChatRequest = decode(codec, body).ok()?;
+                (asked.id, asked.workspace_id)
+            }
+            LIST_MESSAGES => {
+                let asked: ListMessagesRequest = decode(codec, body).ok()?;
+                (asked.chat_id, asked.workspace_id)
+            }
+            UPDATE_CHAT => {
+                let asked: UpdateChatRequest = decode(codec, body).ok()?;
+                (asked.chat?.id, String::new())
+            }
+            _ => return None,
+        };
+        let queued = |id| self.queues.as_ref().is_some_and(|queues| queues.has_task(id));
+        if stored_ids(&id).any(queued) {
+            return None;
+        }
+        let (database, asked) = (self.stores.chats.as_ref()?.get()?, id.clone());
+        let found = blocking(move || {
+            let read = |id: &str| get_process_head_json(&database, id, true);
+            resolve_with(&asked, &workspace, read).map(|found| found.is_some())
+        });
+        match found.await {
+            Ok(false) => Some(not_found(&id)),
+            _ => None,
+        }
     }
 
     /// Whether coc-server answers the API call `method` for its clients.
