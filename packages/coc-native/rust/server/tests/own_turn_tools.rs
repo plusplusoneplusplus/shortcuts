@@ -18,6 +18,7 @@ use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
 use coc_server::turn_writes::{Line, LiveTurn};
+use coc_server::without_node::stand_in;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -31,7 +32,7 @@ const NODE_ONLY: [&str; 1] = ["run_tool_script"];
 struct Setup {
     dir: tempfile::TempDir,
     stores: Stores,
-    own: OwnAnswers,
+    own: Arc<OwnAnswers>,
 }
 
 /// A server with one chat of the repo `ws`, in a folder of its own.
@@ -88,6 +89,13 @@ async fn setup(case: &Value) -> Setup {
         Default::default(),
     )
     .unwrap();
+    let own = Arc::new(own);
+    if case["config"]["canvasExtensions"]["enabled"] == true {
+        let addr = stand_in(Arc::clone(&own)).await.unwrap();
+        let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+        stores.canvas_extensions.as_ref().unwrap().connect(&node);
+        own.start_extensions("node".as_ref()).await;
+    }
     Setup { own, dir, stores }
 }
 
@@ -196,6 +204,8 @@ async fn offers_what_node_offers() {
         assert_eq!(answer["told"]["guidance"], case["answer"]["guidance"], "{name}");
         let browser = &answer["told"]["browserGuidance"];
         assert_eq!(browser, &case["answer"]["browserGuidance"], "{name}");
+        let extensions = &answer["told"]["canvasExtensions"];
+        assert_eq!(extensions, &case["answer"]["canvasExtensions"], "{name}");
     }
 }
 

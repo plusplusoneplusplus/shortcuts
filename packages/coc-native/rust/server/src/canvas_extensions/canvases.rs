@@ -89,26 +89,31 @@ impl CanvasExtensions {
     /// The extensions a chat can use: its workspace's, the user's, and those an
     /// agent made in it. None while extensions are off.
     pub(super) async fn resolve(&self, owner: &Owner) -> Done<Vec<Extension>> {
+        let mut found = self.installed(&owner.workspace_id).await?;
+        let (data_dir, owner) = (self.data_dir()?, owner.clone());
+        for package in off_thread(move || list_generated_packages(&data_dir, &owner)).await?? {
+            let package = to_js(&package);
+            if package.prop("status") != Js::str("deleting") {
+                found.push(Extension::generated(&package.prop("extension")));
+            }
+        }
+        Ok(found)
+    }
+
+    /// The extensions of the workspace and the user.
+    pub(super) async fn installed(&self, workspace: &str) -> Done<Vec<Extension>> {
         self.check_enabled()?;
-        let query = json!({ "repoId": owner.workspace_id });
+        let query = json!({ "repoId": workspace });
         let folders: Vec<Folder> = rpc::query_as(self.node()?, "canvas-extension-folders", &query)
             .await
             .map_err(|error| Fail::from(format!("the CoC server did not answer: {error}")))?;
-        let (data_dir, owner) = (self.data_dir()?, owner.clone());
         let found = off_thread(move || {
             let mut found = Vec::new();
             for folder in &folders {
                 let (id, root) = (&folder.owner_workspace_id, folder.repo_root.as_deref());
                 found.extend(discover_directory(Flavor::host(), &folder.directory, id, root)?);
             }
-            let mut found: Vec<Extension> = found.into_iter().map(Extension::from).collect();
-            for package in list_generated_packages(&data_dir, &owner)? {
-                let package = to_js(&package);
-                if package.prop("status") != Js::str("deleting") {
-                    found.push(Extension::generated(&package.prop("extension")));
-                }
-            }
-            Ok::<_, Failure>(found)
+            Ok::<_, Failure>(found.into_iter().map(Extension::from).collect())
         });
         Ok(found.await??)
     }

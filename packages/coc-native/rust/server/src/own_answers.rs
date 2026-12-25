@@ -113,7 +113,7 @@ pub struct OwnAnswers {
     build: Build,
     git_roots: Option<GitRoots>,
     pub(crate) queues: Option<OwnQueues>,
-    pub(crate) turn_tools: OwnTurnTools,
+    pub(crate) turn_tools: Arc<OwnTurnTools>,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
@@ -167,14 +167,14 @@ impl OwnAnswers {
             changes.clone(),
             (data_dir.clone(), identity.clone()),
         );
-        let turn_tools = OwnTurnTools::new(
+        let turn_tools = Arc::new(OwnTurnTools::new(
             stores.clone(),
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
             served.clone(),
             sandboxes.clone(),
-        );
+        ));
         let places = TurnPlaces::new(&stores, &data_dir, changes.clone());
         let queues = OwnQueues::new(&stores, &data_dir, queues);
         Ok(Self {
@@ -189,7 +189,6 @@ impl OwnAnswers {
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
-            turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
@@ -205,10 +204,17 @@ impl OwnAnswers {
             peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
             phones: OwnPhones::new(&stores, identity.clone()),
-            canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
+            canvases: OwnCanvases::new(
+                &stores,
+                providers.clone(),
+                turn_tools.clone(),
+                data_dir.clone(),
+                dist,
+            ),
             mcp_servers: OwnMcpServers::new(&stores, providers.clone(), served.clone(), &data_dir),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
+            turn_tools,
             providers,
             identity,
             restart: Notify::new(),
