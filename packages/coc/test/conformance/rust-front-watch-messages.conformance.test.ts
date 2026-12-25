@@ -1,7 +1,7 @@
 /**
  * A chat's row and messages on EventService.Watch (what the phone apps
- * follow), followed by coc-server when it also owns the chat database, must
- * send what Node sends: the chat, the messages after a known one, a growing
+ * follow), which coc-server follows, are the same directly and through Node:
+ * the chat, the messages after a known one, a growing
  * reply, a rewind, a chat that waits in its queue first, and the same again
  * after a reconnect. A Codex turn coc-server writes itself
  * (COC_TURN_OWNER_CODEX=server) is followed from its live turn, and GetChat
@@ -19,6 +19,7 @@ import { AutomationActionKind, AutomationService, ChatService, ChatView, Project
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CHATS, addChat } from './front-chats';
 import { oneAnswer, sameAnswer } from './front-parity';
+import { expectLogged, loggedUpdates } from './answer-log';
 import { openBoth, until, type Stream, type Transport } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -82,12 +83,15 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
     }
 
     it('sends the same for every stored chat, and for one that is not there', async () => {
+        const log = new Map<string, string[]>();
         await Promise.all([...Object.keys(CHATS), 'nowhere'].map(async chatId => {
             const streams = await open('json', { chatId, afterMessageId: 'none', toolOutputMaxBytes: 5, keepToolNames: ['Bash'], omitAttachmentData: true });
             await nextRead();
             same(streams, chatId);
+            log.set(chatId, loggedUpdates(events(streams[0])));
             streams.forEach(s => s.close());
         }));
+        expectLogged(Object.fromEntries([...log].sort(([a], [b]) => a < b ? -1 : 1)));
         expect(front.log()).toContain('first chat messages followed here');
         const streams = await open('json', { chatId: 'plan', afterMessageId: 't0' });
         await nextRead();

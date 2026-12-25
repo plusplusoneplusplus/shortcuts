@@ -1,11 +1,10 @@
 import { answerDecision, DECISION_ID_PREFIX } from '../llm-tools/decision-tools';
 import type { BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import * as fs from 'fs';
-import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
-import type { ChatActivityWatch } from './chat-activity';
+import { notifyOnWrites, type ChangeFeed } from './change-feed';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
-import { create, equals, type JsonObject } from '@bufbuild/protobuf';
+import { create, type JsonObject } from '@bufbuild/protobuf';
 import { projectAccessOf, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import { answeredCardsOf, answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AnsweredQuestion, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
@@ -15,12 +14,11 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import {
     commandsFor, MessageView,
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
-    PartUpdateSchema, QueuedMessageSchema, QuestionSchema, ContextKind, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
-    snippetAround, snippetFromMarked, limitToolOutputs, listedMessage, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
+    QueuedMessageSchema, QuestionSchema, ContextKind, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
+    snippetAround, snippetFromMarked, listedMessage, withAttachmentRefs, findAttachment, attachmentIdOf,
     addToolMeanings, threadResultFromJson, ChecklistItemStatus, ChecklistSchema,
     commandCompactionPart, isCompactionResultTurn, providerCompactionPart,
     type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
-    type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
 import { connectCodeForStatus } from './api-error';
@@ -69,14 +67,8 @@ export interface ChatServiceDeps {
     store: ProcessStore;
     /** This server's name for Chat.run_location (its configured name or short host name). */
     machineName?: () => string;
-    /** Least time between two re-reads of a watch stream, ms. Default 1000. */
-    pollMs?: number;
-    /** Change signals: WatchChats re-reads only after a chats change (plus a slow resync). Without it, it re-reads every pollMs. */
+    /** Told of what the calls here change. */
     changes?: ChangeFeed;
-    /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
-    heartbeatMs?: number;
-    /** Shortest gap between WatchChat's live-text updates while a reply streams (default 100 ms). */
-    liveIntervalMs?: number;
     /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
     canvasExtensions?: Pick<CanvasExtensionOps, 'runCommand'>;
     /** PR badges; chats carry none without it. */
@@ -101,8 +93,6 @@ export interface ChatServiceDeps {
     promptSuggestions?: PromptSuggestionOps;
     /** Pin, archive, rewind and question answers; UpdateMessage, DeleteMessage and AnswerQuestion are Unimplemented without it. */
     turnActions?: TurnActions;
-    /** Live activity streams (WatchChat with `activity`); Unimplemented without it. */
-    activity?: ChatActivityWatch;
     /** Fresh CLI sessions in a terminal (LaunchTerminal); Unimplemented without it. */
     chatTerminal?: LaunchChatTerminal;
     /** Copilot CLI session list and import; those RPCs are Unimplemented without it. */
@@ -612,11 +602,6 @@ export function turnToMessage(
     });
 }
 
-const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
-});
-
 /**
  * Wakes a watch loop when the process streams output. `wait(ms)` resolves after
  * `ms`, on abort, or at once if output arrived since the last wait.
@@ -676,12 +661,9 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
  * chat and every other chat there is a thread. Reads come from the process
  * store; writes call this server's REST routes.
  */
-export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> & ChatWatches {
+export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> {
     const { dataDir, store } = deps;
     const chatContext = createChatContext(deps);
-    const pollMs = deps.pollMs ?? 1000;
-    const heartbeatMs = deps.heartbeatMs ?? 15_000;
-    const liveIntervalMs = deps.liveIntervalMs ?? 100;
     /** A send the server accepted; its answer is built apart from it. */
     interface AcceptedSend { delivery: JsonObject; turnIndex?: number; before: Set<string> }
     /**
@@ -1126,7 +1108,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
     }
 
-    const impl: ServiceImpl<typeof ChatService> & ChatWatches = {
+    const impl: ServiceImpl<typeof ChatService> = {
         async listChats(req) {
             if (req.projectFeed) {
                 const { nextPageToken, ...projectFeed } = await projectChatFeedAnswer(deps.projectActivity, req.projectId, req.projectFeed, req.pageSize, req.pageToken);
@@ -1670,172 +1652,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }
         },
 
-        async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {
-            const event = (e: WatchChatsResponse['event']) => ({ event: e }) as WatchChatsResponse;
-            const sent = new Map<string, Chat>();
-            const reads = new WatchReads(deps.changes, 'chats', { minIntervalMs: pollMs, resyncMs: WATCH_RESYNC_MS, idleMs: heartbeatMs });
-            // Send the response headers now; the first list can take a while on a big store.
-            yield event({ case: 'heartbeat', value: true });
-            reads.read();
-            for (const chat of await listFiltered(req)) {
-                sent.set(chat.id, chat);
-                yield event({ case: 'chat', value: chat });
-            }
-            yield event({ case: 'synced', value: true });
-            let lastSent = Date.now();
-            while (!context.signal.aborted) {
-                const due = await reads.next(context.signal);
-                if (context.signal.aborted) {break;}
-                const current = due ? (reads.read(), await listFiltered(req)) : undefined;
-                const ids = new Set(current?.map(c => c.id) ?? sent.keys());
-                for (const chat of current ?? []) {
-                    const before = sent.get(chat.id);
-                    if (!before || !equals(ChatSchema, before, chat)) {
-                        sent.set(chat.id, chat);
-                        lastSent = Date.now();
-                        yield event({ case: 'chat', value: chat });
-                    }
-                }
-                for (const id of [...sent.keys()].filter(id => !ids.has(id))) {
-                    sent.delete(id);
-                    lastSent = Date.now();
-                    yield event({ case: 'removedChatId', value: id });
-                }
-                if (Date.now() - lastSent >= heartbeatMs) {
-                    lastSent = Date.now();
-                    yield event({ case: 'heartbeat', value: true });
-                }
-            }
-        },
-
-        async *watchChat(req, context): AsyncGenerator<WatchChatResponse> {
-            if (req.activity) {
-                if (!deps.activity) {throw new ConnectError('chat activity streams are not available on this server', Code.Unimplemented);}
-                yield* deps.activity(req, context.signal);
-                return;
-            }
-            const limit = req.toolOutputMaxBytes;
-            const event = (e: WatchChatResponse['event']) => ({
-                event: e.case === 'message' ? { case: 'message', value: withAttachmentRefs(limitToolOutputs(e.value, limit, req.keepToolNames), req.omitAttachmentData) }
-                    : e.case === 'part' && e.value.part ? { case: 'part', value: { ...e.value, part: limitPartToolOutput(e.value.part, limit, req.keepToolNames) } }
-                        : e,
-            }) as WatchChatResponse;
-            // A chat still in the queue has no process: send it as the queue has it until it starts.
-            let first: { chat: Chat; process: AIProcess } | undefined;
-            let waiting: Chat | undefined;
-            let waitingSent = Date.now();
-            while (!first) {
-                try {
-                    first = await load(req.chatId);
-                } catch (error) {
-                    if (!(error instanceof ConnectError && error.code === Code.NotFound)) {throw error;}
-                    const queue = await chatQueueOf(deps.queue, req.chatId);
-                    if (!queue) {throw error;}
-                    const queued = queuedChat(req.chatId, queue);
-                    if (!waiting || !equals(ChatSchema, waiting, queued)) {
-                        waiting = queued;
-                        waitingSent = Date.now();
-                        yield event({ case: 'chat', value: queued });
-                    } else if (Date.now() - waitingSent >= heartbeatMs) {
-                        waitingSent = Date.now();
-                        yield event({ case: 'heartbeat', value: true });
-                    }
-                    await sleep(pollMs, context.signal);
-                    if (context.signal.aborted) {return;}
-                }
-            }
-            let chat = first.chat;
-            let process = first.process;
-            const sentMessages = new Map<string, Message>();
-            // Read the messages before the first event so every later change is seen as a change.
-            const firstPage = await messagesPage(process, PAGE_SIZE);
-            const initial = firstPage.messages;
-            // The turns behind the latest page read, for rebuilding the streaming reply between reads.
-            let pageTurns = firstPage.turns;
-            yield event({ case: 'chat', value: chat });
-            const afterIndex = initial.findIndex(m => m.id === req.afterMessageId);
-            for (const m of initial) {
-                sentMessages.set(m.id, m);
-            }
-            if (req.afterMessageId) {
-                for (const m of initial.slice(afterIndex + 1)) {
-                    yield event({ case: 'message', value: m });
-                }
-            }
-            let lastSent = Date.now();
-            /** The message for `m` as a change event, or undefined when the client already has it. */
-            const changeOf = (m: Message): WatchChatResponse['event'] | undefined => {
-                const before = sentMessages.get(m.id);
-                if (before && equals(MessageSchema, before, m)) {return undefined;}
-                sentMessages.set(m.id, m);
-                lastSent = Date.now();
-                const onlyTextGrew = before && m.streaming && before.parts.length === m.parts.length
-                    && before.parts.slice(0, -1).every((p, i) => equals(PartSchema, p, m.parts[i]));
-                return onlyTextGrew
-                    ? { case: 'part', value: create(PartUpdateSchema, { messageId: m.id, part: m.parts[m.parts.length - 1] }) }
-                    : { case: 'message', value: m };
-            };
-            // Streamed chunks wake the loop between store reads: the reply's text is
-            // read from the executor's live buffers and sent as it grows.
-            const output = liveOutputWaker(store, process.id, context.signal);
-            let nextRead = Date.now() + pollMs;
-            try {
-                while (!context.signal.aborted) {
-                    await output.wait(nextRead - Date.now());
-                    if (context.signal.aborted) {break;}
-                    if (Date.now() < nextRead) {
-                        // Woken by streamed output: send the streaming reply's live text. Once the
-                        // turn has ended only a store read has its final form.
-                        for (const m of store.getLiveStreamingTurn?.(process.id) ? liveMessages(process, pageTurns) : []) {
-                            const change = changeOf(m);
-                            if (change) {yield event(change);}
-                        }
-                        await sleep(liveIntervalMs, context.signal);
-                        continue;
-                    }
-                    nextRead = Date.now() + pollMs;
-                    let next: { chat: Chat; process: AIProcess };
-                    try {
-                        next = await load(req.chatId);
-                    } catch (err) {
-                        if (err instanceof ConnectError && err.code === Code.NotFound) {return;}
-                        throw err;
-                    }
-                    process = next.process;
-                    if (!equals(ChatSchema, chat, next.chat)) {
-                        chat = next.chat;
-                        lastSent = Date.now();
-                        yield event({ case: 'chat', value: chat });
-                    }
-                    // The stored streaming turn lags the live one: never send it over newer live text.
-                    const page = await messagesPage(process, 4);
-                    const messages = page.messages;
-                    pageTurns = page.turns;
-                    // A rewind drops turns: anything sent at or after this page's oldest turn that isn't in it is gone.
-                    const oldest = Math.min(...messages.map(m => turnIndexOf(m.id) ?? Infinity));
-                    const present = new Set(messages.map(m => m.id));
-                    for (const id of [...sentMessages.keys()]) {
-                        const index = turnIndexOf(id);
-                        if (present.has(id) || index === undefined || (messages.length > 0 && index < oldest)) {continue;}
-                        sentMessages.delete(id);
-                        lastSent = Date.now();
-                        yield event({ case: 'removedMessageId', value: id });
-                    }
-                    for (const m of messages) {
-                        const change = changeOf(m);
-                        if (change) {yield event(change);}
-                    }
-                    if (Date.now() - lastSent >= heartbeatMs) {
-                        lastSent = Date.now();
-                        yield event({ case: 'heartbeat', value: true });
-                    }
-                }
-            } finally {
-                output.close();
-            }
-        },
     };
-    const served = notifyOnWrites(impl, deps.changes, ['chats', 'projects']);
+    const served = {
+        ...notifyOnWrites(impl, deps.changes, ['chats', 'projects']),
+        // The store names the imported chat itself; a signal without a name would hide which chat it is.
+        importCopilotCliSession: impl.importCopilotCliSession,
+    };
     router.service(ChatService, served);
 
     // The first SearchChats after startup took ~2.6 s on a small VM (cold chat list and

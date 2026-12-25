@@ -6,12 +6,11 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import { EventService, ProjectService, createCocClient, createCocTransport, createEventService, type Project } from '@plusplusoneplusplus/coc-api';
+import { ProjectService, createCocClient, createCocTransport, type Project } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService, type ProjectServiceDeps } from '../../src/server/rpc/project-service';
 import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
-import { watchOne } from '../helpers/rpc-watch';
 
 /** The workspace registry slice repo groups use, in memory. */
 function memoryStore(): ProcessStore {
@@ -44,19 +43,12 @@ describe('Connect RPC: ProjectService', () => {
     }
 
     const client = <T extends DescService>(service: T) => createCocClient(service, createCocTransport({ baseUrl }));
-    /** The projects watch's first snapshot, in the order it lists them. */
+    /** The projects in the user's order. */
     async function listed(includeArchived = false): Promise<Project[]> {
-        const controller = new AbortController();
-        const out: Project[] = [];
-        try {
-            for await (const { event } of watchOne(baseUrl, { case: 'projects', value: { includeArchived } }, controller.signal)) {
-                if (event.case === 'project') {out.push(event.value);}
-                if (event.case === 'synced') {break;}
-            }
-        } finally {
-            controller.abort();
-        }
-        return out;
+        const reposDir = path.join(tmpDir, 'repos');
+        const ids = fs.existsSync(reposDir) ? fs.readdirSync(reposDir).filter(id => readRepoGroup(tmpDir, id)) : [];
+        const projects = await Promise.all(ids.map(async id => (await client(ProjectService).getProject({ id })).project!));
+        return projects.filter(p => includeArchived || !p.archivedAt).sort((a, b) => a.sortOrder - b.sortOrder);
     }
 
     beforeEach(async () => {
@@ -67,15 +59,13 @@ describe('Connect RPC: ProjectService', () => {
         deps = {
             dataDir: tmpDir, store,
             onProjectCreated: vi.fn(), onProjectChanged: vi.fn(),
-            watchIntervalMs: 10, heartbeatMs: 300,
             remoteServers: { list: () => [
                 { id: 'srv-box', label: 'Build box', status: 'online' },
                 { id: 'srv-down', label: '', status: 'failed' },
             ] as unknown as ReturnType<NonNullable<ProjectServiceDeps['remoteServers']>['list']> },
         };
         const handleRpc = createRpcHandler(router => {
-            const projectRpc = registerProjectService(router, deps);
-            router.service(EventService, createEventService({ watchProjects: projectRpc.watchProjects, heartbeatMs: deps.heartbeatMs }));
+            registerProjectService(router, deps);
         });
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -261,34 +251,5 @@ describe('Connect RPC: ProjectService', () => {
         await expect(projects.deleteProject({ id: a.id })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(projects.updateProject({ project: { id: 'group-none', name: 'x' }, updateMask: { paths: ['name'] } }))
             .rejects.toMatchObject({ code: Code.NotFound });
-    });
-
-    it('a projects subscription streams the list, synced, changes, removals and heartbeats', async () => {
-        const projects = client(ProjectService);
-        const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
-        const controller = new AbortController();
-        const events: string[] = [];
-        const reading = (async () => {
-            try {
-                for await (const res of watchOne(baseUrl, { case: 'projects', value: {} }, controller.signal)) {
-                    // The stream opens with a heartbeat.
-                    if (res.event.case === 'heartbeat' && events.length === 0) {continue;}
-                    events.push(res.event.case === 'project' ? `project:${res.event.value.name}` : String(res.event.case));
-                    if (res.event.case === 'heartbeat' && events.includes('removedProjectId')) {
-                        controller.abort();
-                    }
-                }
-            } catch (err) {
-                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {
-                    throw err;
-                }
-            }
-        })();
-        await expect.poll(() => events.includes('synced')).toBe(true);
-        await projects.updateProject({ project: { id: a.id, name: 'Alpha 2' }, updateMask: { paths: ['name'] } });
-        await expect.poll(() => events.includes('project:Alpha 2')).toBe(true);
-        await projects.deleteProject({ id: a.id });
-        await reading;
-        expect(events).toEqual(['project:Alpha', 'synced', 'project:Alpha 2', 'removedProjectId', 'heartbeat']);
     });
 });

@@ -18,7 +18,6 @@ import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
-import { waitForChange } from '../helpers/watch-changes';
 
 // ============================================================================
 // Helpers
@@ -447,28 +446,6 @@ describe('Per-Repo Queue Integration', () => {
             const body = JSON.parse(taskRes.body);
             expect(body.task.payload?.workingDirectory).toBe('/repo-reorder-a');
             expect(body.task.displayName).toBe('Third');
-
-            // Resume for cleanup
-            await postJSON(`${baseUrl}/api/queue/resume`, {});
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // Scenario 6: Live queue updates per repository (EventService.Watch)
-    // ------------------------------------------------------------------
-    describe('live queue updates per repo', () => {
-        it('signals the queue topic with the repo whose queue changed', async () => {
-            const seen = new Set<string>();
-            await postJSON(`${baseUrl}/api/queue/pause`, {});
-            const changed = await waitForChange(baseUrl, 'queue', async () => {
-                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-ws-multi-a', { displayName: 'WS Multi A' }));
-                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-ws-multi-b', { displayName: 'WS Multi B' }));
-            }, c => {
-                c.workspaceIds.forEach(id => seen.add(id));
-                return seen.size >= 2;
-            });
-            expect(changed.topic).toBe('queue');
-            expect(seen.size).toBeGreaterThanOrEqual(2);
 
             // Resume for cleanup
             await postJSON(`${baseUrl}/api/queue/resume`, {});

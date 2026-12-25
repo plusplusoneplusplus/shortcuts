@@ -89,7 +89,6 @@ import { createCleanupInfrastructure } from './infrastructure/cleanup-infrastruc
 import { createWebSocketInfrastructure } from './infrastructure/websocket-infrastructure';
 import { createWatcherInfrastructure } from './infrastructure/watcher-infrastructure';
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
-import { ExplorerWatcher } from './repos/explorer-watcher';
 import { createMissingTerminalSockets } from './terminal/terminal-ops';
 import { createLanguageServerInfrastructure, type LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
@@ -196,7 +195,6 @@ interface CloseHandlerDeps {
     autoPullManager?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
-    explorerWatcher?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
     activeSockets: Set<import('net').Socket>;
@@ -243,7 +241,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.autoPullManager?.dispose();
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.dreamIdleScheduler?.dispose();
-        deps.explorerWatcher?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
         deps.notesGitTimerManager.dispose();
@@ -1070,8 +1067,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const useDedicatedPhonePort = resolvedConfig.serve.devTunnelPhonePortEnabled !== false;
     const phonePorts = storeOwner('phone_ports') === 'server' ? frontPhonePorts() : undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
-    // Open file explorers watch their repo through the EventService `files` target.
-    const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
     const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
     const devices: RpcServerContext['devices'] = {
         profile: devTunnelProfile,
@@ -1109,7 +1104,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const rpcContext: RpcServerContext = {
         dataDir,
         changes: changeFeed,
-        files: explorerWatcher,
         peers: peerChannel,
         store,
         server: serverDeps,
@@ -1445,7 +1439,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             syncEngines,
             activeWorkspaceBackgroundRefresher,
             dreamIdleScheduler,
-            explorerWatcher,
             agentProvidersQuotaCache,
             quotaPauseWatcher,
             activeSockets, server, stopPeerTraffic, closePeerChannel,
@@ -1488,7 +1481,6 @@ export { createLanguageServerInfrastructure } from './infrastructure/language-se
 export type { LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 
 // SSE
-export { streamChatActivity } from './streaming/sse-handler';
 
 // SPA
 export { generateDashboardHtml } from './spa';

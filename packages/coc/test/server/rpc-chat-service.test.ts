@@ -10,11 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, ChecklistItemStatus, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, ChecklistItemStatus, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import { createProcessEventBus, type AIProcess, type ConversationTurn, type LiveStreamingTurn, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { watchOne } from '../helpers/rpc-watch';
 import { headIsListedOut, liveOutputWaker, registerChatService, turnToMessage, turnsToMessages } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
@@ -442,7 +441,6 @@ describe('Connect RPC: ChatService', () => {
     /** Ids summaries reads were narrowed to. */
     const summaryIds: string[] = [];
     /** Streamed output, as the executor emits it while a turn runs. */
-    const outputBus = createProcessEventBus();
     /** Turns in progress as the executor holds them, ahead of the stored streaming turn. */
     const liveTurns = new Map<string, LiveStreamingTurn>();
     const store = {
@@ -473,7 +471,6 @@ describe('Connect RPC: ChatService', () => {
                 .map(t => ({ processId, turnIndex: t.turnIndex, role: t.role, snippet: t.content.replace(new RegExp(query, 'i'), m => `<mark>${m}</mark>`), rank: 0 })));
             return { results, total: results.length };
         },
-        ...outputBus,
         getLiveStreamingTurn: (id: string) => liveTurns.get(id),
     } as unknown as ProcessStore;
 
@@ -586,7 +583,7 @@ describe('Connect RPC: ChatService', () => {
             answerQuestions: async (id, batchId, answers) => { turnCalls.push(['answer', id, batchId, answers]); },
         };
         const handleRpc = createRpcHandler(router => {
-            const impl = registerChatService(router, {
+            registerChatService(router, {
             turnActions,
             machineName: () => 'test-box',
             queue: {
@@ -598,7 +595,7 @@ describe('Connect RPC: ChatService', () => {
                 setProvider: async (id: string, provider: string) => { queueCalls.push(['setProvider', id, provider]); return { task: { id } }; },
             } as unknown as QueueOps,
             dataDir: tmpDir, store, messages,
-            pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
+            searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             promptSuggestions: {
                 complete: async req => {
@@ -618,7 +615,6 @@ describe('Connect RPC: ChatService', () => {
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
             },
             });
-            router.service(EventService, createEventService({ watchChats: impl.watchChats, watchChat: impl.watchChat }));
         });
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
@@ -1570,73 +1566,13 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().runCommand({ chatId: 'missing', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
-        it('a chat subscription sends removals when a rewind drops messages', async () => {
-            const controller = new AbortController();
-            const events: string[] = [];
-            const reading = (async () => {
-                try {
-                    for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
-                        const e = res.event;
-                        events.push(e.case === 'message' ? `message:${e.value.id}` : e.case === 'removedMessageId' ? `removed:${e.value}` : String(e.case));
-                        if (e.case === 'removedMessageId') {controller.abort();}
-                    }
-                } catch (err) {
-                    if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
-                }
-            })();
-            await expect.poll(() => events.includes('chat')).toBe(true);
-            turns.set('g1', turns.get('g1')!.slice(0, 1));
-            await reading;
-            expect(events.filter(e => e.startsWith('removed'))).toEqual(['removed:t1']);
-        });
-
-        it('a chat still in the queue has no messages yet, and its subscription waits for it to start', async () => {
+        it('a chat still in the queue has no messages yet', async () => {
             expect(await chats().listMessages({ chatId: 'queue_task-1' })).toMatchObject({ messages: [], nextPageToken: '' });
-            const controller = new AbortController();
-            const events: string[] = [];
-            const reading = (async () => {
-                try {
-                    for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'queue_task-1' } }, controller.signal)) {
-                        const e = res.event;
-                        if (e.case === 'chat') {events.push(`chat:${ChatState[e.value.state]}`);}
-                        if (e.case === 'message') {events.push(`message:${e.value.id}`);}
-                    }
-                } catch (err) {
-                    if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
-                }
-            })();
-            await expect.poll(() => events[0]).toBe('chat:WORKING');
-            addProcess({ id: 'queue_task-1', workspaceId: GLOBAL, title: 'Started', status: 'running' }, {}, [turn(0, 'user', 'Go')]);
-            await expect.poll(() => events.length).toBeGreaterThan(1);
-            controller.abort();
-            await reading;
-            expect(events.filter(e => e === 'chat:WORKING').length).toBeGreaterThanOrEqual(1);
-            expect(events.slice(1).some(e => e.startsWith('chat:'))).toBe(true);
         });
+
     });
 
-    it('a chats subscription sends the list, synced, then changes and removals', async () => {
-        const controller = new AbortController();
-        const events: string[] = [];
-        const reading = (async () => {
-            try {
-                for await (const res of watchOne(baseUrl, { case: 'chats', value: {} }, controller.signal)) {
-                    events.push(res.event.case === 'chat' ? `chat:${res.event.value.id}:${res.event.value.title}` : `${res.event.case}:${res.event.case === 'removedChatId' ? res.event.value : ''}`);
-                    if (res.event.case === 'removedChatId') {controller.abort();}
-                }
-            } catch (err) {
-                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
-            }
-        })();
-        await expect.poll(() => events.includes('synced:')).toBe(true);
-        entries.find(e => e.id === 'g2')!.customTitle = 'Renamed';
-        await expect.poll(() => events.includes('chat:g2:Renamed')).toBe(true);
-        entries.splice(entries.findIndex(e => e.id === 'g2'), 1);
-        await reading;
-        expect(events).toEqual(['heartbeat:', 'chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
-    });
-
-    it('replays pending questions without a saved assistant message and clears them after a native answer', async () => {
+    it('shows pending questions without a saved assistant message and answers them', async () => {
         const process = processes.get('t1')!;
         process.pendingAskUser = [{
             batchId: 'native', questionId: 'pick', question: 'Choose one', type: 'select',
@@ -1645,186 +1581,18 @@ describe('Connect RPC: ChatService', () => {
             batchId: 'native', questionId: 'many', question: 'Choose several', type: 'multi-select',
             options: [{ label: 'X', value: 'x' }, { label: 'Y', value: 'y' }], turnIndex: 21, index: 1, batchSize: 2,
         }];
-        turns.set('t1', [turn(20, 'user', 'Ask me')]);
-        const pending: string[][] = [];
-        for await (const response of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
-            if (response.event.case !== 'chat') {continue;}
-            pending.push(response.event.value.pendingQuestions.map(q => q.id));
-            if (pending.length === 1) {
-                // Reopen while a normal follow-up is waiting, before the assistant is persisted.
-                turns.get('t1')!.push(turn(22, 'user', 'One more detail'));
-                for await (const reopened of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
-                    if (reopened.event.case !== 'chat') {continue;}
-                    expect(reopened.event.value.pendingQuestions.map(q => q.id)).toEqual(['pick', 'many']);
-                    break;
-                }
-                await chats().answerQuestion({ chatId: 't1', answers: [
-                    { questionId: 'pick', options: ['Option A'] }, { questionId: 'many', options: ['X', 'Y'] },
-                ] });
-                expect(turnCalls).toEqual([['answer', 't1', 'native', [
-                    { questionId: 'pick', answer: 'a' }, { questionId: 'many', answer: ['x', 'y'] },
-                ]]]);
-                process.pendingAskUser = undefined;
-            } else {
-                expect(response.event.value.pendingQuestions).toEqual([]);
-                break;
-            }
-        }
-        expect(pending).toEqual([['pick', 'many'], []]);
+        // A normal follow-up is waiting, before the assistant is persisted.
+        turns.set('t1', [turn(20, 'user', 'Ask me'), turn(22, 'user', 'One more detail')]);
+        expect((await chats().getChat({ id: 't1' })).chat?.pendingQuestions.map(q => q.id)).toEqual(['pick', 'many']);
+        await chats().answerQuestion({ chatId: 't1', answers: [
+            { questionId: 'pick', options: ['Option A'] }, { questionId: 'many', options: ['X', 'Y'] },
+        ] });
+        expect(turnCalls).toEqual([['answer', 't1', 'native', [
+            { questionId: 'pick', answer: 'a' }, { questionId: 'many', answer: ['x', 'y'] },
+        ]]]);
+        process.pendingAskUser = undefined;
         await expect(chats().answerQuestion({ chatId: 't1', questionId: 'pick', answer: 'Option A' }))
             .rejects.toMatchObject({ code: Code.FailedPrecondition });
-    });
-
-    it('a chat subscription sends the chat, then new messages whole and streamed text as part updates', async () => {
-        const controller = new AbortController();
-        const events: string[] = [];
-        const reading = (async () => {
-            try {
-                for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
-                    const e = res.event;
-                    if (e.case === 'heartbeat') {continue;}
-                    events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts[0]?.kind.value ?? ''}:${e.value.streaming}`
-                        : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
-                    if (e.case === 'message' && e.value.id === 't3' && !e.value.streaming) {controller.abort();}
-                }
-            } catch (err) {
-                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
-            }
-        })();
-        await expect.poll(() => events.length).toBe(1);
-        const list = turns.get('g1')!;
-        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'Day', { streaming: true }));
-        await expect.poll(() => events.some(e => e.startsWith('message:t3'))).toBe(true);
-        list[3] = turn(3, 'assistant', 'Day one', { streaming: true });
-        await expect.poll(() => events.some(e => e === 'part:t3:Day one')).toBe(true);
-        list[3] = turn(3, 'assistant', 'Day one done');
-        await reading;
-        expect(events).toEqual(['chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one', 'message:t3:Day one done:false']);
-    });
-
-    it('a chat subscription sends streamed text live, ahead of the stored streaming turn', async () => {
-        const controller = new AbortController();
-        const events: string[] = [];
-        const reading = (async () => {
-            try {
-                for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
-                    const e = res.event;
-                    if (e.case === 'heartbeat') {continue;}
-                    events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts.map(p => p.kind.case === 'text' ? p.kind.value : p.id).join('|')}:${e.value.streaming}`
-                        : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
-                    if (e.case === 'message' && e.value.id === 't3' && !e.value.streaming) {controller.abort();}
-                }
-            } catch (err) {
-                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
-            }
-        })();
-        await expect.poll(() => events.length).toBe(1);
-        const list = turns.get('g1')!;
-        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'Day', { streaming: true }));
-        liveTurns.set('g1', { content: 'Day', timeline: [{ type: 'content', timestamp: new Date(), content: 'Day' }] });
-        await expect.poll(() => events.some(e => e.startsWith('message:t3'))).toBe(true);
-
-        // A chunk arrives: the live text goes out although the stored turn still says "Day".
-        liveTurns.set('g1', { content: 'Day one', timeline: [{ type: 'content', timestamp: new Date(), content: 'Day one' }] });
-        outputBus.emitProcessOutput('g1', ' one');
-        await expect.poll(() => events.includes('part:t3:Day one')).toBe(true);
-
-        // A tool call then more text: a new text part after the tool.
-        const toolCall = { id: 'c1', name: 'view', status: 'completed', args: {}, startTime: new Date() } as unknown as ToolCall;
-        liveTurns.set('g1', { content: 'Day one two', timeline: [
-            { type: 'content', timestamp: new Date(), content: 'Day one' },
-            { type: 'tool-complete', timestamp: new Date(), toolCall },
-            { type: 'content', timestamp: new Date(), content: 'two' },
-        ] });
-        outputBus.emitProcessOutput('g1', 'two');
-        await expect.poll(() => events.includes('message:t3:Day one|tool-c1|two:true')).toBe(true);
-
-        // The stored turn lags; reads of it don't send older text over the live one.
-        list[3] = turn(3, 'assistant', 'Day one', { streaming: true });
-        await new Promise(resolve => setTimeout(resolve, 50));
-
-        // Finished: the live turn is gone and the stored final turn goes out whole.
-        liveTurns.delete('g1');
-        list[3] = turn(3, 'assistant', 'Day one two done');
-        await reading;
-        expect(events).toEqual([
-            'chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one',
-            'message:t3:Day one|tool-c1|two:true', 'message:t3:Day one two done:false',
-        ]);
-    });
-
-    it('a chat subscription streams the reply after a steered message as a new message after it', async () => {
-        const controller = new AbortController();
-        const events: string[] = [];
-        const reading = (async () => {
-            try {
-                for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
-                    const e = res.event;
-                    if (e.case === 'heartbeat') {continue;}
-                    events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts.map(p => p.kind.value).join('|')}:${e.value.streaming}`
-                        : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
-                    if (e.case === 'part' && e.value.messageId === 't3.1' && e.value.part?.kind.value === 'Sure, two') {controller.abort();}
-                }
-            } catch (err) {
-                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
-            }
-        })();
-        await expect.poll(() => events.length).toBe(1);
-        const list = turns.get('g1')!;
-        const at = (s: number) => new Date(Date.UTC(2026, 11, 19, 16, 0, s));
-        const marker = { type: 'steering' as const, steeringId: 's1', timestamp: at(2) };
-        // The steer arrived after a finished paragraph, so the reply is cut there.
-        const live = (after: string) => ({ content: `One\n\n${after}`, timeline: [
-            { type: 'content' as const, timestamp: at(1), content: 'One\n\n' }, marker,
-            ...(after ? [{ type: 'content' as const, timestamp: at(3), content: after }] : []),
-        ] });
-        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'One\n\n', { streaming: true }),
-            turn(4, 'user', 'Also two', { optimisticId: 's1', steered: true, timeline: [marker] }));
-        liveTurns.set('g1', live(''));
-        await expect.poll(() => events.includes('message:t3.1::true')).toBe(true);
-        liveTurns.set('g1', live('Sure'));
-        outputBus.emitProcessOutput('g1', 'Sure');
-        await expect.poll(() => events.includes('message:t3.1:Sure:true')).toBe(true);
-        liveTurns.set('g1', live('Sure, two'));
-        outputBus.emitProcessOutput('g1', ', two');
-        await reading;
-        liveTurns.delete('g1');
-        expect(events).toEqual([
-            'chat', 'message:t2:Next?:false', 'message:t3:One\n\n:false', 'message:t4:Also two:false', 'message:t3.1::true',
-            'message:t3.1:Sure:true', 'part:t3.1:Sure, two',
-        ]);
-    });
-
-    it('EventService.Watch carries the chat list and an open chat on one stream', async () => {
-        const controller = new AbortController();
-        const events: string[] = [];
-        const reading = (async () => {
-            try {
-                const stream = createCocClient(EventService, createCocTransport({ baseUrl })).watch({
-                    subscriptions: [
-                        { id: 'list', target: { case: 'chats', value: {} } },
-                        { id: 'open', target: { case: 'chat', value: { chatId: 'g1' } } },
-                        { id: 'gone', target: { case: 'chat', value: { chatId: 'missing-chat' } } },
-                        { id: 'teams', target: { case: 'messages', value: {} } },
-                    ],
-                }, { signal: controller.signal });
-                for await (const res of stream) {
-                    const e = res.event;
-                    events.push(`${res.subscriptionId}:${e.case}:${e.case === 'chat' ? `${e.value.id}:${e.value.title}` : e.case === 'message' ? e.value.id : e.case === 'ended' ? e.value.code : ''}`);
-                    if (e.case === 'message' && e.value.id === 't2') {controller.abort();}
-                }
-            } catch (err) {
-                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
-            }
-        })();
-        await expect.poll(() => events.includes('list:synced:') && events.includes('open:chat:g1:Trip plan')).toBe(true);
-        turns.get('g1')!.push(turn(2, 'user', 'Next?'));
-        await reading;
-        expect(events[0]).toBe(':heartbeat:');
-        expect(events).toContain('gone:ended:not_found');
-        expect(events).toContain('teams:ended:unimplemented');
-        expect(events.filter(e => e.startsWith('list:'))).toEqual(['list:chat:g1:Trip plan', 'list:chat:g2:Failing', 'list:synced:']);
-        expect(events.at(-1)).toBe('open:message:t2');
     });
 
     it('warms the search index once in the background at startup', async () => {

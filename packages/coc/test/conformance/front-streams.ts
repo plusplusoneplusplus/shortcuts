@@ -1,7 +1,7 @@
 /**
  * An open EventService.Watch stream, over HTTP in either encoding or over the
- * dashboard's WebSocket, with everything it has sent. With `node`, coc-server
- * leaves the stream to Node, so a test can compare the two.
+ * dashboard's WebSocket, with everything it has sent. With `node`, the
+ * stream comes through Node, which passes it on from coc-server, so a test can compare the two.
  */
 import * as http from 'http';
 import { gunzipSync } from 'zlib';
@@ -80,7 +80,7 @@ export const until = async (what: string, done: () => boolean) => {
     }
 };
 
-/** The same stream from coc-server and from Node. */
+/** The same stream from coc-server directly and through Node. */
 export const openBoth = (baseUrl: string, transport: Transport, request: JsonValue): Promise<Stream[]> => Promise.all([false, true].map(node => transport === 'socket'
     ? overSocket(baseUrl, JSON.stringify({ method: METHOD, request }), node)
     : overHttp(baseUrl, transport, request, node)));

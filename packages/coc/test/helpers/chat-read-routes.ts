@@ -1,24 +1,21 @@
 /**
  * The old chat read REST routes (`GET /api/processes`, `/summaries`,
- * `/search`, `/:id`, `/:id/turns`, `/:id/stream`), rebuilt over the shared
- * `createChatReadOps` and `streamChatActivity`, for router-level suites
- * written against that wire. Production serves these reads only through
- * ChatService (GetChat, ListChats, ListMessages, SearchChats) and the stream
- * through EventService.Watch; this exercises the same ops.
+ * `/search`, `/:id`, `/:id/turns`), rebuilt over the shared
+ * `createChatReadOps`, for router-level suites written against that wire.
+ * Production serves these reads only through ChatService (GetChat, ListChats,
+ * ListMessages, SearchChats); this exercises the same ops.
  */
 
 import * as url from 'url';
 import { createChatReadOps, type ChatReadOpsDeps } from '../../src/server/processes/chat-read-ops';
-import { parseChatHistoryQuery, readChatHistory } from '../../src/server/processes/chat-history-read-model';
+import { parseChatHistoryQuery } from '../../src/server/processes/chat-history-read-model';
 import { parseIncludeFields, parseQueryParams } from '../../src/server/core/api-handler';
 import { handleAPIError, notFound } from '../../src/server/errors';
 import { createRoute } from '../../src/server/routes/route-utils';
 import type { Route } from '../../src/server/types';
-import { handleProcessStream } from './sse-chat-stream';
 
 /** Adds the read routes to `routes`. Register after the app's routes, as the server used to. */
 export function registerChatReadTestRoutes(routes: Route[], deps: ChatReadOpsDeps): void {
-    const { store } = deps;
     const reads = createChatReadOps(deps);
     const read: Route[] = [];
 
@@ -46,18 +43,6 @@ export function registerChatReadTestRoutes(routes: Route[], deps: ChatReadOpsDep
             return result.query ? result : { results: [], total: 0, query: '' };
         },
     }));
-
-    read.push({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/stream$/,
-        handler: async (req, res, match) => {
-            let id = decodeURIComponent(match![1]);
-            const workspaceId = parseQueryParams(req.url || '/').workspaceId;
-            const resolved = (await readChatHistory(store, id, workspaceId))?.process;
-            if (resolved) {id = resolved.id;}
-            return handleProcessStream(req, res, id, store, undefined, undefined, deps.botControlEnabled);
-        },
-    });
 
     read.push(createRoute({
         method: 'GET',

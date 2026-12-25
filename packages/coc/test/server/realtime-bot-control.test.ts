@@ -6,19 +6,13 @@ import * as path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { WebSocket } from 'ws';
 import { RepoQueueRegistry, SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
-import type { ConversationSnapshotPayload } from '@plusplusoneplusplus/coc-shared/coc';
 import { createWebSocketInfrastructure } from '../../src/server/infrastructure/websocket-infrastructure';
 import { toProcessSummary, type ProcessWebSocketServer, type ServerMessage } from '../../src/server/streaming/websocket';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
 import { readRepoQueueSnapshot } from '../../src/server/routes/queue-stats';
-import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import { createRouter } from '../../src/server/shared/router';
-import { parseSSEFrames } from '../helpers/sse-test-utils';
-import type { Route } from '../../src/server/types';
-import { chatReadDepsOf, registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 describe('bot control realtime read boundary', () => {
     let dir: string;
@@ -32,18 +26,7 @@ describe('bot control realtime read boundary', () => {
     let events: ServerMessage[];
 
     async function serve(getEnabled?: () => boolean) {
-        const routes: Route[] = [];
-        {
-            const readCtx: ApiRouteContext = {
-            routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
-            getLiveFeatureFlags: getEnabled && (() => ({
-                kustoEnabled: false,
-                defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
-            })),
-        };
-            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
-        }
-        const server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        const server = http.createServer(createRouter({ routes: [], spaHtml: '' }));
         const socket = createWebSocketInfrastructure(server, store, bridge, bridge.registry,
             undefined, undefined, getEnabled);
         servers.push(server);
@@ -115,13 +98,6 @@ describe('bot control realtime read boundary', () => {
         return task;
     }
 
-    async function snapshot(url = baseUrl, workspaceId = 'ws-first') {
-        const response = await fetch(`${url}/api/processes/topic/stream?workspace=${workspaceId}`);
-        const text = await response.text();
-        expect(text).not.toMatch(/controllerKey|externalThreadUrl|private-value/);
-        return { status: response.status, frames: parseSSEFrames([text]) };
-    }
-
     function queueEvents() {
         return events.filter((event): event is Extract<ServerMessage, { type: 'queue-updated' }> =>
             event.type === 'queue-updated');
@@ -132,25 +108,17 @@ describe('bot control realtime read boundary', () => {
         return readRepoQueueSnapshot({ bridge, store, botManagedConversationsEnabled: () => enabled }, workspaceId);
     }
 
-    it.each(['teams', 'whatsapp'] as const)('projects %s process changes and reconnect snapshots without private authority', async source => {
+    it.each(['teams', 'whatsapp'] as const)('projects %s process changes without private authority', async source => {
         const proc = await add(source);
         const added = events.find(event => event.type === 'process-added');
         expect(added).toMatchObject({ process: { id: 'topic', workspaceId: 'ws-first', botControl: presentation(source) } });
-        for (let i = 0; i < 2; i++) {
-            const result = await snapshot();
-            expect(result.status).toBe(200);
-            const payload = result.frames.find(frame => frame.event === 'conversation-snapshot')?.data as ConversationSnapshotPayload;
-            expect(payload.botControl).toEqual(presentation(source));
-            expect(payload.turns[0].content).toBe('Hello');
-        }
         await store.updateProcess('topic', { metadata: { type: 'chat', workspaceId: 'ws-first', provider: 'codex' } }, proc.metadata);
         expect(events.at(-1)).toMatchObject({ type: 'process-updated', process: { id: 'topic' } });
         expect(events.at(-1)).not.toHaveProperty('process.botControl');
-        expect((await snapshot()).frames[0].data).toMatchObject({ botControl: null });
         expect(proc.metadata?.botControl).toEqual(createBotControlMetadata(source));
     });
 
-    it('uses the live owning-server gate, including default-off streams and independent sockets', async () => {
+    it('uses the live owning-server gate, also with independent sockets', async () => {
         const proc = await add('teams');
         const ownerObserver = store.onProcessChange;
         const other = await serve();
@@ -164,11 +132,8 @@ describe('bot control realtime read boundary', () => {
             const ownerUpdate = events.filter(event => event.type === 'process-updated').at(-1);
             expect(Boolean(ownerUpdate?.process.botControl)).toBe(gate);
             bridge.emit('queueChange', { repoPath: path.join(dir, 'ws-first'), repoId: 'ws-first', type: 'refresh' });
-            const payload = (await snapshot()).frames[0].data as ConversationSnapshotPayload;
-            expect(Boolean(payload.botControl)).toBe(gate);
             expect(toProcessSummary(proc, gate).botControl).toEqual(gate ? presentation('teams') : undefined);
         }
-        expect((await snapshot(other.url)).frames[0].data).not.toHaveProperty('botControl');
         expect(otherEvents.every(event => !JSON.stringify(event).includes('botControl'))).toBe(true);
         expect((await store.getProcess('topic'))?.metadata?.botControl).toBeDefined();
     });
@@ -179,60 +144,6 @@ describe('bot control realtime read boundary', () => {
         const added = events.filter(event => event.type === 'process-added');
         expect(added.at(-1)).toMatchObject({ process: { id: 'fork', workspaceId: 'ws-first' } });
         expect(added.at(-1)).not.toHaveProperty('process.botControl');
-        const response = await fetch(`${baseUrl}/api/processes/fork/stream?workspace=ws-first`);
-        const frames = parseSSEFrames([await response.text()]);
-        expect(frames[0].data).toMatchObject({ botControl: null });
-        expect((await snapshot()).frames[0].data).toMatchObject({ botControl: presentation(source) });
-    });
-
-    it.each(['removed', 'moved'] as const)('does not replay stale ownership when a running process is %s during flush', async change => {
-        await add('teams', { status: 'running' });
-        vi.spyOn(store, 'requestFlush').mockImplementationOnce(async id => {
-            if (change === 'removed') await store.removeProcess(id);
-            else await store.updateProcess(id, { metadata: { type: 'chat', workspaceId: 'ws-second',
-                botControl: createBotControlMetadata('teams') } });
-        });
-        const result = await snapshot();
-        expect(result.frames).toHaveLength(0);
-    });
-
-    it('samples the SSE gate after flush and keeps warm-only streams free of control metadata', async () => {
-        await add('teams', { status: 'running' });
-        vi.spyOn(store, 'requestFlush').mockImplementationOnce(async id => {
-            enabled = false;
-            await store.updateProcess(id, { status: 'completed' });
-        });
-        expect((await snapshot()).frames[0].data).not.toHaveProperty('botControl');
-        enabled = true;
-        const controller = new AbortController();
-        try {
-            const response = await fetch(`${baseUrl}/api/processes/topic/stream?workspace=ws-first&warm=1`,
-                { signal: controller.signal });
-            const reader = response.body!.getReader();
-            const chunk = await reader.read();
-            const text = new TextDecoder().decode(chunk.value);
-            expect(text).toContain('event: warm_status');
-            expect(text).not.toMatch(/botControl|controllerKey|conversation-snapshot/);
-            await reader.cancel();
-        } finally {
-            controller.abort();
-        }
-    });
-
-    it('rejects SSE workspace mismatch before sending conversation or ownership', async () => {
-        await add('whatsapp');
-        const result = await snapshot(baseUrl, 'ws-second');
-        expect(result.status).toBe(404);
-        expect(result.frames).toHaveLength(0);
-    });
-
-    it('includes safe control for an admitted process with no persisted turns', async () => {
-        await add('teams', { conversationTurns: [] });
-        expect((await snapshot()).frames[0].data).toMatchObject({ turns: [], botControl: presentation('teams') });
-        enabled = false;
-        const empty = (await snapshot()).frames.find(frame => frame.event === 'conversation-snapshot');
-        expect(empty?.data).toMatchObject({ turns: [] });
-        expect(empty?.data).not.toHaveProperty('botControl');
     });
 
     it.each([
@@ -244,7 +155,6 @@ describe('bot control realtime read boundary', () => {
         proc.metadata = { type: 'chat', workspaceId: 'ws-first', botControl: value };
         await store.updateProcess('topic', { metadata: proc.metadata });
         expect(toProcessSummary(proc, true)).not.toHaveProperty('botControl');
-        expect((await snapshot()).frames[0].data).toMatchObject({ botControl: null });
         const task = enqueue(undefined, 'ws-first', 'topic');
         expect((await queue()).queued.find(row => row.id === task.id)).not.toHaveProperty('botControl');
     });
@@ -253,7 +163,6 @@ describe('bot control realtime read boundary', () => {
         'omits unsupported or unauthorized saved links without erasing valid control: %s', async url => {
             await add(undefined, { metadata: { type: 'chat', workspaceId: 'ws-first',
                 botControl: { ...createBotControlMetadata('teams'), externalThreadUrl: url } } });
-            expect((await snapshot()).frames[0].data).toMatchObject({ botControl: presentation('teams') });
             expect(events[0]).toMatchObject({ process: { botControl: presentation('teams') } });
         });
 

@@ -245,7 +245,7 @@ impl Subscription {
 
 /// When a stream that watches a list reads it again: after its topic changed,
 /// but no sooner than [`READ_INTERVAL`] after the last read, or once
-/// [`READ_RESYNC`] has passed (coc's `WatchReads`).
+/// [`READ_RESYNC`] has passed.
 pub struct WatchReads {
     changes: Subscription,
     read_at: Instant,

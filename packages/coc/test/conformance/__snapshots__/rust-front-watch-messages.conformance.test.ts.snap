@@ -1,0 +1,114 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a chat's messages watched in the Rust front > sends the same for every stored chat, and for one that is not there 1`] = `
+{
+  "asking": [
+    "0 {"subscriptionId":"m","chat":{"id":"asking","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_NEEDS_YOU","title":"Prompt of asking","createdAt":"TIME","updatedAt":"TIME","pendingQuestion":{"id":"q1","text":"q1?","options":["A"],"optionDescriptions":[""],"batchId":"b1"},"pendingQuestions":[{"id":"q1","text":"q1?","options":["A"],"optionDescriptions":[""],"batchId":"b1"},{"id":"q3","text":"q3?","options":["Yes","No"],"recommended":-1,"batchId":"b1"}],"metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"asking","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"},{"id":"question-q1","question":{"id":"q1","text":"q1?","options":["A"],"optionDescriptions":[""],"batchId":"b1"}},{"id":"question-q2","question":{"id":"q2","text":"q2?","options":["A"],"recommended":-1,"optionDescriptions":[""],"batchId":"b2"}},{"id":"question-q3","question":{"id":"q3","text":"q3?","options":["Yes","No"],"recommended":-1,"batchId":"b1"}}],"createdAt":"TIME"}}",
+  ],
+  "bare": [
+    "0 {"subscriptionId":"m","chat":{"id":"bare","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of bare","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"bare","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "cancelled": [
+    "0 {"subscriptionId":"m","chat":{"id":"cancelled","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of cancelled","pinned":true,"createdAt":"TIME","updatedAt":"TIME","archived":true,"metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"cancelled","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "checklist": [
+    "0 {"subscriptionId":"m","chat":{"id":"checklist","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of checklist","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"checklist":{"title":"Plan","items":[{"text":"one","status":"CHECKLIST_ITEM_STATUS_DONE"},{"text":"two","status":"CHECKLIST_ITEM_STATUS_IN_PROGRESS"},{"text":"three","status":"CHECKLIST_ITEM_STATUS_PENDING"}]}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"checklist","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+    "0 {"subscriptionId":"m","message":{"id":"t1","chatId":"checklist","role":"ROLE_ASSISTANT","parts":[{"id":"tool-mcp__coc_llm_tools__update_checklist-1","toolCall":{"name":"mcp__coc_llm_tools__update_checklist","output":"ok","status":"TOOL_CALL_STATUS_SUCCEEDED"},"createdAt":"TIME"},{"id":"tool-Read-1","toolCall":{"name":"Read","title":"x","inputJson":"{\\"path\\":\\"x\\"}","output":"ok","status":"TOOL_CALL_STATUS_SUCCEEDED"},"createdAt":"TIME"}],"createdAt":"TIME"}}",
+  ],
+  "context": [
+    "0 {"subscriptionId":"m","chat":{"id":"context","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of context","unread":true,"createdAt":"TIME","updatedAt":"TIME","contextPercent":36,"metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"context","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "deciding": [
+    "0 {"subscriptionId":"m","chat":{"id":"deciding","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of deciding","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"deciding","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "failed": [
+    "0 {"subscriptionId":"m","chat":{"id":"failed","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"failed","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "finished": [
+    "0 {"subscriptionId":"m","chat":{"id":"finished","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Generated","unread":true,"preview":"What is new","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"finished","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "leftover": [
+    "0 {"subscriptionId":"m","chat":{"id":"leftover","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of leftover","unread":true,"createdAt":"TIME","updatedAt":"TIME","pendingQuestion":{"id":"q5","text":"q5?","options":["A"],"recommended":-1,"optionDescriptions":[""]},"pendingQuestions":[{"id":"q5","text":"q5?","options":["A"],"recommended":-1,"optionDescriptions":[""]}],"metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"leftover","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"},{"id":"question-q5","question":{"id":"q5","text":"q5?","options":["A"],"recommended":-1,"optionDescriptions":[""]}}],"createdAt":"TIME"}}",
+  ],
+  "long": [
+    "0 {"subscriptionId":"m","chat":{"id":"long","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of long","pinned":true,"unread":true,"preview":"wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wö","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"long","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "movedOn": [
+    "0 {"subscriptionId":"m","chat":{"id":"movedOn","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of movedOn","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00","threadResolution":{"resolved":true,"at":"TIME"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"movedOn","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "nowhere": [
+    "0 {"subscriptionId":"m","ended":{"code":"not_found","message":"chat nowhere not found"}}",
+    "2 {}",
+  ],
+  "oddSettings": [
+    "0 {"subscriptionId":"m","chat":{"id":"oddSettings","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of oddSettings","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00","mode":"other","autoCompact":{"enabled":true,"thresholdTokens":1.5},"notePath":"","noteTitle":"No path","restartResume":{"wakeupId":"w","firesAt":"TIME","attempt":1,"fired":true},"usageLimitRetry":{"firesAt":"TIME"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"oddSettings","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "overfull": [
+    "0 {"subscriptionId":"m","chat":{"id":"overfull","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of overfull","unread":true,"createdAt":"TIME","updatedAt":"TIME","contextPercent":100,"metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"overfull","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "posted": [
+    "0 {"subscriptionId":"m","chat":{"id":"posted","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_NEEDS_YOU","title":"Prompt of posted","unread":true,"createdAt":"TIME","updatedAt":"TIME","pendingQuestion":{"id":"q4","text":"q4?","options":["A"],"recommended":-1,"allowText":true,"batchId":"b3"},"pendingQuestions":[{"id":"q4","text":"q4?","options":["A"],"recommended":-1,"allowText":true,"batchId":"b3"}],"metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"posted","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"},{"id":"question-q4","question":{"id":"q4","text":"q4?","options":["A"],"recommended":-1,"allowText":true,"batchId":"b3"}}],"createdAt":"TIME"}}",
+  ],
+  "queued": [
+    "0 {"subscriptionId":"m","chat":{"id":"queued","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"only.txt","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"queued","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "reopened": [
+    "0 {"subscriptionId":"m","chat":{"id":"reopened","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of reopened","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00","threadResolution":{"resolved":false,"at":"TIME"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"reopened","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "resolved": [
+    "0 {"subscriptionId":"m","chat":{"id":"resolved","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_DONE","title":"Prompt of resolved","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00","threadResolution":{"resolved":true,"at":"TIME"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"resolved","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "restarted": [
+    "0 {"subscriptionId":"m","chat":{"id":"restarted","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Prompt of restarted","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00","restartResume":{"wakeupId":"w","firesAt":"TIME","attempt":1}},"restartResume":{"resumeAt":"TIME"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"restarted","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "running": [
+    "0 {"subscriptionId":"m","chat":{"id":"running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Prompt of running","pinned":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","metadata":{"type":"chat","workspaceId":"global-workspace-00","mode":"autopilot","liveStatus":" Reading "},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"running","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "settings": [
+    "0 {"subscriptionId":"m","chat":{"id":"settings","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of settings","model":{"provider":"claude","model":"m-1","effort":"high"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"2":"two","10":"ten","type":"chat","workspaceId":"global-workspace-00","mode":"ask","provider":"claude","model":"m-1","reasoningEffort":"high","zeta":{"b":1,"a":[true,null,"x",1.5]},"notePath":"plans/a.md","noteTitle":"A","autoCompact":{"enabled":true,"thresholdTokens":120000,"paused":{"reason":"failed"},"lastResult":{"outcome":"compacted","at":"TIME"}},"compaction":{"state":"completed","taskId":"t","priorStatus":"completed","startedAt":"TIME","completedAt":"TIME","messagesRemoved":12,"tokensRemoved":3400.5,"summary":"S"}},"autoCompact":{"enabled":true,"thresholdTokens":"120000","pausedReason":"failed","lastOutcome":"compacted","lastAt":"TIME"},"note":{"path":"plans/a.md","title":"A"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"compaction":{"state":"completed","taskId":"t","priorStatus":"completed","startedAt":"TIME","completedAt":"TIME","messagesRemoved":12,"tokensRemoved":3400.5,"summary":"S"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"settings","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "storedCalls": [
+    "0 {"subscriptionId":"m","chat":{"id":"storedCalls","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of storedCalls","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"checklist":{"items":[{"text":"a","status":"CHECKLIST_ITEM_STATUS_DONE"},{"text":"B","status":"CHECKLIST_ITEM_STATUS_IN_PROGRESS"}]}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"storedCalls","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+    "0 {"subscriptionId":"m","message":{"id":"t1","chatId":"storedCalls","role":"ROLE_ASSISTANT","parts":[{"id":"text-1","text":"Done."}],"createdAt":"TIME"}}",
+  ],
+  "tasks": [
+    "0 {"subscriptionId":"m","chat":{"id":"tasks","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of tasks","model":{"model":"later-model"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"checklist":{"items":[{"text":"First","status":"CHECKLIST_ITEM_STATUS_DONE"},{"text":"Second","status":"CHECKLIST_ITEM_STATUS_PENDING"}]}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"tasks","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+    "0 {"subscriptionId":"m","message":{"id":"t1","chatId":"tasks","role":"ROLE_ASSISTANT","parts":[{"id":"tool-a","toolCall":{"name":"TaskCreate","inputJson":"{\\"subject\\":\\"First\\"}","output":"Task ","status":"TOOL_CALL_STATUS_SUCCEEDED"},"createdAt":"TIME"},{"id":"tool-b","toolCall":{"name":"TaskCreate","inputJson":"{\\"subject\\":\\"Secon\\"}","output":"Task ","status":"TOOL_CALL_STATUS_SUCCEEDED"},"createdAt":"TIME"},{"id":"tool-c","toolCall":{"name":"TaskUpdate","output":"ok","status":"TOOL_CALL_STATUS_SUCCEEDED"},"createdAt":"TIME"}],"createdAt":"TIME"}}",
+    "0 {"subscriptionId":"m","message":{"id":"t2","chatId":"tasks","role":"ROLE_ASSISTANT","parts":[{"id":"text-1","text":"Then"}],"createdAt":"TIME"}}",
+  ],
+  "untitled": [
+    "0 {"subscriptionId":"m","chat":{"id":"untitled","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"untitled","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "usageLimit": [
+    "0 {"subscriptionId":"m","chat":{"id":"usageLimit","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Prompt of usageLimit","unread":true,"createdAt":"TIME","updatedAt":"TIME","usageLimit":{"resetsAt":"TIME","retryAt":"TIME","message":"You hit your limit","attempt":2},"metadata":{"type":"chat","workspaceId":"global-workspace-00","usageLimitRetry":{"wakeupId":"w","firesAt":"TIME","resetsAt":"TIME","attempt":2}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"usageLimit","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+  "waiting": [
+    "0 {"subscriptionId":"m","chat":{"id":"waiting","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Prompt of waiting","createdAt":"TIME","updatedAt":"TIME","queued":[{"id":"m1","text":"Next","createdAt":"TIME","mode":"CHAT_MODE_ASK","attachments":[{"name":"image-1.png","mimeType":"image/png","sizeBytes":"8"},{"name":"a.txt","mimeType":"text/plain","sizeBytes":"12"}]},{"id":"m2","text":"And then","createdAt":"TIME"}],"metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}",
+    "0 {"subscriptionId":"m","message":{"id":"t0","chatId":"waiting","role":"ROLE_USER","parts":[{"id":"text-1","text":"Hi"}],"createdAt":"TIME"}}",
+  ],
+}
+`;
