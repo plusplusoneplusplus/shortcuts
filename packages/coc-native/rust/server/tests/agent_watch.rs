@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use coc_native_core::child_process;
-use coc_native_core::process_tree::{capture, is_running, SystemHost};
+use coc_native_core::process_tree::{capture, ProcessHost, SystemHost};
 use coc_native_core::processes::background_commands::begin;
 use serde_json::json;
 
@@ -18,6 +18,12 @@ fn agent() -> Child {
         ("sh", ["-c", "read x; sleep 300 & echo up; wait", "agent"])
     };
     child_process::command(program, &args.map(str::to_owned), Stdio::piped()).spawn().unwrap()
+}
+
+/// How many of these run. The list leaves out those that ended with nobody to
+/// wait for them, as in a container whose first process never does.
+fn running(pids: &[u32]) -> usize {
+    SystemHost.list().unwrap().iter().filter(|row| pids.contains(&row.pid)).count()
 }
 
 #[test]
@@ -48,11 +54,11 @@ fn a_killed_servers_agents_end_and_those_whose_reply_was_over_go_on() {
     assert!(watcher.wait().unwrap().success());
     let deadline = Instant::now() + Duration::from_secs(20);
     // The agent is this process's child: gone once waited for.
-    while agents[0].try_wait().unwrap().is_none() || pids[0].iter().any(|pid| is_running(*pid)) {
+    while agents[0].try_wait().unwrap().is_none() || running(&pids[0]) > 0 {
         assert!(Instant::now() < deadline, "the agent or its command still runs");
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(pids[1].iter().all(|pid| is_running(*pid)));
+    assert_eq!(running(&pids[1]), pids[1].len());
     child_process::kill_tree(&mut agents[1], child_process::SIGKILL);
     agents[1].wait().unwrap();
 }
