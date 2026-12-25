@@ -361,9 +361,11 @@
    "input": {},
    "expected": {
     "ok": {
-     "success": true,
+     "success": false,
      "discarded": 0,
-     "errors": []
+     "errors": [
+      "git status --porcelain -z --untracked-files=all failed: fatal: not a git repository (or any of the parent directories): .git"
+     ]
     },
     "logs": [
      [
