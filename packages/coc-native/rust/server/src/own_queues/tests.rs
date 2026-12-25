@@ -191,6 +191,21 @@ async fn a_renamed_chat_renames_its_task() {
 }
 
 #[tokio::test]
+async fn who_shows_the_queues_hears_whose_changed() {
+    let server = Server::new("{}");
+    let mut changed = server.queues.tasks().changed_repos();
+    let mut heard = || std::iter::from_fn(|| changed.try_recv().ok()).collect::<Vec<_>>();
+    server.ask("queue-context", json!({ "repoId": "repo", "create": true })).await;
+    heard();
+    let id = server.add(chat_task(json!({ "prompt": "hello" }))).await;
+    assert_eq!(heard(), ["repo"]);
+    server.change("freezeTask", json!([id])).await;
+    assert_eq!(heard(), ["repo"]);
+    server.ask("queue-context", json!({ "repoId": "repo" })).await;
+    assert_eq!(heard(), Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn a_task_sent_again_is_queued_once() {
     let server = Server::new("{}");
     let mut task = chat_task(json!({ "prompt": "hi", "processId": "queue_a" }));

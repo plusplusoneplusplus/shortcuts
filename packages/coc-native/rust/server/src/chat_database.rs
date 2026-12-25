@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::turn_writes::LiveTurns;
+use crate::warmth::Warmth;
 
 pub(crate) mod hosted;
 mod taking_over;
@@ -41,6 +42,7 @@ pub struct ChatDatabase {
     opening: Arc<Opening>,
     /// The turns this process writes to it as they stream (`turn_writes`).
     live: LiveTurns,
+    warmth: Warmth,
 }
 
 #[derive(Default)]
@@ -70,6 +72,11 @@ impl ChatDatabase {
     /// The chats whose turns this process writes now.
     pub fn live_turns(&self) -> &LiveTurns {
         &self.live
+    }
+
+    /// Which chats' agents wait for the next message.
+    pub fn warmth(&self) -> &Warmth {
+        &self.warmth
     }
 
     /// The data directory the open database is in.

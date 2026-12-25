@@ -229,6 +229,7 @@ const CALLS: Call[] = [
         { kinds: [`EXTENSION_KIND_${kind}`], ...repo, available: true, refresh: true, checkUpdates: true, discoverTools: true, providerModels: true, providerQuota: true, checkSdk: true, skillConflicts: true, globalSkillSources: true },
     ])),
     ...each('ExtensionService/ListExtensions', ['SKILL', 'MCP_SERVER', 'LLM_TOOL', 'CANVAS_EXTENSION'].map(kind => (made: Made) => ({ kinds: [`EXTENSION_KIND_${kind}`], ...repo, chatId: made.chat }))),
+    ['ExtensionService/ListExtensions', { kinds: ['EXTENSION_KIND_PLUGIN'], projectId: 'sandbox-none' }],
     ['ExtensionService/GetExtension', at('provider:copilot')],
     ['ExtensionService/InstallExtension', { ...repo, kind: 'EXTENSION_KIND_SKILL', source: '/nowhere', dryRun: true }],
     ['ExtensionService/UpdateExtension', { ...repo, extension: { id: 'mcp:mine', kind: 'EXTENSION_KIND_MCP_SERVER', enabled: false }, updateMask: 'enabled' }],
@@ -396,6 +397,26 @@ describe.skipIf(why !== undefined)(`Every method without Node${why ? ` [skipped:
         await call('GitService/Run', { ...repo, commit: { message: 'c' } });
         await vi.waitFor(async () => expect(await dirty()).toBe(false), { timeout: 15_000, interval: 100 });
         fs.writeFileSync(path.join(dir, 'repo/a.txt'), 'd\n');
+    }, 30_000);
+
+    it('answers for a new server, and freezes a waiting chat without an end', async () => {
+        const answer = async (method: string, request: object) => {
+            const { status, text } = await call(method, request);
+            expect(status, `${method}: ${text}`).toBe(200);
+            return JSON.parse(text);
+        };
+        // No turn has run yet.
+        await answer('ServerService/ListTurnPerformance', { days: 7, groupBy: ['provider'] });
+        await answer('ChatService/UpdateQueue', { ...repo, controls: { paused: true }, updateMask: 'paused' });
+        const { chat } = await answer('ChatService/CreateChat', { ...repo, text: 'wait', model: { provider: 'copilot' } });
+        const frozen = async (frozen: boolean) => {
+            await answer('ChatService/UpdateChat', { chat: { id: chat.id, queue: { frozen } }, updateMask: 'queue.frozen' });
+            return (await answer('ChatService/GetChat', { id: chat.id })).chat.queue?.frozen ?? false;
+        };
+        expect(await frozen(true)).toBe(true);
+        expect(await frozen(false)).toBe(false);
+        await answer('ChatService/UpdateQueue', { ...repo, clearQueued: true });
+        await answer('ChatService/UpdateQueue', { ...repo, controls: { paused: false }, updateMask: 'paused' });
     }, 30_000);
 
     it('needs Node only for what is on the list', async () => {

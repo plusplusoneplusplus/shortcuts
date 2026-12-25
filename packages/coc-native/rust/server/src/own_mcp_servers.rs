@@ -382,14 +382,14 @@ async fn copilot_tools(session: &McpSession, name: &str) -> Result<Vec<Value>, R
 /// (`mcp-oauth-required`) or that it is done (`mcp-oauth-completed`).
 pub(crate) fn tell(chats: &ChatDatabase, kind: &str, entry: &PendingMcpOAuth) {
     let Some(chat) = &entry.process_id else { return };
-    let Some(live) = chats.live_turns().get(chat) else { return };
     let about = Js::obj(vec![
         ("requestId", Js::str(&*entry.id)),
         ("serverName", Js::str(&*entry.server_name)),
         ("serverUrl", Js::str(&*entry.server_url)),
         ("authorizationUrl", Js::opt_str(entry.authorization_url.as_deref())),
     ]);
-    live.publish(Js::obj(vec![("type", Js::str(kind)), ("mcpOAuth", about)]));
+    let event = Js::obj(vec![("type", Js::str(kind)), ("mcpOAuth", about)]);
+    chats.live_turns().tell(chat, event);
 }
 
 /// Whether the settings let CoC sign in to MCP servers.

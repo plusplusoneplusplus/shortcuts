@@ -864,7 +864,11 @@ impl ChatQueue {
         let holds = self.queues.read(None, |queue| (queue.id, queue.tasks.task(task).is_some()));
         let holder = holds.into_iter().find_map(|(id, holds)| holds.then_some(id));
         let done = match holder {
-            Some(queue) => self.change(Some(queue), op, json!([task, value])).await?,
+            Some(queue) => {
+                // Without a value there is nothing to name: a freeze without an end takes no `null`.
+                let args = value.map_or_else(|| json!([task]), |value| json!([task, value]));
+                self.change(Some(queue), op, args).await?
+            }
             None => Vec::new(),
         };
         match done.contains(&json!(true)) {

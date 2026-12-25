@@ -554,21 +554,19 @@ impl Inner {
     async fn background(&self, chat: &str, tasks: &Value) -> Result<(), String> {
         let some = tasks["backgroundTotalActive"].as_f64() > Some(0.0);
         let idle = some && tasks["agentIdle"] == true;
-        if let Some(live) = self.chats.live_turns().get(chat) {
-            let mut event = vec![("type", Js::str("background-tasks"))];
-            for key in [
-                "backgroundAgents",
-                "backgroundShells",
-                "backgroundTotalActive",
-                "backgroundWaitingForDrain",
-            ] {
-                event.push((key, tasks.get(key).map_or(Js::Undef, Js::from_value)));
-            }
-            if idle {
-                event.push(("backgroundAgentIdle", Js::Bool(true)));
-            }
-            live.publish(Js::obj(event));
+        let mut event = vec![("type", Js::str("background-tasks"))];
+        for key in [
+            "backgroundAgents",
+            "backgroundShells",
+            "backgroundTotalActive",
+            "backgroundWaitingForDrain",
+        ] {
+            event.push((key, tasks.get(key).map_or(Js::Undef, Js::from_value)));
         }
+        if idle {
+            event.push(("backgroundAgentIdle", Js::Bool(true)));
+        }
+        self.chats.live_turns().tell(chat, Js::obj(event));
         // Lists say that the reply is there and something still runs.
         let all = ["backgroundShells", "backgroundAgents"].map(|key| tasks[key].as_array());
         let all: Vec<Value> = all.into_iter().flatten().flatten().cloned().collect();

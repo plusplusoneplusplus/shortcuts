@@ -12,7 +12,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedQueueTask, seedWorkspace, request } from './fixtures/seed';
+import { seedProcess, seedQueueTask, seedWorkspace, request, sessionOf } from './fixtures/seed';
+import { WITHOUT_NODE } from './fixtures/without-node';
 import type { Page } from '@playwright/test';
 
 /** Poll GET /api/queue/:id until status matches or timeout expires. */
@@ -106,7 +107,7 @@ test.describe('Metadata popover — log link', () => {
             await expect(logLink).toBeVisible();
             const href = await logLink.getAttribute('href');
             expect(href).toContain('#logs?sessionId=');
-            expect(href).toContain('e2e-session-42');
+            expect(href).toContain(WITHOUT_NODE ? await sessionOf(serverUrl, `queue_${taskId}`) : 'e2e-session-42');
         } finally {
             cleanup();
         }
@@ -186,7 +187,8 @@ test.describe('Metadata popover — log link', () => {
                 null,
                 { timeout: 5_000 },
             );
-            expect(page.url()).toContain('#logs?sessionId=nav-session-99');
+            const session = WITHOUT_NODE ? await sessionOf(serverUrl, `queue_${taskId}`) : 'nav-session-99';
+            expect(page.url()).toContain(`#logs?sessionId=${session}`);
 
             await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8_000 });
             await expect(page.locator('[data-testid="session-filter-chip"]')).toBeVisible({ timeout: 5_000 });
@@ -195,20 +197,14 @@ test.describe('Metadata popover — log link', () => {
         }
     });
 
-    test('no log link appears when process has no session ID', async ({
-        serverUrl,
-        mockAI,
-        page,
-    }) => {
-        // Return a response without sessionId
-        mockAI.mockSendMessage.mockResolvedValueOnce({
-            success: true,
-            response: 'No session test',
+    test('no log link appears when process has no session ID', async ({ serverUrl, page }) => {
+        const rootPath = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-meta-meta4-'));
+        const [wsId, taskId] = ['meta4', 'without-session'];
+        await seedWorkspace(serverUrl, wsId, wsId, rootPath);
+        await seedProcess(serverUrl, `queue_${taskId}`, {
+            type: 'chat', status: 'completed', result: 'No session test', metadata: { type: 'chat', workspaceId: wsId },
         });
-
-        const { wsId, taskId, cleanup } = await setup(serverUrl, 'meta4', { prompt: 'No session' });
         try {
-            await waitForTaskStatus(serverUrl, taskId, ['completed', 'failed']);
             await gotoConversation(page, serverUrl, wsId, taskId);
             await openMetadataPopover(page);
 
@@ -220,7 +216,7 @@ test.describe('Metadata popover — log link', () => {
             const sessionRow = page.locator('text=Session ID');
             await expect(sessionRow).toHaveCount(0);
         } finally {
-            cleanup();
+            safeRmSync(rootPath);
         }
     });
 });
