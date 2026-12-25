@@ -16,7 +16,7 @@ use coc_api::v1::{
     Chat, GetChatRequest, GetChatResponse, GetServerRequest, GetServerResponse, GetStatusRequest,
     GetStatusResponse, ListReposRequest, ListReposResponse, Repo, Server,
 };
-use coc_api::Message;
+use coc_api::{Message, Name};
 use coc_native_core::ralph::json::Js;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -29,8 +29,11 @@ use serde_json::Value;
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
+use crate::json;
 use crate::proxy::FRONT_HEADER;
-use crate::services::{Answer, Code, Codec, ConnectError, RELAYED_PHONE_HEADER};
+use crate::services::{
+    failed, node_query_failed, Answer, Code, Codec, ConnectError, RELAYED_PHONE_HEADER,
+};
 use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
 
 /// Path prefix the Node server mounts its Connect services under.
@@ -396,6 +399,25 @@ pub async fn get_chat(addr: SocketAddr, id: &str) -> Result<Option<Chat>, RpcErr
     }
 }
 
+/// `method` (`coc.v1.Service/Method`) of the Node server, for a handler that
+/// passes Node's refusal on as its own.
+pub async fn call<Req: Message + Name, Res: Message + Name + Default>(
+    node: &Upstream,
+    method: &str,
+    request: &Req,
+) -> Result<Res, Answer> {
+    let path = format!("{RPC_PATH_PREFIX}/{method}");
+    let version = ("connect-protocol-version", HeaderValue::from_static("1"));
+    let body = json::encode(request).into();
+    let limit = SLOW_QUERY_TIMEOUT;
+    match post(node.addr, &path, "application/json", version, body, limit).await {
+        Ok(body) => json::decode(&body).map_err(|why| failed(method, why)),
+        Err(RpcError::Status(status, body)) => Err(refusal(&body)
+            .map_or_else(|| failed(method, RpcError::Status(status, body)), Answer::Error)),
+        Err(error) => Err(node_query_failed(method, error)),
+    }
+}
+
 /// The Connect error in the `body` of an answer.
 fn refusal(body: &str) -> Option<ConnectError> {
     let error: serde_json::Value = serde_json::from_str(body).ok()?;
@@ -434,7 +456,7 @@ pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusRes
             "the CoC server is not reachable",
         ))),
         Err(error @ RpcError::Timeout(_)) => {
-            Err(crate::services::node_query_failed("asking Node for the repo's folder", error))
+            Err(node_query_failed("asking Node for the repo's folder", error))
         }
         Err(error) => {
             eprintln!("[coc-server] asking Node for the repo's folder failed: {error}");

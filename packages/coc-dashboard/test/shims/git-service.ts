@@ -164,7 +164,7 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
         if (src.case === 'stage') {
             const stage = STAGE[src.value] ?? '';
             if (req.sides) {return has('getWorkingTreeFileContent') ? async () => sides(await call('getWorkingTreeFileContent', req.repoId, req.path, stage)()) : undefined;}
-            return has('getWorkingTreeFileDiff') ? async () => patch(await call('getWorkingTreeFileDiff', req.repoId, req.path, { stage, full: !!req.full })()) : undefined;
+            return has('getWorkingTreeFileDiff') ? async () => patch(await call('getWorkingTreeFileDiff', req.repoId, req.path, { stage, full: !!req.full, ...(req.oldPath ? { oldPath: req.oldPath } : {}) })()) : undefined;
         }
         return undefined;
     }

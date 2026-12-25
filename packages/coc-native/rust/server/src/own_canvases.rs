@@ -4,10 +4,10 @@
 //! `node` this is coc's `server/canvas-extensions/` (`front-canvas-extensions.ts`,
 //! `host-callbacks.ts`, `conversation-callbacks.ts`, `discovery.ts`).
 //!
-//! Each extension still is a program for Node.js, which coc-server starts.
-//!
-//! Not here yet: the chat's tools for an extension (`getToolMetadata`,
-//! `executeTool`, `runScript`), which are refused.
+//! Each extension still is a program for Node.js, which coc-server starts. What
+//! it may do with its chat's tools is in [`chat_tools`].
+
+mod chat_tools;
 
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -19,7 +19,7 @@ use coc_base::workspace::{node_path_resolve, Host};
 use coc_native_core::agent_rules::models;
 use coc_native_core::canvas::store::CanvasStore;
 use coc_native_core::canvas_extensions::generated::realpath;
-use coc_native_core::canvas_extensions::mcp::canvas_mcp_servers;
+use coc_native_core::canvas_extensions::mcp::{canvas_mcp_servers, McpServerStatus};
 use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::preferences::{read_repo_preferences, resolve_default_model, ToolPolicy};
 use coc_native_core::queue_ops::create::provider as chat_provider;
@@ -40,6 +40,7 @@ use crate::live_config::LiveConfig;
 use crate::one_shot::Question;
 use crate::own_providers::OwnProviders;
 use crate::own_skills::members;
+use crate::own_turn_tools::OwnTurnTools;
 use crate::services::{mcp_servers, Answer};
 use crate::stores::Stores;
 use crate::turn_writes::Line;
@@ -57,6 +58,16 @@ const NO_CHAT: &str = "Canvas conversation is missing, archived or owned by anot
 #[derive(Clone)]
 pub struct OwnCanvases(Arc<Inner>);
 
+/// One start of an extension.
+struct Running {
+    owner: Owner,
+    key: String,
+    /// The tools it was told of.
+    tools: Option<Js>,
+    /// What listing the tools of an MCP server showed: `connected` or `failed`.
+    servers: HashMap<String, &'static str>,
+}
+
 struct Inner {
     extensions: CanvasExtensions,
     settings: LiveConfig,
@@ -65,8 +76,9 @@ struct Inner {
     data_dir: String,
     /// The coc package's `dist`.
     dist: PathBuf,
+    turn_tools: Arc<OwnTurnTools>,
     /// The extensions that run, by the id of their start.
-    running: Mutex<HashMap<String, (Owner, String)>>,
+    running: Mutex<HashMap<String, Running>>,
     /// What chats without a turn hear.
     said: broadcast::Sender<(String, Js)>,
     /// How an extension's program starts.
@@ -77,6 +89,7 @@ impl OwnCanvases {
     pub fn new(
         stores: &Stores,
         providers: Arc<OwnProviders>,
+        turn_tools: Arc<OwnTurnTools>,
         data_dir: String,
         dist: &Path,
     ) -> Option<Self> {
@@ -85,6 +98,7 @@ impl OwnCanvases {
             settings: stores.settings.clone()?,
             chats: stores.chats.clone()?,
             providers,
+            turn_tools,
             data_dir,
             dist: dist.to_owned(),
             running: Mutex::default(),
@@ -252,7 +266,7 @@ impl OwnCanvases {
         let _ = self.0.said.send((chat.to_owned(), event));
     }
 
-    fn running(&self) -> MutexGuard<'_, HashMap<String, (Owner, String)>> {
+    fn running(&self) -> MutexGuard<'_, HashMap<String, Running>> {
         self.0.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -304,7 +318,8 @@ impl OwnCanvases {
     ) -> Option<mpsc::UnboundedReceiver<Value>> {
         let (send, lines) = mpsc::unbounded_channel();
         let chat = owner.process_id.clone();
-        self.running().insert(host.clone(), (owner, key));
+        let running = Running { owner, key, tools: None, servers: HashMap::new() };
+        self.running().insert(host.clone(), running);
         let turns = self.0.chats.live_turns().clone();
         let (mut begun, mut said) = (turns.begun(), self.0.said.subscribe());
         let this = Arc::downgrade(&self.0);
@@ -401,7 +416,9 @@ impl OwnCanvases {
     }
 
     fn check_running(&self, host: &str) -> Result<(Owner, String), String> {
-        self.running().get(host).cloned().ok_or_else(|| STOPPED.into())
+        let running = self.running();
+        let found = running.get(host).map(|found| (found.owner.clone(), found.key.clone()));
+        found.ok_or_else(|| STOPPED.into())
     }
 
     /// The answer to what the extension `host` asks, as JSON.
@@ -418,33 +435,29 @@ impl OwnCanvases {
             "listMcpServers" => {
                 self.chat(&owner).await?;
                 let servers = self.mcp_servers(owner.workspace_id).await?;
-                self.check_running(host)?;
-                Ok(servers)
+                self.listed(host, &servers)
             }
-            "getToolMetadata" | "executeTool" | "runScript" => Err(
-                "this CoC server runs without Node, which the chat's tools for canvas extensions still need"
-                    .into(),
-            ),
+            "getToolMetadata" => self.tools(host, &owner).await.map(|tools| json_of(&tools)),
+            "executeTool" => {
+                let params = Js::parse(params).unwrap_or(Js::Undef);
+                Ok(json_of(&self.execute(host, &owner, &params).await?))
+            }
+            "runScript" => {
+                let params = Js::parse(params).unwrap_or(Js::Undef);
+                Ok(json_of(&self.run_script(host, &owner, &params).await?))
+            }
             other => Err(format!("Unknown canvas extension callback: {other}")),
         }
     }
 
-    async fn mcp_servers(&self, workspace: String) -> Result<String, String> {
+    async fn mcp_servers(&self, workspace: String) -> Result<Vec<McpServerStatus>, String> {
         let home = home().to_string_lossy().into_owned();
         let listed = mcp_servers::listed(&self.0.chats, workspace, home).await;
         let (servers, enabled) = listed.map_err(|answer| match answer {
             Answer::Error(error) => error.message,
             _ => "the chat database is not open".into(),
         })?;
-        let servers = canvas_mcp_servers(&servers, enabled.as_deref());
-        let servers = servers.iter().map(|server| {
-            Js::obj(vec![
-                ("name", Js::str(&server.name)),
-                ("status", Js::str(server.status)),
-                ("source", Js::str(server.source)),
-            ])
-        });
-        Ok(Js::obj(vec![("servers", Js::Arr(servers.collect()))]).to_json())
+        Ok(canvas_mcp_servers(&servers, enabled.as_deref()))
     }
 
     /// A question to the chat's model, outside the chat.

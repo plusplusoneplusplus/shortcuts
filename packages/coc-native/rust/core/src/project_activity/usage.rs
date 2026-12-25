@@ -11,7 +11,10 @@ use super::{first_text, items, text, text_of};
 use crate::agent_contract::{PartialTokenUsage, TokenUsage};
 use crate::forge_utils::js_trim;
 use crate::ralph::json::Js;
-use crate::usage_cost::{aggregate_chat_usage, sum_token_usage, usage_model_key, UsageRecord};
+use crate::repo_groups::values::date_parse;
+use crate::usage_cost::{
+    aggregate_chat_usage, sum_token_usage, usage_model_key, UsageRecord, UsageTurn,
+};
 
 const SUMS: [&str; 5] =
     ["pullRequests", "mergedPullRequests", "linesAdded", "linesRemoved", "artifacts"];
@@ -64,17 +67,51 @@ fn with_sums(mut result: Js, threads: &[Js]) -> Js {
 /// additions, deletions }`) and `artifacts`. Chats without usage are left out.
 pub(super) fn summary(op: &Js) -> Js {
     let chats = items(op, "chats");
-    let used: Vec<&Js> =
-        chats.iter().filter(|chat| matches!(chat.prop("usage"), Js::Obj(_))).collect();
+    let used: Vec<&Js> = chats
+        .iter()
+        .filter(|chat| {
+            matches!(chat.prop("usage"), Js::Obj(_))
+                || items(chat, "usageTurns")
+                    .iter()
+                    .any(|turn| matches!(turn.prop("tokenUsage"), Js::Obj(_)))
+        })
+        .collect();
     let records: Vec<UsageRecord> = used
         .iter()
         .map(|chat| {
             let (model, provider) = (text_of(&chat.prop("model")), text_of(&chat.prop("provider")));
+            let turns = items(chat, "usageTurns")
+                .iter()
+                .filter_map(|turn| {
+                    let usage = turn.prop("tokenUsage");
+                    if !matches!(usage, Js::Obj(_)) {
+                        return None;
+                    }
+                    let timestamp_ms = match turn.prop("timestamp") {
+                        Js::Num(value) => value,
+                        Js::Str(value) => date_parse(&value),
+                        _ => f64::NAN,
+                    };
+                    let turn_model = text_of(&turn.prop("model"))
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| model.clone());
+                    let turn_provider = text_of(&turn.prop("provider"))
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| provider.clone());
+                    Some(UsageTurn {
+                        timestamp_ms,
+                        model_key: usage_model_key(turn_model.as_deref(), turn_provider.as_deref()),
+                        usage: usage_of(&usage),
+                    })
+                })
+                .collect();
             UsageRecord {
                 id: text(chat, "id"),
                 start_ms: number(chat, "startedAt"),
                 model_key: usage_model_key(model.as_deref(), provider.as_deref()),
-                usage: usage_of(&chat.prop("usage")),
+                usage: matches!(chat.prop("usage"), Js::Obj(_))
+                    .then(|| usage_of(&chat.prop("usage"))),
+                turns,
             }
         })
         .collect();

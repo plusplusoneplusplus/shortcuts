@@ -7,6 +7,7 @@ use std::fs;
 
 use coc_base::workspace::node_path_join;
 
+use super::context;
 use super::values::{
     date_parse, is_appearance_key, is_environment_id, is_group_id, non_empty, parse_models,
     parse_notifications, parse_pinned_files, parse_remote_repos, parse_repo_pins, parse_run_on,
@@ -66,11 +67,17 @@ pub(super) fn prune_read_only(read_only: &[String], members: &[String]) -> Vec<S
     members.iter().filter(|id| read_only.contains(id)).cloned().collect()
 }
 
-fn parse_sandbox_setup(raw: &Js, members: &[String]) -> Js {
+/// The setups of the project's repos: its members, and those of `remote_repos`
+/// with no checkout here, by [`context::unlinked_id`].
+fn parse_sandbox_setup(raw: &Js, members: &[String], remote_repos: &Js) -> Js {
     let Js::Obj(entries) = raw else { return Js::Undef };
+    let unlinked: Vec<String> = match remote_repos {
+        Js::Arr(repos) => repos.iter().filter_map(context::unlinked_id).collect(),
+        _ => Vec::new(),
+    };
     let mut out = Vec::new();
     for (key, entry) in entries {
-        if members.contains(key) {
+        if members.contains(key) || unlinked.contains(key) {
             let setup = parse_sandbox_setup_entry(entry);
             if setup != Js::Undef {
                 out.push((key.clone(), setup));
@@ -169,6 +176,7 @@ fn parse_group(parsed: &Js, strict: bool) -> Option<Js> {
         ids.into_iter().filter(|id| !id.is_empty()).collect()
     };
     let read_only = prune_read_only(&string_list(&parsed.prop("readOnlyMembers")), &members);
+    let remote_repos = parse_remote_repos(&parsed.prop("remoteRepos"), &members);
     Some(compact(vec![
         ("name", name),
         ("members", strings(members.clone())),
@@ -179,7 +187,10 @@ fn parse_group(parsed: &Js, strict: bool) -> Option<Js> {
         ("adoptedAt", text("adoptedAt")),
         ("threadMarks", parse_thread_marks(&parsed.prop("threadMarks"))),
         ("pinnedThreads", parse_pinned_threads(&parsed.prop("pinnedThreads"))),
-        ("sandboxSetup", parse_sandbox_setup(&parsed.prop("sandboxSetup"), &members)),
+        (
+            "sandboxSetup",
+            parse_sandbox_setup(&parsed.prop("sandboxSetup"), &members, &remote_repos),
+        ),
         ("icon", appearance("icon")),
         ("color", appearance("color")),
         ("archivedAt", parse_date(&parsed.prop("archivedAt"))),
@@ -199,7 +210,7 @@ fn parse_group(parsed: &Js, strict: bool) -> Option<Js> {
             "environmentId",
             when(matches!(&environment, Js::Str(s) if is_environment_id(s)), environment),
         ),
-        ("remoteRepos", parse_remote_repos(&parsed.prop("remoteRepos"), &members)),
+        ("remoteRepos", remote_repos),
         ("repoPins", parse_repo_pins(&parsed.prop("repoPins"))),
     ]))
 }
@@ -276,6 +287,7 @@ pub fn write(data_dir: &str, group_id: &str, file: &Js) -> Result<(), GroupError
     let run_on = file.prop("runOn");
     let retry = file.prop("usageLimitAutoRetry");
     let paused = file.prop("pausedAt").truthy();
+    let remote_repos = parse_remote_repos(&file.prop("remoteRepos"), &members);
     let payload = compact(vec![
         ("name", file.prop("name")),
         ("members", file.prop("members")),
@@ -286,7 +298,7 @@ pub fn write(data_dir: &str, group_id: &str, file: &Js) -> Result<(), GroupError
         ("adoptedAt", set("adoptedAt")),
         ("threadMarks", filled("threadMarks")),
         ("pinnedThreads", filled("pinnedThreads")),
-        ("sandboxSetup", parse_sandbox_setup(&file.prop("sandboxSetup"), &members)),
+        ("sandboxSetup", parse_sandbox_setup(&file.prop("sandboxSetup"), &members, &remote_repos)),
         ("icon", set("icon")),
         ("color", set("color")),
         ("archivedAt", set("archivedAt")),
@@ -300,7 +312,7 @@ pub fn write(data_dir: &str, group_id: &str, file: &Js) -> Result<(), GroupError
         ("notifications", parse_notifications(&file.prop("notifications"))),
         ("memberChatsInRepos", when(file.prop("memberChatsInRepos").truthy(), Js::Bool(true))),
         ("environmentId", set("environmentId")),
-        ("remoteRepos", parse_remote_repos(&file.prop("remoteRepos"), &members)),
+        ("remoteRepos", remote_repos),
         ("repoPins", parse_repo_pins(&file.prop("repoPins"))),
     ]);
     let path = group_file(data_dir, group_id);

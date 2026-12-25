@@ -9,11 +9,12 @@
 //!
 //! The Node implementation is coc's `server/rpc/automation-service.ts` over
 //! `server/schedule/schedule-manager.ts`; checks run in its order and with
-//! its texts. Node answers what the files do not say
-//! (`schedule-context`), and after a change it reads the schedule again and
-//! updates the open pages (`schedule-changed`).
+//! its texts. What the files do not say, such as which schedules run now,
+//! comes from `schedule_runs` when that is this front's and from Node
+//! otherwise (`schedule-context`). After a change `schedule-changed` has the
+//! schedule read again and the open pages updated.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -23,7 +24,7 @@ use coc_api::v1::automation_trigger::Kind;
 use coc_api::v1::{
     ApiTrigger, Automation, AutomationAction, AutomationActionKind, AutomationChatPolicy,
     AutomationRun, AutomationRunStatus, AutomationSource, AutomationState, AutomationTrigger,
-    CreateAutomationRequest, CreateAutomationResponse, CronTrigger, DeleteAutomationRequest,
+    CheckCronExpressionRequest, CheckCronExpressionResponse, CreateAutomationRequest, CreateAutomationResponse, CronTrigger, DeleteAutomationRequest,
     DeleteAutomationResponse, GetAutomationRequest, GetAutomationResponse,
     ListAutomationRunsRequest, ListAutomationRunsResponse, ListAutomationsRequest,
     ListAutomationsResponse, RepoEventFilter, RepoEventSkip, RepoEventSource, RepoEventTrigger,
@@ -44,19 +45,22 @@ use coc_native_core::schedules::request::{
 };
 use coc_native_core::schedules::store_service::{Destination, RepoSchedules};
 use coc_native_core::schedules::{js_trim, truthy};
-use coc_native_core::store::schedule_run::{load_runs, ScheduleRunRow};
+use coc_native_core::store::schedule_run::{load_latest_runs, load_runs, ScheduleRunRow};
 use coc_native_core::transcripts::json::Json;
 use prost_types::Timestamp;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::chat_automations::{instant, is_chat_key, ChatAutomations};
 use super::chat_queue::ChatQueue;
 use super::chat_reads::ChatReads;
 use super::chat_send::Sends;
 use super::ralph_runs::{self, RalphRuns};
+use super::project_service::{items, text as js_text, with_database, Known};
 use super::{dream_cards, failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::services::ServiceContext;
 use crate::chat_database::ChatDatabase;
+use crate::own_answers::time_zone;
 use crate::file_store::FileStore;
 use crate::rpc::Upstream;
 use crate::schedule_runs::ScheduleRuns;
@@ -71,6 +75,7 @@ pub const UPDATE: &str = "coc.v1.AutomationService/UpdateAutomation";
 pub const DELETE: &str = "coc.v1.AutomationService/DeleteAutomation";
 pub const RUN: &str = "coc.v1.AutomationService/RunAutomation";
 pub const LIST_RUNS: &str = "coc.v1.AutomationService/ListAutomationRuns";
+pub const CHECK_CRON: &str = "coc.v1.AutomationService/CheckCronExpression";
 
 /// Node's `schedule-changed` event and `schedule-context` query
 /// (`server/front-events.ts`).
@@ -111,10 +116,29 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(UPDATE, update);
     method!(DELETE, delete);
     method!(RUN, run);
+    registry.register_unary(CHECK_CRON, |request| async move { Ok(check_cron(request)) });
     if let Some(chats) = &service.chats {
         dream_cards::register(registry, &context.node, chats);
         method!(LIST_RUNS, list_runs);
     }
+}
+
+/// `checkCronExpression`: the form's check of an expression, in the zone of
+/// this computer. A new or changed expression is strict, so a refused one has
+/// no next run.
+fn check_cron(req: CheckCronExpressionRequest) -> CheckCronExpressionResponse {
+    let time_zone = crate::own_answers::time_zone();
+    let report = inspect_cron(&req.expression, now_millis(), &resolve_time_zone(&time_zone));
+    let Some(error) = report.error else {
+        let next_run_at = report.next_ms.map(timestamp);
+        return CheckCronExpressionResponse { error: String::new(), text: report.description, next_run_at, time_zone };
+    };
+    CheckCronExpressionResponse { error, time_zone, ..Default::default() }
+}
+
+/// Milliseconds since the epoch as a timestamp.
+fn timestamp(ms: i64) -> Timestamp {
+    Timestamp { seconds: ms.div_euclid(1000), nanos: ms.rem_euclid(1000) as i32 * 1_000_000 }
 }
 
 fn invalid(message: impl Into<String>) -> Answer {
@@ -149,15 +173,25 @@ fn parse_id(id: &str) -> Result<(String, String), Answer> {
     named.ok_or_else(|| not_found(id))
 }
 
-/// What Node knows about the schedules of some workspaces.
-#[derive(Debug, Deserialize)]
+/// What is known about the schedules of some workspaces besides their files.
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Context {
+pub(crate) struct Context {
     time_zone: String,
     workspaces: Vec<WorkspaceContext>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+/// Which workspaces a request covers: a project and its repos, one repo, or all.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct Scope {
+    project_id: String,
+    repo_id: String,
+    project_only: bool,
+    skip_last_run: bool,
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 struct WorkspaceContext {
     id: String,
@@ -169,7 +203,7 @@ struct WorkspaceContext {
 }
 
 /// A run as `schedule-run-history.ts` keeps it.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Run {
     id: String,
@@ -293,10 +327,7 @@ fn automation(
         // An expression saved before the check existed stays, with its reason.
         let report = inspect_cron(cron, now_millis(), &resolve_time_zone(time_zone));
         if status == "active" {
-            next_run_at = report.next_ms.map(|ms| Timestamp {
-                seconds: ms.div_euclid(1000),
-                nanos: ms.rem_euclid(1000) as i32 * 1_000_000,
-            });
+            next_run_at = report.next_ms.map(timestamp);
         }
         let kind = Kind::Cron(CronTrigger {
             expression: cron.to_owned(),
@@ -508,14 +539,64 @@ fn ralph_session(id: &str) -> Option<(String, String)> {
     Some((repo, session))
 }
 
+/// The context of a scope, as coc's `schedule-context.ts` builds it. `runs`:
+/// `None` when nothing starts the schedules, since no Node server runs.
+pub(crate) async fn own_context(
+    runs: Option<ScheduleRuns>,
+    chats: &ChatDatabase,
+    scope: Scope,
+) -> Result<Context, Answer> {
+    with_database(chats, move |database, data_dir| {
+        let known = Known::read(database, data_dir)?;
+        let mut ids = if !scope.project_id.is_empty() {
+            let members = match scope.project_only {
+                true => Js::Undef,
+                false => known.run("resolveMembers", &scope.project_id, vec![])?,
+            };
+            let members = items(&members).iter().map(|member| js_text(member, "workspaceId"));
+            std::iter::once(scope.project_id.clone()).chain(members).collect()
+        } else if !scope.repo_id.is_empty() {
+            vec![scope.repo_id]
+        } else {
+            known.all().iter().map(|workspace| js_text(workspace, "id")).collect::<Vec<_>>()
+        };
+        let mut seen = HashSet::new();
+        ids.retain(|id| seen.insert(id.clone()));
+        let workspace = |id: String| {
+            let last = match scope.skip_last_run {
+                true => Vec::new(),
+                false => load_latest_runs(database, &id)
+                    .map_err(|error| failed("reading the schedules' runs", error))?,
+            };
+            let root = known.get(&id).map(|workspace| js_text(workspace, "rootPath"));
+            Ok(WorkspaceContext {
+                root_path: root.filter(|root| !root.is_empty()).or_else(|| runs.as_ref()?.root(&id)),
+                running: runs.as_ref().map(|runs| runs.running(&id)).unwrap_or_default(),
+                last_runs: last.into_iter().map(|r| (r.schedule_id.clone(), r.into())).collect(),
+                id,
+            })
+        };
+        let workspaces = ids.into_iter().map(workspace).collect::<Result<_, Answer>>()?;
+        Ok(Context { time_zone: time_zone(), workspaces })
+    })
+    .await
+}
+
 impl Service {
-    /// What Node knows; declines when it does not say.
-    async fn context(&self, request: serde_json::Value) -> Result<Context, Answer> {
-        let context = crate::rpc::query(&self.node, CONTEXT_QUERY, &request)
-            .await
-            .map_err(|error| node_query_failed("asking Node for the automations' context", error))?;
-        let context: Context = serde_json::from_value(context)
-            .map_err(|error| failed("reading Node's automation context", error))?;
+    /// What whoever starts the schedules knows of a scope; declines when it
+    /// does not say.
+    async fn context(&self, scope: Scope) -> Result<Context, Answer> {
+        let context = match (&self.runs, &self.chats) {
+            (Some(runs), Some(chats)) => own_context(Some(runs.clone()), chats, scope).await?,
+            _ => {
+                let context = crate::rpc::query(&self.node, CONTEXT_QUERY, &json!(scope)).await;
+                let context = context.map_err(|error| {
+                    node_query_failed("asking Node for the automations' context", error)
+                })?;
+                serde_json::from_value(context)
+                    .map_err(|error| failed("reading Node's automation context", error))?
+            }
+        };
         if context.workspaces.iter().any(|workspace| !is_valid_workspace_id(&workspace.id)) {
             return Err(Answer::Decline);
         }
@@ -524,7 +605,8 @@ impl Service {
 
     /// The one workspace `id`, with the time zone.
     async fn workspace(&self, id: &str) -> Result<(WorkspaceContext, String), Answer> {
-        let mut context = self.context(serde_json::json!({ "repoId": id })).await?;
+        let scope = Scope { repo_id: id.to_owned(), ..Default::default() };
+        let mut context = self.context(scope).await?;
         let workspace = context.workspaces.pop().filter(|workspace| workspace.id == id);
         Ok((workspace.ok_or(Answer::Decline)?, context.time_zone))
     }
@@ -585,12 +667,8 @@ impl Service {
             return Ok(ListAutomationsResponse { automations: chats.list(None, req.chat_id).await? });
         }
         let context = self
-            .context(serde_json::json!({
-                "projectId": req.project_id,
-                "projectOnly": req.project_only,
-                "repoId": req.repo_id,
-                "skipLastRun": req.skip_last_run,
-            }))
+            .context(Scope {
+ project_id: req.project_id.clone(), repo_id: req.repo_id.clone(), project_only: req.project_only, skip_last_run: req.skip_last_run })
             .await?;
         let of_chats = match chats {
             Some(chats) => {

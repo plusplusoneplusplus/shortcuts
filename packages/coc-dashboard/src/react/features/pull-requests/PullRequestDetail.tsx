@@ -13,6 +13,7 @@ import { PrAiGroupedThreads } from './PrAiGroupedThreads';
 import { PrCommitTable } from './PrCommitTable';
 import { PrChecksTable, PrMergeReadiness } from './PrChecksAndReadiness';
 import { PrFilesPanel } from './PrFilesPanel';
+import { PrReviewButton } from './PrReviewButton';
 import { PrAiAssistantDrawer } from './PrAiAssistantDrawer';
 import { PullRequestChatPlacementFrame } from './PullRequestChatPlacementFrame';
 import { createPrDiffSource } from '../git/diff/diffSource';
@@ -40,6 +41,7 @@ import type { PullRequest, PullRequestCommit, CommentThread, PullRequestCheck } 
 import { parseDiffFileList, type FileChange } from '../git/diff';
 import type { PrDetailTab } from '../../types/dashboard';
 import { popOutOpened } from '../../utils/popOutWindow';
+import { useReviewTestingEnabled } from '../../hooks/feature-flags/useReviewTestingEnabled';
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
@@ -99,8 +101,9 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     const loadedKeyRef = useRef('');
     const requestedTab = TAB_DEFINITIONS.some(tab => tab.id === selectedTab) ? selectedTab as PrDetailTab : 'overview';
     const [detailTab, setDetailTab] = useState<PrDetailTab>(requestedTab);
-    const [aiPassRunning, setAiPassRunning] = useState(false);
-    const [aiPassDone, setAiPassDone] = useState(false);
+    const reviewEnabled = useReviewTestingEnabled();
+    /** The last review started here. */
+    const [startedReview, setStartedReview] = useState({ count: 0, prId });
     const [moreMenuOpen, setMoreMenuOpen] = useState(false);
     const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -138,6 +141,13 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     const openAssistant = useCallback(() => {
         if (!assistantOpen) toggleAssistant();
     }, [assistantOpen, toggleAssistant]);
+
+    // Show a review once it has started, unless the user has moved on to another pull request.
+    useEffect(() => {
+        if (startedReview.count === 0 || startedReview.prId !== prId) return;
+        restoreAssistant();
+        openAssistant();
+    }, [startedReview]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Explicit pop-out action for the Files tab. Inline (right-panel) diff is
     // now the default click path; this opens the separate review window.
@@ -311,14 +321,8 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         onBack();
     };
 
-    function handleRunAiPass() {
-        setAiPassRunning(true);
-        setAiPassDone(false);
-        window.setTimeout(() => {
-            setAiPassRunning(false);
-            setAiPassDone(true);
-            switchTab('files');
-        }, 600);
+    function handleReviewStarted() {
+        setStartedReview(last => ({ count: last.count + 1, prId }));
     }
 
     async function handleCopySummary() {
@@ -448,6 +452,20 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
+                        {reviewEnabled && pr.headSha && pr.baseSha && (
+                            <PrReviewButton
+                                key={String(prId)}
+                                workspaceId={workspaceId}
+                                remoteUrl={remoteUrl}
+                                repoId={String(repoId)}
+                                prId={String(prId)}
+                                prNumber={pr.number}
+                                prTitle={pr.title}
+                                baseSha={pr.baseSha}
+                                headSha={pr.headSha}
+                                onStarted={handleReviewStarted}
+                            />
+                        )}
                         <button
                             type="button"
                             onClick={openAssistant}
@@ -474,16 +492,6 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                                     className="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-gray-200 bg-white py-1 text-[13px] shadow-lg dark:border-gray-700 dark:bg-gray-900"
                                     data-testid="pr-more-menu"
                                 >
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        disabled={aiPassRunning}
-                                        onClick={() => { setMoreMenuOpen(false); handleRunAiPass(); }}
-                                        className={MENU_ITEM_CLASS}
-                                        data-testid="pr-run-ai-pass"
-                                    >
-                                        {aiPassRunning ? tr('pullRequests.reviewing') : aiPassDone ? tr('pullRequests.aiReviewDone') : tr('pullRequests.aiReview')}
-                                    </button>
                                     <button
                                         type="button"
                                         role="menuitem"
@@ -668,6 +676,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
 
             {assistantOpen && assistantPresentation === 'lens' && (
                 <PullRequestChatPlacementFrame
+                    key={startedReview.count}
                     workspaceId={workspaceId}
                     remoteUrl={remoteUrl}
                     repoId={String(repoId)}
@@ -685,6 +694,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
 
             {assistantPresentation === 'side-panel' && (
                 <PrAiAssistantDrawer
+                    key={startedReview.count}
                     open={assistantOpen}
                     onClose={closeAssistant}
                     workspaceId={workspaceId}

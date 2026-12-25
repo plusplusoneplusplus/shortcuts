@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CoC project settings",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string"
+    },
+    "icon": {
+      "type": "string"
+    },
+    "color": {
+      "type": "string"
+    },
+    "instructions": {
+      "type": "string"
+    },
+    "projectChatModel": {
+      "$ref": "#/$defs/ModelChoice"
+    },
+    "threadModel": {
+      "$ref": "#/$defs/ModelChoice"
+    },
+    "usageLimitAutoRetry": {
+      "type": "boolean"
+    },
+    "memberChatsInRepos": {
+      "type": "boolean"
+    },
+    "notifications": {
+      "$ref": "#/$defs/ProjectNotificationSettings"
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProjectConfigRepo"
+      }
+    },
+    "environment": {
+      "$ref": "#/$defs/ProjectConfigEnvironment"
+    },
+    "runPlace": {
+      "$ref": "#/$defs/ProjectConfigRunPlace"
+    },
+    "accounts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProjectConfigAccount"
+      }
+    },
+    "plugins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "name"
+  ],
+  "$defs": {
+    "ModelChoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "type": "string"
+        },
+        "auto": {
+          "type": "boolean"
+        },
+        "effortTier": {
+          "type": "string"
+        }
+      }
+    },
+    "ProjectNotificationSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "needsInput": {
+          "type": "boolean"
+        },
+        "projectChat": {
+          "type": "boolean"
+        },
+        "threads": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ProjectConfigRepo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "pinnedFiles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sandboxSetup": {
+          "$ref": "#/$defs/RepoSandboxSetup"
+        }
+      }
+    },
+    "RepoSandboxSetup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "copy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ProjectConfigEnvironment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "repos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RepoSetup"
+          }
+        },
+        "variables": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "secretNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "RepoSetup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repoUrl": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "copy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ProjectConfigRunPlace": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "localSandbox": {
+          "type": "boolean"
+        },
+        "server": {
+          "$ref": "#/$defs/ProjectConfigServer"
+        }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "localSandbox"
+              ]
+            },
+            {
+              "required": [
+                "server"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "ProjectConfigServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "identity": {
+          "type": "string"
+        }
+      }
+    },
+    "ProjectConfigAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

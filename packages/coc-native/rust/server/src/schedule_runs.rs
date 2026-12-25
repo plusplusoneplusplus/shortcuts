@@ -5,15 +5,15 @@
 //! This process keeps the clocks, builds each run's task (`schedules::tasks`),
 //! hears from the task queue how it ended ([`TaskQueues::listen`]) and writes
 //! the run rows. A schedule is read from its file each time it matters: Node
-//! says that a workspace's schedules changed (`schedule_runs/changed`), and
-//! that something other than a clock fires one (`schedule_runs/fire`: by hand,
-//! its API trigger, a repo event). A schedule runs once at a time, except by
+//! says that a workspace's schedules changed (`schedule_runs/changed`; without
+//! Node, `own_schedules.rs`), and that something other than a clock fires one
+//! (`schedule_runs/fire`: by hand, its API trigger, a repo event). A schedule runs once at a time, except by
 //! hand: a clock that comes due meanwhile is recorded as missed, and a few
 //! fires wait their turn.
 //!
 //! Node puts the task into its queue (`schedule-task`), starts a Ralph run
 //! (`schedule-ralph`) and says when its session ended
-//! (`schedule_runs/ralph_ended`). It tells the open pages of each run (the
+//! (`schedule_runs/ralph_ended`; without Node, `own_ralph.rs` does both). It tells the open pages of each run (the
 //! `schedule-run` event), and hears when a fire it named has run or never
 //! will (`schedule-settled`). What happens in the repos comes from
 //! [`crate::repo_events`].
@@ -276,10 +276,7 @@ impl ScheduleRuns {
                     let root = root_path.filter(|root| !root.is_empty());
                     state.workspaces.insert(workspace_id.clone(), root);
                 }
-                // `start` reads every workspace.
-                if runs.0.node.get().is_some() {
-                    runs.read(&workspace_id).await;
-                }
+                runs.read_again(&workspace_id).await;
                 Ok(Value::Null)
             }
         });
@@ -297,13 +294,7 @@ impl ScheduleRuns {
         let runs = self.clone();
         registry.register(store, "ralph_ended", move |body| {
             let ended = argument(body).map(|RalphEnded { session_id, reason }| {
-                let waits = runs.state().sessions.remove(&session_id);
-                let outcome = if ralph_reason_failed(&reason) {
-                    Outcome::Failed(reason)
-                } else {
-                    Outcome::Completed
-                };
-                let _ = waits.map(|waits| waits.send(outcome));
+                runs.ralph_ended(&session_id, reason);
                 Value::Null
             });
             std::future::ready(ended)
@@ -313,6 +304,17 @@ impl ScheduleRuns {
             runs.0.clocks.stop();
             async { Ok(Value::Null) }
         });
+    }
+
+    /// The Ralph session `session` ended for `reason`, and with it the run that
+    /// started it.
+    pub(crate) fn ralph_ended(&self, session: &str, reason: String) {
+        let waits = self.state().sessions.remove(session);
+        let outcome = match ralph_reason_failed(&reason) {
+            true => Outcome::Failed(reason),
+            false => Outcome::Completed,
+        };
+        let _ = waits.map(|waits| waits.send(outcome));
     }
 
     /// Set the clocks of every workspace Node named, and follow the queue.
@@ -342,6 +344,50 @@ impl ScheduleRuns {
             }
             self.poll_repo_events().await;
         }
+    }
+
+    /// Keep the clocks of `workspaces`, each with its folder, and of no others.
+    /// For a server without Node, which names them one by one.
+    pub(crate) async fn follow(&self, workspaces: HashMap<String, String>, time_zone: &str) {
+        let (gone, new) = {
+            let mut state = self.state();
+            state.time_zone = time_zone.to_owned();
+            let new = workspaces
+                .into_iter()
+                .map(|(id, root)| (id, Some(root).filter(|root| !root.is_empty())));
+            let new: HashMap<String, Option<String>> = new.collect();
+            let old = std::mem::replace(&mut state.workspaces, new.clone());
+            let gone: Vec<String> =
+                old.keys().filter(|id| !new.contains_key(*id)).cloned().collect();
+            for id in &gone {
+                state.watched.remove(id);
+                state.event_sources.remove(id);
+            }
+            let changed = new.into_iter().filter(|(id, root)| old.get(id) != Some(root));
+            (gone, changed.map(|(id, _)| id).collect::<Vec<_>>())
+        };
+        for id in gone {
+            for fire in self.forget_all_but(&id, &HashSet::new()) {
+                self.settled(fire.over).await;
+            }
+        }
+        for id in new {
+            self.read_again(&id).await;
+        }
+    }
+
+    /// A schedule of `workspace` changed. [`Self::start`] reads every workspace.
+    pub(crate) async fn read_again(&self, workspace: &str) {
+        if self.0.node.get().is_some() {
+            self.read(workspace).await;
+        }
+    }
+
+    /// The schedules of `workspace` with a run in progress.
+    pub(crate) fn running(&self, workspace: &str) -> Vec<String> {
+        let state = self.state();
+        let running = state.running.keys().filter(|key| key.workspace == workspace);
+        running.map(|key| key.schedule.clone()).collect()
     }
 
     /// Look once for new events in the repos of the schedules that wait for them.

@@ -2,7 +2,8 @@ use std::fs;
 
 use coc_native_core::sqlite::process_reads::{
     get_all_processes, get_all_processes_json, get_conversation_turns, get_conversation_turns_json,
-    get_process_summaries, list_recent_processes, ProcessFilter, RecentFilter,
+    get_process_summaries, get_token_usage_turns, list_recent_processes, ProcessFilter,
+    RecentFilter,
 };
 use coc_native_core::sqlite::process_search::{
     sanitize_fts_query, search_conversations, SearchFilter,
@@ -19,6 +20,36 @@ fn positional(values: impl IntoIterator<Item = Value>) -> Parameters {
 fn database_handles_can_cross_worker_threads() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<Database>();
+}
+
+#[test]
+fn token_usage_turn_read_selects_only_usage_fields_including_deleted_turns() {
+    let database = Database::open(":memory:", false).unwrap();
+    coc_native_core::store::schema::initialize(&database).unwrap();
+    database
+        .exec(
+            "INSERT INTO processes (id, workspace_id, status, start_time) VALUES \
+             ('one', 'ws', 'completed', '2026-12-10T00:00:00Z'), \
+             ('two', 'ws', 'completed', '2026-12-10T00:00:00Z'); \
+             INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, token_usage, model, provider) \
+             VALUES ('one', 0, 'assistant', 'must not be read', '2026-12-11T00:00:00Z', '{\"inputTokens\":3}', 'm1', 'copilot'); \
+             INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, token_usage, deleted_at) \
+             VALUES ('one', 1, 'assistant', 'deleted', '2026-12-12T00:00:00Z', '{\"inputTokens\":4}', '2026-12-13T00:00:00Z'); \
+             INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, token_usage) \
+             VALUES ('two', 0, 'assistant', 'other chat', '2026-12-12T00:00:00Z', '{\"inputTokens\":5}');",
+        )
+        .unwrap();
+
+    let rows = get_token_usage_turns(&database, Some(&["one".to_owned()])).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows[0].keys().map(String::as_str).collect::<Vec<_>>(),
+        ["model", "process_id", "provider", "timestamp", "token_usage"]
+    );
+    assert_eq!(rows[0]["process_id"], Value::Text("one".into()));
+    assert_eq!(rows[0]["token_usage"], Value::Text("{\"inputTokens\":3}".into()));
+    assert_eq!(rows[1]["timestamp"], Value::Text("2026-12-12T00:00:00Z".into()));
+    assert_eq!(rows[1]["token_usage"], Value::Text("{\"inputTokens\":4}".into()));
 }
 
 #[test]
@@ -461,7 +492,7 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         sanitize_fts_query("\u{FEFF} search\u{00A0}\u{2028}rust\u{FEFF} "),
         "\"search\" \"rust\""
     );
-    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "\"search\u{0085}rust\"");
+    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "\"search\u{0085}rust\"*");
     let filter =
         SearchFilter { workspace_id: Some("ws-a".into()), limit: 50, ..SearchFilter::default() };
     let page = search_conversations(&database, "search*", &filter).unwrap();
@@ -486,6 +517,67 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         search_conversations(&database, "search", &filter),
         Err(Error::UnsupportedVersion(49))
     ));
+}
+
+#[test]
+fn process_search_prefixes_only_the_final_unquoted_word() {
+    for (input, expected) in [
+        ("diagnost", "\"diagnost\"*"),
+        ("alpha diagnost", "\"alpha\" \"diagnost\"*"),
+        ("\"alpha diagnost\"", "\"alpha diagnost\""),
+        ("\"alpha diagnost", "\"alpha\" \"diagnost\""),
+        ("diagnost ", "\"diagnost\""),
+        ("di", "\"di\""),
+        ("dia", "\"dia\""),
+        ("COC_STORE_OWNER_SQL", "\"COC_STORE_OWNER_SQL\""),
+        ("COC_STORE_OWNER_SQLI", "\"COC_STORE_OWNER_SQLI\"*"),
+        ("node.jav", "\"node.jav\""),
+        ("node.java", "\"node.java\"*"),
+        ("some-wo", "\"some-wo\""),
+        ("some-wor", "\"some-wor\""),
+        ("some-word", "\"some-word\"*"),
+    ] {
+        assert_eq!(sanitize_fts_query(input), expected, "{input:?}");
+    }
+
+    let database = Database::open(":memory:", false).unwrap();
+    database.exec("
+        PRAGMA user_version=48;
+        CREATE TABLE processes (id TEXT PRIMARY KEY, archived INTEGER, workspace_id TEXT, status TEXT,
+          type TEXT, last_event_at TEXT, title TEXT, prompt_preview TEXT, start_time TEXT);
+        CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER,
+          role TEXT, content TEXT, interrupted INTEGER, timestamp TEXT, deleted_at TEXT);
+        CREATE VIRTUAL TABLE conversation_search USING fts5(content);
+        INSERT INTO processes VALUES ('chat', 0, 'ws', 'completed', 'chat', '2026', NULL, NULL, '2026');
+        INSERT INTO conversation_turns VALUES
+          (1, 'chat', 0, 'user', 'alpha diagnostics diagnostic', 0, '2026', NULL),
+          (2, 'chat', 1, 'user', 'alpha diagnost', 0, '2026', NULL),
+          (3, 'chat', 2, 'user', 'COC_STORE_OWNER_SQLITE node.javascript some-word', 0, '2026', NULL);
+        INSERT INTO conversation_search(rowid, content)
+          SELECT id, content FROM conversation_turns;
+    ").unwrap();
+    let filter = SearchFilter { limit: 10, ..SearchFilter::default() };
+    let find = |query| search_conversations(&database, query, &filter).unwrap();
+    let page = find("alpha diagnost");
+    assert_eq!(page.total, 2);
+    assert_eq!(page.results.iter().map(|hit| hit.turn_index).collect::<Vec<_>>(), [1, 0]);
+    assert!(page.results[1].snippet.contains("<mark>diagnostics</mark>"));
+    for (offset, expected) in [(0, Some(1)), (1, Some(0)), (2, None)] {
+        let filter = SearchFilter { limit: 1, offset, ..SearchFilter::default() };
+        let page = search_conversations(&database, "alpha diagnost", &filter).unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.results.first().map(|hit| hit.turn_index), expected);
+    }
+    assert_eq!(find("alpha diagnost ").total, 1);
+    assert_eq!(find("\"alpha diagnost\"").total, 1);
+    assert_eq!(find("di").total, 0);
+    assert_eq!(find("dia").total, 0);
+    assert_eq!(find("COC_STORE_OWNER_SQL").total, 0);
+    assert_eq!(find("COC_STORE_OWNER_SQLI").total, 1);
+    assert_eq!(find("node.jav").total, 0);
+    assert_eq!(find("node.java").total, 1);
+    assert_eq!(find("some-wor").total, 0);
+    assert_eq!(find("some-word").total, 1);
 }
 
 #[test]

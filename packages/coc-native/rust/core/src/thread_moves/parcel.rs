@@ -283,7 +283,8 @@ fn pack_chats(
             Some(id) => {
                 let provider = need(&session, "provider")?;
                 let cwd = text(&head, "workingDirectory").ok_or("A chat has no folder")?;
-                homes.of(&provider)?.pack(&id, &folder.join(SESSIONS).join(index.to_string()))?;
+                let to = folder.join(SESSIONS).join(index.to_string());
+                homes.of(&provider)?.pack(&id, &cwd, &to)?;
                 Some(Session { provider, id, cwd })
             }
             None => None,

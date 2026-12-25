@@ -13,19 +13,17 @@ const FAKE_CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-clau
 
 /**
  * Start one with its files in `dir`: `data`, the folder `repo` for the repo `repo`, whose settings are
- * `preferences`, `cli.log` and `claude.log` with what the CLIs got, and `cli.pid` of the Copilot CLI.
+ * `preferences`, and `cli.log` and `claude.log` with what the CLIs got.
  * `config` is added to its settings, `env` to its environment.
  */
 export function startWithoutNode(dir: string, repo: string, preferences: object = {}, config = '', env: Record<string, string> = {}): Promise<RustFront> {
     for (const folder of [`data/repos/${repo}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/forge/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
-    const program = path.join(dir, 'copilot.cjs');
-    fs.writeFileSync(program, `require('fs').writeFileSync(${JSON.stringify(path.join(dir, 'cli.pid'))}, String(process.pid));\nrequire(${JSON.stringify(FAKE_COPILOT)});\n`);
     const platform = `${process.platform}-${process.arch}`;
-    writeFakeProgram(path.join(dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime'), program);
+    writeFakeProgram(path.join(dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime'), FAKE_COPILOT);
     writeFakeProgram(path.join(dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
     const entry = path.join(dir, 'entry.cjs');
     fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
-    fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + config);
+    fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + (config.includes('terminal:') ? '' : 'terminal:\n  enabled: false\n') + config);
     fs.writeFileSync(path.join(dir, `data/repos/${repo}/preferences.json`), JSON.stringify(preferences));
     return startRustFront('127.0.0.1', {
         ...everythingInRust(),

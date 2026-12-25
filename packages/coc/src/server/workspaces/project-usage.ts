@@ -9,6 +9,7 @@ import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     folderSize, mergeProjectUsage, ProjectChatsStore, summarizeProjectUsage, type ProjectUsage, type UsageChat,
 } from '@plusplusoneplusplus/coc-native';
+import type { StoredTokenUsageTurn } from '@plusplusoneplusplus/coc-native';
 import { PullRequestState } from '@plusplusoneplusplus/coc-api';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import { CanvasStore } from '../canvas/canvas-store';
@@ -44,7 +45,7 @@ export interface RemoteUsageThread {
 
 export interface ProjectUsageDeps {
     dataDir: string;
-    store: Pick<ProcessStore, 'getAllProcesses'> & { getDatabase?: ProcessStore['getDatabase'] };
+    store: Pick<ProcessStore, 'getAllProcesses' | 'getDatabase'>;
     localThreads?(projectId: string): Promise<LocalUsageThread[]>;
     remoteThreads?(projectId: string): Promise<RemoteUsageThread[]>;
     /**
@@ -170,7 +171,13 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
     }
 
     /** Usage of `processes` (already filtered), as threads of `projectId` when given. */
-    function summarize(processes: AIProcess[], projectId: string | undefined, workspaceOf: Map<string, string> = new Map(), linkOf: Map<string, string> = new Map()): ProjectUsage {
+    function summarize(
+        processes: AIProcess[],
+        projectId: string | undefined,
+        workspaceOf: Map<string, string> = new Map(),
+        linkOf: Map<string, string> = new Map(),
+        turnsOf: ReadonlyMap<string, StoredTokenUsageTurn[]> = new Map(),
+    ): ProjectUsage {
         const wsOf = (p: AIProcess) => workspaceOf.get(p.id) ?? (p.metadata?.workspaceId as string | undefined) ?? '';
         const projectChatId = projectId !== undefined && deps.projectChatId ? deps.projectChatId(projectId) : undefined;
         const isProjectChat = (p: AIProcess) => projectId !== undefined && wsOf(p) === projectId
@@ -189,10 +196,22 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
             model: textOr(p.metadata?.model),
             provider: textOr(p.metadata?.provider),
             usage: p.cumulativeTokenUsage,
+            usageTurns: turnsOf.get(p.id),
             boundPullRequests: bound(p.id),
             pullRequests: pullRequestsOf(p.id),
             artifacts: artifacts.get(p.id) ?? 0,
         })));
+    }
+
+    async function turnsFor(processes: AIProcess[]) {
+        const turns = await deps.store.getDatabase().getTokenUsageTurns(processes.map(process => process.id));
+        const byProcess = new Map<string, typeof turns>();
+        for (const turn of turns) {
+            const processTurns = byProcess.get(turn.processId) ?? [];
+            processTurns.push(turn);
+            byProcess.set(turn.processId, processTurns);
+        }
+        return byProcess;
     }
 
     /** The chats in `workspaceIds` active since `cutoff`, and each one's workspace. */
@@ -228,8 +247,9 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
             const localThreads = await localThreadsOf(projectId);
             const workspaceIds = [projectId, ...new Set(localThreads.map(t => t.workspaceId).filter(id => id && id !== projectId))];
             const local = await processesIn(workspaceIds, cutoff);
+            const turnsOf = await turnsFor(local.processes);
             const linkOf = new Map(localThreads.filter(t => t.linkId).map(t => [t.workspaceId, t.linkId!]));
-            const summary = summarize(local.processes, projectId, local.workspaceOf, linkOf);
+            const summary = summarize(local.processes, projectId, local.workspaceOf, linkOf, turnsOf);
             const servers = await remoteServers(projectId, days);
             const files = await folderSize(projectFilesRoot(deps.dataDir, projectId));
             return mergeProjectUsage({ local: summary, servers, fileCount: files.count, fileBytes: files.bytes });
@@ -242,7 +262,7 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
             const wanted = new Set(chatIds);
             const processes = (await deps.store.getAllProcesses({ ids: chatIds, exclude: ['conversation'] }))
                 .filter(p => wanted.has(p.id) && (cutoff === undefined || activityMs(p) >= cutoff));
-            return summarize(processes, undefined);
+            return summarize(processes, undefined, new Map(), new Map(), await turnsFor(processes));
         },
     };
 }

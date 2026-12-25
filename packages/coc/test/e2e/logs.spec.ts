@@ -1,26 +1,22 @@
 /**
- * Tests the Logs tab: navigation, rendering, level filtering, search, and
- * the history endpoint. Log entries are injected directly via captureEntry()
- * which shares the same module singleton as the test server; that hands them to
- * the test's own coc-server, which starts without any.
+ * Tests the Logs tab: rendering, level filtering, search, and the history
+ * endpoint (`logs-navigation.spec.ts` opens it). Log entries are injected
+ * directly via captureEntry(), which shares the same module singleton as the
+ * test server. Node keeps the log here: coc-server would show its own lines too,
+ * and these tests count.
  */
 
-import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
 
 // Import captureEntry from the compiled server module.
 // This is the same singleton used by the running test server.
-const { captureEntry } = require('../../dist/server/index');
+const { captureEntry, clearLogBuffer } = require('../../dist/server/index');
 
-/** Navigate to the Admin page so the Tools sidebar rows become clickable. */
-async function openAdminTools(page: Page): Promise<void> {
-    // Admin is an overlay dialog. When an admin-shell hash (#logs, #skills, …)
-    // is already routed the sidebar is on screen and the topbar gear sits
-    // behind the backdrop, so opening again is both unnecessary and impossible.
-    if (await page.locator('#view-admin').isVisible()) return;
-    await page.click('#admin-toggle');
-    await expect(page.locator('#view-admin')).toBeVisible({ timeout: 10000 });
-}
+test.use({ switches: { COC_STORE_OWNER_LOGS: 'node' } });
+
+test.afterEach(() => {
+    clearLogBuffer();
+});
 
 type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
@@ -37,25 +33,6 @@ function fakeEntry(overrides: {
         component: overrides.component,
     };
 }
-
-// ── Navigation ─────────────────────────────────────────────────────────────
-
-test.describe('Logs tab — navigation', () => {
-    test('clicking the Logs entry inside the Admin Tools sidebar shows the Logs view', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl + '/#repos');
-
-        await openAdminTools(page);
-        await page.locator('#logs-toggle').click();
-
-        await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
-    });
-
-    test('navigating to #logs directly shows the Logs view', async ({ page, serverUrl }) => {
-        await page.goto(serverUrl + '/#logs');
-
-        await expect(page.locator('[data-testid="logs-view"]')).toBeVisible({ timeout: 8000 });
-    });
-});
 
 // ── Empty state ────────────────────────────────────────────────────────────
 

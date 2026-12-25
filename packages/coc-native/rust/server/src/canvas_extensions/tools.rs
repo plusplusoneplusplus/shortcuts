@@ -217,6 +217,27 @@ impl CanvasExtensions {
         Ok(join_all(started).await.into_iter().flatten().collect())
     }
 
+    /// The keys and descriptions of the extensions a turn in `workspace` is told
+    /// of.
+    pub(crate) async fn told(
+        &self,
+        workspace: &str,
+    ) -> Result<Vec<(String, Option<String>)>, String> {
+        let installed = self.installed(workspace).await.map_err(|error| error.message)?;
+        Ok(installed.into_iter().map(|found| (found.key, found.description)).collect())
+    }
+
+    /// The key and name of each extension of the chat, with the tools it brings
+    /// to a turn.
+    pub(crate) async fn brought(
+        &self,
+        owner: &Owner,
+    ) -> Result<Vec<(String, String, Vec<Js>)>, String> {
+        let session = self.session(owner, super::SESSION_WAIT).await;
+        let session = session.map_err(|error| error.message)?.into_iter();
+        Ok(session.map(|(found, brought)| (found.key, found.name, brought.tools)).collect())
+    }
+
     /// Runs a tool that the chat's extension `key` brought. Dropping it cancels
     /// the call.
     pub async fn session_tool(&self, owner: Owner, key: &str, name: &str, args: Js) -> Js {

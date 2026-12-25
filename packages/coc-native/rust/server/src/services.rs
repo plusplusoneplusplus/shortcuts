@@ -405,6 +405,34 @@ impl Tally {
     }
 }
 
+/// The methods that Node never had, sorted. No switch turns them on: coc-server
+/// answers them whenever it has the stores they need. The tests of what the
+/// switches move read this list, so a new such method is added here only.
+pub const ONLY_HERE: &[&str] = &[
+    "coc.v1.ProjectService/ExportProject",
+    "coc.v1.ProjectService/ImportProject",
+    "coc.v1.ReviewTestingService/CreateReviewRulesPullRequest",
+    "coc.v1.ReviewTestingService/GetReviewTest",
+    "coc.v1.ReviewTestingService/GetReviewTestCases",
+    "coc.v1.ReviewTestingService/ListPastBugs",
+    "coc.v1.ReviewTestingService/SetReviewTestCases",
+    "coc.v1.ReviewTestingService/StartReviewRuleTest",
+    "coc.v1.ReviewTestingService/StartReviewTest",
+    "coc.v1.ReviewTestingService/StopReviewTest",
+    "coc.v1.ShareService/AnswerStorageSignIn",
+    "coc.v1.ShareService/CreateShare",
+    "coc.v1.ShareService/CreateStorageAccount",
+    "coc.v1.ShareService/CreateStorageSignIn",
+    "coc.v1.ShareService/DeleteShare",
+    "coc.v1.ShareService/DeleteStorageAccount",
+    "coc.v1.ShareService/DeleteStorageSignIn",
+    "coc.v1.ShareService/GetStorageSignIn",
+    "coc.v1.ShareService/ListShares",
+    "coc.v1.ShareService/ListStorageAccounts",
+    "coc.v1.ShareService/RenewShare",
+    "coc.v1.ShareService/UpdateShare",
+];
+
 impl Registry {
     /// The handlers of every service `owners` gives to `server`. `node` is
     /// the Node server, for handlers that ask it for what only its stores know
@@ -424,7 +452,9 @@ impl Registry {
             browser.accept(&mut registry);
         }
         schedule_fires::register(&mut registry, &context);
+        review_testing::register(&mut registry, &context);
         share_service::register(&mut registry, &context);
+        project_config::register(&mut registry, &context);
         if let Some(pages) = &stores.web_pages {
             pages.serve(&mut registry);
         }
@@ -1071,8 +1101,9 @@ mod tests {
         };
         let stores = Stores::default();
         let registry = Registry::for_owners(&owners, &node, &stores);
-        let methods = [setting_service::CHECK_CLAUDE_PROXY, setting_service::GET_SETTINGS];
-        assert_eq!(registry.methods(), methods);
+        let mut switched = registry.methods();
+        switched.retain(|method| !ONLY_HERE.contains(method));
+        assert_eq!(switched, [setting_service::CHECK_CLAUDE_PROXY, setting_service::GET_SETTINGS]);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -1134,9 +1165,9 @@ mod tests {
         headers.remove(header::CONTENT_TYPE);
         let refused = StatusCode::UNSUPPORTED_MEDIA_TYPE;
         assert_eq!(route(&Method::POST, &uri, &headers, local), Some(Err(refused)));
-        // Nothing is answered here with the default owners.
+        // With the default owners only what Node can't answer is answered here.
         let default = Registry::for_owners(&ServiceOwners::default(), &node, &stores);
-        assert!(default.is_empty());
+        assert!(default.methods().iter().all(|method| ONLY_HERE.contains(method)));
         assert!(default.route(&Method::POST, &uri, &headers, local).is_none());
     }
 

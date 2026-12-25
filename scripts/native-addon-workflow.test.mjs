@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -502,6 +502,200 @@ build_coc
         });
         assert.equal(result.status, 0, result.stdout + result.stderr);
         assert.ok(result.stdout.includes('Build succeeded.'), result.stdout);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('build cache only skips an unchanged successful build', { skip: !haveBash }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'build-cache-'));
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, 'packages', 'coc-native'), { recursive: true });
+    const git = (...args) => {
+        const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+        assert.equal(result.status, 0, result.stderr);
+    };
+    const run = (extra = '', env = {}) => spawnSync('bash', ['-s'], {
+        encoding: 'utf8',
+        env: { ...process.env, REPO_ROOT: repo, CALLS: join(dir, 'calls'), ...env },
+        input: `set -euo pipefail
+${buildFunction}
+build_outputs_exist() { return 0; }
+node() { if [[ "$1" == --version ]]; then echo "\${TEST_NODE_VERSION:-v1}"; else command node "$@"; fi; }
+git() {
+    if [[ "\${HIDE_STATUS:-}" == 1 && "$3" == status ]]; then return 0; fi
+    command git "$@"
+}
+npm() {
+    echo "$*" >> "$CALLS"
+    if [[ "\${INTERRUPT_BUILD:-}" == 1 ]]; then kill -KILL $$; fi
+    if [[ "\${FAIL_BUILD:-}" == 1 ]]; then return 42; fi
+}
+${extra}
+build_coc
+`,
+    });
+    const build = (extra = '', env = {}) => {
+        const result = run(extra, env);
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        return result.stdout;
+    };
+    const callCount = () => existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').length : 0;
+    try {
+        git('init', '-q');
+        writeFileSync(join(repo, '.gitignore'), '.cache/\npackages/coc-native/.native-stage.lockfile\n');
+        writeFileSync(join(repo, 'package-lock.json'), 'lock 1\n');
+        writeFileSync(join(repo, 'source'), 'source 1\n');
+        git('add', '.');
+        git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial');
+        assert.match(build(), /Rebuilding: no successful build mark/);
+        assert.equal(callCount(), 4);
+        assert.match(build(), /Build is current/);
+        assert.equal(callCount(), 4);
+
+        git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-qm', 'next');
+        assert.match(build(), /Rebuilding: new commit [a-f0-9]{40}/);
+        writeFileSync(join(repo, 'source'), 'dirty\n');
+        assert.match(build(), /Rebuilding: working tree has changed files/);
+        git('restore', 'source');
+        assert.match(build(), /Build succeeded/);
+
+        writeFileSync(join(repo, 'untracked'), 'new\n');
+        writeFileSync(join(repo, 'untracked-two'), 'new\n');
+        assert.match(build(), /Rebuilding: 2 untracked files \(first: untracked\)/);
+        assert.match(build(), /Rebuilding: 2 untracked files \(first: untracked\)/);
+        rmSync(join(repo, 'untracked'));
+        rmSync(join(repo, 'untracked-two'));
+        assert.match(build(), /Build succeeded/);
+
+        writeFileSync(join(repo, 'package-lock.json'), 'lock 2\n');
+        assert.match(build('', { HIDE_STATUS: '1' }), /Rebuilding: lockfile changed/);
+        assert.match(build('', { HIDE_STATUS: '1' }), /Build is current/);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Rebuilding: Node version changed/);
+        assert.match(build('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
+
+        const interrupted = run('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2', INTERRUPT_BUILD: '1' });
+        assert.equal(interrupted.signal, 'SIGKILL', interrupted.stdout + interrupted.stderr);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Rebuilding: no successful build mark/);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build is current/);
+
+        const failed = run('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2', FAIL_BUILD: '1' });
+        assert.notEqual(failed.status, 0, failed.stdout + failed.stderr);
+        assert.ok(!existsSync(join(repo, '.cache', 'coc-serve-loop-build')));
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build is current/);
+
+        assert.match(build('mkdir "$(native_stage_dir)"; if build_is_current; then exit 90; fi; rmdir "$(native_stage_dir)"', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build is current/);
+        assert.match(build('touch "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending"; if build_is_current; then exit 90; fi; rm "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending"', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build is current/);
+        git('update-index', '--assume-unchanged', 'source');
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
+        assert.ok(!existsSync(join(repo, '.cache', 'coc-serve-loop-build')));
+        git('update-index', '--no-assume-unchanged', 'source');
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('serve-loop builds skip repeated prebuild dependencies but still write build info', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'single-pass-prebuild-'));
+    try {
+        const bin = join(dir, 'bin');
+        mkdirSync(bin);
+        writeFileSync(join(bin, 'npm'), '#!/bin/sh\necho unexpected >> "$CALLS"\nexit 99\n', { mode: 0o755 });
+        writeFileSync(join(dir, 'package.json'), '{"version":"1.0.0"}\n');
+        for (const name of ['forge', 'coc']) {
+            const scripts = join(dir, 'packages', name, 'scripts');
+            mkdirSync(scripts, { recursive: true });
+            cpSync(fileURLToPath(new URL(`../packages/${name}/scripts/prebuild.mjs`, import.meta.url)), join(scripts, 'prebuild.mjs'));
+            const result = spawnSync(process.execPath, ['-e', 'import(process.argv[1]).then(m => m.runPrebuild())', join(scripts, 'prebuild.mjs')], {
+                encoding: 'utf8',
+                env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: join(dir, 'calls'), COC_BUILD_DEPS_ALREADY_BUILT: '1', COC_BUILD_COMMIT: 'test-commit' },
+            });
+            assert.equal(result.status, 0, result.stdout + result.stderr);
+        }
+        assert.ok(!existsSync(join(dir, 'calls')), 'dependency builds must not run again');
+        assert.match(readFileSync(join(dir, 'packages/coc/src/server/core/build-info.ts'), 'utf8'), /test-commit/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('build cache checks real output paths and rejects missing native binaries', { skip: !haveBash }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'build-cache-outputs-'));
+    const native = join(dir, 'packages', 'coc-native');
+    const bin = join(dir, 'bin');
+    try {
+        mkdirSync(native, { recursive: true });
+        mkdirSync(bin);
+        symlinkSync(fileURLToPath(new URL('../node_modules', import.meta.url)), join(dir, 'node_modules'), 'dir');
+        cpSync(fileURLToPath(new URL('../packages/coc-native/scripts', import.meta.url)), join(native, 'scripts'), { recursive: true });
+        for (const [name, output] of [
+            ['coc-native', 'src/index.js'], ['coc-core', 'index.js'], ['coc-shared', 'index.js'],
+            ['forge', 'index.js'], ['coc-api', 'index.js'], ['coc', 'index.js'], ['coc-dashboard', 'bundle.js'],
+        ]) {
+            const file = join(dir, 'packages', name, 'dist', output);
+            mkdirSync(join(file, '..'), { recursive: true });
+            writeFileSync(file, '');
+        }
+        for (const file of [...builtBinaryPaths(native), sdksBinaryPath(native)]) writeFileSync(file, 'binary');
+        chmodSync(join(dir, 'packages/coc/dist/index.js'), 0o755);
+        symlinkSync(join(dir, 'packages/coc/dist/index.js'), join(bin, 'coc'));
+        writeFileSync(join(dir, '.gitignore'), 'bin/\nnode_modules/\n.cache/\npackages/\n');
+        writeFileSync(join(dir, 'package-lock.json'), 'lock\n');
+        for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial']]) {
+            const result = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+        }
+        const run = (extra = '') => spawnSync('bash', ['-s'], {
+            encoding: 'utf8',
+            env: { ...process.env, REPO_ROOT: dir, PATH: `${bin}:${process.env.PATH}` },
+            input: `set -euo pipefail
+${buildFunction}
+npm() { return 0; }
+${extra}
+build_coc
+`,
+        });
+        const first = run();
+        assert.equal(first.status, 0, first.stdout + first.stderr);
+        assert.ok(existsSync(join(dir, '.cache/coc-serve-loop-build')));
+        const second = run();
+        assert.equal(second.status, 0, second.stdout + second.stderr);
+        assert.match(second.stdout, /Build is current/);
+        rmSync(builtBinaryPaths(native)[0]);
+        const missing = run();
+        assert.equal(missing.status, 0, missing.stdout + missing.stderr);
+        assert.doesNotMatch(missing.stdout, /Build is current/);
+        assert.ok(!existsSync(join(dir, '.cache/coc-serve-loop-build')));
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('a change during a build does not leave a cache marker', { skip: !haveBash }, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'build-cache-change-'));
+    mkdirSync(join(dir, 'packages', 'coc-native'), { recursive: true });
+    try {
+        for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial']]) {
+            if (args[0] === 'add') {
+                writeFileSync(join(dir, '.gitignore'), '.cache/\npackages/coc-native/.native-stage.lockfile\n');
+                writeFileSync(join(dir, 'package-lock.json'), 'lock\n');
+                writeFileSync(join(dir, 'source'), 'before\n');
+            }
+            const result = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+        }
+        const result = spawnSync('bash', ['-s'], {
+            encoding: 'utf8', env: { ...process.env, REPO_ROOT: dir },
+            input: `set -euo pipefail
+${buildFunction}
+build_outputs_exist() { return 0; }
+npm() { echo changed > "$REPO_ROOT/source"; }
+build_coc
+[[ ! -e "$(build_marker)" ]]
+`,
+        });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -1053,7 +1247,7 @@ test("coc-native reuses binaries built from the same sources", () => {
     const raw = jobOf("coc-native").steps;
     const rawNamed = (name) => raw.find((step) => step.name === name);
     const gated = raw.slice(raw.indexOf(rawNamed("Look up a passing N-API run on the same sources")) + 1, raw.indexOf(rawNamed("Verify both native binaries survived the suite")));
-    assert.deepEqual(gated.map((step) => step.name), ["Reuse compiled Rust dependencies", "Build the debug browser helper", "Install dependencies",
+    assert.deepEqual(gated.map((step) => step.name), ["Reuse compiled Rust dependencies", "Cache compiled CoC crates", "Compile through sccache", "Build the debug browser helper", "Install dependencies",
         "Restore dependencies", "Build the addon", "Build the SDK addon", "Build the Intel WKWebView helper", "Check the generated bindings are current",
         "Run N-API boundary and parity tests"]);
     for (const step of gated) {
@@ -1063,6 +1257,16 @@ test("coc-native reuses binaries built from the same sources", () => {
             assert.equal(step.uses, "Swatinem/rust-cache@v2");
             assert.deepEqual(step.with.workspaces.trim().split("\n"), ["packages/coc-native/rust", "packages/coc-native/sdks/addon"]);
             assert.equal(step.with["save-if"], "${{ github.ref == 'refs/heads/main' }}");
+        } else if (step.name === "Cache compiled CoC crates" || step.name === "Compile through sccache") {
+            // CoC's own crates, which rust-cache drops. Like rust-cache, only main writes.
+            assert.equal(step.if, `${miss} || ${sdksMiss}`, "the crate cache is set up only for a Rust build");
+            if (step.uses) assert.equal(step.uses, "mozilla-actions/sccache-action@v0.0.9");
+            else {
+                assert.equal(step.env.RW_MODE, "${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}");
+                for (const line of ["SCCACHE_GHA_ENABLED=true", "SCCACHE_GHA_RW_MODE=$RW_MODE", "RUSTC_WRAPPER=sccache", "SCCACHE_IDLE_TIMEOUT=0"]) {
+                    assert.ok(step.run.includes(line), `${line} must reach the build`);
+                }
+            }
         } else if (step.name === "Install dependencies" || step.name === "Restore dependencies") {
             // Linux builds in the bookworm image and installs its own; macOS and Windows restore main's copy.
             const os = step.name === "Install dependencies" ? "runner.os == 'Linux'" : "runner.os != 'Linux'";

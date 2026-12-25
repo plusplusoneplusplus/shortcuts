@@ -19,7 +19,11 @@ debug = "line-tables-only"
 opt-level = 3
 
 [profile.release]
-lto = true
+# Thin, not fat: coc-server's fat-LTO link needs more memory than GitHub's
+# Linux ARM runner has (killed at 15.3 GB after 21 min, Dec 24). Thin LTO with
+# one codegen unit built it in 17 min with 10.4 GB, and the binary came out
+# smaller (128 MB). CI and native updates build without LTO (16 units).
+lto = "thin"
 codegen-units = 1
 
 # messaging-sdk's teams crate depends on auth-sdk by git tag; build it against

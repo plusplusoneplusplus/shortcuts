@@ -393,6 +393,33 @@ jobs:
           shared-key: coc-native-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # CoC's own crates, which rust-cache drops: coc-native-core and
+      # coc-server compiled from scratch on every Rust pull request (10 to 22
+      # minutes). sccache keeps each compiled crate in the Actions cache by its
+      # sources, so a pull request that changes only coc-server reuses
+      # coc-native-core (trial on Dec 24: Linux 1,394 s -> 653 s, Windows
+      # 1,061 s -> 692 s). Only main writes, as with rust-cache: a pull
+      # request's entries no other branch could read, and they would push
+      # main's out of the 10 GB cache.
+      - name: Cache compiled CoC crates
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
+        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Compile through sccache
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        run: |
+          {
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_GHA_RW_MODE=$RW_MODE"
+            echo "RUSTC_WRAPPER=sccache"
+            # The server stops after 10 idle minutes by default, and one
+            # release link of coc-server can take longer than that on Windows
+            # (Dec 25: it stopped mid-build and the rest compiled uncached).
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+          } >> "$GITHUB_ENV"
+
       # The N-API suite spawns this debug build; the Rust lint and crate suites
       # run beside this job in native-rust-checks, off the path every test job
       # waits on.
@@ -976,20 +1003,21 @@ jobs:
           name: server-build
       - name: Unpack the server build output
         run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      # coc-server comes from coc-native-linux, which built it from the same
+      # commit; compiling another copy here took 3 to 5 minutes.
       - uses: ./.github/actions/native-artifact
         with:
           os: ubuntu-latest
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1  # = rust-toolchain.toml
-      - name: Compile the coc-server Rust front
-        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+          executables: 'coc-server.*'
       - name: Run the conformance suite with everything in Rust
         working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
           COC_CONFORMANCE_OWNERS: all
-        run: npx vitest run test/conformance
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
@@ -1032,21 +1060,17 @@ jobs:
 
       # The Rust front (packages/coc-native/rust/server): coc-server spawns the
       # built `coc serve` above and proxies to it, and the Connect conformance
-      # suite runs through it. A debug build is enough and needs no cache: the
-      # crate's dependencies are tokio and hyper only.
-      - uses: dtolnay/rust-toolchain@master
-        if: runner.os == 'Linux'
-        with:
-          toolchain: 1.100.1  # = rust-toolchain.toml
-      - name: Compile the coc-server Rust front
-        if: runner.os == 'Linux'
-        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+      # suite runs through it. The coc-server is the one coc-native-linux built
+      # from the same commit; compiling another copy here took 4 to 5 minutes.
       - name: Run the conformance suite through the Rust front
         if: runner.os == 'Linux'
         working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
-        run: npx vitest run test/conformance
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance
       # Windows paths (drives, UNC, backslashes, junctions) are where the Rust
       # and Node answers could differ, so compare them there too, with the
       # coc-server the coc-native job built.

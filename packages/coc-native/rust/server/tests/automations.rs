@@ -72,11 +72,19 @@ async fn schedules_are_answered_here_once_the_store_is_open() {
     }
     front.node_got();
 
-    // The form's check is not registered here: Node answers it, with the same
-    // native check behind it.
-    let check = json!({ "expression": "0 25 * * *" });
-    assert_eq!(front.rpc("AutomationService/CheckCronExpression", check).await, "node");
-    front.node_got();
+    // The form's check, answered here without asking Node.
+    let check = |expression: &str| json!({ "expression": expression });
+    let refused = front.rpc("AutomationService/CheckCronExpression", check("0 25 * * *")).await;
+    assert_eq!(refused["error"], "Hour must be 0 to 23");
+    assert_eq!((refused.get("text"), refused.get("nextRunAt")), (None, None));
+    assert!(refused["timeZone"].as_str().is_some_and(|zone| !zone.is_empty()));
+    let never = front.rpc("AutomationService/CheckCronExpression", check("0 9 31 2 *")).await;
+    assert!(never["error"].as_str().unwrap().contains("never exists"), "{never}");
+    let daily = front.rpc("AutomationService/CheckCronExpression", check("0 9 * * *")).await;
+    assert_eq!((daily.get("error"), &daily["text"]), (None, &json!("Every day at 09:00")));
+    assert!(daily["nextRunAt"].is_string(), "{daily}");
+    assert_eq!(daily["timeZone"], refused["timeZone"]);
+    assert_eq!(paths(&front), Vec::<String>::new());
 
     let create = json!({ "repoId": "ws", "automation": wanted() });
     let created = front.rpc("AutomationService/CreateAutomation", create).await;

@@ -143,7 +143,7 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
         await until(() => expect(metadata(id).compaction).toMatchObject({ state: 'completed' }));
         const { taskId } = metadata(id).compaction;
         await until(() => expect(metadata(id).autoCompact).toMatchObject({ lastEvaluatedTurnIndex: 3, lastResult: { outcome: expect.any(String) } }));
-        expect(sql('SELECT status FROM queue_tasks WHERE id = ?', String(taskId))).toEqual([{ status: 'completed' }]);
+        await until(() => expect(sql('SELECT status FROM queue_tasks WHERE id = ?', String(taskId))).toEqual([{ status: 'completed' }]));
         expect(words(id).at(-1)).toContain('Context compacted');
         expect(words(id)).toHaveLength(5);
     }, 60_000);
@@ -164,6 +164,24 @@ describe.skipIf(why !== undefined)(`Shorter chats without Node${why ? ` [skipped
         const busy = await running();
         await expect(chats().deleteMessage({ chatId: busy, messageId: 't0' })).rejects.toThrow('Conversation must be idle');
         await chats().stopChat({ id: busy });
+    }, 60_000);
+
+    it('sends an edited message in place of the old one, once', async () => {
+        const edit = (chatId: string, value: string) =>
+            chats().updateMessage({ message: { id: 't0', chatId, parts: [{ kind: { case: 'text', value } }] }, updateMask: { paths: ['text'] } });
+        const id = await talked();
+        eventOf(id, 'gone');
+        await expect(edit(id, 'hello there')).rejects.toThrow('Event not found: gone');
+        expect([status(id), words(id)[0]]).toEqual(['completed', expect.stringContaining('hello')]);
+        expect(words(id)).toHaveLength(2);
+
+        eventOf(id, 'e-7');
+        await edit(id, 'hello there');
+        await until(() => expect(words(id)).toHaveLength(2));
+        await ended(id);
+        const sent = sql(`SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'user'`, id);
+        expect(sent).toEqual([{ content: expect.stringContaining('hello there') }]);
+        expect(log().split('hello there","mode"')).toHaveLength(2);
     }, 60_000);
 
     it('goes back to a message of a Claude chat, in a session of its own', async () => {
