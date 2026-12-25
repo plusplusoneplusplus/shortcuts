@@ -71,19 +71,20 @@ import {
     type ShellProject,
     type ShellRoute,
 } from './projectsModel';
-import { isAdminShellHash } from '../../admin/adminDialogRoute';
+import { isShellRouteHash, useProjectPageLinks } from './projectPageLinks';
 import { reconnectServer } from '../../utils/serverRegistry';
 import { getRemoteServerEntry } from '../remote-shell/remoteConnectionStatus';
 import { tr } from '../../../i18n';
 
 /**
  * The shell's route. Admin is an overlay over the current view, so an admin hash keeps the route underneath: the open
- * project and its lists stay as they were instead of switching to Home and reading everything again.
+ * project and its lists stay as they were instead of switching to Home and reading everything again. A repo page link
+ * (a note, a file...) opens in the panel and keeps the route too (see `useProjectPageLinks`).
  */
 export function useShellRoute(): ShellRoute {
-    const [hash, setHash] = useState(() => (isAdminShellHash(window.location.hash) ? '' : window.location.hash));
+    const [hash, setHash] = useState(() => (isShellRouteHash(window.location.hash) ? window.location.hash : ''));
     useEffect(() => {
-        const onChange = () => { if (!isAdminShellHash(window.location.hash)) setHash(window.location.hash); };
+        const onChange = () => { if (isShellRouteHash(window.location.hash)) setHash(window.location.hash); };
         window.addEventListener('hashchange', onChange);
         return () => window.removeEventListener('hashchange', onChange);
     }, []);
@@ -312,6 +313,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         const target = project?.workspaceId === workspaceId ? project : allProjects.find(p => p.workspaceId === workspaceId);
         if (target) {setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });}
     }, [project, allProjects]);
+    useProjectPageLinks(dispatch, { selectionId: routeSelection, ready: !!project });
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);

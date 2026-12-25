@@ -80,24 +80,26 @@ export function panelGitInput(
 
 /**
  * Open (or focus) `owner`'s resource tab and reveal its panel; returns the tab id. A `notePath` selects that note in
- * the Notes tab, mounted or not. A `gitMemberId`/`view` deep-links the Git page, mounted or not.
+ * the Notes tab, mounted or not. A `gitMemberId`/`view` deep-links the Git page, mounted or not. The tab goes into
+ * the panel of `scopeWorkspaceId` (the owner's own panel by default), as in a project whose panel hosts several repos.
  */
 export function openPanelWorkspaceResource(
     kind: PanelWorkspaceResourceKind,
     owner: PanelWorkspaceResourceOwner,
-    options: { notePath?: string; gitMemberId?: string; view?: PersistedGitView; backgroundGitView?: boolean } = {},
+    options: { notePath?: string; gitMemberId?: string; view?: PersistedGitView; backgroundGitView?: boolean; scopeWorkspaceId?: string } = {},
 ): string {
     let id = '';
+    const scope = options.scopeWorkspaceId ?? owner.workspaceId;
     if (kind === 'settings' || kind === 'terminal') {
         const input = panelPageInput(kind, owner);
-        updateUnifiedPanelState(owner.workspaceId, prev => {
+        updateUnifiedPanelState(scope, prev => {
             const opened = openCocPageTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? '';
             return opened;
         });
     } else if (kind === 'notes') {
         const input = panelNotesInput(owner, options.notePath);
-        updateUnifiedPanelState(owner.workspaceId, prev => {
+        updateUnifiedPanelState(scope, prev => {
             const opened = openTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? unifiedTabId(input);
             return opened;
@@ -107,18 +109,18 @@ export function openPanelWorkspaceResource(
         // when one is already open — switching commit, member or view while the page is already showing is the common
         // case, not just the first open.
         const input = panelGitInput(owner, { gitMemberId: options.gitMemberId, view: options.view });
-        updateUnifiedPanelState(owner.workspaceId, prev => {
+        updateUnifiedPanelState(scope, prev => {
             const opened = openTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? unifiedTabId(input);
             return opened;
         });
-        if (options.view && !options.backgroundGitView) requestGitNavigatorDetail(owner.workspaceId);
+        if (options.view && !options.backgroundGitView) requestGitNavigatorDetail(scope);
     } else {
         const input = panelWorkspaceResourceInput(kind, owner);
         id = unifiedTabId(input);
-        updateUnifiedPanelState(owner.workspaceId, prev => openTab(prev, input));
+        updateUnifiedPanelState(scope, prev => openTab(prev, input));
     }
-    openWorkspaceDock(owner.workspaceId);
+    openWorkspaceDock(scope);
     return id;
 }
 
