@@ -2,12 +2,15 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { agents, binding, useAgentProviders, baseUrls } = vi.hoisted(() => ({
+const { agents, binding, useAgentProviders, baseUrls, getReviewTest } = vi.hoisted(() => ({
     agents: { providers: [] as any[], loading: false, error: null as string | null },
     binding: { createChat: vi.fn(), error: null as string | null },
     useAgentProviders: vi.fn(),
     baseUrls: { of: vi.fn() },
+    getReviewTest: vi.fn(),
 }));
+vi.mock('../../../../src/react/repos/cloneRouting', () => ({ useCocClient: () => baseUrls }));
+vi.mock('../../../../src/react/api/reviewTesting', () => ({ reviewTestingRpc: () => ({ getReviewTest }) }));
 vi.mock('../../../../src/react/hooks/useAgentProviders', () => ({ useAgentProviders }));
 vi.mock('../../../../src/react/repos/cloneRegistry', () => ({ lookupCloneBaseUrl: baseUrls.of }));
 vi.mock('../../../../src/react/features/pull-requests/hooks/usePullRequestChatBinding', () => ({
@@ -32,6 +35,7 @@ describe('PrReviewButton', () => {
         binding.error = null;
         useAgentProviders.mockImplementation(() => agents);
         baseUrls.of.mockReturnValue('http://remote');
+        getReviewTest.mockResolvedValue({});
     });
 
     it('starts a read-only review with the picked provider', async () => {
@@ -95,5 +99,22 @@ describe('buildPullRequestReviewPrompt', () => {
         expect(prompt).toContain('git show aaa:REVIEW.md');
         expect(prompt).not.toContain('bbb:REVIEW.md');
         expect(prompt).toContain('refs/pull/142/head');
+    });
+
+    it('puts the best reviewer of the repo first', async () => {
+        const score = (id: string, caughtBugs: number, bugs: number) => ({ reviewer: { provider: id }, caughtBugs, bugs });
+        getReviewTest.mockResolvedValue({ test: { scores: [score('claude', 3, 10), score('codex', 6, 10)] } });
+        open();
+        await waitFor(() => expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+            'Codex6 of 10 bugs', 'Claude3 of 10 bugs', 'Copilot',
+        ]));
+        expect(getReviewTest).toHaveBeenCalledWith({ repoId: 'ws' });
+    });
+
+    it('still reviews when the test results cannot be read, and says why', async () => {
+        getReviewTest.mockRejectedValue(new Error('server is away'));
+        open();
+        expect(await screen.findByRole('alert')).toHaveTextContent('server is away');
+        expect(screen.getAllByRole('menuitem')).toHaveLength(3);
     });
 });
