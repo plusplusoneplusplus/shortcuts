@@ -83,12 +83,15 @@ export function planProjectPageLink(
             navigates: false,
         };
     }
-    if (current?.route.kind === 'remote-chat') {
-        // A sandbox thread fills the center of a project page; the panel beside it is that page's own panel. A repo
-        // project has none, and a page without a panel cannot hold the tab: the thread stays and the link opens apart.
-        return panel
-            ? { scopeWorkspaceId: panel.workspaceId, chatId: panel.chatId, hash: current.hash, navigates: false }
-            : { scopeWorkspaceId: panelOwnerForSelection(link.selectionId, null).workspaceId, chatId: null, hash: current.hash, navigates: false, newTab: true };
+    const kind = current?.route.kind;
+    if (current && (kind === 'project' || kind === 'new-chat' || kind === 'remote-chat') && panel) {
+        // The page on screen has a panel (a project of several repos, a thread beside it): the tab opens there and the
+        // page stays, whichever repo the link names.
+        return { scopeWorkspaceId: panel.workspaceId, chatId: panel.chatId, hash: current.hash, navigates: false };
+    }
+    if (current && kind === 'remote-chat') {
+        // A thread without a panel (a repo project) cannot hold the tab: the thread stays and the link opens apart.
+        return { scopeWorkspaceId: panelOwnerForSelection(link.selectionId, null).workspaceId, chatId: null, hash: current.hash, navigates: false, newTab: true };
     }
     const target = projectHash(link.selectionId);
     const here = current?.route.kind === 'project' || current?.route.kind === 'new-chat'
@@ -102,7 +105,12 @@ export function planProjectPageLink(
 }
 
 /** Open the link's tab in the planned panel. Opening reveals the panel, over the chat on a phone. */
-export function openProjectPageLink(link: ProjectPageLink, plan: ProjectPageLinkPlan, dispatch?: (action: AppAction) => void): void {
+export function openProjectPageLink(
+    link: ProjectPageLink,
+    plan: ProjectPageLinkPlan,
+    dispatch?: (action: AppAction) => void,
+    repoName?: string,
+): void {
     const { target } = link;
     if (target.type === 'schedules') return;
     if (plan.newTab) {
@@ -112,12 +120,19 @@ export function openProjectPageLink(link: ProjectPageLink, plan: ProjectPageLink
     }
     const owner = panelOwnerForSelection(link.selectionId, plan.chatId);
     const scopeWorkspaceId = plan.scopeWorkspaceId;
+    const foreign = owner.workspaceId !== scopeWorkspaceId;
+    // Settings show the panel's own project only: another repo's settings are not shown in the wrong repo's place.
+    if (target.type === 'panel' && target.address.kind === 'settings' && foreign) {
+        window.open(window.location.href, '_blank', 'noopener');
+        return;
+    }
+    const repoLabel = foreign ? repoName ?? owner.workspaceId : undefined;
     if (target.type === 'file') {
         const input = explorerFileTabInput({ path: target.path }, {
             ownerWorkspaceId: owner.workspaceId,
             ownerRoutingRef: owner.routingRef,
             scopeWorkspaceId,
-            ...(owner.workspaceId !== scopeWorkspaceId ? { ownerLabel: owner.workspaceId } : {}),
+            ...(repoLabel ? { ownerLabel: repoLabel } : {}),
             chatId: plan.chatId,
         });
         if (input) openUnifiedPanelTab(scopeWorkspaceId, input);
@@ -126,7 +141,7 @@ export function openProjectPageLink(link: ProjectPageLink, plan: ProjectPageLink
     const { address } = target;
     if (target.settingsSection) dispatch?.({ type: 'SET_SETTINGS_SECTION', section: target.settingsSection });
     const { kind, ...options } = address;
-    openPanelWorkspaceResource(kind, owner, { ...options, scopeWorkspaceId });
+    openPanelWorkspaceResource(kind, owner, { ...options, scopeWorkspaceId, repoLabel });
 }
 
 /**
@@ -135,12 +150,14 @@ export function openProjectPageLink(link: ProjectPageLink, plan: ProjectPageLink
  */
 export function useProjectPageLinks(
     dispatch: (action: AppAction) => void,
-    shown: { selectionId: string | null; ready: boolean },
+    shown: { selectionId: string | null; ready: boolean; nameFor?: (selectionId: string) => string | undefined },
 ): void {
     const last = useRef<{ hash: string; route: ShellRoute } | null>(null);
     const pending = useRef<{ link: ProjectPageLink; plan: ProjectPageLinkPlan } | null>(null);
     const dispatchRef = useRef(dispatch);
     dispatchRef.current = dispatch;
+    const nameForRef = useRef(shown.nameFor);
+    nameForRef.current = shown.nameFor;
 
     useEffect(() => {
         const handle = () => {
@@ -153,7 +170,7 @@ export function useProjectPageLinks(
             }
             const plan = planProjectPageLink(link, last.current);
             if (!plan.navigates) {
-                openProjectPageLink(link, plan, dispatchRef.current);
+                openProjectPageLink(link, plan, dispatchRef.current, nameForRef.current?.(link.selectionId));
                 window.history.replaceState(null, '', plan.hash);
                 return;
             }
@@ -176,6 +193,6 @@ export function useProjectPageLinks(
         }
         if (!shown.ready) return;
         pending.current = null;
-        openProjectPageLink(next.link, next.plan, dispatchRef.current);
+        openProjectPageLink(next.link, next.plan, dispatchRef.current, nameForRef.current?.(next.link.selectionId));
     }, [shown.selectionId, shown.ready]);
 }

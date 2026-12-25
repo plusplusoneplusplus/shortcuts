@@ -559,6 +559,37 @@ describe('repo page links in the Projects look', () => {
             } finally { open.mockRestore(); }
         });
 
+        it.each(['#repos/group1/project', '#repos/group1/new-chat'])('keeps %s with its panel and opens a link of another repo there', hash => {
+            localStorage.clear();
+            const page = { hash, route: parseShellRoute(hash) };
+            const link = parseProjectPageLink('#repos/ws2/notes/a.md')!;
+            const plan = planProjectPageLink(link, page, { workspaceId: 'group1', chatId: 'orch1' });
+            expect(plan).toEqual({ scopeWorkspaceId: 'group1', chatId: 'orch1', hash, navigates: false });
+            openProjectPageLink(link, plan, vi.fn(), 'Repo Two');
+            expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([
+                expect.objectContaining({ browserUrl: 'coc://notes/a.md', ownerWorkspaceId: 'ws2', repoLabel: 'Repo Two' }),
+            ]);
+        });
+
+        it('goes to the repo page from a project page that has no panel', () => {
+            const page = { hash: '#repos/ws1/project', route: parseShellRoute('#repos/ws1/project') };
+            expect(planProjectPageLink(parseProjectPageLink('#repos/ws2/git')!, page, null))
+                .toMatchObject({ hash: '#repos/ws2/project', navigates: true });
+        });
+
+        it('opens another repo\'s Settings link in a new browser tab, not in the wrong repo\'s Settings', () => {
+            localStorage.clear();
+            const page = { hash: '#repos/group1/project', route: parseShellRoute('#repos/group1/project') };
+            const link = parseProjectPageLink('#repos/ws2/settings/mcp')!;
+            const plan = planProjectPageLink(link, page, { workspaceId: 'group1', chatId: null });
+            const open = vi.spyOn(window, 'open').mockReturnValue(null);
+            try {
+                openProjectPageLink(link, plan, vi.fn());
+                expect(open).toHaveBeenCalledTimes(1);
+                expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([]);
+            } finally { open.mockRestore(); }
+        });
+
         it('opens a schedule on the Scheduled page', () => {
             expect(planProjectPageLink(parseProjectPageLink('#repos/ws1/schedules/s1')!, chat('ws1', 'queue_1')))
                 .toMatchObject({ hash: '#scheduled/ws1/s1', navigates: true });

@@ -86,19 +86,21 @@ export function panelGitInput(
 export function openPanelWorkspaceResource(
     kind: PanelWorkspaceResourceKind,
     owner: PanelWorkspaceResourceOwner,
-    options: { notePath?: string; gitMemberId?: string; view?: PersistedGitView; backgroundGitView?: boolean; scopeWorkspaceId?: string } = {},
+    options: { notePath?: string; gitMemberId?: string; view?: PersistedGitView; backgroundGitView?: boolean; scopeWorkspaceId?: string; repoLabel?: string } = {},
 ): string {
     let id = '';
     const scope = options.scopeWorkspaceId ?? owner.workspaceId;
+    // The repo's name on a tab of another repo than the panel's, so two repos' tabs can be told apart.
+    const labelled = (input: OpenUnifiedTabInput): OpenUnifiedTabInput => (options.repoLabel ? { ...input, repoLabel: options.repoLabel } : input);
     if (kind === 'settings' || kind === 'terminal') {
-        const input = panelPageInput(kind, owner);
+        const input = labelled(panelPageInput(kind, owner));
         updateUnifiedPanelState(scope, prev => {
             const opened = openCocPageTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? '';
             return opened;
         });
     } else if (kind === 'notes') {
-        const input = panelNotesInput(owner, options.notePath);
+        const input = labelled(panelNotesInput(owner, options.notePath));
         updateUnifiedPanelState(scope, prev => {
             const opened = openTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? unifiedTabId(input);
@@ -108,7 +110,7 @@ export function openPanelWorkspaceResource(
         // Like Notes (and unlike the focus-only `openCocPageTab`), every open must land its address on the tab even
         // when one is already open — switching commit, member or view while the page is already showing is the common
         // case, not just the first open.
-        const input = panelGitInput(owner, { gitMemberId: options.gitMemberId, view: options.view });
+        const input = labelled(panelGitInput(owner, { gitMemberId: options.gitMemberId, view: options.view }));
         updateUnifiedPanelState(scope, prev => {
             const opened = openTab(prev, input);
             id = activeTabId(opened, owner.chatId) ?? unifiedTabId(input);

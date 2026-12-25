@@ -1808,7 +1808,8 @@ export function UnifiedRightPanel({
     const settingsAvailable = settingsOwner === (routingRef ?? workspaceId);
     const resolveCocPage = useCallback((address: CocAddress, tab: { id?: string; ownerWorkspaceId: string; ownerRoutingRef?: string | null; browserChatId?: string; repoLabel?: string }): CocPage | string => {
         if (address.kind === 'settings') {
-            return settingsAvailable ? { kind: 'settings', ownerKey: routingRef ?? workspaceId } : tr('repoDetail.settingsIsNotAvailableForThis');
+            const ownTab = (tab.ownerRoutingRef ?? tab.ownerWorkspaceId) === (routingRef ?? workspaceId);
+            return settingsAvailable && ownTab ? { kind: 'settings', ownerKey: routingRef ?? workspaceId } : tr('repoDetail.settingsIsNotAvailableForThis');
         }
         if (address.kind === 'terminal') {
             return { kind: 'terminal', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef };
@@ -1824,7 +1825,7 @@ export function UnifiedRightPanel({
         }
         if (address.kind === 'notes') {
             return {
-                kind: 'notes', ownerWorkspaceId: workspaceId, ownerRoutingRef: routingRef ?? null,
+                kind: 'notes', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef ?? null,
                 notePath: address.notePath ?? null,
             };
         }

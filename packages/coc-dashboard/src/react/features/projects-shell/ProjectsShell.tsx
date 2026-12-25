@@ -313,7 +313,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         const target = project?.workspaceId === workspaceId ? project : allProjects.find(p => p.workspaceId === workspaceId);
         if (target) {setSettingsFor({ project: target, appearanceOnly: false, focus: 'instructions' });}
     }, [project, allProjects]);
-    useProjectPageLinks(dispatch, { selectionId: routeSelection, ready: !!project });
+    useProjectPageLinks(dispatch, { selectionId: routeSelection, ready: !!project, nameFor: id => allProjects.find(p => p.selectionId === id)?.name });
     const scope: ChatScope | null = global ? { kind: 'global' } : project ? { kind: 'project', project } : null;
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
