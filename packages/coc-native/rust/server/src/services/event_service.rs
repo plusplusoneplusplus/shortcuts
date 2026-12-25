@@ -419,6 +419,7 @@ fn known_topics(asked: Vec<String>) -> Vec<String> {
 
 /// The subscriptions Node still makes the events of.
 async fn pass_on(node: &Upstream, codec: Codec, subscriptions: Vec<Subscription>, events: Events) {
+    let ids: Vec<String> = subscriptions.iter().map(|asked| asked.id.clone()).collect();
     let request = encode(codec, &WatchRequest { subscriptions });
     let mut from_node = rpc::server_stream(node.clone(), WATCH, codec, request, false);
     // This stream has heartbeats of its own.
@@ -432,7 +433,13 @@ async fn pass_on(node: &Upstream, codec: Codec, subscriptions: Vec<Subscription>
             // Every subscription has ended, each with its own event.
             Some(Item::End(end)) if &end[..] == b"{}" => return,
             Some(Item::End(end)) => {
-                let _ = events.send(Err(end)).await;
+                let Some(error) = not_here(&end) else {
+                    let _ = events.send(Err(end)).await;
+                    return;
+                };
+                for id in ids {
+                    Tagged { id, codec, send: events.clone() }.fail(&error).await;
+                }
                 return;
             }
             None => {
@@ -443,9 +450,27 @@ async fn pass_on(node: &Upstream, codec: Codec, subscriptions: Vec<Subscription>
     }
 }
 
+/// The refusal of a server without Node (`without_node.rs`). It ends what it
+/// is about and leaves the page the rest of its stream.
+fn not_here(end: &[u8]) -> Option<ConnectError> {
+    let error = serde_json::from_slice::<serde_json::Value>(end).ok()?["error"].take();
+    let message = error["message"].as_str().unwrap_or_default();
+    (error["code"] == Code::Unimplemented.as_str())
+        .then(|| ConnectError::new(Code::Unimplemented, message))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_is_not_here_ends_alone() {
+        let end = |code| streams::end_with(&ConnectError::new(code, "why"));
+        let error = not_here(&end(Code::Unimplemented)).unwrap();
+        assert_eq!((error.code.as_str(), &error.message[..]), ("unimplemented", "why"));
+        assert!(not_here(&end(Code::Unavailable)).is_none());
+        assert!(not_here(b"{}").is_none());
+    }
 
     #[test]
     fn unknown_and_repeated_topics_are_left_out() {

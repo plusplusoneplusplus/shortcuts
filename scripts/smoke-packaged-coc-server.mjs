@@ -58,7 +58,7 @@ export function packagedApp(out, triple) {
     return { binary, executable, entry: path.join(resources, 'app.asar', 'dist', 'server-entry.js'), windows };
 }
 
-function freePort() {
+export function freePort() {
     return new Promise((resolve, reject) => {
         const server = net.createServer();
         server.once('error', reject);
