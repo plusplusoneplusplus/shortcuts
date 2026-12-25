@@ -1311,10 +1311,34 @@ impl<'a> BranchService<'a> {
         let result = (|| -> Result<(), String> {
             let full_hash = js_trim(&self.git(&["rev-parse", hash])?).to_owned();
             let parent = js_trim(&self.git(&["rev-parse", &format!("{full_hash}~1")])?).to_owned();
+            self.ensure_safe_directory()?;
+            let args = ["cat-file", "commit", &full_hash].map(str::to_owned);
+            let invocation = git_invocation(
+                &self.route,
+                &self.repo_root,
+                &args,
+                DEFAULT_TIMEOUT_MS,
+                env(&[("GIT_TERMINAL_PROMPT", "0")]),
+            )
+            .map_err(|error| error.to_string())?;
+            let commit = self.spawner.run_bytes(&invocation).map_err(|error| error.to_string())?;
+            let start = commit
+                .windows(2)
+                .position(|pair| pair == b"\n\n")
+                .ok_or("Invalid commit object")?
+                + 2;
+            let message = &commit[start..];
+            let rest = message
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .map_or(&[][..], |index| &message[index..]);
             let dir = mkdtemp(&self.path().join(".git"), "tmp-reword-")?;
             tmp_dir = Some(dir.clone());
             let msg_path = dir.join("message");
-            write_file(&msg_path, js_trim(title))?;
+            let mut new_message = js_trim(title).as_bytes().to_vec();
+            new_message.extend_from_slice(rest);
+            std::fs::write(&msg_path, new_message)
+                .map_err(|error| node_fs_error(&error, "open", &msg_path.display().to_string()))?;
             let short: String = full_hash.chars().take(7).collect();
             let seq_editor = write_git_editor_script(
                 &dir,
@@ -1327,7 +1351,7 @@ impl<'a> BranchService<'a> {
                 &format!("cp \"{}\" \"$1\"", forward(&msg_path)),
             )?;
             self.git_long(
-                &["rebase", "-i", &parent],
+                &["-c", "commit.cleanup=verbatim", "rebase", "-i", &parent],
                 &[
                     ("GIT_SEQUENCE_EDITOR".to_owned(), seq_editor),
                     ("GIT_EDITOR".to_owned(), msg_editor),

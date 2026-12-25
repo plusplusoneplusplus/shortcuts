@@ -446,13 +446,9 @@ impl<'a> GitServices<'a> {
     }
 
     fn unstage_file(&self, file: &str) -> Json {
-        if self.run_git(&["reset", "HEAD", "--", file], None).is_ok() {
-            return ok();
-        }
-        // No commits yet — fall back to `git rm --cached`.
-        match self.run_git(&["rm", "--cached", "--", file], None) {
-            Ok(_) => ok(),
-            Err(error) => {
+        match self.unstage_paths(&[file.to_owned()]).into_iter().next() {
+            None => ok(),
+            Some(error) => {
                 self.log(format!("unstageFile failed: {file}"), Some(&error));
                 fail(error)
             }
@@ -460,16 +456,40 @@ impl<'a> GitServices<'a> {
     }
 
     fn unstage_paths(&self, files: &[String]) -> Vec<String> {
-        let mut errors = Vec::new();
         if files.is_empty() {
-            return errors;
+            return Vec::new();
         }
+        let changes = match self.get_all_changes(false, true) {
+            Ok(changes) => changes,
+            Err(error) => return files.iter().map(|file| format!("{file}: {error}")).collect(),
+        };
+        let paths_for = |file: &str| {
+            let absolute =
+                if node_is_absolute(file) { file.to_owned() } else { join(self.root(), file) };
+            let mut paths = vec![file.to_owned()];
+            for change in changes.iter().filter(|change| {
+                change.stage == "staged" && normalize(&change.file_path) == normalize(&absolute)
+            }) {
+                if let Some(original) = &change.original_path {
+                    if !paths.contains(original) {
+                        paths.push(original.clone());
+                    }
+                }
+            }
+            paths
+        };
+        let paths: Vec<Vec<String>> = files.iter().map(|file| paths_for(file)).collect();
         let mut args = vec!["reset", "HEAD", "--"];
-        args.extend(files.iter().map(String::as_str));
+        args.extend(paths.iter().flatten().map(String::as_str));
+        let mut errors = Vec::new();
         if self.run_git(&args, None).is_err() {
-            for file in files {
-                if self.run_git(&["reset", "HEAD", "--", file], None).is_err() {
-                    if let Err(error) = self.run_git(&["rm", "--cached", "--", file], None) {
+            for (file, paths) in files.iter().zip(&paths) {
+                let mut args = vec!["reset", "HEAD", "--"];
+                args.extend(paths.iter().map(String::as_str));
+                if self.run_git(&args, None).is_err() {
+                    let mut args = vec!["rm", "--cached", "--"];
+                    args.extend(paths.iter().map(String::as_str));
+                    if let Err(error) = self.run_git(&args, None) {
                         errors.push(format!("{file}: {error}"));
                     }
                 }
@@ -488,6 +508,20 @@ impl<'a> GitServices<'a> {
     }
 
     fn discard_changes(&self, file: &str) -> Json {
+        let changes = match self.get_all_changes(false, true) {
+            Ok(changes) => changes,
+            Err(error) => return fail(error),
+        };
+        let absolute =
+            if node_is_absolute(file) { file.to_owned() } else { join(self.root(), file) };
+        let same = |change: &&Change| normalize(&change.file_path) == normalize(&absolute);
+        if changes
+            .iter()
+            .filter(same)
+            .any(|change| change.stage == "staged" && change.status == "renamed")
+        {
+            return fail("This rename is staged. Unstage it before discarding.");
+        }
         match self.run_git(&["checkout", "--", file], None) {
             Ok(_) => ok(),
             Err(error) => {
@@ -525,7 +559,16 @@ impl<'a> GitServices<'a> {
             }
             out
         };
-        let initial = self.get_all_changes(false, false).unwrap_or_default();
+        let initial = match self.get_all_changes(false, true) {
+            Ok(changes) => changes,
+            Err(error) => {
+                return obj(vec![
+                    ("success", Json::Bool(false)),
+                    ("discarded", n(0.0)),
+                    ("errors", Json::Arr(vec![s(error)])),
+                ])
+            }
+        };
         if initial.is_empty() {
             return obj(vec![
                 ("success", Json::Bool(true)),
@@ -541,7 +584,16 @@ impl<'a> GitServices<'a> {
         let remaining = if staged.is_empty() {
             initial
         } else {
-            self.get_all_changes(false, false).unwrap_or_default()
+            match self.get_all_changes(false, true) {
+                Ok(changes) => changes,
+                Err(error) => {
+                    return obj(vec![
+                        ("success", Json::Bool(false)),
+                        ("discarded", n(0.0)),
+                        ("errors", Json::Arr(vec![s(error)])),
+                    ])
+                }
+            }
         };
         let (discarded, discard_errors) = self.discard_paths(&unique(&remaining, "unstaged"));
         errors.extend(discard_errors.into_iter().map(|e| format!("discard {e}")));
@@ -550,6 +602,13 @@ impl<'a> GitServices<'a> {
             match self.delete_untracked_file(&file).get("error").and_then(Json::as_str) {
                 None => deleted += 1,
                 Some(error) => errors.push(format!("delete {file}: {error}")),
+            }
+            match self.get_all_changes(false, true) {
+                Ok(changes) if !changes.is_empty() => {
+                    errors.push("Changes remain after discard all.".to_owned());
+                }
+                Err(error) => errors.push(format!("check remaining changes: {error}")),
+                _ => {}
             }
         }
         obj(vec![
