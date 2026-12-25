@@ -20,10 +20,9 @@ async function setup(existing = true) {
     vi.mocked(store.getWorkspaces).mockResolvedValue(existing ? [workspace] : []);
     const wsServer = { broadcastProcessEvent: vi.fn() };
     const bridge = { registerRepoId: vi.fn() };
-    const notesSearch = { activateWorkspace: vi.fn(), evictWorkspace: vi.fn() };
     const service = new FakeNativeWatchService();
-    const watchers = await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearch, service);
-    return { store, wsServer, bridge, notesSearch, service, watchers };
+    const watchers = await createWatcherInfrastructure(store, dataDir, wsServer, bridge, service);
+    return { store, wsServer, bridge, service, watchers };
 }
 
 describe('createWatcherInfrastructure', () => {
@@ -48,22 +47,20 @@ describe('createWatcherInfrastructure', () => {
         }));
     });
 
-    it('registers workspaces and reactivates notes search after the store registration', async () => {
-        const { store, notesSearch, watchers, service } = await setup(false);
+    it('watches a workspace once it is registered', async () => {
+        const { store, watchers, service } = await setup(false);
         await store.registerWorkspace!(workspace);
-        expect(notesSearch.activateWorkspace).toHaveBeenCalledExactlyOnceWith('one');
         expect(watchers.taskWatcher.isWatching('one')).toBe(true);
         expect(service.subscriptions.size).toBe(2);
     });
 
     it('removes all workspace subscriptions, including other consumers, without touching another workspace', async () => {
-        const { store, notesSearch, watchers, service } = await setup();
+        const { store, watchers, service } = await setup();
         const options = service.subscriptions.get(2)!.options;
         service.subscribe(options, vi.fn());
         const other = service.subscribe({ ...options, workspaceId: 'two' }, vi.fn());
         await store.removeWorkspace!('one');
         expect([...service.subscriptions.keys()]).toEqual([other]);
-        expect(notesSearch.evictWorkspace).toHaveBeenCalledExactlyOnceWith('one');
         expect(watchers.taskWatcher.isWatching('one')).toBe(false);
         expect(watchers.notesWatcher.isWatching('one')).toBe(false);
     });

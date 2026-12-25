@@ -4,6 +4,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Pinned agent runtimes. Their versions are also in coc-server and packages/coc,
+    # and a new one needs a check against the live service.
+    ignore:
+      - dependency-name: "@github/copilot"
+      - dependency-name: "@anthropic-ai/claude-agent-sdk-*"
     groups:
       npm-minor-and-patch:
         update-types:

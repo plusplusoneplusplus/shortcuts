@@ -33,6 +33,7 @@ import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
 import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { expect, vi } from 'vitest';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler, type FrontRegistration } from '../../src/server/front-events';
 import { createExecutionServer } from '../../src/server/index';
@@ -94,6 +95,7 @@ export function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addR
 
 const nodeServer: TargetFactory = {
     name: 'node server',
+    gaps: { diverges: { files: 'coc-server answers FileService, and the Node server alone has none in front of it' } },
     async start() {
         const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-'));
         const server = await createExecutionServer({
@@ -220,6 +222,8 @@ export async function startFrontBesideStandIn(env: Record<string, string>): Prom
         events = http.createServer((req, res) => { if (!handle(req, res)) {res.end('{}');} });
         await new Promise<void>(resolve => events!.listen(0, '127.0.0.1', resolve));
         await channel.listening((events.address() as AddressInfo).port);
+        // Only then can what coc-server runs ask this process.
+        await vi.waitFor(() => expect(server.log()).toContain('[coc-server] ready'), { timeout: 30_000, interval: 10 });
     };
     const close = async () => {
         await server.close();

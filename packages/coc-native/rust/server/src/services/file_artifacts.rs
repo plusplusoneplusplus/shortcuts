@@ -1,7 +1,6 @@
 //! `coc.v1.FileService` on artifacts roots (`ROOT_KIND_ARTIFACTS`): the
 //! artifact and canvas records a project, repo or chat keeps, as files whose
-//! path is a document id. Answered for `file_service`; was coc's
-//! `server/rpc/artifact-files.ts`. The records are
+//! path is a document id. Answered for `file_service`. The records are
 //! `coc_native_core::canvas::CanvasStore`, whose changes run under a lock this
 //! process shares with Node.
 //!
@@ -12,11 +11,11 @@
 //! would. Node says before the run and again before it is stored whether that
 //! chat may (`kusto-run`); a caller that goes away stores nothing.
 //!
-//! Left to Node, decided before any work: opening an extension's canvas,
-//! which runs in Node's extension host; a chat's root while this process does
-//! not own the chat database; and a bare record id from a chat whose own
-//! workspace has no such record, since the chat may run on another server,
-//! which Node asks.
+//! A bare record id from a chat that runs on another server is read there, over
+//! the event channel.
+//!
+//! Left to Node, decided before any work: opening an extension's canvas while
+//! Node runs the extensions.
 
 use std::time::Duration;
 
@@ -27,9 +26,10 @@ use base64::Engine;
 use coc_api::v1::run_canvas_request::Op;
 use coc_api::v1::{
     CreateFileRequest, DocumentInfo, DocumentKind, ExtensionOpen, File, GetFileRequest, GetFileResponse,
-    ListFilesRequest, ListFilesResponse, Root, RunCanvasRequest, RunCanvasResponse,
+    ListFilesRequest, ListFilesResponse, Root, RootKind, RunCanvasRequest, RunCanvasResponse,
     UpdateFileRequest,
 };
+use coc_api::{Message, Name};
 use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::canvas::edits::{save, SaveOutcome};
 use coc_native_core::canvas::{fsx::Failure, js, location::FOLDER_MISSING, CanvasStore};
@@ -37,6 +37,7 @@ use coc_native_core::canvas::ids::{is_artifact_canvas_type, is_valid_canvas_id};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
@@ -44,13 +45,17 @@ use serde_json::json;
 
 use super::comment_service::log_skipped;
 use super::file_roots::Roots;
-use super::file_service::{blocking, invalid, required};
+use super::file_service::{blocking, chat_database, invalid, required, GET_FILE, LIST_FILES};
 use super::sandbox_messages::{text, time};
+use super::sandbox_threads::chat_elsewhere;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::kusto::{CanvasRun, Kusto, NotSaved, Overrides, Settings};
+use crate::peer_links::PeerLinks;
+use crate::peer_rpc_client::PeerClient;
+use crate::remote_servers::RemoteServers;
 use crate::rpc;
 
 /// `atob`: the padding and the spare bits may be anything.
@@ -67,6 +72,8 @@ const EXTENSION_CANVAS: &str = "copilot-extension";
 const EDITABLE_FORMATS: [&str; 4] = ["markdown", "code", "svg", "html"];
 /// How long the query of a canvas the user runs may take.
 const RUN_LIMIT: Duration = Duration::from_secs(30);
+/// How long another server may take to answer.
+const OTHER_SERVER_LIMIT: Duration = Duration::from_secs(10);
 
 /// Node's answer about a run (coc's `server/kusto/front-registration.ts`).
 #[derive(Deserialize)]
@@ -87,6 +94,32 @@ pub struct Artifacts {
     pub kusto: Kusto,
     /// The canvas extensions, when this process runs them.
     pub extensions: Option<CanvasExtensions>,
+    /// The other servers and the channel to them, for the records of chats there.
+    pub others: Option<(RemoteServers, PeerLinks)>,
+}
+
+/// A chat on another server: that server, and the chat's id there.
+struct Elsewhere {
+    server: PeerClient,
+    chat: String,
+}
+
+impl Elsewhere {
+    async fn ask<A: Message + Name + Default>(
+        &self,
+        method: &str,
+        request: &impl Name,
+    ) -> Result<A, Answer> {
+        self.server.call(method, request).await.map_err(|error| {
+            let code = error.code.as_deref().map_or(Code::Unavailable, Code::named);
+            ConnectError::new(code, error.message).into()
+        })
+    }
+
+    fn root(&self) -> Option<Root> {
+        let kind = RootKind::Artifacts.into();
+        Some(Root { kind, name: self.chat.clone(), ..Root::default() })
+    }
 }
 
 /// The workspace a root names, and the chat its records are of, if any.
@@ -125,6 +158,35 @@ impl Artifacts {
         .await
     }
 
+    /// The other server that has the bare record id `id` of an `artifact://`
+    /// link in `chat`: the one the chat runs on, unless the chat's workspace
+    /// here has the record.
+    async fn elsewhere(&self, id: &str, chat: &str) -> Result<Option<Elsewhere>, Answer> {
+        let Some((servers, links)) = self.others.as_ref().filter(|_| !chat.is_empty()) else {
+            return Ok(None);
+        };
+        if document(id).is_some() || !is_valid_canvas_id(id) {
+            return Ok(None);
+        }
+        let (id, of) = (id.to_owned(), chat.to_owned());
+        let places = self.with(move |records| {
+            if records.of_chat(&id, &of)?.is_some() {
+                return Ok(Vec::new());
+            }
+            chat_elsewhere(&records.database()?, &of).map_err(|error| failed("reading the threads", error))
+        });
+        let places = places.await?;
+        if places.is_empty() {
+            return Ok(None);
+        }
+        let servers = servers.list();
+        Ok(places.into_iter().find_map(|(server, chat)| {
+            let server = servers.iter().find(|known| known.prop("id") == Js::Str(server.clone()))?;
+            let server = PeerClient::new(links, server, OTHER_SERVER_LIMIT).ok()?;
+            Some(Elsewhere { server, chat })
+        }))
+    }
+
     /// Tells Node of a record saved here.
     async fn saved(&self, saved: Found) -> File {
         let body = json!({ "repoId": saved.workspace, "artifactId": saved.id });
@@ -136,6 +198,11 @@ impl Artifacts {
         let root = req.root.unwrap_or_default();
         if req.versions {
             required(&req.path, "path")?;
+            if let Some(there) = self.elsewhere(&req.path, &root.name).await? {
+                let (path, root) = (req.path, there.root());
+                let asked = ListFilesRequest { root, path, versions: true, ..Default::default() };
+                return there.ask(LIST_FILES, &asked).await;
+            }
             return self
                 .with(move |records| {
                     let found = records.find(&req.path, &root.name)?;
@@ -173,6 +240,11 @@ impl Artifacts {
     pub async fn get(self, req: GetFileRequest) -> Result<GetFileResponse, Answer> {
         required(&req.path, "path")?;
         let chat = req.root.unwrap_or_default().name;
+        if let Some(there) = self.elsewhere(&req.path, &chat).await? {
+            let (path, revision, root) = (req.path, req.revision, there.root());
+            let asked = GetFileRequest { root, path, revision, ..Default::default() };
+            return there.ask(GET_FILE, &asked).await;
+        }
         self.with(move |records| {
             let found = records.find(&req.path, &chat)?;
             let head = file_of(&found.record);
@@ -452,11 +524,13 @@ pub fn unsupported(method: &str) -> Answer {
 }
 
 impl Records {
-    /// The workspace of a chat on this server, or Node's turn while this
-    /// process does not have the chats.
+    fn database(&self) -> Result<Database, Answer> {
+        chat_database(self.chats.as_ref())
+    }
+
+    /// The workspace of a chat on this server.
     fn chat_workspace(&self, chat: &str) -> Result<Option<String>, Answer> {
-        let database = self.chats.as_ref().and_then(ChatDatabase::get).ok_or(Answer::Decline)?;
-        let head = get_process_head_json(&database, chat, true)
+        let head = get_process_head_json(&self.database()?, chat, true)
             .map_err(|error| failed("reading the chat", error))?;
         let Some(head) = head else { return Ok(None) };
         let head = Js::parse(&head).ok_or_else(|| failed("reading the chat", "not JSON"))?;
@@ -501,27 +575,31 @@ impl Records {
         Ok(Found { workspace, id: artifact, record })
     }
 
-    /// Where a bare record id lives: the chat's workspace, or without a chat
-    /// any workspace here, the newest record first.
+    /// The record `id` in the workspace of `chat`.
+    fn of_chat(&self, id: &str, chat: &str) -> Result<Option<(String, String)>, Answer> {
+        let Some(workspace) = self.chat_workspace(chat)? else { return Ok(None) };
+        let found = self.store.get_canvas(&workspace, id).map_err(unusable)?;
+        Ok(found.map(|_| (workspace, id.to_owned())))
+    }
+
+    /// Where a bare record id lives: the chat's workspace, else any workspace
+    /// here, the chat's own record first and then the newest.
     fn locate(&self, id: &str, chat: &str) -> Result<Option<(String, String)>, Answer> {
         if !is_valid_canvas_id(id) {
             return Ok(None);
         }
         if !chat.is_empty() {
-            let workspace = self.chat_workspace(chat)?;
-            if let Some(ws) = workspace {
-                if self.store.get_canvas(&ws, id).map_err(unusable)?.is_some() {
-                    return Ok(Some((ws, id.to_owned())));
-                }
+            if let Some(place) = self.of_chat(id, chat)? {
+                return Ok(Some(place));
             }
-            return Err(Answer::Decline);
         }
         let mut found = Vec::new();
         for workspace in self.store.find_workspace_ids(id).map_err(unusable)? {
             found.extend(self.store.get_canvas(&workspace, id).map_err(unusable)?);
         }
         found.sort_by(|a, b| field(b, "updatedAt").cmp(field(a, "updatedAt")));
-        Ok(found.first().map(|record| (field(record, "workspaceId").to_owned(), id.to_owned())))
+        let own = found.iter().find(|record| !chat.is_empty() && field(record, "processId") == chat);
+        Ok(own.or(found.first()).map(|record| (field(record, "workspaceId").to_owned(), id.to_owned())))
     }
 }
 

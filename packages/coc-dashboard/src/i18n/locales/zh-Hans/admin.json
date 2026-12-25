@@ -1038,5 +1038,8 @@
     "storageAddress": "终结点（仅当不是常用地址时填写，例如 Cloudflare R2 或 MinIO）",
     "storagePublicAddress": "公开地址（仅当文件在其他地址打开时填写，例如您自己的域名）",
     "storageKeyRights": "密钥必须能够写入、读取和删除文件。它保存在此服务器上，AI 永远不会获得它。",
-    "storageChecking": "正在用测试文件试用…"
+    "storageChecking": "正在用测试文件试用…",
+    "removeNamedForGood": "永久移除“{{name}}”？",
+    "hideDetails": "收起详情",
+    "sandboxCardMeta": "{{size}} · 上次使用 {{last}}"
 }

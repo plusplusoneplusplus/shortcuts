@@ -15,7 +15,6 @@ import { getNotesRoot } from '../notes/notes-paths';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import type { NotesSearchService } from '../notes/notes-search-service';
 import { getNativeWatchService, type NativeWatchServiceLike } from '../shared/native-watch-service';
 
 // ============================================================================
@@ -43,7 +42,6 @@ export async function createWatcherInfrastructure(
     dataDir: string,
     wsServer: Pick<ProcessWebSocketServer, 'broadcastProcessEvent'>,
     bridge: Pick<MultiRepoQueueRouter, 'registerRepoId'>,
-    notesSearchService?: Pick<NotesSearchService, 'activateWorkspace' | 'evictWorkspace'>,
     watchService: NativeWatchServiceLike = getNativeWatchService(),
 ): Promise<WatcherInfrastructure> {
     const taskWatcher = new TaskWatcher((workspaceId) => {
@@ -70,14 +68,12 @@ export async function createWatcherInfrastructure(
         await originalRegister(workspace);
         taskWatcher.watchWorkspace(workspace.id, resolveTaskRoot({ dataDir, rootPath: workspace.rootPath, workspaceId: workspace.id }).absolutePath);
         notesWatcher.watchWorkspace(workspace.id, getNotesRoot(dataDir, workspace.id));
-        notesSearchService?.activateWorkspace(workspace.id);
         bridge.registerRepoId(workspace.id, workspace.rootPath);
     };
 
     store.removeWorkspace = async (id) => {
         taskWatcher.unwatchWorkspace(id);
         notesWatcher.unwatchWorkspace(id);
-        notesSearchService?.evictWorkspace(id);
         watchService.unwatchWorkspace(id);
         return originalRemove(id);
     };

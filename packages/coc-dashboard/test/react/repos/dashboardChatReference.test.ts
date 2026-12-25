@@ -13,11 +13,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Route } from '../../../../coc/src/server/types';
 import { registerChatReadTestRoutes } from '../../../../coc/test/helpers/chat-read-routes';
 import { createMockProcessStore } from '../../../../coc/test/server/helpers/mock-process-store';
-import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, WorkspacePreviews } from '@plusplusoneplusplus/coc-native';
 import { createWorkspaceDirectory } from '../../../../coc/test/helpers/fetch-directory';
 import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
-import { createFilePreviewOps } from '../../../../coc/src/server/tasks/file-preview-ops';
 
 const reference = { serverIdentity: 'destination', workspaceId: 'same', processId: 'chat' };
 const local = { id: 'same', name: 'Local collision' } as WorkspaceInfo;
@@ -137,15 +136,16 @@ describe('owner-qualified artifacts', () => {
             try { fs.symlinkSync(outsidePath, symlinkPath); linked = true; } catch (error) {
                 if (process.platform !== 'win32') throw error;
             }
-            const store = createMockProcessStore({ initialWorkspaces: [{ id: 'same', name: 'Repo', rootPath: root }] });
             // The shim answers the GetFile stat through client.request on the old path; serve it
-            // with the real server-side resolve (the FileService GetFile stat handler's ops).
-            const previews = createFilePreviewOps(store, dataDir);
+            // with the rules coc-server's FileService uses.
+            const previews = new WorkspacePreviews({
+                dataDir, workspaceId: 'same', rootPath: root, isProject: false, members: [], checkouts: [], trustedDirs: [],
+            });
             publishDashboardTopology('viewer', rows());
             serve(async url => {
                 if (url.pathname.endsWith('/GetServer')) return { server: { identity: 'destination' } };
                 if (!url.pathname.endsWith('/files/preview')) return { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } };
-                const resolved = await previews.resolve('same', url.searchParams.get('path') ?? '')
+                const resolved = await previews.resolve(url.searchParams.get('path') ?? '')
                     .catch(() => { throw new Error('File access denied'); });
                 return resolved;
             });

@@ -39,6 +39,7 @@ use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::{Database, Error, Value as SqlValue};
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::store::queue::get_queue_task_row;
 use coc_native_core::store::trigger::{self, TriggerRecord};
@@ -62,6 +63,7 @@ use crate::rpc::{self, RpcError, Upstream};
 use crate::services::opened_pull_requests::{self, Opened};
 use crate::services::pull_request_cache::now_ms;
 use crate::services::sandbox_reads::{rule, sandbox_record};
+use crate::services::sandbox_results::THREADS;
 use crate::watch_checks::{NotRead, WatchChecks};
 
 /// How long to wait before a due watch that could not be read, written or
@@ -326,10 +328,18 @@ impl PrWatches {
         });
         let watches: Vec<(Watch, String)> = match read.await {
             Ok(watches) => watches,
-            Err(error) => return eprintln!("[coc-server] pull request watches are off: {error}"),
+            Err(error) => {
+                crate::startup_retry::say(format_args!(
+                    "[coc-server] pull request watches are off: {error}"
+                ));
+                return;
+            }
         };
         let armed = watches.into_iter().filter(|(watch, id)| self.arm(id, watch.view(), false));
-        eprintln!("[coc-server] pull request watches: {} polling", armed.count());
+        crate::startup_retry::say(format_args!(
+            "[coc-server] pull request watches: {} polling",
+            armed.count()
+        ));
     }
 
     /// Go by a watch's row as it is now.
@@ -1095,9 +1105,18 @@ fn sandbox_gone(database: &Database, workspace: &str) -> Result<bool, Error> {
 
 /// Whether the workspace is the sandbox of a part of an open linked plan.
 fn in_linked_plan(database: &Database, workspace: &str) -> Result<bool, Error> {
-    let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
+    if !workspace.starts_with(SANDBOX_PREFIX) {
+        return Ok(false);
+    }
     let plans = Plans::new(database.clone()).map_err(Error::InvalidArgument)?;
-    plans.has_thread(sandbox).map_err(Error::InvalidArgument)
+    let links = Documents::new(database.clone(), THREADS)?;
+    for (project, thread) in plans.threads().map_err(Error::InvalidArgument)? {
+        let link = links.get(&project, &thread)?.as_deref().and_then(Js::parse);
+        if link.is_some_and(|link| link.prop("workspaceId") == Js::str(workspace)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A look that read the pull request ends a run of failed ones.

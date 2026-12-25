@@ -1169,7 +1169,7 @@ jobs:
     if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
     needs: [coc-native-linux, coc-server-linux, changes, build-server]
     container:
-      image: mcr.microsoft.com/playwright:v1.61.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
     timeout-minutes: 15
     strategy:
@@ -1184,20 +1184,21 @@ jobs:
       # The Playwright image has no zstd, so actions/cache would fall back to
       # gzip archives that never match the zstd ones the host runners write, and
       # every shard paid a cold `npm ci`. This also primes the apt lists for the
-      # build-essential install below.
+      # build-essential install below. The image has no Python either, and the
+      # language server tests make a virtual environment with it.
       - name: Install zstd for cache archive compatibility
         timeout-minutes: 4
         run: |
           for attempt in 1 2 3; do
             if apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update &&
-               apt-get -o Acquire::Retries=3 install -y --no-install-recommends zstd; then
+               apt-get -o Acquire::Retries=3 install -y --no-install-recommends zstd python3; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
               sleep "$((attempt * 10))"
             fi
           done
-          echo "::error::Unable to install zstd after three attempts."
+          echo "::error::Unable to install zstd and Python after three attempts."
           exit 1
 
       - uses: ./.github/actions/node-deps
@@ -1241,7 +1242,7 @@ jobs:
     if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     needs: [coc-native-linux, coc-server-linux, build-server]
     container:
-      image: mcr.microsoft.com/playwright:v1.61.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
     timeout-minutes: 15
     env:

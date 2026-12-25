@@ -52,7 +52,7 @@ impl Front {
             service_owner::ONLY_IN_SERVER.iter().map(|name| service_owner::env_var(name));
         let ours: Vec<String> = stores.chain(services).collect();
         // What those need.
-        let needed = ["SQLITE", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
+        let needed = ["SQLITE", "SETTINGS", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
             .map(|store| format!("COC_STORE_OWNER_{store}"));
         kept.retain(|switch| {
             node != "no-such-node" && !needed.contains(switch) && !ours.contains(switch)
@@ -223,24 +223,27 @@ fn a_server_owned_service_is_answered_by_the_front() {
     );
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
-    // Comments and schedules are answered here whatever is switched on.
+    // These are answered here whatever is switched on.
     let always = |method: &&str| {
         ONLY_HERE.contains(method)
-            || [".CommentService/", ".AutomationService/", "/schedules/"]
+            || ["Comment", "Automation", "File", "WorkItem"]
                 .iter()
-                .any(|part| method.contains(part))
+                .any(|service| method.starts_with(&format!("coc.v1.{service}Service/")))
+            || method.contains("/schedules/")
+            || *method == "GET /api/raw"
     };
     let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();
     assert_eq!(
         switched,
-        ["coc.v1.SettingService/CheckClaudeProxy", "coc.v1.SettingService/GetSettings"]
+        ["CheckClaudeProxy", "GetSettings", "UpdateSettings"]
+            .map(|method| format!("coc.v1.SettingService/{method}"))
     );
     front.line("[coc-server] ready");
     let loopback = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");
     assert_eq!(status, 400, "{body}");
     assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
-    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/UpdateSettings", "{}").0, 404);
+    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 404);
     assert_eq!(get(port, "/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
         assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");

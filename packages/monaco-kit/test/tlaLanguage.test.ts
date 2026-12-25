@@ -13,7 +13,7 @@ import {
     type TlaMonaco,
 } from '../src/tlaLanguage';
 
-type MonacoApi = typeof import('monaco-editor/esm/vs/editor/editor.api.js');
+type MonacoApi = typeof import('monaco-editor/editor/editor.api.js');
 let monaco: MonacoApi;
 
 beforeAll(async () => {
@@ -23,7 +23,7 @@ beforeAll(async () => {
         addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
         dispatchEvent: () => false,
     })) as unknown as typeof window.matchMedia;
-    monaco = await import('monaco-editor/esm/vs/editor/editor.api.js');
+    monaco = await import('monaco-editor/editor/editor.api.js');
     registerTlaLanguage(monaco as unknown as TlaMonaco);
 });
 

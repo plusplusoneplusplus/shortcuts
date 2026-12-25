@@ -38,7 +38,7 @@ afterEach(() => {
 /** A stand-in exposing the whole capability; `drop` omits one method. */
 function stubSource(drop?: string): string {
     const methods = ['readBlob', 'writeBlob', 'deleteEntry', 'listDirectory', 'listFiles', 'replaceContent',
-        'indexFiles', 'searchFiles', 'searchFilesRanked', 'searchContent', 'prepareContentCandidates', 'invalidate', 'dispose']
+        'indexFiles', 'searchFiles', 'searchFilesRanked', 'searchContent', 'invalidate', 'dispose']
         .filter(m => m !== drop)
         .map(m => `${m}() { return 7; }`)
         .join(' ');
@@ -101,7 +101,7 @@ describe('when the capability is missing', () => {
     });
 
     it.each(['readBlob', 'writeBlob', 'deleteEntry', 'listDirectory', 'listFiles', 'replaceContent',
-        'indexFiles', 'searchFiles', 'searchFilesRanked', 'searchContent', 'prepareContentCandidates', 'invalidate', 'dispose'])('rejects a binary missing %s', (method) => {
+        'indexFiles', 'searchFiles', 'searchFilesRanked', 'searchContent', 'invalidate', 'dispose'])('rejects a binary missing %s', (method) => {
         useAddon(stubSource(method));
         expect(() => loadNativeRepoFiles()).toThrow('does not export repo files');
         expect(nativeRepoFilesStatus().loaded).toBe(false);

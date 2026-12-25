@@ -12,16 +12,14 @@
 import type { ChangeFeed } from './change-feed';
 import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, CommentService, createEventService, EventService, watchChanges, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, CommentService, createEventService, EventService, FileService, watchChanges, WorkItemService, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
 import { changedFeedTopics, createChangeScopes } from '@plusplusoneplusplus/coc-native';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
 import { createChatPullRequests } from './chat-pull-requests';
 import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
-import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
 import { registerExtensionService } from './extension-service';
-import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerInCocServer } from './in-coc-server';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
@@ -29,6 +27,7 @@ import type { MessagingChannelsDeps } from './messaging-channels';
 import { accountChatsOf, withAccountEvents } from './messaging-accounts';
 import { FrontAccountChats } from '../messaging/front-account-chats';
 import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
+import { openExtensionCanvas } from './open-extension-canvas';
 import { registerPeerService } from './peer-service';
 import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
 import type { PeerChannel } from '../peers/peer-channel';
@@ -38,10 +37,9 @@ import { createRemoteServerMethods } from './remote-server-service';
 import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
-import { registerWorkItemService } from './work-item-service';
 import { watchFrontLogs } from '../logging/front-logs';
-import { createMyWorkOps, storeOwner } from '@plusplusoneplusplus/coc-native';
-import { createProjectSearchOps } from '../workspaces/project-search-ops';
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
+import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
 
 /** Changes subscriptions keep their scopes in coc-api-core (Verus-proved). */
@@ -55,9 +53,7 @@ export interface RpcServerContext {
     server: ServerServiceDeps;
     /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
-    canvases: ArtifactFilesDeps['canvases'];
-    canvasExtensions: NonNullable<ArtifactFilesDeps['canvasExtensions']>;
-    notes: FileServiceDeps['notes'];
+    canvasExtensions: CanvasExtensionOps;
     teamsChats: Parameters<typeof registerMessagingService>[1];
     accountChats: AccountChatsRuntime[] | FrontAccountChats;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
@@ -113,23 +109,8 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         providers: deps.providers,
     });
 
-    registerFileService(router, {
-        artifacts: createArtifactFiles({
-            store: ctx.store,
-            canvases: ctx.canvases,
-            canvasExtensions: ctx.canvasExtensions,
-            remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
-            peers: ctx.peers,
-        }),
-        noteChats: deps.noteChats,
-        notes: ctx.notes,
-        notesRoots: deps.notesRoots,
-        previews: deps.filePreviews,
-        projectFiles: deps.projectFiles,
-        projectSearch: createProjectSearchOps({ dataDir: ctx.dataDir, store: ctx.store, tree: deps.repoFiles.tree }),
-        repos: deps.repoFiles,
-        serverFs: { dataDir: ctx.dataDir, workspaceProvider: ctx.store },
-        tasks: deps.tasks,
+    registerInCocServer(router, FileService, 'Files need', {
+        runCanvas: openExtensionCanvas({ store: ctx.store, canvasExtensions: ctx.canvasExtensions }),
     });
 
     registerGitService(router, {
@@ -173,7 +154,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         store: ctx.store,
     });
 
-    registerWorkItemService(router, { myWork: createMyWorkOps(ctx.dataDir) });
+    registerInCocServer(router, WorkItemService, 'My Work lists need');
 
     // EventService fans in the other services' watches, so it registers last.
     router.service(EventService, createEventService({

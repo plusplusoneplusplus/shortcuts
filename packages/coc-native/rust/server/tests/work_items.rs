@@ -1,6 +1,4 @@
-//! `WorkItemService` through the proxy with a fake Node server. The
-//! answers' bytes are compared with Node's in coc's
-//! `rust-front-services.conformance.test.ts`.
+//! `WorkItemService` through the proxy with a fake Node server.
 
 mod common;
 
@@ -67,12 +65,13 @@ async fn writes_the_lines_itself() {
 }
 
 #[tokio::test]
-async fn node_answers_what_has_no_data_directory() {
+async fn an_unnamed_data_directory_is_an_error() {
     let front = front("").await;
-    assert_eq!(front.rpc(LIST, json!({ "repoId": "my_work" })).await, "node");
-    front.node_got();
     let create = json!({ "repoId": "my_work", "title": "x" });
-    assert_eq!(front.rpc("WorkItemService/CreateWorkItem", create).await, "node");
-    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
-    assert_eq!(paths, [DATA_DIR, "/rpc/coc.v1.WorkItemService/CreateWorkItem"]);
+    let calls =
+        [(LIST, json!({ "repoId": "my_work" })), ("WorkItemService/CreateWorkItem", create)];
+    for (method, body) in calls {
+        assert_eq!(front.rpc(method, body).await["code"], "internal", "{method}");
+    }
+    assert!(front.node_got().iter().all(|(path, _)| path == DATA_DIR));
 }

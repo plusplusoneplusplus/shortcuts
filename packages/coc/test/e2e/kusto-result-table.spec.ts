@@ -307,8 +307,14 @@ test.describe('Kusto result table (real browser)', () => {
             expect(await td.evaluate(el => getComputedStyle(el).textAlign)).toBe('right');
             expect(await td.evaluate(el => getComputedStyle(el).fontVariantNumeric)).toContain('tabular-nums');
             const th = page.locator('.interactive-md-table thead th').nth(i);
-            // The header text is laid out by a flex row, so alignment is justify-content.
-            expect(await th.locator('.interactive-table-header-content').evaluate(el => getComputedStyle(el).justifyContent)).toBe('flex-end');
+            // Measured, because browsers name the same justify-content differently (Chromium 159+ says flow-end).
+            const gap = await th.locator('.interactive-table-header-content').evaluate(el => {
+                const row = el.getBoundingClientRect();
+                const text = el.firstElementChild!.getBoundingClientRect();
+                return { left: text.left - row.left, right: row.right - text.right };
+            });
+            expect(gap.right).toBeLessThanOrEqual(1);
+            expect(gap.left).toBeGreaterThan(1);
         }
         // KustoView passes alignments all 'left'; string columns must keep that.
         const tsTd = firstRow.locator('td').first();

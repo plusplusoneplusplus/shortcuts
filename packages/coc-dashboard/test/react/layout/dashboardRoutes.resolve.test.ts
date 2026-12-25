@@ -17,12 +17,15 @@ import { appReducer, type AppContextState } from '../../../src/react/contexts/Ap
 import {
     resolveDashboardRoute,
     applyRouteEffects,
+    parseProjectPageLink,
     type RouteContext,
     type RouteEffect,
     type RouteResolution,
 } from '../../../src/react/layout/dashboardRoutes';
 import { splitWorkspaceMobilePaneStorageKey } from '../../../src/react/features/repo-detail/mobileWorkspacePane';
 import { setWorkspaceDockOpen, workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
+import { openProjectPageLink, planProjectPageLink } from '../../../src/react/features/projects-shell/projectPageLinks';
+import { parseShellRoute } from '../../../src/react/features/projects-shell/projectsModel';
 import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 
 function makeCtx(overrides: Partial<RouteContext> = {}): RouteContext {
@@ -441,5 +444,156 @@ describe('applyRouteEffects', () => {
             queueDispatch: vi.fn(),
         });
         expect(stateSpy).toHaveBeenCalledWith(null, '', '#repos/ws/tasks');
+    });
+});
+
+describe('repo page links in the Projects look', () => {
+    const settingsLink = (section: string) => ({ selectionId: 'ws1', target: { type: 'panel', address: { kind: 'settings' }, settingsSection: section } });
+
+    it.each([
+        ['#repos/ws1/notes/a/b.md', { selectionId: 'ws1', target: { type: 'panel', address: { kind: 'notes', notePath: 'a/b.md' } } }],
+        ['#repos/ws1/explorer/src%2Findex.ts', { selectionId: 'ws1', target: { type: 'file', path: 'src/index.ts' } }],
+        ['#repos/ws1/git', { selectionId: 'ws1', target: { type: 'panel', address: { kind: 'git' } } }],
+        ['#repos/remote%3Aserver-a%3Aws1/terminal', { selectionId: 'remote:server-a:ws1', target: { type: 'panel', address: { kind: 'terminal' } } }],
+        ['#repos/ws1/settings/mcp', settingsLink('mcp')],
+        ['#repos/ws1/schedules/new', { selectionId: 'ws1', target: { type: 'schedules' } }],
+        ['#repos/ws1/schedules/s1', { selectionId: 'ws1', target: { type: 'schedules', scheduleId: 's1' } }],
+    ])('reads %s', (hash, link) => {
+        expect(parseProjectPageLink(hash)).toEqual(link);
+    });
+
+    it.each([
+        '#repos/ws1/chats/queue_1', '#repos/ws1/explorer', '#repos/ws1/notes/%2E%2E/x.md', '#repos/ws1/settings/display', '#repos/ws1',
+    ])('does not take %s', hash => {
+        expect(parseProjectPageLink(hash)).toBeNull();
+    });
+
+    it('leaves the link to the shell: the router neither selects the repo nor redirects to its chat list', () => {
+        for (const hash of ['#repos/ws1/notes/a.md', '#repos/ws1/explorer/a.ts', '#repos/ws1/git', '#repos/ws1/terminal', '#repos/ws1/schedules/new', '#repos/ws1/settings/mcp']) {
+            expect(resolveDashboardRoute(hash, makeCtx({ projectsShell: true })).effects).toEqual([
+                { kind: 'app', action: { type: 'SET_ACTIVE_TAB', tab: 'repos' } },
+            ]);
+        }
+        expect(resolveDashboardRoute('#repos/ws1/chats/queue_1', makeCtx({ projectsShell: true })).effects.length).toBeGreaterThan(1);
+    });
+
+    describe('opening', () => {
+        const chat = (selectionId: string, taskId: string) => {
+            const hash = `#repos/${encodeURIComponent(selectionId)}/chats/${taskId}`;
+            return { hash, route: parseShellRoute(hash) };
+        };
+        const open = (hash: string, current: ReturnType<typeof chat> | null, dispatch = vi.fn()) => {
+            const link = parseProjectPageLink(hash)!;
+            const plan = planProjectPageLink(link, current);
+            openProjectPageLink(link, plan, dispatch);
+            return plan;
+        };
+
+        it('keeps the chat and opens a note in its project panel, owned by the repo in the link', () => {
+            localStorage.clear();
+            const plan = open('#repos/ws2/notes/a.md', chat('group1', 'queue_1'));
+            expect(plan).toEqual({ scopeWorkspaceId: 'group1', chatId: 'queue_1', hash: '#repos/group1/chats/queue_1', navigates: false });
+            expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([
+                expect.objectContaining({ browserUrl: 'coc://notes/a.md', ownerWorkspaceId: 'ws2', ownerRoutingRef: null }),
+            ]);
+            expect(readUnifiedPanelState('ws2').workspaceTabs).toEqual([]);
+        });
+
+        it('opens a file as a tab of the chat, from a repo on another server', () => {
+            localStorage.clear();
+            open('#repos/remote%3Aserver-a%3Aws9/explorer/src%2Fa.ts', chat('group1', 'queue_1'));
+            expect(readUnifiedPanelState('group1').chatTabs.queue_1).toEqual([
+                expect.objectContaining({ kind: 'file', resourceId: 'src/a.ts', ownerWorkspaceId: 'ws9', ownerRoutingRef: 'remote:server-a:ws9' }),
+            ]);
+        });
+
+        it('opens the panel of a remote project from its chat', () => {
+            localStorage.clear();
+            const plan = open('#repos/remote%3Aserver-a%3Aws9/git', chat('remote:server-a:group1', 'queue_1'));
+            expect(plan.scopeWorkspaceId).toBe('group1');
+            expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([
+                expect.objectContaining({ browserUrl: 'coc://git', ownerWorkspaceId: 'ws9', ownerRoutingRef: 'remote:server-a:ws9' }),
+            ]);
+        });
+
+        it('opens Terminal and Settings, and sets the Settings section', () => {
+            localStorage.clear();
+            const dispatch = vi.fn();
+            open('#repos/ws1/terminal', chat('ws1', 'queue_1'), dispatch);
+            open('#repos/ws1/settings/mcp', chat('ws1', 'queue_1'), dispatch);
+            expect(readUnifiedPanelState('ws1').workspaceTabs.map(tab => tab.browserUrl)).toEqual(['coc://terminal', 'coc://settings']);
+            expect(dispatch).toHaveBeenCalledWith({ type: 'SET_SETTINGS_SECTION', section: 'mcp' });
+        });
+
+        it('goes to the project page of the repo in the link when no chat is open', () => {
+            localStorage.clear();
+            const plan = planProjectPageLink(parseProjectPageLink('#repos/ws2/notes/a.md')!, null);
+            expect(plan).toEqual({ scopeWorkspaceId: 'ws2', chatId: null, hash: '#repos/ws2/project', navigates: true });
+            const page = { hash: '#repos/ws2/project', route: parseShellRoute('#repos/ws2/project') };
+            expect(planProjectPageLink(parseProjectPageLink('#repos/ws2/git')!, page)).toMatchObject({ hash: '#repos/ws2/project', navigates: false });
+        });
+
+        it('keeps a sandbox thread open and opens the tab in the project panel the thread shows', () => {
+            localStorage.clear();
+            const thread = { hash: '#repos/group1/remote-chats/link1', route: parseShellRoute('#repos/group1/remote-chats/link1') };
+            const link = parseProjectPageLink('#repos/remote%3Aserver-a%3Aws9/explorer/a.ts')!;
+            const plan = planProjectPageLink(link, thread, { workspaceId: 'group1', chatId: 'chat7' });
+            expect(plan).toEqual({ scopeWorkspaceId: 'group1', chatId: 'chat7', hash: thread.hash, navigates: false });
+            openProjectPageLink(link, plan, vi.fn());
+            expect(readUnifiedPanelState('group1').chatTabs.chat7).toEqual([
+                expect.objectContaining({ kind: 'file', resourceId: 'a.ts', ownerWorkspaceId: 'ws9', ownerRoutingRef: 'remote:server-a:ws9' }),
+            ]);
+        });
+
+        it('opens the link in a new browser tab when the thread has no panel, and leaves the thread', () => {
+            localStorage.clear();
+            const thread = { hash: '#repos/ws1/remote-chats/link1', route: parseShellRoute('#repos/ws1/remote-chats/link1') };
+            const link = parseProjectPageLink('#repos/ws1/notes/a.md')!;
+            const plan = planProjectPageLink(link, thread, null);
+            expect(plan).toMatchObject({ hash: thread.hash, navigates: false, newTab: true });
+            const open = vi.spyOn(window, 'open').mockReturnValue(null);
+            try {
+                openProjectPageLink(link, plan, vi.fn());
+                expect(open).toHaveBeenCalledWith(window.location.href, '_blank', 'noopener');
+                expect(readUnifiedPanelState('ws1').workspaceTabs).toEqual([]);
+            } finally { open.mockRestore(); }
+        });
+
+        it.each(['#repos/group1/project', '#repos/group1/new-chat'])('keeps %s with its panel and opens a link of another repo there', hash => {
+            localStorage.clear();
+            const page = { hash, route: parseShellRoute(hash) };
+            const link = parseProjectPageLink('#repos/ws2/notes/a.md')!;
+            const plan = planProjectPageLink(link, page, { workspaceId: 'group1', chatId: 'orch1' });
+            expect(plan).toEqual({ scopeWorkspaceId: 'group1', chatId: 'orch1', hash, navigates: false });
+            openProjectPageLink(link, plan, vi.fn(), 'Repo Two');
+            expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([
+                expect.objectContaining({ browserUrl: 'coc://notes/a.md', ownerWorkspaceId: 'ws2', repoLabel: 'Repo Two' }),
+            ]);
+        });
+
+        it('goes to the repo page from a project page that has no panel', () => {
+            const page = { hash: '#repos/ws1/project', route: parseShellRoute('#repos/ws1/project') };
+            expect(planProjectPageLink(parseProjectPageLink('#repos/ws2/git')!, page, null))
+                .toMatchObject({ hash: '#repos/ws2/project', navigates: true });
+        });
+
+        it('opens another repo\'s Settings link in a new browser tab, not in the wrong repo\'s Settings', () => {
+            localStorage.clear();
+            const page = { hash: '#repos/group1/project', route: parseShellRoute('#repos/group1/project') };
+            const link = parseProjectPageLink('#repos/ws2/settings/mcp')!;
+            const plan = planProjectPageLink(link, page, { workspaceId: 'group1', chatId: null });
+            const open = vi.spyOn(window, 'open').mockReturnValue(null);
+            try {
+                openProjectPageLink(link, plan, vi.fn());
+                expect(open).toHaveBeenCalledTimes(1);
+                expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([]);
+            } finally { open.mockRestore(); }
+        });
+
+        it('opens a schedule on the Scheduled page', () => {
+            expect(planProjectPageLink(parseProjectPageLink('#repos/ws1/schedules/s1')!, chat('ws1', 'queue_1')))
+                .toMatchObject({ hash: '#scheduled/ws1/s1', navigates: true });
+            expect(planProjectPageLink(parseProjectPageLink('#repos/ws1/schedules/new')!, null)).toMatchObject({ hash: '#scheduled' });
+        });
     });
 });

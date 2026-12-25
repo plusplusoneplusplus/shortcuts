@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ChatService, FileService, GitService, ProjectService, RootKind } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
-import { expectCode, uniqueLabel } from './helpers';
+import { expectCode, itUnlessGap, uniqueLabel } from './helpers';
 
 describe.each(conformanceTargets())('ProjectService projects ($name)', (factory) => {
     let t: ConformanceTarget;
@@ -117,7 +117,7 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
         if (!access.exclusiveWriter) {expect(access.repos.every(r => !r.access)).toBe(true);}
         await expectCode(client().listRepos({ access: true, accessProjectId: uniqueLabel('group-missing') }), Code.NotFound);
     });
-    it('searches a project root across its member repos', async () => {
+    itUnlessGap(factory, 'files')('searches a project root across its member repos', async () => {
         const files = t.client(FileService);
         const root = (id: string) => ({ kind: RootKind.PROJECT, id, name: '' });
         await expectCode(files.searchFiles({ root: root(uniqueLabel('no-such-project')), query: 'a' }), Code.NotFound);

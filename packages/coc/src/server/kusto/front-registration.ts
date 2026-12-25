@@ -1,7 +1,7 @@
 /** What `coc-server` asks while it runs Kusto queries (`rust/server/src/kusto`). An answer never holds a token. */
 import { llmToolApprovalConstants } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import type { CanvasMutationService } from '../canvas/canvas-mutation-service';
+import type { CanvasSaves } from '../canvas/canvas-saves';
 import type { FrontRegistration } from '../front-events';
 import { readApprovalRequiredLlmTools, readEffectiveDisabledLlmTools } from '../preferences-handler';
 
@@ -11,7 +11,7 @@ const QUERY_TOOL = 'execute_kusto_query';
 export interface KustoFrontDeps {
     dataDir: string;
     config: () => Pick<ResolvedCLIConfig, 'kusto'>;
-    canvases: Pick<CanvasMutationService, 'kustoOwnerRefusal'>;
+    canvases: Pick<CanvasSaves, 'kustoOwnerRefusal'>;
 }
 
 export function kustoFrontRegistration({ dataDir, config, canvases }: KustoFrontDeps): FrontRegistration {

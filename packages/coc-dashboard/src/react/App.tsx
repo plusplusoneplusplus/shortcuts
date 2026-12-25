@@ -57,7 +57,7 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
-import { isAdminShellHash } from './admin/adminDialogRoute';
+import { isShellRouteHash } from './features/projects-shell/projectPageLinks';
 import { repoClient } from './repos/projectRepos';
 import { tr } from '../i18n';
 
@@ -245,7 +245,7 @@ function AppInner() {
     const [shellHash, setShellHash] = useState(() => window.location.hash);
     useEffect(() => {
         if (!projectsShell) return;
-        const onChange = () => { if (!isAdminShellHash(window.location.hash)) setShellHash(window.location.hash); };
+        const onChange = () => { if (isShellRouteHash(window.location.hash)) setShellHash(window.location.hash); };
         onChange();
         window.addEventListener('hashchange', onChange);
         return () => window.removeEventListener('hashchange', onChange);
