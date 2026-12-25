@@ -1249,13 +1249,14 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     }, 60_000);
 
     describe.each(Array.from({ length: 25 }, (_, i) => i))('Claude round %i', () => {
-        /** A chat whose turn waits, its message with the CLI. Node steers into a session it knows. */
+        /** A chat whose turn waits, its message with the CLI. Its session has the CLI's own id by then:
+         *  a chat stopped before that could not go on with the made-up one. */
         const waiting = async (host: Host) => {
             const before = host.claude().length;
             const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
             await host.reaches(id, () => {
                 expect(host.claude().slice(before).at(-1)?.method).toBe('user');
-                expect(host.chat(id).sdk_session_id).toBeTruthy();
+                expect(host.chat(id).sdk_session_id).toBe('sess-fake-1');
             });
             return id;
         };
