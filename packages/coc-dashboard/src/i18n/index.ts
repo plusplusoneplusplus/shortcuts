@@ -17,10 +17,27 @@ export type MessageKey = MessageKeyOf<typeof en>;
 
 const MESSAGES = { en, 'zh-Hans': zhHans };
 
+/**
+ * The device's languages, without tags `Intl` refuses. Headless Chromium with `LANG=C.UTF-8` reports `en-US@posix`,
+ * and any `Intl` call given that tag throws, which left the whole page blank.
+ */
+function deviceLanguages(): readonly string[] {
+    if (typeof window === 'undefined') return [];
+    return (window.navigator.languages ?? []).filter(isLocaleTag);
+}
+
+function isLocaleTag(tag: string): boolean {
+    try {
+        return Intl.getCanonicalLocales(tag).length > 0;
+    } catch {
+        return false;
+    }
+}
+
 function pageLanguage(): Language {
     if (typeof window === 'undefined') return 'en';
     const setting = (window as { __DASHBOARD_CONFIG__?: { language?: unknown } }).__DASHBOARD_CONFIG__?.language;
-    return resolveLanguage(setting, window.navigator.languages);
+    return resolveLanguage(setting, deviceLanguages());
 }
 
 /** The language this page shows. */
@@ -32,8 +49,8 @@ if (typeof document !== 'undefined') {
 }
 
 /** The locale for `Intl` and `toLocale…String`: the device's own region of the page's language when it has one. */
-export const locale: string = typeof window === 'undefined' ? language
-    : window.navigator.languages.find(tag => tag.split('-')[0] === language.split('-')[0]) ?? language;
+export const locale: string =
+    deviceLanguages().find(tag => tag.split('-')[0] === language.split('-')[0]) ?? language;
 
 export const lookupMessage = createMessageLookup(language, MESSAGES[language], en);
 
