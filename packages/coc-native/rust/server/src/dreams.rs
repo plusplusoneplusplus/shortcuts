@@ -94,13 +94,17 @@ impl Dreams {
                 Ok(settings) => {
                     for repo in &settings.repos {
                         if let Err(error) = self.look(&node, repo, settings.min_idle_ms).await {
-                            eprintln!("[coc-server] no idle dream for {repo}: {error}");
+                            crate::startup_retry::say(format_args!(
+                                "[coc-server] no idle dream for {repo}: {error}"
+                            ));
                         }
                     }
                     settings.interval_ms
                 }
                 Err(error) => {
-                    eprintln!("[coc-server] cannot ask Node which repos may dream: {error}");
+                    crate::startup_retry::say(format_args!(
+                        "[coc-server] cannot ask Node which repos may dream: {error}"
+                    ));
                     None
                 }
             };

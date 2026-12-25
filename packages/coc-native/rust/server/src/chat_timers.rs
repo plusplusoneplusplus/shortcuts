@@ -217,15 +217,17 @@ impl ChatTimers {
         });
         match read.await {
             Ok((crons, wakeups)) => {
-                eprintln!(
+                startup_retry::say(format_args!(
                     "[coc-server] chat timers: {} active cron(s), {} pending wake-up(s)",
                     crons.len(),
                     wakeups.len()
-                );
+                ));
                 crons.iter().for_each(|cron| self.arm_cron(cron));
                 wakeups.iter().for_each(|wakeup| self.arm_wakeup(wakeup));
             }
-            Err(error) => eprintln!("[coc-server] chat timers are off: {error}"),
+            Err(error) => {
+                startup_retry::say(format_args!("[coc-server] chat timers are off: {error}"));
+            }
         }
     }
 
