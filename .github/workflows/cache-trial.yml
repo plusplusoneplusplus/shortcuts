@@ -1,151 +1,26 @@
-# Scratch trial, never merged: can native-rust-checks keep only downloaded
-# crates in rust-cache and get compiled output from sccache, without slowing down?
+# Scratch branch, never merged: removes the cache trial's entries so they
+# don't push main's out of the 10 GB cache.
 name: cache trial
 on:
   push:
     branches: ['claude/exp-cache-trial*']
 permissions:
-  actions: read
+  actions: write
   contents: read
-  packages: read
 jobs:
-  list:
+  cleanup:
     runs-on: ubuntu-latest
     steps:
-      - name: List the Actions caches
+      - name: Delete the trial's caches
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh api repos/${{ github.repository }}/actions/cache/usage
-          for p in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-            gh api "repos/${{ github.repository }}/actions/caches?per_page=100&page=$p&sort=size_in_bytes&direction=desc" \
-              --jq '.actions_caches[] | "\(.size_in_bytes)\t\(.ref)\t\(.last_accessed_at)\t\(.created_at)\t\(.key)"'
+          R=repos/${{ github.repository }}
+          gh api $R/actions/cache/usage
+          for p in $(seq 1 30); do
+            gh api "$R/actions/caches?per_page=100&page=$p" --jq '.actions_caches[] | "\(.id)\t\(.size_in_bytes)\t\(.ref)\t\(.key)"'
           done > caches.tsv
-          wc -l caches.tsv
-          echo "== by ref"; awk -F'\t' '{s[$2]+=$1; n[$2]++} END {for (r in s) printf "%8.1f MB %5d %s\n", s[r]/1e6, n[r], r}' caches.tsv | sort -rn
-          echo "== by key family (main)"; awk -F'\t' '$2=="refs/heads/main"{k=$5; sub(/-[0-9a-f]{16,}.*$/,"",k); sub(/[0-9a-f]{40,}.*/,"",k); s[k]+=$1; n[k]++} END {for (r in s) printf "%8.1f MB %5d %s\n", s[r]/1e6, n[r], r}' caches.tsv | sort -rn | head -40
-          echo "== largest"; head -30 caches.tsv | awk -F'\t' '{printf "%8.1f MB %s %s %s\n", $1/1e6, $2, $3, substr($5,1,110)}'
-  checks:
-    name: ${{ matrix.os }} ${{ matrix.mode }}
-    runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-    services:
-      postgres:
-        image: ${{ matrix.postgres }}
-        credentials:
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        mode: [targets, registry-sccache]
-        include:
-          - os: ubuntu-latest
-            container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
-            postgres: ghcr.io/plusplusoneplusplus/shortcuts/ci-postgres:16-alpine
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-          components: rustfmt, clippy
-      - if: matrix.mode == 'targets'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            packages/coc-native/rust
-            packages/coc-native/sdks/connector
-          shared-key: native-rust-checks
-          save-if: false
-      - if: matrix.mode == 'registry-sccache'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            packages/coc-native/rust
-            packages/coc-native/sdks/connector
-          shared-key: native-rust-registry-trial
-          cache-targets: false
-      - if: matrix.mode == 'registry-sccache'
-        uses: mozilla-actions/sccache-action@v0.0.9
-      - if: matrix.mode == 'registry-sccache'
-        shell: bash
-        run: |
-          {
-            echo "SCCACHE_GHA_ENABLED=true"
-            echo "SCCACHE_GHA_VERSION=checks-trial-1"
-            echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "RUSTC_WRAPPER=sccache"
-          } >> "$GITHUB_ENV"
-      - name: Rust formatting, lint and crate suites
-        shell: bash
-        env:
-          COC_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres@postgres/postgres?sslmode=disable' || '' }}
-        run: |
-          start=$(date +%s)
-          bash scripts/ci/native-rust-checks.sh
-          echo "::notice::${{ matrix.os }} ${{ matrix.mode }}: $(( $(date +%s) - start )) s"
-      - if: always() && matrix.mode == 'registry-sccache'
-        shell: bash
-        run: sccache --show-stats
-      - name: Size of what this branch saved
-        if: always()
-        shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          gh api "repos/${{ github.repository }}/actions/caches?per_page=100&ref=${{ github.ref }}" --jq '[.actions_caches[]|select(.key|test("sccache|checks-trial|registry-trial"))|.size_in_bytes]|add' || true
-          gh api "repos/${{ github.repository }}/actions/caches?per_page=100&ref=${{ github.ref }}" --jq '.actions_caches[]|select(.key|test("registry-trial"))|"\(.size_in_bytes) \(.key)"' || true
-  release:
-    name: release ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
-    env:
-      CARGO_PROFILE_RELEASE_LTO: 'false'
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        include:
-          - os: ubuntu-latest
-            container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            packages/coc-native/rust
-            packages/coc-native/sdks/addon
-          shared-key: coc-native-release-registry-trial
-          cache-targets: false
-      - uses: mozilla-actions/sccache-action@v0.0.9
-      - shell: bash
-        run: |
-          {
-            echo "SCCACHE_GHA_ENABLED=true"
-            echo "SCCACHE_GHA_VERSION=release-trial-1"
-            echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "RUSTC_WRAPPER=sccache"
-          } >> "$GITHUB_ENV"
-      - name: Build addon crate, language server and coc-server (release)
-        shell: bash
-        run: |
-          t=$(rustc -vV | sed -n 's/^host: //p')
-          start=$(date +%s)
-          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native --target "$t"
-          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-symbols-lsp -p coc-server --target "$t"
-          echo "::notice::release ${{ matrix.os }}: $(( $(date +%s) - start )) s"
-      - if: always()
-        shell: bash
-        run: sccache --show-stats
+          awk -F'\t' '$3 ~ /exp-cache-trial/ || $4 ~ /trial/' caches.tsv > doomed.tsv
+          echo "deleting $(wc -l < doomed.tsv) entries, $(awk -F'\t' '{s+=$2} END {printf "%.0f MB", s/1e6}' doomed.tsv)"
+          cut -f1 doomed.tsv | while read id; do gh api -X DELETE "$R/actions/caches/$id" >/dev/null; done
+          sleep 30; gh api $R/actions/cache/usage
+          echo "== by ref"; awk -F'\t' '{s[$3]+=$2; n[$3]++} END {for (r in s) printf "%8.1f MB %5d %s\n", s[r]/1e6, n[r], r}' caches.tsv | sort -rn | head
