@@ -24,7 +24,8 @@ jobs:
       - uses: mozilla-actions/sccache-action@v0.0.9
       - uses: ./.github/actions/node-deps
       - shell: bash
-        run: CARGO_BUILD_TARGET=$(rustc -vV | sed -n 's/^host: //p') npm run build:coc-server -w packages/coc-native
+        run: |
+          CARGO_BUILD_TARGET=$(rustc -vV | sed -n 's/^host: //p') npm run build:coc-server -w packages/coc-native
       - uses: actions/upload-artifact@v4
         with: { name: counting-server, path: packages/coc-native/coc-server.*, retention-days: 1 }
   count:
