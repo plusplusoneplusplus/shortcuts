@@ -489,7 +489,7 @@ mod tests {
         assert_eq!(found.debug, Vec::<String>::new());
         let logs = found.logs.expect("logs");
         assert_eq!(logs.jobs.len(), 1);
-        assert!(logs.excerpt.contains("boom"));
+        assert!(logs.excerpt.as_deref().unwrap_or_default().contains("boom"));
 
         let agent = default_user_agent();
         let api_seen = api_seen.lock().unwrap();
