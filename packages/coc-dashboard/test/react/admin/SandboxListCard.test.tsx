@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create, toJson, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { GetSandboxResponseSchema, ListSandboxesResponseSchema, SandboxSchema, SandboxState, type Sandbox } from '@plusplusoneplusplus/coc-api';
@@ -98,6 +98,41 @@ describe('SandboxListCard', () => {
         await screen.findByTestId('sandbox-discard-confirm');
         expect(screen.queryByTestId('sandbox-discard-warning')?.textContent ?? null).toBe(warning);
         expect(rpcCalls('DeleteSandbox')).toHaveLength(0);
+    });
+
+    it('names the sandbox in the remove question', async () => {
+        mocks.fetch.mockImplementation(async () => listBody([ROWS[1]]));
+        render(<SandboxListCard />);
+        fireEvent.click(await screen.findByTestId('sandbox-discard'));
+        expect(await screen.findByTestId('sandbox-discard-question')).toHaveTextContent('Remove "Fix login" for good?');
+    });
+
+    describe('on a phone', () => {
+        const original = window.matchMedia;
+        beforeEach(() => {
+            window.matchMedia = ((query: string) => ({
+                matches: query === '(max-width: 767px)', media: query, addEventListener: () => {}, removeEventListener: () => {},
+            })) as unknown as typeof window.matchMedia;
+        });
+        afterEach(() => { window.matchMedia = original; });
+
+        it('shows each sandbox as a card with its buttons and a Details toggle', async () => {
+            mocks.fetch.mockImplementation(async () => listBody(ROWS));
+            render(<SandboxListCard />);
+            await waitFor(() => expect(screen.getAllByTestId('sandbox-row')).toHaveLength(4));
+            expect(screen.getByTestId('sandbox-list').tagName).toBe('UL');
+            expect(screen.queryByRole('table')).not.toBeInTheDocument();
+            const parked = screen.getAllByTestId('sandbox-row')[2];
+            expect(within(parked).getByText('Dark mode')).toBeInTheDocument();
+            expect(within(parked).getByTestId('sandbox-restore')).toBeInTheDocument();
+            expect(within(parked).getByTestId('sandbox-discard')).toBeInTheDocument();
+            expect(within(parked).queryByTestId('sandbox-startup')).not.toBeInTheDocument();
+            fireEvent.click(within(parked).getByTestId('sandbox-details'));
+            expect(within(parked).getByRole('button', { name: 'Hide details' })).toBeInTheDocument();
+            fireEvent.click(within(parked).getByTestId('sandbox-discard'));
+            expect(await within(parked).findByTestId('sandbox-discard-question')).toHaveTextContent('Remove "Dark mode" for good?');
+            expect(within(parked).getByTestId('sandbox-discard-confirm')).toBeInTheDocument();
+        });
     });
 
     it('shows the server error when an action fails', async () => {
