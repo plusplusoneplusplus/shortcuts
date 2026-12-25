@@ -307,8 +307,8 @@ impl ProcessHost for ListedOnce {
         SystemHost.signal(pid, signal)
     }
 
-    fn taskkill(&self, pid: u32, tree: bool) {
-        SystemHost.taskkill(pid, tree);
+    fn end(&self, pid: u32, tree: bool) {
+        SystemHost.end(pid, tree);
     }
 
     fn self_pid(&self) -> u32 {

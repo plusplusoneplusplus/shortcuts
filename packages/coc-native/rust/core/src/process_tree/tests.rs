@@ -12,7 +12,7 @@ struct Fake {
     rows: RefCell<Vec<ProcessRow>>,
     ignore_term: Vec<u32>,
     signals: RefCell<Vec<(u32, Signal)>>,
-    taskkills: RefCell<Vec<u32>>,
+    ended: RefCell<Vec<u32>>,
     /// A row that appears when this PID is SIGKILLed: it forked just before.
     fork_on_kill: RefCell<Vec<(u32, ProcessRow)>>,
     /// When this PID dies, its children move to the given new parent.
@@ -26,7 +26,7 @@ impl Fake {
             rows: RefCell::new(rows),
             ignore_term: Vec::new(),
             signals: RefCell::default(),
-            taskkills: RefCell::default(),
+            ended: RefCell::default(),
             fork_on_kill: RefCell::default(),
             reparent_on_term: Vec::new(),
         }
@@ -76,8 +76,8 @@ impl ProcessHost for Fake {
         Ok(())
     }
 
-    fn taskkill(&self, pid: u32, tree: bool) {
-        self.taskkills.borrow_mut().push(pid);
+    fn end(&self, pid: u32, tree: bool) {
+        self.ended.borrow_mut().push(pid);
         let mut rows = self.rows.borrow_mut();
         let mut doomed: HashSet<u32> = [pid].into();
         while tree && !doomed.is_empty() {
@@ -212,7 +212,7 @@ fn a_missing_root_or_a_failed_listing_captures_nothing() {
         fn signal(&self, _: u32, _: Signal) -> io::Result<()> {
             panic!("must not signal")
         }
-        fn taskkill(&self, _: u32, _: bool) {
+        fn end(&self, _: u32, _: bool) {
             panic!("must not kill")
         }
         fn self_pid(&self) -> u32 {
@@ -334,11 +334,11 @@ fn an_empty_snapshot_does_nothing() {
 }
 
 #[test]
-fn windows_runs_taskkill_once_from_the_top_of_the_remaining_tree() {
+fn windows_ends_once_from_the_top_of_the_remaining_tree() {
     let fake = Fake::new(true, windows_table());
     let snapshot = capture(200, &fake);
     let result = terminate(&snapshot, DEFAULT_GRACE, &fake);
-    assert_eq!(*fake.taskkills.borrow(), vec![200]);
+    assert_eq!(*fake.ended.borrow(), vec![200]);
     assert!(fake.signals.borrow().is_empty());
     assert!(result.survivors.is_empty());
     assert_eq!(fake.pids(), OTHERS);
@@ -364,7 +364,7 @@ fn windows_kills_each_orphaned_branch_when_the_cli_already_exited() {
     let snapshot = capture(200, &fake);
     fake.set(windows_table().into_iter().filter(|row| row.pid != 200).collect());
     terminate(&snapshot, DEFAULT_GRACE, &fake);
-    let mut killed = fake.taskkills.borrow().clone();
+    let mut killed = fake.ended.borrow().clone();
     killed.sort_unstable();
     assert_eq!(killed, vec![201, 203]);
     assert_eq!(fake.pids(), OTHERS);
@@ -485,4 +485,47 @@ fn reports_survivors_after_the_last_kill_round() {
     let snapshot = capture(200, &fake);
     let result = terminate(&snapshot, Duration::from_millis(10), &fake);
     assert_eq!(result.survivors, vec![206]);
+}
+
+/// Listings in turn (the last one stays), when each PID's process started, and
+/// what [`end_tree`] ends of PID 10, which started at 100.
+fn ended(listings: &[&[(u32, u32)]], started: &[(u32, u64)]) -> Vec<u32> {
+    let (looks, ended) = (RefCell::new(0), RefCell::new(Vec::new()));
+    let list = || {
+        let look = looks.replace_with(|look| *look + 1);
+        let listed = listings[look.min(listings.len() - 1)];
+        let running = |pid: &u32| !ended.borrow().contains(pid);
+        let listed = listed.iter().filter(|(pid, _)| running(pid));
+        Ok(listed.map(|(pid, ppid)| row(*pid, *ppid, None, "agent")).collect())
+    };
+    let hold = |pid| Some(((), started.iter().find(|(held, _)| *held == pid)?.1));
+    end_tree((10, (), 100), list, hold, |pid, ()| ended.borrow_mut().push(pid));
+    let mut ended = ended.into_inner();
+    ended.sort_unstable();
+    ended
+}
+
+#[test]
+fn ends_what_a_process_started_and_what_that_starts_meanwhile() {
+    let first: &[_] = &[(1, 0), (10, 1), (20, 10), (30, 20), (40, 1)];
+    let later: &[_] = &[(1, 0), (20, 10), (30, 20), (31, 30), (40, 1)];
+    let started = [(20, 110), (30, 120), (31, 130)];
+    assert_eq!(ended(&[first, later], &started), [10, 20, 30, 31]);
+}
+
+#[test]
+fn leaves_a_process_alone_that_got_the_pid_of_one_that_ended() {
+    // 20 ended by itself, and what CoC (1) starts next gets its PID.
+    let before: &[_] = &[(1, 0), (10, 1), (20, 10)];
+    let after: &[_] = &[(1, 0), (20, 1)];
+    assert_eq!(ended(&[before, after], &[(20, 200)]), [10]);
+    // 50 was started by an earlier process with the PID 10.
+    assert_eq!(ended(&[&[(1, 0), (10, 1), (50, 10)]], &[(50, 90)]), [10]);
+}
+
+#[test]
+fn ends_what_was_started_by_one_that_ended_meanwhile() {
+    let before: &[_] = &[(1, 0), (10, 1), (20, 10), (30, 20)];
+    let after: &[_] = &[(1, 0), (30, 20)];
+    assert_eq!(ended(&[before, after], &[(20, 110), (30, 120)]), [10, 30]);
 }

@@ -21,7 +21,7 @@ use crate::process_tree::{self, ProcessHost, ProcessRow, Snapshot, SystemHost, D
 const UNKNOWN: &str = "This command cannot be stopped here: its process could not be identified.";
 const STILL_RUNS: &str = "The background command is still running after Stop.";
 /// The process list can drop a killed process before it has finished exiting
-/// (Windows: `taskkill /F` returns first), so it gets this many looks to go.
+/// (Windows: the kill returns first), so it gets this many looks to go.
 const EXIT_LOOKS: usize = 80;
 const EXIT_LOOK: Duration = Duration::from_millis(25);
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -279,7 +279,7 @@ mod tests {
             Ok(())
         }
 
-        fn taskkill(&self, _pid: u32, _tree: bool) {}
+        fn end(&self, _pid: u32, _tree: bool) {}
 
         fn self_pid(&self) -> u32 {
             1000

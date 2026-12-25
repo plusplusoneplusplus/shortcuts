@@ -10847,7 +10847,7 @@ export declare function teamsStoreConversationId(chatId: string): string
 
 /**
  * End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
- * then SIGKILL the rest (Windows: `taskkill /T /F`). Never signals this
+ * then SIGKILL the rest (Windows: ends it at once). Never signals this
  * process, its ancestors or its process group, nor a PID whose name changed.
  */
 export declare function terminateProcessTree(snapshot: ProcessTreeSnapshot, graceMs?: number | undefined | null): Promise<ProcessTreeTermination>

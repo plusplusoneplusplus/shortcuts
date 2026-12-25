@@ -23,7 +23,7 @@
  * beside what the test turns on, as users do. A front with nothing turned on
  * leaves everything to Node.
  */
-import { spawn, spawnSync } from 'child_process';
+import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
@@ -303,6 +303,8 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         if (!closing) {console.error(`rust-front exited with ${code ?? signal} during the tests:\n${output.slice(-4000)}`);}
         resolve(code);
     }));
+    // The Node child writes to the same pipes: they close once it has stopped too.
+    const gone = new Promise<void>(resolve => child.once('close', () => resolve()));
     const baseUrl = await new Promise<string>((resolve, reject) => {
         let url: string | undefined;
         const timer = setTimeout(() => reject(new Error(`rust-front did not get ready in 60s:\n${output}`)), 60_000);
@@ -332,29 +334,23 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         log: () => output,
         async kill() {
             closing = true;
-            // The Node child writes to the same pipes: they close once it has stopped too.
-            const gone = new Promise(resolve => child.once('close', resolve));
             child.kill('SIGKILL');
             await gone;
         },
         async endedBy(stop) {
             closing = true;
-            const gone = new Promise(resolve => child.once('close', resolve));
             await stop();
             await gone;
             return exited;
         },
         async close() {
-            // coc-server forwards SIGTERM to the Node child and exits with it.
-            // Windows has no SIGTERM: end the tree, or the Node child outlives its front.
+            // coc-server forwards SIGTERM to the Node child and exits with it. On
+            // Windows this kills it, and the Node child ends once it is gone. Not
+            // with `taskkill`: the PIDs it goes by may be another test's by then.
             closing = true;
-            if (process.platform === 'win32') {
-                spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-            } else {
-                child.kill('SIGTERM');
-            }
+            child.kill('SIGTERM');
             const timeout = new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), 15_000));
-            if (await Promise.race([exited, timeout]) === 'timeout') {child.kill('SIGKILL');}
+            if (await Promise.race([gone, timeout]) === 'timeout') {child.kill('SIGKILL');}
             // A killed process can hold its files a moment longer on Windows.
             fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         },

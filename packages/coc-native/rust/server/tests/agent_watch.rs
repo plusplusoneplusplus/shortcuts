@@ -59,7 +59,7 @@ fn the_command_of_an_agent_that_ended_first_ends_too() {
     stdout.read_line(&mut String::new()).unwrap();
     let (agents, commands) = (named("cmd.exe"), named("ping.exe"));
     assert_eq!((agents.len(), commands.len()), (2, 1));
-    agents.iter().for_each(|pid| SystemHost.taskkill(*pid, false));
+    agents.iter().for_each(|pid| SystemHost.end(*pid, false));
     launcher.wait().unwrap();
     assert_eq!((running(&agents), running(&commands)), (0, 1));
 

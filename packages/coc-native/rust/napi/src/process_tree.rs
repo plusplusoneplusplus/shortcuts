@@ -65,7 +65,7 @@ pub async fn capture_process_tree(root_pid: u32) -> Result<ProcessTreeSnapshot> 
 }
 
 /// End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
-/// then SIGKILL the rest (Windows: `taskkill /T /F`). Never signals this
+/// then SIGKILL the rest (Windows: ends it at once). Never signals this
 /// process, its ancestors or its process group, nor a PID whose name changed.
 #[napi]
 pub async fn terminate_process_tree(

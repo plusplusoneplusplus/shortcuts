@@ -56,7 +56,7 @@ export function captureProcessTree(rootPid: number): Promise<ProcessTreeSnapshot
 
 /**
  * End what is left of a snapshot: SIGTERM, wait, then SIGKILL the rest
- * (Windows: `taskkill /T /F`). Safe after the root has exited.
+ * (Windows: ends it at once). Safe after the root has exited.
  */
 export function terminateProcessTree(
     snapshot: ProcessTreeSnapshot,
