@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../src/react/utils/config', () => ({
     getApiBase: () => '',
+    isReviewTestingEnabled: () => false,
+    DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
     isRalphEnabled: () => false,
     getActiveProvider: () => 'copilot',
     isSessionContextAttachmentsEnabled: () => false,
