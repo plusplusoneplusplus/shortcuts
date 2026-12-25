@@ -1,4 +1,4 @@
-/** Discard, delete and Discard All ask first on touch screens only; with a mouse they act on the click. */
+/** Discard All always asks first; discarding or deleting one file asks on touch screens only. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
@@ -22,10 +22,15 @@ const change = (name: string, stage: 'unstaged' | 'untracked') => ({
     filePath: `/repo/${name}`, status: stage === 'untracked' ? '?' : 'M', stage, repositoryRoot: '/repo', repositoryName: 'repo',
 });
 
-const actions: [string, string, string, object][] = [
+type Action = [string, string, string, object];
+const fileActions: Action[] = [
     ['discard', 'discard-btn-/repo/src/a.ts', 'src/a.ts', { case: 'discard', value: { paths: ['/repo/src/a.ts'] } }],
     ['delete', 'delete-btn-/repo/new.ts', 'new.ts', { case: 'deleteUntracked', value: { paths: ['/repo/new.ts'] } }],
-    ['discard all', 'working-tree-discard-all', 'all changes', { case: 'discardAll', value: {} }],
+];
+const discardAll: Action = ['discard all', 'working-tree-discard-all', 'all changes', { case: 'discardAll', value: {} }];
+const asking: [string, boolean, ...Action][] = [
+    ...[...fileActions, discardAll].map((action): [string, boolean, ...Action] => ['on touch', true, ...action]),
+    ['with a mouse', false, ...discardAll],
 ];
 
 async function renderTree(touch: boolean) {
@@ -46,8 +51,8 @@ describe('WorkingTree loss confirmation', () => {
     });
     afterEach(() => vi.unstubAllGlobals());
 
-    it.each(actions)('asks before %s on touch, and only runs it on a yes', async (_name, testId, names, op) => {
-        await renderTree(true);
+    it.each(asking)('asks before $2 $0, and only runs it on a yes', async (_input, touch, _name, testId, names, op) => {
+        await renderTree(touch);
         fireEvent.click(screen.getByTestId(testId));
         expect(document.getElementById('git-discard-confirm-dialog')!.textContent).toContain(names);
         fireEvent.click(screen.getByText('Cancel'));
@@ -60,7 +65,7 @@ describe('WorkingTree loss confirmation', () => {
         expect(document.getElementById('git-discard-confirm-dialog')).toBeNull();
     });
 
-    it.each(actions)('runs %s at once with a mouse', async (_name, testId, _names, op) => {
+    it.each(fileActions)('runs %s of one file at once with a mouse', async (_name, testId, _names, op) => {
         await renderTree(false);
         fireEvent.click(screen.getByTestId(testId));
         await waitFor(() => expect(h.run).toHaveBeenCalledExactlyOnceWith({ repoId: 'ws-1', op }));
