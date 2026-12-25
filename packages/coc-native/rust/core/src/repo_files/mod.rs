@@ -52,6 +52,8 @@ pub enum RepoFilesError {
     TextTooLarge(String),
     /// A bad query (empty, multi-line, or rejected by the regex engine).
     InvalidArg(String),
+    /// The existing file contains bytes that are not valid UTF-8 text.
+    InvalidUtf8,
     /// Git could not enumerate tracked content-search candidates.
     TrackedUnavailable(String),
     /// The handle was disposed (workspace removed or re-rooted).
@@ -74,6 +76,7 @@ impl fmt::Display for RepoFilesError {
                 write!(f, "File exceeds maximum size of {MAX_TEXT_BLOB_SIZE} bytes: {path}")
             }
             Self::InvalidArg(message) => f.write_str(message),
+            Self::InvalidUtf8 => f.write_str("File is not UTF-8 text"),
             Self::TrackedUnavailable(message) => {
                 write!(f, "Git-tracked search is unavailable: {message}")
             }

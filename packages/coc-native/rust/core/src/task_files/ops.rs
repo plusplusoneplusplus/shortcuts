@@ -11,7 +11,7 @@ use super::{
     is_within, missing, on, refuse, stat, stat_or, TaskRepo, OUTSIDE_TASKS, SETTINGS_FILE,
 };
 use crate::dreams::now_millis;
-use crate::forge_skills::node_fs::{exists, node_error, read_dir, read_text, remove_all};
+use crate::forge_skills::node_fs::{exists, node_error, read_dir, remove_all};
 use crate::forge_utils::js_trim;
 use crate::notes_files::Failure;
 use crate::notes_fs::{js_round, unix_millis_f64};
@@ -25,6 +25,7 @@ pub struct TaskText {
     pub content: String,
     /// `stat.mtimeMs`.
     pub mtime: f64,
+    pub invalid_utf8: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -157,8 +158,10 @@ impl TaskRepo {
             return Err(refuse(400, "File too large (max 4MB)"));
         }
         let mtime = mtime(&path)?;
-        let content = read_text(&path).map_err(on("open", &path)).map_err(Failure::Io)?;
-        Ok(TaskText { content, mtime })
+        let bytes = fs::read(&path).map_err(on("open", &path)).map_err(Failure::Io)?;
+        let invalid_utf8 = std::str::from_utf8(&bytes).is_err();
+        let content = String::from_utf8_lossy(&bytes).into_owned();
+        Ok(TaskText { content, mtime, invalid_utf8 })
     }
 
     /// The existing file a write means: under the named root, then the
@@ -196,11 +199,17 @@ impl TaskRepo {
         if !stat_or(&path, "File not found", "Failed to access file")?.is_file() {
             return Err(refuse(400, "Path is not a file"));
         }
+        let bytes = fs::read(&path).map_err(on("open", &path)).map_err(Failure::Io)?;
+        let current_content =
+            String::from_utf8(bytes).map_err(|_| refuse(400, "File is not UTF-8 text"))?;
         if let Some(expected) = expected_mtime {
             let current = mtime(&path)?;
             if js_round(current) != js_round(expected) {
-                let content = read_text(&path).map_err(on("open", &path)).map_err(Failure::Io)?;
-                return Ok(WriteOutcome::Conflict(TaskText { content, mtime: current }));
+                return Ok(WriteOutcome::Conflict(TaskText {
+                    content: current_content,
+                    mtime: current,
+                    invalid_utf8: false,
+                }));
             }
         }
         fs::write(&path, content)
@@ -336,8 +345,10 @@ impl TaskRepo {
         if !stat_or(&path, "File not found", "Failed to access file")?.is_file() {
             return Err(refuse(400, "Status can only be set on files"));
         }
-        read_text(&path)
-            .and_then(|content| fs::write(&path, with_status(&content, status)))
+        let bytes = fs::read(&path).map_err(on("open", &path)).map_err(Failure::Io)?;
+        let content =
+            String::from_utf8(bytes).map_err(|_| refuse(400, "File is not UTF-8 text"))?;
+        fs::write(&path, with_status(&content, status))
             .map_err(on("open", &path))
             .map_err(|e| refuse(500, format!("Failed to update status: {e}")))
     }

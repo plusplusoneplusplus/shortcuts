@@ -259,6 +259,8 @@ fn replace_content_writes_and_reports_skips() {
     fs::write(root.join("a.txt"), "a needle\n").unwrap();
     fs::write(root.join("stale.txt"), "changed\n").unwrap();
     fs::write(root.join("bin.dat"), b"needle\0").unwrap();
+    let invalid_utf8 = b"needle caf\xe9\n";
+    fs::write(root.join("latin1.txt"), invalid_utf8).unwrap();
     fs::create_dir(root.join("dir")).unwrap();
     fs::write(root.join("big.txt"), vec![b'a'; 1024 * 1024 + 1]).unwrap();
 
@@ -271,6 +273,7 @@ fn replace_content_writes_and_reports_skips() {
         file("stale.txt", "a needle"),
         file("missing.txt", "a needle"),
         file("bin.dat", "needle"),
+        file("latin1.txt", "needle caf\u{fffd}"),
         file("dir", "needle"),
         file("big.txt", "needle"),
     ];
@@ -285,12 +288,36 @@ fn replace_content_writes_and_reports_skips() {
             ("stale.txt", "stale", "Line 1 changed on disk"),
             ("missing.txt", "missing", "File no longer exists"),
             ("bin.dat", "unreadable", "File is binary"),
+            ("latin1.txt", "unreadable", "File is not UTF-8 text"),
             ("dir", "unreadable", "Not a file"),
             ("big.txt", "unreadable", "File is too large to replace in"),
         ]
     );
     assert_eq!(fs::read_to_string(root.join("a.txt")).unwrap(), "a pin\n");
     assert_eq!(fs::read_to_string(root.join("stale.txt")).unwrap(), "changed\n");
+    assert_eq!(fs::read(root.join("latin1.txt")).unwrap(), invalid_utf8);
+}
+
+#[test]
+fn replace_content_keeps_the_bom_and_unmatched_bytes_in_a_real_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bom.txt");
+    let original = b"\xef\xbb\xbfneedle caf\xc3\xa9\r\nother\n\xf0\x9f\x98\x80 needle";
+    fs::write(&path, original).unwrap();
+    let file = ReplaceFile {
+        path: "bom.txt".into(),
+        targets: vec![target(1, "needle café", "needle", 0), target(3, "😀 needle", "needle", 0)],
+    };
+
+    let summary =
+        replace_content(dir.path(), "needle", "pin", &[file], ReplaceOptions::default()).unwrap();
+
+    assert_eq!((summary.replaced_matches, summary.replaced_files), (2, 1));
+    assert!(summary.skipped.is_empty());
+    assert_eq!(
+        fs::read(path).unwrap(),
+        b"\xef\xbb\xbfpin caf\xc3\xa9\r\nother\n\xf0\x9f\x98\x80 pin"
+    );
 }
 
 #[test]
