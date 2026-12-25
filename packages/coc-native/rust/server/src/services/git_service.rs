@@ -514,7 +514,11 @@ async fn get_status(
 }
 
 fn stopped_operation(state: &Json, status: &mut GetStatusResponse) {
-    let operation = Some(text(state, "operation")).filter(|name| *name != "none");
+    let operation = if text(state, "gitOperation") == "am" {
+        Some("am")
+    } else {
+        Some(text(state, "operation")).filter(|name| *name != "none")
+    };
     status.operation = operation.unwrap_or_default().to_owned();
     let conflicts = items(state, "conflictFiles").iter().filter_map(Json::as_str);
     status.conflict_paths = conflicts.map(str::to_owned).collect();

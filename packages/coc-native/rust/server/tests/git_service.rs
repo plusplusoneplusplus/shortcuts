@@ -356,7 +356,10 @@ async fn background_operations_record_a_job_and_settle_it() {
     stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
 
     let none = message(call(&registry, "Run", r#"{"repoId":"r","continueOperation":{}}"#).await);
-    assert!(none.contains("FailedPrecondition") && none.contains("No merge or rebase"), "{none}");
+    assert!(
+        none.contains("FailedPrecondition") && none.contains("No Git operation is in progress"),
+        "{none}"
+    );
     let store = stores.git_ops.as_ref().unwrap().store().unwrap();
     let running = r#"{"id":"old","workspaceId":"r","op":"rebase-autosquash","status":"running"}"#;
     store.call("create", &format!(r#"{{"job":{running}}}"#)).unwrap();
@@ -404,6 +407,13 @@ fn git_text(root: &std::path::Path, args: &[&str], stdin: Option<&str>) -> Strin
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
+/// A commit based on the first commit, without changing the current branch.
+fn conflicting_commit(root: &std::path::Path) -> String {
+    let blob = git_text(root, &["hash-object", "-w", "--stdin"], Some("other\n"));
+    let tree = git_text(root, &["mktree"], Some(&format!("100644 blob {blob}\ta.txt\n")));
+    git_text(root, &["commit-tree", &tree, "-p", "HEAD~1", "-m", "other"], None)
+}
+
 async fn job_result(registry: &Registry, started: &str) -> serde_json::Value {
     let started: serde_json::Value = serde_json::from_str(started).unwrap();
     let id = started["jobId"].as_str().expect("job id");
@@ -417,6 +427,104 @@ async fn job_result(registry: &Registry, started: &str) -> serde_json::Value {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!("job {id} did not finish")
+}
+
+#[tokio::test]
+async fn stopped_am_is_reported_as_am_and_can_continue() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (root, registry, stores, _, _) = writable(dir.path()).await;
+    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
+    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+    std::fs::write(root.join("a.txt"), "two\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["commit", "-q", "-m", "second"]);
+    let target = conflicting_commit(&root);
+    let patch = git_output(&root, &["format-patch", "-1", "--stdout", &target], None);
+    assert!(patch.status.success());
+    let patch = String::from_utf8(patch.stdout).unwrap();
+    assert!(!git_output(&root, &["am", "--3way"], Some(&patch)).status.success());
+
+    let status = message(call(&registry, "GetStatus", r#"{"repoId":"r"}"#).await);
+    assert!(status.contains(r#""operation":"am""#), "{status}");
+    assert!(status.contains("a.txt"), "{status}");
+    std::fs::write(root.join("a.txt"), "resolved\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    let start = message(call(&registry, "Run", r#"{"repoId":"r","continueOperation":{}}"#).await);
+    let job = job_result(&registry, &start).await;
+    assert_eq!(job["operation"]["status"], "success", "{job}");
+    assert_eq!(git_text(&root, &["status", "--porcelain"], None), "");
+}
+
+#[tokio::test]
+async fn stopped_cherry_pick_and_revert_can_continue_or_abort() {
+    for operation in ["cherry-pick", "revert"] {
+        for action in ["continue", "abort"] {
+            let dir = tempfile::tempdir().unwrap();
+            let data = tempfile::tempdir().unwrap();
+            let (root, registry, stores, _, _) = writable(dir.path()).await;
+            let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
+            stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open)
+                .await
+                .unwrap();
+            std::fs::write(root.join("a.txt"), "two\n").unwrap();
+            git(&root, &["add", "a.txt"]);
+            git(&root, &["commit", "-q", "-m", "second"]);
+            let target = if operation == "cherry-pick" {
+                conflicting_commit(&root)
+            } else {
+                let second = git_text(&root, &["rev-parse", "HEAD"], None);
+                std::fs::write(root.join("a.txt"), "three\n").unwrap();
+                git(&root, &["add", "a.txt"]);
+                git(&root, &["commit", "-q", "-m", "third"]);
+                second
+            };
+            let head = git_text(&root, &["rev-parse", "HEAD"], None);
+            let original = std::fs::read(root.join("a.txt")).unwrap();
+            assert!(!git_output(&root, &[operation, &target], None).status.success());
+            let status = message(call(&registry, "GetStatus", r#"{"repoId":"r"}"#).await);
+            assert!(status.contains(&format!(r#""operation":"{operation}""#)), "{status}");
+            assert!(status.contains("a.txt"), "{status}");
+            if action == "continue" {
+                std::fs::write(root.join("a.txt"), "resolved\n").unwrap();
+                git(&root, &["add", "a.txt"]);
+                let start = message(
+                    call(&registry, "Run", r#"{"repoId":"r","continueOperation":{}}"#).await,
+                );
+                let job = job_result(&registry, &start).await;
+                assert_eq!(job["operation"]["status"], "success", "{job}");
+                assert_ne!(git_text(&root, &["rev-parse", "HEAD"], None), head);
+                assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), b"resolved\n");
+            } else {
+                let answer =
+                    message(call(&registry, "Run", r#"{"repoId":"r","abortOperation":{}}"#).await);
+                assert!(answer.contains(r#""success":true"#), "{answer}");
+                assert_eq!(git_text(&root, &["rev-parse", "HEAD"], None), head);
+                assert_eq!(std::fs::read(root.join("a.txt")).unwrap(), original);
+            }
+            assert_eq!(git_text(&root, &["status", "--porcelain"], None), "");
+        }
+    }
+}
+
+#[tokio::test]
+async fn unsolved_rebase_reports_gits_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (root, registry, stores, _, _) = writable(dir.path()).await;
+    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
+    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+    std::fs::write(root.join("a.txt"), "two\n").unwrap();
+    git(&root, &["add", "a.txt"]);
+    git(&root, &["commit", "-q", "-m", "second"]);
+    let other = conflicting_commit(&root);
+    assert!(!git_output(&root, &["rebase", &other], None).status.success());
+    let start = message(call(&registry, "Run", r#"{"repoId":"r","continueOperation":{}}"#).await);
+    let job = job_result(&registry, &start).await;
+    assert_eq!(job["operation"]["status"], "failed", "{job}");
+    let error = job["operation"]["error"].as_str().unwrap();
+    assert!(error.contains("a.txt: needs merge"), "{error}");
+    assert!(error.contains("git add"), "{error}");
 }
 
 #[tokio::test]

@@ -144,6 +144,7 @@
     "theFilePanelIsUnavailableIn": "The file panel is unavailable in this view.",
     "theRepositoryOwnerIsOffline": "The repository owner is offline.",
     "sourcePreviewIsUnavailableForBinary": "Source preview is unavailable for binary files.",
+    "fileIsNotUtf8Text": "This file isn't UTF-8 text, so CoC can't edit it. Characters it can't read are shown as �.",
     "thisFileChangedSinceTheSearch": "This file changed since the search. Run the search again.",
     "thisFileIsNoLongerAvailable": "This file is no longer available. Run the search again.",
     "theRepositoryOwnerIsOfflineReconnect": "The repository owner is offline. Reconnect it and try again.",

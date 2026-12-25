@@ -81,7 +81,7 @@ export function FileViewer({
         );
     }
 
-    if (markdown === 'toggle' && isMarkdownFile(fileName, language)) {
+    if (!blob.invalidUtf8 && markdown === 'toggle' && isMarkdownFile(fileName, language)) {
         return (
             <MarkdownFileView
                 content={blob.content}
@@ -93,21 +93,28 @@ export function FileViewer({
     }
 
     return (
-        <div className="h-full w-full min-h-0" data-testid={codeTestId}>
-            <MonacoFileEditor
-                selectionContext={selectionContext}
-                value={blob.content}
-                language={getMonacoLanguage(fileName)}
-                onChange={onChange}
-                onSave={onSave}
-                readOnly={readOnly}
-                highlightRange={highlightRange ?? null}
-                revealLine={revealLine}
-                revealColumn={revealColumn}
-                revealNonce={revealNonce}
-                markers={markers}
-                onModelMount={onModelMount}
-            />
+        <div className="flex h-full w-full min-h-0 flex-col" data-testid={codeTestId}>
+            {blob.invalidUtf8 && (
+                <div className="shrink-0 px-3 py-1 text-xs text-[#848484]" data-testid="preview-invalid-utf8">
+                    {tr('repoDetail.fileIsNotUtf8Text')}
+                </div>
+            )}
+            <div className="min-h-0 flex-1">
+                <MonacoFileEditor
+                    selectionContext={selectionContext}
+                    value={blob.content}
+                    language={getMonacoLanguage(fileName)}
+                    onChange={onChange}
+                    onSave={blob.invalidUtf8 ? undefined : onSave}
+                    readOnly={readOnly || blob.invalidUtf8}
+                    highlightRange={highlightRange ?? null}
+                    revealLine={revealLine}
+                    revealColumn={revealColumn}
+                    revealNonce={revealNonce}
+                    markers={markers}
+                    onModelMount={onModelMount}
+                />
+            </div>
         </div>
     );
 }

@@ -43,6 +43,8 @@ pub enum ContentError {
     Denied(PathSafetyError),
     /// 404 `File not found`.
     NotFound,
+    /// The existing file is not valid UTF-8.
+    InvalidUtf8,
     /// 500; the route prefixes the message with `Failed to read/write file: `.
     Io(io::Error),
 }
@@ -67,6 +69,7 @@ impl From<PathSafetyError> for ContentError {
 pub struct NoteContent {
     pub content: String,
     pub mtime_ms: f64,
+    pub invalid_utf8: bool,
 }
 
 /// The two ways an autosave can end.
@@ -119,9 +122,7 @@ fn is_allowed_path(resolved: &Path, allowed_prefixes: &[PathBuf]) -> bool {
 
 /// Read a note.
 ///
-/// Invalid UTF-8 is replaced rather than rejected, because Node's
-/// `readFile(path, 'utf-8')` substitutes U+FFFD and the SPA has always been
-/// able to open a mis-encoded file (and re-save it clean).
+/// Invalid UTF-8 is replaced for display and marked so it cannot be saved.
 pub fn read_note(
     notes_root: &Path,
     requested_path: &str,
@@ -134,6 +135,7 @@ pub fn read_note(
     Ok(NoteContent {
         content: String::from_utf8_lossy(&bytes).into_owned(),
         mtime_ms: modified_millis(&metadata),
+        invalid_utf8: std::str::from_utf8(&bytes).is_err(),
     })
 }
 
@@ -156,6 +158,18 @@ pub fn write_note(
     options: ContentOptions<'_>,
 ) -> Result<WriteOutcome, ContentError> {
     let resolved = resolve_content_path(notes_root, requested_path, options)?;
+
+    match fs::metadata(&resolved) {
+        Ok(metadata) if metadata.is_file() => {
+            let bytes = fs::read(&resolved).map_err(ContentError::Io)?;
+            if std::str::from_utf8(&bytes).is_err() {
+                return Err(ContentError::InvalidUtf8);
+            }
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(ContentError::Io(error)),
+    }
 
     if let Some(expected) = expected_mtime {
         match fs::metadata(&resolved) {

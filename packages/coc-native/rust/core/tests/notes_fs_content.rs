@@ -108,6 +108,31 @@ fn read_replaces_invalid_utf8_the_way_node_does() {
     let note = read_note(root.path(), "broken.md", selected_root()).expect("read");
 
     assert_eq!(note.content, "ok\u{fffd}!");
+    assert!(note.invalid_utf8);
+    for expected in [None, Some(note.mtime_ms), Some(0.0)] {
+        assert!(matches!(
+            write_note(root.path(), "broken.md", "replacement", expected, selected_root()),
+            Err(ContentError::InvalidUtf8)
+        ));
+        assert_eq!(fs::read(&target).unwrap(), [b'o', b'k', 0xff, b'!']);
+    }
+}
+
+#[test]
+fn write_to_a_folder_keeps_the_original_rename_error() {
+    let root = TempDir::new("write-folder");
+    let folder = root.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let expected_temp = root.path().join("reference.tmp");
+    fs::write(&expected_temp, "text").unwrap();
+    let expected = fs::rename(&expected_temp, &folder).unwrap_err();
+    let ContentError::Io(actual) =
+        write_note(root.path(), "folder", "text", None, selected_root()).unwrap_err()
+    else {
+        panic!("expected an I/O error");
+    };
+    assert_eq!(actual.raw_os_error(), expected.raw_os_error());
+    assert!(folder.is_dir());
 }
 
 #[test]

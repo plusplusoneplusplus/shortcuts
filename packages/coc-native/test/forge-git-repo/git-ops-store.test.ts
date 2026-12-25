@@ -242,7 +242,7 @@ describe('GitOpsStore', () => {
             'pull', 'push', 'fetch',
             'rebase-autosquash', 'rebase-continue', 'rebase-abort',
             'merge-continue', 'merge-abort', 'rebase-reorder', 'reword',
-            'cherry-pick-transfer',
+            'cherry-pick-transfer', 'cherry-pick-continue', 'revert-continue', 'am-continue',
         ] as const;
 
         for (const op of opTypes) {

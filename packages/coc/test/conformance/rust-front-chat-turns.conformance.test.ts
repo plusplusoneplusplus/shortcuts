@@ -409,9 +409,10 @@ require(${JSON.stringify(COC_ENTRY)});
     async settled(id: string, status: string, turns: number): Promise<void> {
         try {
             await until(() => {
-                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
                 expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
                 expect(this.chat(id).status).toBe(status);
+                // Last: before the turn is over, its task may not have started yet.
+                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
             });
         } catch (error) {
             const found = { owner: this.owner, chat: this.chat(id), turns: this.turns(id), claude: this.claude().slice(-6) };
@@ -664,6 +665,28 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             return [words(host, id), host.turns(id).map(turn => turn.timeline)];
         });
         expect(JSON.stringify(seen)).toContain('steered: hurry up');
+    }, 60_000);
+
+    it('fails when a message gets no answer', async () => {
+        const seen = await same(async host => {
+            const id = await host.create('say nothing');
+            await host.settled(id, 'failed', 1);
+            return [words(host, id), host.chat(id).error];
+        });
+        expect(seen[1]).toContain('No response was returned');
+    }, 60_000);
+
+    it('fails when a message into the running turn gets no answer', async () => {
+        const seen = await same(async host => {
+            const id = await host.create('please wait');
+            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.client(ChatService).sendMessage({ chatId: id, text: 'say nothing', workspaceId: REPO, delivery: DeliveryMode.STEER });
+            await until(() => expect(host.chat(id).status).toBe('failed'));
+            await until(() => expect(host.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]));
+            return [words(host, id), host.chat(id).error];
+        });
+        expect(seen[1]).toContain('No response was returned');
+        expect(JSON.stringify(seen[0])).toContain('say nothing');
     }, 60_000);
 
     it('posts a question, and its answer starts the next turn', async () => {
@@ -1439,7 +1462,7 @@ describe.skipIf(why !== undefined).each([
         expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
         const next = await host.create('hello', ChatMode.AUTOPILOT);
         await until(() => expect(host.chat(next)?.status).toBe('completed'));
-        await host.settled(id, 'failed', 2);
+        await host.settled(id, 'failed', 1);
         expect(host.turns(id)[1].streaming).toBeFalsy();
     }, 60_000);
 });

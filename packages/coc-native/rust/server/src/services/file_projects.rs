@@ -14,7 +14,7 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::chat_context::files_root;
 use coc_native_core::repo_groups::{file as group_file, lock::lock, ops, GroupError};
-use coc_native_core::workspaces::project_files::{content_type, run, write};
+use coc_native_core::workspaces::project_files::{check_text, content_type, run, write, write_text};
 use coc_native_core::workspaces::OpError;
 use serde_json::json;
 
@@ -71,14 +71,12 @@ impl Folder {
     }
 
     fn put(&self, path: &str, content: &str, binary: bool) -> Result<File, Answer> {
-        let decoded;
-        let data = if binary {
-            decoded = node_base64_decode(&content.encode_utf16().collect::<Vec<_>>());
-            decoded.as_slice()
+        let written = if binary {
+            let data = node_base64_decode(&content.encode_utf16().collect::<Vec<_>>());
+            write(&self.root, path, &data)
         } else {
-            content.as_bytes()
-        };
-        let written = write(&self.root, path, data).map_err(refused)?;
+            write_text(&self.root, path, content)
+        }.map_err(refused)?;
         self.must(&text(&written.prop("path")))
     }
 
@@ -171,6 +169,7 @@ impl ProjectFiles {
                 file: Some(found),
                 content,
                 binary,
+                invalid_utf8: !binary && std::str::from_utf8(&bytes).is_err(),
                 mime_type: mime_type.to_owned(),
                 ..Default::default()
             })
@@ -209,6 +208,9 @@ impl ProjectFiles {
         base_revision: String,
     ) -> Result<File, Answer> {
         self.with(id, move |folder| {
+            if !binary {
+                check_text(&folder.root, &path).map_err(refused)?;
+            }
             if !base_revision.is_empty() && folder.must(&path)?.revision != base_revision {
                 let message = format!("{path} changed since revision {base_revision}");
                 return Err(ConnectError::new(Code::Aborted, message).into());

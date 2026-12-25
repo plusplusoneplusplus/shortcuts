@@ -165,7 +165,7 @@ export type GetStatusResponse = Message<"coc.v1.GetStatusResponse"> & {
   untrackedTruncated: boolean;
 
   /**
-   * "merge", "rebase" or "cherry-pick" while one is stopped; empty otherwise.
+   * "merge", "rebase", "cherry-pick", "revert" or "am" while stopped; empty otherwise.
    *
    * @generated from field: string operation = 8;
    */

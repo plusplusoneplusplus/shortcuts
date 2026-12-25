@@ -118,6 +118,14 @@ function reply(sessionId, text) {
     event(sessionId, 'session.idle', {});
 }
 
+/** The model answers with nothing, which Copilot reports as an error. */
+function saysNothing(sessionId) {
+    event(sessionId, 'assistant.turn_start', { turnId: '1' });
+    event(sessionId, 'assistant.message', { messageId: 'msg', content: '', toolRequests: [] });
+    event(sessionId, 'assistant.turn_end', { turnId: '1' });
+    event(sessionId, 'session.error', { errorType: 'query', message: 'No response was returned. Send your message again to retry.' });
+}
+
 /** Ask the client something (a CLI→client request); resolves with its answer. */
 function askClient(method, params) {
     const id = `srv-${++serverIds}`;
@@ -175,6 +183,10 @@ function turn(sessionId, prompt) {
     }
     if (prompt === 'please fail') {
         event(sessionId, 'session.error', { errorType: 'model', message: 'the model failed' });
+        return;
+    }
+    if (prompt === 'say nothing') {
+        saysNothing(sessionId);
         return;
     }
     if (prompt === 'hit the limit') {
@@ -372,9 +384,10 @@ function onSession(id, method, params) {
             write({ jsonrpc: '2.0', id, result: { messageId: `m-${eventIds}` } });
             if (session.waiting && params.mode === 'immediate') {
                 session.waiting = false;
-                event(sessionId, 'user.message', { content: params.prompt });
+                event(sessionId, 'user.message', { content: params.displayPrompt ?? params.prompt, transformedContent: params.prompt });
                 event(sessionId, 'assistant.turn_end', { turnId: '0' });
-                reply(sessionId, `steered: ${params.prompt}`);
+                if (params.prompt.endsWith('say nothing')) saysNothing(sessionId);
+                else reply(sessionId, `steered: ${params.prompt}`);
                 return;
             }
             if (process.env.FAKE_COPILOT_ASKS) {

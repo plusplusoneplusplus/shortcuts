@@ -250,6 +250,7 @@ async fn get(files: Files, req: GetFileRequest) -> Result<GetFileResponse, Answe
         file: Some(File { revision, ..file(path, size as i64) }),
         content: blob.content,
         binary,
+        invalid_utf8: blob.invalid_utf8,
         mime_type: blob.mime_type.to_owned(),
         ..Default::default()
     })
@@ -561,7 +562,10 @@ pub(crate) fn repo_error(error: RepoFilesError) -> Answer {
     let tracked = matches!(error, RepoFilesError::TrackedUnavailable(_));
     let message = error.to_string();
     let lower = message.to_ascii_lowercase();
-    let code = if matches!(error, RepoFilesError::PathTraversal | RepoFilesError::InvalidArg(_))
+    let code = if matches!(
+        error,
+        RepoFilesError::PathTraversal | RepoFilesError::InvalidArg(_) | RepoFilesError::InvalidUtf8
+    )
         || lower.contains("path traversal")
         || lower.starts_with("not a file")
     {

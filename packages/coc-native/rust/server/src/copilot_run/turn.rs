@@ -210,6 +210,9 @@ impl Run {
             ("prompt", message.prop("prompt")),
             ("attachments", message.prop("attachments")),
             ("mode", Js::str("immediate")),
+            // A message that Copilot would show makes it move the running
+            // command to the background and tell the model not to respond.
+            ("displayPrompt", Js::str("")),
         ];
         if self.call("session.send", params).await.is_ok() {
             return true;

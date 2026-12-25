@@ -189,7 +189,6 @@ fn discard_all_reports_changes_that_remain() {
     let root = dir.path().join("root");
     std::fs::create_dir(&source).unwrap();
     std::fs::create_dir(&root).unwrap();
-    let source = source.canonicalize().unwrap();
     let root = root.canonicalize().unwrap();
     let run = |cwd: &Path, args: &[&str]| {
         git(
