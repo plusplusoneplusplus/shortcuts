@@ -83,6 +83,23 @@ fn host(data: String) -> NodeAnswer {
     })
 }
 
+/// What an AI process kept ready for the chat has only in memory.
+const KEPT: &str = "{\"type\":\"kept\"}\n";
+
+/// Ends the AI process kept ready for a chat, which then writes [`KEPT`].
+fn sessions(homes: &Homes) -> NodeAnswer {
+    let log = homes.copilot.join("s1/events.jsonl");
+    NodeAnswer::reply(move |body| {
+        let body: Value = serde_json::from_str(body).unwrap();
+        assert_eq!((&body["chatId"], &body["action"]), (&json!("queue_1"), &json!("close")));
+        let known = std::fs::read_to_string(&log).unwrap();
+        if !known.ends_with(KEPT) {
+            std::fs::write(&log, known + KEPT).unwrap();
+        }
+        json!({ "result": { "failed": null } }).to_string()
+    })
+}
+
 /// Node's side of the queues: it makes each change and sends it on.
 #[derive(Default)]
 struct Queues {
@@ -301,6 +318,7 @@ impl Server {
             ("queue-stop-work", json!({}).into()),
             ("chat-timers-on", json!(false).into()),
             ("sandbox-context", json!({ "host": true, "enabled": true }).into()),
+            ("project-chat", sessions(&homes)),
             ("sandbox-host", host(data.to_string_lossy().into_owned())),
             ("sandbox-thread-host", known.into()),
             ("sandbox-thread-extras", json!({ "extras": "{}" }).into()),
@@ -588,7 +606,9 @@ async fn a_thread_goes_to_another_server_and_comes_back() {
     let chat = there.has_chat().unwrap();
     assert_eq!(chat["metadata"]["workspaceId"], format!("sandbox-{second}"));
     assert_eq!(chat["conversationTurns"][0]["content"], "Done");
-    assert!(there.homes.copilot.join("s1/events.jsonl").exists());
+    // With what only the AI's process knew, which has ended.
+    let log = there.homes.copilot.join("s1/events.jsonl");
+    assert!(std::fs::read_to_string(log).unwrap().ends_with(KEPT));
 
     // The old one is put away with all it held, and runs nothing.
     let old = here.record(&first);

@@ -82,12 +82,11 @@ use crate::without_node::json_answer;
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
 
-/// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 2] = ["config-saved", "repo-changed"];
-
 /// Notices for what only Node keeps in memory. Here it is read each time, or
 /// kept by the part that sends the notice.
-const IN_NODES_MEMORY: [&str; 5] = [
+const IN_NODES_MEMORY: [&str; 7] = [
+    "open-repos-changed",
+    "repo-files-changed",
     "remote-servers-listed",
     "mcp-config-changed",
     "agent-quota-read",
@@ -837,6 +836,9 @@ impl OwnAnswers {
         if folders {
             self.watch_folders().await;
         }
+        if let Some(repo) = body["repoId"].as_str() {
+            self.repo_changed(name, repo, &body["action"]).await;
+        }
         if let ("schedule-changed", Some(schedules)) = (name, &self.schedules) {
             schedules.changed(body["workspaceId"].as_str().unwrap_or_default()).await;
         }
@@ -866,7 +868,21 @@ impl OwnAnswers {
         }
         let told = self.changes.tell(name, body);
         let canvas = name == "canvas-extension-saved" && self.canvases.is_some();
-        accounts || canvas || (told && !MORE_IN_NODE.contains(&name))
+        accounts || canvas || told
+    }
+
+    /// A repo's Git, its fields (`action`) or its place in the list changed.
+    async fn repo_changed(&self, name: &str, repo: &str, action: &Value) {
+        let updated = name == "repo-changed" && action == "updated";
+        if let (true, Some(status)) = (updated || name == "git-changed", &self.stores.git_status) {
+            status.invalidate(repo);
+        }
+        let removed = name == "repo-changed" && action == "removed";
+        if let (true, Some(servers)) = (removed, &self.stores.language_servers) {
+            if let Err(error) = servers.dispose_workspace(repo).await {
+                eprintln!("[coc-server] could not end a removed repo's language servers: {error}");
+            }
+        }
     }
 
     /// Whoever follows the turn of `chat` hears of a message: coc's
