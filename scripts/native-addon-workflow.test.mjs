@@ -1376,10 +1376,10 @@ test("docs-only pull requests skip the build and test suites", () => {
 });
 
 /** Runs the gate's script against job results; true when it passes. */
-function gatePasses(results, { skipsAllowed = false, skippable = [], stranded = [] } = {}) {
+function gatePasses(results, { skipsAllowed = false, skippable = [], stranded = [], replacedAllowed = false } = {}) {
     const needs = Object.fromEntries(Object.entries(results).map(([name, result]) => [name, { result }]));
     const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", gateResults().run], {
-        env: { ...process.env, NEEDS: JSON.stringify(needs), SKIPS_ALLOWED: String(skipsAllowed), SKIPPABLE: JSON.stringify(skippable), STRANDED: JSON.stringify(stranded) },
+        env: { ...process.env, NEEDS: JSON.stringify(needs), SKIPS_ALLOWED: String(skipsAllowed), REPLACED_ALLOWED: String(replacedAllowed), SKIPPABLE: JSON.stringify(skippable), STRANDED: JSON.stringify(stranded) },
         encoding: "utf8",
     });
     assert.ifError(run.error);
@@ -1401,6 +1401,10 @@ test("the gate fails anything but success, except the skips it was told to allow
     assert.ok(gatePasses({ lint: "success", "coc-native": "failure" }, { stranded: ["coc-native"] }));
     assert.ok(!gatePasses({ lint: "failure", "coc-native": "cancelled" }, { stranded: ["coc-native"] }), "a stranded leg excuses only its own job");
     assert.ok(!gatePasses({ lint: "success", "coc-test": "skipped" }, { stranded: ["coc-native"] }), "a stranded leg never excuses a skipped consumer");
+    // On a push to main, a waiting job a newer push replaced is cancelled; the newer run does its work.
+    assert.ok(gatePasses({ "coc-native": "success", "coc-native-macos": "cancelled" }, { skipsAllowed: true, replacedAllowed: true }));
+    assert.ok(!gatePasses({ "coc-native": "failure", "coc-native-macos": "cancelled" }, { skipsAllowed: true, replacedAllowed: true }), "a replaced job never excuses a failure");
+    assert.equal(gateResults().env.REPLACED_ALLOWED, "${{ github.event_name == 'push' }}", "only pushes to main replace jobs");
 });
 
 // GitHub's macOS pool sometimes never assigns a runner and cancels the job
@@ -1440,11 +1444,27 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.match(gateResults().env.SKIPS_ALLOWED, /needs\.changes\.outputs\.full != 'true'/);
 });
 
-test("a new push to a pull request cancels its superseded run without waiting for it; a rerun of the same commit replaces it; main pushes queue in one group, never cancelled", () => {
+test("a new push to a pull request cancels its superseded run without waiting for it; a rerun of the same commit replaces it; a push to main queues each job on its own, never cancelling a started one", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
-        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}",
+        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}",
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
     });
+    // Every job a push to main runs, but the gate and the change list, queues
+    // (coc-coverage skips with coc-test)
+    // in a group of its own per job and OS, so Linux and Windows no longer wait
+    // for the macOS queue; a started job is never cancelled and always saves.
+    const pushJobs = Object.entries(ciWorkflow.jobs).filter(([name, job]) =>
+        !["changes", "ci", "coc-coverage"].includes(name) && !/github\.event_name != 'push'|github\.event_name == 'schedule'/.test(job.if ?? ""));
+    assert.deepEqual(pushJobs.map(([name]) => name).sort(), ["coc-native", "coc-native-linux", "coc-native-macos", "native-rust-warm", "node-modules-warm"]);
+    for (const [name, job] of pushJobs) {
+        assert.deepEqual(job.concurrency, {
+            // The job's id is written out: github.job is empty in a job's concurrency
+            // (Dec 25: every warm job on one OS shared ci-main--<os> and cancelled the others).
+            group: `\${{ github.event_name == 'push' && format('ci-main-{0}-{1}', '${name}', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, '${name}', matrix.os) }}`,
+            "cancel-in-progress": false,
+        }, `${name} queues per job and OS on main, and only within its own run elsewhere`);
+        assert.ok(job.strategy?.matrix?.os, `${name} names its OS in the group`);
+    }
     const changes = jobOf("changes");
     assert.equal(changes.permissions.actions, "write");
     const cancel = changes.steps.find((step) => step.run?.includes("scripts/ci/cancel-runs.mjs"));

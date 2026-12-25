@@ -34,13 +34,17 @@ on:
 # ci-cancel-closed-pr.yml joins the group of a closed pull request's last
 # commit with cancel-in-progress, so GitHub cancels that run the moment the
 # pull request closes, without waiting for a runner when the queue is full.
-# Pushes to main share one group and queue: one runs while only the newest
-# waits, so a burst of merges builds a new Rust key once (concurrent runs each
-# rebuilt it and raced to save it) and the next run restores it. Never
-# cancelled, so main always finishes and saves. Nightly and manual runs are
-# grouped by commit, a manual run without macOS in a group of its own.
+# A push to main only refreshes caches, and each of its jobs queues in a group
+# of its own (MAIN_JOB_GROUP below): one runs per job and OS while only the
+# newest waits, so a burst of merges builds a new Rust key once (concurrent
+# runs each rebuilt it and raced to save it) and the next run restores it. A
+# started job always finishes and saves. The run itself is grouped by commit:
+# with one group for the whole run, Linux and Windows waited for the macOS
+# legs (an hour in the macOS queue on Dec 24) before the next push could
+# start, so their caches refreshed only every 2 h 15 min. Nightly and manual
+# runs are grouped by commit, a manual run without macOS in a group of its own.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -262,6 +266,14 @@ jobs:
   # private copies crowded main's native binaries out of the 10 GB cache.
   node-modules-warm:
     runs-on: ${{ matrix.os }}
+    # MAIN_JOB_GROUP: on a push to main, one group per job and OS (see the
+    # workflow's concurrency); elsewhere a group of this run's own, which
+    # holds nothing back.
+    # Each job writes its own id: github.job is empty in a job's concurrency,
+    # so the warm jobs of one OS would share a group and cancel each other.
+    concurrency:
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'node-modules-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'node-modules-warm', matrix.os) }}
+      cancel-in-progress: false
     if: github.event_name == 'push'
     strategy:
       fail-fast: false
@@ -294,6 +306,9 @@ jobs:
   # still requires every leg.
   coc-native:
     runs-on: ${{ matrix.os }}
+    concurrency:  # MAIN_JOB_GROUP
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native', matrix.os) }}
+      cancel-in-progress: false
     needs: [changes]
     # Everything that boots the server waits on this job, so a docs-only pull
     # request skips them all from here. A draft runs no Windows leg.
@@ -527,6 +542,9 @@ jobs:
   coc-native-linux:
     name: coc-native (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    concurrency:  # MAIN_JOB_GROUP
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-linux', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-linux', matrix.os) }}
+      cancel-in-progress: false
     # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
     # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
     container:
@@ -549,6 +567,9 @@ jobs:
   coc-native-macos:
     name: coc-native-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    concurrency:  # MAIN_JOB_GROUP
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-macos', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-macos', matrix.os) }}
+      cancel-in-progress: false
     needs: [changes]
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'
     env: *coc-native-env
@@ -631,6 +652,9 @@ jobs:
   # after a Cargo.lock or toolchain change.
   native-rust-warm:
     runs-on: ${{ matrix.os }}
+    concurrency:  # MAIN_JOB_GROUP
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'native-rust-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'native-rust-warm', matrix.os) }}
+      cancel-in-progress: false
     # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
     # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
     container:
@@ -1376,13 +1400,17 @@ jobs:
           # purpose. SKIPPABLE names the jobs this pull request's changes leave
           # out (see scripts/ci/changes.sh), such as the audit.
           SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}
+          # On a push to main a waiting job that a newer push replaced is
+          # cancelled (MAIN_JOB_GROUP); the newer run does its work.
+          REPLACED_ALLOWED: ${{ github.event_name == 'push' }}
           SKIPPABLE: ${{ needs.changes.outputs.skippable || '[]' }}
           STRANDED: ${{ steps.stranded.outputs.jobs || '[]' }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
-          if jq -e --argjson all "$SKIPS_ALLOWED" --argjson skippable "$SKIPPABLE" --argjson stranded "$STRANDED" '
+          if jq -e --argjson all "$SKIPS_ALLOWED" --argjson replaced "$REPLACED_ALLOWED" --argjson skippable "$SKIPPABLE" --argjson stranded "$STRANDED" '
               any(to_entries[]; .value.result != "success" and (.key as $k | $stranded | index($k) | not) and
-                  ((.value.result == "skipped" and ($all or (.key as $k | $skippable | index($k) != null))) | not))
+                  ((.value.result == "skipped" and ($all or (.key as $k | $skippable | index($k) != null))) | not) and
+                  ((.value.result == "cancelled" and $replaced) | not))
             ' <<<"$NEEDS" >/dev/null; then
             echo "::error::One or more required CI jobs did not succeed."
             exit 1
