@@ -44,7 +44,11 @@ async fn lookup(
 ) -> ProviderResult<Option<String>> {
     aborted_if(cancel)?;
     let url = format!("{}/_apis/connectionData", org_url.strip_suffix('/').unwrap_or(org_url));
-    let Ok(client) = reqwest::Client::builder().timeout(timeout).build() else {
+    let Ok(client) = reqwest::Client::builder()
+        .user_agent(crate::github::request::default_user_agent())
+        .timeout(timeout)
+        .build()
+    else {
         return Ok(None);
     };
     let request = async {
