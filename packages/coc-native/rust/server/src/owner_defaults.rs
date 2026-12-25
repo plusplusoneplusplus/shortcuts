@@ -9,7 +9,7 @@
 //! stay there too.
 //!
 //! With no Node server (`without_node`) nobody else can have a part, so all are
-//! coc-server's but those of [`LEFT_OUT`]. There `=node` switches a part off.
+//! coc-server's but those of [`LEFT_OUT`], which are off, and `=node` stops the start.
 
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{StoreId, StoreOwners};
@@ -77,19 +77,36 @@ pub fn switches(without_node: bool) -> Vec<String> {
         let stores = STORES.iter().map(|store| store.env_var());
         return stores.chain(SERVICES.iter().map(|service| env_var(service))).collect();
     }
+    every_switch().filter(|switch| !LEFT_OUT.contains(&switch.as_str())).collect()
+}
+
+fn every_switch() -> impl Iterator<Item = String> {
     let stores = StoreId::ALL.into_iter().map(StoreId::env_var);
     let services = services::SERVED.iter().map(|service| env_var(service));
-    let turns = TurnProvider::ALL.into_iter().map(TurnProvider::env_var);
-    let all = stores.chain(services).chain(turns);
-    all.filter(|switch| !LEFT_OUT.contains(&switch.as_str())).collect()
+    stores.chain(services).chain(TurnProvider::ALL.into_iter().map(TurnProvider::env_var))
 }
 
 /// Set the switch of every default. Call it before any thread starts.
-pub fn take(without_node: bool) {
+pub fn take(without_node: bool) -> Result<(), String> {
     let set = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
+    if without_node {
+        refuse_node(set)?;
+    }
     for switch in to_set(switches(without_node), set) {
         std::env::set_var(switch, "server");
     }
+    Ok(())
+}
+
+/// The error of a server without Node that is told to leave parts to Node.
+fn refuse_node(set: impl Fn(&str) -> Option<String>) -> Result<(), String> {
+    let is_node = |value: String| value.trim().eq_ignore_ascii_case("node");
+    let kept: Vec<_> = every_switch().filter(|name| set(name).is_some_and(is_node)).collect();
+    if kept.is_empty() {
+        return Ok(());
+    }
+    let kept = kept.join(", ");
+    Err(format!("this CoC server runs without Node, which can't have the parts set to `node`. Remove {kept}"))
 }
 
 /// Those of `defaults` that nobody set and that have what they need.
@@ -156,6 +173,19 @@ mod tests {
         assert_eq!(all.len() + LEFT_OUT.len(), every, "LEFT_OUT names a switch that is gone");
         // Nothing that is on needs what is left out.
         assert_eq!(to_set(all.clone(), |_| None), all);
+    }
+
+    #[test]
+    fn without_node_no_part_can_be_left_to_node() {
+        let refuse = |vars: &[(&str, &str)]| {
+            refuse_node(|name| vars.iter().find(|(k, _)| *k == name).map(|(_, v)| (*v).to_owned()))
+        };
+        assert_eq!(refuse(&[(QUEUE, "server"), (RUNS, " "), (CHATS, "rust")]), Ok(()));
+        let kept = [(QUEUE, " Node "), (CHATS, "node"), (LEFT_OUT[0], "node"), (RUNS, "server")];
+        let error = refuse(&kept).unwrap_err();
+        for (switch, value) in kept {
+            assert_eq!(error.contains(switch), value != "server", "{switch}: {error}");
+        }
     }
 
     /// The start refuses these itself, and names the switch.

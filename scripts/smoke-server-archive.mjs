@@ -6,8 +6,8 @@
  *   1. `coc --version` is the archive's version, and `coc skills` has the
  *      bundled skills.
  *   2. The agents' programs start.
- *   3. `coc serve` answers `/api/health`, serves the dashboard and its script,
- *      and ends with 0 when asked to stop (Unix; Windows has no such signal).
+ *   3. `coc serve` answers `/api/health`, serves the dashboard, its script and
+ *      the chats, and ends with 0 when asked to stop (Unix; Windows has no such signal).
  *
  * Usage: node scripts/smoke-server-archive.mjs <archive>
  */
@@ -52,6 +52,8 @@ async function serve(coc, env, cwd) {
         check(JSON.parse(await get('/api/health')).status === 'ok', 'the server is healthy');
         const script = /<script[^>]*\ssrc="(\/[^"/][^"]*)"/.exec(await get('/'))?.[1];
         check(script && (await get(script)).length > 100_000, 'the dashboard and its script are served');
+        const chats = await fetch(new URL('/rpc/coc.v1.ChatService/ListChats', url), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+        check(chats.ok, 'the chats are served');
         if (windows) {return;}
         server.kill('SIGTERM');
         const code = await Promise.race([ended, new Promise(resolve => { setTimeout(resolve, 60_000, 'nothing'); })]);

@@ -482,7 +482,10 @@ impl Ended {
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
-    owner_defaults::take(options.without_node);
+    if let Err(error) = owner_defaults::take(options.without_node) {
+        eprintln!("{CANNOT_START}{error}");
+        return Ok(Ended::before_ready(CANNOT_START_EXIT));
+    }
     let entry = cli::entry(options.entry.clone()).ok_or(
         "cannot find packages/coc/dist/index.js; build packages/coc or pass --entry (or COC_SERVER_ENTRY)",
     )?;
@@ -908,6 +911,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node");
+                        if stores.teams_chats.is_none() {
+                            eprintln!("[coc-server] {}", without_node::NO_CHAT_APPS);
+                        }
                         let missing = missing();
                         if !missing.is_empty() {
                             eprintln!(

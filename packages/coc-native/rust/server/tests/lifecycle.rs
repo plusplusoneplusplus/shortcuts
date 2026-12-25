@@ -51,7 +51,10 @@ impl Front {
         kept.retain(|switch| {
             node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE" && !ours(switch)
         });
+        // Without Node every part is here, also those that read the user's own files.
+        let home: &[&str] = if node == "no-such-node" { &["HOME", "USERPROFILE"] } else { &[] };
         let mut child = Command::new(BIN)
+            .envs(home.iter().map(|name| (name, concat!(env!("CARGO_TARGET_TMPDIR"), "/home"))))
             .envs(kept.iter().map(|switch| (switch, "node")))
             .envs(env.iter().copied())
             .args(["--node", node])
@@ -377,7 +380,8 @@ fn runs_without_node_and_says_what_is_missing() {
         post_json(localhost, port, "/rpc/coc.v1.MessagingService/ListConversations", "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    assert!(body.contains("coc.v1.MessagingService/ListConversations still needs"), "{body}");
+    let apps = "messages in Slack, Telegram, Teams and WhatsApp aren't available yet";
+    assert!(body.contains(apps), "{body}");
 }
 
 /// Other CoC servers reach this one without Node: the event channel opens at
@@ -414,18 +418,14 @@ fn takes_other_servers_events_without_node() {
     assert!(!body.contains("without Node"), "{body}");
 }
 
-/// What follows a turn is this process's as soon as the parts it needs are.
 #[test]
-fn does_what_follows_a_turn_without_node() {
-    let after = "COC_STORE_OWNER_TURN_AFTER";
-    let left = |env: &[(&str, &str)]| {
-        let front = Front::without_node(&[], env);
-        front.line("[coc-server] missing is what these leave to Node: ")
-    };
-    assert!(!left(&[]).contains(after));
-    assert!(left(&[(after, "node")]).contains(after), "somebody keeps it off");
-    let delivery = "COC_STORE_OWNER_CHAT_DELIVERY";
-    assert!(left(&[(delivery, "node")]).contains(after), "what it needs is not here");
+fn a_part_left_to_node_stops_a_start_without_node() {
+    for switch in ["COC_STORE_OWNER_TURN_AFTER", "COC_STORE_OWNER_WHATSAPP"] {
+        let mut front = Front::without_node(&[], &[(switch, "node")]);
+        let error = front.line("[coc-server] CoC can't start: this CoC server runs without Node");
+        assert!(error.ends_with(&format!("Remove {switch}")), "{error}");
+        assert_eq!(front.wait().code(), Some(78));
+    }
 }
 
 /// The settings say whether `/mcp` is on, and `--mcp` has it on whatever they say.
@@ -513,8 +513,9 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
             ("COC_STORE_OWNER_SCHEDULES", "server"),
             ("COC_STORE_OWNER_CANVAS_EXTENSIONS", "server"),
-            // For the request below that still needs Node.
-            ("COC_STORE_OWNER_NOTES_SYNC", "node"),
+            // For the request below that still needs Node: Slack's chats are left out.
+            ("COC_STORE_OWNER_TEAMS_CHATS", "server"),
+            ("COC_SERVICE_OWNER_MESSAGING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
@@ -619,9 +620,9 @@ fn opens_its_data_folder_without_node() {
     assert_eq!(health["serverIdentity"], server["identity"]);
 
     // An answered call may still have requests that only Node reads.
-    let method = "coc.v1.GitService/Diff";
-    let of_notes = r#"{"repoId":"ws","notes":true}"#;
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), of_notes);
+    let method = "coc.v1.MessagingService/ListConversations";
+    let of_slack = r#"{"provider":"MESSAGING_PROVIDER_SLACK"}"#;
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), of_slack);
     assert_eq!(status, 501, "{body}");
     assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
 
