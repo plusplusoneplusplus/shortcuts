@@ -9,6 +9,7 @@ import { formatGb } from './SandboxDiskCard';
 import { formatRelativeTime } from '../utils/format';
 import { formatStepDuration, startupSteps } from '../shared/sandboxStartup';
 import { tr } from '../../i18n';
+import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 
 const RUNNING = new Set(['queued', 'running', 'cancelling']);
 
@@ -96,6 +97,9 @@ export function SandboxListCard() {
     const [confirm, setConfirm] = useState<{ id: string; warning: string | null } | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
+    const { isMobile } = useBreakpoint();
+    const [detailsOpen, setDetailsOpen] = useState<Set<string>>(new Set());
+    const toggleDetails = (id: string) => setDetailsOpen(prev => { const next = new Set(prev); if (!next.delete(id)) {next.add(id);} return next; });
 
     useEffect(() => {
         const timer = window.setInterval(() => setRefresh(value => value + 1), 60_000);
@@ -134,6 +138,34 @@ export function SandboxListCard() {
         setBusy(null);
     };
 
+    const sizeText = (row: Sandbox, state: ReturnType<typeof sandboxRowState>) => state === 'parked' ? '—'
+        : row.measuredSizeBytes === undefined ? tr('common.unknown') : formatGb(Number(row.measuredSizeBytes));
+    const lastUse = (row: Sandbox) => formatRelativeTime(row.activityAt ? timestampDate(row.activityAt).toISOString() : null);
+
+    const renderActions = (row: Sandbox, state: ReturnType<typeof sandboxRowState>, chat: Sandbox['chats'][number] | undefined) => (
+        <>
+            {chat && !server.isRemote && row.state === SandboxState.READY && (
+                <a href={`#process/${encodeURIComponent(chat.chatId)}`} className="mr-3 text-[var(--ar-accent)] hover:underline" data-testid="sandbox-open-chat">{tr('admin.openChat')}</a>
+            )}
+            {row.state === SandboxState.PARKED && (
+                <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy !== null} data-testid="sandbox-restore" onClick={() => void act(row, 'restore')}>{tr('admin.restore')}</button>
+            )}
+            {confirm?.id === row.id && (
+                <p role="alert" className={`mb-1 w-full ${isMobile ? '' : 'max-w-[150px]'} whitespace-normal text-[12.5px] font-semibold`} data-testid="sandbox-discard-question">{tr('admin.removeNamedForGood', { name: row.title })}</p>
+            )}
+            {confirm?.id === row.id && confirm.warning && (
+                <p role="alert" className={`mb-1 w-full ${isMobile ? '' : 'max-w-[150px]'} whitespace-normal text-[11.5px] text-[var(--ar-danger)]`} data-testid="sandbox-discard-warning">{confirm.warning}</p>
+            )}
+            {state !== 'running' && state !== 'preparing' && (confirm?.id === row.id
+                ? <button type="button" className="ar-btn ar-btn-danger ar-btn-sm" disabled={busy !== null} data-testid="sandbox-discard-confirm" onClick={() => void act(row, 'discard')}>
+                    {busy === row.id ? tr('admin.removing') : tr('admin.removeForGood')}
+                </button>
+                : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy !== null} data-testid="sandbox-discard" onClick={() => void askDiscard(row)}>
+                    {row.state === SandboxState.READY ? tr('admin.discard') : tr('common.remove')}
+                </button>)}
+        </>
+    );
+
     const act = async (row: Sandbox, kind: 'discard' | 'restore') => {
         setBusy(row.id);
         setActionError(null);
@@ -168,7 +200,37 @@ export function SandboxListCard() {
                 {actionError && <p className="ar-teams-error" role="alert" data-testid="sandbox-action-error">{actionError}</p>}
                 {rows === null && !error && <p className="ar-hint">{tr('common.loadingDots')}</p>}
                 {rows !== null && shown.length === 0 && <p className="ar-hint" data-testid="sandbox-list-empty">{rows.length === 0 ? tr('admin.noSandboxesOnThisMachine') : tr('admin.noSandboxesMatchThisFilter')}</p>}
-                {shown.length > 0 && (
+                {shown.length > 0 && isMobile && (
+                    <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label={tr('admin.sandboxes')} data-testid="sandbox-list">
+                        {shown.map(row => {
+                            const state = sandboxRowState(row);
+                            const chat = row.chats.find(c => !c.parentChatId) ?? row.chats[0];
+                            return (
+                                <li key={row.id} data-testid="sandbox-row" data-state={state} className="rounded border border-[var(--ar-border)] p-3 text-[12.5px]" style={{ color: 'var(--ar-text)' }}>
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0 font-semibold [overflow-wrap:anywhere]">{row.title}</div>
+                                        <span className={`ar-badge whitespace-nowrap ${STATE_BADGES[state]}`}>{STATE_LABELS[state]}</span>
+                                    </div>
+                                    <div className="mt-1 text-[11.5px] text-[var(--ar-text-mute)] [overflow-wrap:anywhere]">{row.error ? row.error : row.branch}</div>
+                                    <div className="mt-1" data-testid="sandbox-used-by">{sandboxUsedBy(row)}</div>
+                                    <div className="mt-1 [overflow-wrap:anywhere]">
+                                        {row.repos.map(name => <code key={name} className="mr-1">{name}</code>)}
+                                        {row.availableRepos.length ? <span className="text-[11.5px] text-[var(--ar-text-mute)]">{tr('admin.canAddAvailableRepos', { availableRepos: row.availableRepos.join(', ') })}</span> : null}
+                                    </div>
+                                    <div className="mt-1 text-[var(--ar-text-mute)]" data-testid="sandbox-measured-size">{tr('admin.sandboxCardMeta', { size: sizeText(row, state), last: lastUse(row) })}</div>
+                                    {detailsOpen.has(row.id) && <div className="mt-1"><SandboxStartupCell row={row} /></div>}
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        {renderActions(row, state, chat)}
+                                        <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" aria-expanded={detailsOpen.has(row.id)} data-testid="sandbox-details" onClick={() => toggleDetails(row.id)}>
+                                            {detailsOpen.has(row.id) ? tr('admin.hideDetails') : tr('admin.details')}
+                                        </button>
+                                    </div>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+                {shown.length > 0 && !isMobile && (
                     <div style={{ overflowX: 'auto' }}>
                         <table className="w-full border-collapse text-[12.5px]" style={{ color: 'var(--ar-text)' }} aria-label={tr('admin.sandboxes')} data-testid="sandbox-list">
                             <thead>
@@ -207,23 +269,8 @@ export function SandboxListCard() {
                                                 </>}
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{formatRelativeTime(row.activityAt ? timestampDate(row.activityAt).toISOString() : null)}</td>
-                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">
-                                                {chat && !server.isRemote && row.state === SandboxState.READY && (
-                                                    <a href={`#process/${encodeURIComponent(chat.chatId)}`} className="mr-3 text-[var(--ar-accent)] hover:underline" data-testid="sandbox-open-chat">{tr('admin.openChat')}</a>
-                                                )}
-                                                {row.state === SandboxState.PARKED && (
-                                                    <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy !== null} data-testid="sandbox-restore" onClick={() => void act(row, 'restore')}>{tr('admin.restore')}</button>
-                                                )}
-                                                {state !== 'running' && state !== 'preparing' && (confirm?.id === row.id
-                                                    ? <button type="button" className="ar-btn ar-btn-danger ar-btn-sm" disabled={busy !== null} data-testid="sandbox-discard-confirm" onClick={() => void act(row, 'discard')}>
-                                                        {busy === row.id ? tr('admin.removing') : tr('admin.removeForGood')}
-                                                    </button>
-                                                    : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm text-[var(--ar-danger)]" disabled={busy !== null} data-testid="sandbox-discard" onClick={() => void askDiscard(row)}>
-                                                        {row.state === SandboxState.READY ? tr('admin.discard') : tr('common.remove')}
-                                                    </button>)}
-                                                {confirm?.id === row.id && confirm.warning && (
-                                                    <p role="alert" className="mt-1 max-w-[260px] whitespace-normal text-[11.5px] text-[var(--ar-danger)]" data-testid="sandbox-discard-warning">{confirm.warning}</p>
-                                                )}
+                                            <td className={`border-b border-[var(--ar-border)] px-2 py-2 ${confirm?.id === row.id ? 'min-w-[150px] whitespace-normal' : 'whitespace-nowrap'}`}>
+                                                {renderActions(row, state, chat)}
                                             </td>
                                         </tr>
                                     );
