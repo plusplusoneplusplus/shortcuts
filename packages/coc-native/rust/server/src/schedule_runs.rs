@@ -322,10 +322,15 @@ impl ScheduleRuns {
         });
         // Before any clock is set: a schedule runs once at a time.
         if let Err(error) = self.take_over().await {
-            eprintln!("[coc-server] schedule runs from before the start not read: {error}");
+            crate::startup_retry::say(format_args!(
+                "[coc-server] schedule runs from before the start not read: {error}"
+            ));
         }
         self.read_all().await;
-        eprintln!("[coc-server] schedules: {} with a time set", self.state().armed.len());
+        crate::startup_retry::say(format_args!(
+            "[coc-server] schedules: {} with a time set",
+            self.state().armed.len()
+        ));
         loop {
             tokio::time::sleep(POLL_EVERY).await;
             if self.0.clocks.stopped() {

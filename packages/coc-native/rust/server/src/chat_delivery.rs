@@ -415,7 +415,11 @@ impl ChatDelivery {
                     tokio::spawn(self.clone().pay(node.clone(), message));
                 }
             }
-            Err(error) => eprintln!("[coc-server] reading the messages of chats failed: {error}"),
+            Err(error) => {
+                crate::startup_retry::say(format_args!(
+                    "[coc-server] reading the messages of chats failed: {error}"
+                ));
+            }
         }
     }
 
