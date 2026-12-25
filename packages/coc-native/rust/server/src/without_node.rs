@@ -35,7 +35,6 @@ use crate::streams;
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
     "opening what phones and terminals keep, which Node's first calls do",
-    "dreams",
     "what chats that hang or leave commands running need, dreams",
 ];
 
