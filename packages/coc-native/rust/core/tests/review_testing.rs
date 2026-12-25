@@ -216,6 +216,9 @@ fn rules_are_learned_tested_and_committed_without_touching_the_checkout() {
     let given = std::fs::read_to_string(made.path().join("REVIEW.md")).unwrap();
     assert_eq!(given, "# Review rules\n\n- Look at a.\n", "the old code had no rules");
 
+    // The committer is whoever the repo's Git says.
+    repo.git(&["config", "user.name", "T"]);
+    repo.git(&["config", "user.email", "t@example.com"]);
     let commit = folder::commit_rules(&git, &rules, "Add review rules", parent.path()).unwrap();
     assert_eq!(
         repo.git(&["show", &format!("{commit}:REVIEW.md")]),
