@@ -354,7 +354,7 @@ export class RequestRunner {
 
             // CoC's own LLM tools reach Copilot over MCP, like every other provider.
             if (options.tools?.length) {
-                cocTools = await registerCopilotCocTools(options.tools, { sessionId: options.sessionId, excludedTools: options.excludedTools });
+                cocTools = await registerCopilotCocTools(options.tools, { sessionId: options.sessionId, excludedTools: options.excludedTools, signal: options.signal });
             }
             if (cocTools) {
                 sessionOptions.mcpServers = { ...(sessionOptions.mcpServers ?? {}), ...cocTools.mcpServers };

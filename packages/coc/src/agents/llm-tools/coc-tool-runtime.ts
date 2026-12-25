@@ -80,6 +80,8 @@ export interface CocToolRuntimeContext {
     workspaceId?: string;
     /** Process id (AIProcess) this turn belongs to, if known. */
     processId?: string;
+    /** Fires when the user stops the turn, which may take a while longer to end. */
+    signal?: AbortSignal;
 }
 
 /** Per-call options for {@link CocToolRuntime.callTool}. */
