@@ -96,6 +96,67 @@ fn renamed_files_are_unstaged_as_pairs_and_discard_all_restores_head() {
 }
 
 #[test]
+fn unstaging_a_rename_does_not_unstage_another_staged_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let cwd = root.to_str().unwrap();
+    let run = |args: &[&str]| {
+        git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
+    };
+    run(&["init", "-q"]);
+    run(&["config", "user.name", "Test"]);
+    run(&["config", "user.email", "test@example.com"]);
+    std::fs::write(root.join("old.txt"), "original\n").unwrap();
+    std::fs::write(root.join("other.txt"), "before\n").unwrap();
+    run(&["add", "-A"]);
+    run(&["commit", "-q", "-m", "initial"]);
+    run(&["mv", "old.txt", "new.txt"]);
+    std::fs::write(root.join("other.txt"), "after\n").unwrap();
+    run(&["add", "other.txt"]);
+
+    let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::current());
+    let service = GitServices::new(&repo, Arc::new(AtomicBool::new(false)));
+    let result = service
+        .call("wt.unstageFile", &Json::Obj(vec![("filePath".into(), Json::Str("new.txt".into()))]))
+        .unwrap();
+    assert_eq!(result.get("success"), Some(&Json::Bool(true)), "{}", result.stringify());
+    assert_eq!(run(&["diff", "--cached", "--name-only"]), "other.txt");
+    let status = run(&["status", "--porcelain"]);
+    for expected in [" D old.txt", "?? new.txt", "M  other.txt"] {
+        assert!(status.lines().any(|line| line == expected), "{status}");
+    }
+}
+
+#[test]
+fn discard_all_removes_three_mixed_staged_and_untracked_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let cwd = root.to_str().unwrap();
+    let run = |args: &[&str]| {
+        git(cwd, &args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>(), false)
+    };
+    run(&["init", "-q"]);
+    run(&["config", "user.name", "Test"]);
+    run(&["config", "user.email", "test@example.com"]);
+    std::fs::write(root.join("tracked.txt"), "tracked\n").unwrap();
+    run(&["add", "tracked.txt"]);
+    run(&["commit", "-q", "-m", "initial"]);
+    std::fs::write(root.join("one.txt"), "one\n").unwrap();
+    std::fs::write(root.join("two.txt"), "two\n").unwrap();
+    std::fs::write(root.join("three.txt"), "three\n").unwrap();
+    run(&["add", "one.txt"]);
+
+    let repo = RepoGit::new(cwd, Route::Host, &ProcessSpawner, None, Host::current());
+    let service = GitServices::new(&repo, Arc::new(AtomicBool::new(false)));
+    let result = service.call("wt.discardAll", &Json::Obj(vec![])).unwrap();
+    assert_eq!(result.get("success"), Some(&Json::Bool(true)), "{}", result.stringify());
+    assert_eq!(run(&["status", "--porcelain"]), "");
+    for file in ["one.txt", "two.txt", "three.txt"] {
+        assert!(!root.join(file).exists());
+    }
+}
+
+#[test]
 fn discard_all_keeps_staged_additions_and_deletions_working() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();

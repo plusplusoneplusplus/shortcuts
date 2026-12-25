@@ -1328,15 +1328,18 @@ impl<'a> BranchService<'a> {
                 .ok_or("Invalid commit object")?
                 + 2;
             let message = &commit[start..];
-            let rest = message
-                .iter()
-                .position(|byte| *byte == b'\n')
-                .map_or(&[][..], |index| &message[index..]);
+            let body = message
+                .windows(2)
+                .position(|pair| pair == b"\n\n")
+                .map(|index| &message[index + 2..]);
             let dir = mkdtemp(&self.path().join(".git"), "tmp-reword-")?;
             tmp_dir = Some(dir.clone());
             let msg_path = dir.join("message");
             let mut new_message = js_trim(title).as_bytes().to_vec();
-            new_message.extend_from_slice(rest);
+            if let Some(body) = body {
+                new_message.extend_from_slice(b"\n\n");
+                new_message.extend_from_slice(body);
+            }
             std::fs::write(&msg_path, new_message)
                 .map_err(|error| node_fs_error(&error, "open", &msg_path.display().to_string()))?;
             let short: String = full_hash.chars().take(7).collect();

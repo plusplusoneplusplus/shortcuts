@@ -468,7 +468,9 @@ impl<'a> GitServices<'a> {
                 if node_is_absolute(file) { file.to_owned() } else { join(self.root(), file) };
             let mut paths = vec![file.to_owned()];
             for change in changes.iter().filter(|change| {
-                change.stage == "staged" && normalize(&change.file_path) == normalize(&absolute)
+                change.stage == "staged"
+                    && change.status == "renamed"
+                    && normalize(&change.file_path) == normalize(&absolute)
             }) {
                 if let Some(original) = &change.original_path {
                     if !paths.contains(original) {
@@ -603,13 +605,27 @@ impl<'a> GitServices<'a> {
                 None => deleted += 1,
                 Some(error) => errors.push(format!("delete {file}: {error}")),
             }
-            match self.get_all_changes(false, true) {
-                Ok(changes) if !changes.is_empty() => {
-                    errors.push("Changes remain after discard all.".to_owned());
+        }
+        match self.get_all_changes(false, true) {
+            Ok(changes) if !changes.is_empty() => {
+                let mut paths = Vec::new();
+                for change in &changes {
+                    if !paths.contains(&change.file_path) {
+                        paths.push(change.file_path.clone());
+                    }
                 }
-                Err(error) => errors.push(format!("check remaining changes: {error}")),
-                _ => {}
+                let paths =
+                    paths.iter().map(|path| relative(self.root(), path)).collect::<Vec<_>>();
+                let shown = paths.iter().take(3).cloned().collect::<Vec<_>>();
+                let more = paths.len().saturating_sub(shown.len());
+                let suffix = if more == 0 { String::new() } else { format!(" and {more} more") };
+                errors.push(format!(
+                    "Changes remain after discard all: {}{suffix}.",
+                    shown.join(", ")
+                ));
             }
+            Err(error) => errors.push(format!("check remaining changes: {error}")),
+            _ => {}
         }
         obj(vec![
             ("success", Json::Bool(errors.is_empty())),
