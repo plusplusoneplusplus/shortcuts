@@ -103,6 +103,36 @@ describe('project usage', () => {
         expect((await ops.projectUsage(groupId, 0)).threads.map(t => t.chatId)).toEqual(['old', 'recent']);
     });
 
+    it('prices project usage by retained turn model and preserves the chat-total remainder', async () => {
+        await addChat('switching', groupId, { model: 'gpt-5.5', tokens: [50, 5] });
+        const appendTurn = async (timestamp: string, input: number, output: number, model?: string) => {
+            await store.appendConversationTurn('switching', turnIndex => ({
+                role: 'assistant',
+                content: '',
+                timestamp: new Date(timestamp),
+                turnIndex,
+                timeline: [],
+                tokenUsage: usage(input, output),
+                ...(model ? { model } : {}),
+            }));
+        };
+        await appendTurn('2026-12-11T07:30:00Z', 10, 1, 'gpt-5.5');
+        await appendTurn('2026-12-11T08:30:00Z', 20, 2, 'claude-sonnet-4.6');
+        await appendTurn('2026-12-13T07:30:00Z', 10, 1);
+
+        const ops = createProjectUsageOps({ dataDir: tmpDir, store, now: () => NOW });
+        const result = await ops.chatsUsage(['switching'], 0);
+
+        expect(result.total.inputTokens).toBe(50);
+        expect(result.total.outputTokens).toBe(5);
+        expect(result.total.totalTokens).toBe(55);
+        expect(result.models.map(row => [row.model, row.usage.inputTokens])).toEqual([
+            ['gpt-5.5', 30], ['claude-sonnet-4.6', 20],
+        ]);
+        expect(result.models.every(row => (row.usage.estimatedUsdCost ?? 0) > 0)).toBe(true);
+        expect(result.total.estimatedUsdCost).toBeCloseTo(result.models.reduce((total, row) => total + (row.usage.estimatedUsdCost ?? 0), 0));
+    });
+
     it('merges remote answers and names servers it could not ask', async () => {
         await addChat('orch', groupId, { model: 'model-a', tokens: [100, 0] });
         const remote = createProjectUsageOps({ dataDir: tmpDir, store, now: () => NOW });

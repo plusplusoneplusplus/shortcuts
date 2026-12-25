@@ -91,7 +91,7 @@ pub(super) fn parse_query(params: &Js) -> Js {
         ("statuses", strings(sorted_unique(statuses))),
         ("archived", Js::Str(archived)),
         ("type", set(param("type"))),
-        ("q", set(param("q").map(|q| js_trim(&q).to_owned()))),
+        ("q", set(param("q").filter(|q| !js_trim(q).is_empty()))),
     ]);
     Js::obj(vec![("query", query)])
 }

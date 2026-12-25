@@ -45,7 +45,7 @@
 {"op":{"op":"parseFeedQuery","params":[["statuses","queued,running,queued"]]},"result":{"query":{"limit":50,"statuses":["queued","running"],"archived":"exclude"}}},
 {"op":{"op":"parseFeedQuery","params":[["statuses",""]]},"result":{"query":{"limit":50,"statuses":[],"archived":"exclude"}}},
 {"op":{"op":"parseFeedQuery","params":[["archived","yes"]]},"result":{"invalid":"Invalid archived filter: yes"}},
-{"op":{"op":"parseFeedQuery","params":[["archived","only"],["type","chat"],["q"," hello  "]]},"result":{"query":{"limit":50,"statuses":["cancelled","completed","failed","queued","running"],"archived":"only","type":"chat","q":"hello"}}},
+{"op":{"op":"parseFeedQuery","params":[["archived","only"],["type","chat"],["q"," hello  "]]},"result":{"query":{"limit":50,"statuses":["cancelled","completed","failed","queued","running"],"archived":"only","type":"chat","q":" hello  "}}},
 {"op":{"op":"parseFeedQuery","params":[["q"," "]]},"result":{"query":{"limit":50,"statuses":["cancelled","completed","failed","queued","running"],"archived":"exclude"}}},
 {"op":{"op":"parseFeedQuery","params":[["owners","b,,a,b, c "],["cursor","abc"]]},"result":{"query":{"limit":50,"cursor":"abc","owners":["a","b","c"],"statuses":["cancelled","completed","failed","queued","running"],"archived":"exclude"}}},
 {"op":{"op":"parseFeedQuery","params":[["owners",","],["type",""],["cursor",""]]},"result":{"query":{"limit":50,"statuses":["cancelled","completed","failed","queued","running"],"archived":"exclude"}}},
