@@ -1780,7 +1780,7 @@ describe('CopilotSDKService - steerSession', () => {
         const { session, dispatchEvent } = createStreamingMockSession('active');
         const promise = (service as any).requestRunner.sendWithStreaming(session, 'first', 10000);
         await expect(service.steerSession('active', 'steer')).resolves.toBe(true);
-        expect(session.send).toHaveBeenLastCalledWith({ prompt: 'steer', mode: 'immediate' });
+        expect(session.send).toHaveBeenLastCalledWith({ prompt: 'steer', mode: 'immediate', displayPrompt: '' });
         dispatchEvent({ type: 'user.message', id: 'u1' });
         dispatchEvent({ type: 'user.message', id: 'u2' });
         dispatchEvent({ type: 'session.idle' });
@@ -1792,7 +1792,7 @@ describe('CopilotSDKService - steerSession', () => {
         const promise = (service as any).requestRunner.sendWithStreaming(session, 'first', 10000);
         const attachments = [{ type: 'file' as const, path: '/tmp/coc-attach-x/shot.png' }];
         await expect(service.steerSession('active-img', 'look', attachments)).resolves.toBe(true);
-        expect(session.send).toHaveBeenLastCalledWith({ prompt: 'look', attachments, mode: 'immediate' });
+        expect(session.send).toHaveBeenLastCalledWith({ prompt: 'look', attachments, mode: 'immediate', displayPrompt: '' });
         dispatchEvent({ type: 'user.message', id: 'u1' });
         dispatchEvent({ type: 'user.message', id: 'u2' });
         dispatchEvent({ type: 'session.idle' });
