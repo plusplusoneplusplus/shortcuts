@@ -642,7 +642,7 @@ fn json_of(value: &Js) -> String {
     value.stringify().unwrap_or_else(|| "null".into())
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     coc_base::paths::home_dir().unwrap_or_default()
 }
 

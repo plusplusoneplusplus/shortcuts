@@ -148,4 +148,67 @@ describe('ReviewTestingPanel', () => {
         fireEvent.click(await screen.findByTestId('review-testing-find'));
         expect(await screen.findByRole('alert')).toHaveTextContent('This clone has only part of the history.');
     });
+
+    describe('rules', () => {
+        /** A finished test on all three bugs: Claude caught them all, Codex only the first. */
+        async function finish() {
+            await find();
+            fireEvent.click(screen.getByLabelText('Test on #4'));
+            await run();
+            await readAgain(12);
+        }
+
+        it('are suggested by a reviewer that missed bugs, tested, and opened as a pull request', async () => {
+            const open = vi.fn(service.createReviewRulesPullRequest!);
+            const suggest = vi.fn(service.startReviewRuleTest!);
+            show({ createReviewRulesPullRequest: open, startReviewRuleTest: suggest });
+            await finish();
+            const rules = within(screen.getByTestId('review-testing-rules'));
+            // Claude missed nothing. Codex missed two: one to learn from, five left and one to write the rules.
+            expect(rules.queryByRole('combobox')).toBeNull();
+            expect(rules.getByRole('status')).toHaveTextContent('Up to 6 reviews');
+            fireEvent.click(rules.getByTestId('review-testing-suggest'));
+            await waitFor(() => expect(rules.getByRole('status')).toHaveTextContent('Writing rules'));
+            expect(suggest.mock.calls[0][0].reviewer).toBe(1);
+            expect(screen.queryByTestId('review-testing-find')).toBeNull();
+            expect(rules.queryByTestId('review-testing-suggest')).toBeNull();
+
+            await readAgain(1);
+            expect(rules.getByRole('status')).toHaveTextContent('0 of 5 reviews done');
+            expect(rules.queryByTestId('review-testing-open-rules')).toBeNull();
+            await readAgain(1);
+            const [before, after] = rules.getAllByTestId('review-testing-score');
+            expect(before).toHaveTextContent('Without rules1 of 2');
+            expect(after).toHaveTextContent('With rules2 of 2');
+            expect(rules.getByTestId('review-testing-rules-verdict')).toHaveTextContent('Too close to say');
+
+            fireEvent.click(rules.getByRole('checkbox'));
+            expect(rules.getByTestId('review-testing-open-rules')).toBeDisabled();
+            fireEvent.click(rules.getByRole('checkbox'));
+            fireEvent.change(rules.getByLabelText('Edit rule'), { target: { value: 'Check the cache.' } });
+            fireEvent.click(rules.getByTestId('review-testing-open-rules'));
+            expect(await rules.findByRole('link', { name: 'View pull request' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/21');
+            expect(open.mock.calls[0][0].rules).toEqual(['Check the cache.']);
+        });
+
+        it('go on after a stop with the reviewer they came from', async () => {
+            const suggest = vi.fn(service.startReviewRuleTest!);
+            show({ startReviewRuleTest: suggest });
+            await finish();
+            fireEvent.click(screen.getByTestId('review-testing-suggest'));
+            const rules = within(screen.getByTestId('review-testing-rules'));
+            fireEvent.click(await rules.findByRole('button', { name: 'Stop' }));
+            fireEvent.click(await rules.findByRole('button', { name: 'Continue' }));
+            await waitFor(() => expect(suggest).toHaveBeenCalledTimes(2));
+            expect(suggest.mock.calls[1][0].reviewer).toBe(1);
+        });
+
+        it('are not offered when no reviewer missed two bugs', async () => {
+            show();
+            await find();
+            await run();
+            await readAgain(8);
+            expect(screen.queryByTestId('review-testing-rules')).toBeNull();
+        });
+    });
 });

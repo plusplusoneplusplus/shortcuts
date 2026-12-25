@@ -518,7 +518,8 @@ pub(super) fn apply_tier(payload: &Js, config: &mut Js, settings: &Settings) -> 
     }
     if !has_model && config.prop("model").truthy() {
         let configured = (config.prop("model"), given(config.prop("reasoningEffort")));
-        let chosen = available(&named, &key, configured, &asked_effort, settings)?;
+        let models = settings.models.as_ref();
+        let chosen = available(&named, &key, configured, &asked_effort, models, true)?;
         config.set("model", chosen.0);
         config.set("reasoningEffort", chosen.1);
     }
@@ -527,20 +528,58 @@ pub(super) fn apply_tier(payload: &Js, config: &mut Js, settings: &Settings) -> 
 
 type ModelEffort = (Js, Js);
 
-/// The tier's model if the provider has it, else the tier's default one. A
-/// list that has neither may be incomplete (the provider is still starting or
-/// signing in), so the tier stays as it is and the turn finds out.
+/// The tier of a chat that Auto routing starts and that was sent without one.
+const AUTO_TIER: &str = "medium";
+
+/// Give `config`, of a new chat whose `provider` Auto routing has just chosen,
+/// the model and effort of its tier (coc's `applyEffortTierForProvider`).
+/// `tiers` and `models` are the provider's, as in [`Settings`]. A chat that
+/// names a model keeps it. One that names no tier gets the middle one, unless
+/// the provider has no model for it.
+pub fn settle_auto_tier(
+    config: &mut Js,
+    provider: &str,
+    tiers: &Js,
+    models: Option<&Js>,
+) -> Result<(), String> {
+    if is_set(&config.prop("model")) {
+        return Ok(());
+    }
+    let asked = config.prop("afterEffortTier");
+    let implicit = matches!(asked, Js::Undef);
+    let key = if implicit { AUTO_TIER } else { text(&asked).unwrap_or_default() };
+    let named = Js::str(provider);
+    let entry = merge_effort_tiers(&named, tiers).prop(key);
+    if !entry.truthy() {
+        return Ok(());
+    }
+    let configured = (entry.prop("model"), entry.prop("reasoningEffort"));
+    let effort = config.prop("reasoningEffort");
+    let chosen = match available(&named, key, configured, &effort, models, false) {
+        Ok(chosen) => chosen,
+        Err(_) if implicit => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    config.set("model", chosen.0);
+    config.set("reasoningEffort", chosen.1);
+    Ok(())
+}
+
+/// The tier's model if the provider has it, else the tier's default one. With
+/// `may_lack`, a list that has neither may be incomplete (the provider is still
+/// starting or signing in), so the tier stays as it is and the turn finds out.
 fn available(
     provider: &Js,
     key: &str,
     configured: ModelEffort,
     asked_effort: &Js,
-    settings: &Settings,
+    models: Option<&Js>,
+    may_lack: bool,
 ) -> Result<ModelEffort, String> {
     let with_effort = |(model, effort): ModelEffort| {
         (model, if asked_effort.truthy() { asked_effort.clone() } else { given(effort) })
     };
-    let models = match &settings.models {
+    let models = match models {
         Some(Js::Arr(models)) => models.as_slice(),
         _ => return Ok(with_effort(configured)),
     };
@@ -565,7 +604,7 @@ fn available(
         }
         return Ok((model, effort));
     }
-    if candidates.iter().all(|(model, _)| listed(model).next().is_none()) {
+    if may_lack && candidates.iter().all(|(model, _)| listed(model).next().is_none()) {
         return Ok(with_effort(configured));
     }
     let (provider, model) = (provider.js_string(), configured.0.js_string());
@@ -745,5 +784,32 @@ mod tests {
         assert_eq!(config(Some(fable)).unwrap(), "fable medium");
         let off = r#"[{"id":"claude-mine","supportedReasoningEfforts":[]}]"#;
         assert!(config(Some(off)).unwrap_err().starts_with("No compatible Auto model is available for 'claude' effort tier 'high' (configured model 'claude-mine')."));
+    }
+
+    #[test]
+    fn auto_routing_settles_the_tier_with_the_provider() {
+        let tiers = js(r#"{"low":{"model":"claude-mine","reasoningEffort":"low"}}"#);
+        let settled = |config: &str, models: Option<&str>| {
+            let mut config = js(config);
+            let models = models.map(js);
+            settle_auto_tier(&mut config, "claude", &tiers, models.as_ref())?;
+            Ok::<_, String>(config.stringify().unwrap())
+        };
+        let low = r#"{"afterEffortTier":"low"}"#;
+        let mine = r#"{"afterEffortTier":"low","model":"claude-mine","reasoningEffort":"low"}"#;
+        assert_eq!(settled(low, None).unwrap(), mine);
+        let named = r#"{"afterEffortTier":"low","model":"opus"}"#;
+        assert_eq!(settled(named, None).unwrap(), named);
+        let effort = settled(r#"{"afterEffortTier":"low","reasoningEffort":"high"}"#, None);
+        assert!(effort.unwrap().contains(r#""reasoningEffort":"high""#));
+        // Without a tier it is the middle one, if there is a model for it.
+        assert!(settled("{}", None).unwrap().contains("model"));
+        let other = Some(r#"[{"id":"other"}]"#);
+        assert_eq!(settled("{}", other).unwrap(), "{}");
+        assert!(settled(low, other).unwrap_err().contains("effort tier 'low'"));
+        assert_eq!(
+            settled(r#"{"afterEffortTier":"max"}"#, None).unwrap(),
+            r#"{"afterEffortTier":"max"}"#
+        );
     }
 }
