@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ActiveWorkspaceTracker } from '../../src/server/dashboard/active-workspace-tracker';
-import { gitInfoCache } from '../../src/server/git/git-info-cache';
+import { invalidateGitStatus } from '../../src/server/git/repo-git-status';
 import { disposeLanguageServersForWorkspace } from '../../src/server/language-servers/active';
 import type { ProjectServiceDeps } from '../../src/server/rpc/project-service';
 import { projectFrontRegistration, type ProjectFrontDeps } from '../../src/server/workspaces/front-projects';
 
+vi.mock('../../src/server/git/repo-git-status', () => ({ invalidateGitStatus: vi.fn() }));
 vi.mock('../../src/server/language-servers/active', () => ({ disposeLanguageServersForWorkspace: vi.fn(async () => undefined) }));
 
 describe('project changes made by coc-server', () => {
@@ -29,7 +30,7 @@ describe('project changes made by coc-server', () => {
     });
 
     it('and to repos run them too, with the state kept here', async () => {
-        const invalidate = vi.spyOn(gitInfoCache, 'invalidate');
+        const invalidate = vi.mocked(invalidateGitStatus);
         const calls: unknown[] = [];
         const repo = { id: 'ws-a', name: 'A', rootPath: '/a' };
         let repos = [repo];
@@ -51,7 +52,6 @@ describe('project changes made by coc-server', () => {
         ]);
         expect(invalidate.mock.calls).toEqual([['ws-a']]);
         expect(disposeLanguageServersForWorkspace).toHaveBeenCalledExactlyOnceWith('ws-a');
-        invalidate.mockRestore();
     });
 
     it('are checked against the live settings and servers', async () => {
@@ -82,22 +82,10 @@ describe('project changes made by coc-server', () => {
     it('and the repos the open pages show are taken over, with each change told once', async () => {
         const activeRepos = new ActiveWorkspaceTracker();
         const heard: string[][] = [];
-        activeRepos.onChange(({ activeWorkspaceIds }) => { heard.push(activeWorkspaceIds); });
+        activeRepos.onChange(ids => { heard.push([...ids]); });
         const { handle } = projectFrontRegistration({ activeRepos } as unknown as ProjectFrontDeps).events!['open-repos-changed'];
         for (const repoIds of [['ws-a'], ['ws-a'], []]) {await handle({ repoIds: JSON.stringify(repoIds) });}
         expect(heard).toEqual([['ws-a'], []]);
-        expect(activeRepos.getSnapshot()).toEqual({ activeWorkspaceIds: [], clients: [] });
-    });
-
-    it('and repo lists get the git status kept here', async () => {
-        const read = vi.fn(async (id: string) => {
-            if (id === 'broken') {throw new Error('git');}
-            return { data: { branch: 'main', dirty: true, isGitRepo: true, remoteUrl: null }, outcome: 'hit' as const, gitProcessCount: 0, gitDurationMs: 0 };
-        });
-        const status = projectFrontRegistration({ gitInfo: { getOrFetchWithOutcome: read } } as unknown as ProjectFrontDeps).queries!['repo-git-status'];
-        expect(await status({ ids: ['ws-a', 'broken'], refresh: true, trigger: '' })).toEqual({ 'ws-a': { isGitRepo: true, branch: 'main', dirty: true }, broken: { error: true } });
-        expect(read).toHaveBeenCalledWith('ws-a', true, { staleOk: true });
-        expect(await status({ ids: 'ws-a' })).toBeUndefined();
-        expect(await status({ ids: [1] })).toBeUndefined();
+        expect(activeRepos.get()).toEqual([]);
     });
 });

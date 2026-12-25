@@ -1131,7 +1131,10 @@ mod tests {
         assert_eq!(needs(services::comment_service::SERVICE), Some(vec![StoreId::Comments]));
         assert_eq!(needs(services::automation_service::SERVICE), Some(vec![StoreId::Schedules]));
         assert_eq!(needs(services::chat_service::SERVICE), Some(vec![StoreId::Sqlite]));
-        assert_eq!(needs(services::project_service::SERVICE), Some(vec![StoreId::Sqlite]));
+        assert_eq!(
+            needs(services::project_service::SERVICE),
+            Some(vec![StoreId::Sqlite, StoreId::GitStatus])
+        );
         assert_eq!(needs(services::setting_service::SERVICE), None);
     }
 }

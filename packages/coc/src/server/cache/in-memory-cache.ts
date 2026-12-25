@@ -8,7 +8,7 @@
  *
  * Design notes:
  * - **Passive store.** It never owns background timers. Domains that do
- *   stale-while-revalidate (git-info, quota) keep their own refresh timers and
+ *   stale-while-revalidate (quota) keep their own refresh timers and
  *   call into a handle underneath.
  * - **Per-entry TTL.** Entries expire by wall-clock time. A namespace with no
  *   `ttlMs` (or `immutable: true`) stores entries that never expire by time;

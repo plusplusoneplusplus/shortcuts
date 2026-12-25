@@ -312,14 +312,14 @@ export class ProcessWebSocketServer {
 
     /**
      * Register a listener that is called whenever a `git-changed` event is broadcast.
-     * Used by the git-info cache to invalidate stale entries after git mutations.
+     * After it the Git status is read again.
      */
     onGitChanged(listener: (workspaceId: string) => void): void {
         this.gitChangedListeners.push(listener);
     }
 
     /**
-     * Publish a git-changed event (git-info cache invalidation and the change feed).
+     * Publish a git-changed event (the Git status is read again, and the change feed).
      */
     broadcastGitChanged(workspaceId: string, trigger: string): void {
         const message: ServerMessage = {
@@ -339,7 +339,7 @@ export class ProcessWebSocketServer {
     /**
      * Tell open pages a background git read found new data. Unlike
      * `broadcastGitChanged` this does not call the git-changed listeners, so it
-     * does not invalidate the git-info cache or start another read.
+     * does not start another read.
      */
     broadcastGitInfoRefreshed(workspaceId: string): void {
         const message: ServerMessage = {

@@ -1,6 +1,5 @@
 //! Which repos the open pages show (`ReportActiveRepo`), kept in memory next to
-//! their git status (`COC_STORE_OWNER_GIT_STATUS=server`); for `node` it is
-//! coc's `server/dashboard/active-workspace-tracker.ts`.
+//! their git status.
 //!
 //! A page says so again and again; one that has been silent for ten minutes is
 //! gone. Node hears of each change (`open-repos-changed`), since it reads the

@@ -1,5 +1,5 @@
 import { getServerLogger } from '../logging/server-logger';
-import type { ActiveWorkspaceSnapshot, ActiveWorkspaceTracker } from './active-workspace-tracker';
+import type { ActiveWorkspaceTracker } from './active-workspace-tracker';
 
 export const DEFAULT_ACTIVE_WORKSPACE_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -37,8 +37,8 @@ export class ActiveWorkspaceBackgroundRefresher {
     start(): void {
         if (this.intervalHandle) return;
 
-        this.unsubscribeTracker = this.tracker.onChange(snapshot => {
-            void this.refreshSnapshot(snapshot, 'active-workspace-change');
+        this.unsubscribeTracker = this.tracker.onChange(ids => {
+            void this.refreshAll(ids, 'active-workspace-change');
         });
 
         this.intervalHandle = this.setIntervalFn(() => {
@@ -60,11 +60,11 @@ export class ActiveWorkspaceBackgroundRefresher {
     }
 
     async refreshActiveWorkspaces(reason: ActiveWorkspaceRefreshReason): Promise<void> {
-        await this.refreshSnapshot(this.tracker.getSnapshot(), reason);
+        await this.refreshAll(this.tracker.get(), reason);
     }
 
-    private async refreshSnapshot(snapshot: ActiveWorkspaceSnapshot, reason: ActiveWorkspaceRefreshReason): Promise<void> {
-        await Promise.all(snapshot.activeWorkspaceIds.map(workspaceId => this.refreshWorkspaceSafely(workspaceId, reason)));
+    private async refreshAll(workspaceIds: readonly string[], reason: ActiveWorkspaceRefreshReason): Promise<void> {
+        await Promise.all(workspaceIds.map(workspaceId => this.refreshWorkspaceSafely(workspaceId, reason)));
     }
 
     private async refreshWorkspaceSafely(workspaceId: string, reason: ActiveWorkspaceRefreshReason): Promise<void> {
