@@ -53,6 +53,7 @@ const STORES: &[StoreId] = &[
     StoreId::McpClient,
     StoreId::PageSockets,
     StoreId::ServerBrowser,
+    StoreId::Accounts,
     StoreId::TeamsConnection,
     StoreId::TeamsChats,
     StoreId::Whatsapp,

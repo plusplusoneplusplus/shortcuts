@@ -27,6 +27,10 @@
    },
    {
     "host": "ghe.example.com",
+    "login": "dana_corp"
+   },
+   {
+    "host": "ghe.example.com",
     "login": "dana"
    },
    {

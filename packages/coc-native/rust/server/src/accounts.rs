@@ -255,7 +255,7 @@ impl Service {
                 Ok(CreateAccountResponse { sign_in, ..Default::default() })
             }
             Some(Source::GithubCliImport(_)) => {
-                let (imported, failed) = self.import_gh_accounts().await;
+                let (imported, failed) = self.import_gh_accounts().await?;
                 let imported: Result<_, _> = imported.iter().map(connected).collect();
                 let imported = imported.map_err(Failure::Other)?;
                 Ok(CreateAccountResponse { imported, failed, ..Default::default() })
