@@ -87,6 +87,11 @@ describe.skipIf(why !== undefined)(`Choosing the agent without Node${why ? ` [sk
         expect(metadata.autoProviderRouting).toEqual({ requested: true, ...JSON.parse(JSON.stringify(node)) });
     }, 60_000);
 
+    it('fails a chat whose model the picked agent does not have', async () => {
+        const { status, error } = await chat(fallback, { model: { model: 'gpt-6' } });
+        expect({ status, error }).toEqual({ status: 'failed', error: "Model 'gpt-6' is not compatible with Auto-selected provider 'claude'." });
+    }, 60_000);
+
     // Elsewhere this opens a real window.
     it.runIf(process.platform === 'linux')('opens a terminal with it', async () => {
         const opened = await Promise.all([usage, fallback].map(front => call(front, 'ChatService/LaunchTerminal')));
