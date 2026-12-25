@@ -1,0 +1,35 @@
+name: scratch
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  real:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { by: [taskkill, handle], copy: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with: { name: server-build, run-id: 51811435678, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: coc-native-windows-latest, path: packages/coc-native, run-id: 51811435678, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: coc-server-windows-latest, path: packages/coc-native, run-id: 51811435678, github-token: '${{ github.token }}' }
+      - shell: bash
+        run: tar -xzf server-build.tar.gz && rm server-build.tar.gz && rustc -O bystander/main.rs -o bystander.exe
+      - shell: bash
+        working-directory: packages/coc
+        env: { COC_CONFORMANCE_TARGET: rust-front }
+        run: |
+          COC_SERVER_BIN=$(cygpath -wa "$(ls ../coc-native/coc-server.*.exe)"); export COC_SERVER_BIN
+          KILL_LOG=$(cygpath -wa kills.log); export KILL_LOG
+          [ ${{ matrix.by }} = handle ] && export BY_HANDLE=1
+          ../../bystander.exe 420 > by.log & by=$!
+          end=$((SECONDS+390)); n=0
+          while [ $SECONDS -lt $end ]; do timeout 100 npx vitest run test/conformance/rust-front-own-chat-edits.conformance.test.ts 2>&1 | grep -E "Tests |×|exited" ; n=$((n+1)); done
+          wait $by; echo "ROUNDS $n"; cat by.log
+          grep ^KILLED by.log | cut -d' ' -f2 | while read pid; do echo "== $pid"; grep -E "PID $pid( |\))" kills.log; done
+          echo "kills: $(grep -c ^--- kills.log) trees, $(grep -c SUCCESS kills.log) processes"; tail -40 kills.log || true

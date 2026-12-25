@@ -346,7 +346,11 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
             // Windows has no SIGTERM: end the tree, or the Node child outlives its front.
             closing = true;
             if (process.platform === 'win32') {
-                spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+                if (process.env.BY_HANDLE) {child.kill();} else {
+                    const from = Date.now();
+                    const told = spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { encoding: 'utf8', windowsHide: true });
+                    fs.appendFileSync(process.env.KILL_LOG!, `--- taskkill of ${child.pid} from ${from} to ${Date.now()}\n${told.stdout}${told.stderr}`);
+                }
             } else {
                 child.kill('SIGTERM');
             }
