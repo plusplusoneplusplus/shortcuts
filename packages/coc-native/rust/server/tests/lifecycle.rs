@@ -390,12 +390,16 @@ fn runs_without_node_and_says_what_is_missing() {
         assert!(!left.split(", ").any(|name| name == switch), "{switch}: {left}");
     }
 
-    let (status, body) = get(port, "/api/repos/secret-name");
-    assert_eq!(status, 501);
-    assert!(body.contains("runs without Node, which GET /api/repos still needs"), "{body}");
-    assert_eq!(front.line("[coc-server] missing without Node: GET /api/repos"), "");
+    let (status, body) = get(port, "/api/repos/no-such-address");
+    assert_eq!(status, 404);
+    assert!(body.contains("API route not found: /api/repos/no-such-address"), "{body}");
 
     let localhost = IpAddr::from([127, 0, 0, 1]);
+    let (status, body) = post_json(localhost, port, "/some/page/secret-name", "{}");
+    assert_eq!(status, 501);
+    assert!(body.contains("runs without Node, which POST /some/page still needs"), "{body}");
+    assert_eq!(front.line("[coc-server] missing without Node: POST /some/page"), "");
+
     let (status, body) =
         post_json(localhost, port, "/rpc/coc.v1.MessagingService/ListConversations", "{}");
     assert_eq!(status, 501);
