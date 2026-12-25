@@ -1130,8 +1130,9 @@ describe('ConversationTurnBubble — copy button feedback', () => {
 });
 
 describe.each([
-    ['plain text', 'Copy to clipboard', 'copyText', true, false],
-    ['HTML', 'Copy as HTML', 'copyHtmlToClipboard', undefined, new Error('denied')],
+    // copyText never rejects: it resolves true or false and the app shows the shared failure message.
+    ['plain text', 'Copy to clipboard', 'copyText', true, { resolves: false }],
+    ['HTML', 'Copy as HTML', 'copyHtmlToClipboard', undefined, { rejects: new Error('denied') }],
 ] as const)('ConversationTurnBubble copy feedback lifecycle — %s', (_format, title, method, success, failure) => {
     beforeEach(() => {
         vi.restoreAllMocks();
@@ -1186,9 +1187,8 @@ describe.each([
     });
 
     it('does not start feedback when the clipboard write fails', async () => {
-        const error = failure;
-        if (error instanceof Error) vi.mocked(formatUtils[method]).mockRejectedValue(error);
-        else vi.mocked(formatUtils[method]).mockResolvedValue(error as never);
+        if ('rejects' in failure) vi.mocked(formatUtils[method]).mockRejectedValue(failure.rejects);
+        else vi.mocked(formatUtils[method]).mockResolvedValue(failure.resolves as never);
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         render(<ConversationTurnBubble turn={makeTurn()} />);
         const button = screen.getByTitle(title);
@@ -1197,7 +1197,8 @@ describe.each([
         await act(async () => { fireEvent.click(button); });
         expect(button.textContent).toBe(originalLabel);
         expect(vi.getTimerCount()).toBe(0);
-        if (error instanceof Error) expect(log).toHaveBeenCalledWith(expect.stringContaining('Copy'), error);
+        if ('rejects' in failure) expect(log).toHaveBeenCalledWith(expect.stringContaining('Copy'), failure.rejects);
+        else expect(log).not.toHaveBeenCalled();
     });
 });
 
