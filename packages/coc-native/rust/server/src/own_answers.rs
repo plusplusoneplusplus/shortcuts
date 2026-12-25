@@ -38,7 +38,7 @@ use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::agent_tools::Machines;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
-use crate::credentials::{AccountScope, TokenStoreScope};
+use crate::credentials::AccountScope;
 use crate::own_browser::OwnBrowser;
 use crate::own_canvases::OwnCanvases;
 use crate::own_changes::OwnChanges;
@@ -47,6 +47,7 @@ use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
@@ -76,6 +77,16 @@ const API_VERSION: i32 = 55;
 /// Notices for which Node does more than tell the pages, and nothing here does.
 const MORE_IN_NODE: [&str; 2] = ["config-saved", "repo-changed"];
 
+/// Notices for what only Node keeps in memory. Here it is read each time, or
+/// kept by the part that sends the notice.
+const IN_NODES_MEMORY: [&str; 5] = [
+    "remote-servers-listed",
+    "mcp-config-changed",
+    "agent-quota-read",
+    "skills-changed",
+    "repo-preferences-changed",
+];
+
 /// The time an answer gets to reach its caller before a restart.
 const FLUSH: Duration = Duration::from_millis(200);
 
@@ -101,11 +112,15 @@ pub struct OwnAnswers {
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
+    /// What the pages' services ask.
+    pages: Option<OwnPages>,
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
     schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
     places: TurnPlaces,
+    /// Held while [`Self::hear_of_clones`] works.
+    clones_heard: tokio::sync::Mutex<()>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     pub(crate) ends: Option<ChatEnds>,
@@ -173,12 +188,14 @@ impl OwnAnswers {
             schedules: OwnSchedules::new(&stores, changes.clone()),
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
+            clones_heard: Default::default(),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
             peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
             canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
+            pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
             providers,
             identity,
@@ -211,15 +228,27 @@ impl OwnAnswers {
         }
     }
 
-    /// Get the chats' canvas extensions going, which `node` runs.
+    /// Get what is JavaScript going, which `node` runs: the chats' canvas
+    /// extensions, and some language servers once a page needs them.
     pub async fn start_extensions(&self, node: &OsStr) {
+        if let Some(pages) = &self.pages {
+            pages.runs_with(node);
+        }
         if let Some(canvases) = &self.canvases {
             canvases.start(node).await;
         }
     }
 
     /// Go on with what was brought back, now that this server is ready.
-    pub async fn begin(&self) {
+    pub async fn begin(self: &Arc<Self>) {
+        let (clones, this) = (self.places.clones.clone(), Arc::downgrade(self));
+        tokio::spawn(async move {
+            loop {
+                clones.registered().await;
+                let Some(this) = this.upgrade() else { return };
+                this.hear_of_clones().await;
+            }
+        });
         if let Some(peers) = &self.peers {
             peers.start();
         }
@@ -310,6 +339,10 @@ impl OwnAnswers {
             "project-clones" => {
                 Ok(json!({ "hostname": hostname(), "clones": self.places.clones.states() }))
             }
+            "project-clone" => {
+                let (project, item) = (body["projectId"].as_str()?, body["itemId"].as_str()?);
+                self.places.clones.start(project, item).await.map(|()| json!({}))
+            }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "schedule-context" => self.schedule_context(body).await?,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
@@ -318,7 +351,7 @@ impl OwnAnswers {
                 json!({ "dataDir": self.data_dir, "repos": repos })
             }),
             "account-context" => self.account(body["root"].as_str().unwrap_or_default()).await,
-            "github-token-store" => self.token_store().map(|scope| json!(scope)),
+            "github-token-store" => token_store(&self.data_dir).map(|scope| json!(scope)),
             "github-repos" => {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
@@ -367,6 +400,10 @@ impl OwnAnswers {
                     json!({ "chatStyle": style, "browser": browser })
                 })
             }
+            "agent-providers" => self.providers.all(&self.config_file, body["checkSdk"] == true),
+            "provider-install" => {
+                Ok(self.providers.install_plan(body["provider"].as_str().unwrap_or_default()))
+            }
             "queue-provider" => {
                 self.providers.unavailable(body["provider"].as_str().unwrap_or_default())
             }
@@ -409,15 +446,29 @@ impl OwnAnswers {
                 let stop = |chat| self.stop_chat(chat);
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
             }
-            _ => return self.queue(name, body).await,
+            _ => {
+                if let Some(pages) = &self.pages {
+                    if let Some(answer) = pages.answer(name, body).await {
+                        return Some(answer);
+                    }
+                }
+                return self.queue(name, body).await;
+            }
         })
+    }
+
+    /// What follows when repos of a project were cloned and registered.
+    async fn hear_of_clones(&self) {
+        // A turn waits until this is done, whoever does it.
+        let _held = self.clones_heard.lock().await;
+        if self.places.clones.took_new() {
+            self.hear("repo-changed", &json!({})).await;
+        }
     }
 
     /// What follows from the answer to `turn-context`.
     async fn turn_prepared(&self, body: &Value) {
-        if self.places.clones.took_new() {
-            self.hear("repo-changed", &json!({})).await;
-        }
+        self.hear_of_clones().await;
         let turns = self.ends.as_ref().and_then(|ends| ends.turns.get()).cloned();
         let (left, chat) = (body["left"].as_str(), body["chatId"].as_str());
         if let (Some(turns), Some(left), Some(chat)) = (turns, left, chat) {
@@ -619,8 +670,11 @@ impl OwnAnswers {
             peers.given_up(body).await;
             return true;
         }
-        // Only Node's copy of the list needs it.
-        if name == "remote-servers-listed" {
+        if IN_NODES_MEMORY.contains(&name) {
+            return true;
+        }
+        if name == "provider-install" {
+            self.providers.installs(body);
             return true;
         }
         if self.chat_apps.hear(name, body).await.is_some() {
@@ -776,12 +830,7 @@ impl OwnAnswers {
         let (data_dir, root) = (PathBuf::from(&self.data_dir), root.to_owned());
         let of = data_dir.clone();
         let context = self.read(move |database| account_context(database, &of, &root)).await?;
-        Ok(json!(AccountScope { data_dir, token_store: self.token_store()?, context }))
-    }
-
-    fn token_store(&self) -> Result<TokenStoreScope, String> {
-        TokenStoreScope::of(Path::new(&self.data_dir))
-            .map_err(|error| format!("cannot open where the GitHub tokens are: {error}"))
+        Ok(json!(AccountScope { data_dir, token_store: token_store(&self.data_dir)?, context }))
     }
 
     /// `work` on the chat database, away from the runtime's threads.
