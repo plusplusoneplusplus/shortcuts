@@ -1099,14 +1099,39 @@ describe('useGitOperationActions', () => {
         expect(refreshAll).toHaveBeenCalled();
     });
 
-    it('keeps an error until it is dismissed even after a later successful action', async () => {
+    it('keeps a failed pull error through refresh, then clears it on a successful pull', async () => {
         clientFor(WS).git.pull.mockRejectedValueOnce(new Error('conflict'));
-        const { result } = setup();
+        const { result, refreshAll } = setup();
         await act(async () => { await result.current.pull(); });
-        await act(async () => { await result.current.pull(); });
+        expect(refreshAll).toHaveBeenCalled();
         expect(result.current.actionError).toBe('conflict');
-        act(() => result.current.setActionError(null));
+        await act(async () => { await result.current.pull(); });
         expect(result.current.actionError).toBeNull();
+    });
+
+    it.each(['conflictContinue', 'conflictAbort'] as const)('clears a pull error when starting %s', async action => {
+        clientFor(WS).git.pull.mockRejectedValueOnce(new Error('conflict'));
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        try {
+            const { result } = setup({ repoState: { operation: 'rebase', conflictFiles: ['a.ts'] } });
+            await act(async () => { await result.current.pull(); });
+            expect(result.current.actionError).toBe('conflict');
+            await act(async () => { await result.current[action](); });
+            expect(result.current.actionError).toBeNull();
+        } finally { confirmSpy.mockRestore(); }
+    });
+
+    it('shows the latest successful pull output even when another error is present', async () => {
+        vi.useFakeTimers();
+        try {
+            clientFor(WS).git.pull.mockResolvedValue({ jobId: 'pull-output' });
+            clientFor(WS).git.getOperation.mockResolvedValue({ id: 'pull-output', status: 'success', output: 'new output' });
+            const { result } = setup();
+            await act(async () => { await result.current.pull(); });
+            act(() => result.current.setActionError('older error'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+            expect(result.current.actionError).toBe('new output');
+        } finally { vi.useRealTimers(); }
     });
 
     it('continues and aborts the stopped operation, whichever it is, on the server', async () => {

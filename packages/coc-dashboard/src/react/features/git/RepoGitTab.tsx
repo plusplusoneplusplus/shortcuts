@@ -410,7 +410,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                             if (job.status === 'failed') {
                                 actions.setActionError(job.error || tr('git.pullFailed'));
                             } else if (job.output) {
-                                actions.setActionError(previous => previous ?? job.output);
+                                actions.setActionError(job.output);
                             }
                             data.refreshAll();
                         }
@@ -479,6 +479,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         closeContextMenu();
         const orderedCommits = actions.orderOldestFirst(selectedCommits);
         if (orderedCommits.length === 0) return;
+        actions.setActionError(null);
         setCherryPickTarget({ commits: orderedCommits });
     }, [closeContextMenu, actions]);
 
