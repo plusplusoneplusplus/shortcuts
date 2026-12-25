@@ -52,7 +52,9 @@ fn pair() -> Child {
 }
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("leaf") => { let _ = std::io::stdin().read_to_end(&mut vec![]); return }
+        Some("leaf") => { let _ = std::io::stdin().read_to_end(&mut vec![]);
+            // Ends some time while the killer is at work.
+            thread::sleep(Duration::from_millis(std::process::id() as u64 / 4 * 7919 % 400)); return }
         Some("launcher") => {
             let s = Command::new(std::env::current_exe().unwrap()).arg("leaf").status().unwrap();
             std::process::exit(s.code().unwrap_or(9)) }
@@ -60,13 +62,13 @@ fn main() {
     }
     for mode in ["taskkill", "held", "taskkill", "held"] {
         let (tries, dead, left) = (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
-        let until = Instant::now() + Duration::from_secs(100);
+        let (reused, olds) = (AtomicU32::new(0), AtomicU32::new(0)); let until = Instant::now() + Duration::from_secs(110);
         thread::scope(|s| { for _ in 0..6 { s.spawn(|| while Instant::now() < until {
             let mut old = pair(); thread::sleep(Duration::from_millis(150));
             let pid = old.id();
             let kids: Vec<_> = list().into_iter().filter(|r| r.1 == pid).filter_map(|r| open(r.0)).collect();
             drop(old.stdin.take());
-            // PIDs of the old tree must be free again, so keep none of them open.
+            let leaves: Vec<u32> = list().into_iter().filter(|r| r.1 == pid).map(|r| r.0).collect();
             drop(kids);
             let killer = thread::spawn(move || {
                 let mut said = String::new();
@@ -75,17 +77,20 @@ fn main() {
                     said = String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr);
                 } else { end_held(pid) }
                 let _ = old.kill(); let _ = old.wait(); said });
-            let mut new: Vec<Child> = (0..3).map(|_| { let c = pair(); thread::sleep(Duration::from_millis(15)); c }).collect();
+            let mut new: Vec<Child> = (0..12).map(|_| { let c = pair(); thread::sleep(Duration::from_millis(20)); c }).collect();
             let said = killer.join().unwrap(); thread::sleep(Duration::from_millis(100));
+            let all = list();
+            for c in &new { for id in std::iter::once(c.id()).chain(all.iter().filter(|r| r.1 == c.id()).map(|r| r.0)) {
+                if leaves.contains(&id) { reused.fetch_add(1, SeqCst); } } }
             for c in &mut new {
                 tries.fetch_add(1, SeqCst);
                 if let Some(st) = c.try_wait().unwrap() { dead.fetch_add(1, SeqCst);
                     println!("{mode}: new launcher {} ended with {:?}; old {pid}; {}", c.id(), st.code(), said.replace("\r\n", " | ")); }
             }
             for mut c in new { drop(c.stdin.take()); let _ = c.wait(); }
-            let _ = &left;
+            let _ = &left; olds.fetch_add(1, SeqCst);
         }); } });
-        println!("RESULT {mode}: {} new pairs, {} killed", tries.load(SeqCst), dead.load(SeqCst));
+        println!("RESULT {mode}: {} new pairs, {} killed; {} old trees, {} times a new process got an old leaf's PID", tries.load(SeqCst), dead.load(SeqCst), olds.load(SeqCst), reused.load(SeqCst));
         let _ = std::io::stdout().flush();
     }
 }
