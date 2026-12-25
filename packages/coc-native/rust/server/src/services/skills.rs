@@ -843,7 +843,7 @@ fn repo_skills(root: &str) -> Result<String, String> {
 }
 
 /// Whether a folder needs no repo to be found.
-fn stands_alone(host: &Host, folder: &str) -> bool {
+pub(crate) fn stands_alone(host: &Host, folder: &str) -> bool {
     use coc_base::workspace::ExecutionContext::Wsl;
     is_absolute(folder) || matches!(host.resolve_context(Some(folder)), Wsl { .. })
 }

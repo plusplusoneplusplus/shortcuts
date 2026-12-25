@@ -13,8 +13,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { ChatService, ProjectService, RemoteServerKind, SandboxService, ServerService } from '@plusplusoneplusplus/coc-api';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { readSavedProjectExtensions, saveSandboxProjectExtensions } from '@plusplusoneplusplus/coc-native';
+import { getBundledSkillsPath, SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { PluginService } from '../../src/server/plugins';
+import { pluginSnapshotForSandbox } from '../../src/server/sandboxes/sandbox-plugin-snapshot';
+import { projectExtensionsForSandbox } from '../../src/server/workspaces/project-extensions';
 import { mutateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { addChat } from './front-chats';
 import { overHttp, type Stream } from './front-streams';
@@ -34,6 +37,8 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
     let far: RustFront;
     let farId: string;
     let project: string;
+    /** The folder of skills added in the settings of `here`. */
+    let extra: string;
     let store: SqliteProcessStore;
     let watch: Stream;
 
@@ -48,24 +53,11 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         expect(found).toMatchObject({ error: '', chatStatus: 'completed' });
         return { id, chat: found.chatId, workspace: found.workspaceId };
     });
-    /** A sandbox of the other server that is a thread of the project, stored as `like` is: what a thread takes along to start there is still Node's to say. */
-    const threadThere = async (title: string, like: string) => {
-        const { serverIdentity } = JSON.parse(fs.readFileSync(path.join(here.dataDir, 'server-identity.json'), 'utf8')) as { serverIdentity: string };
-        const { sandbox } = await client(SandboxService, far).createSandbox({
-            title, requestId: 'there', repos: [{ url: URL_APP }], origin: { server: serverIdentity, project }, firstChat: { content: title, provider: 'copilot' },
-        });
-        const db = new NativeDatabase(path.join(here.dataDir, 'processes.db'));
-        try {
-            const [{ json }] = db.prepare("SELECT json FROM documents WHERE collection = 'remote-project-chats' AND id = ?").all(like) as { json: string }[];
-            const link = { ...JSON.parse(json) as object, id: 'there', serverId: farId, sandboxId: sandbox!.id, workspaceId: `sandbox-${sandbox!.id}`, processId: `queue_first-${sandbox!.id}`, title };
-            db.prepare("INSERT INTO documents (collection, workspace_id, id, json, updated_at) SELECT collection, workspace_id, 'there', ?, updated_at FROM documents WHERE collection = 'remote-project-chats' AND id = ?").run(JSON.stringify(link), like);
-        } finally {
-            db.close();
-        }
-        await until(async () => expect((await client(SandboxService, far).getSandbox({ id: sandbox!.id })).sandbox?.chats).toMatchObject([{ status: 'completed' }]));
-        // Its server was heard.
-        await until(async () => expect((await client(SandboxService).listSandboxThreads({ projectId: project })).threads.find(one => one.id === 'there')!.baseUrl).toBe(far.url));
-        return listed('there');
+    /** A thread of the project, started on the server `serverId`. */
+    const thread = async (content: string, serverId: string) => {
+        await mutateRepoGroup(here.dataDir, project, file => ({ ...file, runOn: { serverId } }));
+        const { thread: made } = await client(SandboxService).createSandboxThread({ projectId: project, content, title: content });
+        return listed(made!.id);
     };
 
     beforeAll(async () => {
@@ -74,6 +66,8 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
         git('init', '-q', '-b', 'main', app);
         git('-C', app, 'commit', '-q', '--allow-empty', '-m', 'one');
+        extra = path.join(dir, 'extra');
+        fs.mkdirSync(extra);
         const start = (name: string) => {
             const home = path.join(dir, name, 'home');
             // A server says who it is together with the dashboard it serves.
@@ -81,7 +75,9 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
             for (const folder of [home, dashboard]) {fs.mkdirSync(folder, { recursive: true });}
             for (const file of ['bundle.css', 'bundle.js']) {fs.writeFileSync(path.join(dashboard, file), '');}
             git('config', '--file', path.join(home, '.gitconfig'), `url.${app.replace(/\\/g, '/')}.insteadOf`, URL_APP);
-            return startWithoutNode(path.join(dir, name), 'ws', {}, 'sandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\nchat:\n  resolvedThreadArchive:\n    enabled: true\n    days: 7\n');
+            // Goes on the settings' `skills:`, which these follow as they name `terminal:`.
+            const settings = name === 'here' ? `  globalExtraFolders:\n    - ${JSON.stringify(extra)}\n` : '';
+            return startWithoutNode(path.join(dir, name), 'ws', {}, settings + 'terminal:\n  enabled: false\nplugins:\n  enabled: true\nsandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\nchat:\n  resolvedThreadArchive:\n    enabled: true\n    days: 7\n');
         };
         [here, far] = await Promise.all([start('here'), start('far')]);
         store = new SqliteProcessStore({ dbPath: path.join(here.dataDir, 'processes.db') });
@@ -120,15 +116,13 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         await client(ChatService).sendMessage({ chatId: chat!.id, workspaceId: project, text: 'and again' });
         await until(() => expect(notices()).toContainEqual(expect.objectContaining({ chatId: chat!.id, kind: 'project_chat', threadId: chat!.id, body: 'echo: and again' })));
 
-        await mutateRepoGroup(here.dataDir, project, file => ({ ...file, runOn: { serverId: 'local' } }));
-        const made = await client(SandboxService).createSandboxThread({ projectId: project, content: 'hello box', title: 'Box' });
-        const box = await listed(made.thread!.id);
+        const box = await thread('hello box', 'local');
         await until(() => expect(notices()).toContainEqual(expect.objectContaining({ chatId: box.chat, kind: 'thread', threadId: `sandbox:${box.id}` })));
         const card = { questions: [{ question: 'Which branch?', type: 'text' }] };
         await client(ChatService).sendMessage({ chatId: box.chat, workspaceId: box.workspace, text: `call tool ask_user ${JSON.stringify(card)}` });
         await until(() => expect(notices()).toContainEqual(expect.objectContaining({ chatId: box.chat, kind: 'needs_input', body: 'Which branch?' })));
 
-        const there = await threadThere('Far', box.id);
+        const there = await thread('hello far', farId);
         await client(ChatService, far).sendMessage({ chatId: there.chat, workspaceId: there.workspace, text: 'once more' });
         await until(async () => {
             // An open page reads the threads again as they change, which tells of the chat.
@@ -137,17 +131,68 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         });
     }, 120_000);
 
+    it('sends what Node would along with a thread for another server', async () => {
+        const write = (file: string, text: string) => {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, text);
+        };
+        const home = path.join(dir, 'here/home');
+        const plugin = path.join(dir, 'team-plugin');
+        for (const [folder, name] of [[path.join(here.dataDir, 'skills'), 'shared'], [extra, 'shared'], [extra, 'extra'], [extra, 'off'], [path.join(home, 'OneDrive/skills'), 'found']]) {
+            write(path.join(folder, name, 'SKILL.md'), `${name} of ${path.basename(folder)}`);
+        }
+        write(path.join(extra, 'extra/scripts/B.sh'), 'echo b');
+        write(path.join(extra, 'extra/scripts/a.sh'), 'echo a');
+        fs.chmodSync(path.join(extra, 'extra/scripts/a.sh'), 0o755);
+        write(path.join(plugin, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'team-plugin' }));
+        write(path.join(plugin, 'skills/of-plugin/SKILL.md'), 'plugin');
+        await new PluginService(here.dataDir, { tokenFor: async () => ({}) }).install(plugin);
+        const preferences = path.join(here.dataDir, 'preferences.json');
+        const chosen = fs.existsSync(preferences) ? JSON.parse(fs.readFileSync(preferences, 'utf8')) as object : {};
+        write(preferences, JSON.stringify({ ...chosen, globalDisabledSkills: ['off'] }));
+        const { rootPath } = (await store.getWorkspaces()).find(one => one.id === project)!;
+        write(path.join(rootPath, '.github/skills/own/SKILL.md'), 'own');
+        write(path.join(rootPath, '.vscode/mcp.json'), JSON.stringify({ servers: { local: { type: 'stdio', command: 'none', args: [] } } }));
+        await store.updateWorkspace(project, { enabledMcpServers: [], disabledSkills: ['no-such'] });
+
+        // Node reads the same folders.
+        vi.stubEnv('HOME', home);
+        vi.stubEnv('USERPROFILE', home);
+        const snapshot = await pluginSnapshotForSandbox(store, here.dataDir, project, { globalExtraFolders: [extra] });
+        const extensions = await projectExtensionsForSandbox(store, here.dataDir, project);
+        vi.unstubAllEnvs();
+        // This server has none of the skills that CoC ships.
+        const shipped = new Set(fs.readdirSync(getBundledSkillsPath()));
+        snapshot.globalSkills = snapshot.globalSkills.filter(skill => !shipped.has(skill.name));
+        expect(snapshot.globalSkills.map(skill => skill.name)).toEqual(['shared', 'extra', 'found']);
+        expect(extensions).toMatchObject({ mcpServers: { local: { command: 'none' } }, mcpOff: ['local'], skillsOff: ['no-such'], skills: [{ name: 'own' }] });
+
+        const { workspace } = await thread('take these', farId);
+        const kept = path.join(far.dataDir, 'repos', workspace);
+        expect(JSON.parse(fs.readFileSync(path.join(kept, 'sandbox-plugins/snapshot.json'), 'utf8'))).toEqual(snapshot);
+        await saveSandboxProjectExtensions(path.join(dir, 'node'), workspace, extensions!);
+        const saved = (dataDir: string) => {
+            const { skillsDir, ...rest } = readSavedProjectExtensions(dataDir, workspace);
+            return { ...rest, own: fs.readFileSync(path.join(skillsDir!, 'own/SKILL.md'), 'utf8') };
+        };
+        expect(saved(far.dataDir)).toEqual(saved(path.join(dir, 'node')));
+
+        // What the user chose and can't go along keeps the thread from starting.
+        fs.rmSync(extra, { recursive: true });
+        const refused = client(SandboxService).createSandboxThread({ projectId: project, content: 'no', title: 'no' });
+        await expect(refused).rejects.toThrow(`Cannot read configured skill source "${extra}"`);
+    }, 60_000);
+
     it('counts what the project used, and names a server that is away', async () => {
         const usage = () => client(ProjectService).getProjectUsage({ projectId: project });
         const { threads } = await client(SandboxService).listSandboxThreads({ projectId: project });
         const all = await usage();
         expect(all.uncountedServers).toEqual([]);
         const rows = all.threads.map(row => ({ link: row.linkId, server: row.serverLabel, main: row.projectChat, used: row.usage!.totalTokens > 0n }));
-        expect(rows).toHaveLength(3);
+        expect(rows).toHaveLength(4);
         expect(rows).toEqual(expect.arrayContaining([
             { link: '', server: '', main: true, used: true },
-            { link: threads.find(one => one.serverId !== farId)!.id, server: '', main: false, used: true },
-            { link: threads.find(one => one.serverId === farId)!.id, server: 'Far box', main: false, used: true },
+            ...threads.map(one => ({ link: one.id, server: one.serverId === farId ? 'Far box' : '', main: false, used: true })),
         ]));
         expect(all.total!.totalTokens).toBe(all.threads.reduce((sum, row) => sum + row.usage!.totalTokens, 0n));
 

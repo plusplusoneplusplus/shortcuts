@@ -327,13 +327,7 @@ impl ChatReads {
 
     /// The repo's model for quick questions; `None` leaves it to Node.
     async fn note_model(&self, workspace: &str) -> Read<Option<String>> {
-        let data_dir = self.notes_dir(workspace)?;
-        let file = repo_data_path(&data_dir.to_string_lossy(), workspace, "preferences.json");
-        blocking(move || {
-            let preferences = read_repo_preferences(&file, &ToolPolicy::current());
-            Ok(resolve_default_model(&preferences, Some("quickAsk")))
-        })
-        .await
+        quick_model(&self.notes_dir(workspace)?.to_string_lossy(), workspace).await
     }
 
     async fn ask_model(&self, prompt: &str, model: Option<&str>, image: Option<&str>) -> Read<String> {
@@ -353,8 +347,7 @@ impl ChatReads {
     }
 }
 
-/// Copilot's answer. A model its own endpoint does not serve, as a chat's may
-/// be, is replaced by the default one.
+/// Copilot's answer, or why there is none.
 pub(crate) async fn ask_copilot(
     transforms: &Transforms,
     node: &Upstream,
@@ -362,33 +355,58 @@ pub(crate) async fn ask_copilot(
     model: Option<&str>,
     image: Option<&str>,
 ) -> Result<String, String> {
-    let model = model.map(js_trim).filter(|model| !model.is_empty());
     let answer = match image {
         Some(path) => {
-            let model = model.map(str::to_owned);
-            transforms.run_with_picture(node, prompt.to_owned(), model, path, LIMIT).await
+            let model = named_model(model).map(str::to_owned);
+            let prompt = prompt.to_owned();
+            let answer = transforms.run_with_picture(node, prompt, model, path, LIMIT).await;
+            answer.map(|answer| answer.text)
         }
-        None => {
-            let ask = |model: &str| {
-                let (prompt, model) = (prompt.to_owned(), model.to_owned());
-                transforms.run(node, Transform { prompt, model, folder: None, limit: LIMIT })
-            };
-            let model = model.unwrap_or(DEFAULT_MODEL);
-            match ask(model).await {
-                Err(Failure::Unavailable { code: Some(code), .. })
-                    if code == UNSUPPORTED_MODEL && model != DEFAULT_MODEL =>
-                {
-                    ask(DEFAULT_MODEL).await
-                }
-                answer => answer,
-            }
-        }
+        None => ask_text(transforms, node, prompt, model).await,
     };
-    answer.map(|answer| answer.text).map_err(|failure| match failure {
+    answer.map_err(|failure| match failure {
         Failure::TimedOut => format!("Request timed out after {}ms", LIMIT.as_millis()),
         Failure::Unavailable { error, .. } => error.unwrap_or_default(),
         Failure::Failed { error, .. } => error,
     })
+}
+
+fn named_model(model: Option<&str>) -> Option<&str> {
+    model.map(js_trim).filter(|model| !model.is_empty())
+}
+
+/// Copilot's answer to a text. A model its own endpoint does not serve, as a
+/// chat's may be, is replaced by the default one.
+pub(crate) async fn ask_text(
+    transforms: &Transforms,
+    node: &Upstream,
+    prompt: &str,
+    model: Option<&str>,
+) -> Result<String, Failure> {
+    let ask = |model: &str| {
+        let (prompt, model) = (prompt.to_owned(), model.to_owned());
+        transforms.run(node, Transform { prompt, model, folder: None, limit: LIMIT })
+    };
+    let model = named_model(model).unwrap_or(DEFAULT_MODEL);
+    let answer = match ask(model).await {
+        Err(Failure::Unavailable { code: Some(code), .. })
+            if code == UNSUPPORTED_MODEL && model != DEFAULT_MODEL =>
+        {
+            ask(DEFAULT_MODEL).await
+        }
+        answer => answer,
+    };
+    answer.map(|answer| answer.text)
+}
+
+/// The repo's model for quick questions; `None`: the default one.
+pub(crate) async fn quick_model(data_dir: &str, workspace: &str) -> Read<Option<String>> {
+    let file = repo_data_path(data_dir, workspace, "preferences.json");
+    blocking(move || {
+        let preferences = read_repo_preferences(&file, &ToolPolicy::current());
+        Ok(resolve_default_model(&preferences, Some("quickAsk")))
+    })
+    .await
 }
 
 /// A folder that goes with the question it was made for.

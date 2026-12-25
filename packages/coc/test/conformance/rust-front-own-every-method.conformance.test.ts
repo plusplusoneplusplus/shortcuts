@@ -27,20 +27,8 @@ const ORIGIN = 'https://github.com/acme/app.git', ELSEWHERE = 'ssh://git@127.0.0
  * one for something new: give it an answer in coc-server.
  */
 const STILL_NODES = [
-    // Writing a better prompt for an automation.
-    'some kind of request to coc.v1.AutomationService/CreateAutomation',
     // A chat with its place in the queue or a preview of its job.
     'some kind of request to coc.v1.ChatService/GetChat',
-    // A commit as a patch.
-    'some kind of request to coc.v1.GitService/Diff',
-    // Writing a commit message, and pulling all repos of a project.
-    'some kind of request to coc.v1.GitService/Run',
-    // Refusing WhatsApp's chats, which CoC does not show, and saving which messages notify.
-    'some kind of request to coc.v1.MessagingService/GetMessagingStatus',
-    'some kind of request to coc.v1.MessagingService/ListConversations',
-    'some kind of request to coc.v1.MessagingService/ListTeams',
-    'some kind of request to coc.v1.MessagingService/SearchMessages',
-    'some kind of request to coc.v1.MessagingService/UpdateConversation',
     'the query dreams-enabled',
     'the query dreams-idle',
 ];
@@ -151,9 +139,11 @@ const CALLS: Call[] = [
     ...each('GitService/ListBranches', [repo, { ...repo, remote: true }]),
     ['GitService/ListWorktrees', repo],
     ...each('GitService/Run', [
-        { stage: { paths: ['a.txt'] } }, { commit: { message: 'b' } }, { unstage: { paths: ['a.txt'] } }, { stash: {} }, { branchCreate: { name: 'b' } }, { branchSwitch: 'b' }, { fetch: {} }, { pull: {} }, { push: {} },
-        { generateMessage: {} }, { init: {}, notes: true }, { sync: {}, notes: true }, { syncNotesMirror: {} }, { clone: { url: NOWHERE, parentDir: '/nowhere' } }, { pullAll: {} }, { removeWorktree: '/nowhere' },
+        { generateMessage: {} }, { stage: { paths: ['a.txt'] } }, { commit: { message: 'b' } }, { unstage: { paths: ['a.txt'] } }, { stash: {} }, { branchCreate: { name: 'b' } }, { branchSwitch: 'b' }, { fetch: {} }, { pull: {} }, { push: {} },
+        { init: {}, notes: true }, { sync: {}, notes: true }, { syncNotesMirror: {} }, { clone: { url: NOWHERE, parentDir: '/nowhere' } }, { removeWorktree: '/nowhere' },
+        { rebaseReorder: { shas: ['HEAD'] } }, { applyPatch: { patch: 'x' } },
     ].map(what => ({ ...repo, ...what }))),
+    ['GitService/Run', made => ({ repoId: made.project, pullAll: {} })],
     ['GitService/Run', made => ({ ...repo, bindChat: { sha: made.commit, chatId: made.chat } })],
     ['GitService/Run', made => ({ ...repo, freshChat: made.commit })],
     ['GitService/Run', made => ({ ...repo, unbindChat: made.commit })],

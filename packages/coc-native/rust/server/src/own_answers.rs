@@ -514,6 +514,11 @@ impl OwnAnswers {
             }
             _ if name.starts_with("ralph-") => return self.ralph(name, body).await,
             _ if name.starts_with("project-") => return self.project(name, body).await,
+            "sandbox-thread-extras" => {
+                let config = self.stores.settings.as_ref()?.snapshot()?.config;
+                let project = body["projectId"].as_str()?;
+                Ok(self.skills.as_ref()?.thread_extras(project, &config).await)
+            }
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
                 if name == "sandbox-threads-listed" {

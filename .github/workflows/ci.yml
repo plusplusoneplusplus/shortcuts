@@ -269,8 +269,10 @@ jobs:
     # MAIN_JOB_GROUP: on a push to main, one group per job and OS (see the
     # workflow's concurrency); elsewhere a group of this run's own, which
     # holds nothing back.
+    # Each job writes its own id: github.job is empty in a job's concurrency,
+    # so the warm jobs of one OS would share a group and cancel each other.
     concurrency:
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', github.job, matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, github.job, matrix.os) }}
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'node-modules-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'node-modules-warm', matrix.os) }}
       cancel-in-progress: false
     if: github.event_name == 'push'
     strategy:
@@ -305,7 +307,7 @@ jobs:
   coc-native:
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', github.job, matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, github.job, matrix.os) }}
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native', matrix.os) }}
       cancel-in-progress: false
     needs: [changes]
     # Everything that boots the server waits on this job, so a docs-only pull
@@ -541,7 +543,7 @@ jobs:
     name: coc-native (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', github.job, matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, github.job, matrix.os) }}
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-linux', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-linux', matrix.os) }}
       cancel-in-progress: false
     # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
     # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
@@ -566,7 +568,7 @@ jobs:
     name: coc-native-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', github.job, matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, github.job, matrix.os) }}
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-macos', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-macos', matrix.os) }}
       cancel-in-progress: false
     needs: [changes]
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'
@@ -651,7 +653,7 @@ jobs:
   native-rust-warm:
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', github.job, matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, github.job, matrix.os) }}
+      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'native-rust-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'native-rust-warm', matrix.os) }}
       cancel-in-progress: false
     # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
     # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
