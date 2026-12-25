@@ -289,7 +289,9 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         }, 60_000);
 
         it('turning extensions off stops them, and on again brings the canvases back', async () => {
-            const { url, canvasId } = await open({ instanceId: 'one' });
+            const opened = await open({ instanceId: 'one' });
+            expect(opened).toMatchObject({ success: true });
+            const { url, canvasId } = opened;
             const kept = tools();
             enabled = false;
             await hosts.syncConfig();

@@ -207,7 +207,8 @@ impl CodexClient {
     }
 
     /// Steer the running turn of `thread_id` with SDK-style `input` (JSON
-    /// text). `false` when no turn is live or Codex refused.
+    /// text). A turn that is just starting gets it once it runs. `false` when
+    /// no turn is live or Codex refused.
     pub fn steer(&self, thread_id: String, input: String) -> oneshot::Receiver<bool> {
         let (reply, rx) = oneshot::channel();
         self.send(Message::Steer(thread_id, input, reply));
@@ -337,6 +338,8 @@ struct Turn {
     out: Vec<TurnOutput>,
     /// Command approvals asked of the caller, by approval id: the request's id.
     approvals: HashMap<u64, String>,
+    /// Steers that came while `turn/start` waits for its answer.
+    early_steers: Vec<(String, oneshot::Sender<bool>)>,
     at_work: Option<AtWork>,
 }
 
@@ -921,6 +924,7 @@ impl Actor {
                 turn_id: None,
                 out: Vec::new(),
                 approvals: HashMap::new(),
+                early_steers: Vec::new(),
                 at_work: None,
             },
         );
@@ -1032,12 +1036,13 @@ impl Actor {
             return;
         };
         let thread_id = turn.thread_id.clone().unwrap_or_default();
+        let early_steers = std::mem::take(&mut turn.early_steers);
         self.active
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(thread_id.clone(), turn_id.clone());
         turn.phase = Phase::Running;
-        turn.translator = Some(CodexTurn::new(thread_id, turn_id.clone()));
+        turn.translator = Some(CodexTurn::new(thread_id.clone(), turn_id.clone()));
         turn.turn_id = Some(turn_id);
         let buffered = std::mem::take(&mut turn.buffer);
         let mut end = None;
@@ -1051,7 +1056,15 @@ impl Actor {
         match end {
             Some(end) => self.end(id, end),
             None if cancelled => self.interrupt(id),
-            None => {}
+            None => {
+                for (input, reply) in early_steers {
+                    self.steer(thread_id.clone(), input, reply);
+                }
+                return;
+            }
+        }
+        for (_, reply) in early_steers {
+            let _ = reply.send(false);
         }
     }
 
@@ -1085,6 +1098,13 @@ impl Actor {
     }
 
     fn steer(&mut self, thread_id: String, input: String, reply: oneshot::Sender<bool>) {
+        let starting = self.turns.values_mut().find(|turn| {
+            matches!(turn.phase, Phase::Starting) && turn.thread_id.as_ref() == Some(&thread_id)
+        });
+        if let Some(turn) = starting {
+            turn.early_steers.push((input, reply));
+            return;
+        }
         let turn_id =
             self.active.lock().unwrap_or_else(|e| e.into_inner()).get(&thread_id).cloned();
         let alive = self.live.as_ref().is_some_and(|live| live.alive && live.ready);
@@ -1149,6 +1169,9 @@ impl Actor {
             if let Some(thread_id) = &turn.thread_id {
                 self.loaded.remove(thread_id);
             }
+        }
+        for (_, reply) in std::mem::take(&mut turn.early_steers) {
+            let _ = reply.send(false);
         }
         if let Some(live) = &self.live {
             for request in turn.approvals.values() {

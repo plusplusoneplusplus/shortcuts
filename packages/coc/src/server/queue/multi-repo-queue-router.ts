@@ -480,6 +480,10 @@ export class MultiRepoQueueRouter extends EventEmitter {
         throw new Error(`Process not found: ${processId}`);
     }
 
+    steerOnceStarted(processId: string, pendingMessageId: string): void {
+        void this.withOwnerBridge(processId, async bridge => bridge.steerOnceStarted?.(processId, pendingMessageId));
+    }
+
     /**
      * Steer a running process by injecting an immediate message.
      * Searches across all per-repo bridges for the process.

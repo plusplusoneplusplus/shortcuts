@@ -44,7 +44,7 @@ describe.skipIf(skip)('shared browser-control page in real Electron', () => {
             // The AI cursor is on screen, yet the agent's screenshot, snapshot and read never contain it.
             expect(result.cursor).toMatchObject({
                 hosts: 1, point: true, snapshotHasOverlay: false, readHasOverlay: false, refsStable: true,
-                agentCursorPixels: 0, agentPagePixels: 0,
+                agentCursorPixels: 0, agentPageChanges: [],
             });
             expect(result.cursor.visibleCursorPixels).toBeGreaterThan(20);
             expect(result.report.events).toContainEqual({ type: 'input', trusted: true });

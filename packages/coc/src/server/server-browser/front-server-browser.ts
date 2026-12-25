@@ -21,7 +21,7 @@ export class FrontServerBrowser {
     readonly handleUpgrade;
     readonly closeAll;
 
-    constructor(private readonly settings: () => ServerBrowserSettings, private readonly channel: Channel = internalChannel()) {
+    constructor(readonly settings: () => ServerBrowserSettings, private readonly channel: Channel = internalChannel()) {
         this.sockets = createFrontSockets('browser', channel);
         ({ handleUpgrade: this.handleUpgrade, closeAll: this.closeAll } = this.sockets);
     }
@@ -59,14 +59,14 @@ export function serverBrowserFrontRegistration({ serverBrowser, store, dataDir }
 }): FrontRegistration {
     return {
         queries: {
-            /** Whether a chat is of a workspace, so that its pages may be watched there, and the folder its app runs in until it is done. */
+            /** Whether a chat is of a workspace, so that its pages may be watched there, the folder its app runs in until it is done, and the browser's settings now. */
             'browser-chat': async ({ workspaceId, processId }) => {
                 if (typeof workspaceId !== 'string' || typeof processId !== 'string') {return undefined;}
                 const process = await store.getProcess(processId, workspaceId).catch(() => undefined);
-                if (process?.metadata?.workspaceId !== workspaceId) {return { known: false };}
+                if (process?.metadata?.workspaceId !== workspaceId) {return { known: false, settings: serverBrowser?.settings() };}
                 const { threadResolution } = process.metadata as { threadResolution?: { resolved?: boolean } };
                 const folder = process.workingDirectory ?? (await store.getWorkspaces()).find(({ id }) => id === workspaceId)?.rootPath;
-                return { known: true, done: threadResolution?.resolved === true || process.archived === true, folder, dataDir };
+                return { known: true, done: threadResolution?.resolved === true || process.archived === true, folder, dataDir, settings: serverBrowser?.settings() };
             },
         },
         streams: {
