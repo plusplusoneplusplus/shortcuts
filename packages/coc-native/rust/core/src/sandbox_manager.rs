@@ -556,11 +556,17 @@ pub fn disk_shortfall(
     if fits_disk(free, held, bytes, reserve) {
         return None;
     }
+    let available = format_gb((free - held).max(0.0));
+    let kept = format_gb(reserve);
+    // A checkout this small is not the reason the disk is full.
+    if bytes < 0.01 * 1024f64.powi(3) {
+        return Some(format!(
+            "Not enough disk space: {available} is free at {location}, but {kept} must stay free (Admin > Sandboxes)"
+        ));
+    }
     Some(format!(
-        "Not enough disk space: the checkouts need {}, {} is free at {location}, and {} must stay free (Admin > Sandboxes)",
+        "Not enough disk space: the checkouts need {}, {available} is free at {location}, and {kept} must stay free (Admin > Sandboxes)",
         format_gb(bytes),
-        format_gb((free - held).max(0.0)),
-        format_gb(reserve),
     ))
 }
 
