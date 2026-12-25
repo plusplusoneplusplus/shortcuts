@@ -22,7 +22,7 @@ describe('agentProvidersApi over ExtensionService providers', () => {
         fetchMock.mockResolvedValueOnce(connectResponse({
             extensions: [
                 { id: 'provider:copilot', name: 'Copilot', enabled: true, agentProvider: { available: true, locked: true } },
-                { id: 'provider:codex', name: 'Codex', enabled: true, agentProvider: { unavailableReason: 'not signed in', installStatus: 'installed' } },
+                { id: 'provider:codex', name: 'Codex', enabled: true, agentProvider: { unavailableReason: 'not signed in', installStatus: 'installed', toolVersion: '0.179.0' } },
                 { id: 'provider:claude', name: 'Claude', agentProvider: { installStatus: 'not-installed' } },
             ],
         }));
@@ -30,7 +30,7 @@ describe('agentProvidersApi over ExtensionService providers', () => {
         expect(call()).toEqual({ url: `${RPC}ListExtensions`, body: { kinds: ['EXTENSION_KIND_PROVIDER'] } });
         expect(res.providers).toEqual([
             { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
-            { id: 'codex', label: 'Codex', enabled: true, available: false, reason: 'not signed in', installStatus: 'installed' },
+            { id: 'codex', label: 'Codex', enabled: true, available: false, reason: 'not signed in', installStatus: 'installed', toolVersion: '0.179.0' },
             { id: 'claude', label: 'Claude', enabled: false, available: false, installStatus: 'not-installed' },
         ]);
     });

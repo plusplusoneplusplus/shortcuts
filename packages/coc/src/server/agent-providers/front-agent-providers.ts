@@ -8,7 +8,7 @@ import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-share
 import type { AgentLaunch } from '../../agents/server-agent-catalog';
 import { launchOrError, serverAgentQuota, type QuotaAsk } from '../../agents/server-agent-catalog';
 import type { FrontRegistration } from '../front-events';
-import { getResolvedInstallState, noteProviderInstall, providerInstallPlan, type ProviderInstallState } from '../providers/provider-install';
+import { getResolvedInstallState, noteProviderInstall, providerInstallPlan, providerToolVersion, type ProviderInstallState } from '../providers/provider-install';
 import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
 import { buildAgentProvidersResponse, clearProviderModelCache, listProviderModels, type AgentProvidersRouteContext } from './agent-providers-routes';
 
@@ -74,6 +74,7 @@ export function agentProvidersFrontRegistration({ agentProviders: deps }: { agen
                         locked: locked === true,
                         installStatus: installStatus ?? '',
                         installError: installStatus === 'install-failed' ? getResolvedInstallState(id).error ?? '' : '',
+                        toolVersion: providerToolVersion(id),
                         sdkAvailable: sdks?.[id]?.available ?? false,
                         sdkError: sdks?.[id]?.error ?? '',
                         launch: asks.find(ask => ask.id === id)?.launch,

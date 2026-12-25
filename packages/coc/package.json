@@ -64,7 +64,7 @@
     "@connectrpc/connect-node": "^2.4.1",
     "@github/copilot-sdk": "1.0.34",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "@openai/codex-sdk": "^0.179.0",
+    "@openai/codex-sdk": "0.179.0",
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
