@@ -31,6 +31,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
+use coc_native_core::linked_prs::plans::Plans;
 use coc_native_core::processes::relay_sender::is_orchestrator;
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
@@ -498,7 +499,8 @@ impl PrWatches {
     }
 
     /// Watch the pull request a project thread opened, conflicts included, unless
-    /// that was done before: a watch that was turned off since stays off.
+    /// that was done before: a watch that was turned off since stays off. A plan
+    /// of linked pull requests asks its threads for these fixes itself.
     pub async fn create_once(
         &self,
         workspace: String,
@@ -516,6 +518,9 @@ impl PrWatches {
         // The watch and the note that it was made are one write: a restart in
         // between would turn a watch on again that a person turned off.
         let made = self.add(move |database| {
+            if in_linked_plan(database, &workspace)? {
+                return Ok(None);
+            }
             trigger::ensure_auto_repair_table(database)?;
             if trigger::auto_repair_armed(database, &origin, &pr, &task)? {
                 return Ok(None);
@@ -1077,6 +1082,13 @@ fn sandbox_gone(database: &Database, workspace: &str) -> Result<bool, Error> {
     let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
     let record = sandbox_record(database, sandbox).map_err(Error::InvalidArgument)?;
     Ok(record.is_nullish() || record.prop("status") == Js::str("removed"))
+}
+
+/// Whether the workspace is the sandbox of a part of an open linked plan.
+fn in_linked_plan(database: &Database, workspace: &str) -> Result<bool, Error> {
+    let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
+    let plans = Plans::new(database.clone()).map_err(Error::InvalidArgument)?;
+    plans.has_thread(sandbox).map_err(Error::InvalidArgument)
 }
 
 /// A look that read the pull request ends a run of failed ones.
