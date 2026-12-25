@@ -1231,13 +1231,13 @@ async fn list_repos(
 /// Which build of coc this is: its `server/core/build-info.js`, written by the
 /// build, else `dev` as in coc's `server/core/build-metadata.ts`.
 #[derive(Debug, PartialEq, Eq)]
-struct Build {
-    version: String,
+pub(crate) struct Build {
+    pub(crate) version: String,
     commit: String,
 }
 
 impl Build {
-    fn read(dist: &Path) -> Result<Self, String> {
+    pub(crate) fn read(dist: &Path) -> Result<Self, String> {
         let file = dist.join("server").join("core").join("build-info.js");
         let text = match std::fs::read_to_string(&file) {
             Ok(text) => text,
