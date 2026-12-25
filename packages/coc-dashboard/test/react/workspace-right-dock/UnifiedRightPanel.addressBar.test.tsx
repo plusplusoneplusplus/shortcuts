@@ -488,19 +488,13 @@ describe('UnifiedRightPanel Terminal and Settings entry points', () => {
 
 });
 
-describe('UnifiedRightPanel — pages of another repo in the panel', () => {
+describe('UnifiedRightPanel — Notes of another repo in the panel', () => {
     it('shows the notes of the repo that owns the Notes tab, not the panel\'s own', () => {
         seed(WS, browserOpenInput({ ownerWorkspaceId: 'ws-2', ownerRoutingRef: 'remote:server-a:ws-2', chatId: 'chat-1' }, 'coc://notes/a.md'));
         renderPanel();
         const notes = screen.getByTestId('mock-notes');
         expect(notes.textContent).toBe('notes:ws-2');
         expect(notes.getAttribute('data-path')).toBe('a.md');
-    });
-
-    it('does not show the panel\'s settings in a Settings tab of another repo', () => {
-        seed(WS, browserOpenInput({ ownerWorkspaceId: 'ws-2', chatId: 'chat-1' }, 'coc://settings'));
-        renderPanel();
-        expect(screen.queryByTestId('settings-page')).toBeNull();
     });
 });
 

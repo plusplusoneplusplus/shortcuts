@@ -1808,8 +1808,7 @@ export function UnifiedRightPanel({
     const settingsAvailable = settingsOwner === (routingRef ?? workspaceId);
     const resolveCocPage = useCallback((address: CocAddress, tab: { id?: string; ownerWorkspaceId: string; ownerRoutingRef?: string | null; browserChatId?: string; repoLabel?: string }): CocPage | string => {
         if (address.kind === 'settings') {
-            const ownTab = (tab.ownerRoutingRef ?? tab.ownerWorkspaceId) === (routingRef ?? workspaceId);
-            return settingsAvailable && ownTab ? { kind: 'settings', ownerKey: routingRef ?? workspaceId } : tr('repoDetail.settingsIsNotAvailableForThis');
+            return settingsAvailable ? { kind: 'settings', ownerKey: routingRef ?? workspaceId } : tr('repoDetail.settingsIsNotAvailableForThis');
         }
         if (address.kind === 'terminal') {
             return { kind: 'terminal', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef };
