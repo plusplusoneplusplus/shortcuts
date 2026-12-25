@@ -11,6 +11,22 @@ use base64::Engine;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::workspaces::{my_work, project_files, server_fs, Outcome};
 
+#[test]
+fn project_text_writes_refuse_invalid_utf8_but_binary_writes_still_work() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("file.txt");
+    let root = root.path().to_str().unwrap();
+    let original = b"needle caf\xe9\n";
+    fs::write(&path, original).unwrap();
+    let error = project_files::write_text(root, "file.txt", "replacement").unwrap_err();
+    assert_eq!(error.message, "File is not UTF-8 text");
+    assert_eq!(fs::read(&path).unwrap(), original);
+    project_files::write(root, "file.txt", b"\xff\0").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"\xff\0");
+    project_files::write_text(root, "new.txt", "new").unwrap();
+    assert_eq!(fs::read(root.to_owned() + "/new.txt").unwrap(), b"new");
+}
+
 fn items(value: &Js) -> Vec<Js> {
     match value {
         Js::Arr(items) => items.clone(),

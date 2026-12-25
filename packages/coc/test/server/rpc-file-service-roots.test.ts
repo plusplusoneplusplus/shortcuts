@@ -30,8 +30,8 @@ describe('FileService repo root', () => {
         },
         listFilesRecursive: async (...args: unknown[]) => { calls.push(['files', ...args]); return { files: ['a.ts', 'src/b.ts'], truncated: false }; },
         readBlob: async (_id: string, p: string) => {
-            if (p === 'logo.png') {return { content: 'iVBO', encoding: 'base64', mimeType: 'image/png' };}
-            if (p === 'README.md') {return { content: '# hi', encoding: 'utf-8', mimeType: 'text/markdown' };}
+            if (p === 'logo.png') {return { content: 'iVBO', encoding: 'base64', invalidUtf8: false, mimeType: 'image/png' };}
+            if (p === 'README.md') {return { content: '# hi', encoding: 'utf-8', invalidUtf8: false, mimeType: 'text/markdown' };}
             if (p === 'dir') {throw new Error('Not a file: dir');}
             throw notFound();
         },
@@ -93,7 +93,7 @@ describe('FileService repo root', () => {
             readBlob: async () => {
                 const bytes = fs.readFileSync(target);
                 const binary = bytes.includes(0);
-                return { content: bytes.toString(binary ? 'base64' : 'utf8'), encoding: binary ? 'base64' : 'utf-8', mimeType: 'text/plain' };
+                return { content: bytes.toString(binary ? 'base64' : 'utf8'), encoding: binary ? 'base64' : 'utf-8', invalidUtf8: false, mimeType: 'text/plain' };
             },
             writeBlob: async (_id: string, _path: string, content: string) => { fs.writeFileSync(target, content); },
         } as RepoTreeService });

@@ -47,7 +47,7 @@ vi.mock('../../../../src/react/features/language-servers/useLanguageDocument', (
 
 // Mock MonacoFileEditor since Monaco requires a real DOM/worker environment
 vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', () => ({
-    MonacoFileEditor: ({ value, language, selectionContext, onChange, onSave, revealLine, revealColumn, revealNonce, onModelMount }: any) => {
+    MonacoFileEditor: ({ value, language, selectionContext, onChange, onSave, readOnly, revealLine, revealColumn, revealNonce, onModelMount }: any) => {
         mockMonaco.onSave = onSave;
         mockMonaco.onModelMount = onModelMount;
         mockMonaco.saveAction ??= () => mockMonaco.onSave?.();
@@ -57,6 +57,7 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', 
                 <textarea
                     data-testid="mock-monaco-textarea"
                     value={value}
+                    readOnly={readOnly}
                     onChange={(e) => onChange(e.target.value)}
                 />
                 {onSave && <button data-testid="mock-monaco-save" onClick={onSave}>Save</button>}
@@ -136,7 +137,7 @@ describe('PreviewPane', () => {
         expect(JSON.parse(screen.getByTestId('mock-monaco-editor').getAttribute('data-selection-context')!)).toEqual({ workspaceId: 'r1', filePath: 'src/app.ts', destinationId: 'r1' });
     });
 
-    it('shows invalid UTF-8 text read-only without mounting an editor', async () => {
+    it('shows invalid UTF-8 text in a read-only editor with an explanation', async () => {
         mockExplorerApi.readBlob.mockResolvedValue({
             content: 'needle caf\uFFFD',
             encoding: 'utf-8',
@@ -146,8 +147,11 @@ describe('PreviewPane', () => {
 
         render(<PreviewPane repoId="r1" filePath="latin1.txt" fileName="latin1.txt" />);
 
-        expect(await screen.findByTestId('preview-invalid-utf8')).toHaveTextContent('File is not UTF-8 text');
-        expect(screen.queryByTestId('mock-monaco-editor')).not.toBeInTheDocument();
+        expect(await screen.findByTestId('preview-invalid-utf8')).toHaveTextContent("This file isn't UTF-8 text, so CoC can't edit it. Characters it can't read are shown as �.");
+        expect(screen.getByTestId('mock-monaco-textarea')).toHaveValue('needle caf\uFFFD');
+        expect(screen.getByTestId('mock-monaco-textarea')).toHaveAttribute('readonly');
+        expect(screen.queryByTestId('save-btn')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('mock-monaco-save')).not.toBeInTheDocument();
         expect(mockMonaco.onSave).toBeUndefined();
     });
 

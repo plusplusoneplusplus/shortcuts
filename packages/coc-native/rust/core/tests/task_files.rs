@@ -31,6 +31,30 @@ fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()
 }
 
+#[test]
+fn invalid_utf8_task_text_is_readable_but_cannot_be_saved_or_changed() {
+    let world = World::new(&json!({}));
+    let repo = world.repo(&json!("ws-a"));
+    let path = world.at("data/repos/ws-a/tasks/one.md");
+    let original = b"needle caf\xe9\n";
+    fs::write(&path, original).unwrap();
+    let read = repo.read("one.md", "").unwrap();
+    assert!(read.invalid_utf8);
+    assert_eq!(read.content, "needle caf\u{fffd}\n");
+    for expected in [None, Some(read.mtime), Some(0.0)] {
+        assert_eq!(
+            repo.write("one.md", "replacement", expected, "").unwrap_err(),
+            Failure::Refused(Refusal { status_code: 400, error: "File is not UTF-8 text".into() })
+        );
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+    assert_eq!(
+        repo.set_status("one.md", "done").unwrap_err(),
+        Failure::Refused(Refusal { status_code: 400, error: "File is not UTF-8 text".into() })
+    );
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
 fn members(v: &Value) -> Vec<MemberRoot> {
     list(v)
         .map(|m| MemberRoot {
@@ -196,7 +220,7 @@ fn run_op(world: &World, op: &str, args: &Value) -> Map<String, Value> {
         "tree" => Ok(shape(world, &repo.tree())),
         "rootPath" => repo.named_root(&arg(1)).map(|p| json!(world.scrub(&p))),
         "read" => repo.read(&arg(1), &arg(2)).map(
-            |TaskText { content, mtime }| json!({ "content": content, "mtime": mtime as i64 }),
+            |TaskText { content, mtime, .. }| json!({ "content": content, "mtime": mtime as i64 }),
         ),
         "write" => match repo.write(&arg(1), &arg(2), args[3].as_f64(), &arg(4)) {
             Ok(WriteOutcome::Written(_)) => Ok(json!({ "mtime": "number" })),

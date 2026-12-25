@@ -158,6 +158,7 @@ impl Notes {
             Ok(GetFileResponse {
                 file: Some(page(path, note.mtime_ms, note.content.len())),
                 content: note.content,
+                invalid_utf8: note.invalid_utf8,
                 mime_type: "text/markdown".to_owned(),
                 ..Default::default()
             })
@@ -465,6 +466,7 @@ fn content_error(error: ContentError) -> Answer {
     match error {
         ContentError::Denied(denied) => answer(denied.status_code, denied.error),
         ContentError::NotFound => answer(404, "File not found".to_owned()),
+        ContentError::InvalidUtf8 => answer(400, "File is not UTF-8 text".to_owned()),
         ContentError::Io(error) => answer(500, error.to_string()),
     }
 }

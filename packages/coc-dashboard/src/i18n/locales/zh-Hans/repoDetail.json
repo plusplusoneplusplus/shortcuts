@@ -141,7 +141,7 @@
     "theFilePanelIsUnavailableIn": "文件面板在此视图中不可用。",
     "theRepositoryOwnerIsOffline": "仓库所属服务器已离线。",
     "sourcePreviewIsUnavailableForBinary": "二进制文件无法预览源文件。",
-    "fileIsNotUtf8Text": "文件不是 UTF-8 文本",
+    "fileIsNotUtf8Text": "此文件不是 UTF-8 文本，因此 CoC 无法编辑。无法读取的字符显示为 �。",
     "thisFileChangedSinceTheSearch": "此文件在搜索后已更改。请重新搜索。",
     "thisFileIsNoLongerAvailable": "此文件已不可用。请重新搜索。",
     "theRepositoryOwnerIsOfflineReconnect": "仓库所属服务器已离线。请重新连接后再试。",

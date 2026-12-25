@@ -108,6 +108,14 @@ fn read_replaces_invalid_utf8_the_way_node_does() {
     let note = read_note(root.path(), "broken.md", selected_root()).expect("read");
 
     assert_eq!(note.content, "ok\u{fffd}!");
+    assert!(note.invalid_utf8);
+    for expected in [None, Some(note.mtime_ms), Some(0.0)] {
+        assert!(matches!(
+            write_note(root.path(), "broken.md", "replacement", expected, selected_root()),
+            Err(ContentError::InvalidUtf8)
+        ));
+        assert_eq!(fs::read(&target).unwrap(), [b'o', b'k', 0xff, b'!']);
+    }
 }
 
 #[test]
