@@ -49,6 +49,7 @@ use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
+use crate::own_phones::OwnPhones;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
@@ -118,7 +119,7 @@ pub struct OwnAnswers {
     sandboxes: Option<OwnSandboxes>,
     schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
-    places: TurnPlaces,
+    pub(crate) places: TurnPlaces,
     /// Held while [`Self::hear_of_clones`] works.
     clones_heard: tokio::sync::Mutex<()>,
     recovery: Option<RestartRecovery>,
@@ -133,6 +134,7 @@ pub struct OwnAnswers {
     restart: Notify,
     /// For the pages' browsers and the server's own.
     pub(crate) browser: OwnBrowser,
+    phones: OwnPhones,
     pub(crate) canvases: Option<OwnCanvases>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -194,6 +196,7 @@ impl OwnAnswers {
             ends: ChatEnds::new(&stores),
             peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
+            phones: OwnPhones::new(&stores, identity.clone()),
             canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
@@ -226,6 +229,11 @@ impl OwnAnswers {
             Some(peers) => peers.open().await,
             None => Ok(()),
         }
+    }
+
+    /// Open the ways in for phones to this server, which listens on `port`.
+    pub async fn open_phones(&self, port: u16) -> Result<(), String> {
+        self.phones.open(&self.data_dir, &self.host, port).await
     }
 
     /// Get what is JavaScript going, which `node` runs: the chats' canvas
@@ -345,6 +353,7 @@ impl OwnAnswers {
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "schedule-context" => self.schedule_context(body).await?,
+            "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
@@ -364,6 +373,7 @@ impl OwnAnswers {
                 };
                 self.browser.chat(body, root).await
             }
+            "pairing-door" => self.phones.door(&body["mode"]).await,
             "canvas-extension-folders" => self.canvases.as_ref()?.folders(body).await,
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
@@ -442,6 +452,7 @@ impl OwnAnswers {
             _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
                 return self.chat_apps.answer(name, body).await;
             }
+            _ if name.starts_with("ralph-") => return self.ralph(name, body).await,
             _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
@@ -687,6 +698,10 @@ impl OwnAnswers {
         }
         if let ("message-delivered", Some(chat)) = (name, body["chatId"].as_str()) {
             self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
+            return true;
+        }
+        if name == "pairing-idle" {
+            self.phones.idle().await;
             return true;
         }
         if let ("chat-deleted", Some(chat)) = (name, body["chat"].as_str()) {
