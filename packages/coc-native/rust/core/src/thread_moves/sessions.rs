@@ -229,9 +229,13 @@ mod tests {
         let (dir, from, to, packed) = places();
         // A copy from an earlier stay.
         write(&from.join(format!("-an-older-place/{ID}.jsonl")), "old");
-        write(&from.join(format!("-old-place/{ID}.jsonl")), "history");
-        write(&from.join(format!("-old-place/{ID}/subagents/a.jsonl")), "helper");
-        write(&from.join("-old-place/other.jsonl"), "someone else's");
+        // On Windows the path, and so the name, starts with a drive.
+        let old = claude_folder(&real_path("/old/place")).unwrap();
+        assert!(old.ends_with("-old-place"));
+        let old = from.join(old);
+        write(&old.join(format!("{ID}.jsonl")), "history");
+        write(&old.join(format!("{ID}/subagents/a.jsonl")), "helper");
+        write(&old.join("other.jsonl"), "someone else's");
         Store::Claude(from).pack(ID, "/old/place", &packed).unwrap();
 
         let cwd = dir.path().join("sandboxes/sb_1/my app");
