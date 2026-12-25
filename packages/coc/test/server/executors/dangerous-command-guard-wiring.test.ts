@@ -29,11 +29,12 @@ const matcher: DangerousCommandMatcher = (command) =>
  * One turn's ask-user channel, plus the handles the wiring reaches through.
  * `emitted` is what a connected SPA would receive on the `ask-user` SSE event.
  */
-function makeTurn(opts: { askUserEnabled?: boolean; isInteractive?: () => boolean } = {}) {
+function makeTurn(opts: { askUserEnabled?: boolean; isInteractive?: () => boolean; signal?: AbortSignal } = {}) {
     const emitted: AskUserSSEPayload[] = [];
     const deps: AskUserToolDeps = {
         emitQuestions: (payloads) => { emitted.push(...payloads); },
         computeTurnIndex: () => 3,
+        signal: opts.signal,
         ...(opts.isInteractive ? { isInteractive: opts.isInteractive } : {}),
     };
     const addon = buildAskUserAddon(opts.askUserEnabled ?? true, deps);
@@ -45,6 +46,30 @@ function screen(guard: ReturnType<typeof buildDangerousCommandGuardWiring>, comm
 }
 
 describe('buildDangerousCommandGuardWiring', () => {
+    it('lets nothing that matches run once the turn is stopped', async () => {
+        const stop = new AbortController();
+        const { emitted, addon } = makeTurn({ signal: stop.signal });
+        const approvals = new DangerousCommandSessionApprovals();
+        const guard = buildDangerousCommandGuardWiring({
+            processId: 'p1', enabled: true, isInteractive: () => true, signal: stop.signal, approvals,
+            getAskApproval: () => addon.askApproval,
+        });
+        const waits = screen(guard);
+        await vi.waitFor(() => expect(emitted).toHaveLength(1));
+        stop.abort();
+        expect(addon.answerQuestion(emitted[0].questionId, 'approve-session')).toBe(false);
+        await expect(waits).resolves.toMatchObject({ allowed: false });
+
+        // Nor a later one, asked about or approved before.
+        await expect(addon.askApproval({
+            kind: 'dangerous-command', command: 'rm -rf /', ruleId: 'r', description: 'd', matchedSegment: 'rm -rf /',
+        })).resolves.toBe('deny');
+        approvals.add('p1', 'rm-recursive-dangerous-target');
+        await expect(screen(guard)).resolves.toMatchObject({ allowed: false });
+        await expect(screen(guard, 'ls')).resolves.toEqual({ allowed: true });
+        expect(emitted).toHaveLength(1);
+    });
+
     it('is inert when the admin flag is off', async () => {
         const { emitted, addon } = makeTurn();
         const guard = buildDangerousCommandGuardWiring({

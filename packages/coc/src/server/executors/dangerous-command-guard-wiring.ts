@@ -53,6 +53,8 @@ export interface DangerousCommandGuardWiringInput {
      * (a Ralph grill terminal round) must fall back to denying.
      */
     getAskApproval: () => AskApprovalFn | undefined;
+    /** The turn's stop: nothing that matches may run after it, also with a standing approval. */
+    signal?: AbortSignal;
     /** Overridable for tests. Defaults to the process-wide store. */
     approvals?: DangerousCommandSessionApprovals;
     /** Audit sink (AC-08). Called for every rule that fires. */
@@ -104,6 +106,7 @@ export function buildDangerousCommandGuardWiring(
     const requestApproval = async (
         request: DangerousCommandApprovalRequest,
     ): Promise<DangerousCommandDecision> => {
+        if (input.signal?.aborted) return 'deny';
         // AC-05: a rule approved earlier in this chat process never prompts
         // again. Re-answering `approve-session` keeps the SDK's decision
         // reporting honest about *why* the command was allowed.

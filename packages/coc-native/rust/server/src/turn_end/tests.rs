@@ -233,6 +233,7 @@ async fn round(
         approvals: Approvals::default(),
         approver: None,
         events: events_tx.clone(),
+        stop: cancel.clone(),
     };
     let links = Links {
         events: events_tx,

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use auth::pairing::gate::Door;
 use bytes::Bytes;
+use coc_native_core::ralph::json::Js;
 use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
@@ -19,6 +20,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use crate::live_config::LiveConfig;
 use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
 use crate::services::{Caller, Route};
@@ -48,7 +50,7 @@ pub enum Readiness {
 pub const READY_WAIT: Duration = Duration::from_secs(60);
 /// Below Node's default `keepAliveTimeout` (5 s), so a pooled upstream
 /// connection is never reused just as Node closes it.
-const POOL_IDLE: Duration = Duration::from_secs(4);
+pub(crate) const POOL_IDLE: Duration = Duration::from_secs(4);
 
 /// Hop-by-hop headers (RFC 9110 §7.6.1) a proxy never forwards.
 const HOP_BY_HOP: [&str; 8] = [
@@ -72,6 +74,7 @@ struct Shared {
     client: Client<HttpConnector, UpstreamBody>,
     ready: watch::Receiver<Readiness>,
     local: Arc<OnceLock<services::Registry>>,
+    settings: Option<LiveConfig>,
     /// `None` while Node has the phones' ports.
     gate: Option<Gate>,
 }
@@ -111,7 +114,22 @@ impl Front {
         connector.set_nodelay(true);
         let client =
             Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
-        Self(Arc::new(Shared { secret, client, ready, local, gate }))
+        Self(Arc::new(Shared { secret, client, ready, local, gate, settings: None }))
+    }
+
+    /// [`Front::new`] with the live config used for the WebSocket origin list.
+    pub fn new_with_settings(
+        secret: HeaderValue,
+        ready: watch::Receiver<Readiness>,
+        local: Arc<OnceLock<services::Registry>>,
+        gate: Option<Gate>,
+        settings: Option<LiveConfig>,
+    ) -> Self {
+        let mut connector = HttpConnector::new();
+        connector.set_nodelay(true);
+        let client =
+            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
+        Self(Arc::new(Shared { secret, client, ready, local, gate, settings }))
     }
 
     /// Accept connections on `listener` until `closed`, or until the task is
@@ -190,18 +208,26 @@ async fn handle(
         }
     }
     let caller = Caller { peer, gated: shared.gate.is_some() };
+    let relay = shared.local.get().and_then(|l| l.relay(req.uri(), req.headers(), caller));
+    if let Some(relay) = relay {
+        return relay.answer(req, upgrades).await;
+    }
     if upgrades {
+        let allowed = configured_websocket_origins(shared.settings.as_ref());
         let local = shared.local.get();
-        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), caller).cloned());
+        let here = local.and_then(|l| {
+            l.socket_with_origins(req.uri(), req.headers(), caller, &allowed).cloned()
+        });
         if let Some(accept) = here {
             return accept(req).map(|body| body.map_err(|never| match never {}).boxed());
         }
         if let Some(local) =
-            shared.local.get().filter(|local| websocket::is_ours(local, &req, caller))
+            shared.local.get().filter(|local| websocket::is_ours(local, &req, caller, &allowed))
         {
             let node = Upstream { addr: upstream, secret: shared.secret.clone() };
             return websocket::accept(local.clone(), node, req);
         }
+
         return upgrade(shared, upstream, req, peer).await;
     }
     let preflight = shared
@@ -339,7 +365,7 @@ fn full(bytes: Bytes) -> UpstreamBody {
 /// Read and drop the body of a request answered here without Node, up to
 /// 64 KiB. Closing a socket with unread bytes in it resets the connection on
 /// macOS, and the client then loses the answer.
-async fn drain_refused(req: Request<Incoming>) {
+pub(crate) async fn drain_refused(req: Request<Incoming>) {
     const LIMIT: usize = 64 * 1024;
     let declared = req
         .headers()
@@ -453,7 +479,7 @@ async fn wait_ready(mut ready: watch::Receiver<Readiness>) -> Readiness {
     }
 }
 
-fn is_upgrade(headers: &HeaderMap) -> bool {
+pub(crate) fn is_upgrade(headers: &HeaderMap) -> bool {
     headers.contains_key(header::UPGRADE)
         && headers.get_all(header::CONNECTION).iter().any(|value| {
             value.to_str().is_ok_and(|v| {
@@ -483,7 +509,7 @@ pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
     headers.remove(header::UPGRADE);
 }
 
-fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderValue>) {
+pub(crate) fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderValue>) {
     if let Some(protocol) = protocol {
         headers.insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
         headers.insert(header::UPGRADE, protocol);
@@ -546,12 +572,26 @@ pub fn text(body: &'static str) -> ProxyBody {
     full(Bytes::from_static(body.as_bytes()))
 }
 
-fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {
+pub(crate) fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {
     let body = format!("{{\"error\":\"{message}\"}}");
     let mut res = Response::new(Full::new(Bytes::from(body)).map_err(|n| match n {}).boxed());
     *res.status_mut() = status;
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     res
+}
+
+fn configured_websocket_origins(settings: Option<&LiveConfig>) -> Vec<String> {
+    let Some(snapshot) = settings.and_then(LiveConfig::snapshot) else { return Vec::new() };
+    match snapshot.config.prop("serve").prop("webSocketOrigins") {
+        Js::Arr(origins) => origins
+            .into_iter()
+            .filter_map(|origin| match origin {
+                Js::Str(origin) => Some(origin),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 #[cfg(test)]

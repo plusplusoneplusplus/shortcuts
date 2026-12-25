@@ -102,8 +102,8 @@ impl HostProcess {
     }
 
     /// Kill the child's whole tree (`SIGKILL` to its process group on Unix,
-    /// `taskkill /T /F` on Windows, off the caller's thread). Best-effort; a
-    /// no-op after the exit.
+    /// its tree on Windows, off the caller's thread). Best-effort; a no-op
+    /// after the exit.
     pub fn kill(&self) {
         self.child.kill(child_process::SIGKILL);
     }

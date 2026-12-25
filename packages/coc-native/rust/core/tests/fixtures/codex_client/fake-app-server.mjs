@@ -88,7 +88,8 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
         case 'initialize':
             return send({ id: msg.id, result: { userAgent: 'fake' } });
         case 'thread/start': {
-            const id = `thread-${++threadSeq}`;
+            // Each process counts from 1: the one that names a chat must not have the chat's id.
+            const id = `${msg.params?.ephemeral ? 'side' : 'thread'}-${++threadSeq}`;
             loaded.add(id);
             return send({ id: msg.id, result: { thread: { id } } });
         }

@@ -272,6 +272,7 @@ impl Distro {
                 approvals: Approvals::default(),
                 approver: None,
                 events,
+                stop: cancel.clone(),
             },
             mcp_tokens: Arc::new(NoTokens),
         };

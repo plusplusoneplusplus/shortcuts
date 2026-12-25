@@ -15,13 +15,15 @@
 //!
 //! The machine is reached through [`ProcessHost`]: [`SystemHost`] lists with
 //! `ps` on POSIX and a Win32 snapshot on Windows, signals with `kill(2)` and
-//! ends trees with `taskkill /T /F`; tests use an in-memory table.
+//! on Windows ends processes through their handles; tests use an in-memory
+//! table.
 
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::thread;
 use std::time::Duration;
 
+#[cfg(any(not(windows), test))]
 use crate::child_process;
 
 /// One process as listed.
@@ -35,6 +37,9 @@ pub struct ProcessRow {
     pub pgid: Option<u32>,
     /// Executable name, used to detect a recycled PID.
     pub name: String,
+    /// When it started, in 100 ns steps since 1601 (Windows only, where a PID
+    /// is soon given to the next program). `None` when that can't be read.
+    pub started: Option<u64>,
 }
 
 /// A frozen set of processes that belonged to one root when captured.
@@ -62,16 +67,85 @@ pub enum Signal {
     Kill,
 }
 
+/// End `root` and what it started, and what those start meanwhile. A process
+/// that ends frees its PID for the next one that starts, so each is held (its
+/// PID stays its own) before it is trusted to be of the tree. The caller holds
+/// `root`. `hold` also answers when the process started.
+#[cfg(any(windows, test))]
+fn end_tree<H>(
+    root: (u32, H, u64),
+    list: impl Fn() -> io::Result<Vec<ProcessRow>>,
+    hold: impl Fn(u32) -> Option<(H, u64)>,
+    end: impl Fn(u32, &H),
+) {
+    /// More looks than any tree needs; it could start processes for ever.
+    const LOOKS: usize = 20;
+    end(root.0, &root.1);
+    let mut tree = HashMap::from([(root.0, (root.1, root.2))]);
+    // Held after they were listed: another process may have the PID by then.
+    let mut unsure: HashMap<u32, (u32, H, u64)> = HashMap::new();
+    for _ in 0..LOOKS {
+        let Ok(rows) = list() else { return };
+        for row in &rows {
+            let Some((parent, held, started)) = unsure.remove(&row.pid) else { continue };
+            if parent == row.ppid {
+                end(row.pid, &held);
+                tree.insert(row.pid, (held, started));
+            }
+        }
+        // One that is gone has ended, and what it had started has not.
+        tree.extend(unsure.drain().map(|(pid, (_, held, started))| (pid, (held, started))));
+        let mut found: Vec<u32> = tree.keys().copied().collect();
+        while let Some(parent) = found.pop() {
+            let since = tree.get(&parent).map(|(_, started)| *started);
+            let since = since.or_else(|| unsure.get(&parent).map(|(.., started)| *started));
+            for row in rows.iter().filter(|row| row.ppid == parent && row.pid != parent) {
+                if tree.contains_key(&row.pid) || unsure.contains_key(&row.pid) {
+                    continue;
+                }
+                // Else its parent is an earlier process with that PID.
+                let child = hold(row.pid).filter(|(_, started)| Some(*started) >= since);
+                if let Some((held, started)) = child {
+                    unsure.insert(row.pid, (parent, held, started));
+                    found.push(row.pid);
+                }
+            }
+        }
+        if unsure.is_empty() {
+            return;
+        }
+    }
+}
+
+/// End the process and what it started, by the processes themselves and not by
+/// their PIDs as `taskkill` does. False when it can't be opened, or is another
+/// process by now than the one with its `known_start`.
+#[cfg(windows)]
+pub fn end_tree_of(root: u32, known_start: Option<u64>) -> bool {
+    let access = windows::PROCESS_TERMINATE | windows::PROCESS_QUERY_LIMITED_INFORMATION;
+    let hold = |pid| {
+        let process = windows::open(pid, access).ok()?;
+        let started = windows::started_at(&process)?;
+        Some((process, started))
+    };
+    let Some((process, started)) = hold(root) else { return false };
+    if known_start.is_some_and(|known| known != started) {
+        return false;
+    }
+    end_tree((root, process, started), windows::list, hold, |_, process| windows::end(process));
+    true
+}
+
 /// The machine's process table and signals; tests supply a fake.
 pub trait ProcessHost {
-    /// Whether ending a tree is `taskkill /T /F` rather than signals.
+    /// Whether processes are ended ([`Self::end`]) rather than signalled.
     fn windows(&self) -> bool;
     /// Every process on the machine.
     fn list(&self) -> io::Result<Vec<ProcessRow>>;
     /// Send `signal` to one PID.
     fn signal(&self, pid: u32, signal: Signal) -> io::Result<()>;
-    /// `taskkill /PID <pid> /F`, with `/T` for its whole `tree`. Best-effort.
-    fn taskkill(&self, pid: u32, tree: bool);
+    /// Windows: end a listed process, or its whole `tree`. Best-effort.
+    fn end(&self, process: &ProcessRow, tree: bool);
     fn self_pid(&self) -> u32;
     fn sleep(&self, duration: Duration);
 }
@@ -96,7 +170,7 @@ pub fn parse_ps_output(text: &str) -> Vec<ProcessRow> {
             if stat.starts_with('Z') || name.is_empty() {
                 return None;
             }
-            Some(ProcessRow { pid, ppid, pgid: Some(pgid), name: name.to_owned() })
+            Some(ProcessRow { pid, ppid, pgid: Some(pgid), name: name.to_owned(), started: None })
         })
         .collect()
 }
@@ -183,8 +257,8 @@ pub fn capture(root_pid: u32, host: &dyn ProcessHost) -> Snapshot {
     Snapshot { root_pid, members }
 }
 
-/// Live processes that still belong to the snapshot: members whose name still
-/// matches, their current descendants, and members of process groups led by a
+/// Live processes that still belong to the snapshot: members whose name and
+/// start still match, their current descendants, and members of process groups led by a
 /// member (catches children already reparented away from the tree). Never those
 /// in `keep`, nor what they started.
 fn live_targets(
@@ -199,7 +273,11 @@ fn live_targets(
     let mut seeds: HashSet<u32> = snapshot
         .members
         .iter()
-        .filter(|member| by_pid.get(&member.pid).is_some_and(|row| row.name == member.name))
+        .filter(|member| {
+            by_pid
+                .get(&member.pid)
+                .is_some_and(|row| row.name == member.name && row.started == member.started)
+        })
         .map(|member| member.pid)
         .collect();
     let groups: HashSet<u32> = snapshot
@@ -224,7 +302,7 @@ fn live_targets(
 const KILL_ROUNDS: usize = 3;
 
 /// Terminate what is left of a snapshot: SIGTERM, wait `grace`, then SIGKILL
-/// whatever survived (Windows: `taskkill /T /F` per top-most remaining
+/// whatever survived (Windows: the tree of each top-most remaining
 /// member). Safe to call when the root has already exited.
 pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -> TerminateResult {
     terminate_except(snapshot, &HashSet::new(), grace, host)
@@ -243,7 +321,7 @@ pub(crate) fn terminate_except(
     let self_pid = host.self_pid();
     let mut signalled: Vec<u32> = Vec::new();
     // Polite then forced: signals (an error means already gone or not ours),
-    // or on Windows `taskkill /T /F` from each top-most member (tree walk).
+    // or on Windows the tree of each top-most member.
     let end = |rows: &[ProcessRow], signal: Signal, signalled: &mut Vec<u32>| {
         let pids: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
         for row in rows {
@@ -251,7 +329,7 @@ pub(crate) fn terminate_except(
                 let tree = keep.is_empty();
                 let top = !tree || signal == Signal::Kill || !pids.contains(&row.ppid);
                 if top {
-                    host.taskkill(row.pid, tree);
+                    host.end(row, tree);
                 }
                 top
             } else {
@@ -359,6 +437,7 @@ mod windows {
     use super::ProcessRow;
 
     pub const SYNCHRONIZE: u32 = 0x0010_0000;
+    pub const PROCESS_TERMINATE: u32 = 1;
     pub const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
     const WAIT_TIMEOUT: u32 = 258;
     const TH32CS_SNAPPROCESS: u32 = 2;
@@ -393,6 +472,7 @@ mod windows {
         fn Process32FirstW(snapshot: RawHandle, entry: *mut Entry) -> i32;
         fn Process32NextW(snapshot: RawHandle, entry: *mut Entry) -> i32;
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> RawHandle;
+        fn TerminateProcess(handle: RawHandle, code: u32) -> i32;
         fn WaitForSingleObject(handle: RawHandle, millis: u32) -> u32;
         fn GetProcessTimes(
             handle: RawHandle,
@@ -422,7 +502,13 @@ mod windows {
         while found != 0 {
             let end = entry.name.iter().position(|unit| *unit == 0).unwrap_or(entry.name.len());
             let name = String::from_utf16_lossy(&entry.name[..end]);
-            rows.push(ProcessRow { pid: entry.pid, ppid: entry.ppid, pgid: None, name });
+            rows.push(ProcessRow {
+                pid: entry.pid,
+                ppid: entry.ppid,
+                pgid: None,
+                name,
+                started: None,
+            });
             // SAFETY: as above.
             found = unsafe { Process32NextW(snapshot.as_raw_handle(), &mut entry) };
         }
@@ -443,6 +529,12 @@ mod windows {
             }
             Ok(OwnedHandle::from_raw_handle(handle))
         }
+    }
+
+    /// Needs `PROCESS_TERMINATE`. Does nothing to one that has ended.
+    pub fn end(process: &OwnedHandle) {
+        // SAFETY: the handle is open.
+        unsafe { TerminateProcess(process.as_raw_handle(), 1) };
     }
 
     /// Needs `SYNCHRONIZE`. A process that has ended is signalled at once.
@@ -466,6 +558,7 @@ mod windows {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemHost;
 
+#[cfg(not(windows))]
 const PS_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl ProcessHost for SystemHost {
@@ -476,6 +569,7 @@ impl ProcessHost for SystemHost {
     #[cfg(windows)]
     fn list(&self) -> io::Result<Vec<ProcessRow>> {
         let mut rows = windows::list()?;
+        rows.iter_mut().for_each(|row| row.started = Held::new(row.pid).map(|held| held.started));
         forget_ended_parents(&mut rows, |pid| Some(Held::new(pid)?.started));
         Ok(rows)
     }
@@ -507,13 +601,21 @@ impl ProcessHost for SystemHost {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
-    fn taskkill(&self, pid: u32, tree: bool) {
-        let mut args = vec!["/PID".to_owned(), pid.to_string(), "/F".to_owned()];
+    #[cfg(windows)]
+    fn end(&self, process: &ProcessRow, tree: bool) {
         if tree {
-            args.push("/T".to_owned());
+            end_tree_of(process.pid, process.started);
+            return;
         }
-        let _ = child_process::output_text("taskkill", &args, PS_TIMEOUT);
+        let access = windows::PROCESS_TERMINATE | windows::PROCESS_QUERY_LIMITED_INFORMATION;
+        let Ok(held) = windows::open(process.pid, access) else { return };
+        if windows::started_at(&held) == process.started {
+            windows::end(&held);
+        }
     }
+
+    #[cfg(not(windows))]
+    fn end(&self, _process: &ProcessRow, _tree: bool) {}
 
     fn self_pid(&self) -> u32 {
         std::process::id()

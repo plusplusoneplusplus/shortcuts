@@ -451,7 +451,7 @@ impl<P: Protocol> Connection<P> {
 
     /// Close with [`Protocol::DISPOSED_REASON`] (no event; pending requests
     /// are the caller's to fail), stop all events, and `SIGTERM` the child's
-    /// process group (`taskkill /T /F` on Windows) if it is still running.
+    /// process group (its tree on Windows) if it is still running.
     pub fn dispose(&self) {
         self.inner.close(P::DISPOSED_REASON);
         lock(&self.inner.callback).take();

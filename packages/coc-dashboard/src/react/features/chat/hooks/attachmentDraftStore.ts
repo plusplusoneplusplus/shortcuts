@@ -13,6 +13,7 @@
 
 import type { ChatAttachment, AttachmentPayload } from '../../../types/attachments';
 import { getAttachmentCategory } from '../../../types/attachments';
+import { randomId } from '../../../utils/randomId';
 
 const KEY_PREFIX = 'coc.attachmentDraft.';
 
@@ -73,7 +74,7 @@ export function loadAttachmentDraft(draftKey: string): ChatAttachment[] | null {
                 && typeof (p as AttachmentPayload).mimeType === 'string',
             )
             .map((p): ChatAttachment => ({
-                id: crypto.randomUUID(),
+                id: randomId(),
                 name: p.name,
                 mimeType: p.mimeType,
                 size: typeof p.size === 'number' ? p.size : 0,

@@ -147,6 +147,7 @@ function handleTableCopy(btn: HTMLElement): void {
         .replace(/&quot;/g, '"')
         .replace(/&amp;/g, '&');
 
+    if (!navigator.clipboard?.writeText) return;
     navigator.clipboard.writeText(decoded).then(() => {
         const original = btn.textContent;
         btn.textContent = '\u2713 Copied';

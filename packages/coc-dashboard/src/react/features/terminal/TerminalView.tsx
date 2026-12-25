@@ -10,6 +10,7 @@ import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { isTerminalNotFound } from './terminalErrors';
 import type { TerminalSessionInfo } from './hooks/useTerminalWebSocket';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { randomId } from '../../utils/randomId';
 import { tr } from '../../../i18n';
 
 export interface TerminalViewProps {
@@ -46,6 +47,7 @@ interface TerminalTab {
     connectionMode: 'create' | 'attach';
     workspaceId: string;
     title: string;
+    hasConnected: boolean;
     /**
      * Lifecycle state mirrored from the server. An `exited` tab is a tombstone: its scrollback still replays, input
      * is refused, and the only action left is "Restart shell here".
@@ -81,9 +83,9 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
 
     const createTerminal = useCallback(() => {
         counterRef.current += 1;
-        const id = crypto.randomUUID();
+        const id = randomId();
         const title = tr('terminal.terminalN', { n: counterRef.current });
-        setTerminals(prev => [...prev, { id, connectionMode: 'create', workspaceId, title, status: 'running' }]);
+        setTerminals(prev => [...prev, { id, connectionMode: 'create', workspaceId, title, status: 'running', hasConnected: false }]);
         setActiveId(id);
     }, [workspaceId]);
 
@@ -123,6 +125,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                         workspaceId,
                         title: tr('terminal.terminalId', { id: session.id.slice(0, 6) }),
                         status: session.status === 'exited' ? 'exited' : 'running',
+                        hasConnected: false,
                     }));
                 const next = [...retainedTabs, ...hydratedTabs];
                 setActiveId(currentActiveId =>
@@ -196,6 +199,10 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
         );
     }, []);
 
+    const handleConnected = useCallback((id: string) => {
+        setTerminals(prev => prev.map(tab => tab.id === id && !tab.hasConnected ? { ...tab, hasConnected: true } : tab));
+    }, []);
+
     const markRestarting = useCallback((id: string, restarting: boolean) => {
         // Keyboard and manual requests can race before React commits state.
         if (restarting) {
@@ -246,7 +253,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
             const nextTabId = `server-${session.id}`;
             setTerminals(prev =>
                 prev.map(t => t.id === id
-                    ? { ...t, id: nextTabId, serverSessionId: session.id, connectionMode: 'attach', status: 'running' }
+                    ? { ...t, id: nextTabId, serverSessionId: session.id, connectionMode: 'attach', status: 'running', hasConnected: false }
                     : t)
             );
             setActiveId(current => (current === id ? nextTabId : current));
@@ -357,9 +364,12 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                 <span
                                     className={cn(
                                         "h-1.5 w-1.5 rounded-full shrink-0",
-                                        activeTab?.status === 'exited' ? "bg-gray-400 dark:bg-gray-500" : "bg-green-500",
+                                        activeTab?.status === 'exited' || !activeTab?.hasConnected
+                                            ? "bg-gray-400 dark:bg-gray-500"
+                                            : "bg-green-500",
                                     )}
                                     aria-hidden="true"
+                                    data-testid={`terminal-tab-indicator-${activeTab?.id ?? ''}`}
                                 />
                                 <span
                                     className="truncate"
@@ -405,9 +415,12 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                                 "h-1.5 w-1.5 rounded-full shrink-0",
                                                 tab.status === 'exited'
                                                     ? "bg-gray-400 dark:bg-gray-500"
-                                                    : tab.id === activeId ? "bg-green-500" : "bg-gray-400 dark:bg-gray-500"
+                                                    : tab.id === activeId && tab.hasConnected
+                                                        ? "bg-green-500"
+                                                        : "bg-gray-400 dark:bg-gray-500"
                                             )}
                                             aria-hidden="true"
+                                            data-testid={`terminal-menu-indicator-${tab.id}`}
                                         />
                                         <span className="flex-1 truncate" data-testid={`terminal-menu-title-${tab.id}`}>
                                             {tab.title}
@@ -517,6 +530,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
                                 )
                             }
                             onServerSessionCreated={(session) => handleServerSessionCreated(tab.id, session)}
+                            onConnected={() => handleConnected(tab.id)}
                         />
                     </div>
                 ))}

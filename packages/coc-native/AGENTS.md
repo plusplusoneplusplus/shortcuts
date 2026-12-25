@@ -348,6 +348,7 @@ With `COC_SERVER_WITHOUT_NODE=1` (or `--without-node`) it starts no Node server,
 `own_chat_activity.rs` tells an opened chat when its next turn begins, and how warm its agent is (`warmth.rs`, which the Copilot and Codex programs report to). `COC_E2E_WITHOUT_NODE=1` runs coc's browser tests on such a server (`test/e2e/fixtures/without-node.ts`; nightly in CI).
 `own_chat_apps.rs` opens and connects the chat apps (the Slack and Telegram stand-ins of tests are `COC_TEST_SLACK_API` and `COC_TEST_TELEGRAM`) and answers what they ask Node.
 `own_peers.rs` opens the event channel and the remote servers, dials them, and handles what other servers send (`peer-event`).
+`remote_relay.rs` passes on what a page at `/remote/…` asks of another CoC server: only the API of a server on the list, only for this server's own pages, after the phone gate, without credentials or cookies. It must allow what coc's `server/servers/remote-proxy.ts` allows and no more (`rust-front-own-remote-relay.conformance.test.ts`).
 `own_queues.rs` makes each repo's task queue and its changes (`TaskQueues::make`), and stores a new chat before it queues its task; it must never wait for a chat's lock, which who asks may hold.
 `own_queues/restore.rs` brings them back after a restart; they start nothing until the server is ready.
 `restart_recovery.rs` then settles the chats that were cut off, and has them continue seconds later (`chat_plans.rs`).

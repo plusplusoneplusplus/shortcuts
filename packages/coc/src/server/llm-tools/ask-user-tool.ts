@@ -207,6 +207,8 @@ export interface AskUserToolDeps {
      * timeout is 365 days, so there is no timer to save it.
      */
     isInteractive?: () => boolean;
+    /** The turn's stop: it cancels the questions a call waits for, and nothing is approved after it. */
+    signal?: AbortSignal;
     /** Optional debug sink for the non-interactive short-circuit. */
     onUnavailable?: (questionCount: number) => void;
     /**
@@ -399,6 +401,7 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             deps.onUnavailable?.(1);
             return 'deny';
         }
+        if (deps.signal?.aborted) return 'deny';
         const payload = callNativeToolSync<AskUserSSEPayload>('askUser.approval', request, { context: () => ({ turnIndex: deps.computeTurnIndex() }) });
         // Every outcome but an answer is null.
         const [{ answer }] = await emitAndWait([payload]);
@@ -418,6 +421,8 @@ export function createAskUserTool(deps: AskUserToolDeps) {
         cancelListeners.clear();
         for (const listener of listeners) listener();
     }
+
+    deps.signal?.addEventListener('abort', cancelAll, { once: true });
 
     const hasPending = (): boolean => pending.size > 0;
 

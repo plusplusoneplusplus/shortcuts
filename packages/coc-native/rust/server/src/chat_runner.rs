@@ -584,21 +584,35 @@ impl ChatRunner {
             prepared["chatEffort"] = json!(effort);
         }
         self.tell(task, prepared).await;
-        let reply = match turn_goal::parse_command(turn.ask.text()) {
-            None => self.provide(end, &turn, &tools, stop).await,
-            Some(condition) => {
-                let checker = ChatModel { turns: &self.turns, settings: &turn.settings };
-                let tools = &tools;
-                end.goal(&turn, &condition, &checker, stop, |round| async move {
-                    self.provide(end, &round, tools, stop).await
-                })
-                .await
+        let (tools, over) = (&tools, CancellationToken::new());
+        let answering = async {
+            let reply = match turn_goal::parse_command(turn.ask.text()) {
+                None => self.provide(end, &turn, tools, stop).await,
+                Some(condition) => {
+                    let checker = ChatModel { turns: &self.turns, settings: &turn.settings };
+                    end.goal(&turn, &condition, &checker, stop, |round| async move {
+                        self.provide(end, &round, tools, stop).await
+                    })
+                    .await
+                }
+            };
+            if reply.error.is_none() && !stop.is_cancelled() {
+                tools.answered();
+            } else {
+                tools.end().await;
+            }
+            over.cancel();
+            reply
+        };
+        // A stop takes the turn's open cards off the chat at once, however long
+        // the agent takes to end.
+        let ending = async {
+            tokio::select! {
+                () = stop.cancelled() => tools.end().await,
+                () = over.cancelled() => {}
             }
         };
-        if reply.error.is_none() && !stop.is_cancelled() {
-            tools.answered();
-        }
-        drop(tools);
+        let (reply, ()) = tokio::join!(answering, ending);
         (Some(turn.settings), Some(turn.prompt), reply)
     }
 
@@ -666,6 +680,7 @@ impl ChatRunner {
                 approvals: self.turns.approvals.clone(),
                 approver: tools.approver.clone(),
                 events,
+                stop: stop.clone(),
             },
             mcp_tokens: Arc::new(self.turns.mcp_tokens(&turn.settings)),
         };

@@ -831,6 +831,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
              */
             questionRelayRequestId?: () => string | undefined;
         },
+        signal?: AbortSignal,
     ): { enabled: boolean; deps: AskUserToolDeps } {
         /** Where a card also goes, when a messaging app started the turn or the job. */
         const relayOf = (process: AIProcess | undefined, questions: AskUserSSEPayload[]) => {
@@ -864,6 +865,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         return {
             enabled: this.askUser.enabled,
             deps: {
+                signal,
                 served: {
                     processId,
                     posted: async questions => showCard(questions, relayOf(await getProcessInfo(this.store, processId), questions)),
@@ -937,12 +939,15 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
              * the mode the chat was opened in.
              */
             enabled?: boolean;
+            /** The turn's stop. */
+            signal?: AbortSignal;
         },
     ): DangerousCommandGuardOptions {
         return buildDangerousCommandGuardWiring({
             processId,
             enabled: this.dangerousCommandGuardEnabled && opts.enabled !== false,
             isInteractive: opts.isInteractive,
+            signal: opts.signal,
             getAskApproval: () => this.getAskUserHandles(processId)?.askApproval,
             onDecision: (record) => {
                 // The command text is deliberately not logged or persisted — it
@@ -1050,7 +1055,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             workingDirectory,
             // Registered in every mode, so the tool block stays the same and a
             // mid-chat mode switch keeps the conversation's prefix cache.
-            askUser: this.buildAskUserWiring(processId, input.askUser),
+            askUser: this.buildAskUserWiring(processId, input.askUser, signal),
         });
         this.setAskUserHandles(processId, {
             askApproval: ctx.askUser!.askApproval,
@@ -1303,7 +1308,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             ...(isAsk
                 ? {
                     dangerousCommandGuard: this.buildDangerousCommandGuardWiring(processId, {
-                        isInteractive: () => true,
+                        isInteractive: () => true, signal,
                     }),
                 }
                 : {}),

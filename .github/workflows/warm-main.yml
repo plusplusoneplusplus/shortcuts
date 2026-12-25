@@ -1,0 +1,27 @@
+name: Warm main
+
+# A push to main starts a warm CI run (ci.yml, inputs.warm), which refreshes the
+# caches pull requests restore from, unless one is running or waiting: that one
+# starts the next run when it ends (its redispatch job). So at most one warm run
+# goes at a time, and the commits merged meanwhile get this quick check instead
+# of a run of their own. See scripts/ci/warm-main.mjs.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci
+      - name: Start a warm run unless one is going
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/warm-main.mjs start

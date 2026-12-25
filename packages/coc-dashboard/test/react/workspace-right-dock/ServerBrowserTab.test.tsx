@@ -136,6 +136,28 @@ describe('BrowserTab with a server browser', () => {
         expect(screen.queryByTestId('local-tab')).toBeNull();
     });
 
+    it('shows an address notice after an initial failure, then clears it after a later success', async () => {
+        vi.stubGlobal('location', { origin: 'https://ubuntu-arm.example.ts.net' });
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+
+        expect(screen.queryByTestId('server-browser-unavailable-at-address')).toBeNull();
+        act(() => ws.onopen?.());
+        expect(screen.queryByTestId('server-browser-unavailable-at-address')).toBeNull();
+        vi.useFakeTimers();
+        act(() => ws.drop(1006));
+        expect(screen.getByTestId('server-browser-unavailable-at-address')).toHaveTextContent(
+            "The browser isn't available at this address. Open CoC on the computer it runs on, at localhost.",
+        );
+        act(() => { vi.advanceTimersByTime(1100); });
+        const retry = FakeSocket.all.at(-1)!;
+        act(() => retry.onopen?.());
+        retry.receive({ type: 'tabs', tabs: [] });
+        vi.useRealTimers();
+        expect(screen.queryByTestId('server-browser-unavailable-at-address')).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+
     it('moves between this computer and the server as the address changes', async () => {
         const { rerender } = render(ui(<Tab viewId={viewId} />));
         const ws = await socket();

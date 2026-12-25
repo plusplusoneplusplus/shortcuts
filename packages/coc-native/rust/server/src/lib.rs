@@ -127,6 +127,7 @@ mod pull_request_opener;
 pub mod question_relay;
 pub mod queue_place;
 mod relayed_calls;
+pub mod remote_relay;
 pub mod remote_servers;
 pub mod repo_events;
 mod restart_recovery;
@@ -218,6 +219,7 @@ use crate::own_answers::OwnAnswers;
 use crate::phone_ports::PhonePorts;
 use crate::plan_pr_watches::PlanPrWatches;
 use crate::proxy::{Front, Readiness};
+use crate::remote_relay::RemoteRelay;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 use crate::wsl_agent::WslAgents;
@@ -687,7 +689,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let secret =
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
     let gate = stores.phone_ports.as_ref().map(PhonePorts::gate);
-    let front = Front::new(secret.clone(), ready_rx, Arc::clone(&local), gate);
+    let front = Front::new_with_settings(
+        secret.clone(),
+        ready_rx,
+        Arc::clone(&local),
+        gate,
+        stores.settings.clone(),
+    );
     if let Some(ports) = &stores.phone_ports {
         ports.connect(&front);
     }
@@ -862,6 +870,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(answers) = &own_answers {
                             answers.serve_health(&mut services);
                             answers.serve_mcp(&mut services, mcp);
+                            if let Some(servers) = &stores.remote_servers {
+                                services.relay_with(RemoteRelay::to(servers));
+                            }
                         }
                         services
                     });

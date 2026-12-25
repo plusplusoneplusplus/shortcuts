@@ -239,7 +239,7 @@ export class BackgroundCommandsTracker {
                 const result = await this.terminateTree({ ...snapshot.tree, members });
                 if (result.survivors.length > 0) throw new Error('The background command is still running after Stop.');
                 // The process list can drop a killed process before it has
-                // finished exiting (Windows: `taskkill /F` returns while the
+                // finished exiting (Windows: the kill returns while the
                 // process is still ending), so give the killed members a short
                 // fixed time to be gone before calling Stop a failure.
                 const deadline = Date.now() + STOP_EXIT_WAIT_MS;

@@ -51,6 +51,10 @@ hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 # Outbound HTTPS for handlers that call out (SettingService.CheckClaudeProxy):
 # the same reqwest on rustls with webpki roots that coc-native-core uses, so
 # it adds no new crates to the lockfile.
+# What pages ask of other CoC servers (`remote_relay.rs`), over hyper so that a
+# broken answer stays one: reqwest's own connector and roots.
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "tls12", "webpki-tokio"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 # Turns a Markdown artifact into a page, to share it as a PDF.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 flate2 = "1"

@@ -4,8 +4,8 @@
 //! On Unix each child leads its own process group, so a kill reaches anything
 //! it started (a wrapper script's real binary, an agent's MCP servers) and no
 //! orphan keeps the output pipes open. On Windows the window is hidden
-//! (`CREATE_NO_WINDOW`) and a kill is `taskkill /T /F`, the whole tree; a
-//! `.cmd` or `.bat` path runs through `cmd.exe`, which Rust's `Command`
+//! (`CREATE_NO_WINDOW`) and a kill ends the whole tree at once; a `.cmd` or
+//! `.bat` path runs through `cmd.exe`, which Rust's `Command`
 //! handles (with its argument escaping) where Node's `execFile` refuses.
 
 use std::ffi::OsStr;
@@ -76,7 +76,7 @@ pub fn spawn_error_message(program: &str, error: &io::Error) -> String {
 }
 
 /// Signal the child's whole tree: `signal` to its process group on Unix,
-/// `taskkill /T /F` on Windows. Best-effort; the caller must hold the
+/// the end of each of its processes on Windows. Best-effort; the caller must hold the
 /// not-yet-reaped `child`, so its pid cannot have been reused.
 pub fn kill_tree(child: &mut Child, #[allow(unused_variables)] signal: i32) {
     #[cfg(unix)]
@@ -89,18 +89,8 @@ pub fn kill_tree(child: &mut Child, #[allow(unused_variables)] signal: i32) {
         }
     }
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let status = Command::new("taskkill")
-            .args(["/pid", &child.id().to_string(), "/T", "/F"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(0x0800_0000)
-            .status();
-        if matches!(status, Ok(status) if status.success()) {
-            return;
-        }
+    if crate::process_tree::end_tree_of(child.id(), None) {
+        return;
     }
     let _ = child.kill();
 }
@@ -299,7 +289,7 @@ impl Supervised {
     }
 
     /// Kill the child's whole tree with `signal` (see [`kill_tree`]), off the
-    /// caller's thread on Windows, where `taskkill` is slow to start.
+    /// caller's thread on Windows, where all processes are listed for it.
     /// Best-effort; a no-op after the exit.
     pub fn kill(&self, signal: i32) {
         let child = Arc::clone(&self.child);
@@ -319,6 +309,24 @@ impl Supervised {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The child is a shell that waits for another one, which waits for input.
+    #[cfg(windows)]
+    #[test]
+    fn a_kill_ends_what_the_child_started() {
+        use std::io::{BufRead, BufReader};
+
+        let args = ["/c", "cmd", "/c", "echo started & pause"].map(String::from);
+        let mut child = command("cmd", &args, Stdio::piped()).spawn().unwrap();
+        // Both shells have it open: it only ends with the last of them.
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        output.read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), "started");
+        kill_tree(&mut child, SIGKILL);
+        assert_eq!(child.wait().unwrap().code(), Some(1));
+        while output.read_line(&mut line).unwrap() > 0 {}
+    }
 
     #[test]
     fn a_missing_program_or_folder_is_enoent() {

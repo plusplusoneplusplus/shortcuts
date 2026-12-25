@@ -8,7 +8,7 @@
  * alive; `terminateProcessTree` later ends what is left of that set plus
  * anything that still descends from it or shares a process group one of its
  * members leads. This process, its ancestors and its process group are never
- * signalled, nor a PID whose program name changed (recycled).
+ * signalled, nor a PID that another program has got.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -56,7 +56,7 @@ export function captureProcessTree(rootPid: number): Promise<ProcessTreeSnapshot
 
 /**
  * End what is left of a snapshot: SIGTERM, wait, then SIGKILL the rest
- * (Windows: `taskkill /T /F`). Safe after the root has exited.
+ * (Windows: ends it at once). Safe after the root has exited.
  */
 export function terminateProcessTree(
     snapshot: ProcessTreeSnapshot,

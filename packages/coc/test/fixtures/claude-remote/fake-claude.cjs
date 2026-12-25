@@ -39,7 +39,9 @@ const log = value => {
 };
 log({ method: 'start', params: process.argv.slice(2), entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT, sdk: process.env.CLAUDE_AGENT_SDK_VERSION });
 const given = ['--resume', '--session-id'].find(name => process.argv.includes(name));
-const SESSION = lastLine && given ? argument(given) : 'sess-fake-1';
+// The process that names a chat runs beside the chat's own and must not have its id.
+const OTHER = process.argv.includes('--no-session-persistence') ? 'sess-fake-side' : 'sess-fake-1';
+const SESSION = lastLine && given ? argument(given) : OTHER;
 const write = message => process.stdout.write(`${JSON.stringify({ ...message, session_id: SESSION })}\n`);
 const waiting = new Map();
 let next = 0;
