@@ -646,7 +646,11 @@ async fn a_thread_goes_to_another_server_and_comes_back() {
     ask(Value::Null);
     let unknown = json!({ "error": "Git ignores no file app/x there" });
     assert_eq!(here.move_thread(back).await, unknown);
-    let back = json!({ "thread_id": "rc1", "server_id": "local" });
+    let nowhere = json!({ "thread_id": "queue_2", "server_id": "local" });
+    let unknown = json!({ "error": "This project has no thread queue_2 in a sandbox" });
+    assert_eq!(here.move_thread(nowhere).await, unknown);
+    // By its chat's id, as the project chat's own list names it.
+    let back = json!({ "thread_id": "queue_1", "server_id": "local" });
     let mut begun = here.move_thread(back.clone()).await;
     assert!(begun["note"].take().as_str().unwrap().contains("cancel"), "{begun}");
     let moving = json!({

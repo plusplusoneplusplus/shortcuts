@@ -3,8 +3,8 @@ import { AuthError, DEFAULT_MICROSOFT_CLIENT_ID, MicrosoftOAuthSignIn, Microsoft
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs, readFileSync, lstatSync } from 'node:fs';
 import * as path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { NativeAddonLoadError } from '../loader';
+import { makePrivateFolder } from '../private-folder';
 import { McpClient } from './mcp/mcp-client';
 
 export interface TeamsOAuthCredentialOptions {
@@ -29,29 +29,9 @@ export function extractTenantId(serverUrl: string): string | undefined {
 }
 
 async function secureDirectory(directory: string): Promise<void> {
-    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-    if (!(await fs.lstat(directory)).isDirectory()) throw new AuthError('StorageDenied');
-    if (process.platform === 'win32') {
-        const run = promisify(execFile);
-        const { stdout } = await run('whoami.exe', ['/user', '/fo', 'csv', '/nh'],
-            { windowsHide: true, timeout: 10_000 });
-        const sid = stdout.match(/S-1-(?:\d+-)*\d+/)?.[0];
-        if (!sid) throw new AuthError('StorageDenied');
-        // Replace the ACL, including explicit grants on an existing directory.
-        const script = `$p='${directory.replace(/'/g, "''")}';$sid='${sid}';` +
-            '$ErrorActionPreference="Stop";' +
-            '$acl=[System.Security.AccessControl.DirectorySecurity]::new();' +
-            '$owner=[System.Security.Principal.SecurityIdentifier]::new($sid);' +
-            '$acl.SetAccessRuleProtection($true,$false);' +
-            '$rule=[System.Security.AccessControl.FileSystemAccessRule]::new($owner,"FullControl","ContainerInherit,ObjectInherit","None","Allow");' +
-            '$acl.AddAccessRule($rule);[System.IO.Directory]::SetAccessControl($p,$acl)';
-        await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
-            Buffer.from(script, 'utf16le').toString('base64')],
-            { windowsHide: true, timeout: 10_000 });
-    } else {
-        const stat = await fs.stat(directory);
-        if (process.getuid && stat.uid !== process.getuid()) throw new AuthError('StorageDenied');
-        await fs.chmod(directory, 0o700);
+    try { await makePrivateFolder(directory); } catch (error) {
+        if (error instanceof NativeAddonLoadError) throw error;
+        throw new AuthError('StorageDenied');
     }
 }
 
@@ -145,7 +125,10 @@ export class TeamsOAuthCredential {
                 let raw: string;
                 try { raw = await fs.readFile(this.metadataPath, 'utf8'); }
                 catch (error) {
-                    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+                    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+                        if (!this.identity) this.status = 'unauthenticated';
+                        return;
+                    }
                     throw new AuthError('StorageFailed');
                 }
                 this.check();
@@ -153,6 +136,8 @@ export class TeamsOAuthCredential {
                 this.status = 'authenticated';
             } catch (error) {
                 this.status = 'error';
+                // The next call tries again: a folder that failed once can work later.
+                this.initialization = undefined;
                 throw error instanceof AuthError ? error : new AuthError('StorageFailed');
             }
         })();

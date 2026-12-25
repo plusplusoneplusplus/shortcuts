@@ -1,5 +1,5 @@
 /**
- * GetQueue, UpdateQueue, UpdateChat, CreateChat, SendMessage, StopChat,
+ * GetQueue, UpdateQueue, GetChat, UpdateChat, CreateChat, SendMessage, StopChat,
  * AnswerQuestion, CompactChat, RetryNow, ForkChat, DeleteMessage, UpdateMessage's
  * text and DeleteChat answered by coc-server while it owns the task queues. Reads are compared with Node's
  * answers byte for byte. A change is made by coc-server in one repo and by
@@ -163,6 +163,39 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         await place(3, { admitted: true }, 'queue.admitted');
         await place(3, { admitted: false, position: 1 }, 'queue.admitted,queue.position');
     }, 60_000);
+
+    it('reads one chat with what the queue knows of it', async () => {
+        const get = (request: object) => sameAnswer<{ chat?: Loose }>(front.url, 'getChat', request);
+        const own = 'ws-reads';
+        chats[own] = [];
+        fs.mkdirSync(path.join(root, own));
+        expect((await call('ProjectService', 'CreateRepo', { id: own, rootPath: path.join(root, own), name: own })).status).toBe(200);
+        expect((await call('ChatService', 'UpdateQueue', { repoId: own, controls: { paused: true }, updateMask: 'paused' })).status).toBe(200);
+        const pictures = path.join(root, 'pictures.json');
+        fs.writeFileSync(pictures, JSON.stringify(['data:image/png;base64,AAAA']));
+        await addTask(own, { type: 'chat', payload: { kind: 'chat', mode: 'ask', prompt: 'What is this?' } });
+        await addTask(own, { type: 'chat', displayName: 'Named', payload: { kind: 'chat', mode: 'autopilot', prompt: 'Do it', workspaceId: own, context: { browserMode: true } }, config: { model: 'gpt-5', reasoningEffort: 'high' } });
+        await addTask(own, { type: 'run-script', displayName: 'A script', payload: { kind: 'run-script', script: 'echo hi' } });
+        await addTask(own, { type: 'chat', payload: { kind: 'chat', mode: 'ask', prompt: `Look at these, ${'a long prompt '.repeat(9)}`, imagesFilePath: pictures, workspaceId: own, chatStyle: 'terse' } });
+        const [plain, named, script, withImages] = chats[own];
+        // Chats a queue once had: two ended, one still runs.
+        await addProcess('queue_ended', own, { result: 'The result', customTitle: 'Mine', metadata: { model: 'gpt-5' } });
+        await addProcess('queue_broken', own, { status: 'failed', error: 'It broke', type: 'run-script', metadata: { type: 'run-script' } });
+        await addProcess('queue_running', own, { status: 'running', endTime: undefined });
+        const everything = { includeQueueTask: true, includeQueueImages: true, includeResolvedPrompt: true, includeQueueProviders: true };
+        for (const id of [plain, named, script, withImages, 'queue_ended', 'queue_broken', 'queue_running', `done-${OURS}`, `queue_done-${OURS}`, 'queue_none', 'none', '']) {
+            for (const over of [
+                {}, { view: 'CHAT_VIEW_FULL' }, { view: 'CHAT_VIEW_RECORD' }, { includeChildren: true }, { workspaceId: own }, { workspaceId: 'elsewhere' },
+                { jobPreview: true }, { jobPreview: true, workspaceId: own }, { jobPreview: true, workspaceId: 'elsewhere' },
+                { includeQueueTask: true }, { includeQueueTask: true, view: 'CHAT_VIEW_RECORD' }, { includeQueueTask: true, workspaceId: 'elsewhere' },
+                { includeQueueImages: true }, { includeResolvedPrompt: true }, { includeQueueProviders: true }, everything,
+            ]) {await get({ id, ...over });}
+        }
+        expect((await get({ id: withImages, includeQueueTask: true, includeQueueImages: true })).chat?.queue.images).toEqual(['data:image/png;base64,AAAA']);
+        expect((await get({ id: plain, includeResolvedPrompt: true })).chat?.queue.resolvedPrompt).toMatchObject({ resolvedPrompt: expect.stringContaining('What is this?') });
+        expect((await get({ id: 'queue_ended', includeQueueTask: true })).chat?.queue).toBeTruthy();
+        expect((await get({ id: plain, jobPreview: true, workspaceId: own })).chat?.detail?.jobPreview).toBeTruthy();
+    }, 120_000);
 
     it('refuses the same changes with the same words', async () => {
         const id = chats[OURS][0];

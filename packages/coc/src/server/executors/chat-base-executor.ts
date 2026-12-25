@@ -782,7 +782,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             );
         }
         const buffer = this.getOutputBuffer(processId);
-        this.cleanupSession(processId);
+        await this.cleanupSession(processId);
         this.store.unregisterFlushHandler?.(processId);
         await this.persistOutput(processId, buffer, opts.workspaceId);
     }

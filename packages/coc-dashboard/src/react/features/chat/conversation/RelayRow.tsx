@@ -238,6 +238,17 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
     );
 }
 
+/** "27 messages from orchestrator ›": messages in a row from the orchestrator. Opened, each shows as its own row below. */
+export function OrchestratorRunRow({ count, open, onToggle }: { count: number; open: boolean; onToggle: (row: HTMLElement) => void }) {
+    return (
+        <button type="button" aria-expanded={open} data-testid="orchestrator-run" onClick={event => onToggle(event.currentTarget)}
+            className="flex max-w-full items-center gap-1.5 bg-transparent p-0 py-1 text-left text-[13px] text-[#616161] hover:text-[#1e1e1e] dark:text-[#9a9a9a] dark:hover:text-[#e0e0e0]">
+            {tr('chat.countMessagesFromOrchestrator', { count })}
+            <Chevron open={open} />
+        </button>
+    );
+}
+
 /** The open questions of each thread that waits on the user, answerable here, whether or not the row is open. */
 export function WaitingQuestions({ items }: { items: RelayItem[] }) {
     const waiting = items.filter(item => item.waiting && (item.target.chatId || item.target.threadId));

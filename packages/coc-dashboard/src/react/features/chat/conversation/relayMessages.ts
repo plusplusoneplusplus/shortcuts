@@ -396,3 +396,22 @@ export function steeredThreadResults(turns: readonly (RelayTurnLike & { steered?
     });
     return extra;
 }
+
+/**
+ * Two or more messages in a row from the project's orchestrator, as indexes into `turns`: each run shows as one
+ * "N messages from orchestrator" row. A message with images stays on its own, so they are seen, and a run never
+ * crosses `unreadTurnIndex`, so new messages are not folded in with read ones.
+ */
+export function orchestratorRuns(turns: readonly RelayTurnLike[], unreadTurnIndex?: number | null): number[][] {
+    const runs: number[][] = [];
+    let run: number[] = [];
+    turns.forEach((turn, i) => {
+        const source = turn.role === 'user' ? turn.turnSource : undefined;
+        const folds = source?.source === 'chat' && source.role === 'orchestrator' && !turn.images?.length;
+        if (!folds || (unreadTurnIndex != null && turn.turnIndex === unreadTurnIndex)) run = [];
+        if (!folds) return;
+        run.push(i);
+        if (run.length === 2) runs.push(run);
+    });
+    return runs;
+}

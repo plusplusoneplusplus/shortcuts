@@ -82,6 +82,7 @@ mod own_chat_edits;
 mod own_chat_ends;
 mod own_chat_histories;
 mod own_comments;
+mod own_dreams;
 mod own_mcp;
 mod own_mcp_servers;
 mod own_messages;
