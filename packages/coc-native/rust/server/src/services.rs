@@ -424,6 +424,7 @@ impl Registry {
             browser.accept(&mut registry);
         }
         schedule_fires::register(&mut registry, &context);
+        review_testing::register(&mut registry, &context);
         share_service::register(&mut registry, &context);
         project_config::register(&mut registry, &context);
         if let Some(pages) = &stores.web_pages {
