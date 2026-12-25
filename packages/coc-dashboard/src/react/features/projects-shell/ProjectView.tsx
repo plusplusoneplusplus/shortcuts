@@ -73,6 +73,7 @@ import { DateDivider } from '../chat/conversation/DateDivider';
 import { PROJECT_SETTINGS_SAVED_EVENT, restartProjectChat, setProjectPaused } from './projectActions';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
+import { setProjectPanelHost } from './projectPageLinks';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
@@ -1551,6 +1552,10 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const routingRef = scopeRoutingRef(scope);
     const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: panelChatId, routingRef, covers: !wide } : null),
         [showPanel, workspaceId, panelChatId, routingRef, wide]);
+    useEffect(() => {
+        setProjectPanelHost(showPanel ? { workspaceId, chatId: panelChatId } : null);
+        return () => setProjectPanelHost(null);
+    }, [showPanel, workspaceId, panelChatId]);
     // Anything revealing the panel (a file link, a canvas) shows it again.
     // Below 1024px the panel covers the chat instead, so it starts closed on every chat and is never remembered.
     const [narrowPanelOpen, setNarrowPanelOpen] = useState(false);
