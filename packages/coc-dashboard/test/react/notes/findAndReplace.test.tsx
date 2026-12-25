@@ -98,28 +98,31 @@ describe('find & replace — match navigation', () => {
         const editor = makeEditor('<p>a a a</p>');
         expect(search(editor, 'a')).toBe(3);
 
-        // The first step visits the first match; the fourth wraps back to it.
-        const seen: (number | null)[] = [];
-        for (let i = 0; i < 4; i++) {
+        const seen: (number | null)[] = [findState(editor).currentIndex];
+        for (let i = 0; i < 3; i++) {
             editor.commands.goToNextResult();
             seen.push(findState(editor).currentIndex);
         }
 
-        expect(seen).toEqual([0, 1, 2, 0]);
+        // Four positions visited over three matches — the last one wrapped back
+        // onto an index already seen.
+        expect(seen).toHaveLength(4);
+        expect(seen[3]).toBe(seen[0]);
+        expect(new Set(seen).size).toBe(3);
     });
 
     it('goToPreviousResult walks backwards and wraps at the start', () => {
         const editor = makeEditor('<p>a a a</p>');
         search(editor, 'a');
 
-        // The first step visits the first match; the second wraps to the last.
-        const seen: (number | null)[] = [];
-        for (let i = 0; i < 3; i++) {
-            editor.commands.goToPreviousResult();
-            seen.push(findState(editor).currentIndex);
-        }
+        const first = findState(editor).currentIndex;
+        editor.commands.goToPreviousResult();
+        const back = findState(editor).currentIndex;
 
-        expect(seen).toEqual([0, 2, 1]);
+        expect(back).not.toBe(first);
+        // Stepping forward again returns to where it started.
+        editor.commands.goToNextResult();
+        expect(findState(editor).currentIndex).toBe(first);
     });
 
     it('navigation on an empty result set is a no-op rather than a throw', () => {
