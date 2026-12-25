@@ -393,10 +393,10 @@ fn runs_without_node_and_says_what_is_missing() {
     assert_eq!(front.line("[coc-server] missing without Node: GET /api/repos"), "");
 
     let localhost = IpAddr::from([127, 0, 0, 1]);
-    let (status, body) = post_json(localhost, port, "/rpc/coc.v1.ChatService/ListChats", "{}");
+    let (status, body) = post_json(localhost, port, "/rpc/coc.v1.MessagingService/ListChannels", "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
+    assert!(body.contains("coc.v1.MessagingService/ListChannels still needs"), "{body}");
 }
 
 /// Other CoC servers reach this one without Node: the event channel opens at
