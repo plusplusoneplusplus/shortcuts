@@ -324,5 +324,7 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
         };
         const result = await both({ prompt: 'please wait' }, steer);
         expect(result.result.response).toBe('steered: go left');
+        // Shown, it would move the running command to the background.
+        expect(fs.readFileSync(serverLog, 'utf8')).toContain('"displayPrompt":""');
     }, 30_000);
 });

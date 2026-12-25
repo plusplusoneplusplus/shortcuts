@@ -110,10 +110,11 @@ describe('StreamingSession — state transitions', () => {
     describe('empty final answer', () => {
         const noResponse = { type: 'session.error', data: { errorType: 'query', message: 'No response was returned. Send your message again to retry.' } };
 
-        it('settles as a silent turn when the model answers with nothing', async () => {
+        it('settles as a silent turn when the model has nothing to add to a thread result', async () => {
             const { session, emit } = makeMockSession();
             const ss = new StreamingSession();
             const promise = ss.run(session, baseOptions());
+            emit({ type: 'user.message', data: { content: '<coc-thread-result>' } });
             emit({ type: 'assistant.turn_start', data: {} });
             emit({ type: 'assistant.message', data: { content: '', toolRequests: [] } });
             emit({ type: 'assistant.turn_end', data: {} });
@@ -132,6 +133,15 @@ describe('StreamingSession — state transitions', () => {
             emit({ type: 'assistant.message', data: { content: '' } });
             emit(noResponse);
             expect((await promise).response).toBe('Done.');
+        });
+
+        it('fails when it is all that a message gets', async () => {
+            const { session, emit } = makeMockSession();
+            const promise = new StreamingSession().run(session, baseOptions());
+            emit({ type: 'user.message', data: { content: 'Run it' } });
+            emit({ type: 'assistant.message', data: { content: '' } });
+            emit(noResponse);
+            await expect(promise).rejects.toThrow('No response was returned');
         });
 
         it('still fails when the last answer had text or tool calls', async () => {
@@ -1014,7 +1024,7 @@ describe('StreamingSession — steer', () => {
         const ss = new StreamingSession();
         const promise = ss.run(session, baseOptions());
         await expect(ss.steer('also do this')).resolves.toBe(true);
-        expect(session.send).toHaveBeenLastCalledWith({ prompt: 'also do this', mode: 'immediate' });
+        expect(session.send).toHaveBeenLastCalledWith({ prompt: 'also do this', mode: 'immediate', displayPrompt: '' });
         emit({ type: 'user.message', id: 'u1' });
         emit({ type: 'user.message', id: 'u2' });
         emit({ type: 'session.idle' });

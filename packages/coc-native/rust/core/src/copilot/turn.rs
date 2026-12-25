@@ -17,14 +17,16 @@
 //!   steer is outstanding or background tasks are still running.
 //! - A settle while a provider-run compaction is in flight waits for it
 //!   (disconnecting would cancel it), then settles when it completes.
-//! - `session.error` fails the run, except Copilot's "No response was
-//!   returned" right after an empty answer, which is a silent turn.
+//! - `session.error` fails the run. Copilot reports an empty last answer as
+//!   one too ("No response was returned"): that is a silent turn when nobody
+//!   waits for an answer ([`AnswerOwed`]), and a failure otherwise.
 //! - `abort` settles with what arrived so far.
 //!
 //! The first settle or failure wins; anything after it is ignored.
 
 use crate::agent_turn::text_blocks::{is_blank, separate_text_block};
 use crate::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
+use crate::forge_utils::final_reply::EPILOGUE_TOOLS;
 use crate::transcripts::json::Json;
 
 /// The error a pending compaction fails with when the run ends first.
@@ -247,6 +249,72 @@ impl AnswerFallback {
     }
 }
 
+/// How the texts CoC sends for threads' results begin; they ask for no reply
+/// when a result adds nothing new.
+const THREAD_RESULT_TAG: &str = "<coc-thread-result>";
+
+/// Tools whose call is an answer in itself: they show the user something, or
+/// put off or hand on the work, and may be the last thing a turn does.
+const ANSWERING_TOOLS: [&str; 20] = [
+    "add_diff_comment",
+    "add_project_repo",
+    "ask_user",
+    "create_pull_request",
+    "cron",
+    "move_thread",
+    "propose_linked_pull_requests",
+    "react",
+    "reply_artifact_comment",
+    "reply_page_comment",
+    "request_decision",
+    "resolve_comment",
+    "scheduleWakeup",
+    "send_message",
+    "send_to_conversation",
+    "set_thread_reminder",
+    "set_thread_resolved",
+    "task_complete",
+    "update_project_instructions",
+    "write_artifact",
+];
+
+/// Whether an empty last answer leaves somebody without one.
+struct AnswerOwed {
+    /// A message asks for an answer: any but a thread's result.
+    asked: bool,
+    /// Text, or an answering tool, came after the last such message, and no
+    /// other work after that.
+    answered: bool,
+}
+
+impl AnswerOwed {
+    fn on_message(&mut self, text: &str, first: bool) {
+        let asks = !text.contains(THREAD_RESULT_TAG);
+        if first {
+            self.asked = asks;
+        } else if asks {
+            self.asked = true;
+            self.answered = false;
+        }
+    }
+
+    fn on_text(&mut self) {
+        self.answered = true;
+    }
+
+    fn on_tool_use(&mut self, name: &str) {
+        if ANSWERING_TOOLS.contains(&name) {
+            self.answered = true;
+        } else if !EPILOGUE_TOOLS.contains(&name) {
+            self.answered = false;
+        }
+    }
+
+    fn is_owed(&self) -> bool {
+        self.asked && !self.answered
+    }
+}
+
 /// A provider-run compaction still in flight.
 struct PendingCompaction {
     id: String,
@@ -268,6 +336,7 @@ pub struct CopilotTurn {
     /// The main agent's latest `assistant.message` had no text and no tool
     /// calls.
     last_answer_empty: bool,
+    answer: AnswerOwed,
     user_message_event_id: Option<String>,
     last_chunk: Option<String>,
     message_ended: bool,
@@ -294,6 +363,7 @@ impl CopilotTurn {
             fallback: AnswerFallback::default(),
             waiting_for_background_tasks: false,
             last_answer_empty: false,
+            answer: AnswerOwed { asked: true, answered: false },
             user_message_event_id: None,
             last_chunk: None,
             message_ended: false,
@@ -479,6 +549,14 @@ impl CopilotTurn {
     fn on_user_message(&mut self, event: &Json, actions: &mut Vec<CopilotTurnAction>) {
         self.compaction_deferred = false;
         self.user_messages_seen += 1;
+        // What the model was told; a steered message shows no `content`.
+        let data = event.get("data");
+        let text = str_field(data, "transformedContent").or_else(|| str_field(data, "content"));
+        // Copilot's own, such as Autopilot's nudges, ask for nothing.
+        let nudge = data.and_then(|d| d.get("isAutopilotContinuation"));
+        if str_field(data, "source").is_none() && !matches!(nudge, Some(Json::Bool(true))) {
+            self.answer.on_message(text.unwrap_or(""), self.user_messages_seen == 1);
+        }
         if self.idle_deferred && !self.steer_pending() {
             // The steered message is running now; its own idle settles.
             self.idle_deferred = false;
@@ -523,6 +601,7 @@ impl CopilotTurn {
             self.last_answer_empty = is_blank(&content) && requests.is_none_or(<[Json]>::is_empty);
             if !is_blank(&content) {
                 self.fallback.on_text();
+                self.answer.on_text();
             }
             if let Some(thinking) = str_field(data, "reasoningText").filter(|t| !t.is_empty()) {
                 self.fallback.on_thinking(thinking);
@@ -533,6 +612,7 @@ impl CopilotTurn {
                     str_field(Some(request), "mcpServerName"),
                     str_field(Some(request), "mcpToolName"),
                 );
+                self.answer.on_tool_use(&name);
                 if self.fallback.on_tool_use(&name) {
                     actions.push(CopilotTurnAction::Activity);
                 }
@@ -547,8 +627,7 @@ impl CopilotTurn {
     }
 
     fn on_error(&mut self, data: Option<&Json>, actions: &mut Vec<CopilotTurnAction>) {
-        if self.last_answer_empty && is_empty_answer_error(data) {
-            // The model chose to say nothing; Copilot reports that as an error.
+        if self.last_answer_empty && !self.answer.is_owed() && is_empty_answer_error(data) {
             self.settle_with_result(actions);
             return;
         }

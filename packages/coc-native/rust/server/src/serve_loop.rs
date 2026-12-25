@@ -2,7 +2,8 @@
 //! first: coc's `server/admin/serve-loop-pid.ts` for this process.
 //!
 //! `coc serve` names the loop's pid after it checked that the loop is its own
-//! parent (`commands/serve-front.ts`). The variable is read once at startup
+//! parent (`commands/serve-front.ts`). Without that script the loop is this
+//! process's own parent and named by [`LOOP_ENV`]. Each variable is read once at startup
 //! and removed, so that no shell, chat or test server started from here can
 //! signal the real loop; only the Node server gets it again.
 
@@ -10,23 +11,30 @@ use std::sync::OnceLock;
 
 /// The loop's pid, checked by `coc serve`.
 pub const PID_ENV: &str = "COC_SERVE_LOOP_PID_VIA_FRONT";
+/// The loop's pid, set by the loop itself for all it starts.
+const LOOP_ENV: &str = "COC_SERVE_LOOP_PID";
 
 #[derive(Clone, Copy)]
 struct Loop {
     pid: i32,
-    /// This process's parent, `coc serve`, when it named the loop.
+    /// This process's parent when the loop was named: `coc serve`, or the loop.
     parent: u32,
 }
 
 static LOOP: OnceLock<Option<Loop>> = OnceLock::new();
 
-/// Read the pid and remove the variable. Call it before any thread starts.
+/// Read the pid and remove the variables. Call it before any thread starts.
 pub fn take() {
     LOOP.get_or_init(|| {
-        let named = std::env::var(PID_ENV).ok();
-        std::env::remove_var(PID_ENV);
-        let pid = named.and_then(|pid| loop_pid(&pid))?;
-        Some(Loop { pid, parent: parent()? })
+        let taken = |name| {
+            let pid = std::env::var(name).ok();
+            std::env::remove_var(name);
+            pid.and_then(|pid| loop_pid(&pid))
+        };
+        let (checked, own) = (taken(PID_ENV), taken(LOOP_ENV));
+        let parent = parent()?;
+        let own = own.filter(|pid| u32::try_from(*pid) == Ok(parent));
+        Some(Loop { pid: checked.or(own)?, parent })
     });
 }
 
