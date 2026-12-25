@@ -16,10 +16,10 @@ test.beforeAll(async () => {
             const STAGE_NAME = { 1: 'staged', 2: 'unstaged', 3: 'untracked' };
             window.fixtureClient = { git: {
                 getStatus: async () => ({ rootPath: '/repo', operation: '', conflictPaths: [], untrackedTruncated: false, untrackedTotal: 0,
-                    changes: [1, 2, 3].map(stage => ({ stage, path: 'src/a.ts', oldPath: '', status: stage === 3 ? 6 : 1, additions: 0, deletions: 0, binary: false })) }),
+                    changes: [1, 2, 3].map(stage => ({ stage, path: 'src/components/a-very-long-example-file-name-for-review-layout.tsx', oldPath: '', status: stage === 3 ? 6 : 1, additions: 0, deletions: 0, binary: false })) }),
                 diff: async req => req.sides
                     ? { head: { content: 'new text', ref: '', exists: true }, base: { content: '', ref: '', exists: false }, binary: false, tooLarge: false, language: '', headMatchesWorkingCopy: false }
-                    : { diff: '@@ -1 +1 @@\\n-old\\n+' + STAGE_NAME[req.source.value], truncated: false, totalLines: 0 },
+                    : { diff: '@@ -1 +1 @@\\n-old\\n+' + STAGE_NAME[req.source.value] + ' this is a deliberately long line that must remain readable and scroll inside the diff without making the toolbar overflow', truncated: false, totalLines: 0 },
             } };
             createRoot(document.getElementById('fixture')).render(<WorkingTreeAllFilesDiff workspaceId="ws" onFileSelect={() => {}} />);
         ` },
@@ -99,6 +99,7 @@ for (const dark of [false, true]) {
                 await expect(button.locator('svg')).toBeVisible({ visible: narrow });
                 await expect(button.locator('.git-review-layout-label')).toBeVisible({ visible: !narrow });
             }
+
             const title = (await navigator.locator('.git-review-filter-title').boundingBox())!;
             const selector = (await layouts.boundingBox())!;
             // Regression: the selector must stay in the heading row at minimum width.
@@ -142,3 +143,23 @@ for (const dark of [false, true]) {
         expect(errors).toEqual([]);
     });
 }
+
+test('long paths and diff lines keep toolbars inside narrow review widths', async ({ page }, testInfo) => {
+    await page.route('http://working-review.test/**', route => route.fulfill({ contentType: 'text/html', body: '<html><body></body></html>' }));
+    await page.goto('http://working-review.test/');
+    await page.setContent('<html><body><div id="fixture" style="width:540px;height:800px"></div></body></html>');
+    await page.addStyleTag({ content: '*{box-sizing:border-box}body{margin:0}button,input,select{background:transparent;color:inherit;border:0}' + css });
+    await page.addScriptTag({ content: script });
+    await expect(page.getByTestId('working-tree-file-diff-content')).toContainText('deliberately long line');
+    for (const viewport of [1100, 1440, 1920]) {
+        await page.setViewportSize({ width: viewport, height: 900 });
+        for (const width of [300, 540]) {
+            await page.locator('#fixture').evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+            for (const selector of ['git-review-toolbar', 'working-tree-file-diff-header']) {
+                const toolbar = page.getByTestId(selector);
+                await expect.poll(() => toolbar.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+            }
+            if (width === 540) await page.screenshot({ path: testInfo.outputPath(`review-${viewport}.png`) });
+        }
+    }
+});

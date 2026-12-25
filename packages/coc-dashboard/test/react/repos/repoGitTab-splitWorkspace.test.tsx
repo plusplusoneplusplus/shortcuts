@@ -139,6 +139,7 @@ vi.mock('../../../src/react/features/git/GitPanelHeader', () => ({
 }));
 
 import { RepoGitTab } from '../../../src/react/features/git/RepoGitTab';
+import { GitNavigatorOpenDetailContext } from '../../../src/react/features/repo-detail/unified-right-panel/gitNavigatorContext';
 import { clearBranchRangeCache } from '../../../src/react/features/git/hooks/useBranchRangeCache';
 import {
     MobileWorkspacePaneProvider,
@@ -166,6 +167,15 @@ beforeEach(() => {
 });
 
 describe('RepoGitTab — member selector', () => {
+    it('opens narrow-host detail on every commit selection, including the same commit', async () => {
+        const open = vi.fn();
+        render(<GitNavigatorOpenDetailContext.Provider value={open}><RepoGitTab workspaceId="ws-1" /></GitNavigatorOpenDetailContext.Provider>);
+        await waitFor(() => expect(screen.getByTestId('stub-commit-select')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('stub-commit-select'));
+        fireEvent.click(screen.getByTestId('stub-commit-select'));
+        expect(open).toHaveBeenCalledTimes(2);
+    });
+
     it('passes the repository selector into the Git toolbar', async () => {
         await renderTab({ repositorySelector: <select aria-label="Member repository"><option>repo-a</option></select> });
         expect(screen.getByTestId('stub-git-header').contains(screen.getByRole('combobox'))).toBe(true);
