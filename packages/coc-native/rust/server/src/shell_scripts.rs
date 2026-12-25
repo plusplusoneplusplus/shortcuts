@@ -1,7 +1,7 @@
 //! Shell scripts the queue's tasks run: those of a `run-script` task, which
 //! Node hands over from its place around the task (coc's
-//! `executors/shell-executor.ts`), and those before and after a chat
-//! ([`crate::chat_scripts`]).
+//! `executors/shell-executor.ts`) or, without Node, `turn_start` runs, and those
+//! before and after a chat ([`crate::chat_scripts`]).
 //!
 //! A script runs as in Node (`spawn` with `shell: true`) and is over once it
 //! and all that hold its output have ended. Unlike there, it has no stdin to
