@@ -24,4 +24,4 @@ jobs:
       - shell: bash
         run: |
           ls packages/coc-native/*.node
-          node scratch/stale.mjs "$(cygpath -wa packages/coc-native/coc-native.win32-x64-msvc.node)"
+          node scratch/taskkill.mjs "$(cygpath -wa packages/coc-native/coc-native.win32-x64-msvc.node)"
