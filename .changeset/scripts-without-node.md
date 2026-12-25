@@ -1,5 +1,5 @@
 ---
-"@plusplusoneplusplus/coc-native": patch
+"@plusplusoneplusplus/coc-native": minor
 ---
 
-With `COC_SERVER_WITHOUT_NODE=1` (off by default), coc-server runs tasks that are shell scripts, such as scheduled ones, without a Node server: with the same chat, result, time limit and stop as before.
+A server from a server archive runs the agents' tool scripts (`run_tool_script`) itself, in QuickJS, and needs no Node for them. Scripts have no `Intl` there, which the tool's description says. Installed CoC keeps running scripts in Node.
