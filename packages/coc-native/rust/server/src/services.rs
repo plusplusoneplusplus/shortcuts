@@ -47,6 +47,7 @@ use coc_base::store_owner::{StoreId, StoreOwner};
 use coc_native_core::transcripts::json::write_js_string;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
+use hyper::uri::Authority;
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::mpsc;
 
@@ -628,7 +629,17 @@ impl Registry {
         headers: &HeaderMap,
         caller: Caller,
     ) -> Option<&SocketHandler> {
-        self.sockets.get(uri.path()).filter(|_| caller.may_open(headers))
+        self.socket_with_origins(uri, headers, caller, &[])
+    }
+
+    pub fn socket_with_origins(
+        &self,
+        uri: &hyper::Uri,
+        headers: &HeaderMap,
+        caller: Caller,
+        allowed: &[String],
+    ) -> Option<&SocketHandler> {
+        self.sockets.get(uri.path()).filter(|_| caller.may_open_with_origins(headers, allowed))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -786,8 +797,16 @@ impl Caller {
     /// Whether this front may open a WebSocket, which Node refuses to the
     /// pages of other machines.
     pub fn may_open(self, headers: &HeaderMap) -> bool {
+        self.may_open_with_origins(headers, &[])
+    }
+
+    /// Whether this front may open a socket from a local page or one explicitly
+    /// named in the server config and addressed through the same Host authority.
+    pub fn may_open_with_origins(self, headers: &HeaderMap, allowed: &[String]) -> bool {
         self.may_ask(headers)
-            && (!headers.contains_key(header::ORIGIN) || local_origin(headers).is_some())
+            && (!headers.contains_key(header::ORIGIN)
+                || local_origin(headers).is_some()
+                || listed_origin(headers, allowed))
     }
 }
 
@@ -801,6 +820,40 @@ fn local_origin(headers: &HeaderMap) -> Option<&HeaderValue> {
     let mut origins = headers.get_all(header::ORIGIN).iter();
     let origin = origins.next().filter(|_| origins.next().is_none())?;
     is_loopback_origin(origin.to_str().ok()?).then_some(origin)
+}
+
+fn listed_origin(headers: &HeaderMap, allowed: &[String]) -> bool {
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    let Some(origin) = origins.next().filter(|_| origins.next().is_none()) else { return false };
+    let Ok(origin) = origin.to_str() else { return false };
+    let Some(host) = headers.get(header::HOST).and_then(|host| host.to_str().ok()) else {
+        return false;
+    };
+    let Ok(origin_url) = url::Url::parse(origin) else { return false };
+    if !coc_native_core::config_file::is_valid_websocket_origin(origin) {
+        return false;
+    }
+    let listed = allowed.iter().any(|allowed| {
+        url::Url::parse(allowed).is_ok_and(|configured| configured.origin() == origin_url.origin())
+    });
+    if !listed {
+        return false;
+    }
+    let Ok(authority) = host.parse::<Authority>() else { return false };
+    if authority.as_str().contains('@') || authority.as_str().ends_with(':') {
+        return false;
+    }
+    let Ok(host_url) = url::Url::parse(&format!("{}://{authority}", origin_url.scheme())) else {
+        return false;
+    };
+    if !host_url.username().is_empty() || host_url.password().is_some() {
+        return false;
+    }
+    let Some(hostname) = host_url.host_str() else { return false };
+    let Some(origin_host) = origin_url.host_str() else { return false };
+    let Some(origin_port) = origin_url.port_or_known_default() else { return false };
+    hostname.eq_ignore_ascii_case(origin_host)
+        && host_url.port_or_known_default() == Some(origin_port)
 }
 
 /// Whether a program on this machine made this request, by an address of this
@@ -1025,7 +1078,7 @@ mod tests {
     }
 
     #[test]
-    fn only_pages_of_this_machine_open_sockets_and_read_answers() {
+    fn only_local_or_listed_pages_open_sockets_and_only_local_pages_read_answers() {
         let caller = Caller { peer: "127.0.0.1:5000".parse().unwrap(), gated: true };
         let with = |origins: &[&'static str]| {
             let mut headers = HeaderMap::new();
@@ -1050,6 +1103,54 @@ mod tests {
             let allowed = answer.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN);
             assert_eq!(allowed, reads, "{origins:?}");
         }
+
+        let remote = "http://host.example.ts.net:4000";
+        let allowed = vec![remote.to_owned()];
+        let mut request = with(&[remote]);
+        request.insert(header::HOST, HeaderValue::from_static("host.example.ts.net:4000"));
+        assert!(caller.may_open_with_origins(&request, &allowed));
+        assert!(!caller.may_open(&request));
+
+        for host in [
+            "other.example.ts.net:4000",
+            "host.example.ts.net:4001",
+            "user@host.example.ts.net:4000",
+            "host.example.ts.net:99999",
+            "host.example.ts.net:",
+            "host.example.ts.net:4000/path",
+        ] {
+            request.insert(header::HOST, HeaderValue::from_static(host));
+            assert!(!caller.may_open_with_origins(&request, &allowed), "{host}");
+        }
+        request.insert(header::HOST, HeaderValue::from_static("host.example.ts.net:4000"));
+        for origin in ["https://host.example.ts.net:4000", "http://host.example.ts.net:4001"] {
+            request.insert(header::ORIGIN, HeaderValue::from_str(origin).unwrap());
+            assert!(!caller.may_open_with_origins(&request, &allowed), "{origin}");
+        }
+        request.append(header::ORIGIN, HeaderValue::from_static(remote));
+        assert!(!caller.may_open_with_origins(&request, &allowed));
+
+        let mut phone = with(&[remote]);
+        phone.insert(header::HOST, HeaderValue::from_static("host.example.ts.net:4000"));
+        phone.insert(header::ORIGIN, HeaderValue::from_static(remote));
+        phone.insert(
+            header::HeaderName::from_static("x-coc-device"),
+            HeaderValue::from_static("phone"),
+        );
+        let remote_caller = Caller { peer: "100.100.1.2:5000".parse().unwrap(), gated: false };
+        assert!(!remote_caller.may_open_with_origins(&phone, &allowed));
+        assert!(Caller { gated: true, ..remote_caller }.may_open_with_origins(&phone, &allowed));
+    }
+
+    #[test]
+    fn an_empty_websocket_origin_list_keeps_the_loopback_only_rule() {
+        let caller = Caller { peer: "127.0.0.1:5000".parse().unwrap(), gated: true };
+        let mut request = HeaderMap::new();
+        request.insert(header::ORIGIN, HeaderValue::from_static("http://foreign.example:4000"));
+        request.insert(header::HOST, HeaderValue::from_static("foreign.example:4000"));
+        assert!(!caller.may_open_with_origins(&request, &[]));
+        request.insert(header::ORIGIN, HeaderValue::from_static("http://localhost:4000"));
+        assert!(caller.may_open_with_origins(&request, &[]));
     }
 
     #[tokio::test]

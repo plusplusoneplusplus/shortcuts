@@ -26,6 +26,25 @@ pub use schema::validate;
 
 const RETIRED_PROVIDER: &str = "opencode";
 
+pub fn is_valid_websocket_origin(origin: &str) -> bool {
+    if origin.contains('*') || origin.trim() != origin {
+        return false;
+    }
+    let Some((_, authority)) = origin.split_once("://") else { return false };
+    if authority.is_empty() || authority.contains(['/', '?', '#', '@']) {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(origin) else { return false };
+    matches!(url.scheme(), "http" | "https")
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.path() == "/"
+        && url.port_or_known_default().is_some()
+}
+
 /// The settings, in the registry's order.
 fn leaves() -> &'static [Value] {
     registry()["leaves"].as_array().map(Vec::as_slice).unwrap_or(&[])
@@ -301,5 +320,40 @@ mod tests {
             routed.config.unwrap().to_json(),
             r#"{"agentProviderRouting":{"auto":{"rules":[{"provider":"codex"}]}}}"#
         );
+    }
+
+    #[test]
+    fn websocket_origins_are_exact_http_origins() {
+        for origin in [
+            "http://host.example.ts.net:4000",
+            "https://host.example.ts.net:8443",
+            "http://[::1]:4000",
+        ] {
+            assert!(is_valid_websocket_origin(origin), "{origin}");
+        }
+        for origin in [
+            "",
+            "*",
+            "http://*.example.ts.net:4000",
+            "ftp://host.example.ts.net:4000",
+            "http://host.example.ts.net:4000/path",
+            "http://host.example.ts.net:4000/",
+            "http://user@host.example.ts.net:4000",
+            "http://host.example.ts.net:4000?query",
+            "http://host.example.ts.net:4000#fragment",
+        ] {
+            assert!(!is_valid_websocket_origin(origin), "{origin}");
+        }
+
+        let valid = parse(
+            "serve:\n  webSocketOrigins:\n    - http://host.example.ts.net:4000\n",
+            "/c.yaml",
+        );
+        assert!(valid.is_ok());
+        let invalid = parse(
+            "serve:\n  webSocketOrigins:\n    - http://host.example.ts.net:4000/path\n",
+            "/c.yaml",
+        );
+        assert!(invalid.unwrap_err().contains("exact http(s) origins"));
     }
 }

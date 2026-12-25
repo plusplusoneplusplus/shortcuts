@@ -17,13 +17,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
-import { WebSocket } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { isLoopbackOrigin } from '../../src/server/shared/cors';
 import {
-    ProcessWebSocketServer,
     attachWebSocketUpgradeHandler,
     isWebSocketOriginAllowed,
-} from '../../src/server/streaming/websocket';
+} from '../../src/server/streaming/websocket-upgrade';
 
 // ============================================================================
 // 1) isLoopbackOrigin predicate
@@ -100,6 +99,19 @@ describe('isWebSocketOriginAllowed', () => {
     it('rejects a duplicated (array) Origin header', () => {
         expect(isWebSocketOriginAllowed(['http://localhost:5000', 'http://evil.com'])).toBe(false);
     });
+
+    it('allows a configured exact origin only when Host has the same host and port', () => {
+        const origin = 'http://host.example.ts.net:4000';
+        const allowlist = [origin];
+        expect(isWebSocketOriginAllowed(origin, 'host.example.ts.net:4000', allowlist)).toBe(true);
+        expect(isWebSocketOriginAllowed(origin, 'other.example.ts.net:4000', allowlist)).toBe(false);
+        expect(isWebSocketOriginAllowed(origin, 'host.example.ts.net:4001', allowlist)).toBe(false);
+        expect(isWebSocketOriginAllowed(origin, 'host.example.ts.net:99999', allowlist)).toBe(false);
+        expect(isWebSocketOriginAllowed(origin, 'host.example.ts.net:', allowlist)).toBe(false);
+        expect(isWebSocketOriginAllowed('https://host.example.ts.net:4000', 'host.example.ts.net:4000', allowlist)).toBe(false);
+        expect(isWebSocketOriginAllowed('http://host.example.ts.net:4001', 'host.example.ts.net:4001', allowlist)).toBe(false);
+        expect(isWebSocketOriginAllowed([origin, origin], 'host.example.ts.net:4000', allowlist)).toBe(false);
+    });
 });
 
 // ============================================================================
@@ -108,10 +120,10 @@ describe('isWebSocketOriginAllowed', () => {
 
 describe('attachWebSocketUpgradeHandler origin enforcement', () => {
     let server: http.Server | undefined;
-    let wsServer: ProcessWebSocketServer | undefined;
+    let wsServer: WebSocketServer | undefined;
 
     afterEach(async () => {
-        try { wsServer?.closeAll(); } catch { /* ignore */ }
+        wsServer?.close();
         if (server) {
             await new Promise<void>(resolve => server!.close(() => resolve()));
         }
@@ -119,11 +131,19 @@ describe('attachWebSocketUpgradeHandler origin enforcement', () => {
         wsServer = undefined;
     });
 
-    async function boot(): Promise<number> {
-        wsServer = new ProcessWebSocketServer();
-        wsServer.attachConnectionHandler();
+    async function boot(
+        allowedOrigins: readonly string[] = [],
+        terminalWs?: {
+            handleUpgrade(req: http.IncomingMessage, socket: import('stream').Duplex, head: Buffer): void;
+        },
+    ): Promise<number> {
+        wsServer = new WebSocketServer({ noServer: true });
+        const processWs = {
+            handleUpgrade: (req: http.IncomingMessage, socket: import('stream').Duplex, head: Buffer) =>
+                wsServer!.handleUpgrade(req, socket, head, connection => connection.close()),
+        };
         server = http.createServer((_req, res) => { res.writeHead(404); res.end(); });
-        attachWebSocketUpgradeHandler(server, wsServer);
+        attachWebSocketUpgradeHandler(server, processWs, terminalWs, undefined, undefined, undefined, () => allowedOrigins);
         await new Promise<void>((resolve, reject) => {
             server!.on('error', reject);
             server!.listen(0, '127.0.0.1', resolve);
@@ -132,9 +152,12 @@ describe('attachWebSocketUpgradeHandler origin enforcement', () => {
     }
 
     /** Attempt a WS connection with an explicit Origin; resolve open/close/error. */
-    function tryConnect(port: number, origin?: string): Promise<{ opened: boolean; code?: number; errored: boolean }> {
+    function tryConnect(port: number, origin?: string, path = '/ws', host?: string): Promise<{ opened: boolean; code?: number; errored: boolean }> {
         return new Promise((resolve) => {
-            const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin ? { origin } : undefined);
+            const options = origin || host
+                ? { ...(origin ? { origin } : {}), ...(host ? { headers: { host } } : {}) }
+                : undefined;
+            const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, options);
             let settled = false;
             const settle = (result: { opened: boolean; code?: number; errored: boolean }) => {
                 if (settled) { return; }
@@ -190,5 +213,19 @@ describe('attachWebSocketUpgradeHandler origin enforcement', () => {
         const result = await tryConnect(port, 'http://192.168.1.10:4000');
         expect(result.opened).toBe(false);
         expect(result.errored).toBe(true);
+    });
+
+    it('allows a configured origin on a Node-passed terminal path only with its matching Host', async () => {
+        const origin = 'http://host.example.ts.net:4000';
+        const terminalWs = {
+            handleUpgrade: (req: http.IncomingMessage, socket: import('stream').Duplex, head: Buffer) =>
+                wsServer!.handleUpgrade(req, socket, head, connection => connection.close()),
+        };
+        const port = await boot([origin], terminalWs);
+        const result = await tryConnect(port, origin, '/ws/terminal', origin.slice('http://'.length));
+        expect(result.opened).toBe(true);
+
+        const wrongHost = await tryConnect(port, origin, '/ws/terminal', 'other.example.ts.net:4000');
+        expect(wrongHost.opened).toBe(false);
     });
 });

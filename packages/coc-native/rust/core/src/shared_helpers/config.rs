@@ -241,6 +241,16 @@ fn normalize_style_overrides(value: &Value) -> Value {
 fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
     match key {
         "agentProviderRouting.auto" => validate_auto(value),
+        "serve.webSocketOrigins" => {
+            let valid = value.as_array().is_some_and(|origins| {
+                origins.iter().all(|origin| {
+                    origin.as_str().is_some_and(crate::config_file::is_valid_websocket_origin)
+                })
+            });
+            (!valid).then(|| {
+                "serve.webSocketOrigins must be a list of exact http(s) origins without paths, user info, or wildcards".into()
+            })
+        }
         "teamsIc3OwnCommands.workspaceId"
         | "teamsRouting.workspaceId"
         | "teamsReactionDelegation.workspaceId" => {
