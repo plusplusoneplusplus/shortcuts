@@ -46,7 +46,14 @@ export interface ProjectPageLinkPlan {
     hash: string;
     /** Whether the link goes to another page first (the tab opens once that page shows). */
     navigates: boolean;
+    /** The open thread has no panel that can hold the tab: the link's page opens in a new browser tab. */
+    newTab?: boolean;
 }
+
+/** The panel a project page shows now, set by `ProjectView`: the scope and chat its tabs use. Null when it has none. */
+export interface ProjectPanelHost { workspaceId: string; chatId: string | null }
+let projectPanelHost: ProjectPanelHost | null = null;
+export function setProjectPanelHost(host: ProjectPanelHost | null): void { projectPanelHost = host; }
 
 /** The page a link to a schedule opens: the Scheduled page, which has no create or panel form to deep link. */
 function scheduledHash(link: ProjectPageLink): string {
@@ -59,7 +66,11 @@ function scheduledHash(link: ProjectPageLink): string {
  * Where a link opens, given the route the shell showed before it (`current`, null when none). A chat keeps its own
  * panel; anything else goes to the link repo's project page.
  */
-export function planProjectPageLink(link: ProjectPageLink, current: { hash: string; route: ShellRoute } | null): ProjectPageLinkPlan {
+export function planProjectPageLink(
+    link: ProjectPageLink,
+    current: { hash: string; route: ShellRoute } | null,
+    panel: ProjectPanelHost | null = projectPanelHost,
+): ProjectPageLinkPlan {
     if (link.target.type === 'schedules') {
         return { scopeWorkspaceId: link.selectionId, chatId: null, hash: scheduledHash(link), navigates: true };
     }
@@ -71,6 +82,13 @@ export function planProjectPageLink(link: ProjectPageLink, current: { hash: stri
             hash: current.hash,
             navigates: false,
         };
+    }
+    if (current?.route.kind === 'remote-chat') {
+        // A sandbox thread fills the center of a project page; the panel beside it is that page's own panel. A repo
+        // project has none, and a page without a panel cannot hold the tab: the thread stays and the link opens apart.
+        return panel
+            ? { scopeWorkspaceId: panel.workspaceId, chatId: panel.chatId, hash: current.hash, navigates: false }
+            : { scopeWorkspaceId: panelOwnerForSelection(link.selectionId, null).workspaceId, chatId: null, hash: current.hash, navigates: false, newTab: true };
     }
     const target = projectHash(link.selectionId);
     const here = current?.route.kind === 'project' || current?.route.kind === 'new-chat'
@@ -87,6 +105,11 @@ export function planProjectPageLink(link: ProjectPageLink, current: { hash: stri
 export function openProjectPageLink(link: ProjectPageLink, plan: ProjectPageLinkPlan, dispatch?: (action: AppAction) => void): void {
     const { target } = link;
     if (target.type === 'schedules') return;
+    if (plan.newTab) {
+        // Called while the URL still holds the link, before the hook puts the thread's hash back.
+        window.open(window.location.href, '_blank', 'noopener');
+        return;
+    }
     const owner = panelOwnerForSelection(link.selectionId, plan.chatId);
     const scopeWorkspaceId = plan.scopeWorkspaceId;
     if (target.type === 'file') {

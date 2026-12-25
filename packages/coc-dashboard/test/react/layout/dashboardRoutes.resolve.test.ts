@@ -533,6 +533,32 @@ describe('repo page links in the Projects look', () => {
             expect(planProjectPageLink(parseProjectPageLink('#repos/ws2/git')!, page)).toMatchObject({ hash: '#repos/ws2/project', navigates: false });
         });
 
+        it('keeps a sandbox thread open and opens the tab in the project panel the thread shows', () => {
+            localStorage.clear();
+            const thread = { hash: '#repos/group1/remote-chats/link1', route: parseShellRoute('#repos/group1/remote-chats/link1') };
+            const link = parseProjectPageLink('#repos/remote%3Aserver-a%3Aws9/explorer/a.ts')!;
+            const plan = planProjectPageLink(link, thread, { workspaceId: 'group1', chatId: 'chat7' });
+            expect(plan).toEqual({ scopeWorkspaceId: 'group1', chatId: 'chat7', hash: thread.hash, navigates: false });
+            openProjectPageLink(link, plan, vi.fn());
+            expect(readUnifiedPanelState('group1').chatTabs.chat7).toEqual([
+                expect.objectContaining({ kind: 'file', resourceId: 'a.ts', ownerWorkspaceId: 'ws9', ownerRoutingRef: 'remote:server-a:ws9' }),
+            ]);
+        });
+
+        it('opens the link in a new browser tab when the thread has no panel, and leaves the thread', () => {
+            localStorage.clear();
+            const thread = { hash: '#repos/ws1/remote-chats/link1', route: parseShellRoute('#repos/ws1/remote-chats/link1') };
+            const link = parseProjectPageLink('#repos/ws1/notes/a.md')!;
+            const plan = planProjectPageLink(link, thread, null);
+            expect(plan).toMatchObject({ hash: thread.hash, navigates: false, newTab: true });
+            const open = vi.spyOn(window, 'open').mockReturnValue(null);
+            try {
+                openProjectPageLink(link, plan, vi.fn());
+                expect(open).toHaveBeenCalledWith(window.location.href, '_blank', 'noopener');
+                expect(readUnifiedPanelState('ws1').workspaceTabs).toEqual([]);
+            } finally { open.mockRestore(); }
+        });
+
         it('opens a schedule on the Scheduled page', () => {
             expect(planProjectPageLink(parseProjectPageLink('#repos/ws1/schedules/s1')!, chat('ws1', 'queue_1')))
                 .toMatchObject({ hash: '#scheduled/ws1/s1', navigates: true });
