@@ -271,15 +271,10 @@ impl History {
         light: bool,
     ) -> Read<Option<Self>> {
         let workspace = Some(workspace).filter(|workspace| !workspace.is_empty());
-        let mut page = None;
-        for id in stored_ids(chat) {
-            page = get_process_history_json(database, id, workspace, limit, before, light)
-                .map_err(|error| failed("reading the chat's history", error))?;
-            if page.is_some() {
-                break;
-            }
-        }
-        let Some(page) = page else { return Ok(None) };
+        let page = get_process_history_json(database, chat, workspace, limit, before, light);
+        let Some(page) = page.map_err(|error| failed("reading the chat's history", error))? else {
+            return Ok(None);
+        };
         let Some(Js::Obj(fields)) = Js::parse(&page) else {
             return Err(failed("reading the chat's history", "not a JSON object"));
         };
@@ -397,8 +392,13 @@ fn list_messages(
     if full {
         return full_messages(database, req, limit, before);
     }
-    let (id, workspace) = (&req.chat_id, &req.workspace_id);
-    let history = History::read_whole_replies(database, id, workspace, limit, before)?;
+    let mut history = None;
+    for id in stored_ids(&req.chat_id) {
+        history = History::read_whole_replies(database, id, &req.workspace_id, limit, before)?;
+        if history.is_some() {
+            break;
+        }
+    }
     // Node looks for a chat that is not here in its queue.
     let history = history.ok_or(Answer::Decline)?;
     let mut messages = Chat::of(&req.chat_id, &history.process)?.messages(&history.turns)?;
