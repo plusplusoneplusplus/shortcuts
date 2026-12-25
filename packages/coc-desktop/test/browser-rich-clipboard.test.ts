@@ -6,7 +6,7 @@ describe('desktop-wide rich clipboard admission', () => {
     const payload = ['<b>Synthetic</b>', 'Synthetic'] as const;
 
     it('refuses a nonempty clipboard without reading or replacing its contents', async () => {
-        const clipboard = { availableFormats: () => ['text/plain'], write: vi.fn() };
+        const clipboard = { isEmpty: async () => false, write: vi.fn(async () => {}) };
         const operation = vi.fn(async () => {});
         await expect(withRichClipboard(clipboard, ...payload, false, signal(), operation)).rejects.toThrow('authorize replaceClipboard');
         expect(operation).not.toHaveBeenCalled();
@@ -14,22 +14,24 @@ describe('desktop-wide rich clipboard admission', () => {
     });
 
     it('writes both formats only after target preparation and explicit replacement consent', async () => {
-        const clipboard = { availableFormats: () => ['custom-format'], write: vi.fn() };
+        const clipboard = { isEmpty: async () => false, write: vi.fn(async () => {}) };
         await withRichClipboard(clipboard, ...payload, true, signal(), async write => {
             expect(clipboard.write).not.toHaveBeenCalled();
-            write();
+            await write();
         });
         expect(clipboard.write).toHaveBeenCalledExactlyOnceWith({ html: payload[0], text: payload[1] });
     });
 
     it('serializes different views and releases the barrier on failure', async () => {
-        const clipboard = { availableFormats: () => [], write: vi.fn() };
+        const clipboard = { isEmpty: async () => true, write: vi.fn(async () => {}) };
         let release!: () => void;
+        let written!: () => void;
+        const firstWrite = new Promise<void>(resolve => { written = resolve; });
         const blocked = new Promise<void>(resolve => { release = resolve; });
-        const first = withRichClipboard(clipboard, ...payload, false, signal(), async write => { write(); await blocked; throw new Error('Synthetic failure'); });
-        const second = withRichClipboard(clipboard, ...payload, false, signal(), async write => { write(); });
-        await Promise.resolve();
-        await Promise.resolve();
+        const first = withRichClipboard(clipboard, ...payload, false, signal(), async write => { await write(); written(); await blocked; throw new Error('Synthetic failure'); });
+        const second = withRichClipboard(clipboard, ...payload, false, signal(), async write => { await write(); });
+        await firstWrite;
+        await new Promise(resolve => setImmediate(resolve));
         expect(clipboard.write).toHaveBeenCalledTimes(1);
         release();
         await expect(first).rejects.toThrow('Synthetic failure');
@@ -39,14 +41,14 @@ describe('desktop-wide rich clipboard admission', () => {
 
     it('checks cancellation and clipboard changes immediately before writing', async () => {
         const controller = new AbortController();
-        const clipboard = { availableFormats: vi.fn((): string[] => []), write: vi.fn() };
+        const clipboard = { isEmpty: vi.fn(async () => true), write: vi.fn(async () => {}) };
         await expect(withRichClipboard(clipboard, ...payload, false, controller.signal, async write => {
             controller.abort(new Error('Synthetic cancellation'));
-            write();
+            await write();
         })).rejects.toThrow('Synthetic cancellation');
         expect(clipboard.write).not.toHaveBeenCalled();
-        clipboard.availableFormats.mockReturnValueOnce([]).mockReturnValueOnce(['text/plain']);
-        await expect(withRichClipboard(clipboard, ...payload, false, signal(), async write => { write(); })).rejects.toThrow('Clipboard changed');
+        clipboard.isEmpty.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        await expect(withRichClipboard(clipboard, ...payload, false, signal(), async write => { await write(); })).rejects.toThrow('Clipboard changed');
         expect(clipboard.write).not.toHaveBeenCalled();
     });
 });
