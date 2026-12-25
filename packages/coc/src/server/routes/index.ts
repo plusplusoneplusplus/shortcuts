@@ -142,6 +142,7 @@ import type { WakeupStore } from '../cron/wakeup-types';
 import type { WakeupTimers } from '../cron/wakeup-executor';
 import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
+import { endWorkspaceWatches } from '../triggers/trigger-ops';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-watches';
@@ -1203,6 +1204,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             store,
             // A sandbox hosted for another server signals it (peers/sandbox-changes.ts).
             onRecordSaved: record => opts.changeFeed?.notifyIn(record.workspaceId, 'sandboxes'),
+            // Nothing is left for its pull request watches to fix.
+            onDeleted: record => {
+                if (opts.triggerStore && opts.triggerManager) {
+                    endWorkspaceWatches({ store: opts.triggerStore, manager: opts.triggerManager, emit: opts.triggerEmit }, record.workspaceId);
+                }
+            },
             environments: new EnvironmentStore(dataDir),
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // "Resolve and close sandbox" after the user confirmed stopping its running chats.

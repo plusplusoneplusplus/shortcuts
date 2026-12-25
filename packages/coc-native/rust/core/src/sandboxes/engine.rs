@@ -25,7 +25,8 @@
 //! - `credentialHeader(host, url)`: the clone/fetch sign-in header, if any;
 //!   `checkCredential(host)`: `{ host, ok, .. }`.
 //! - `freeBytes(dir)`: null or an error when unknown; `machine()`.
-//! - `branchMerged(repo, branch)`; `onPrepared(record)`, `onRemoved(record)`.
+//! - `branchMerged(repo, branch)`; `onPrepared(record)`, `onRemoved(record)`,
+//!   `onDeleted(record)` (once a sandbox is deleted for good).
 //! - `warn(step, message)`: write to the log.
 //!
 //! Work that changes a sandbox runs on its own task, so a caller that goes
@@ -1065,6 +1066,8 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         local_files::remove_all(&inner.data_dir, id)?;
         let removed = kept.spread(vec![("status", Js::str("removed")), ("updatedAt", now)]);
         inner.save(&removed).await?;
+        // Best effort: the sandbox is deleted either way.
+        let _ = inner.ask_host("onDeleted", vec![removed.clone()]).await;
         Ok(removed)
     }
 

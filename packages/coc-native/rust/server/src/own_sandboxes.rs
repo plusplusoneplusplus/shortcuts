@@ -369,6 +369,7 @@ impl Inner {
             "machine" => Ok(sandbox_setup::machine()),
             "onPrepared" => self.prepared(next()).await.map(done),
             "onRemoved" => self.removed(next()).await.map(done),
+            "onDeleted" => self.deleted(next()).await.map(done),
             "warn" => {
                 let (step, message) = (next().js_string(), next().js_string());
                 eprintln!("[coc-server] sandbox work failed ({step}): {message}");
@@ -565,6 +566,15 @@ impl Inner {
             register_workspace_json(database, &workspace).map_err(|error| error.to_string())
         })
         .await
+    }
+
+    /// A deleted sandbox ends the pull request watches of its workspace.
+    async fn deleted(&self, record: Js) -> Result<(), String> {
+        let workspace = record.prop("workspaceId").js_string();
+        match &self.0.stores.pr_watches {
+            Some(watches) => watches.end_workspace(workspace).await,
+            None => Ok(()),
+        }
     }
 
     async fn removed(&self, record: Js) -> Result<(), String> {
