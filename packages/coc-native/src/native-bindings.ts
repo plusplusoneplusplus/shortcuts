@@ -926,14 +926,6 @@ export declare class NativeDreamStoreHandle {
   callJson(op: string, argsJson: string): string
 }
 
-/** A rolling count of fires per schedule. */
-export declare class NativeFireRateLimiter {
-  constructor(limit: number, windowMs: number)
-  /** Counts a fire if the key is under its limit; false refuses it. */
-  tryAcquire(key: string, now: number): boolean
-  forget(key: string): void
-}
-
 /**
  * Every language server on this machine and the sockets attached to them.
  * Dropping it kills what still runs; the `dispose` call stops it properly.
@@ -1472,43 +1464,6 @@ export declare class NativeRemoteServerStore {
 }
 
 /**
- * The repo-event poller's cursors, receipts, skips and item chats in the
- * shared `documents` table. Every write takes the caller's `now` (ms).
- */
-export declare class NativeRepoEventStoreHandle {
-  /** Creates the `documents` table when it is missing. */
-  constructor(database: NativeDatabaseHandle)
-  /** The cursor's JSON text, or `null`. */
-  getCursor(workspaceId: string, key: string): string | null
-  putCursor(workspaceId: string, key: string, cursorJson: string, nowMs: number): void
-  retainCursors(workspaceId: string, keep: Array<string>): void
-  hasReceipt(workspaceId: string, scheduleId: string, dedupeKey: string): boolean
-  putReceipt(workspaceId: string, scheduleId: string, dedupeKey: string, nowMs: number): void
-  /** The record's `processId` as JSON text, or `null`. */
-  getItemChat(workspaceId: string, scheduleId: string, itemKey: string): string | null
-  putItemChat(workspaceId: string, scheduleId: string, itemKey: string, processId: string, nowMs: number): void
-  addSkip(workspaceId: string, scheduleId: string, skipJson: string, nowMs: number): void
-  /** The schedule's skips as a JSON array, newest first. */
-  listSkips(workspaceId: string, scheduleId: string): string
-  removeSchedule(workspaceId: string, scheduleId: string): void
-  prune(nowMs: number): void
-}
-
-/**
- * What the repo-event poller remembers between passes: when each schedule's
- * triggers were first seen, and the loop guards.
- */
-export declare class NativeRepoEventWatch {
-  constructor()
-  /** Starts a pass: which workspaces to poll and which were dropped (JSON). */
-  begin(schedulesJson: string, now: number): string
-  /** Fire, skip or ignore one event for one schedule (JSON); null ignores. */
-  deliver(repoId: string, scheduleJson: string, eventJson: string, hasReceipt: boolean, now: number): string | null
-  /** A fire finished (`cooldown`) or never started. */
-  release(guard: string, cooldown: boolean, now: number): void
-}
-
-/**
  * One router's repo id <-> path registry. `win32` picks Node's path
  * flavour and `cwd` is `process.cwd()` at the call.
  */
@@ -1545,19 +1500,6 @@ export declare class NativeSandboxEngine {
   constructor(dataDir: string, host: (request: string) => Promise<string>)
   /** Run one operation; answers `{ ok? }` or `{ error: { message, status? } }`. */
   call(op: string, argsJson: string): Promise<string>
-}
-
-/**
- * Schedule run history over one shared `NativeDatabaseHandle`, trimmed to
- * `maxRuns` (default 100) per repository.
- */
-export declare class NativeScheduleRunStoreHandle {
-  constructor(database: NativeDatabaseHandle, maxRuns?: number | undefined | null)
-  upsert(run: NativeScheduleRun): void
-  /** Every run grouped by repository and schedule, newest first. */
-  loadAll(): Array<NativeScheduleRunGroup>
-  /** Drop a repository's oldest finished runs past the limit. */
-  trim(repoId: string): void
 }
 
 /** The side notes of one chat. Notes cross as JSON text. */
@@ -2956,8 +2898,6 @@ export declare function calculateSimilarity(a: string, b: string): number
 
 export declare function cancelArtifactsMove(dataDir: string, projectId: string): void
 
-export declare function cancelCronEntry(cron: NativeCronEntry): NativeCronChange
-
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
 /** The canonical path of an existing directory, or `null`. */
@@ -4249,12 +4189,6 @@ export declare function deleteAllScheduleRuns(database: NativeDatabaseHandle): v
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
 export declare function deleteNotesEntry(root: string, path: string, options: NotesEntryOptions): Promise<NotesDeleteResult>
 
-/** Delete every `*.yaml` in `dir`, then `dir` unless other files remain. */
-export declare function deleteRepoScheduleYamls(dir: string): Promise<void>
-
-/** Delete `<dir>/<id>.yaml`; a missing file is fine. */
-export declare function deleteScheduleYaml(dir: string, id: string): Promise<void>
-
 /** Deletes the artifacts of a workspace that is being deleted. */
 export declare function deleteWorkspaceArtifacts(dataDir: string, workspaceId: string): void
 
@@ -4441,12 +4375,6 @@ export interface DiffCommentSelection {
   startColumn: number
   endColumn: number
 }
-
-/**
- * `{ events, snapshot }` (JSON text) for one poll. `previousJson` is the
- * snapshot map and `pageJson` the items, as JSON text.
- */
-export declare function diffRepoEventItems(kind: string, repo: string, previousJson: string, pageJson: string, newSince: string, nowMs: number): string
 
 /** `DiscoveredCanvasExtension` as the folder scan finds it. */
 export interface DiscoveredCanvasExtensionEntry {
@@ -4953,9 +4881,6 @@ export declare function forgeGitPushFailureDetail(text: string): string
 
 /** `readGitBlob`: the object's bytes, or `null` when it passes `maxBytes`. */
 export declare function forgeGitReadBlob(repoRoot: string, sha: string, maxBytes: number, timeout: number): Promise<Buffer | null>
-
-/** `getRemoteUrl`: `null` when the remote is missing or anything fails. */
-export declare function forgeGitRemoteUrl(repoRoot: string, remote: string): Promise<string | null>
 
 /** `resolveGitSafeDirectory`. */
 export declare function forgeGitResolveSafeDirectory(repoRoot: string): Promise<string | null>
@@ -6247,12 +6172,6 @@ export declare function llmToolRegistryJson(): string
 export declare function llmToolSettingsListJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
 
 /**
- * The overrides file's value as JSON text; `{}` when it is missing or
- * unreadable.
- */
-export declare function loadRepoScheduleOverrides(path: string): string
-
-/**
  * js-yaml's `load(text)`: `undefined` for an empty text, and its error text
  * (reason, line, column and snippet) when the text is not one document.
  */
@@ -7326,11 +7245,6 @@ export interface NativeRelayQuestionReply {
   error?: string
 }
 
-export interface NativeRepoEventSnapshotLimits {
-  retentionMs: number
-  maxItems: number
-}
-
 /**
  * The REST `RepoInfo` (`remoteUrl` absent when neither the workspace nor
  * git's origin has one).
@@ -7342,16 +7256,6 @@ export interface NativeRepoInfo {
   headSha: string
   clonedAt: string
   remoteUrl?: string
-}
-
-/**
- * `kind` is `entry` (with `entryJson`), `ignored`, `top-level-triggers` or
- * `invalid-on` (with `error`).
- */
-export interface NativeRepoScheduleFile {
-  kind: string
-  entryJson?: string
-  error?: string
 }
 
 /** The workspace fields `toRepoInfo` reads. */
@@ -7593,28 +7497,6 @@ export interface NativeSandboxWorktreeEntry {
 export interface NativeSandboxWorktrees {
   entries: Array<NativeSandboxWorktreeEntry>
   mine: string
-}
-
-export interface NativeScheduleRun {
-  id: string
-  scheduleId: string
-  repoId: string
-  startedAt: string
-  completedAt?: string
-  status: string
-  trigger: string
-  summary?: string
-  error?: string
-  durationMs?: number
-  processId?: string
-  taskId?: string
-}
-
-/** One schedule's runs, newest first. */
-export interface NativeScheduleRunGroup {
-  repoId: string
-  scheduleId: string
-  runs: Array<NativeScheduleRun>
 }
 
 export interface NativeSeenEntry {
@@ -7962,23 +7844,10 @@ export interface NativeTriggerRecord {
   delivery?: string
 }
 
-export interface NativeTriggerRemoval {
-  patch: Array<NativeTriggerPatchOp>
-  /** Keep the row (a fix is in flight). */
-  keep: boolean
-}
-
 /** `current`, `stale` (with the reason) or `readPr`. */
 export interface NativeTriggerStaleCheck {
   kind: string
   reason?: string
-}
-
-export interface NativeTriggerStatusChange {
-  patch: Array<NativeTriggerPatchOp>
-  arm: boolean
-  emit: string
-  error?: string
 }
 
 /** Which turns to read; an absent field does not restrict. */
@@ -8148,12 +8017,6 @@ export declare function normalizeRemoteUrl(raw: string): string
 
 /** Protocol-sensitive normalization used by historical remote hashes. */
 export declare function normalizeRemoteUrlForHash(raw: string): string
-
-/** `normalizeScheduleMode` for a string mode (`ask` or `autopilot`). */
-export declare function normalizeScheduleModeText(mode: string): string | null
-
-/** `normalizeScheduleProvider` for a string provider. */
-export declare function normalizeScheduleProviderText(provider: string): string | null
 
 export declare function normalizeText(text: string): string
 
@@ -8575,12 +8438,6 @@ export declare function parsePullRequestUrl(input: string): PrIdentity | null
 
 /** Read a chat reply as the answer to `question`. */
 export declare function parseRelayQuestionReply(question: NativeRelayQuestion, text: string): NativeRelayQuestionReply
-
-/**
- * Parse an `on:` block given as JSON text: `{ ok: true, value: { cron?,
- * events } }` or `{ ok: false, error }`, as JSON text.
- */
-export declare function parseRepoScheduleOnBlock(rawJson: string): string
 
 /**
  * `SKILL.md` text parsed as the JSON text of `{ description?, version?,
@@ -9332,12 +9189,6 @@ export declare function ralphBuildIterationTask(inputJson: string): string
 /** `buildRalphSubmitPrompt`. */
 export declare function ralphBuildSubmitPrompt(inputJson: string): string
 
-/** `buildRalphSubmitTask`, as JSON. */
-export declare function ralphBuildSubmitTask(inputJson: string): string
-
-/** `buildRalphSynthesisPrompt`. */
-export declare function ralphBuildSynthesisPrompt(extraGuidance?: string | undefined | null, seedGoal?: string | undefined | null): string
-
 export interface RalphContext {
   originalGoal: string
   maxIterations?: number
@@ -9371,9 +9222,6 @@ export declare function ralphGrillingGoalPath(dataDir: string, workspaceId: stri
 /** `goalRevision`: sha256 (hex) of the trimmed text. */
 export declare function ralphGrillingGoalRevision(text: string): string
 
-/** `isValidRalphGoal`. */
-export declare function ralphGrillingIsValidGoal(text: string): boolean
-
 /** Runs one grilling operation (see `grilling::run`). */
 export declare function ralphGrillingRun(dataDir: string, opJson: string): Promise<string>
 
@@ -9382,9 +9230,6 @@ export declare function ralphParseProgressSections(progressMd: string): string
 
 /** `parseRalphSubmitResult`, as JSON. */
 export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
-
-/** `planRalphSubmit` for a session record, as JSON. */
-export declare function ralphPlanSubmit(recordJson: string): string
 
 /** The answer to a step that asks. */
 export interface RalphRunAnswer {
@@ -9432,9 +9277,6 @@ export interface RalphSessionPaths {
  * `session_store::run`). `now_iso` stands in for arguments left out.
  */
 export declare function ralphSessionStoreRun(dataDir: string, opJson: string, nowIso: string): Promise<string>
-
-/** `RALPH_SYNTHESIS_HINT_MAX_LENGTH`. */
-export declare function ralphSynthesisHintMaxLength(): number
 
 /** A file match with the complete native ordering tuple. */
 export interface RankedFileMatch {
@@ -9639,9 +9481,6 @@ export declare function remoteServersRun(opJson: string): string
 /** Check a root path to remove from the configured roots. */
 export declare function removeNotesRoot(dataDir: string, workspaceId: string, workspaceRoot: string, rootPath: string, existing: Array<string>, win32?: boolean | undefined | null): NativeNotesRootChange
 
-/** Drop a schedule's override. */
-export declare function removeRepoScheduleOverride(path: string, scheduleId: string): void
-
 export declare function removeTaskItem(repo: TaskRepoRequest, path: string, root: string): Promise<void>
 
 /** Remove a temp folder or file. Best effort. */
@@ -9685,8 +9524,6 @@ export interface RepoEventFilter {
   op: 'equals' | 'contains' | 'starts_with' | 'one_of' | 'not_one_of' | 'matches'
   value: string | string[]
 }
-
-export declare function repoEventSnapshotLimits(): NativeRepoEventSnapshotLimits
 
 export interface RepoEventTrigger {
   event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
@@ -9826,21 +9663,6 @@ export interface RepoReplaceOptions {
  * `repos::rules::run`). Values cross as JSON text.
  */
 export declare function repoRuleRun(opJson: string): string
-
-/**
- * A parsed schedule file (JSON text) to a schedule entry. `statusJson` is
- * the override status as JSON text (`null` for none).
- */
-export declare function repoScheduleFromFile(file: string, parsedJson: string, statusJson: string, nowMs: number): NativeRepoScheduleFile
-
-/** The id of the schedule a `.github/schedules/` file defines. */
-export declare function repoScheduleId(file: string): string
-
-/**
- * Why a repo schedule file can't hold these event triggers (JSON text), or
- * `null`.
- */
-export declare function repoScheduleOnBlockError(eventsJson?: string | undefined | null): string | null
 
 export interface ResidualTask {
   type?: string
@@ -9995,12 +9817,6 @@ export interface RestartResumeState {
   wakeupId: string
   fired?: boolean
 }
-
-/**
- * Resume a paused cron: outcome `resumed`, `expired` (with an error) or
- * `refused` (not paused; with an error).
- */
-export declare function resumeCronEntry(cron: NativeCronEntry, nowMs: number, expiresAtMs: number): NativeCronChange
 
 export interface RewrittenPastePrompt {
   rewrittenPrompt: string
@@ -10284,18 +10100,6 @@ export declare function saveMessagingFile(file: string, text: string): void
  */
 export declare function saveNoteAttachment(request: NoteRootRequest, fileName: string, data: Buffer): Promise<NoteAttachmentResult>
 
-/** Write the overrides (JSON text) atomically. */
-export declare function saveRepoScheduleOverrides(path: string, overridesJson: string): void
-
-/**
- * Write every entry of a repo and delete the other `*.yaml` files in `dir`;
- * an empty list removes the YAML files and the directory.
- */
-export declare function saveRepoScheduleYamls(dir: string, entriesJson: string): Promise<void>
-
-/** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
-export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
-
 /** Save the extra task folders, which must be in the repo or a trusted folder. */
 export declare function saveTaskFolderPaths(repo: TaskRepoRequest, folderPaths: Array<string>): Promise<void>
 
@@ -10306,25 +10110,6 @@ export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOff
 
 /** Every task folder of the repo as one tree, `archive` folders included. */
 export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedTaskFolder>
-
-/**
- * `validate`, `create` or `update` over a request body's JSON text. Answers
- * `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
- */
-export declare function scheduleRequestParse(kind: string, bodyJson: string, timeZone?: string | undefined | null): string
-
-/**
- * Runs one stateless rule (`op` names it; see `schedules::rules::run`).
- * Arguments and answers are JSON text; `null` stands for `undefined`.
- */
-export declare function scheduleRule(op: string, argsJson: string): string | null
-
-/**
- * Run one of `schedules::store_service`'s operations with JSON arguments;
- * resolves `{ answer }` or `{ error }` as JSON text. Throws when coc-server owns the `schedules`
- * store: call it over the internal channel then.
- */
-export declare function scheduleStoreCallJson(dataDir: string, op: string, argsJson: string): Promise<string>
 
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 
@@ -10457,9 +10242,6 @@ export declare function serverGitWriteAutoPullState(file: string, stateJson: str
 
 /** This installation's identity, made the first time. */
 export declare function serverIdentity(dataDir: string): string
-
-/** Set (or clear, with `null`) a schedule's `status` or `api` override. */
-export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
 
 export declare function setTaskStatus(repo: TaskRepoRequest, path: string, status: string): Promise<void>
 
@@ -11126,12 +10908,6 @@ export interface ToolCallLike {
 /** The program a `run_tool_script` script runs inside, for a worker thread. */
 export declare function toolScriptWorkerSource(): string
 
-/**
- * The `on:` block (JSON text) for a timer and event triggers, or `null`
- * when there are neither.
- */
-export declare function toRepoScheduleOnBlock(cron?: string | undefined | null, eventsJson?: string | undefined | null): string | null
-
 export declare function toWslUncPath(p: string, distro?: string | undefined | null): string
 
 /** Which files one `list` call walks. */
@@ -11183,14 +10959,6 @@ export declare function translatePathForHostFilesystem(targetPath: string, conte
 export declare function translatePathForHostFilesystemAsync(targetPath: string, context?: NativeWorkspaceExecutionContext | undefined | null): Promise<string>
 
 export declare function triggerActionRoute(triggerJson: string, hasDurableAdmission: boolean): NativeTriggerActionRoute
-
-export declare function triggerRemove(triggerJson: string): NativeTriggerRemoval
-
-/**
- * Pause / resume / stop a watch; throws `Invalid time value` where the old
- * code threw its `RangeError`.
- */
-export declare function triggerSetStatus(triggerJson: string, target: string, now: number): NativeTriggerStatusChange
 
 export declare function triggerStaleRepairCheck(triggerJson: string | undefined | null, deliveryId: string, canRead: boolean, pr?: NativeTriggerPrHead | undefined | null): NativeTriggerStaleCheck
 
@@ -11533,12 +11301,6 @@ export declare function writePreferencesFile(filePath: string, dataJson: string)
 
 /** Validates and writes a repo's preferences; returns what was written. */
 export declare function writeRepoPreferencesFile(filePath: string, dataJson: string, policyIn: PreferencesToolPolicy): string
-
-/**
- * Write a repo schedule's `.github/schedules/<stem>.yaml` into
- * `scheduleDir`; rejects with the `on:` block error for invalid triggers.
- */
-export declare function writeRepoScheduleYaml(scheduleDir: string, stem: string, entryJson: string, repoId: string): Promise<void>
 
 /**
  * Restore a snapshot's schedule files into `dir` (js-yaml output, no

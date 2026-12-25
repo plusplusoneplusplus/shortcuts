@@ -1,14 +1,11 @@
 /**
- * N-API boundary tests for the schedule YAML writers, the snapshot's
- * `schedule_runs` export and import, and the repo event diff.
+ * N-API boundary tests for the storage snapshot's schedule files and its
+ * `schedule_runs` export and import.
  *
- * `rust/core/tests/schedule_store.rs` and `rust/core/tests/repo_event_diff.rs`
- * pin the Rust core against the TypeScript it replaced. This replays the same
- * goldens through the wrapper, so the crossing (JSON key order, dropped
- * `undefined` fields, rejected promises with Node's `fs` text and `code`,
- * numbers in SQLite rows) is checked as callers see it. coc's
- * `schedule-store-parity.test.ts` replays the same golden through coc's
- * classes, the JSON migration included.
+ * `rust/core/tests/schedule_store.rs` pins the Rust core against the
+ * TypeScript it replaced. This replays the same golden through the wrapper,
+ * so the crossing (JSON key order, dropped `undefined` fields, Node's `fs`
+ * text, numbers in SQLite rows) is checked as callers see it.
  */
 
 import * as fs from 'node:fs';
@@ -21,24 +18,15 @@ import { NativeDatabase } from '../src/sqlite';
 import {
     countScheduleRuns,
     deleteAllScheduleRuns,
-    deleteRepoScheduleYamls,
-    deleteScheduleYaml,
-    diffRepoItems,
     importSnapshotScheduleRuns,
     loadNativeScheduleStore,
-    MAX_REPO_EVENT_SNAPSHOT_ITEMS,
-    REPO_EVENT_SNAPSHOT_RETENTION_MS,
-    saveRepoScheduleYamls,
-    saveScheduleYaml,
     snapshotScheduleRuns,
-    writeRepoScheduleYaml,
     writeSnapshotScheduleYamls,
 } from '../src/schedule-store';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const fixtures = join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures');
 const store: any = JSON.parse(fs.readFileSync(join(fixtures, 'schedule_store', 'golden.json'), 'utf8'));
-const diffGolden: any = JSON.parse(fs.readFileSync(join(fixtures, 'repo_event_diff', 'golden.json'), 'utf8'));
 
 const isLinux = process.platform === 'linux';
 
@@ -80,68 +68,9 @@ function tree(root: string): unknown[] {
     return out;
 }
 
-/** Golden errors are Linux's; elsewhere the OS words differ, so only failure is compared. */
-function expectError(actual: unknown, expected: { error?: string; code?: string | null } | undefined, root: string): void {
-    if (!expected?.error) {
-        expect(actual).toBeUndefined();
-        return;
-    }
-    expect(actual).toBeInstanceOf(Error);
-    if (isLinux) {
-        expect(rel(root, (actual as Error).message)).toBe(expected.error);
-        expect((actual as NodeJS.ErrnoException).code).toBe(expected.code);
-    }
-}
-
 describe('schedule store capability', () => {
     it('loads from the addon', () => {
-        expect(typeof loadNativeScheduleStore().saveScheduleYaml).toBe('function');
-    });
-});
-
-describe('schedule YAML files', () => {
-    for (const scenario of store.persistence) {
-        if (scenario.ops.some((op: unknown[]) => op[0] === 'migrateAllFromJson')) continue;
-        it(`replays ${scenario.name}`, async () => {
-            const root = tempRoot();
-            try {
-                setup(root, scenario.setup);
-                for (const [index, [op, repoId, arg]] of scenario.ops.entries()) {
-                    const dir = join(root, 'repos', repoId, 'schedules');
-                    let error: unknown;
-                    try {
-                        if (op === 'saveSchedule') await saveScheduleYaml(dir, arg);
-                        else if (op === 'saveRepo') await saveRepoScheduleYamls(dir, arg);
-                        else if (op === 'deleteSchedule') await deleteScheduleYaml(dir, arg);
-                        else await deleteRepoScheduleYamls(dir);
-                    } catch (err) {
-                        error = err;
-                    }
-                    expectError(error, scenario.results[index], root);
-                }
-                expect(tree(root)).toEqual(scenario.tree);
-            } finally {
-                fs.rmSync(root, { recursive: true, force: true });
-            }
-        });
-    }
-
-    it('writes repo schedule files', async () => {
-        for (const testCase of store.repoYaml) {
-            const root = tempRoot();
-            try {
-                let error: string | null = null;
-                try {
-                    await writeRepoScheduleYaml(join(root, '.github', 'schedules'), 'stem', testCase.entry, testCase.repoId);
-                } catch (err) {
-                    error = (err as Error).message;
-                }
-                expect(error).toBe(testCase.error);
-                expect(tree(root)).toEqual(testCase.tree);
-            } finally {
-                fs.rmSync(root, { recursive: true, force: true });
-            }
-        }
+        expect(typeof loadNativeScheduleStore().writeSnapshotScheduleYamls).toBe('function');
     });
 });
 
@@ -219,29 +148,6 @@ describe('snapshot schedule files and runs', () => {
             expect(() => snapshotScheduleRuns(db)).toThrow();
         } finally {
             db.close();
-        }
-    });
-});
-
-describe('repo event diff', () => {
-    it('exports the same limits as the Rust core', () => {
-        const limits = loadNativeScheduleStore().repoEventSnapshotLimits();
-        expect(limits).toEqual({ retentionMs: REPO_EVENT_SNAPSHOT_RETENTION_MS, maxItems: MAX_REPO_EVENT_SNAPSHOT_ITEMS });
-        expect(diffGolden.retentionMs).toBe(REPO_EVENT_SNAPSHOT_RETENTION_MS);
-        expect(diffGolden.maxItems).toBe(MAX_REPO_EVENT_SNAPSHOT_ITEMS);
-    });
-
-    it('replays the golden polls', () => {
-        for (const [index, testCase] of diffGolden.cases.entries()) {
-            const input = { ...testCase.input, nowMs: testCase.input.nowMs === 'NaN' ? NaN : testCase.input.nowMs };
-            let actual: unknown;
-            try {
-                actual = { ok: diffRepoItems(input) };
-            } catch (err) {
-                actual = { error: (err as Error).message };
-            }
-            // Text equality: key order is part of the contract.
-            expect(JSON.stringify(actual), `case ${index}`).toBe(JSON.stringify(testCase.output));
         }
     });
 });

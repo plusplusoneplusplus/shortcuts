@@ -17,7 +17,6 @@ import {
     buildFinalCheckPrompt,
     buildRalphIterationPrompt,
     buildRalphSubmitPrompt,
-    buildRalphSynthesisPrompt,
     decideRalphFinalCheckActions,
     decideRalphIterationActions,
     formatHumanInputSection,
@@ -25,7 +24,6 @@ import {
     loadNativeRalph,
     parseProgressSections,
     parseRalphSubmitResult,
-    RALPH_SYNTHESIS_HINT_MAX_LENGTH,
 } from '../src/ralph';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -47,7 +45,6 @@ const exported: Record<string, (input: any) => unknown> = {
     parseRalphSubmitResult: input => parseRalphSubmitResult(input.text),
     decideRalphIterationActions: input => decideRalphIterationActions(input),
     decideRalphFinalCheckActions: input => decideRalphFinalCheckActions(input),
-    buildRalphSynthesisPrompt: input => buildRalphSynthesisPrompt(input),
 };
 
 afterEach(() => {
@@ -61,15 +58,6 @@ describe('Ralph capability', () => {
         for (const c of cases) {
             expect(render(exported[c.fn](structuredClone(c.input))), `${c.fn} ${JSON.stringify(c.input).slice(0, 200)}`).toBe(c.output);
         }
-    });
-
-    it('drops the half of a surrogate pair a hint cut would leave', () => {
-        const hint = 'h'.repeat(RALPH_SYNTHESIS_HINT_MAX_LENGTH - 1) + '😀 tail';
-        expect(buildRalphSynthesisPrompt({ extraGuidance: hint }).endsWith(`\n${'h'.repeat(RALPH_SYNTHESIS_HINT_MAX_LENGTH - 1)}…`)).toBe(true);
-    });
-
-    it('keeps the hint cap in step with the native one', () => {
-        expect(loadNativeRalph().ralphSynthesisHintMaxLength()).toBe(RALPH_SYNTHESIS_HINT_MAX_LENGTH);
     });
 
     it('passes adapterContext through by identity on every action', () => {

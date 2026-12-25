@@ -1,11 +1,8 @@
-//! The changes to schedule files, by name with JSON arguments, for whichever
-//! process owns the `schedules` store: the Node server through the addon, or
-//! `coc-server` over its internal channel and in its own RPC handlers.
+//! The changes to schedule files, by name with JSON arguments, for
+//! `coc-server`'s RPC handlers and what Node hands over from old versions.
 //!
 //! Each operation reads the files, applies one change and writes them back in
-//! one locked step, so a change never overwrites one the other process asked
-//! for with what that process last saw. The Node server keeps the schedules
-//! in memory for its timers; it takes over what an operation answers.
+//! one locked step, so no change overwrites another made at the same time.
 //!
 //! Arguments: `repoId`, `rootPath` (the repo's folder, when known) and the
 //! fields each arm of [`call`] reads. `Err` is the message to show.

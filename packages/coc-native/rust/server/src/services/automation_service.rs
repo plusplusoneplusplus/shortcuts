@@ -1,18 +1,13 @@
-//! `coc.v1.AutomationService` methods answered by this front: list, get,
-//! create, update and delete of schedules, which are the files of the
-//! `schedules` store, and a schedule's runs and the dream cards
-//! (`dream_cards`) when this front owns the chat database (`sqlite`). Running
-//! a schedule by hand and its repo events need `schedule_runs` too, and a
-//! chat's own automations their timers (`chat_automations`). `ralph_runs` has
-//! the Ralph sessions. A better prompt for a draft is asked for here when this
-//! front starts the agents' tools (`transforms`).
+//! `coc.v1.AutomationService`: schedules, which are the files of the
+//! `schedules` store, with their runs and what `schedule_runs` knows of them;
+//! a chat's own automations (`chat_automations`), the Ralph sessions
+//! (`ralph_runs`) and the dreams (`dream_cards`). A better prompt for a draft
+//! is asked of a model here (`transforms`).
 //!
-//! The Node implementation is coc's `server/rpc/automation-service.ts` over
-//! `server/schedule/schedule-manager.ts`; checks run in its order and with
-//! its texts. What the files do not say, such as which schedules run now,
-//! comes from `schedule_runs` when that is this front's and from Node
-//! otherwise (`schedule-context`). After a change `schedule-changed` has the
-//! schedule read again and the open pages updated.
+//! No Node server has this service: calls that reach one come back over the
+//! internal channel (`relayed_calls`). After a change
+//! [`ScheduleRuns::changed`] reads the schedules again and tells the open
+//! pages.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -49,8 +44,6 @@ use coc_native_core::schedules::{js_trim, truthy};
 use coc_native_core::store::schedule_run::{load_latest_runs, load_runs, ScheduleRunRow};
 use coc_native_core::transcripts::json::Json;
 use prost_types::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::json;
 
 use super::chat_automations::{instant, is_chat_key, ChatAutomations};
 use super::chat_queue::ChatQueue;
@@ -58,7 +51,7 @@ use super::chat_reads::ChatReads;
 use super::chat_send::Sends;
 use super::ralph_runs::{self, RalphRuns};
 use super::project_service::{items, text as js_text, with_database, Known};
-use super::{dream_cards, failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{dream_cards, failed, Answer, Code, ConnectError, Registry};
 use crate::services::ServiceContext;
 use crate::chat_database::ChatDatabase;
 use crate::own_answers::time_zone;
@@ -70,7 +63,15 @@ use crate::transforms::{Failure, Transforms};
 
 pub const SERVICE: &str = "AutomationService";
 /// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[StoreId::Schedules];
+pub const STORES: &[StoreId] = &[
+    StoreId::Schedules,
+    StoreId::ScheduleRuns,
+    StoreId::Sqlite,
+    StoreId::Queue,
+    StoreId::ChatTimers,
+    StoreId::PrWatches,
+    StoreId::AgentCatalog,
+];
 pub const LIST: &str = "coc.v1.AutomationService/ListAutomations";
 pub const GET: &str = "coc.v1.AutomationService/GetAutomation";
 pub const CREATE: &str = "coc.v1.AutomationService/CreateAutomation";
@@ -80,10 +81,6 @@ pub const RUN: &str = "coc.v1.AutomationService/RunAutomation";
 pub const LIST_RUNS: &str = "coc.v1.AutomationService/ListAutomationRuns";
 pub const CHECK_CRON: &str = "coc.v1.AutomationService/CheckCronExpression";
 
-/// Node's `schedule-changed` event and `schedule-context` query
-/// (`server/front-events.ts`).
-const CHANGED_EVENT: &str = "schedule-changed";
-const CONTEXT_QUERY: &str = "schedule-context";
 /// How long a model may take to rewrite a prompt.
 const REFINE_LIMIT: Duration = Duration::from_secs(120);
 const UPDATABLE: [&str; 7] =
@@ -91,21 +88,23 @@ const UPDATABLE: [&str; 7] =
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
-    let Some(store) = &context.stores.schedules else { return };
-    let queue = context.stores.queue.clone().zip(context.stores.chats.clone());
-    let queue = queue.map(|(queues, chats)| {
-        let transforms = context.stores.transforms.clone();
-        let reads = ChatReads::new(chats, context.node.clone(), transforms);
-        Arc::new(ChatQueue { reads, queues, sends: Sends::default(), delivery: None })
-    });
+    let stores = &context.stores;
+    let parts = stores.schedules.clone().zip(stores.schedule_runs.clone());
+    let parts = parts.zip(stores.chats.clone().zip(stores.queue.clone()));
+    let parts = parts.zip(ChatAutomations::new(stores).zip(stores.transforms.clone()));
+    let Some((((store, runs), (chats, queues)), (chat_automations, transforms))) = parts else {
+        return;
+    };
+    let reads = ChatReads::new(chats.clone(), context.node.clone(), Some(transforms.clone()));
+    let queue = ChatQueue { reads, queues, sends: Sends::default(), delivery: None };
     let service = Service {
-        ralph: RalphRuns::new(context.node.clone(), store.clone(), queue),
+        ralph: RalphRuns::new(context.node.clone(), store.clone(), Arc::new(queue)),
         node: context.node.clone(),
-        store: store.clone(),
-        chats: context.stores.chats.clone(),
-        runs: context.stores.schedule_runs.clone(),
-        chat_automations: ChatAutomations::new(&context.stores),
-        transforms: context.stores.transforms.clone(),
+        store,
+        chats,
+        runs,
+        chat_automations,
+        transforms,
     };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
@@ -123,10 +122,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(DELETE, delete);
     method!(RUN, run);
     registry.register_unary(CHECK_CRON, |request| async move { Ok(check_cron(request)) });
-    if let Some(chats) = &service.chats {
-        dream_cards::register(registry, &context.node, chats);
-        method!(LIST_RUNS, list_runs);
-    }
+    method!(LIST_RUNS, list_runs);
+    dream_cards::register(registry, &context.node, &service.chats);
 }
 
 /// `checkCronExpression`: the form's check of an expression, in the zone of
@@ -155,6 +152,20 @@ fn not_found(id: &str) -> Answer {
     ConnectError::new(Code::NotFound, format!("automation {id} not found")).into()
 }
 
+/// The schedules' files or the chat database are not open yet.
+pub(super) fn not_open() -> Answer {
+    ConnectError::new(Code::Unavailable, "the schedules are not open yet").into()
+}
+
+/// `with_database` declines until the chat database is open; nobody else has
+/// the answers of this service.
+pub(super) fn once_open(answer: Answer) -> Answer {
+    match answer {
+        Answer::Decline => not_open(),
+        answer => answer,
+    }
+}
+
 /// connect-node's answer for an error that is not a `ConnectError`.
 fn internal() -> Answer {
     ConnectError::new(Code::Internal, "internal error").into()
@@ -180,25 +191,20 @@ fn parse_id(id: &str) -> Result<(String, String), Answer> {
 }
 
 /// What is known about the schedules of some workspaces besides their files.
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Context {
+struct Context {
     time_zone: String,
     workspaces: Vec<WorkspaceContext>,
 }
 
 /// Which workspaces a request covers: a project and its repos, one repo, or all.
-#[derive(Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", default)]
-pub(crate) struct Scope {
+#[derive(Default)]
+struct Scope {
     project_id: String,
     repo_id: String,
     project_only: bool,
     skip_last_run: bool,
 }
 
-#[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", default)]
 struct WorkspaceContext {
     id: String,
     root_path: Option<String>,
@@ -208,9 +214,6 @@ struct WorkspaceContext {
     last_runs: HashMap<String, Run>,
 }
 
-/// A run as `schedule-run-history.ts` keeps it.
-#[derive(Debug, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", default)]
 struct Run {
     id: String,
     status: String,
@@ -242,7 +245,7 @@ impl From<ScheduleRunRow> for Run {
 }
 
 impl Run {
-    fn message(&self) -> Result<AutomationRun, Answer> {
+    fn message(&self) -> AutomationRun {
         let status = match self.status.as_str() {
             "running" => AutomationRunStatus::Running,
             "completed" => AutomationRunStatus::Succeeded,
@@ -251,7 +254,7 @@ impl Run {
             "missed" => AutomationRunStatus::Missed,
             _ => AutomationRunStatus::Unspecified,
         };
-        Ok(AutomationRun {
+        AutomationRun {
             id: self.id.clone(),
             status: status.into(),
             trigger: self.trigger.clone(),
@@ -263,7 +266,7 @@ impl Run {
             // `Math.round`, which takes halves up.
             duration_ms: (self.duration_ms.unwrap_or(0.0) + 0.5).floor().max(0.0) as i64,
             task_id: self.task_id.clone().unwrap_or_default(),
-        })
+        }
     }
 }
 
@@ -271,72 +274,71 @@ fn time(text: Option<&str>) -> Option<Timestamp> {
     text.and_then(instant)
 }
 
-/// A field that is a text or not there.
-fn text<'a>(entry: &'a Json, key: &str) -> Result<&'a str, Answer> {
-    match entry.get(key) {
-        None | Some(Json::Null) => Ok(""),
-        Some(Json::Str(value)) => Ok(value),
-        Some(_) => Err(Answer::Decline),
-    }
-}
-
-fn texts(value: Option<&Json>) -> Result<Vec<String>, Answer> {
-    let text = |value: &Json| value.as_str().map(str::to_owned).ok_or(Answer::Decline);
+/// A value as text: people write these files, and may leave out the quotes.
+fn as_text(value: &Json) -> String {
     match value {
-        None | Some(Json::Null) => Ok(Vec::new()),
-        Some(Json::Arr(items)) => items.iter().map(text).collect(),
-        Some(value) => Ok(vec![text(value)?]),
+        Json::Null => String::new(),
+        Json::Str(text) => text.clone(),
+        value => value.stringify(),
     }
 }
 
-fn event_trigger(event: &Json) -> Result<AutomationTrigger, Answer> {
+fn text(entry: &Json, key: &str) -> String {
+    entry.get(key).map(as_text).unwrap_or_default()
+}
+
+fn texts(value: Option<&Json>) -> Vec<String> {
+    match value {
+        None | Some(Json::Null) => Vec::new(),
+        Some(Json::Arr(items)) => items.iter().map(as_text).collect(),
+        Some(value) => vec![as_text(value)],
+    }
+}
+
+fn event_trigger(event: &Json) -> AutomationTrigger {
     let filters = event.get("filters").and_then(Json::as_array).unwrap_or(&[]);
-    let filters = filters.iter().map(|filter| {
-        Ok(RepoEventFilter {
-            field: text(filter, "field")?.to_owned(),
-            op: text(filter, "op")?.to_owned(),
-            values: texts(filter.get("value"))?,
-        })
+    let filters = filters.iter().map(|filter| RepoEventFilter {
+        field: text(filter, "field"),
+        op: text(filter, "op"),
+        values: texts(filter.get("value")),
     });
     let trigger = RepoEventTrigger {
-        event: text(event, "event")?.to_owned(),
-        actions: texts(event.get("actions"))?,
-        filters: filters.collect::<Result<_, Answer>>()?,
+        event: text(event, "event"),
+        actions: texts(event.get("actions")),
+        filters: filters.collect(),
     };
-    Ok(AutomationTrigger { kind: Some(Kind::RepoEvent(trigger)) })
+    AutomationTrigger { kind: Some(Kind::RepoEvent(trigger)) }
 }
 
-fn params(entry: &Json) -> Result<HashMap<String, String>, Answer> {
+fn params(entry: &Json) -> HashMap<String, String> {
     match entry.get("params") {
-        None | Some(Json::Null) => Ok(HashMap::new()),
-        Some(Json::Obj(fields)) => fields
-            .iter()
-            .map(|(key, value)| Ok((key.clone(), value.as_str().ok_or(Answer::Decline)?.into())))
-            .collect(),
-        Some(_) => Err(Answer::Decline),
+        Some(Json::Obj(fields)) => {
+            fields.iter().map(|(key, value)| (key.clone(), as_text(value))).collect()
+        }
+        _ => HashMap::new(),
     }
 }
 
-/// `toAutomation`: a stored schedule as its message.
+/// A stored schedule as its message.
 fn automation(
     workspace: &WorkspaceContext,
     time_zone: &str,
     entry: &Json,
     with_last_run: bool,
-) -> Result<Automation, Answer> {
-    let id = text(entry, "id")?;
-    let status = text(entry, "status")?;
-    let cron = text(entry, "cron")?;
+) -> Automation {
+    let id = &text(entry, "id");
+    let status = text(entry, "status");
+    let cron = text(entry, "cron");
     let mut triggers = Vec::new();
     let mut next_run_at = None;
     if !cron.is_empty() {
         // An expression saved before the check existed stays, with its reason.
-        let report = inspect_cron(cron, now_millis(), &resolve_time_zone(time_zone));
+        let report = inspect_cron(&cron, now_millis(), &resolve_time_zone(time_zone));
         if status == "active" {
             next_run_at = report.next_ms.map(timestamp);
         }
         let kind = Kind::Cron(CronTrigger {
-            expression: cron.to_owned(),
+            expression: cron.clone(),
             text: if report.error.is_some() { String::new() } else { report.description },
             time_zone: time_zone.to_owned(),
             error: report.error.unwrap_or_default(),
@@ -345,64 +347,64 @@ fn automation(
         triggers.push(AutomationTrigger { kind: Some(kind) });
     }
     for event in entry.get("events").and_then(Json::as_array).unwrap_or(&[]) {
-        triggers.push(event_trigger(event)?);
+        triggers.push(event_trigger(event));
     }
     if let Some(api) = entry.get("api").filter(|api| truthy(Some(api))) {
-        let created_at = time(Some(text(api, "createdAt")?));
+        let created_at = time(Some(&text(api, "createdAt")));
         triggers.push(AutomationTrigger { kind: Some(Kind::Api(ApiTrigger { created_at })) });
     }
-    let mode = text(entry, "mode")?;
+    let mode = text(entry, "mode");
     let mode = match normalize_schedule_mode(entry.get("mode")) {
-        Some(mode) => mode,
-        None if matches!(entry.get("mode"), None | Some(Json::Null)) => "autopilot",
+        Some(mode) => mode.to_owned(),
+        None if mode.is_empty() => "autopilot".to_owned(),
         None => mode,
     };
     let action = AutomationAction {
-        kind: match text(entry, "targetType")? {
+        kind: match &*text(entry, "targetType") {
             "script" => AutomationActionKind::Script,
             _ => AutomationActionKind::Prompt,
         }
         .into(),
-        prompt: text(entry, "target")?.to_owned(),
-        provider: text(entry, "provider")?.to_owned(),
-        model: text(entry, "model")?.to_owned(),
-        mode: mode.to_owned(),
-        output_folder: text(entry, "outputFolder")?.to_owned(),
-        chat_policy: match text(entry, "chatPolicy")? {
+        prompt: text(entry, "target"),
+        provider: text(entry, "provider"),
+        model: text(entry, "model"),
+        mode,
+        output_folder: text(entry, "outputFolder"),
+        chat_policy: match &*text(entry, "chatPolicy") {
             "one-per-item" => AutomationChatPolicy::OnePerItem,
             _ => AutomationChatPolicy::NewPerRun,
         }
         .into(),
-        params: params(entry)?,
+        params: params(entry),
     };
     let project = workspace.id.starts_with(GROUP_ID_PREFIX);
     let place = |here: bool| if here { workspace.id.clone() } else { String::new() };
     let last_run = workspace.last_runs.get(id).filter(|_| with_last_run);
-    Ok(Automation {
+    Automation {
         id: automation_id(&workspace.id, id),
-        name: text(entry, "name")?.to_owned(),
+        name: text(entry, "name"),
         project_id: place(project),
         repo_id: place(!project),
         triggers,
         action: Some(action),
-        state: match status {
+        state: match &*status {
             "active" => AutomationState::Active,
             "paused" => AutomationState::Paused,
             _ => AutomationState::Stopped,
         }
         .into(),
-        on_failure_stop: text(entry, "onFailure")? == "stop",
-        source: match text(entry, "source")? {
+        on_failure_stop: text(entry, "onFailure") == "stop",
+        source: match &*text(entry, "source") {
             "repo" => AutomationSource::Repo,
             _ => AutomationSource::User,
         }
         .into(),
-        created_at: time(Some(text(entry, "createdAt")?)),
+        created_at: time(Some(&text(entry, "createdAt"))),
         running: workspace.running.iter().any(|running| running == id),
         next_run_at,
-        last_run: last_run.map(Run::message).transpose()?,
+        last_run: last_run.map(Run::message),
         ..Default::default()
-    })
+    }
 }
 
 /// `scheduleBody`: the schedule request body for the fields an automation
@@ -529,15 +531,11 @@ struct Found {
 struct Service {
     node: Upstream,
     store: FileStore,
-    /// `None` while Node owns the chat database.
-    chats: Option<ChatDatabase>,
-    /// `None` while Node starts the schedules.
-    runs: Option<ScheduleRuns>,
-    /// `None` while Node owns the chats' timers.
-    chat_automations: Option<ChatAutomations>,
+    chats: ChatDatabase,
+    runs: ScheduleRuns,
+    chat_automations: ChatAutomations,
     ralph: RalphRuns,
-    /// `None` while Node starts the agents' tools.
-    transforms: Option<Transforms>,
+    transforms: Transforms,
 }
 
 fn not_refined(failure: Failure) -> Answer {
@@ -560,10 +558,9 @@ fn ralph_session(id: &str) -> Option<(String, String)> {
     Some((repo, session))
 }
 
-/// The context of a scope, as coc's `schedule-context.ts` builds it. `runs`:
-/// `None` when nothing starts the schedules, since no Node server runs.
-pub(crate) async fn own_context(
-    runs: Option<ScheduleRuns>,
+/// The context of a scope.
+async fn context_of(
+    runs: ScheduleRuns,
     chats: &ChatDatabase,
     scope: Scope,
 ) -> Result<Context, Answer> {
@@ -579,7 +576,8 @@ pub(crate) async fn own_context(
         } else if !scope.repo_id.is_empty() {
             vec![scope.repo_id]
         } else {
-            known.all().iter().map(|workspace| js_text(workspace, "id")).collect::<Vec<_>>()
+            let all = known.all().iter().map(|workspace| js_text(workspace, "id"));
+            all.filter(|id| is_valid_workspace_id(id)).collect::<Vec<_>>()
         };
         let mut seen = HashSet::new();
         ids.retain(|id| seen.insert(id.clone()));
@@ -591,8 +589,8 @@ pub(crate) async fn own_context(
             };
             let root = known.get(&id).map(|workspace| js_text(workspace, "rootPath"));
             Ok(WorkspaceContext {
-                root_path: root.filter(|root| !root.is_empty()).or_else(|| runs.as_ref()?.root(&id)),
-                running: runs.as_ref().map(|runs| runs.running(&id)).unwrap_or_default(),
+                root_path: root.filter(|root| !root.is_empty()).or_else(|| runs.root(&id)),
+                running: runs.running(&id),
                 last_runs: last.into_iter().map(|r| (r.schedule_id.clone(), r.into())).collect(),
                 id,
             })
@@ -601,27 +599,17 @@ pub(crate) async fn own_context(
         Ok(Context { time_zone: time_zone(), workspaces })
     })
     .await
+    .map_err(once_open)
 }
 
 impl Service {
-    /// What whoever starts the schedules knows of a scope; declines when it
-    /// does not say.
     async fn context(&self, scope: Scope) -> Result<Context, Answer> {
-        let context = match (&self.runs, &self.chats) {
-            (Some(runs), Some(chats)) => own_context(Some(runs.clone()), chats, scope).await?,
-            _ => {
-                let context = crate::rpc::query(&self.node, CONTEXT_QUERY, &json!(scope)).await;
-                let context = context.map_err(|error| {
-                    node_query_failed("asking Node for the automations' context", error)
-                })?;
-                serde_json::from_value(context)
-                    .map_err(|error| failed("reading Node's automation context", error))?
+        for id in [&scope.project_id, &scope.repo_id] {
+            if !id.is_empty() && !is_valid_workspace_id(id) {
+                return Err(invalid("Invalid workspace ID"));
             }
-        };
-        if context.workspaces.iter().any(|workspace| !is_valid_workspace_id(&workspace.id)) {
-            return Err(Answer::Decline);
         }
-        Ok(context)
+        context_of(self.runs.clone(), &self.chats, scope).await
     }
 
     /// The one workspace `id`, with the time zone.
@@ -629,12 +617,12 @@ impl Service {
         let scope = Scope { repo_id: id.to_owned(), ..Default::default() };
         let mut context = self.context(scope).await?;
         let workspace = context.workspaces.pop().filter(|workspace| workspace.id == id);
-        Ok((workspace.ok_or(Answer::Decline)?, context.time_zone))
+        Ok((workspace.ok_or_else(|| not_found(id))?, context.time_zone))
     }
 
-    /// The schedules of a workspace. Declines until Node has opened the store.
+    /// The schedules of a workspace.
     fn schedules(&self, workspace: &WorkspaceContext) -> Result<RepoSchedules, Answer> {
-        let data_dir = self.store.data_dir().ok_or(Answer::Decline)?;
+        let data_dir = self.store.data_dir().ok_or_else(not_open)?;
         let root = workspace.root_path.as_deref().filter(|root| !root.is_empty());
         Ok(RepoSchedules::new(Path::new(data_dir), &workspace.id, root))
     }
@@ -661,15 +649,9 @@ impl Service {
         match decode_id(id).filter(|(workspace, key)| !workspace.is_empty() && is_chat_key(key)) {
             None => Ok(None),
             Some((workspace, key)) => {
-                let chats = self.chat_automations.as_ref().ok_or(Answer::Decline)?;
-                Ok(Some((chats, workspace, key)))
+                Ok(Some((&self.chat_automations, workspace, key)))
             }
         }
-    }
-
-    async fn changed(&self, workspace: &str, schedule: &str) {
-        let body = serde_json::json!({ "workspaceId": workspace, "scheduleId": schedule });
-        crate::rpc::send_event(&self.node, CHANGED_EVENT, &body).await;
     }
 
     async fn list(&self, req: ListAutomationsRequest) -> Result<ListAutomationsResponse, Answer> {
@@ -678,11 +660,8 @@ impl Service {
             let automations = self.ralph.list(repo_id, repo_ids, awaiting_input_only).await?;
             return Ok(ListAutomationsResponse { automations });
         }
-        let chats = match &self.chat_automations {
-            _ if !req.include_chats && req.chat_id.is_empty() => None,
-            Some(chats) => Some(chats),
-            None => return Err(Answer::Decline),
-        };
+        let asked = req.include_chats || !req.chat_id.is_empty();
+        let chats = asked.then_some(&self.chat_automations);
         let scoped = !req.project_id.is_empty() || !req.repo_id.is_empty();
         if let (Some(chats), false, false) = (chats, req.chat_id.is_empty(), scoped) {
             return Ok(ListAutomationsResponse { automations: chats.list(None, req.chat_id).await? });
@@ -725,7 +704,7 @@ impl Service {
                     &context.time_zone,
                     entry,
                     !req.skip_last_run,
-                )?);
+                ));
             }
         }
         automations.extend(of_chats);
@@ -741,18 +720,12 @@ impl Service {
             let automation = Some(chats.get(&workspace, &key, &req.id).await?);
             return Ok(GetAutomationResponse { automation, ..Default::default() });
         }
-        let runs = match &self.runs {
-            _ if !req.include_events => None,
-            Some(runs) => Some(runs),
-            None => return Err(Answer::Decline),
-        };
         let found = self.find(&req.id).await?;
-        let automation =
-            Some(automation(&found.workspace, &found.time_zone, &found.entry, true)?);
-        let Some(runs) = runs else {
+        let automation = Some(automation(&found.workspace, &found.time_zone, &found.entry, true));
+        if !req.include_events {
             return Ok(GetAutomationResponse { automation, ..Default::default() });
-        };
-        let source = runs.event_source(&found.workspace.id);
+        }
+        let source = self.runs.event_source(&found.workspace.id);
         let string = |of: &Js, key: &str| match of.prop(key) {
             Js::Str(text) => text,
             _ => String::new(),
@@ -763,8 +736,8 @@ impl Service {
             reason: string(&source, "reason"),
             last_polled_at: instant(&string(&source, "lastPolledAt")),
         };
-        let database = self.chats.as_ref().and_then(ChatDatabase::get).ok_or(Answer::Decline)?;
-        let schedule = text(&found.entry, "id")?.to_owned();
+        let database = self.chats.get().ok_or_else(not_open)?;
+        let schedule = text(&found.entry, "id");
         let read = move || {
             RepoEventStore::new(database)
                 .and_then(|store| store.list_skips(&found.workspace.id, &schedule))
@@ -772,17 +745,15 @@ impl Service {
         let skips = blocking(read)
             .await?
             .map_err(|error| failed("reading the schedule's skipped events", error))?;
-        let skipped_events = skips.iter().map(|skip| {
-            Ok(RepoEventSkip {
-                at: instant(text(skip, "at")?),
-                event: text(skip, "event")?.to_owned(),
-                action: text(skip, "action")?.to_owned(),
-                summary: text(skip, "summary")?.to_owned(),
-                url: text(skip, "url")?.to_owned(),
-                reason: text(skip, "reason")?.to_owned(),
-            })
+        let skipped_events = skips.iter().map(|skip| RepoEventSkip {
+            at: instant(&text(skip, "at")),
+            event: text(skip, "event"),
+            action: text(skip, "action"),
+            summary: text(skip, "summary"),
+            url: text(skip, "url"),
+            reason: text(skip, "reason"),
         });
-        let skipped_events = skipped_events.collect::<Result<_, Answer>>()?;
+        let skipped_events = skipped_events.collect();
         Ok(GetAutomationResponse { automation, event_source: Some(event_source), skipped_events })
     }
 
@@ -800,21 +771,20 @@ impl Service {
         if req.ralph_action.is_some() {
             return Err(invalid("ralph actions need a Ralph session id"));
         }
-        let runs = self.runs.as_ref().ok_or(Answer::Decline)?;
-        if decode_id(&req.id).is_some_and(|(_, key)| key == dream_cards::AUTOMATION_KEY) {
-            return Err(Answer::Decline);
+        if let Some((repo, key)) = decode_id(&req.id) {
+            if key == dream_cards::AUTOMATION_KEY {
+                return dream_cards::run(&self.node, repo).await;
+            }
         }
         if self.chat_automation(&req.id)?.is_some() {
             let why = "a chat automation can't run by hand";
             return Err(ConnectError::new(Code::FailedPrecondition, why).into());
         }
         let found = self.find(&req.id).await?;
-        let database = self.chats.as_ref().and_then(ChatDatabase::get).ok_or(Answer::Decline)?;
-        // What this front cannot answer goes to Node before the run starts.
-        automation(&found.workspace, &found.time_zone, &found.entry, true)?;
-        let schedule = text(&found.entry, "id")?.to_owned();
+        let database = self.chats.get().ok_or_else(not_open)?;
+        let schedule = text(&found.entry, "id");
         let (workspace, root) = (found.workspace.id.clone(), found.workspace.root_path.clone());
-        let ran = runs.run_by_hand(&workspace, root, &schedule, &req.text).await;
+        let ran = self.runs.run_by_hand(&workspace, root, &schedule, &req.text).await;
         let ran = ran
             .map_err(|error| failed("starting the run", error))?
             .ok_or_else(|| ConnectError::new(Code::NotFound, "Schedule not found"))?;
@@ -827,8 +797,8 @@ impl Service {
         let now = self.find(&req.id).await.unwrap_or(found);
         let automation = automation(&now.workspace, &now.time_zone, &now.entry, true);
         Ok(RunAutomationResponse {
-            automation: Some(automation.map_err(written)?),
-            run: run.map(|run| run.message()).transpose().map_err(written)?,
+            automation: Some(automation),
+            run: run.map(|run| run.message()),
             ..Default::default()
         })
     }
@@ -842,13 +812,13 @@ impl Service {
         if of_chat || ralph_session(&req.id).is_some() {
             return Ok(ListAutomationRunsResponse::default());
         }
-        let database = self.chats.as_ref().and_then(ChatDatabase::get).ok_or(Answer::Decline)?;
+        let database = self.chats.get().ok_or_else(not_open)?;
         let found = self.find(&req.id).await?;
-        let schedule = text(&found.entry, "id")?.to_owned();
+        let schedule = text(&found.entry, "id");
         let rows = blocking(move || load_runs(&database, &found.workspace.id, &schedule))
             .await?
             .map_err(|error| failed("reading the schedule's runs", error))?;
-        let runs = rows.into_iter().map(|row| Run::from(row).message()).collect::<Result<_, _>>()?;
+        let runs = rows.into_iter().map(|row| Run::from(row).message()).collect();
         Ok(ListAutomationRunsResponse { runs })
     }
 
@@ -870,8 +840,7 @@ impl Service {
             if req.validate_only {
                 return Err(invalid("validate_only is not for chat automations"));
             }
-            let chats = self.chat_automations.as_ref().ok_or(Answer::Decline)?;
-            let automation = Some(chats.create(req).await?);
+            let automation = Some(self.chat_automations.create(req).await?);
             return Ok(CreateAutomationResponse { automation, ..Default::default() });
         }
         let wanted = req.automation.unwrap_or_default();
@@ -904,20 +873,18 @@ impl Service {
         let entry = blocking(move || schedules.create(&entry, now_millis() as f64))
             .await?
             .map_err(invalid)?;
-        self.changed(&workspace.id, text(&entry, "id")?).await;
-        let automation = automation(&workspace, &time_zone, &entry, false).map_err(written)?;
+        self.runs.changed(&workspace.id, &text(&entry, "id")).await;
+        let automation = automation(&workspace, &time_zone, &entry, false);
         Ok(CreateAutomationResponse { automation: Some(automation), ..Default::default() })
     }
 
-    /// The draft with a model's rewrite of its prompt; Node asks the model
-    /// while it starts the agents' tools.
+    /// The draft with a model's rewrite of its prompt.
     async fn refine(
         &self,
         workspace: &str,
         mut wanted: Automation,
         hint: &str,
     ) -> Result<CreateAutomationResponse, Answer> {
-        let transforms = self.transforms.as_ref().ok_or(Answer::Decline)?;
         let action = wanted.action.get_or_insert_default();
         let prompt = refine_prompt(&action.prompt, hint)
             .ok_or_else(|| invalid("Missing required field: instructions"))?;
@@ -929,7 +896,7 @@ impl Service {
             folder: known.and_then(|known| known.root_path).filter(|root| !root.is_empty()),
             ..Default::default()
         };
-        let answer = transforms.ask_cli(&self.node, question, REFINE_LIMIT).await;
+        let answer = self.transforms.ask_cli(&self.node, question, REFINE_LIMIT).await;
         let raw_prompt = answer.map_err(not_refined)?.text;
         action.prompt = refined_instructions(&raw_prompt);
         if action.prompt.is_empty() {
@@ -965,10 +932,7 @@ impl Service {
         parse_id(&wanted.id)?;
         check_mask(&paths)?;
         let Found { schedules, workspace, time_zone, mut entry } = self.find(&wanted.id).await?;
-        // What this front cannot answer goes to Node before anything changes.
-        automation(&workspace, &time_zone, &entry, true)?;
-
-        let mut id = text(&entry, "id")?.to_owned();
+        let mut id = text(&entry, "id");
         let has = |path: &str| paths.iter().any(|p| p == path);
         let plain: Vec<String> = paths
             .iter()
@@ -996,7 +960,7 @@ impl Service {
                     if error.starts_with("Invalid cron expression") { invalid(error) } else { internal() }
                 })?
                 .ok_or_else(|| not_found(&wanted.id))?;
-            self.changed(&workspace.id, &id).await;
+            self.runs.changed(&workspace.id, &id).await;
         }
         let mut api_token = String::new();
         if has("api_token") {
@@ -1014,7 +978,7 @@ impl Service {
                 .await?
                 .map_err(|_| internal())?
                 .ok_or_else(internal)?;
-            self.changed(&workspace.id, &id).await;
+            self.runs.changed(&workspace.id, &id).await;
         }
         if has("source") {
             let destination = match wanted.source() {
@@ -1032,13 +996,13 @@ impl Service {
             entry = blocking(move || schedules.move_to(&target, destination, now))
                 .await?
                 .map_err(invalid)?;
-            let moved = text(&entry, "id").map_err(written)?.to_owned();
-            self.changed(&workspace.id, &id).await;
-            self.changed(&workspace.id, &moved).await;
+            let moved = text(&entry, "id");
+            self.runs.changed(&workspace.id, &id).await;
+            self.runs.changed(&workspace.id, &moved).await;
             id = moved;
         }
-        debug_assert_eq!(text(&entry, "id").ok(), Some(id.as_str()));
-        let automation = automation(&workspace, &time_zone, &entry, true).map_err(written)?;
+        debug_assert_eq!(text(&entry, "id"), id);
+        let automation = automation(&workspace, &time_zone, &entry, true);
         Ok(UpdateAutomationResponse { automation: Some(automation), api_token })
     }
 
@@ -1055,7 +1019,7 @@ impl Service {
             return Ok(DeleteAutomationResponse {});
         }
         let Found { schedules, workspace, entry, .. } = self.find(&req.id).await?;
-        let id = text(&entry, "id")?.to_owned();
+        let id = text(&entry, "id");
         let target = id.clone();
         match blocking(move || schedules.remove(&target)).await? {
             Ok(true) => {}
@@ -1066,17 +1030,8 @@ impl Service {
                 return Err(ConnectError::new(code, message).into());
             }
         }
-        self.changed(&workspace.id, &id).await;
+        self.runs.changed(&workspace.id, &id).await;
         Ok(DeleteAutomationResponse {})
-    }
-}
-
-/// A request whose change is made is never left to Node, which would make it
-/// again.
-fn written(answer: Answer) -> Answer {
-    match answer {
-        Answer::Decline => internal(),
-        answer => answer,
     }
 }
 

@@ -33,7 +33,7 @@ import { admitBotControlledFollowUp } from './bot-control-admission';
 import type { MessagingJobNotices } from './job-notices';
 import { IncomingImagesError, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { normalizeChatMode } from '../tasks/task-types';
 import { TeamsChannelBindings } from './teams-channel-binding';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';

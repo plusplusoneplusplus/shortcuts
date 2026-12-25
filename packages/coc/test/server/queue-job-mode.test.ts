@@ -8,8 +8,6 @@ import { projectQueueJobModes } from '../../src/server/shared/queue-job-mode';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { readRepoQueueSnapshot } from '../../src/server/routes/queue-stats';
 import { createWebSocketInfrastructure } from '../../src/server/infrastructure/websocket-infrastructure';
-import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
-import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
 
 describe('sidebar job execution-mode projection', () => {
     let dir: string;
@@ -91,8 +89,7 @@ describe('sidebar job execution-mode projection', () => {
             payload: { kind: 'chat', workspaceId, mode: 'ask' }, config: {} });
         const value = await process(`queue_${id}`, 'ask');
         const server = http.createServer();
-        const schedules = new ScheduleManager(new ScheduleYamlPersistence(dir));
-        const ws = createWebSocketInfrastructure(server, store, bridge, bridge.registry, schedules);
+        const ws = createWebSocketInfrastructure(server, store, bridge, bridge.registry);
         const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
         await store.updateProcess(value.id, { metadata: { ...value.metadata, mode: 'autopilot' } });
         const updates = broadcast.mock.calls.map(([event]) => event).filter(event => event.type === 'queue-updated');
@@ -106,7 +103,6 @@ describe('sidebar job execution-mode projection', () => {
         await store.updateProcess(value.id, { title: 'Renamed' });
         expect(broadcast.mock.calls.some(([event]) => event.type === 'queue-updated')).toBe(false);
         ws.closeAll();
-        schedules.dispose();
         server.close();
     });
 });

@@ -4,9 +4,10 @@
 mod common;
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::store_service::RepoSchedules;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::schedule_run::{load_runs, upsert_run, ScheduleRunRow};
@@ -20,10 +21,14 @@ use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
+use tokio::sync::oneshot;
 
 struct Server {
     front: Front,
     chats: ChatDatabase,
+    schedules: ScheduleRuns,
+    /// The names of the fires that are over, in their order.
+    over: Arc<Mutex<Vec<String>>>,
     /// What Node got so far.
     got: Mutex<Vec<(String, String)>>,
     /// The changes sent to the task queue.
@@ -58,6 +63,10 @@ async fn start_after(
     let (chats, files) = (ChatDatabase::default(), FileStore::schedules());
     chats.open(data_dir).unwrap();
     assert!(files.open(data_dir));
+    // The clocks of the tests are set in this zone.
+    std::env::set_var("TZ", "UTC");
+    let repo = "INSERT INTO workspaces (id, name, root_path) VALUES ('ws', 'ws', '/repo')";
+    chats.get().unwrap().exec(repo).unwrap();
     before(&chats.get().unwrap(), &RepoSchedules::new(data.path(), "ws", None));
     let queue = TaskQueues::new(chats.clone());
     let runs = ScheduleRuns::with_clock(chats.clone(), files.clone(), queue.clone(), now);
@@ -65,11 +74,20 @@ async fn start_after(
         chats: Some(chats.clone()),
         schedules: Some(files),
         queue: Some(queue),
-        schedule_runs: Some(runs),
+        schedule_runs: Some(runs.clone()),
         ..Stores::default()
     };
     let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
-    let server = Server { front, chats, got: Mutex::default(), changes: Mutex::default(), data };
+    let server = Server {
+        front,
+        chats,
+        schedules: runs,
+        over: Arc::default(),
+        got: Mutex::default(),
+        changes: Mutex::default(),
+        data,
+    };
+    server.call("schedule_runs/repos", Value::Null).await;
     server.queue("open", json!([100])).await;
     server.queue("startProcessing", json!([0, 2, 1])).await;
     server
@@ -80,7 +98,7 @@ impl Server {
         RepoSchedules::new(self.data.path(), "ws", None)
     }
 
-    /// Add an active schedule and say so, as Node does.
+    /// Add an active schedule and say so, as `AutomationService` does.
     async fn schedule(&self, over: Value) -> String {
         let mut entry = json!({
             "name": "Daily", "target": "/repo/do.md", "params": {}, "onFailure": "notify",
@@ -94,7 +112,7 @@ impl Server {
     }
 
     async fn changed(&self) {
-        self.call("schedule_runs/changed", json!({ "workspaceId": "ws", "timeZone": "UTC" })).await;
+        self.schedules.changed("ws", "").await;
     }
 
     async fn call(&self, op: &str, body: Value) -> Value {
@@ -103,9 +121,30 @@ impl Server {
         answer["result"].clone()
     }
 
-    async fn fire(&self, id: &str, name: &str, fire: Value) -> Value {
-        let body = json!({ "workspaceId": "ws", "scheduleId": id, "fire": fire, "name": name });
-        self.call("schedule_runs/fire", body).await
+    /// Fire for a repo event; `name` is in [`Self::settled`] once it is over.
+    async fn fire(&self, id: &str, name: &str, what: Value) -> Value {
+        let (over, ended) = oneshot::channel();
+        let (names, name) = (self.over.clone(), name.to_owned());
+        tokio::spawn(async move {
+            let _ = ended.await;
+            names.lock().unwrap().push(name);
+        });
+        self.schedules.fire_event("ws", id, &Js::from_value(&what), over).await.unwrap()
+    }
+
+    /// Fire for a caller that has the token of the schedule's API trigger.
+    async fn call_from_outside(&self, id: &str, text: &str) -> Value {
+        self.schedules.fire_from_outside("ws", id, Js::str(text)).await.unwrap()
+    }
+
+    /// Have a person start a run; as for [`Self::fire`].
+    fn by_hand(&self, id: &str, name: &str) {
+        let (schedules, names) = (self.schedules.clone(), self.over.clone());
+        let (id, name) = (id.to_owned(), name.to_owned());
+        tokio::spawn(async move {
+            assert!(schedules.run_by_hand("ws", None, &id, "").await.unwrap().is_some());
+            names.lock().unwrap().push(name);
+        });
     }
 
     /// A change of the task queue, as Node sends it.
@@ -158,8 +197,7 @@ impl Server {
     }
 
     fn settled(&self) -> Vec<String> {
-        let name = |event: Value| event["name"].as_str().unwrap().to_owned();
-        self.asked("event/schedule-settled").into_iter().map(name).collect()
+        self.over.lock().unwrap().clone()
     }
 
     fn runs(&self, id: &str) -> Vec<ScheduleRunRow> {
@@ -249,27 +287,26 @@ async fn a_clock_that_comes_due_during_a_run_is_missed() {
 }
 
 #[tokio::test]
-async fn fires_wait_their_turn_and_node_hears_when_each_is_over() {
+async fn fires_wait_their_turn_and_say_when_each_is_over() {
     let server = start(answers(), now_ms).await;
-    let api = json!({ "api": { "tokenHash": "x", "createdAt": "2026-01-01T00:00:00.000Z" } });
-    let id = server.schedule(api).await;
-    let fire = |text: &str| json!({ "trigger": "api", "text": text });
-    let first = server.fire(&id, "one", fire("one\nmore")).await;
+    let id = server.schedule(json!({ "events": [{ "event": "issues" }] })).await;
+    let first = server.fire(&id, "one", json!({ "text": "one\nmore" })).await;
     assert_eq!(first["run"]["status"], "running");
     assert_eq!(first["run"]["summary"], "one");
-    assert_eq!(server.fire(&id, "two", fire("two")).await, json!({ "position": 1 }));
-    assert_eq!(server.fire(&id, "three", fire("three")).await, json!({ "position": 2 }));
-    assert_eq!(server.fire(&id, "four", fire("four")).await, json!({ "position": 3 }));
-    let refused = server.fire(&id, "five", fire("five")).await;
-    assert_eq!(refused["refused"]["code"], "queue-full");
-    let event = server.fire(&id, "event", json!({ "trigger": "event" })).await;
-    assert_eq!(event["refused"]["code"], "not-found", "it has no event trigger");
+    let fire = |name: &'static str| server.fire(&id, name, json!({ "text": name }));
+    assert_eq!(fire("two").await, json!({ "position": 1 }));
+    assert_eq!(fire("three").await, json!({ "position": 2 }));
+    assert_eq!(fire("four").await, json!({ "position": 3 }));
+    assert_eq!(fire("five").await["refused"]["code"], "queue-full");
+    let outside = server.call_from_outside(&id, "hi").await;
+    assert_eq!(outside["refused"]["code"], "not-found", "it has no API trigger");
+    server.until("the refused one", || server.settled() == ["five"]).await;
 
     let task = server.tasks().remove(0);
     assert!(task["payload"]["prompt"].as_str().unwrap().contains("untrusted data"));
     server.end(&task, "markFailed", json!([task["id"], "no luck"])).await;
     server.until("the second", || server.tasks().len() == 2).await;
-    assert_eq!(server.settled(), ["one"]);
+    server.until("the first end", || server.settled() == ["five", "one"]).await;
     // Newest first; the first run failed and the schedule goes on.
     let failed = server.runs(&id).into_iter().find(|run| run.status == "failed").unwrap();
     assert_eq!(failed.error.as_deref(), Some("no luck"));
@@ -277,41 +314,45 @@ async fn fires_wait_their_turn_and_node_hears_when_each_is_over() {
     // The schedule goes away, and with it those that wait.
     server.files().remove(&id).unwrap();
     server.changed().await;
-    server.until("the rest", || server.settled().len() == 3).await;
-    assert_eq!(server.settled(), ["one", "three", "four"]);
+    server.until("the rest", || server.settled().len() == 4).await;
+    let mut dropped = server.settled().split_off(2);
+    dropped.sort();
+    assert_eq!(dropped, ["four", "three"]);
     let task = server.tasks().remove(1);
     server.end(&task, "cancelTask", json!([task["id"]])).await;
-    server.until("the last", || server.settled().len() == 4).await;
+    server.until("the last", || server.settled().last().unwrap() == "two").await;
     assert_eq!(server.told().last().unwrap(), "schedule-run-complete cancelled");
 }
 
 #[tokio::test]
 async fn the_hourly_limit_and_the_state_refuse_a_fire() {
     let server = start(answers(), now_ms).await;
-    let events = json!({ "events": [{ "event": "issues" }], "targetType": "other" });
-    let id = server.schedule(events).await;
+    let api = json!({ "tokenHash": "x", "createdAt": "2026-01-01T00:00:00.000Z" });
+    let both = json!({ "events": [{ "event": "issues" }], "api": api, "targetType": "other" });
+    let id = server.schedule(both).await;
     // A target type nobody knows is over at once.
     for fires in 1..=20 {
-        let fired = server.fire(&id, "e", json!({ "trigger": "event" })).await;
+        let fired = server.fire(&id, "e", json!({})).await;
         assert!(fired.get("refused").is_none(), "{fired}");
         // Runs that have not ended yet could fill the queue.
         server.until("the end", || server.settled().len() == fires).await;
     }
-    let refused = server.fire(&id, "e", json!({ "trigger": "event" })).await;
-    assert_eq!(refused["refused"]["code"], "rate-limited");
+    assert_eq!(server.fire(&id, "e", json!({})).await["refused"]["code"], "rate-limited");
+    // Callers from outside have a limit of their own.
+    let outside = server.call_from_outside(&id, "hi").await;
+    assert_eq!(
+        (&outside["run"]["trigger"], &outside["run"]["summary"]),
+        (&json!("api"), &json!("hi"))
+    );
     let paused = ("status".to_owned(), Some(Json::Str("paused".to_owned())));
     server.files().update(&id, &[paused], now_ms()).unwrap();
-    let refused = server.fire(&id, "e", json!({ "trigger": "event" })).await;
     let inactive = json!({ "code": "inactive", "message": "Schedule is paused" });
-    assert_eq!(refused["refused"], inactive);
-    assert_eq!(
-        server.fire("gone", "m", json!({ "trigger": "manual" })).await["refused"]["code"],
-        "not-found"
-    );
-    assert_eq!(
-        server.fire(&id, "m", json!({ "trigger": "manual" })).await["run"]["trigger"],
-        "manual"
-    );
+    assert_eq!(server.fire(&id, "e", json!({})).await["refused"], inactive);
+    let by_hand = async |id: &str| server.schedules.run_by_hand("ws", None, id, "").await.unwrap();
+    assert_eq!(by_hand("gone").await, None);
+    let run = by_hand(&id).await.unwrap();
+    let run = server.runs(&id).into_iter().find(|row| row.id == run).unwrap();
+    assert_eq!((run.trigger.as_str(), run.status.as_str()), ("manual", "completed"));
 }
 
 #[tokio::test]
@@ -319,7 +360,7 @@ async fn a_failure_stops_a_schedule_that_asks_for_it() {
     let refusing = Answers::from([("schedule-task", json!({ "error": "no room" }).into())]);
     let server = start(refusing, now_ms).await;
     let id = server.schedule(json!({ "onFailure": "stop", "targetType": "script" })).await;
-    server.fire(&id, "hand", json!({ "trigger": "manual" })).await;
+    server.by_hand(&id, "hand");
     server.until("the end", || server.settled() == ["hand"]).await;
     let task = server.tasks().remove(0);
     assert_eq!(task["payload"]["kind"], "run-script");
@@ -328,14 +369,14 @@ async fn a_failure_stops_a_schedule_that_asks_for_it() {
     let entry = server.files().get(&id, now_ms()).unwrap().unwrap();
     assert_eq!(entry.get("status").and_then(Json::as_str), Some("stopped"));
     let changed = json!({ "workspaceId": "ws", "scheduleId": id });
-    assert_eq!(server.asked("event/schedule-changed"), [changed]);
+    assert_eq!(server.asked("event/schedule-changed").last(), Some(&changed));
 }
 
 #[tokio::test]
 async fn a_script_timeout_fails_the_run_and_stops_its_schedule() {
     let server = start(answers(), now_ms).await;
     let id = server.schedule(json!({ "onFailure": "stop", "targetType": "script" })).await;
-    server.fire(&id, "hand", json!({ "trigger": "manual" })).await;
+    server.by_hand(&id, "hand");
     server.until("the task", || !server.tasks().is_empty()).await;
     let task = server.tasks().remove(0);
     server.end(&task, "markFailed", json!([task["id"], "Timed out after 60 s"])).await;
@@ -353,7 +394,7 @@ async fn a_script_timeout_fails_the_run_and_stops_its_schedule() {
 async fn cancelling_a_run_does_not_stop_its_schedule() {
     let server = start(answers(), now_ms).await;
     let id = server.schedule(json!({ "onFailure": "stop", "targetType": "script" })).await;
-    server.fire(&id, "hand", json!({ "trigger": "manual" })).await;
+    server.by_hand(&id, "hand");
     server.until("the task", || !server.tasks().is_empty()).await;
     let task = server.tasks().remove(0);
     server.end(&task, "cancelTask", json!([task["id"]])).await;
@@ -441,12 +482,23 @@ async fn runs_an_earlier_server_left_going_end() {
 async fn a_ralph_run_ends_with_its_session() {
     let server = start(answers(), now_ms).await;
     let id = server.schedule(json!({ "mode": "ralph" })).await;
-    let manual = json!({ "trigger": "manual" });
-    let first = server.fire(&id, "a", manual.clone()).await["run"].clone();
-    assert_eq!((&first["taskId"], &first["processId"]), (&json!("loop"), &json!("queue_loop")));
-    let asked = server.asked("query/schedule-ralph").remove(0);
-    assert_eq!(asked["sessionId"], first["ralphSessionId"]);
-    assert!(asked["goal"].as_str().unwrap().contains("Follow the instruction /repo/do.md."));
+    let asked = async |at: usize| {
+        server.until("a session", || server.asked("query/schedule-ralph").len() > at).await;
+        server.asked("query/schedule-ralph").remove(at)
+    };
+    server.by_hand(&id, "a");
+    let first = asked(0).await;
+    server.until("its task", || server.runs(&id)[0].task_id.is_some()).await;
+    let run = server.runs(&id).remove(0);
+    assert_eq!(
+        (run.task_id.as_deref(), run.process_id.as_deref()),
+        (Some("loop"), Some("queue_loop"))
+    );
+    server.until("the pages", || !server.asked("event/schedule-run").is_empty()).await;
+    let queued = server.asked("event/schedule-run").pop().unwrap();
+    let queued: Value = serde_json::from_str(queued["run"].as_str().unwrap()).unwrap();
+    assert_eq!(queued["ralphSessionId"], first["sessionId"]);
+    assert!(first["goal"].as_str().unwrap().contains("Follow the instruction /repo/do.md."));
     let iteration = |session: &Value, id: &str| {
         json!({
             "id": id, "type": "chat", "priority": "normal", "config": {},
@@ -454,22 +506,22 @@ async fn a_ralph_run_ends_with_its_session() {
         })
     };
     // An iteration that ends well leaves the session going.
-    let done = iteration(&asked["sessionId"], "loop");
+    let done = iteration(&first["sessionId"], "loop");
     server.end(&done, "markCompleted", json!(["loop", null])).await;
     assert_eq!(server.settled(), [] as [&str; 0]);
-    let ended = json!({ "sessionId": asked["sessionId"], "reason": "complete" });
+    let ended = json!({ "sessionId": first["sessionId"], "reason": "complete" });
     server.call("schedule_runs/ralph_ended", ended).await;
     server.until("the end", || server.settled() == ["a"]).await;
     assert_eq!(server.runs(&id)[0].status, "completed");
 
-    server.fire(&id, "b", manual.clone()).await;
-    let session = server.asked("query/schedule-ralph").remove(1)["sessionId"].clone();
+    server.by_hand(&id, "b");
+    let session = asked(1).await["sessionId"].clone();
     let broken = iteration(&session, "two");
     server.end(&broken, "markFailed", json!(["two", "no luck"])).await;
     server.until("the failure", || server.settled() == ["a", "b"]).await;
 
-    server.fire(&id, "c", manual).await;
-    let session = server.asked("query/schedule-ralph").remove(2)["sessionId"].clone();
+    server.by_hand(&id, "c");
+    let session = asked(2).await["sessionId"].clone();
     let ended = json!({ "sessionId": session, "reason": "no-signal" });
     server.call("schedule_runs/ralph_ended", ended).await;
     server.until("the last", || server.settled() == ["a", "b", "c"]).await;
@@ -484,7 +536,7 @@ async fn runs_on_the_same_item_go_on_in_one_chat() {
     let schedule = json!({ "events": [{ "event": "pull_request" }], "chatPolicy": "one-per-item" });
     let id = server.schedule(schedule).await;
     let fire = |number: u32| {
-        json!({ "trigger": "event", "event": {
+        json!({ "event": {
             "event": "pull_request", "action": "opened", "repo": "o/r", "number": number, "url": "u",
         } })
     };
@@ -536,7 +588,6 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
     let listed = server.front.rpc("AutomationService/ListAutomations", list).await;
     assert_eq!(listed["automations"][0]["id"], json!(id));
     assert_eq!(listed["automations"][0]["lastRun"], Value::Null);
-    assert!(server.asked("query/schedule-context").is_empty());
 
     let get = json!({ "id": id, "includeEvents": true });
     let got = server.front.rpc("AutomationService/GetAutomation", get).await;
@@ -545,9 +596,32 @@ async fn a_person_runs_a_schedule_and_reads_its_events() {
     let missing = server.front.rpc("AutomationService/RunAutomation", missing).await;
     assert_eq!(missing["code"], "not_found");
     let chat = json!({ "id": automation_id("ws", "chat-cron:x") });
-    // Node has the chats' timers here.
-    assert_eq!(server.front.rpc("AutomationService/RunAutomation", chat).await, "node");
-    // Ralph and dreams start in Node.
-    let dreams = json!({ "id": automation_id("ws", "dreams") });
-    assert_eq!(server.front.rpc("AutomationService/RunAutomation", dreams).await, "node");
+    let refused = server.front.rpc("AutomationService/RunAutomation", chat).await;
+    assert_eq!(refused["code"], "failed_precondition", "{refused}");
+}
+
+#[tokio::test]
+async fn node_hands_on_the_fires_of_other_computers() {
+    let server = start(answers(), now_ms).await;
+    let api = |hash: &str| json!({ "tokenHash": hash, "createdAt": "2026-01-01T00:00:00.000Z" });
+    let (token, hash) = ("coc_at_x", coc_native_core::schedules::fire::hash_api_token("coc_at_x"));
+    let id = server.schedule(json!({ "api": api(&hash) })).await;
+    let fire = async |schedule: &str, token: &str, body: &str| {
+        let fire = json!({
+            "path": format!("/api/workspaces/ws/schedules/{schedule}/fire"),
+            "authorization": format!("Bearer {token}"), "body": body,
+        });
+        let answer = server.call("schedule_runs/fire", fire).await;
+        let body: Value = serde_json::from_str(answer["body"].as_str().unwrap()).unwrap();
+        (answer["status"].clone(), body)
+    };
+    let (status, started) = fire(&id, token, r#"{"text":"built"}"#).await;
+    assert_eq!((status, &started["status"]), (json!(202), &json!("started")));
+    let run = server.runs(&id).remove(0);
+    assert_eq!((json!(run.id), run.summary.as_deref()), (started["runId"].clone(), Some("built")));
+    assert_eq!(fire(&id, token, "").await.1, json!({ "status": "queued", "position": 1 }));
+    for (schedule, token) in [(&*id, "wrong"), ("sch_none", token)] {
+        assert_eq!(fire(schedule, token, "").await.0, 401);
+    }
+    assert_eq!(fire(&id, token, "{").await, (json!(400), json!({ "error": "Invalid JSON" })));
 }

@@ -688,7 +688,7 @@ describe('registerAllRoutes', () => {
         }));
 
         expect(result.dreamIdleScheduler).toBeDefined();
-        await result.rpc.dreams.run('ws-dream');
+        await result.dreamsFront.queries!['dreams-enqueue']({ repo: 'ws-dream', manual: true });
 
         expect(bridge.enqueue).toHaveBeenCalledOnce();
         const input = bridge.enqueue.mock.calls[0][0];

@@ -17,10 +17,8 @@ import { NativeDatabase } from '../src/sqlite';
 import {
     applyTriggerPatch,
     buildTriggerFromCreateRequest,
-    changeTriggerStatus,
     NativePrAutoRepairLedger,
     planTriggerMonitorReuse,
-    removeTrigger,
     triggerActionRoute,
     triggerStaleRepairCheck,
     validateCreateTriggerBody,
@@ -96,25 +94,6 @@ describe('trigger lifecycle boundary (golden replay)', () => {
             }
             expect(check.kind === 'stale' ? check.reason : null, JSON.stringify(c)).toBe(c.reason);
             expect(asked).toBe(c.asked);
-        }
-    });
-
-    it('changes watch status and deletes watches', () => {
-        for (const c of golden.setStatus) {
-            const t = stored(c.trigger);
-            const change = changeTriggerStatus(t, c.target, c.now);
-            const expected = change.arm
-                ? [updated(t), ['managerArm', 'trigger_1']]
-                : [['managerDisarm', 'trigger_1'], updated(t)];
-            expect(ops(c.log), JSON.stringify(c)).toEqual([...expected, emitted(change.emit, t)]);
-            expect(change.error ?? null).toBe(c.error);
-        }
-        for (const c of golden.remove) {
-            const t = stored(c.trigger);
-            const { keep } = removeTrigger(t);
-            expect(ops(c.log), JSON.stringify(c)).toEqual([
-                ['managerDisarm', 'trigger_1'], keep ? updated(t) : ['delete', 'trigger_1'], emitted('trigger-disarmed', t),
-            ]);
         }
     });
 

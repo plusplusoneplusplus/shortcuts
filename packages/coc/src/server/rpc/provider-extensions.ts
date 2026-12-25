@@ -29,7 +29,7 @@ import {
     type ProviderEffortTiers,
 } from '../agent-providers/agent-providers-routes';
 import type { EffortTiersMap } from '@plusplusoneplusplus/coc-native';
-import { getResolvedInstallState, installProviderSdk } from '../providers/provider-install';
+import { getResolvedInstallState, installProviderSdk, providerToolVersion } from '../providers/provider-install';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 
 export interface ProviderExtensionDeps {
@@ -146,6 +146,7 @@ export function createProviderExtensions(deps: ProviderExtensionDeps): ProviderE
             locked: p.locked === true,
             installStatus: p.installStatus ?? '',
             installError: p.installStatus === 'install-failed' ? getResolvedInstallState(p.id).error ?? '' : '',
+            toolVersion: providerToolVersion(p.id),
         }));
     }
 

@@ -1,10 +1,9 @@
 /**
  * Quick Ask must be the same whoever serves it: listing, asking, following up
  * and deleting side notes, and the answers that are not kept. Compares
- * coc-server's and Node's answers, what each asks the model (made up,
- * `side-note-control.mjs`) and what each stores.
- * A second front asks the scripted Copilot CLI itself
- * (COC_STORE_OWNER_AGENT_CATALOG=server), and must tell it the same as Node.
+ * coc-server's and Node's answers, what each asks the model (made up by the
+ * scripted Copilot CLI, `side-note-answers.cjs`) and what each stores. Another
+ * front compares what each tells that CLI.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -24,6 +23,7 @@ const why = rustFrontUnavailable();
 /** Node serves the first chat, coc-server the second. */
 const CHATS = ['chat-node', 'chat-ours'];
 const WS = 'ws-notes';
+const CLI = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const anchor = { selectedText: '  a dangling pointer 😀 ', contextBefore: `${'b'.repeat(500)}😀`, contextAfter: `😀${'a'.repeat(500)}` };
 
@@ -43,11 +43,11 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         fs.mkdirSync(temp);
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
-            // The models are made up inside Node.
-            COC_STORE_OWNER_AGENT_CATALOG: 'node',
-            COC_SIDE_NOTE_LOG: log, TMPDIR: temp, TEMP: temp,
+            // Signed in nowhere, so nothing goes to the network.
+            COPILOT_HOME: path.join(logs, 'copilot'),
+            COC_SIDE_NOTE_CLI: CLI, FAKE_COPILOT_ANSWERS: path.join(__dirname, 'side-note-answers.cjs'), SIDE_NOTE_ASKED: log, TMPDIR: temp, TEMP: temp,
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'side-note-control.mjs')).href}`,
-        });
+        }, false, undefined, ['copilot:', '  transformTransport: sdk']);
         notes = new ChatSideNotesManager(front.dataDir);
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         const rootPath = path.join(front.dataDir, 'checkout');
@@ -124,7 +124,7 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
             [{ anchor }, { workspaceId: '' }], [{ anchor }, { workspaceId: 'a/b' }], [{ anchor }, { workspaceId: 'elsewhere' }], [{ anchor }, { chatId: 'none' }],
             [{ sideNoteId: 'x' }, { text: 'Hi', workspaceId: '..' }],
         ] as [object, object?][]) {await ask(sideNote, over);}
-        for (const text of ['NO MODEL', 'NO ANSWER', 'EMPTY ANSWER']) {
+        for (const text of ['NO ANSWER', 'EMPTY ANSWER']) {
             await ask({ anchor }, { text });
             await quick({ anchor }, { text });
             await quick({ image: PNG }, { text });
@@ -144,11 +144,15 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         expect(fs.readdirSync(temp).filter(name => name.startsWith('coc-images-'))).toEqual([]);
     }, 60_000);
 
-    it.each(['gpt-chosen', 'no-binding'])('asks the repo model %s', async model => {
+    it.each(['gpt-chosen', 'gone-model'])('asks the repo model %s', async model => {
         useModel(model);
         const { body, asked } = await ask({ anchor });
-        expect(body.message.sideNote.model).toBe(model);
-        expect(asked.map(({ model: used }) => used as string)).toEqual(model === 'no-binding' ? [model, 'gpt-6-luna'] : [model]);
+        // The CLI does not have the other one.
+        if (model === 'gone-model') {
+            expect(asked).toEqual([]);
+        } else {
+            expect([body.message.sideNote.model, asked.map(({ model: used }) => used as string)]).toEqual([model, [model]]);
+        }
         await quick({ anchor });
         await quick({ image: PNG });
     }, 60_000);
@@ -165,8 +169,6 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         expect((await notes.list(WS, chat)).some(note => note.id === id)).toBe(false);
     }, 60_000);
 });
-
-const CLI = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
 
 describe.skipIf(why !== undefined).each(['sdk', 'direct'])('Rust front side notes that coc-server asks Copilot for, transport %s', transport => {
     let front: RustFront;

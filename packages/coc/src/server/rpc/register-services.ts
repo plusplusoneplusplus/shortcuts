@@ -12,12 +12,10 @@
 import type { ChangeFeed } from './change-feed';
 import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { CommentService, createEventService, EventService, watchChanges, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, CommentService, createEventService, EventService, watchChanges, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
 import { changedFeedTopics, createChangeScopes } from '@plusplusoneplusplus/coc-native';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
-import { registerAutomationService, type AutomationServiceDeps } from './automation-service';
-import { createChatAutomations } from './chat-automations';
 import { createChatPullRequests } from './chat-pull-requests';
 import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
@@ -60,7 +58,6 @@ export interface RpcServerContext {
     canvases: ArtifactFilesDeps['canvases'];
     canvasExtensions: NonNullable<ArtifactFilesDeps['canvasExtensions']>;
     notes: FileServiceDeps['notes'];
-    scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: Parameters<typeof registerMessagingService>[1];
     accountChats: AccountChatsRuntime[] | FrontAccountChats;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
@@ -81,15 +78,7 @@ export interface RpcServerContext {
 export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext): void {
     const { deps } = ctx;
 
-    registerAutomationService(router, {
-        dataDir: ctx.dataDir,
-        store: ctx.store,
-        manager: ctx.scheduleManager,
-        chats: createChatAutomations(deps.chatAutomations),
-        dreams: deps.dreams,
-        extras: deps.scheduleExtras,
-        ralphSessions: deps.ralphSessions,
-    });
+    registerInCocServer(router, AutomationService, 'Automations need');
 
     const chatRpc = registerChatService(router, {
         dataDir: ctx.dataDir,

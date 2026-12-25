@@ -166,8 +166,6 @@ export * from './sandbox-quota';
 export * from './sandbox-repo-url';
 export * from './sandboxes';
 export * from './saved-environments';
-export * from './schedule-requests';
-export * from './schedule-rules';
 export * from './schedule-store';
 export * from './schedules';
 export * from './sdks';

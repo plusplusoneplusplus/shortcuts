@@ -23,7 +23,7 @@ import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { computeRemoteHash, resolveCanonicalOriginId } from '../../src/shared-git';
-import { detectRemoteUrl, getRemoteUrl } from '../../src/forge-git-repo';
+import { detectRemoteUrl } from '../../src/forge-git-repo';
 
 const repos: string[] = [];
 
@@ -55,30 +55,6 @@ afterAll(() => {
     for (const repo of repos) {
         fs.rmSync(repo, { recursive: true, force: true });
     }
-});
-
-describe('getRemoteUrl', () => {
-    it('reads the origin URL', async () => {
-        const repo = makeRepoWithOrigin('https://github.com/owner/repo.git');
-        await expect(getRemoteUrl(repo)).resolves.toBe('https://github.com/owner/repo.git');
-    });
-
-    it('reads a remote other than origin by name', async () => {
-        const repo = makeRepoWithOrigin('https://github.com/owner/repo.git');
-        git(repo, 'remote', 'add', 'upstream', 'https://github.com/other/repo.git');
-        await expect(getRemoteUrl(repo, 'upstream')).resolves.toBe('https://github.com/other/repo.git');
-    });
-
-    it('returns null when the remote is not configured', async () => {
-        const repo = makeRepo();
-        await expect(getRemoteUrl(repo)).resolves.toBeNull();
-    });
-
-    it('returns null when the path is not a repository', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'forge-git-remote-bare-')));
-        repos.push(dir);
-        await expect(getRemoteUrl(dir)).resolves.toBeNull();
-    });
 });
 
 describe('detectRemoteUrl', () => {
@@ -142,7 +118,6 @@ describe('the URL that reaches the hashes', () => {
     it.each(forms)('hands %s back unchanged', async (url) => {
         const repo = makeRepoWithOrigin(url);
         await expect(detectRemoteUrl(repo)).resolves.toBe(url);
-        await expect(getRemoteUrl(repo)).resolves.toBe(url);
     });
 
     it('keeps mixed-case hosts, which the grouping key does not lowercase', async () => {

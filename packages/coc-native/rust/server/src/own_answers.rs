@@ -65,13 +65,11 @@ use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
-use crate::own_schedules::OwnSchedules;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
 use crate::rpc::Upstream;
 use crate::running_work::{head, RunningWork};
-use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
 use crate::services::chat_reads::blocking;
 use crate::services::chat_service::{
@@ -139,7 +137,6 @@ pub struct OwnAnswers {
     mcp_servers: Option<OwnMcpServers>,
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
-    schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
     pub(crate) places: TurnPlaces,
     /// Held while [`Self::hear_of_clones`] works.
@@ -213,7 +210,6 @@ impl OwnAnswers {
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
             sandboxes,
-            schedules: OwnSchedules::new(&stores, changes.clone()),
             turns: TurnStarts::new(&stores, &data_dir, places.clone(), providers.clone()),
             places,
             clones_heard: Default::default(),
@@ -403,7 +399,6 @@ impl OwnAnswers {
             "project-usage-threads" | "thread-archive-settings" | "active-chats" => {
                 return self.care.answer(name, body).await;
             }
-            "schedule-context" => self.schedule_context(body).await?,
             "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
@@ -599,10 +594,8 @@ impl OwnAnswers {
         }
         self.hear("import-end", body).await;
         // A repo that was there before may have other schedules now.
-        if let (Some(schedules), Ok(repos)) = (&self.schedules, self.repos(Vec::new()).await) {
-            for repo in repos {
-                schedules.changed(&repo.id).await;
-            }
+        if let Some(runs) = &self.stores.schedule_runs {
+            runs.read_all().await;
         }
         Ok(json!({ "queueError": read.err() }))
     }
@@ -871,9 +864,6 @@ impl OwnAnswers {
         if let Some(repo) = body["repoId"].as_str() {
             self.repo_changed(name, repo, &body["action"]).await;
         }
-        if let ("schedule-changed", Some(schedules)) = (name, &self.schedules) {
-            schedules.changed(body["workspaceId"].as_str().unwrap_or_default()).await;
-        }
         if name == "project-changed" {
             self.move_chats(body).await;
         }
@@ -936,10 +926,9 @@ impl OwnAnswers {
 
     /// Watch the notes and tasks of the repos there are now.
     pub async fn watch_folders(&self) {
-        if let Some(schedules) = &self.schedules {
-            match self.repos(Vec::new()).await {
-                Ok(repos) => schedules.follow(&repos, &time_zone()).await,
-                Err(error) => eprintln!("[Schedule] cannot list the repos: {error}"),
+        if let Some(runs) = &self.stores.schedule_runs {
+            if let Err(error) = runs.follow_registered().await {
+                eprintln!("[Schedule] cannot list the repos: {error}");
             }
         }
         if self.stores.chats.is_some() {
@@ -948,17 +937,6 @@ impl OwnAnswers {
                 Ok::<_, String>(repos.into_iter().map(|repo| repo.id).collect())
             };
             self.changes.watch(ids).await;
-        }
-    }
-
-    /// `schedule-context`, asked while the schedules' clocks are left to Node.
-    async fn schedule_context(&self, body: &Value) -> Option<Result<Value, String>> {
-        let scope = serde_json::from_value(body.clone()).ok()?;
-        let runs = self.stores.schedule_runs.clone();
-        match own_context(runs, self.stores.chats.as_ref()?, scope).await {
-            Ok(context) => Some(Ok(json!(context))),
-            Err(Answer::Decline) => None,
-            Err(_) => Some(Err("the schedules' runs could not be read".to_owned())),
         }
     }
 

@@ -34,7 +34,7 @@ use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::store::process_ops::update_process_json;
 use serde_json::json;
 
-use super::automation_service::automation_id;
+use super::automation_service::{automation_id, not_open};
 use super::chat_queue::{head, refuse, ChatQueue};
 use super::chat_reads::blocking;
 use super::{failed, node_query_failed, Answer, Code};
@@ -368,27 +368,22 @@ type Turns = HashMap<(String, String), Weak<Turn>>;
 pub struct RalphRuns {
     pub(super) node: Upstream,
     store: FileStore,
-    /// `None` while Node owns the task queues or the chat database.
-    queue: Option<Arc<ChatQueue>>,
+    pub(super) queue: Arc<ChatQueue>,
     /// Actions on one session take turns, so the second sees what the first did.
     turns: Arc<Mutex<Turns>>,
 }
 
 impl RalphRuns {
-    pub fn new(node: Upstream, store: FileStore, queue: Option<Arc<ChatQueue>>) -> Self {
+    pub fn new(node: Upstream, store: FileStore, queue: Arc<ChatQueue>) -> Self {
         Self { node, store, queue, turns: Arc::default() }
     }
 
     pub(super) fn data_dir(&self) -> Read<String> {
-        self.store.data_dir().map(str::to_owned).ok_or(Answer::Decline)
-    }
-
-    pub(super) fn queue(&self) -> Read<&Arc<ChatQueue>> {
-        self.queue.as_ref().ok_or(Answer::Decline)
+        self.store.data_dir().map(str::to_owned).ok_or_else(not_open)
     }
 
     pub(super) fn database(&self) -> Read<Database> {
-        Ok(self.queue()?.reads.store()?.database)
+        Ok(self.queue.reads.store()?.database)
     }
 
     pub(super) fn session(&self, repo: &str, id: &str) -> Read<Session> {
@@ -489,7 +484,7 @@ impl RalphRuns {
 
     /// Whether a task of the session is `queued` or `running`.
     async fn in_flight(&self, id: &str) -> Read<Option<&'static str>> {
-        let queue = self.queue()?;
+        let queue = &self.queue;
         // Waits for the changes made so far.
         queue.context("", false).await?;
         let of_session = |task: &Js| {
@@ -1060,6 +1055,22 @@ mod tests {
         // Auto picks the provider again, with the tier it had.
         let auto = Selection { provider: Some("codex".into()), ..ai("gpt", "low", true) };
         assert_eq!(next_ai(Selection::default(), auto.clone()), ai("", "low", true));
+        // Auto without a tier keeps the model picked for it.
+        let model = Selection { provider: Some("codex".into()), ..ai("gpt", "", true) };
+        assert_eq!(next_ai(Selection::default(), model), ai("gpt", "", true));
+        assert_eq!(next_ai(ai("", "", true), last.clone()), ai("opus", "", true));
+        // What is asked for wins, each on its own.
+        let effort = |effort: &str, model: &str, tier: &str| Selection {
+            provider: Some("claude".into()),
+            effort: Some(effort.to_owned()),
+            ..ai(model, tier, false)
+        };
+        let asked = Selection { effort: Some("xhigh".into()), ..ai("sonnet", "high", false) };
+        assert_eq!(next_ai(asked, last), effort("xhigh", "sonnet", "high"));
+        assert_eq!(
+            next_ai(ai("sonnet", "", false), effort("high", "opus", "")),
+            effort("high", "sonnet", "")
+        );
         // A provider asked for turns Auto off.
         let named = Selection { provider: Some("claude".into()), ..Default::default() };
         let next = next_ai(named, auto);

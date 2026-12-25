@@ -16,7 +16,7 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveRalphAdditionalIterations } from '../routes/ralph-route-utils';
+import { resolveRalphAdditionalIterations } from './ralph-options';
 import { gitHeadSha } from './capture-baseline-sha';
 import { setRalphProcessPhase } from './process-phase';
 
