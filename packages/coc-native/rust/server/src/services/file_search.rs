@@ -1,14 +1,11 @@
 //! `coc.v1.FileService` name search and whole listings of a repo, and search
-//! over every member repo of a project, answered for `file_service`. Was the
-//! index half of coc's `server/repos/tree-service.ts` and
-//! `server/workspaces/project-search-ops.ts`. The index is
+//! over every member repo of a project, answered for `file_service`. The index is
 //! `coc_native_core::repo_files::indexes`, the ranking and sharing out of a
 //! project's matches `coc_native_core::project_activity`.
 //!
-//! Each server keeps its own indexes. A write here has both walked again
-//! before it answers. A change from outside (git, an editor, a write Node
-//! answered) shows here, as it does in Node, in the first search after the
-//! index is [`FRESH`] old and walked again.
+//! A write here walks the index again before it answers. A change from outside
+//! (git, an editor) shows in the first search after the index is [`FRESH`] old
+//! and walked again.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -29,7 +26,7 @@ use coc_native_core::repo_index::fuzzy::Hit;
 
 use super::file_roots::Roots;
 use super::file_service::{
-    blocking, by_line, code_point_range, content_options, in_wsl, repo_error, required,
+    blocking, by_line, code_point_range, content_options, repo_error, required,
     CONTENT_SEARCH_MAX_RESULTS,
 };
 use super::sandbox_messages::{items, text};
@@ -346,17 +343,13 @@ fn summary(plan: &Js) -> ProjectSearchSummary {
 /// and the plan shares the cap out.
 fn project_text(members: &Js, req: SearchFilesRequest) -> Result<SearchFilesResponse, Answer> {
     let live = live(members);
-    // Node lists a WSL repo's tracked files through its WSL adapter.
-    if req.tracked_only && live.iter().any(|member| in_wsl(&member.root)) {
-        return Err(Answer::Decline);
-    }
     let limit = if req.limit > 0 { req.limit } else { CONTENT_SEARCH_MAX_RESULTS };
     let limit = limit.min(CONTENT_SEARCH_MAX_RESULTS);
     let (query, tracked, untracked) = (req.query.clone(), req.tracked_only, req.include_untracked);
     let options: ContentSearchOptions = content_options(req, limit);
     let found = at_once(&live, |member| {
         let root = Path::new(&member.root);
-        search_content(root, &query, options.clone(), tracked, untracked, None)
+        search_content(root, &query, options.clone(), tracked, untracked)
     });
     let mut searches = Vec::new();
     for search in &found {

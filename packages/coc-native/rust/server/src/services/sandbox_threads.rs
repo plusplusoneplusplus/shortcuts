@@ -268,6 +268,22 @@ pub fn thread_elsewhere(database: &Database, project: &str, target: &Js) -> Resu
     Ok(found.map_or(Js::Undef, |link| Js::obj(place.map(|key| (key, link.prop(key))).to_vec())))
 }
 
+/// The threads on other servers that `chat` names, by their chat's id there or
+/// by the link's own: each server's id and the chat's id on it.
+pub fn chat_elsewhere(database: &Database, chat: &str) -> Result<Vec<(String, String)>, String> {
+    let threads = Documents::new(database.clone(), THREADS).map_err(|error| error.to_string())?;
+    let mut found = Vec::new();
+    for project in threads.list_workspace_ids().map_err(|error| error.to_string())? {
+        let links = links(&threads, &project).map_err(|Failure(message)| message)?;
+        let named = |link: &&Js| ["processId", "id"].iter().any(|key| link.prop(key) == Js::str(chat));
+        let link = links.iter().find(named).filter(|link| link.prop("processId").truthy());
+        if let Some(link) = link.filter(|link| link.prop("serverId") != Js::str(LOCAL)) {
+            found.push((text(&link.prop("serverId")), text(&link.prop("processId"))));
+        }
+    }
+    Ok(found)
+}
+
 /// A chat sends `target` a message. The thread's id when that is a thread of
 /// `project` which reports its runs back to the chat, and whether it was
 /// resolved and now reports again.

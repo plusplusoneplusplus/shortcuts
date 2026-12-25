@@ -2,8 +2,7 @@
  * Project files raw bytes (`GET /api/raw?root=project-files&id=<project>&path=`,
  * `download=1` to save), so the browser can open and download a file by URL.
  * Every other project files call (list, write, folders, move, pin, delete) is
- * FileService's PROJECT_FILES root (`rpc/file-service.ts` over
- * `project-file-ops.ts`).
+ * FileService's PROJECT_FILES root, which coc-server answers.
  */
 
 import * as fs from 'fs';

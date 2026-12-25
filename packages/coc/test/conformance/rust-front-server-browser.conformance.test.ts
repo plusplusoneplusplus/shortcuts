@@ -59,6 +59,16 @@ const PAGES: Record<string, string> = {
         <button onclick="document.title='Clicked'">Click</button><input oninput="document.title='Typed '+this.value"><a href="/second" target="_blank">Popup</a>`,
 };
 
+/** A viewer once the browser is on: the setting's answer comes before the browser has heard of it. */
+async function admitted(server: Server): Promise<Viewer> {
+    let viewer = server.view('viewer');
+    await expect.poll(() => {
+        if (viewer.closed === 4003) {viewer = server.view('viewer');}
+        return viewer.tabs;
+    }, { timeout: 60_000 }).toBeDefined();
+    return viewer;
+}
+
 /** Width and height of a JPEG. */
 function jpegSize(jpeg: Buffer): string {
     for (let at = 2; at < jpeg.length; at += 2 + jpeg.readUInt16BE(at + 2)) {
@@ -239,7 +249,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             await expect.poll(() => viewer.closed).toBeDefined();
             const refused = await server.run({ action: 'tabs' });
             await server.configure({ 'browserControl.enabled': true, 'browserControl.serverBrowserEnabled': true, 'browserControl.shareSignInEnabled': true });
-            const now = server.view('viewer');
+            const now = await admitted(server);
             await now.shows([]);
             const stranger = server.view('nobody');
             await expect.poll(() => stranger.closed).toBeDefined();
@@ -568,7 +578,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             await server.configure({ 'browserControl.serverBrowserEnabled': false });
             await expect.poll(() => viewer.closed).toBeDefined();
             await server.configure({ 'browserControl.serverBrowserEnabled': true });
-            const again = server.view('viewer');
+            const again = await admitted(server);
             await again.shows([]);
             const opened = await server.run({ action: 'open', url: `${base}/second` });
             again.close();

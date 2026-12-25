@@ -1,13 +1,12 @@
 //! `coc.v1.FileService` on a repo's task plan folders (`ROOT_KIND_TASKS`),
-//! answered for `file_service`. Was coc's `server/rpc/task-files.ts` over
-//! `server/tasks/tasks-file-ops.ts`. The file work is
-//! `coc_native_core::task_files`, which Node runs through the addon.
+//! answered for `file_service`. The file work is
+//! `coc_native_core::task_files`.
 //!
 //! The root's id is the repo's; its name is a task folder's absolute path,
 //! empty for the repo's own. Paths are relative to that folder, or absolute
 //! for the repo's markdown files outside it.
 //!
-//! Node keeps the tree it last answered (for callers it still answers), so it
+//! Node keeps each repo's tree for the task counts of its repo lists, so it
 //! hears `tasks-changed` after each change. Here every list is a new scan.
 
 use coc_api::v1::{

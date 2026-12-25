@@ -46,18 +46,21 @@ impl Front {
 
     fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
         // The fake child opens no part, so all stay with it that can.
-        let mut kept = coc_server::owner_defaults::switches();
+        let mut kept = coc_server::owner_defaults::switches(false);
         let stores = store_owner::ONLY_IN_SERVER.iter().map(|store| store.env_var());
         let services =
             service_owner::ONLY_IN_SERVER.iter().map(|name| service_owner::env_var(name));
         let ours: Vec<String> = stores.chain(services).collect();
         // What those need.
-        let needed = ["SQLITE", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
+        let needed = ["SQLITE", "SETTINGS", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
             .map(|store| format!("COC_STORE_OWNER_{store}"));
         kept.retain(|switch| {
             node != "no-such-node" && !needed.contains(switch) && !ours.contains(switch)
         });
+        // Without Node every part is here, also those that read the user's own files.
+        let home: &[&str] = if node == "no-such-node" { &["HOME", "USERPROFILE"] } else { &[] };
         let mut child = Command::new(BIN)
+            .envs(home.iter().map(|name| (name, concat!(env!("CARGO_TARGET_TMPDIR"), "/home"))))
             .envs(kept.iter().map(|switch| (switch, "node")))
             .envs(env.iter().copied())
             .args(["--node", node])
@@ -220,24 +223,27 @@ fn a_server_owned_service_is_answered_by_the_front() {
     );
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
-    // Comments and schedules are answered here whatever is switched on.
+    // These are answered here whatever is switched on.
     let always = |method: &&str| {
         ONLY_HERE.contains(method)
-            || [".CommentService/", ".AutomationService/", "/schedules/"]
+            || ["Comment", "Automation", "File", "WorkItem"]
                 .iter()
-                .any(|part| method.contains(part))
+                .any(|service| method.starts_with(&format!("coc.v1.{service}Service/")))
+            || method.contains("/schedules/")
+            || *method == "GET /api/raw"
     };
     let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();
     assert_eq!(
         switched,
-        ["coc.v1.SettingService/CheckClaudeProxy", "coc.v1.SettingService/GetSettings"]
+        ["CheckClaudeProxy", "GetSettings", "UpdateSettings"]
+            .map(|method| format!("coc.v1.SettingService/{method}"))
     );
     front.line("[coc-server] ready");
     let loopback = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");
     assert_eq!(status, 400, "{body}");
     assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
-    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/UpdateSettings", "{}").0, 404);
+    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 404);
     assert_eq!(get(port, "/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
         assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");
@@ -378,10 +384,10 @@ fn runs_without_node_and_says_what_is_missing() {
     let port = front.port();
     front.line("[coc-server] ready, without Node");
     let left = front.line("[coc-server] missing is what these leave to Node: ");
-    assert!(left.contains("COC_STORE_OWNER_AGENT_TOOLS"), "{left}");
+    assert!(left.contains("COC_STORE_OWNER_WHATSAPP"), "{left}");
     // Nobody set these either: they are coc-server's by default.
-    for switch in coc_server::owner_defaults::switches() {
-        assert!(!left.contains(&switch), "{switch}: {left}");
+    for switch in coc_server::owner_defaults::switches(true) {
+        assert!(!left.split(", ").any(|name| name == switch), "{switch}: {left}");
     }
 
     let (status, body) = get(port, "/api/repos/secret-name");
@@ -390,10 +396,12 @@ fn runs_without_node_and_says_what_is_missing() {
     assert_eq!(front.line("[coc-server] missing without Node: GET /api/repos"), "");
 
     let localhost = IpAddr::from([127, 0, 0, 1]);
-    let (status, body) = post_json(localhost, port, "/rpc/coc.v1.ChatService/ListChats", "{}");
+    let (status, body) =
+        post_json(localhost, port, "/rpc/coc.v1.MessagingService/ListConversations", "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
+    let apps = "messages in Slack, Telegram, Teams and WhatsApp aren't available yet";
+    assert!(body.contains(apps), "{body}");
 }
 
 /// Other CoC servers reach this one without Node: the event channel opens at
@@ -430,18 +438,14 @@ fn takes_other_servers_events_without_node() {
     assert!(!body.contains("without Node"), "{body}");
 }
 
-/// What follows a turn is this process's as soon as the parts it needs are.
 #[test]
-fn does_what_follows_a_turn_without_node() {
-    let after = "COC_STORE_OWNER_TURN_AFTER";
-    let left = |env: &[(&str, &str)]| {
-        let front = Front::without_node(&[], env);
-        front.line("[coc-server] missing is what these leave to Node: ")
-    };
-    assert!(!left(&[]).contains(after));
-    assert!(left(&[(after, "node")]).contains(after), "somebody keeps it off");
-    let delivery = "COC_STORE_OWNER_CHAT_DELIVERY";
-    assert!(left(&[(delivery, "node")]).contains(after), "what it needs is not here");
+fn a_part_left_to_node_stops_a_start_without_node() {
+    for switch in ["COC_STORE_OWNER_TURN_AFTER", "COC_STORE_OWNER_WHATSAPP"] {
+        let mut front = Front::without_node(&[], &[(switch, "node")]);
+        let error = front.line("[coc-server] CoC can't start: this CoC server runs without Node");
+        assert!(error.ends_with(&format!("Remove {switch}")), "{error}");
+        assert_eq!(front.wait().code(), Some(78));
+    }
 }
 
 /// The settings say whether `/mcp` is on, and `--mcp` has it on whatever they say.
@@ -529,8 +533,9 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
             ("COC_STORE_OWNER_SCHEDULES", "server"),
             ("COC_STORE_OWNER_CANVAS_EXTENSIONS", "server"),
-            // For the request below that still needs Node.
-            ("COC_STORE_OWNER_NOTES_SYNC", "node"),
+            // For the request below that still needs Node: Slack's chats are left out.
+            ("COC_STORE_OWNER_TEAMS_CHATS", "server"),
+            ("COC_SERVICE_OWNER_MESSAGING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
@@ -635,9 +640,9 @@ fn opens_its_data_folder_without_node() {
     assert_eq!(health["serverIdentity"], server["identity"]);
 
     // An answered call may still have requests that only Node reads.
-    let method = "coc.v1.GitService/Diff";
-    let of_notes = r#"{"repoId":"ws","notes":true}"#;
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), of_notes);
+    let method = "coc.v1.MessagingService/ListConversations";
+    let of_slack = r#"{"provider":"MESSAGING_PROVIDER_SLACK"}"#;
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), of_slack);
     assert_eq!(status, 501, "{body}");
     assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
 

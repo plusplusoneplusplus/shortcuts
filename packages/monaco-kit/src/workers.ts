@@ -16,11 +16,11 @@ export interface MonacoWorker {
 }
 
 export const MONACO_WORKERS: readonly MonacoWorker[] = [
-    { entry: 'monaco-editor/esm/vs/editor/editor.worker.js', out: 'editor.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/json/json.worker.js', out: 'json.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/css/css.worker.js', out: 'css.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/html/html.worker.js', out: 'html.worker.js' },
-    { entry: 'monaco-editor/esm/vs/language/typescript/ts.worker.js', out: 'ts.worker.js' },
+    { entry: 'monaco-editor/editor/editor.worker.js', out: 'editor.worker.js' },
+    { entry: 'monaco-editor/languages/features/json/json.worker.js', out: 'json.worker.js' },
+    { entry: 'monaco-editor/languages/features/css/css.worker.js', out: 'css.worker.js' },
+    { entry: 'monaco-editor/languages/features/html/html.worker.js', out: 'html.worker.js' },
+    { entry: 'monaco-editor/languages/features/typescript/ts.worker.js', out: 'ts.worker.js' },
 ];
 
 /** Worker file name for a Monaco language label. */

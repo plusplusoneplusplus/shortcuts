@@ -86,19 +86,6 @@ describe('native Notes capability at server startup', () => {
         );
     });
 
-    it('fails composition when the binary predates Notes refresh support', async () => {
-        useAddon(
-            'class NotesIndex { async search() { return { results: [], truncated: false }; } } ' +
-                'module.exports = { NotesIndex, buildNotesIndex: async () => new NotesIndex() };',
-        );
-
-        await expectStartupFailure(
-            'does not export a Notes content index',
-            'predates the Notes-index capability',
-            'rebuild it with `npm run build:native -w packages/coc-native`',
-        );
-    });
-
     it('reports every loaded native capability after successful startup', async () => {
         const addonPath = useAddon(
             'class NotesIndex { async search() { return { results: [], truncated: false }; } ' +

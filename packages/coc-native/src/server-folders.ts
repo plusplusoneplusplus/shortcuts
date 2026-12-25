@@ -1,8 +1,7 @@
 /**
  * The server's own file system for the dashboard, read natively
  * (`rust/core/src/workspaces/server_fs.rs`): the repo folder picker, read-only
- * file reads, and the search for git repos to register. Was coc
- * `server/workspaces/server-fs.ts` and the discovery in `workspace-ops.ts`.
+ * file reads, and the search for git repos to register.
  */
 
 import * as os from 'node:os';

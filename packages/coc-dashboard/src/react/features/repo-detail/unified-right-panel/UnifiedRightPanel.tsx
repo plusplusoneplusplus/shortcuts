@@ -1824,7 +1824,7 @@ export function UnifiedRightPanel({
         }
         if (address.kind === 'notes') {
             return {
-                kind: 'notes', ownerWorkspaceId: workspaceId, ownerRoutingRef: routingRef ?? null,
+                kind: 'notes', ownerWorkspaceId: tab.ownerWorkspaceId, ownerRoutingRef: tab.ownerRoutingRef ?? null,
                 notePath: address.notePath ?? null,
             };
         }

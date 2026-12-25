@@ -1,10 +1,8 @@
 /**
- * FileService's writes, searches, notes and project files must be the same
- * whoever answers them. Two fronts get the same raw HTTP requests, each over
- * its own copy of one repo: one leaves FileService to Node, the other answers
- * it itself (COC_SERVICE_OWNER_FILE_SERVICE=server, with the settings files
- * and the chat database its own). After each request the answers must match byte for byte (a 5xx by
- * its code, with Rust's message naming what failed), and so must the files.
+ * FileService's writes, searches, notes and project files must be the same whichever way a request
+ * comes: straight to coc-server, or through its Node server (`?node`), as from a phone. Two fronts
+ * get the same raw HTTP requests, each over its own copy of one repo. After each request the answers
+ * must match byte for byte, and so must the files; a snapshot keeps the answers.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
@@ -12,12 +10,13 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create, toBinary } from '@bufbuild/protobuf';
 import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CanvasStore, type CreateCanvasInput } from '../../src/server/canvas/canvas-store';
+import { loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -31,8 +30,11 @@ const proto = { 'content-type': 'application/proto' };
 
 interface Answer { status: number; type?: string; body: Buffer }
 
+/** The front that is asked through its Node server. */
+let node: RustFront;
+
 function post(baseUrl: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> {
-    const url = new URL(`/rpc/coc.v1.FileService/${method}`, baseUrl);
+    const url = new URL(`/rpc/coc.v1.FileService/${method}${baseUrl === node.url ? '?node' : ''}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
             const chunks: Buffer[] = [];
@@ -86,7 +88,6 @@ function makeRepo(dir: string): void {
 }
 
 describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skipped: ${why}]` : ''}`, () => {
-    let node: RustFront;
     let rust: RustFront;
     let base: string;
     const repos: string[] = [];
@@ -114,8 +115,8 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             return dataDir;
         }));
         [node, rust] = await Promise.all([
-            startRustFront('127.0.0.1', { ...opens(0), COC_SERVICE_OWNER_FILE_SERVICE: 'node' }, false, data[0]),
-            startRustFront('127.0.0.1', { ...opens(1), COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }, false, data[1]),
+            startRustFront('127.0.0.1', opens(0), false, data[0]),
+            startRustFront('127.0.0.1', opens(1), false, data[1]),
         ]);
         for (const [index, front] of [node, rust].entries()) {
             const repo = path.join(base, String(index), 'repo');
@@ -130,21 +131,21 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         if (base) {fs.rmSync(base, { recursive: true, force: true });}
     });
 
+    let log: string[] = [];
+    const keep = (name: string, status: number, body: string) =>
+        log.push(loggedAnswer(name, status, body, { [path.join(base, '1')]: 'BASE', [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' }));
+    beforeEach(() => { log = []; });
+    afterEach(() => { expect(log).toMatchSnapshot(); });
+
     /** One request to both fronts, in turn so the trees can be compared after it; answers Rust's. */
-    const compare = async (method: string, request: object | Buffer, headers: Record<string, string> = json): Promise<Answer> => {
+    const compare = async (method: string, request: object | Buffer, headers: Record<string, string> = json, kept = true): Promise<Answer> => {
         const body = Buffer.isBuffer(request) ? request : JSON.stringify(request);
         const name = `${method} ${Buffer.isBuffer(request) ? '(proto)' : body}`;
         const fromNode = await post(node.url, method, headers, body);
         const fromRust = await post(rust.url, method, headers, body);
-        if (fromNode.status >= 500) {
-            const [n, r] = [fromNode, fromRust].map(a => JSON.parse(a.body.toString()) as { code: string; message: string });
-            expect({ name, status: fromRust.status, code: r.code }).toEqual({ name, status: fromNode.status, code: n.code });
-            // Node's own words, or Rust's naming what failed.
-            if (r.message !== n.message) {expect(r.message, name).toMatch(/failed/);}
-        } else {
-            const shown = (a: Answer) => ({ name, status: a.status, type: a.type, body: a.body.toString(headers === proto && a.status === 200 ? 'base64' : 'utf8') });
-            expect(shown(fromRust)).toEqual(shown(fromNode));
-        }
+        const shown = (a: Answer) => ({ name, status: a.status, type: a.type, body: a.body.toString(headers === proto && a.status === 200 ? 'base64' : 'utf8') });
+        expect(shown(fromRust)).toEqual(shown(fromNode));
+        if (kept) {keep(name, fromRust.status, shown(fromRust).body);}
         expect(tree(repos[1]), `files after ${name}`).toEqual(tree(repos[0]));
         return fromRust;
     };
@@ -179,8 +180,8 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         for (const repo of repos) expect(fs.readFileSync(path.join(repo, target.path), 'utf8')).toBe('forced');
     }, 120_000);
 
-    it('creates, writes and deletes repo files like the Node server', async () => {
-        // Warm Node's file index first: a write must still show in a name search at once.
+    it('creates, writes and deletes repo files the same either way', async () => {
+        // Warm the file index first: a write must still show in a name search at once.
         await compare('SearchFiles', { root, query: 'fresh' });
         for (const req of [
             { root, path: 'fresh.md', content: '# Fresh\n' },
@@ -191,7 +192,6 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             { root, path: 'huge.txt', content: 'x' },
             { root, path: '../outside.txt', content: 'x' },
             { root, path: 'src/../../outside.txt', content: 'x' },
-            { root, path: path.join(base, 'abs.txt'), content: 'x' },
             { root, path: 'x.txt', isDir: true },
             { root, path: 'x.txt', binary: true, content: 'eA==' },
             { root, path: 'README.md/x', content: 'x' },
@@ -202,6 +202,10 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             { root: { kind: 'ROOT_KIND_SERVER' }, path: '/tmp/x' }, { root: { kind: 'ROOT_KIND_PROJECT', id: REPO }, path: 'x' },
             { root: { kind: 99, id: REPO }, path: 'x' },
         ]) {await compare('CreateFile', req);}
+        // An absolute path becomes one in the repo. Its name is this run's temp folder, so the snapshot has none of it.
+        const absolute = path.join(base, 'abs.txt');
+        await compare('CreateFile', { root, path: absolute, content: 'x' }, json, false);
+        await compare('DeleteFile', { root, path: absolute.split(path.sep)[1] }, json, false);
         const found = answer(await compare('SearchFiles', { root, query: 'fresh' })) as { results?: { path: string }[] };
         expect(found.results?.map(r => r.path)).toContain('fresh.md');
 
@@ -234,7 +238,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         await compare('CreateFile', Buffer.from(toBinary(CreateFileRequestSchema, create(CreateFileRequestSchema, { root: { kind: RootKind.REPO, id: REPO }, path: 'p.md', content: 'proto' }))), proto);
     }, 120_000);
 
-    it('searches text like the Node server', async () => {
+    it('searches text the same either way', async () => {
         const search = (req: object) => compare('SearchFiles', { root, content: true, ...req });
         for (const req of [
             { query: 'foo' }, { query: 'FOO', caseSensitive: true }, { query: 'foo', wholeWord: true }, { query: 'fo+d?', regex: true },
@@ -249,7 +253,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         await compare('SearchFiles', { root: { kind: 'ROOT_KIND_SERVER' }, query: 'foo', content: true });
         await compare('SearchFiles', { root: { kind: 'ROOT_KIND_REPO' }, query: 'foo', content: true });
         // A search cut short walks the tree in parallel and stops, so which files make the cut
-        // differs from run to run in either server: compare its size, and that each row is a real hit.
+        // differs from run to run: compare its size, and that each row is a real hit.
         type Found = { results: Array<{ path: string; line: number }>; truncated?: boolean };
         const all = answer(await search({ query: 'foo' })) as Found;
         for (const url of [node.url, rust.url]) {
@@ -263,7 +267,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         await compare('SearchFiles', Buffer.from(toBinary(SearchFilesRequestSchema, create(SearchFilesRequestSchema, { root: { kind: RootKind.REPO, id: REPO }, query: 'foo', content: true }))), proto);
     }, 120_000);
 
-    it('finds files by name like the Node server', async () => {
+    it('finds files by name the same either way', async () => {
         const find = (req: object) => compare('SearchFiles', { root, ...req });
         for (const req of [
             { query: 'a' }, { query: 'srcb' }, { query: 'B.TS' }, { query: 'README' }, { query: 'é' }, { query: 'x', showIgnored: true }, { query: 'x' }, { query: 'src/a' }, { query: 'a b' }, { query: ' ' },
@@ -275,14 +279,14 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         expect(listed.files.map(file => file.path)).toContain('src/deep/b.ts');
         for (const req of [{ showIgnored: true }, { path: '.' }, { path: '/' }, { path: '/.' }, { path: './' }, { path: '..' }, { path: 'src' }]) {await compare('ListFiles', { root, recursive: true, ...req });}
         await compare('ListFiles', { root: { kind: 'ROOT_KIND_REPO', id: 'no-such-repo' }, recursive: true });
-        // A write shows in both servers' next search, whoever answers it.
+        // A write shows in the next search.
         await compare('CreateFile', { root, path: 'late/zebra.md', content: 'x' });
         expect(answer(await find({ query: 'zebra' })).results).toHaveLength(1);
         await compare('DeleteFile', { root, path: 'late' });
         expect(answer(await find({ query: 'zebra' })).results).toBeUndefined();
     }, 120_000);
 
-    it('searches a project like the Node server', async () => {
+    it('searches a project the same either way', async () => {
         const SECOND = 'ws-rust-front-second', GONE = 'ws-rust-front-gone', BROKEN = 'ws-rust-front-broken';
         const ids: string[] = [];
         for (const [side, front] of [node, rust].entries()) {
@@ -321,7 +325,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         for (const method of ['ListFiles', 'GetFile', 'CreateFile']) {await same(none, method, { root: project, path: 'x' });}
     }, 120_000);
 
-    it('previews files like the Node server', async () => {
+    it('previews files the same either way', async () => {
         const PNG = Buffer.from('iVBORw0KGgo=', 'base64');
         const PROJECT_MEMBER = 'ws-rust-front-preview-member';
         const projects: string[] = [];
@@ -374,7 +378,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         for (const repo of repos) {fs.unlinkSync(path.join(repo, 'previews', 'out'));} // the other tests read every file
     }, 120_000);
 
-    it('reads files by their server path like the Node server', async () => {
+    it('reads files by their server path the same either way', async () => {
         const server = { kind: 'ROOT_KIND_SERVER' };
         const none = () => path.join(base, 'none');
         const own = (text: string, side: number) => text.replaceAll(path.join(base, String(side)), 'BASE');
@@ -389,7 +393,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         }
     }, 120_000);
 
-    it.skipIf(process.platform !== 'linux')('shows a file in the file manager like the Node server', async () => {
+    it.skipIf(process.platform !== 'linux')('shows a file in the file manager the same either way', async () => {
         for (const req of [
             { root, path: '../x' }, { root, path: '/etc/passwd' }, { root, path: '' }, { root: { kind: 'ROOT_KIND_REPO' }, path: 'x' }, { root: { kind: 'ROOT_KIND_REPO', id: 'no-such-repo' }, path: 'x' }, { root: { kind: 'ROOT_KIND_NOTES', id: REPO }, path: 'x' }, {},
         ]) {await compare('RevealFile', req);}
@@ -408,7 +412,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         }
     }, 120_000);
 
-    it('replaces text like the Node server', async () => {
+    it('replaces text the same either way', async () => {
         const target = (line: number, text: string, start: number, end: number) => ({ line, text, startColumn: start, endColumn: end });
         for (const req of [
             { root, query: 'foo', replacement: 'baz', files: [{ path: 'src/a.ts', targets: [target(1, 'export const foo = 1;', 13, 16), target(2, 'const food = foo + 2;', 13, 16)] }] },
@@ -425,7 +429,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         ]) {await compare('ReplaceText', req);}
     }, 120_000);
 
-    it('keeps the notes roots like the Node server', async () => {
+    it('keeps the notes roots the same either way', async () => {
         const list = () => compare('ListRoots', { kind: 'ROOT_KIND_NOTES', id: REPO });
         await list();
         for (const req of [
@@ -482,10 +486,11 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             });
         }
         expect(seen[1], method).toEqual(seen[0]);
+        keep(`${method} ${seen[1].body}`, seen[1].status, JSON.stringify(seen[1].answer));
         return answers;
     };
 
-    it('keeps notes like the Node server', async () => {
+    it('keeps notes the same either way', async () => {
         const dir = (front: RustFront) => path.join(front.dataDir, 'repos', REPO);
         const call = (method: string, request: object | ((side: number) => object)) => same(dir, method, request);
         const notes = { kind: 'ROOT_KIND_NOTES', id: REPO };
@@ -559,7 +564,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         }
     }, 120_000);
 
-    it('keeps project files like the Node server', async () => {
+    it('keeps project files the same either way', async () => {
         const ids: string[] = [];
         for (const front of [node, rust]) {
             const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
@@ -605,7 +610,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         }
     }, 120_000);
 
-    it('keeps task folders like the Node server', async () => {
+    it('keeps task folders the same either way', async () => {
         const OTHER = 'ws-rust-front-other';
         const others = [0, 1].map(side => path.join(base, String(side), 'other'));
         for (const [side, front] of [node, rust].entries()) {
@@ -669,7 +674,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         }
     }, 120_000);
 
-    it('keeps artifacts like the Node server', async () => {
+    it('keeps artifacts the same either way', async () => {
         const GROUP = 'group-artifacts';
         const CHAT = 'artifact-chat';
         const known = recordDocumentId(REPO, 'plan-1');
@@ -744,7 +749,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         await call('SearchFiles', { root, query: 'x' });
     }, 120_000);
 
-    it('sends files by address like the Node server', async () => {
+    it('sends files by address', async () => {
         const OWNER = 'ws-rust-front-raw-artifacts';
         const projects: string[] = [];
         for (const [side, front] of [node, rust].entries()) {
@@ -786,24 +791,19 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         expect(projects[0]).toBe(projects[1]);
 
         const HEADERS = ['content-type', 'content-length', 'content-disposition', 'content-security-policy', 'x-content-type-options', 'cache-control', 'referrer-policy', 'etag', 'access-control-allow-origin'];
-        const sent = async (query: string | ((side: number) => string), headers: Record<string, string> = {}): Promise<Response> => {
-            const answers = await Promise.all([node, rust].map(async (front, side) => {
-                const url = `${front.url}/api/raw?${typeof query === 'string' ? query : query(side)}`;
-                const res = await fetch(url, { headers });
-                const body = Buffer.from(await res.clone().arrayBuffer());
-                const own = res.status === 200 ? body.toString('base64') : body.toString().replaceAll(path.join(base, String(side)), 'BASE');
-                const told = HEADERS.map(name => [name, name === 'content-length' && res.status !== 200 ? '' : res.headers.get(name)]);
-                return { res, shown: res.status >= 500 ? { status: res.status } : { status: res.status, told, body: own } };
-            }));
-            expect(answers[1].shown, String(typeof query === 'string' ? query : query(1))).toEqual(answers[0].shown);
-            return answers[1].res;
+        const sent = async (query: string, headers: Record<string, string> = {}): Promise<Response> => {
+            const res = await fetch(`${rust.url}/api/raw?${query}`, { headers });
+            const body = Buffer.from(await res.clone().arrayBuffer());
+            const told = HEADERS.flatMap(name => res.headers.has(name) ? [`${name}: ${name === 'content-length' && res.status !== 200 ? '' : res.headers.get(name)}`] : []);
+            keep(query, res.status, `${told.join(', ')} | ${body.toString(res.status === 200 ? 'base64' : 'utf8')}`);
+            return res;
         };
         const query = (fields: Record<string, string>) => new URLSearchParams(fields).toString();
 
         const names = ['raw/dot.PNG', '/raw/dot.PNG', 'raw/a.svg', 'raw/doc.pdf', 'raw/none.bmp', 'raw/dir.png', 'raw/long.bin', 'raw/page.html', 'raw/page.html?x#y', 'raw/long.htm', `raw/it's (é😀)* a.txt`, 'raw/none.png', 'raw/none.html', 'raw/dot.PNG/x.png', 'raw', '../out.pdf', '../out.png', 'a\0.png', ''];
         for (const more of [{}, { download: '1' }, { download: '0' }, { as: 'html' }, { download: '1', as: 'html' }]) {
             for (const at of names) {await sent(query({ root: 'repo', id: REPO, ...more, path: at }));}
-            for (const at of ['out.pdf', 'out.png']) {await sent(side => query({ root: 'repo', id: REPO, ...more, path: path.join(base, String(side), at) }));}
+            for (const at of ['out.pdf', 'out.png']) {await sent(query({ root: 'repo', id: REPO, ...more, path: path.join(base, '1', at) }));}
             for (const at of ['src/in-box.ts', 'one/src/in-box.ts']) {await sent(query({ root: 'repo', id: SANDBOX, ...more, path: at }));}
             for (const id of ['no-such-repo', '']) {await sent(query({ root: 'repo', id, ...more, path: 'raw/dot.PNG' }));}
             for (const at of ['docs/é b.md', 'page.html', 'x.svg', 'x.bin', 'docs', 'none', '../group.json', '/etc/passwd', '']) {await sent(query({ root: 'project-files', id: projects[0], ...more, path: at }));}
@@ -823,11 +823,10 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         expect((await sent(thumb('raw-image'), { 'if-none-match': '"r0"' })).status).toBe(200);
         await sent(query({ root: 'repo', id: REPO, path: 'raw/dot.PNG' }), { origin: 'http://localhost:5173' });
         expect(rust.log()).toContain('first answer here: GET /api/raw');
-        expect(node.log()).not.toContain('first answer here: GET /api/raw');
         for (const repo of repos) {fs.rmSync(path.join(repo, 'raw'), { recursive: true });} // the other tests read every file
     }, 120_000);
 
-    it('runs Kusto canvases like the Node server', async () => {
+    it('runs Kusto canvases the same either way', async () => {
         const CHAT = 'kusto-chat';
         for (const front of [node, rust]) {
             const processes = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
@@ -847,6 +846,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         const run = async (request: object) => {
             const [fromNode, fromRust] = await Promise.all([node.url, rust.url].map(url => post(url, 'RunCanvas', json, JSON.stringify(request))));
             expect({ status: fromRust.status, body: plain(fromRust.body.toString()) }, JSON.stringify(request)).toEqual({ status: fromNode.status, body: plain(fromNode.body.toString()) });
+            keep(JSON.stringify(request), fromRust.status, fromRust.body.toString());
             return JSON.parse(fromRust.body.toString()) as { content?: string; message?: string };
         };
         const artifacts = { kind: 'ROOT_KIND_ARTIFACTS' };

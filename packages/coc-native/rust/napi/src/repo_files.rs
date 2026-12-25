@@ -6,10 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coc_native_core::repo_files::{
-    delete_entry, list_directory, list_files, prepare_content_candidates, read_blob,
-    replace_content, search_content, validate_content_root, write_blob, Blob,
-    ContentCandidateCommand, FileListing, ReplaceFile as RepoReplaceFile, ReplaceOptions,
-    ReplaceSummary, RepoFilesError, RepoIndexes, TreeListing,
+    delete_entry, list_directory, list_files, read_blob, replace_content, search_content,
+    write_blob, Blob, FileListing, ReplaceFile as RepoReplaceFile, ReplaceOptions, ReplaceSummary,
+    RepoFilesError, RepoIndexes, TreeListing,
 };
 use coc_native_core::repo_index::{FuzzyMatcher, Hit};
 use napi::bindgen_prelude::{AsyncTask, Error, FnArgs, Function, JsObjectValue, Status};
@@ -254,23 +253,8 @@ impl RepoFiles {
         }))
     }
 
-    /// Git argv and limits for Node's WSL execution adapter. Checks disposal;
-    /// validates the root on a worker before the adapter executes Git.
-    #[napi(ts_return_type = "Promise<ContentCandidateCommand>")]
-    pub fn prepare_content_candidates(
-        &self,
-        include_untracked: bool,
-    ) -> AsyncTask<Blocking<ContentCandidateCommand>> {
-        self.run(move |_, root| {
-            validate_content_root(root)?;
-            Ok(prepare_content_candidates(include_untracked))
-        })
-    }
-
-    /// Fresh content search with native Git eligibility. For WSL, pass the
-    /// prepared ls-files stdout (including an empty string); host Git is then
-    /// suppressed. Tracked enumeration errors carry the internal prefix
-    /// [repo-files:tracked-unavailable] for the REST adapter to map and strip.
+    /// Fresh content search with native Git eligibility. Tracked enumeration
+    /// errors carry the prefix [repo-files:tracked-unavailable].
     #[napi(ts_return_type = "Promise<ContentSearchResult>")]
     pub fn search_content(
         &self,
@@ -278,7 +262,6 @@ impl RepoFiles {
         options: Option<SearchContentOptions>,
         tracked: Option<bool>,
         include_untracked: Option<bool>,
-        wsl_output: Option<String>,
     ) -> AsyncTask<Blocking<ContentSearchResult>> {
         let options = search_options(options);
         self.run(move |_, root| {
@@ -288,7 +271,6 @@ impl RepoFiles {
                 options,
                 tracked.unwrap_or(false),
                 include_untracked.unwrap_or(false),
-                wsl_output.as_deref(),
             )
         })
     }

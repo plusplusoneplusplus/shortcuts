@@ -39,13 +39,14 @@ export function everythingInRust(turns = true): Record<string, string> {
 /** The switches that are on without being set (`rust/server/src/owner_defaults.rs`). */
 export function defaultsInRust(): Record<string, string> {
     const source = fs.readFileSync(path.join(RUST, 'server/src/owner_defaults.rs'), 'utf-8');
-    const stores = [...source.matchAll(/\bStoreId::(\w+)/g)].map(match => `STORE_OWNER_${snake(match[1])}`);
-    const services = [...source.matchAll(/"(\w+Service)"/g)].map(match => `SERVICE_OWNER_${snake(match[1])}`);
+    const named = (list: string, name: RegExp) => [...new RegExp(`^const ${list}: [^=]*= &\\[([^\\]]*)\\]`, 'm').exec(source)![1].matchAll(name)].map(match => snake(match[1]));
+    const stores = named('STORES', /\bStoreId::(\w+)/g).map(id => `STORE_OWNER_${id}`);
+    const services = named('SERVICES', /"(\w+)"/g).map(service => `SERVICE_OWNER_${service}`);
     return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'server']));
 }
 
 /** What the parts need that only coc-server has: it refuses to start with one of these at Node. */
-const NEEDED = ['SQLITE', 'QUEUE', 'CHAT_TIMERS', 'AGENT_CATALOG'].map(store => `COC_STORE_OWNER_${store}`);
+const NEEDED = ['SQLITE', 'SETTINGS', 'QUEUE', 'CHAT_TIMERS', 'AGENT_CATALOG'].map(store => `COC_STORE_OWNER_${store}`);
 
 /** Those defaults, all at Node that can be: for a coc-server that must own only what a test names. */
 export function defaultsInNode(): Record<string, string> {

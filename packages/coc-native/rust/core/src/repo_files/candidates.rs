@@ -1,6 +1,6 @@
 //! Git's eligible working-tree paths for tracked content search. Host commands
-//! run through the shared Git runner; WSL supplies only the prepared ls-files
-//! output, so selection and parsing stay here without invoking host Git.
+//! run through the shared Git runner; a checkout inside a WSL distro lists its
+//! paths with the distro's own Git, never the host's.
 
 use std::collections::HashSet;
 use std::io;
@@ -8,27 +8,18 @@ use std::path::{Path, MAIN_SEPARATOR};
 
 use super::RepoFilesError;
 use crate::content_search::ContentSearchOptions;
+use crate::forge_git::repo::{ExecOptions, RepoGit};
 use crate::git::{run_git, GitCommandOptions, GitError, GitErrorKind};
 
-/// The command and resource limits the workspace execution adapter needs.
-#[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object, object_from_js = false))]
-pub struct ContentCandidateCommand {
-    pub args: Vec<String>,
-    pub timeout_ms: u32,
-    pub max_buffer: u32,
-}
+const LIST_TIMEOUT_MS: u64 = 15_000;
+const LIST_MAX_BYTES: usize = 64 * 1024 * 1024;
 
-pub fn prepare_content_candidates(include_untracked: bool) -> ContentCandidateCommand {
+fn list_args(include_untracked: bool) -> Vec<String> {
     let mut args = vec!["ls-files", "-z", "--cached"];
     if include_untracked {
         args.extend(["--others", "--exclude-standard"]);
     }
-    ContentCandidateCommand {
-        args: args.into_iter().map(str::to_owned).collect(),
-        timeout_ms: 15_000,
-        max_buffer: 64 * 1024 * 1024,
-    }
+    args.into_iter().map(str::to_owned).collect()
 }
 
 fn paths(stdout: &str) -> Vec<String> {
@@ -39,23 +30,34 @@ fn paths(stdout: &str) -> Vec<String> {
         .collect()
 }
 
-/// `wsl_output` is the result of executing `prepare_content_candidates` through
-/// the workspace adapter. `Some("")` means no eligible files, not host fallback.
+/// The paths Git lists in a WSL checkout. Its text is matched here, so one
+/// listing is enough.
+fn paths_in_wsl(git: &RepoGit, include_untracked: bool) -> Result<Vec<String>, RepoFilesError> {
+    let options = ExecOptions {
+        timeout_ms: LIST_TIMEOUT_MS,
+        max_buffer: Some(LIST_MAX_BYTES),
+        ..ExecOptions::exec()
+    };
+    let listed = git.exec(&list_args(include_untracked), &options);
+    listed
+        .map(|stdout| paths(&stdout))
+        .map_err(|error| RepoFilesError::TrackedUnavailable(error.to_string()))
+}
+
 /// Candidates are never cached: Git reads the current index and working tree.
 pub fn tracked_content_candidates(
     root: &Path,
     query: &str,
     options: &ContentSearchOptions,
     include_untracked: bool,
-    wsl_output: Option<&str>,
 ) -> Result<Vec<String>, RepoFilesError> {
-    if let Some(stdout) = wsl_output {
-        return Ok(paths(stdout));
+    let git = RepoGit::open(root.to_string_lossy(), None);
+    if git.is_wsl() {
+        return paths_in_wsl(&git, include_untracked);
     }
-    let command = prepare_content_candidates(include_untracked);
     let limits = GitCommandOptions {
-        timeout_ms: command.timeout_ms.into(),
-        max_buffer_bytes: command.max_buffer as usize,
+        timeout_ms: LIST_TIMEOUT_MS,
+        max_buffer_bytes: LIST_MAX_BYTES,
         ..Default::default()
     };
     // Git folds non-ASCII case only under a UTF-8 locale, which the caller may
@@ -66,7 +68,7 @@ pub fn tracked_content_candidates(
         || options.regex
         || (!options.case_sensitive && !query.is_ascii())
     {
-        let stdout = run_git(root, &command.args, &limits)
+        let stdout = run_git(root, &list_args(include_untracked), &limits)
             .map_err(|error| RepoFilesError::TrackedUnavailable(candidate_error(error, &limits)))?;
         return Ok(paths(&stdout));
     }
@@ -201,7 +203,69 @@ fn unicode_fold_pattern(query: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
+    use coc_base::workspace::{ExecutionContext, Host};
+
     use super::*;
+    use crate::forge_git::transport::{Invocation, Route, Spawner};
+
+    const REPO: &str = r"\\wsl$\Ubuntu\home\tester\repo";
+
+    struct Distro {
+        answer: Result<String, GitErrorKind>,
+        calls: Mutex<Vec<Invocation>>,
+    }
+
+    impl Spawner for Distro {
+        fn run(&self, invocation: &Invocation) -> Result<String, GitError> {
+            self.calls.lock().unwrap().push(invocation.clone());
+            let answer = self.answer.clone();
+            answer.map_err(|kind| GitError::from_parts(kind, &invocation.error_args, "no repo"))
+        }
+    }
+
+    /// What a WSL checkout lists when its distro's Git gives `answer`, and the
+    /// command that asked.
+    fn list(
+        answer: Result<&str, GitErrorKind>,
+        include_untracked: bool,
+    ) -> (Result<Vec<String>, RepoFilesError>, Invocation) {
+        let distro = Distro { answer: answer.map(str::to_owned), calls: Default::default() };
+        let context = ExecutionContext::Wsl {
+            linux_working_directory: "/home/tester/repo".into(),
+            distro: Some("Ubuntu".into()),
+            original_working_directory: REPO.into(),
+        };
+        let route = Route::from_context(context, Some(r"C:\Windows"));
+        let host = Host { win32: true, default_distro: Some("Ubuntu".into()) };
+        let listed =
+            paths_in_wsl(&RepoGit::new(REPO, route, &distro, None, host), include_untracked);
+        let mut calls = distro.calls.into_inner().unwrap();
+        assert_eq!(calls.len(), 1);
+        (listed, calls.remove(0))
+    }
+
+    #[test]
+    fn a_wsl_checkout_is_listed_by_the_git_of_its_distro() {
+        let (listed, call) = list(Ok("ignored/a.txt\0space name.txt\0é🎯.txt\0"), false);
+        assert_eq!(listed.unwrap(), ["ignored/a.txt", "space name.txt", "é🎯.txt"]);
+        assert!(call.program.ends_with("wsl.exe"));
+        let args = "-C /home/tester/repo ls-files -z --cached";
+        assert!(call.argv.join(" ").ends_with(args), "{:?}", call.argv);
+        assert_eq!((call.options.timeout_ms, call.options.max_buffer_bytes), (15_000, 64 << 20));
+
+        let (listed, call) = list(Ok(""), true);
+        assert!(listed.unwrap().is_empty());
+        assert!(call.argv.join(" ").ends_with("--cached --others --exclude-standard"));
+    }
+
+    #[test]
+    fn a_wsl_checkout_that_cannot_be_listed_makes_tracked_search_unavailable() {
+        let error = list(Err(GitErrorKind::Exit(Some(128))), false).0.unwrap_err();
+        assert!(matches!(error, RepoFilesError::TrackedUnavailable(_)));
+        assert!(error.to_string().contains("no repo"), "{error}");
+    }
 
     #[test]
     fn only_equivalent_literal_directory_exclusions_are_pushed_to_git() {

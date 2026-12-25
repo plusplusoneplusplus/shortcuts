@@ -247,7 +247,10 @@ impl Messaging {
         let Some(feeds) = lock(&self.0.feeds).take() else { return };
         let parts = match self.past().await.and_then(|past| self.connect(past, node)) {
             Ok(parts) => parts,
-            Err(error) => return eprintln!("[messaging] Could not start: {error}"),
+            Err(error) => {
+                crate::startup_retry::say(format_args!("[messaging] Could not start: {error}"));
+                return;
+            }
         };
         self.0.started.send_replace(Some(parts.clone()));
         let Past { whatsapp, teams, notices } = parts.past.clone();

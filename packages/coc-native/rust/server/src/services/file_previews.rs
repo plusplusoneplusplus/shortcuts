@@ -1,13 +1,11 @@
 //! `GetFile`'s views of a repo root (a preview, what a path names, an HTML
 //! check and a file's own spelling) and `GetFile` on the server root, answered
-//! for `file_service`. Was `viewFile` of coc's `server/rpc/file-service.ts`
-//! over `server/tasks/file-preview-ops.ts`, and
-//! `server/workspaces/server-fs.ts`. What may be read and what a preview shows
-//! is `coc_native_core::task_files::preview`, which Node runs through the addon.
+//! for `file_service`. What may be read and what a preview shows is
+//! `coc_native_core::task_files::preview`, which Node's `/api/raw` runs through
+//! the addon.
 //!
 //! Node says where the repo is and which folders outside it are trusted
-//! (`settings-context`). A sandbox's checkouts are in the chat database: while
-//! Node owns that, a sandbox's own workspace is declined.
+//! (`settings-context`). A sandbox's checkouts are in the chat database.
 
 use coc_api::v1::{
     File, FilePreview, FileView, GetFileRequest, GetFileResponse, PreviewEntry, PreviewKind,
@@ -27,7 +25,7 @@ use coc_native_core::workspaces::server_fs;
 
 use super::file_roots::Roots;
 use super::file_search::project_members;
-use super::file_service::{blocking, file, invalid, repo_root, required, unknown_repo};
+use super::file_service::{blocking, chat_database, file, invalid, repo_root, required, unknown_repo};
 use super::sandbox_messages::{items, text};
 use super::sandbox_reads::sandbox_record;
 use super::settings::Context;
@@ -112,9 +110,8 @@ impl Previews {
     /// Every checkout folder of a sandbox's workspace, in sandbox order.
     async fn checkouts(&self, id: &str) -> Result<Vec<String>, Answer> {
         let Some(sandbox) = id.strip_prefix(SANDBOX_PREFIX) else { return Ok(Vec::new()) };
-        let Some(chats) = &self.chats else { return Err(Answer::Decline) };
+        let database = chat_database(self.chats.as_ref())?;
         let unread = |error: String| failed("reading the sandbox", error);
-        let database = chats.get().ok_or_else(|| unread("the chat database is not open".into()))?;
         let sandbox = sandbox.to_owned();
         blocking(move || {
             let record = sandbox_record(&database, &sandbox).map_err(unread)?;

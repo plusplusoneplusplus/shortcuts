@@ -74,7 +74,7 @@ test.beforeAll(async () => {
     });
     script = bundle.outputFiles.find(file => file.path.endsWith('.js'))!.text;
     css = bundle.outputFiles.find(file => file.path.endsWith('.css'))!.text + utilityCss;
-    worker = (await build({ entryPoints: ['monaco-editor/esm/vs/editor/editor.worker.js'],
+    worker = (await build({ entryPoints: ['monaco-editor/editor/editor.worker.js'],
         bundle: true, write: false, format: 'iife', platform: 'browser',
     })).outputFiles[0].text;
 });

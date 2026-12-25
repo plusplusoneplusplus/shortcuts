@@ -111,7 +111,9 @@ async function open(page: Page, hash: string, width: number) {
 async function expectSendInside(card: Locator) {
     await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
     await expect.poll(() => card.evaluate(el => {
-        const send = el.querySelector<HTMLButtonElement>('[data-testid="activity-chat-send-btn"]')!;
+        const send = el.querySelector<HTMLButtonElement>('[data-testid="activity-chat-send-btn"]');
+        // Stop takes its place while a reply runs.
+        if (!send) return null;
         const button = send.getBoundingClientRect();
         const box = el.getBoundingClientRect();
         const hit = document.elementFromPoint(button.right - 2, button.top + button.height / 2);

@@ -302,7 +302,7 @@ async function headlessPullRequestRepo(options: HeadlessPullRequestRepoOptions):
         }
         return { repoId: options.repo.id, repo: options.repo };
     }
-    const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
+    const svc = options.service ?? new RepoTreeService(options.dataDir, options.store);
     const scope = await resolveOriginPrRepoScopeForWorkspace(
         options.workspaceId,
         options.repoId,
@@ -778,7 +778,7 @@ export function createPullRequestActions(
     service?: RepoTreeService,
     store?: ProcessStore,
 ): PullRequestActions {
-    const svc = service ?? new RepoTreeService(dataDir, undefined, store);
+    const svc = service ?? new RepoTreeService(dataDir, store);
     const reviewProgress = store ? new ReviewProgressStore(store.getDatabase()) : undefined;
     const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase()) : undefined;
     const chatBindings = store ? createPrChatBindings(store) : undefined;

@@ -1,7 +1,7 @@
 /**
- * Settings must give the same answers and the same files whoever reads and
- * saves them: coc-server (COC_SERVICE_OWNER_SETTING_SERVICE=server with the
- * settings and accounts stores) and a Node server get the same requests. Runs
+ * Settings must give the same answers and the same files whoever answers the
+ * call: coc-server (COC_SERVICE_OWNER_SETTING_SERVICE=server with the accounts
+ * store) and a Node server, which saves through it, get the same requests. Runs
  * with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -32,7 +32,7 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-settings-')));
         const start = async (owner: string): Promise<Side> => {
             const front = await startRustFront('127.0.0.1', {
-                COC_SERVICE_OWNER_SETTING_SERVICE: owner, COC_STORE_OWNER_SETTINGS: owner, COC_STORE_OWNER_ACCOUNTS: owner,
+                COC_SERVICE_OWNER_SETTING_SERVICE: owner, COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_ACCOUNTS: owner,
             });
             const side = { front, repo: '', root: path.join(dir, owner) };
             fs.mkdirSync(path.join(side.root, 'docs'), { recursive: true });

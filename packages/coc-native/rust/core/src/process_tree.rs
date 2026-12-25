@@ -28,7 +28,8 @@ use crate::child_process;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessRow {
     pub pid: u32,
-    /// 0 when the process that started it has ended (Windows).
+    /// 0 when the process that started it has ended (Windows), unless a
+    /// [`Held`] still keeps that one's PID.
     pub ppid: u32,
     /// Process group id (POSIX only).
     pub pgid: Option<u32>,
@@ -103,19 +104,19 @@ pub fn parse_ps_output(text: &str) -> Vec<ProcessRow> {
 /// Forget parents that are not the ones that started the process. Windows keeps
 /// naming a parent that has ended, and gives its PID to the next program: that
 /// one would seem to have started the process, or to be this server's ancestor.
-/// `started_at`: when a process started, `None` when that can't be read.
+/// `started_at`: when a process started, also one that ended while somebody has
+/// it open; `None` when that can't be read.
 #[cfg(any(windows, test))]
 fn forget_ended_parents(rows: &mut [ProcessRow], started_at: impl Fn(u32) -> Option<u64>) {
     let pids: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
     for row in rows.iter_mut().filter(|row| row.ppid != 0) {
-        let started_it = pids.contains(&row.ppid)
-            && match (started_at(row.ppid), started_at(row.pid)) {
-                (Some(parent), Some(child)) => parent <= child,
-                // Windows' own processes don't let themselves be read, but
-                // what a program of this user started does.
-                (_, None) => false,
-                (None, Some(_)) => true,
-            };
+        let started_it = match (started_at(row.ppid), started_at(row.pid)) {
+            (Some(parent), Some(child)) => parent <= child,
+            // Windows' own processes don't let themselves be read, but
+            // what a program of this user started does.
+            (_, None) => false,
+            (None, Some(_)) => pids.contains(&row.ppid),
+        };
         if !started_it {
             row.ppid = 0;
         }
@@ -326,11 +327,28 @@ pub fn is_running(pid: u32) -> bool {
 /// has ended or does not let itself be read.
 #[cfg(windows)]
 pub fn started_at(pid: u32) -> Option<u64> {
-    let access = windows::SYNCHRONIZE | windows::PROCESS_QUERY_LIMITED_INFORMATION;
-    let process = windows::open(pid, access).ok()?;
-    let started = windows::started_at(&process)?;
+    let held = Held::new(pid)?;
     // An ended process keeps its times for as long as someone has it open.
-    windows::runs(&process).then_some(started)
+    windows::runs(&held.process).then_some(held.started)
+}
+
+/// A process whose PID no other gets, also once it has ended, so that what it
+/// had started can still be told by its parent.
+#[cfg(windows)]
+pub struct Held {
+    process: std::os::windows::io::OwnedHandle,
+    /// As [`started_at`] tells it.
+    pub started: u64,
+}
+
+#[cfg(windows)]
+impl Held {
+    pub fn new(pid: u32) -> Option<Self> {
+        let access = windows::SYNCHRONIZE | windows::PROCESS_QUERY_LIMITED_INFORMATION;
+        let process = windows::open(pid, access).ok()?;
+        let started = windows::started_at(&process)?;
+        Some(Self { process, started })
+    }
 }
 
 #[cfg(windows)]
@@ -458,7 +476,7 @@ impl ProcessHost for SystemHost {
     #[cfg(windows)]
     fn list(&self) -> io::Result<Vec<ProcessRow>> {
         let mut rows = windows::list()?;
-        forget_ended_parents(&mut rows, started_at);
+        forget_ended_parents(&mut rows, |pid| Some(Held::new(pid)?.started));
         Ok(rows)
     }
 

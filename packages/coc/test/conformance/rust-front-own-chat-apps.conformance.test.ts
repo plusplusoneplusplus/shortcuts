@@ -1,15 +1,16 @@
 /**
  * The chat apps of a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`): the accounts of the
  * Messages view on messaging-sdk's mock Slack and Telegram, and the bridges as Admin sees them, which
- * stay off here. Nothing reaches a real network. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * stay off here; and that all of these are off when nobody asks for them. Nothing reaches a real network. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
-import { createCocClient, createCocTransport, EventService, MessagingProvider, MessagingService, MessagingState, WatchRequestSchema } from '@plusplusoneplusplus/coc-api';
+import { createCocClient, createCocTransport, ChatService, ChatState, EventService, MessagingProvider, MessagingService, MessagingState, ProjectService, WatchRequestSchema } from '@plusplusoneplusplus/coc-api';
 import { startMockSlackServer, startMockTelegramServer, type MockSlackServer, type MockTelegramServer } from '@plusplusoneplusplus/coc-native';
+import { everythingInRust } from '../helpers/rust-switches';
 import { safeRmSync } from '../helpers/safe-rm';
 import { rustFrontUnavailable, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
@@ -90,5 +91,34 @@ describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${
         await expect(client().startMessagingSignIn({ provider: TEAMS })).rejects.toThrow('Configure the Teams messaging tenant ID and sign in');
         expect((await client().listMessagingConnectionAttempts({ provider: TEAMS })).attempts).toMatchObject([{ result: 'failed', failureCategory: 'configuration' }]);
         expect(front!.log()).not.toMatch(/missing without Node: the (event|query) (messaging|teams|whatsapp|account)/);
+    }, 60_000);
+
+    it('has everything but the chat apps when nobody sets a switch', async () => {
+        await front!.close();
+        fs.rmSync(path.join(dir, 'data'), { recursive: true, force: true });
+        front = await startWithoutNode(dir, 'ws-apps', {}, '', Object.fromEntries(Object.keys(everythingInRust()).map(name => [name, ''])));
+        const off = /messages in Slack, Telegram, Teams and WhatsApp aren't available yet on a CoC server without Node/;
+        await expect(client().listConversations({})).rejects.toThrow(off);
+        // The page's other subscriptions on the same stream go on.
+        const request = create(WatchRequestSchema, { subscriptions: [
+            { id: 'messages', target: { case: 'messages', value: {} } }, { id: 'changes', target: { case: 'changes', value: { topics: ['repos'] } } },
+        ] });
+        const heard = new Map<string, unknown>();
+        const stop = new AbortController();
+        const watched = (async () => {
+            for await (const { subscriptionId, event } of createCocClient(EventService, transport()).watch(request, { signal: stop.signal })) {heard.set(`${subscriptionId} ${event.case}`, event.value);}
+        })().catch((error: unknown) => { if (!stop.signal.aborted) {throw error;} });
+        await until(() => expect([...heard.keys()].sort()).toEqual([' heartbeat', 'changes synced', 'messages ended']));
+        expect(heard.get('messages ended')).toMatchObject({ code: 'unimplemented', message: expect.stringMatching(off) });
+        fs.mkdirSync(path.join(dir, 'other'), { recursive: true });
+        await createCocClient(ProjectService, transport()).createRepo({ rootPath: path.join(dir, 'other') });
+        await until(() => expect(heard.has('changes changed')).toBe(true));
+        stop.abort();
+        await watched;
+        await until(() => expect(front!.log()).toMatch(off));
+        const chats = createCocClient(ChatService, transport());
+        const { chat } = await chats.createChat({ repoId: 'ws-apps', text: 'Hello', model: { provider: 'copilot' } });
+        await until(async () => expect((await chats.getChat({ id: chat!.id })).chat?.state).toBe(ChatState.IDLE));
+        expect(front!.log().match(/missing without Node: .*/g)?.sort()).toEqual(['missing without Node: coc.v1.MessagingService/ListConversations', 'missing without Node: some kind of request to coc.v1.EventService/Watch']);
     }, 60_000);
 });

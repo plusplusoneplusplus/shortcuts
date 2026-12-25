@@ -1,11 +1,6 @@
 //! `coc.v1.FileService` notes roots, answered for `file_service`: `ListRoots`,
-//! and `CreateRoot` and `DeleteRoot` while this process owns the settings
-//! files (`COC_STORE_OWNER_SETTINGS=server`; otherwise they go to Node).
-//!
-//! Node's handlers are `listRoots`, `createRoot` and `deleteRoot` in coc's
-//! `server/rpc/file-service.ts` over coc-native's `createNotesRootOps`
-//! (`src/notes-roots.ts`); the rules are `coc_native_core::notes_roots`, the
-//! code both run. The roots added are the repo's `additionalNotesRoots`
+//! `CreateRoot` and `DeleteRoot`. The rules are
+//! `coc_native_core::notes_roots`. The roots added are the repo's `additionalNotesRoots`
 //! preference, changed with the same compare-and-swap as Node's
 //! `updateRepoPreferences`; Node then hears `repo-preferences-changed`. The
 //! workspace comes from Node's list (`ProjectService.ListRepos`) and the data

@@ -90,6 +90,12 @@ pub struct Tree {
 }
 
 impl Tree {
+    /// Its processes with their births.
+    pub fn processes(&self) -> impl Iterator<Item = (&ProcessRow, &String)> {
+        let births = |row: &ProcessRow| self.births.get(&row.pid);
+        self.snapshot.members.iter().filter_map(move |row| Some((row, births(row)?)))
+    }
+
     /// With the processes of an earlier look at the same agent.
     pub fn with(mut self, earlier: Tree) -> Self {
         for member in earlier.snapshot.members {
@@ -132,16 +138,29 @@ pub fn begin(pid: u32, keeps_earlier: bool, host: &dyn CommandHost) -> Began {
 }
 
 impl Began {
+    /// The agent itself is also what it ran when it began its `first` reply,
+    /// such as the program that its launcher started: no reply had left it.
+    pub fn without_parts(&mut self, first: &Began) {
+        let agent = self.pid;
+        self.births.retain(|pid, birth| *pid == agent || first.births.get(pid) != Some(birth));
+    }
+
+    /// When the agent itself started, as [`CommandHost::births`] tells it.
+    pub fn birth(&self) -> Option<&String> {
+        self.births.get(&self.pid)
+    }
+
     /// Whether the agent still runs, and not another program with its PID.
     pub fn runs(&self, host: &dyn CommandHost) -> bool {
         let births = host.births(&[self.pid]).unwrap_or_default();
-        births.contains_key(&self.pid) && births.get(&self.pid) == self.births.get(&self.pid)
+        births.contains_key(&self.pid) && births.get(&self.pid) == self.birth()
     }
 }
 
 /// The agent and what it started since it began the reply. Kept out: what it
 /// had started before and moved out of its own process group, such as a server
-/// that an earlier reply left running. `None` when the agent has ended.
+/// that an earlier reply left running ([`Began::without_parts`] tells those
+/// apart where there are no groups). `None` when the agent has ended.
 pub fn since(began: &Began, host: &dyn CommandHost) -> Option<Tree> {
     let mut tree = capture(began.pid, host);
     let same = |pid: u32| {
@@ -361,6 +380,22 @@ mod tests {
         // Another program with the agent's number.
         table.add(10, 1, "later");
         assert!(!began.runs(&table) && since(&began, &table).is_none());
+    }
+
+    #[test]
+    fn what_a_launched_agent_starts_ends_with_a_later_reply_too() {
+        // A launcher and the agent, in groups of their own as if there were none.
+        let table = Table::with(&[(10, 1, "a"), (11, 10, "b")]);
+        let first = begin(10, true, &table);
+        // Left by the first reply; then the second begins and starts one.
+        table.add(12, 11, "c");
+        let mut second = begin(10, true, &table);
+        second.without_parts(&first);
+        table.add(13, 11, "d");
+        let tree = since(&second, &table).unwrap();
+        assert_eq!(tree.processes().map(|(row, _)| row.pid).collect::<Vec<_>>(), [10, 11, 13]);
+        assert_eq!(stop(&tree, &table), Ok(()));
+        assert_eq!(table.rows.borrow().iter().map(|(row, _)| row.pid).collect::<Vec<_>>(), [12]);
     }
 
     #[test]

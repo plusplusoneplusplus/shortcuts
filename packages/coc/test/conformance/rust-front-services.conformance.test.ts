@@ -12,7 +12,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'zlib';
 import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
@@ -23,6 +23,7 @@ import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { saveSandboxPluginSnapshot } from '../../src/server/sandboxes/sandbox-plugins';
 import { waitForChange } from '../helpers/watch-changes';
+import { loggedAnswer } from './answer-log';
 import { addChat } from './front-chats';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -171,8 +172,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         // Both servers' commits get the same shas.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -791,12 +792,22 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    it('reads the My Work lists like the Node server', async () => {
+    /** Answers of services Node only passes on, for a snapshot; `folders` as `loggedAnswer` takes them. */
+    let log: string[] = [];
+    const keep = (name: string, answer: Answer, folders?: Record<string, string>) => {
+        // The proto answers have the same fields, with folders in them that can't be named.
+        if (answer.headers['content-type'] === 'application/proto') {return;}
+        log.push(loggedAnswer(name, answer.status, Buffer.from(answer.body, 'base64').toString(), folders));
+    };
+    beforeEach(() => { log = []; });
+
+    it('reads the My Work lists the same either way', async () => {
         const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
         const GET = '/rpc/coc.v1.WorkItemService/GetWorkItem';
         const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
+            const [fromNode, fromRust] = await Promise.all([post(node.url, `${method}?node`, headers, body), post(rust.url, method, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+            keep(name, fromRust);
             return fromRust;
         };
         const repoId = 'my_work';
@@ -835,19 +846,21 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         await compare('proto get', GET, protoHeaders, Buffer.from(toBinary(GetWorkItemRequestSchema, create(GetWorkItemRequestSchema, { repoId, id: all.workItems[0].id }))));
         write(Array.from({ length: 450 }, (_, n) => `- [ ] Item ${n}`).join('\n'), '');
         for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
+        expect(log).toMatchSnapshot();
     }, 60_000);
 
-    it('changes the My Work lists like the Node server, down to the files', async () => {
+    it('changes the My Work lists the same either way, down to the files', async () => {
         const repoId = 'my_work';
         const files = (front: RustFront) => ['Action Items.md', 'Follow Ups.md']
             .map(name => fs.readFileSync(path.join(front.dataDir, 'repos', repoId, 'notes', name), 'utf8'));
         const call = async (method: string, request: object) => {
             const body = JSON.stringify({ repoId, ...request });
             const [fromNode, fromRust] = await Promise.all([node, rust].map(async front => {
-                const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}`, json, body);
+                const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}${front === node ? '?node' : ''}`, json, body);
                 return { method, request, ...answer, body: Buffer.from(answer.body, 'base64').toString(), files: files(front) };
             }));
             expect(fromRust).toEqual(fromNode);
+            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, JSON.stringify([fromRust.body, ...fromRust.files])));
             return JSON.parse(fromRust.body) as { workItem?: { id: string }; archivedCount?: number };
         };
         for (const front of [node, rust]) {
@@ -876,6 +889,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
         expect((await call('UpdateWorkItem', { workItem: { archived: true }, updateMask: 'archived' })).archivedCount).toBe(2);
         await call('UpdateWorkItem', { workItem: { archived: true }, updateMask: 'archived' });
+        expect(log).toMatchSnapshot();
     }, 60_000);
 
     it('fetches, pushes, pulls and clones like the Node server, and refuses an account that is not signed in', async () => {
@@ -1010,17 +1024,20 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 await projects.createRepo({ rootPath: repo, name: 'files', id: REPO });
             }
         }, 60_000);
+        // Windows has other paths, and no file links here.
+        afterEach(() => { if (process.platform !== 'win32') {expect(log).toMatchSnapshot();} });
         afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 
-        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
+        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string, kept = true): Promise<Answer> => {
+            const [fromNode, fromRust] = await Promise.all([post(node.url, `${method}?node`, headers, body), post(rust.url, method, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+            if (kept) {keep(name, fromRust, { [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' });}
             return fromRust;
         };
         const root = { kind: 'ROOT_KIND_REPO', id: REPO };
         const text = (answer: Answer) => Buffer.from(answer.body, 'base64').toString();
 
-        it('lists and reads a repo like the Node server', async () => {
+        it('lists and reads a repo the same either way', async () => {
             const lists: Record<string, unknown>[] = [
                 {}, { path: '.' }, { path: '/' }, { depth: 1 }, { depth: 3 }, { depth: 99, showIgnored: true }, { depth: -2 }, { showIgnored: true },
                 { path: 'src' }, { path: '/src/' }, { path: './src' }, { path: 'src', depth: 2 }, { path: 'many' }, { path: 'link-in' }, { path: 'link-out' },
@@ -1080,14 +1097,18 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
         }, 60_000);
 
-        it('lists folders for the picker like the Node server', async () => {
+        it('lists folders for the picker the same either way', async () => {
             const server = { kind: 'ROOT_KIND_SERVER' };
             for (const req of [
-                { path: outside }, { path: outside, showHidden: true }, { path: `${outside}/` }, { path: ` ${outside} ` }, { path: path.join(base, 'repo') }, { path: '/' },
-                { path: path.join(outside, 'missing') }, { path: path.join(outside, 'secret.txt') }, {}, { path: '~' }, { path: '~/' }, { path: '~nobody' }, { path: '.' },
+                { path: outside }, { path: outside, showHidden: true }, { path: `${outside}/` }, { path: ` ${outside} ` }, { path: path.join(base, 'repo') },
+                { path: path.join(outside, 'missing') }, { path: path.join(outside, 'secret.txt') }, { path: '~nobody' },
                 { path: `${outside}/../repo` }, { path: 'C:\\' }, { path: '\\\\localhost\\missing' },
             ]) {
                 await compare(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }));
+            }
+            // Every machine has other folders here.
+            for (const req of [{}, { path: '/' }, { path: '~' }, { path: '~/' }, { path: '.' }]) {
+                expect((await compare(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }), false)).status).toBe(200);
             }
             const listed = JSON.parse(text(await compare('fields', LIST, json, JSON.stringify({ root: server, path: outside })))) as { files: unknown[] };
             expect(listed.files).toEqual([{ path: `${outside.replace(/\\/g, '/')}/checkout`, name: 'checkout', isDir: true, isGitRepo: true }]);

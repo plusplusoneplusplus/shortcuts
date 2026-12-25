@@ -326,10 +326,18 @@ impl PrWatches {
         });
         let watches: Vec<(Watch, String)> = match read.await {
             Ok(watches) => watches,
-            Err(error) => return eprintln!("[coc-server] pull request watches are off: {error}"),
+            Err(error) => {
+                crate::startup_retry::say(format_args!(
+                    "[coc-server] pull request watches are off: {error}"
+                ));
+                return;
+            }
         };
         let armed = watches.into_iter().filter(|(watch, id)| self.arm(id, watch.view(), false));
-        eprintln!("[coc-server] pull request watches: {} polling", armed.count());
+        crate::startup_retry::say(format_args!(
+            "[coc-server] pull request watches: {} polling",
+            armed.count()
+        ));
     }
 
     /// Go by a watch's row as it is now.
