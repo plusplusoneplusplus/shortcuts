@@ -13,8 +13,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
-    get_process_head_json, get_turns_json, insert_process_json, register_workspace_json,
+    append_turn, get_process_head_json, get_turns_json, insert_process_json,
+    register_workspace_json,
 };
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
@@ -51,7 +53,7 @@ type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 struct Node {
     seen: Seen,
     /// The `turn` line of `run-task`.
-    begun: Value,
+    begun: Mutex<Value>,
     /// The answer to `turn-approval`.
     decision: &'static str,
     context: Value,
@@ -114,7 +116,7 @@ async fn serve(node: Arc<Node>, request: Request<Incoming>) -> Response<Body> {
         let (mut send, answer): (Sender<Bytes, Infallible>, _) = Channel::new(4);
         let node = Arc::clone(&node);
         tokio::spawn(async move {
-            let turn = json!({ "turn": node.begun }).to_string() + "\n";
+            let turn = json!({ "turn": node.begun.lock().unwrap().clone() }).to_string() + "\n";
             send.send_data(Bytes::from(turn)).await.unwrap();
             node.ended.notified().await;
             let ended = json!({ "outcome": "done", "result": null }).to_string() + "\n";
@@ -149,8 +151,18 @@ async fn fake_node(node: Arc<Node>) -> SocketAddr {
     addr
 }
 
+/// Node's `ChatPayload` for the chat's message `prompt`.
+fn payload(prompt: &str) -> Value {
+    json!({
+        "kind": "chat", "prompt": prompt, "mode": "ask", "workspaceId": "r",
+        "provider": "codex", "processId": "chat",
+    })
+}
+
 struct Setup {
     dir: tempfile::TempDir,
+    program: String,
+    decision: &'static str,
     chats: ChatDatabase,
     node: Arc<Node>,
     turns: ChatTurns,
@@ -184,11 +196,20 @@ impl Setup {
             "turnIndex": 0, "timeline": [],
         }]);
         insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+        Self::start(dir, chats, node_program, prompt, decision).await
+    }
 
-        let payload = json!({
-            "kind": "chat", "prompt": prompt, "mode": "ask", "workspaceId": "r",
-            "provider": "codex", "processId": "chat",
-        });
+    /// This test's server, on the chats and folders in `dir`.
+    async fn start(
+        dir: tempfile::TempDir,
+        chats: ChatDatabase,
+        node_program: String,
+        prompt: &str,
+        decision: &'static str,
+    ) -> Self {
+        let data = dir.path().join("data");
+        let root = dir.path().join("repo");
+        let home = dir.path().join("home");
         let context = json!({
             "dataDir": data, "home": home, "provider": "codex", "folder": root,
             "timeoutMs": 60_000, "idleTimeoutMs": 60_000, "guardCommands": true,
@@ -197,10 +218,10 @@ impl Setup {
         });
         let node = Arc::new(Node {
             seen: Seen::default(),
-            begun: json!({
+            begun: Mutex::new(json!({
                 "processId": "chat", "metadata": null, "signIns": false,
-                "payload": payload.to_string(), "config": "{}",
-            }),
+                "payload": payload(prompt).to_string(), "config": "{}",
+            })),
             decision,
             context,
             ended: Notify::new(),
@@ -218,10 +239,12 @@ impl Setup {
             .collect();
         env.insert("FAKE_CODEX_LOG".into(), dir.path().join("codex.log").to_string_lossy().into());
         env.insert("FAKE_LOG_PARAMS".into(), "1".into());
+        // What the user wrote, below what CoC adds, picks what Codex does.
+        env.insert("FAKE_CODEX_LAST_LINE".into(), "1".into());
         env.insert("COC_CODEX_SESSIONS_DIR".into(), home.join("sessions").to_string_lossy().into());
         let launch = CodexLaunch {
             start_dir: dir.path().to_owned(),
-            program: Some((node_program, vec![script.to_string_lossy().into_owned()])),
+            program: Some((node_program.clone(), vec![script.to_string_lossy().into_owned()])),
             home: home.clone(),
             env,
         };
@@ -240,7 +263,59 @@ impl Setup {
         let turns = ChatTurns::new(chats.clone(), agent_tools, prompt, Default::default());
         let mut registry = Registry::default();
         turns.register(&mut registry);
-        Self { dir, chats, node, turns, provider, registry, upstream }
+        let program = node_program;
+        Self { dir, program, decision, chats, node, turns, provider, registry, upstream }
+    }
+
+    /// A new server on the same chats and folders: nothing the last one held
+    /// in memory is left.
+    async fn restarted(self) -> Self {
+        let Self { dir, program, decision, chats, node, turns, provider, registry, upstream } =
+            self;
+        drop((chats, node, turns, provider, registry, upstream));
+        let chats = ChatDatabase::default();
+        chats.open(dir.path().join("data").to_str().unwrap()).unwrap();
+        Self::start(dir, chats, program, "", decision).await
+    }
+
+    /// Store the person's next message, which the next run answers.
+    fn send(&self, prompt: &str) {
+        let now = "2026-01-01T00:01:00.000Z";
+        let turn = json!({ "role": "user", "content": prompt, "timestamp": now, "timeline": [] });
+        assert!(
+            append_turn(&self.chats.get().unwrap(), "chat", Js::from_value(&turn), now).unwrap()
+        );
+        self.node.begun.lock().unwrap()["payload"] = json!(payload(prompt).to_string());
+    }
+
+    /// The text of each message the chat's Codex thread got, in order.
+    fn sent(&self) -> Vec<String> {
+        let started = self.log().lines().filter_map(|line| line.strip_prefix("turn/start ")).map(
+            |rest| -> Value {
+                let params = rest.strip_prefix("config ").unwrap_or(rest);
+                serde_json::from_str(params).unwrap()
+            },
+        );
+        let chat = started.filter(|params| {
+            params["threadId"].as_str().is_some_and(|thread| thread.starts_with("thread-"))
+        });
+        let text = |params: Value| -> String {
+            let parts = params["input"].as_array().cloned().unwrap_or_default();
+            let texts: Vec<String> =
+                parts.iter().filter_map(|part| part["text"].as_str()).map(str::to_owned).collect();
+            texts.join(" ")
+        };
+        chat.map(text).collect()
+    }
+
+    /// Run the chat's turn and stop it as soon as Codex has it.
+    async fn stop_it(&self) {
+        self.run(|_| async move {
+            self.session().await;
+            self.call("stop", json!({ "processId": "chat" })).await;
+        })
+        .await;
+        assert_eq!(self.end()["outcome"], "cancelled");
     }
 
     /// Run the task to its end, with `during` beside it.
@@ -423,4 +498,61 @@ async fn a_wrapped_dangerous_command_asks_the_user_on_a_card() {
     let setup = setup!("approve this", "approve-once");
     setup.run(|_| async {}).await;
     assert_eq!(setup.end()["response"], "decision:accept");
+}
+
+#[tokio::test]
+async fn the_message_after_a_stop_tells_codex_once_what_it_was_writing() {
+    let setup = setup!("Please write slowly");
+    setup.stop_it().await;
+    let stopped = setup.turns().pop().unwrap();
+    assert_eq!(stopped["interruptionReason"], "Stopped by user", "{stopped}");
+
+    setup.send("What was it about?");
+    setup.run(|_| async {}).await;
+    let sent = setup.sent();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    let told = &sent[1];
+    let at = |text: &str| told.find(text).unwrap_or_else(|| panic!("no {text:?} in {told}"));
+    assert!(at("<stopped_reply>") < at("Once upon a time, a fox found a lantern"));
+    assert!(at("</stopped_reply>") < at("What was it about?"));
+    assert!(!told.contains("were cut"), "{told}");
+    // The chat shows the message as the person wrote it.
+    let turns = setup.turns();
+    assert_eq!(turns[turns.len() - 2]["content"], "What was it about?");
+    let answer = turns[turns.len() - 1]["content"].as_str().unwrap();
+    assert!(answer.ends_with("echo: What was it about?"), "{answer}");
+
+    setup.send("Make it shorter");
+    setup.run(|_| async {}).await;
+    let sent = setup.sent();
+    assert_eq!(sent.len(), 3, "{sent:?}");
+    assert!(!sent[2].contains("stopped_reply"), "{}", sent[2]);
+    assert!(sent[2].contains("Make it shorter"), "{}", sent[2]);
+}
+
+#[tokio::test]
+async fn the_message_after_a_stop_tells_codex_after_a_restart_too() {
+    let setup = setup!("Please write slowly");
+    setup.stop_it().await;
+    let setup = setup.restarted().await;
+    setup.send("What was it about?");
+    setup.run(|_| async {}).await;
+    let sent = setup.sent();
+    let told = sent.last().unwrap();
+    assert!(told.contains("<stopped_reply>"), "{told}");
+    assert!(told.contains("Once upon a time, a fox found a lantern"), "{told}");
+}
+
+#[tokio::test]
+async fn nothing_is_added_when_the_stopped_reply_was_not_writing() {
+    // Stopped before any text, and while a file change ran after a sentence.
+    for first in ["please wait", "Please write slowly, then files"] {
+        let setup = setup!(first);
+        setup.stop_it().await;
+        setup.send("What was it about?");
+        setup.run(|_| async {}).await;
+        let sent = setup.sent();
+        assert_eq!(sent.len(), 2, "{sent:?}");
+        assert!(!sent[1].contains("stopped_reply"), "{first}: {}", sent[1]);
+    }
 }
