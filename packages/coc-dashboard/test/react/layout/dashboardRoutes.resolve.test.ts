@@ -461,18 +461,24 @@ describe('repo page links in the Projects look', () => {
         ['#repos/ws1/settings/mcp', settingsLink('mcp')],
         ['#repos/ws1/schedules/new', { selectionId: 'ws1', target: { type: 'schedules' } }],
         ['#repos/ws1/schedules/s1', { selectionId: 'ws1', target: { type: 'schedules', scheduleId: 's1' } }],
+        ['#repos/group1/panel/pull-requests/ws1/42/overview', { selectionId: 'group1', target: { type: 'work-resource', route: { scopeId: 'group1', ownerId: 'ws1', kind: 'pull-requests', path: '42/overview' } } }],
+        ['#repos/ws1/panel/pull-requests/ws1', { selectionId: 'ws1', target: { type: 'work-resource', route: { scopeId: 'ws1', ownerId: 'ws1', kind: 'pull-requests', path: '' } } }],
+        ['#repos/remote%3Aserver-a%3Agroup1/panel/pull-requests/remote%3Aserver-a%3Aws1/42/checks', { selectionId: 'remote:server-a:group1', target: { type: 'work-resource', route: { scopeId: 'remote:server-a:group1', ownerId: 'remote:server-a:ws1', kind: 'pull-requests', path: '42/checks' } } }],
     ])('reads %s', (hash, link) => {
         expect(parseProjectPageLink(hash)).toEqual(link);
     });
 
     it.each([
         '#repos/ws1/chats/queue_1', '#repos/ws1/explorer', '#repos/ws1/notes/%2E%2E/x.md', '#repos/ws1/settings/display', '#repos/ws1',
+        '#repos/ws1/panel/pull-requests', '#repos/ws1/panel/unknown/ws1',
+        '#repos/ws1/panel/pull-requests/remote%3Aserver-a%3Aws1/42/overview',
+        '#repos/remote%3Aserver-a%3Agroup1/panel/pull-requests/remote%3Aserver-b%3Aws1/42/overview',
     ])('does not take %s', hash => {
         expect(parseProjectPageLink(hash)).toBeNull();
     });
 
     it('leaves the link to the shell: the router neither selects the repo nor redirects to its chat list', () => {
-        for (const hash of ['#repos/ws1/notes/a.md', '#repos/ws1/explorer/a.ts', '#repos/ws1/git', '#repos/ws1/terminal', '#repos/ws1/schedules/new', '#repos/ws1/settings/mcp']) {
+        for (const hash of ['#repos/ws1/notes/a.md', '#repos/ws1/explorer/a.ts', '#repos/ws1/git', '#repos/ws1/terminal', '#repos/ws1/schedules/new', '#repos/ws1/settings/mcp', '#repos/group1/panel/pull-requests/ws1/42/overview']) {
             expect(resolveDashboardRoute(hash, makeCtx({ projectsShell: true })).effects).toEqual([
                 { kind: 'app', action: { type: 'SET_ACTIVE_TAB', tab: 'repos' } },
             ]);
@@ -491,6 +497,28 @@ describe('repo page links in the Projects look', () => {
             openProjectPageLink(link, plan, dispatch);
             return plan;
         };
+
+        it('keeps the chat and opens the member PR in its hosting panel, updating an already open tab', () => {
+            localStorage.clear();
+            const current = chat('group1', 'queue_1');
+            const plan = open('#repos/group2/panel/pull-requests/ws2/42/overview', current);
+            expect(plan).toEqual({ scopeWorkspaceId: 'group1', chatId: 'queue_1', hash: current.hash, navigates: false });
+            open('#repos/group2/panel/pull-requests/ws2/43/files', current);
+            const panel = readUnifiedPanelState('group1');
+            expect(panel.workspaceTabs).toEqual([
+                expect.objectContaining({ kind: 'pull-requests', ownerWorkspaceId: 'ws2', ownerRoutingRef: null, workPath: '43/files' }),
+            ]);
+            expect(panel.activeByScope.queue_1).toBe(panel.workspaceTabs[0].id);
+            expect(readUnifiedPanelState('group2').workspaceTabs).toEqual([]);
+        });
+
+        it('retains the remote PR owner when opening in another project panel', () => {
+            localStorage.clear();
+            open('#repos/remote%3Aserver-a%3Agroup2/panel/pull-requests/remote%3Aserver-a%3Aws2/42/checks', chat('group1', 'queue_1'));
+            expect(readUnifiedPanelState('group1').workspaceTabs).toEqual([
+                expect.objectContaining({ kind: 'pull-requests', ownerWorkspaceId: 'ws2', ownerRoutingRef: 'remote:server-a:ws2', workPath: '42/checks' }),
+            ]);
+        });
 
         it('keeps the chat and opens a note in its project panel, owned by the repo in the link', () => {
             localStorage.clear();

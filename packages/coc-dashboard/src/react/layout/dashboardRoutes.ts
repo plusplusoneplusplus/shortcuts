@@ -316,6 +316,7 @@ function routeSettingsSection(parts: string[]): SettingsSection {
 /** What a repo page link opens in the Projects look, which has no page for them. */
 export type ProjectPageLinkTarget =
     | { type: 'panel'; address: PanelPageAddress; settingsSection?: SettingsSection }
+    | { type: 'work-resource'; route: WorkResourceRoute }
     | { type: 'file'; path: string }
     | { type: 'schedules'; scheduleId?: string };
 
@@ -326,7 +327,7 @@ export interface ProjectPageLink {
 }
 
 /**
- * Parse `#repos/<id>/notes|explorer|git|terminal|settings|schedules/...` the way the classic look reads it. Null for
+ * Parse `#repos/<id>/notes|explorer|git|terminal|settings|schedules|panel/...` the way the classic look reads it. Null for
  * any other hash, for a path that is not valid, and for My Work / My Life, which keep real pages.
  */
 export function parseProjectPageLink(rawHash: string): ProjectPageLink | null {
@@ -335,6 +336,10 @@ export function parseProjectPageLink(rawHash: string): ProjectPageLink | null {
     if (parts.length < 3 || parts[0] !== 'repos' || !parts[1]) return null;
     const selectionId = decodeSegment(parts[1]);
     if (selectionId === null || isVirtualWorkspaceId(selectionId)) return null;
+    if (parts[2] === 'panel') {
+        const route = parseWorkResourceRoute(rawHash);
+        return route ? { selectionId, target: { type: 'work-resource', route } } : null;
+    }
     if (parts[2] === 'explorer' && parts[3]) {
         const path = decodeSegment(parts.slice(3).join('/'));
         return path ? { selectionId, target: { type: 'file', path } } : null;
