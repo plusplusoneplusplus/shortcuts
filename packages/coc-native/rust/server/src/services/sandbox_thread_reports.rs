@@ -1282,7 +1282,9 @@ impl ThreadReports {
                 if found.prop("metadata").prop("workspaceId") != Js::str(workspace) {
                     return None;
                 }
-                ended_run(&found, chat, found.prop("conversationTurns"))
+                // Read again: the turns must fall between two reads that agree.
+                let after = self.local_chat(&process).await.ok().flatten()?;
+                ended_run(&found, &after, chat, found.prop("conversationTurns"))
             }
             Host::There(server) => {
                 let client = self.client(server).ok()?;
@@ -1301,6 +1303,7 @@ impl ThreadReports {
                 let ended = chat.prop("endTime");
                 let mut turns: Vec<Value> = vec![];
                 let mut token = String::new();
+                let mut reached = false;
                 for _ in 0..REPLY_PAGES {
                     let page = ListMessagesRequest {
                         chat_id: read.id.clone(),
@@ -1312,7 +1315,7 @@ impl ThreadReports {
                     let page = client.call::<ListMessagesResponse>(LIST_MESSAGES, &page).await.ok()?;
                     let older: Vec<Value> =
                         page.messages.iter().filter_map(|message| message.turn.as_ref()).map(turn_record).collect();
-                    let reached = older.iter().any(|turn| replied_by(turn, &ended));
+                    reached = older.iter().any(|turn| replied_by(turn, &ended));
                     let mut older = older;
                     older.append(&mut turns);
                     turns = older;
@@ -1321,8 +1324,17 @@ impl ThreadReports {
                         break;
                     }
                 }
+                if !reached && !token.is_empty() {
+                    // Not back far enough to tell this run's reply from another's.
+                    return None;
+                }
+                let again = client.call::<GetChatResponse>(GET_CHAT, &asked).await.ok()?.chat?;
+                let after = process_of(&again);
+                if after.prop("id") != Js::str(&*process) {
+                    return None;
+                }
                 let turns = Js::parse(&Value::Array(turns).to_string()).unwrap_or(Js::Undef);
-                ended_run(&record, chat, turns)
+                ended_run(&record, &after, chat, turns)
             }
         }
     }
@@ -1339,9 +1351,15 @@ fn replied_by(turn: &Value, ended: &Js) -> bool {
     turn["role"] == "assistant" && matches!((ms(at), ms(ended)), (Some(at), Some(ended)) if at <= ended)
 }
 
-/// The run's reply and error, by when it ended (core's `endedRun`).
-fn ended_run(process: &Js, chat: &Js, turns: Js) -> Option<Js> {
-    let args = Js::obj(vec![("process", process.clone()), ("chat", chat.clone()), ("turns", turns)]);
+/// The run's reply and error, by when and how it ended (core's `endedRun`):
+/// `process` is the chat before its turns were read, `after` after.
+fn ended_run(process: &Js, after: &Js, chat: &Js, turns: Js) -> Option<Js> {
+    let args = Js::obj(vec![
+        ("process", process.clone()),
+        ("after", after.clone()),
+        ("chat", chat.clone()),
+        ("turns", turns),
+    ]);
     rule("threads.endedRun", args).ok().filter(Js::truthy)
 }
 

@@ -1107,33 +1107,42 @@ pub fn finished_run(args: &Js) -> Js {
     when(told, given(vec![("reply", Js::str("")), ("error", error)]))
 }
 
-/// The reply and error of the run `chat` lists as ended, for `{ process, chat,
-/// turns }`: `process` is the chat as stored now (status, times, error) and
-/// `turns` its stored turns, oldest first (all, or the newest ones back to
-/// the run's reply). The run is found by when it ended, not by where the chat
-/// stands now, so a run that started or ended since adds neither its text nor
-/// its error. Undefined when the run's reply can't be told apart; a failed run
-/// without one still has its error while the chat stands at it.
+/// How long after its run ended a reply may still be stored: a run that is
+/// stopped stores its reply as it winds down (2.5 s seen).
+const LATE_REPLY_MS: f64 = 10_000.0;
+
+/// The reply and error of the run `chat` lists as ended, for `{ process,
+/// after?, chat, turns }`: `process` is the chat as stored before `turns` were
+/// read, `after` as stored after (when the reads were apart), and `turns` its
+/// stored turns, oldest first (all, or the newest ones back to the last reply
+/// stored by the time the run ended). The run is found by when it ended and
+/// how, never by where the chat stands now, so a run that started or ended
+/// since adds neither its text nor its error. Undefined when the run's own
+/// reply can't be told apart; a failed run still has its error while the chat
+/// stands at it.
 pub fn ended_run(args: &Js) -> Js {
     let (process, chat, turns) = (args.prop("process"), args.prop("chat"), args.prop("turns"));
+    let after = or(args.prop("after"), process.clone());
     let turns = items(&turns);
     let ended = date_ms(&chat.prop("endTime"));
     if ended.is_nan() {
         // Older hosts list only the last activity: the chat must still stand at that run.
         let reply = final_reply_text(&values(turns));
         let args = Js::obj(vec![
-            ("process", process),
+            ("process", after),
             ("chat", chat),
             ("reply", reply.map_or(Js::Undef, Js::Str)),
         ]);
         return finished_run(&args);
     }
-    // A finished run always leaves its error here; this stands for "the chat is at that run".
-    let probe =
-        Js::obj(vec![("process", process.clone()), ("chat", chat.clone()), ("reply", Js::str(""))]);
-    let stands = finished_run(&probe).truthy();
-    let failed = is(&chat.prop("status"), "failed");
-    let reply = run_reply(turns, ended, stands);
+    // Read apart, both reads must agree.
+    let stands = match (standing(&process, &chat, ended), standing(&after, &chat, ended)) {
+        (Some(now), Some(then)) if now == then => now,
+        _ => return Js::Undef,
+    };
+    let status = chat.prop("status").js_string();
+    let failed = status == "failed";
+    let reply = run_reply(turns, ended, stands, &status);
     let error = if stands {
         match process.prop("error") {
             Js::Str(error) if !error.is_empty() => Js::Str(error),
@@ -1153,6 +1162,22 @@ pub fn ended_run(args: &Js) -> Js {
     }
 }
 
+/// Whether the chat as stored in `process` still stands at the run that
+/// ended at `ended` (`Some(true)`), has moved on to a later run
+/// (`Some(false)`), or neither can be told.
+fn standing(process: &Js, chat: &Js, ended: f64) -> Option<bool> {
+    let probe =
+        Js::obj(vec![("process", process.clone()), ("chat", chat.clone()), ("reply", Js::str(""))]);
+    if finished_run(&probe).truthy() {
+        return Some(true);
+    }
+    let status = process.prop("status");
+    let at = process.prop("endTime");
+    let at = date_ms(&if at.is_nullish() { process.prop("lastEventAt") } else { at });
+    let over = ["completed", "failed", "cancelled"].iter().any(|state| is(&status, state));
+    (!over || at > ended).then_some(false)
+}
+
 /// Whether `turn` is one of the chat's own turns that counts for a run.
 fn own_turn(turn: &Js) -> bool {
     !turn.prop("displayOnly").truthy()
@@ -1160,32 +1185,96 @@ fn own_turn(turn: &Js) -> bool {
         && !turn.prop("deletedAt").truthy()
 }
 
-/// The final text of the run that ended at `ended`, and its turn's
-/// interruption reason: the last assistant turn stored by then. Each run that
-/// starts stores one user turn (steering stays in the run), so after the run's
-/// reply comes at most the next run's message, and none while the chat still
-/// `stands` at that run. More means the run stored no reply and the turn
-/// found is an earlier run's.
-fn run_reply(turns: &[Js], ended: f64, stands: bool) -> Option<(String, Js)> {
-    let assistant = |turn: &Js| own_turn(turn) && is(&turn.prop("role"), "assistant");
-    let at = turns.iter().rposition(|turn| {
-        let written = date_ms(&turn.prop("timestamp"));
-        assistant(turn) && !written.is_nan() && written <= ended
-    })?;
-    let later = &turns[at + 1..];
-    let next_reply = later.iter().position(assistant).unwrap_or(later.len());
-    let messages = later[..next_reply]
-        .iter()
-        .filter(|turn| {
-            own_turn(turn) && is(&turn.prop("role"), "user") && !turn.prop("steered").truthy()
-        })
-        .count();
-    if messages > usize::from(!stands) {
-        return None;
+fn is_reply(turn: &Js) -> bool {
+    own_turn(turn) && is(&turn.prop("role"), "assistant")
+}
+
+/// A message that starts a run: steering stays in the run it went to.
+fn is_message(turn: &Js) -> bool {
+    own_turn(turn) && is(&turn.prop("role"), "user") && !turn.prop("steered").truthy()
+}
+
+/// Whether the reply `turn` ended the way a run that ended as `status` does.
+fn ends_as(turn: &Js, status: &str) -> bool {
+    let interrupted = turn.prop("interrupted").truthy();
+    let streaming = turn.prop("streaming").truthy();
+    match status {
+        "completed" => !interrupted && !streaming,
+        "cancelled" => interrupted,
+        "failed" => {
+            interrupted
+                || matches!(turn.prop("content"), Js::Str(text) if text.starts_with("Error:"))
+        }
+        _ => false,
     }
-    let reply = final_reply_text(&values(&turns[..=at]))?;
-    let reason = turns[at].prop("interruptionReason");
-    Some((reply, reason))
+}
+
+/// The final text of the run that ended at `ended` as `status`, and its
+/// reply's interruption reason; `None` when its reply can't be told apart.
+///
+/// Every run's message is stored before the chat runs it, and a reply after
+/// its message, but a run's reply can be stored after it ended (a stopped run
+/// winds down), even after the next message. So the last reply stored by the
+/// end (X) may be the run's own or the one before it, and the next reply (Y)
+/// the run's late one or a later run's. What decides is the messages between
+/// them and whether the chat has moved on (a later message is stored then);
+/// where both are still possible, X by being stored just before the end and
+/// Y just after it, each ending as the run did, nothing is returned.
+fn run_reply(turns: &[Js], ended: f64, stands: bool, status: &str) -> Option<(String, Js)> {
+    let at = |turn: &Js| date_ms(&turn.prop("timestamp"));
+    let next = |from: usize, test: fn(&Js) -> bool| {
+        turns[from..].iter().position(test).map_or(turns.len(), |index| from + index)
+    };
+    // The last reply in [from, to).
+    let last_reply =
+        |from: usize, to: usize| (from..to).rev().find(|&index| is_reply(&turns[index]));
+    let x = turns.iter().rposition(|turn| is_reply(turn) && at(turn) <= ended);
+    let start = x.map_or(0, |x| x + 1);
+    let first_message = next(start, is_message);
+    let x_reply = x.and_then(|x| last_reply(x, first_message));
+    let chosen = if first_message == turns.len() {
+        // Nothing asked since X: X is the run's (with what it stored late,
+        // while no later run can have added to it).
+        match x {
+            Some(x) if stands => last_reply(x, turns.len()),
+            Some(x) if x_reply == Some(x) => Some(x),
+            _ => None,
+        }
+    } else {
+        let y = next(first_message, is_reply);
+        let between = turns[start..y].iter().filter(|turn| is_message(turn)).count();
+        let after = if y < turns.len() {
+            turns[y..].iter().filter(|turn| is_message(turn)).count()
+        } else {
+            0
+        };
+        let y_reply = (y < turns.len()).then(|| last_reply(y, next(y, is_message))).flatten();
+        let x_fits = x_reply
+            .is_some_and(|x| at(&turns[x]) >= ended - LATE_REPLY_MS && ends_as(&turns[x], status));
+        let y_fits = y_reply
+            .is_some_and(|y| at(&turns[y]) <= ended + LATE_REPLY_MS && ends_as(&turns[y], status));
+        if stands {
+            // No later run started: the message after X is this run's, and so is Y.
+            match (between, after) {
+                (1, 0) if y_reply.is_some_and(|y| !turns[y].prop("streaming").truthy()) => y_reply,
+                _ => None,
+            }
+        } else {
+            match (between, y < turns.len(), after) {
+                // The next run's message is stored, and no reply after it
+                // can be this run's: it would have come before that message.
+                (1, false, _) | (1, true, 0) => x_reply,
+                (1 | 2, true, _) => match (x_fits, y_fits) {
+                    (true, false) => x_reply,
+                    (false, true) => y_reply,
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
+    }?;
+    let reply = final_reply_text(&values(&turns[..=chosen]))?;
+    Some((reply, turns[chosen].prop("interruptionReason")))
 }
 
 fn values(turns: &[Js]) -> Vec<serde_json::Value> {
