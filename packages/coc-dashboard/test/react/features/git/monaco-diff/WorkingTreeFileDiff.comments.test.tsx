@@ -235,7 +235,7 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
             const card = within(zoneOf(id)!.domNode).getByTestId(`comment-card-${id}`);
             await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'Copy resolve prompt' })); });
             fireEvent.click(within(card).getByRole('button', { name: 'Send to current chat' }));
-            expect(hooks.copyText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(hooks.comments[i] as DiffComment));
+            expect(hooks.copyText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(hooks.comments[i] as DiffComment), { quiet: true });
             expect(insert).toHaveBeenLastCalledWith(formatDiffCommentPrompt(hooks.comments[i] as DiffComment));
         }
         clearUnifiedChatCanvasActions();

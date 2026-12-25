@@ -25,7 +25,7 @@ import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutCo
 import { commentsApi } from '../../../api/comments';
 import { readQueueTask } from '../../../queue/queueRpc';
 import { tr } from '../../../../i18n';
-import { copyText } from '../../../utils/format';
+import { copyText, copyToClipboard } from '../../../utils/format';
 
 // ── Request/Response Types ──
 
@@ -318,7 +318,7 @@ export function useDiffComments(
 
         const prompt = formatDiffCommentsPrompt(ctx, commentsRef.current);
 
-        await copyText(prompt);
+        await copyToClipboard(prompt);
     }, []); // commentsRef and contextRef are always up-to-date
 
     // ── resolveWithAI — batch resolve all open comments via AI ──

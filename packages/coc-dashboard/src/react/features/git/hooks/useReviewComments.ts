@@ -10,7 +10,7 @@ import { useServerChanges } from '../../../hooks/useServerChanges';
 import { changeConcerns } from '../../../api/serverChanges';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { getGitReviewClient } from '../diff/diffSource';
-import { copyText } from '../../../utils/format';
+import { copyToClipboard } from '../../../utils/format';
 import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { computeStorageKey, patchDiffComment, deleteDiffCommentById } from '../../../utils/diffCommentApi';
 import { formatReviewCommentsPrompt, unresolvedReviewComments, type ReviewCommentScope } from '../../../utils/diffCommentPrompt';
@@ -126,7 +126,7 @@ export function useReviewComments(wsId: string, scope: ReviewCommentScope | null
     const copyAllCommentsAsPrompt = useCallback(async () => {
         const current = scopeRef.current;
         if (!current || !unresolvedReviewComments(commentsRef.current).length) return;
-        await copyText(formatReviewCommentsPrompt(current, commentsRef.current));
+        await copyToClipboard(formatReviewCommentsPrompt(current, commentsRef.current));
     }, []);
 
     // The owning server signalled a comment change in this workspace.

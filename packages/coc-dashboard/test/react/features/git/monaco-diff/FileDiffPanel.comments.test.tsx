@@ -400,7 +400,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
         for (const [i, id] of [[0, 'c1'], [1, 'c2']] as const) {
             await act(async () => { fireEvent.click(within(cardOf(id)).getByRole('button', { name: 'Copy resolve prompt' })); });
             fireEvent.click(within(cardOf(id)).getByRole('button', { name: 'Send to current chat' }));
-            expect(transport.copyText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(stored[i]));
+            expect(transport.copyText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(stored[i]), { quiet: true });
             expect(draft).toHaveBeenLastCalledWith(formatDiffCommentPrompt(stored[i]));
         }
         expect(draft.mock.calls[1][0]).toContain('Lines 6–6 (removed)');

@@ -439,6 +439,16 @@ describe('useDiffComments', () => {
         expect(prompt).toContain('2 comment');
     });
 
+    it('copyAllCommentsAsPrompt rejects when the clipboard write fails', async () => {
+        vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+        comments.listAll.mockResolvedValue([makeComment({ id: 'c1', status: 'open', comment: 'Fix this' })]);
+
+        const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await expect(result.current.copyAllCommentsAsPrompt()).rejects.toThrow('Could not copy to clipboard');
+    });
+
     it('copyAllCommentsAsPrompt does nothing when there are no comments', async () => {
         const writeTextMock = vi.fn();
         vi.stubGlobal('navigator', { clipboard: { writeText: writeTextMock } });

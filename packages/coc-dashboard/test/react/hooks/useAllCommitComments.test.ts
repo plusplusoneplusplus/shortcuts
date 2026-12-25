@@ -311,7 +311,7 @@ describe('useAllCommitComments', () => {
         const { result } = renderHook(() => useAllCommitComments('ws-1', 'abc123'));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        await expect(result.current.copyAllCommentsAsPrompt()).rejects.toThrow('denied');
+        await expect(result.current.copyAllCommentsAsPrompt()).rejects.toThrow('Could not copy to clipboard');
     });
 
     it('stops listening on unmount', async () => {
