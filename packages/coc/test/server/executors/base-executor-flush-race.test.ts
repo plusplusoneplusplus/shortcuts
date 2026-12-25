@@ -12,6 +12,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { AIProcess, ConversationTurn, ProcessStore } from '@plusplusoneplusplus/forge';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
+import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
+import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
 class TestExecutor extends BaseExecutor {
     seedBuffer(processId: string, content: string): void {
@@ -40,8 +42,8 @@ class TestExecutor extends BaseExecutor {
         this.resetSessionStreamingState(processId);
     }
 
-    cleanup(processId: string): void {
-        this.cleanupSession(processId);
+    cleanup(processId: string): Promise<void> {
+        return this.cleanupSession(processId);
     }
 }
 
@@ -126,7 +128,7 @@ describe('BaseExecutor flush/finalize race', () => {
         expect(turns.some(t => t.streaming)).toBe(false);
     });
 
-    it('the final append of a first turn waits for a flush that its cleaned-up session left', async () => {
+    it('a first turn is over only when its last flush is stored, so the reply another executor stores stays the last', async () => {
         executor.seedBuffer(PID, 'partial');
         // A flush the database is slow to take.
         const upsert = store.upsertStreamingTurn!.bind(store);
@@ -136,9 +138,10 @@ describe('BaseExecutor flush/finalize race', () => {
         const flush = executor.flush(PID, true);
         await Promise.resolve();
 
-        // The executor cleans up its session before the lifecycle runner stores the reply.
-        executor.cleanup(PID);
-        const appended = executor.appendFinal(PID, 'final answer');
+        // The chat executor ends its turn, then the lifecycle runner, an executor of its own, stores the reply.
+        const runner = new TestExecutor(store);
+        const appended = executor.cleanup(PID).then(() => runner.appendFinal(PID, 'final answer'));
+        await new Promise(resolve => setImmediate(resolve));
         letGo();
         await Promise.all([flush, appended]);
 
@@ -160,7 +163,7 @@ describe('BaseExecutor flush/finalize race', () => {
     it('a flush after session cleanup is a no-op (no empty zombie turn)', async () => {
         executor.seedBuffer(PID, 'Follow-up answer');
         await executor.appendFinal(PID, 'Follow-up answer');
-        executor.cleanup(PID);
+        await executor.cleanup(PID);
 
         await executor.flush(PID, true);
 
@@ -181,5 +184,33 @@ describe('BaseExecutor flush/finalize race', () => {
         const turns = await getTurns(store, PID);
         expect(turns).toHaveLength(3);
         expect(turns[2]).toMatchObject({ role: 'assistant', content: 'turn two streaming', streaming: true });
+    });
+});
+
+describe('a first chat turn', () => {
+    it('ends with its reply when the database is slow to take the partial one', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const upsert = store.upsertStreamingTurn.bind(store);
+        store.upsertStreamingTurn = async (...args) => {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            await upsert(...args);
+        };
+        const { service, mockSendMessage } = createMockSDKService();
+        mockSendMessage.mockImplementation(async (opts: any) => {
+            const call = { toolCallId: 't-1', toolName: 'bash' };
+            opts.onToolEvent({ type: 'tool-start', ...call, parameters: { command: 'ls' } });
+            opts.onToolEvent({ type: 'tool-complete', ...call, result: 'a b' });
+            return { success: true, response: 'listed', sessionId: 'session-1' };
+        });
+        const executor = new CLITaskExecutor(store, { aiService: service as any, followUpSuggestions: { enabled: false, count: 3 } });
+
+        await executor.execute({
+            id: 'first-turn', type: 'chat', priority: 'normal', status: 'running', createdAt: Date.now(),
+            payload: { kind: 'chat', mode: 'ask', prompt: 'use a tool' }, config: {},
+        } as any);
+        await new Promise(resolve => setTimeout(resolve, 300));
+
+        const turns = await getTurns(store, 'queue_first-turn');
+        expect(turns.slice(1).map(({ role, content }) => [role, content])).toEqual([['assistant', 'listed']]);
     });
 });
