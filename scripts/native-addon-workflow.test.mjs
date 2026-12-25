@@ -129,7 +129,7 @@ test("macOS consumers are separate jobs gated on the macOS addon alone, and the 
     assert.deepEqual(needsOf("coc-test-macos").filter((n) => n !== "coc-native-macos"), needsOf("coc-test").filter((n) => n !== "coc-native-linux"));
     assert.match(jobOf("coc-test-macos").if, /needs\.changes\.outputs\.coc_test_macos == 'true'/);
     assert.deepEqual(jobOf("coc-test-macos").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
-    assert.equal(jobOf("coc-native-macos").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'");
+    assert.equal(jobOf("coc-native-macos").if, "${{ !cancelled() && needs.macos-go.result == 'success' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}");
 });
 
 test("every job that boots the coc server supplies the addon", () => {
@@ -1339,7 +1339,7 @@ test("the Rust lint and crate suites run beside coc-native, not ahead of it", ()
     assert.deepEqual([...rustChecks.os, ...macos.strategy.matrix.os].sort(), ["coc-native-linux", "coc-native", "coc-native-macos"].flatMap((leg) => jobOf(leg).strategy.matrix.os).sort(), "the suites run on every platform the addon builds on");
     assert.deepEqual(macos.steps, jobOf("native-rust-checks").steps, "the macOS leg runs the same suites");
     assert.deepEqual(macos.env, jobOf("native-rust-checks").env);
-    assert.equal(macos.if, `${jobOf("native-rust-checks").if} && needs.changes.outputs.macos == 'true'`);
+    assert.equal(macos.if, `\${{ !cancelled() && needs.macos-go.result == 'success' && ${jobOf("native-rust-checks").if} && needs.changes.outputs.macos == 'true' }}`);
     assert.equal(macos.name, "native-rust-checks-macos (${{ matrix.os }})", "stranded.mjs maps a leg to its job id by name");
     assert.equal(rustChecks.exclude, jobOf("coc-native").strategy.matrix.exclude);
     assert.equal(jobOf("changes").outputs.skippable, "${{ steps.platforms.outputs.skippable }}");
@@ -1375,7 +1375,7 @@ test("CI builds the addon without the shipping LTO settings", () => {
 test("docs-only pull requests skip the build and test suites", () => {
     assert.equal(jobOf("coc-native-linux").if, "needs.changes.outputs.docs_only != 'true'");
     assert.equal(jobOf("coc-native").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.windows == 'true'");
-    assert.equal(jobOf("coc-native-macos").if, "needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'");
+    assert.equal(jobOf("coc-native-macos").if, "${{ !cancelled() && needs.macos-go.result == 'success' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}");
     const { env } = gateResults();
     assert.equal(jobOf("ci").if, "always()");
     assert.equal(env.NEEDS, "${{ toJSON(needs) }}");
@@ -1445,9 +1445,12 @@ test("a pull request's macOS jobs start only after every Linux job passed", { sk
     for (const name of MACOS_JOBS()) {
         const direct = needsOf(name).includes("macos-go");
         assert.ok(direct || needsOf(name).includes("coc-native-macos"), `${name} must wait for macos-go`);
-        // No status function: a failed or skipped macos-go skips it.
-        if (direct) assert.doesNotMatch(jobOf(name).if, /always\(\)|cancelled\(\)|failure\(\)/, name);
-        else assert.match(jobOf(name).if, /needs\.coc-native-macos\.result == 'success'/, name);
+        // A failed or skipped macos-go skips it. The result is checked by name: a
+        // bare condition means success() of every job upstream, so a red Linux
+        // job would also skip macOS on a manual run, where macos-go lets it through.
+        const upstream = direct ? "macos-go" : "coc-native-macos";
+        assert.match(jobOf(name).if, new RegExp(`^\\$\\{\\{ !cancelled\\(\\) && needs\\.${upstream}\\.result == 'success' `), name);
+        assert.doesNotMatch(jobOf(name).if, /always\(\)|failure\(\)/, name);
     }
     assert.ok(macosGoPasses("pull_request", { lint: "success", "coc-test": "success", e2e: "skipped" }));
     for (const result of ["failure", "cancelled"]) {
