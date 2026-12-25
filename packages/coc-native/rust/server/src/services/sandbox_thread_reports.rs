@@ -31,7 +31,6 @@ use coc_api::v1::{
 use coc_api::v1::turn_timeline_entry::Kind;
 use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
-use coc_native_core::forge_utils::final_reply::final_reply_text;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::store::documents::Documents;
@@ -1086,7 +1085,8 @@ impl ThreadReports {
     }
 
     /// Offers the runs in the thread's ledger to its chat, oldest first,
-    /// until one has to wait.
+    /// until one has to wait. A run its host told without its text is read
+    /// from its chat first.
     async fn offer_runs(&self, project: &str, id: &str) -> Result<(), String> {
         loop {
             let (threads, of, thread) = (self.threads()?, project.to_owned(), id.to_owned());
@@ -1096,6 +1096,13 @@ impl ThreadReports {
             })
             .await?;
             let Some(link) = link else { return Ok(()) };
+            let unread = rule("threads.firstUnread", Js::obj(vec![("link", link.clone())]))?;
+            if unread.truthy() {
+                if !self.read_unread(project, &link, &unread).await? {
+                    return Ok(());
+                }
+                continue;
+            }
             let report = rule("threads.nextReport", Js::obj(vec![("link", link)]))?;
             if !report.truthy() {
                 return Ok(());
@@ -1116,6 +1123,39 @@ impl ThreadReports {
                 return Ok(());
             }
         }
+    }
+
+    /// Reads the run `unread` of the thread `link` (core's `unreadRead`).
+    /// False while it waits for another read.
+    async fn read_unread(&self, project: &str, link: &Js, unread: &Js) -> Result<bool, String> {
+        let sandbox = unread.prop("sandbox");
+        let chats = sandbox.prop("chats");
+        let chat = items(&chats).iter().find(|chat| chat.prop("processId") == link.prop("processId")).cloned();
+        let host = self.host(&text(&link.prop("serverId")));
+        if host.as_ref().is_some_and(|host| !host.reachable()) {
+            // Offline: read when it is back.
+            self.state().ask_again.insert(text(&link.prop("serverId")));
+            return Ok(false);
+        }
+        let result = match (chat, &host) {
+            (Some(chat), Some(host)) => self.read_result(host, &text(&sandbox.prop("workspaceId")), &chat).await,
+            _ => None,
+        };
+        if result.is_none() {
+            self.state().ask_again.insert(text(&link.prop("serverId")));
+        }
+        let result = result.unwrap_or(Js::Undef);
+        let read_again = self
+            .update(project, &text(&link.prop("id")), move |current| {
+                let args = Js::obj(vec![("link", current.clone()), ("result", result)]);
+                rule_at("threads.unreadRead", args, &now())
+            })
+            .await?;
+        let waits = read_again
+            .map(|answer| answer.prop("put"))
+            .filter(Js::truthy)
+            .is_some_and(|put| rule("threads.firstUnread", Js::obj(vec![("link", put)])).is_ok_and(|unread| unread.truthy()));
+        Ok(!waits)
     }
 
     /// Tells the chat about a thread's pull request that opened, merged or
@@ -1231,8 +1271,9 @@ impl ThreadReports {
         .await
     }
 
-    /// The final reply and error of the run `chat` lists, read from its
-    /// server; `None` when it can't be read or is not that run.
+    /// The final reply and error of the run `chat` lists as ended, read from
+    /// its server by when that run ended (core's `endedRun`): a run that
+    /// started since adds nothing. `None` when it can't be read.
     async fn read_result(&self, host: &Host, workspace: &str, chat: &Js) -> Option<Js> {
         let process = text(&chat.prop("processId"));
         match host {
@@ -1241,40 +1282,67 @@ impl ThreadReports {
                 if found.prop("metadata").prop("workspaceId") != Js::str(workspace) {
                     return None;
                 }
-                let turns = found.prop("conversationTurns").stringify().unwrap_or_default();
-                let turns: Vec<Value> = serde_json::from_str(&turns).unwrap_or_default();
-                finished(&found, chat, final_reply_text(&turns))
+                ended_run(&found, chat, found.prop("conversationTurns"))
             }
             Host::There(server) => {
                 let client = self.client(server).ok()?;
                 let asked = GetChatRequest {
                     id: process.clone(),
-                    view: ChatView::Full as i32,
-                    turns_limit: 4,
+                    view: ChatView::Record as i32,
                     workspace_id: workspace.to_owned(),
                     ..Default::default()
                 };
                 let read = client.call::<GetChatResponse>(GET_CHAT, &asked).await.ok()?.chat?;
-                let page = ListMessagesRequest {
-                    chat_id: read.id.clone(),
-                    page_size: 4,
-                    view: MessageView::Full as i32,
-                    ..Default::default()
-                };
-                let page = client.call::<ListMessagesResponse>(LIST_MESSAGES, &page).await.ok()?;
-                let verified = client.call::<GetChatResponse>(GET_CHAT, &asked).await.ok()?.chat;
-                let (record, verified) = (process_of(&read), verified.as_ref().map(process_of));
-                // Read twice: a run that started meanwhile would mix two runs' messages.
-                let verified = verified.filter(|verified| verified.prop("id") == Js::str(&*process))?;
-                if record.prop("id") != Js::str(&*process) || finished(&verified, chat, Some(String::new())).is_none() {
+                let record = process_of(&read);
+                if record.prop("id") != Js::str(&*process) {
                     return None;
                 }
-                let turns: Vec<Value> =
-                    page.messages.iter().filter_map(|message| message.turn.as_ref()).map(turn_record).collect();
-                finished(&record, chat, final_reply_text(&turns))
+                // Newest first, back to the last reply stored by the time the run ended.
+                let ended = chat.prop("endTime");
+                let mut turns: Vec<Value> = vec![];
+                let mut token = String::new();
+                for _ in 0..REPLY_PAGES {
+                    let page = ListMessagesRequest {
+                        chat_id: read.id.clone(),
+                        page_size: REPLY_PAGE_SIZE,
+                        page_token: token,
+                        view: MessageView::Full as i32,
+                        ..Default::default()
+                    };
+                    let page = client.call::<ListMessagesResponse>(LIST_MESSAGES, &page).await.ok()?;
+                    let older: Vec<Value> =
+                        page.messages.iter().filter_map(|message| message.turn.as_ref()).map(turn_record).collect();
+                    let reached = older.iter().any(|turn| replied_by(turn, &ended));
+                    let mut older = older;
+                    older.append(&mut turns);
+                    turns = older;
+                    token = page.next_page_token;
+                    if reached || token.is_empty() {
+                        break;
+                    }
+                }
+                let turns = Js::parse(&Value::Array(turns).to_string()).unwrap_or(Js::Undef);
+                ended_run(&record, chat, turns)
             }
         }
     }
+}
+
+/// Messages read per page, and pages at most, to find a run's reply.
+const REPLY_PAGE_SIZE: i32 = 8;
+const REPLY_PAGES: usize = 6;
+
+/// Whether `turn` is an assistant turn stored by `ended` (an ISO time).
+fn replied_by(turn: &Value, ended: &Js) -> bool {
+    let (Some(at), Js::Str(ended)) = (turn["timestamp"].as_str(), ended) else { return false };
+    let ms = |at: &str| chrono::DateTime::parse_from_rfc3339(at).ok().map(|at| at.timestamp_millis());
+    turn["role"] == "assistant" && matches!((ms(at), ms(ended)), (Some(at), Some(ended)) if at <= ended)
+}
+
+/// The run's reply and error, by when it ended (core's `endedRun`).
+fn ended_run(process: &Js, chat: &Js, turns: Js) -> Option<Js> {
+    let args = Js::obj(vec![("process", process.clone()), ("chat", chat.clone()), ("turns", turns)]);
+    rule("threads.endedRun", args).ok().filter(Js::truthy)
 }
 
 /// `{ state: 'retry', reason }`.
@@ -1293,16 +1361,6 @@ fn store(threads: &Documents, project: &str, link: &Js, put: &Js) -> Result<(), 
     }
     threads.put(project, &id, &put.stringify().unwrap_or_default(), now_millis())?;
     Ok(())
-}
-
-/// The run's reply and error (core's `finishedRun`).
-fn finished(process: &Js, chat: &Js, reply: Option<String>) -> Option<Js> {
-    let args = Js::obj(vec![
-        ("process", process.clone()),
-        ("chat", chat.clone()),
-        ("reply", reply.map_or(Js::Undef, Js::Str)),
-    ]);
-    rule("threads.finishedRun", args).ok().filter(Js::truthy)
 }
 
 /// `listedChat`: what a listing says of a chat.
@@ -1367,6 +1425,9 @@ fn turn_record(turn: &Turn) -> Value {
     json!({
         "role": role,
         "content": turn.content,
+        "timestamp": text(&iso(turn.timestamp.as_ref())),
+        "interruptionReason": (!turn.interruption_reason.is_empty()).then_some(&turn.interruption_reason),
+        "deletedAt": turn.deleted_at.as_ref().map(|at| text(&iso(Some(at)))),
         "timeline": timeline,
         "streaming": turn.streaming,
         "interrupted": turn.interrupted,

@@ -11,7 +11,8 @@ use coc_api_core::thread_runs::{observe, Kept, Seen};
 
 use super::links::{chat_of, is_watched, merge, stopped_as, REMOVED_REASON, RESOLVED_REASON};
 use super::report::{
-    finished_run, found, is_new, is_resolved, owed_run, result_read, run_key, told_with_question,
+    finished_run, found, is_new, is_resolved, mark_unread, owed_run, result_read, run_key,
+    told_with_question,
 };
 use crate::llm_tools::{is, or, when, ToolError};
 use crate::ralph::json::Js;
@@ -95,7 +96,9 @@ pub fn ended(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     {
         return Ok(Js::Undef);
     }
-    let read = result_read(&args.spread(vec![("key", key), ("told", Js::Bool(true))]), ctx)?;
+    let told = args.prop("result").truthy();
+    let read =
+        result_read(&args.spread(vec![("key", key.clone()), ("told", Js::Bool(true))]), ctx)?;
     let put = read.prop("put");
     let run = read.prop("run");
     if !run.truthy() {
@@ -103,5 +106,13 @@ pub fn ended(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     }
     let link = if put.truthy() { put } else { link };
     let held = found(&args.spread(vec![("link", link.clone()), ("run", run)]));
-    Ok(if held.truthy() { held } else { link })
+    if !held.truthy() {
+        return Ok(link);
+    }
+    // Told without its text: its chat is read before the run is offered.
+    Ok(if told {
+        held
+    } else {
+        mark_unread(&held, &key, &args.prop("sandbox"), &args.prop("label"))
+    })
 }
