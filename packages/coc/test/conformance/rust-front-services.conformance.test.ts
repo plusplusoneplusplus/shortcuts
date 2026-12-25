@@ -1027,10 +1027,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         afterEach(() => { expect(log).toMatchSnapshot(); });
         afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 
-        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
+        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string, kept = true): Promise<Answer> => {
             const [fromNode, fromRust] = await Promise.all([post(node.url, `${method}?node`, headers, body), post(rust.url, method, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
-            keep(name, fromRust, { [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' });
+            if (kept) {keep(name, fromRust, { [base]: 'BASE', [base.slice(1)]: 'BASE', [os.homedir()]: 'HOME' });}
             return fromRust;
         };
         const root = { kind: 'ROOT_KIND_REPO', id: REPO };
@@ -1099,11 +1099,15 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         it('lists folders for the picker the same either way', async () => {
             const server = { kind: 'ROOT_KIND_SERVER' };
             for (const req of [
-                { path: outside }, { path: outside, showHidden: true }, { path: `${outside}/` }, { path: ` ${outside} ` }, { path: path.join(base, 'repo') }, { path: '/' },
-                { path: path.join(outside, 'missing') }, { path: path.join(outside, 'secret.txt') }, {}, { path: '~' }, { path: '~/' }, { path: '~nobody' }, { path: '.' },
+                { path: outside }, { path: outside, showHidden: true }, { path: `${outside}/` }, { path: ` ${outside} ` }, { path: path.join(base, 'repo') },
+                { path: path.join(outside, 'missing') }, { path: path.join(outside, 'secret.txt') }, { path: '~nobody' },
                 { path: `${outside}/../repo` }, { path: 'C:\\' }, { path: '\\\\localhost\\missing' },
             ]) {
                 await compare(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }));
+            }
+            // Every machine has other folders here.
+            for (const req of [{}, { path: '/' }, { path: '~' }, { path: '~/' }, { path: '.' }]) {
+                expect((await compare(`browse ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ root: server, ...req }), false)).status).toBe(200);
             }
             const listed = JSON.parse(text(await compare('fields', LIST, json, JSON.stringify({ root: server, path: outside })))) as { files: unknown[] };
             expect(listed.files).toEqual([{ path: `${outside.replace(/\\/g, '/')}/checkout`, name: 'checkout', isDir: true, isGitRepo: true }]);
