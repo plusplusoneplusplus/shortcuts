@@ -163,6 +163,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         registry.register_unary(UPDATE_QUEUE, move |request| Arc::clone(&changes).update(request));
     }
     let edits = queue.clone();
+    let waiting = queue.clone();
     registry.register_unary(UPDATE_CHAT, move |request| {
         let (queue, updates) = (queue.clone(), Arc::clone(&updates));
         async move {
@@ -185,13 +186,21 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let database = chats.clone();
     registry.register_unary(LIST_MESSAGES, move |request: ListMessagesRequest| {
         let (database, notes) = (database.get(), Arc::clone(&notes));
+        let waiting = waiting.clone();
         async move {
             if request.side_notes_only {
                 let messages = notes.side_notes(&request.workspace_id, &request.chat_id).await?;
                 return Ok(ListMessagesResponse { messages, ..Default::default() });
             }
             let database = database.ok_or(Answer::Decline)?;
-            blocking(move || list_messages(&database, &request)).await
+            let asked = request.clone();
+            match blocking(move || list_messages(&database, &asked)).await {
+                Err(Answer::Decline) => match waiting {
+                    Some(queue) => queue.messages_of_waiting(&request),
+                    None => Err(Answer::Decline),
+                },
+                answer => answer,
+            }
         }
     });
     register_read(registry, &chats, GET_ATTACHMENT, chat_lookups::attachment);
@@ -262,10 +271,15 @@ impl History {
         light: bool,
     ) -> Read<Option<Self>> {
         let workspace = Some(workspace).filter(|workspace| !workspace.is_empty());
-        let page = get_process_history_json(database, chat, workspace, limit, before, light);
-        let Some(page) = page.map_err(|error| failed("reading the chat's history", error))? else {
-            return Ok(None);
-        };
+        let mut page = None;
+        for id in stored_ids(chat) {
+            page = get_process_history_json(database, id, workspace, limit, before, light)
+                .map_err(|error| failed("reading the chat's history", error))?;
+            if page.is_some() {
+                break;
+            }
+        }
+        let Some(page) = page else { return Ok(None) };
         let Some(Js::Obj(fields)) = Js::parse(&page) else {
             return Err(failed("reading the chat's history", "not a JSON object"));
         };
