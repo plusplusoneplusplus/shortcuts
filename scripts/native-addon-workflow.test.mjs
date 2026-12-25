@@ -250,7 +250,7 @@ test("every node_modules cache is keyed by OS and architecture", () => {
     }
     assert.ok(keys.length >= 6, `expected the node_modules caches, found ${keys.length}`);
     for (const key of keys) {
-        assert.equal(key, "${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}");
+        assert.equal(key, "${{ runner.os }}-${{ runner.arch }}-node-modules-${{ runner.os == 'Linux' && 'glibc-' || '' }}${{ hashFiles('package-lock.json') }}");
     }
 });
 
@@ -1637,4 +1637,18 @@ test("a manual run without macOS names its gate apart from the required ci check
     // The macOS jobs it skips are the ones changes.sh lists as skippable then
     // (scripts/ci/changes.test.mjs); nothing else may skip on a manual run.
     assert.doesNotMatch(gateResults().env.SKIPS_ALLOWED, /workflow_dispatch|inputs/);
+});
+
+// npm installs the glibc and musl builds of the agent CLIs side by side on
+// Linux; every Linux job runs on glibc, so the cached copy leaves the musl ones
+// out (~280 MB compressed), and refuses to run on a musl runner.
+test("the Linux node_modules copy drops musl-only packages, on glibc runners only", () => {
+    const steps = loadAction("node-deps").runs.steps;
+    const npmCi = steps.findIndex((step) => step.run === "npm ci");
+    const drop = steps.findIndex((step) => step.name === "Drop musl-only packages");
+    const save = steps.findIndex((step) => /^actions\/cache\/save@/.test(step.uses ?? ""));
+    assert.ok(npmCi >= 0 && npmCi < drop && drop < save, "drop the musl packages after npm ci and before saving");
+    assert.equal(steps[drop].if, "steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'");
+    assert.match(steps[drop].run, /ld-musl-[\s\S]*exit 1/);
+    assert.match(steps.find((step) => step.id === "cache").with.key, /'Linux' && 'glibc-'/);
 });
