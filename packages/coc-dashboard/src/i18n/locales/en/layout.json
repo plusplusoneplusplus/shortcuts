@@ -262,5 +262,6 @@
     "sandboxDiskMeasuredAgo": "Measured {{age}}",
     "sandboxDiskLowFreeUnknown": "Low disk space on {{host}}; the current free-space reading is unknown.",
     "sandboxDiskLargestSandboxes": "Largest sandboxes:",
-    "sandboxDiskSizesNotMeasured": "Sandbox sizes have not been measured yet."
+    "sandboxDiskSizesNotMeasured": "Sandbox sizes have not been measured yet.",
+    "sandboxDiskDetails": "Details"
 }
