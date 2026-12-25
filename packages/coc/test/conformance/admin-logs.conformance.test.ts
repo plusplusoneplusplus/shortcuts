@@ -3,13 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LogLevel, ServerService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 
-// Only coc-server keeps the lines; the refusal of a Node server without it is in rpc-admin-service.test.ts.
-describe.each(conformanceTargets().filter(target => target.name !== 'node server'))('Admin logs ($name)', (factory) => {
+describe.each(conformanceTargets())('Admin logs ($name)', (factory) => {
     let t: ConformanceTarget;
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    it('starts a watch with the recent entries, oldest first, at the asked level', async () => {
+    // Only coc-server keeps the lines; the refusal of a Node server without it is in rpc-admin-service.test.ts.
+    it.skipIf(factory.name === 'node server')('starts a watch with the recent entries, oldest first, at the asked level', async () => {
         const abort = new AbortController();
         const iter = t.client(ServerService).watchLogs({ minLevel: LogLevel.WARN }, { signal: abort.signal })[Symbol.asyncIterator]();
         const first = await iter.next();
