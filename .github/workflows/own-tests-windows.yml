@@ -1,0 +1,41 @@
+# Scratch, never merged: the tests without a Node server on Windows, with the
+# coc-server and packages another run built from the same commit.
+name: own-tests-windows
+on:
+  push:
+    branches: ['claude/try-own-tests-windows-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  own-tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      BUILT_BY: 51705091316
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-build
+          run-id: ${{ env.BUILT_BY }}
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-native-windows-latest
+          path: packages/coc-native
+          run-id: ${{ env.BUILT_BY }}
+          github-token: ${{ github.token }}
+      - working-directory: packages/coc
+        shell: bash
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          COC_SERVER_BIN=$(cygpath -wa "$(ls ../coc-native/coc-server.*.exe)")
+          export COC_SERVER_BIN
+          npx vitest run test/conformance/rust-front-own- --reporter=verbose
