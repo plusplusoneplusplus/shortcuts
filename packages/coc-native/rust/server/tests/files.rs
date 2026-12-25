@@ -198,7 +198,9 @@ async fn by_default_node_answers_every_method() {
         ServiceOwners::from_vars(services::SERVED, Vec::<(String, String)>::new()).unwrap();
     let node =
         Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
-    assert!(Registry::for_owners(&owners, &node, &Stores::default()).is_empty());
+    // These two exist only here, so no switch turns them on.
+    let only_here = ["coc.v1.ProjectService/ExportProject", "coc.v1.ProjectService/ImportProject"];
+    assert_eq!(Registry::for_owners(&owners, &node, &Stores::default()).methods(), only_here);
 }
 
 #[tokio::test]
