@@ -245,7 +245,7 @@ async fn an_extension_stops_with_its_chat_and_with_the_setting() {
     let extension = setup.dir.path().join("repo/.github/extensions/beats");
     std::fs::create_dir_all(&extension).unwrap();
     std::fs::write(extension.join("extension.mjs"), BEATS).unwrap();
-    setup.own.start_extensions("node".as_ref()).await;
+    setup.own.start_extensions("node".as_ref(), false).await;
     let beats = || std::fs::read_to_string(setup.dir.path().join("repo").join("beat")).ok();
     let limit = Duration::from_secs(20);
 
