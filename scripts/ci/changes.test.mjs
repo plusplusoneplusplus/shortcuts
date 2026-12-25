@@ -49,7 +49,7 @@ test("a pull request of only Markdown or docs/ is docs-only", () => {
 });
 
 test("a pull request audits dependencies only when it changes a manifest or lockfile", () => {
-    for (const file of ["package-lock.json", "packages/coc/package.json", "scripts/skillopt/package-lock.json",
+    for (const file of ["package-lock.json", "packages/coc/package.json",
         "packages/coc-native/rust/Cargo.lock", "packages/coc-native/sdks/auth-sdk/Cargo.toml", "scripts/ci-npm-audit.sh", ".github/workflows/ci.yml"]) {
         assert.equal(decide("pull_request", ["packages/coc/src/a.ts", file]).deps_changed, "true", file);
     }

@@ -45,9 +45,7 @@ jobs:
         with:
           node-version: 24.x
           cache: 'npm'
-          cache-dependency-path: |
-            package-lock.json
-            scripts/skillopt/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install root dependencies
         run: npm ci
@@ -57,14 +55,6 @@ jobs:
 
       - name: Audit full dependency graph
         run: bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
-
-      - name: Install SkillOpt dependencies
-        run: npm ci
-        working-directory: scripts/skillopt
-
-      - name: Audit SkillOpt dependency graph
-        run: bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
-        working-directory: scripts/skillopt
 
       # The Rust native capabilities ship inside the release binaries, so their
       # dependencies get the same gate the npm graph gets.
