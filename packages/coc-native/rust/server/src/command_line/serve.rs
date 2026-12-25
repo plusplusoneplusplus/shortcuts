@@ -78,6 +78,9 @@ fn serve(address: Address, words: &[String], script: &Script) -> Result<u8, Stri
     options.port = port as u16;
     options.extra = node_args(words);
     options.ready_file = script.ready_file.clone();
+    // A server archive has no Node server.
+    let entry = cli::entry(options.entry.clone());
+    options.without_node |= entry.is_some_and(|entry| cli::is_without_script(&entry));
     // The script opens the page itself.
     options.open_page = script.alone && !words.iter().any(|word| word == "--no-open");
     if let Some(node) = &script.node {

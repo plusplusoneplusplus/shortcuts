@@ -221,8 +221,10 @@ fn symbols_server() -> Option<PathBuf> {
     let file = match named {
         Some(path) => PathBuf::from(path),
         None => {
-            let program = std::env::current_exe().ok()?;
-            let name = program.file_name()?.to_str()?.strip_prefix("coc-server")?.to_owned();
+            let program = coc_base::paths::real_entry(&std::env::current_exe().ok()?);
+            let name = program.file_name()?.to_str()?;
+            // It is `coc` in a server archive.
+            let name = name.strip_prefix("coc-server").or_else(|| name.strip_prefix("coc"))?;
             program.with_file_name(format!("coc-symbols-lsp{name}"))
         }
     };
