@@ -54,6 +54,7 @@ const STORES: &[StoreId] = &[
     StoreId::PageSockets,
     StoreId::ServerBrowser,
     StoreId::Accounts,
+    StoreId::CanvasExtensions,
     StoreId::TeamsConnection,
     StoreId::TeamsChats,
     StoreId::Whatsapp,
