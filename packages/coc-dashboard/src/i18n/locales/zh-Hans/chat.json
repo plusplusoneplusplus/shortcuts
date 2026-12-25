@@ -968,6 +968,7 @@
     "showConversationMetadata": "显示对话元数据",
     "systemPrompt2": "系统提示词",
     "noTextResponse": "（没有文本回复）",
+    "finishedWithoutWrittenAnswer": "已完成，没有文字回复。",
     "attachedSessionContext": "已附加的会话上下文",
     "title": "标题",
     "status": "状态",

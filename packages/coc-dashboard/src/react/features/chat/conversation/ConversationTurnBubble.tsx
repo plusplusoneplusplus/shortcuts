@@ -182,6 +182,8 @@ interface ConversationTurnBubbleProps {
     onRetrySidenoteTurn?: (id: string, turnIndex: number) => void;
     /** Emoji the AI reacted to this user turn with (`react` tool). */
     reaction?: string;
+    /** Show "finished without a written answer" in place of the stored placeholder text. */
+    emptyReplyNote?: boolean;
     /**
      * Active conversation provider used only as a display fallback for turns
      * recorded before per-turn provider attribution existed.
@@ -977,6 +979,7 @@ function buildAssistantRender(
     turn: ClientConversationTurn,
     wsId?: string,
     options?: { htmlEmbedEnabled?: boolean; excalidrawEmbedEnabled?: boolean; canvasEmbedEnabled?: boolean },
+    emptyReplyNote?: boolean,
 ): {
     chunks: RenderChunk[];
     chunksByParent: Map<string, RenderChunk[]>;
@@ -1090,7 +1093,13 @@ function buildAssistantRender(
     // Older replies stored "(No text response)" even when the answer came in a task_complete summary.
     const answeredByTaskComplete = turn.content === NO_TEXT_RESPONSE
         && [...callsById.values()].some(call => !call.parentToolCallId && !!getInlineTaskCompleteSummary(call));
-    if (!hasContent && !answeredByTaskComplete) {
+    if (emptyReplyNote && !hasContent) {
+        chunks.unshift({
+            kind: 'content',
+            key: 'content-empty-note',
+            html: `<p><span class="text-[#848484] dark:text-[#999]" data-testid="empty-reply-note">${tr('chat.finishedWithoutWrittenAnswer')}</span></p>`,
+        });
+    } else if (!hasContent && !answeredByTaskComplete) {
         const fallbackHtml = toContentHtml(plainChatFailure(turn.content) || '', wsId, options);
         if (fallbackHtml) {
             chunks.unshift({ kind: 'content', key: 'content-fallback', html: fallbackHtml });
@@ -1417,7 +1426,7 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
     return <TurnBubble {...props} />;
 }
 
-function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
+function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction, emptyReplyNote }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
     const assistantProvider = turn.provider ?? provider;
@@ -1437,10 +1446,10 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         [wsId, taskId, conversationOwnerKey, turn.turnIndex, turnIndex, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
     );
     const assistantRender = useMemo(
-        () => isUser ? null : buildAssistantRender(turn, wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }),
+        () => isUser ? null : buildAssistantRender(turn, wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }, emptyReplyNote),
         // turn.timeline + turn.content drive the markdown HTML; embed flags toggle inline-HTML/excalidraw rendering.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [isUser, turn.timeline, turn.content, turn.streaming, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
+        [isUser, turn.timeline, turn.content, turn.streaming, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled, emptyReplyNote],
     );
     const assistantRelays = useMemo(
         () => relayItemsFromToolCalls(assistantRender
