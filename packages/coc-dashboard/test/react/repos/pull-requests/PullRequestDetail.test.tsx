@@ -197,10 +197,12 @@ interface DetailFetch {
     diffText?: string;
     commits?: any[] | 'error';
     checks?: any[] | 'error';
+    /** Answer to MergePullRequest: the server's refusal, or the merged state. */
+    merge?: { refusal: string } | { state: string };
 }
 
 /** Answers the PR detail reads by URL: the REST detail and diff, and the PullRequestService RPCs. */
-function mockDetailFetch({ pr, prError, threads = [], diffText = '', commits = [], checks = [] }: DetailFetch) {
+function mockDetailFetch({ pr, prError, threads = [], diffText = '', commits = [], checks = [], merge = { state: 'PULL_REQUEST_STATE_MERGED' } }: DetailFetch) {
     const failed = () => rpcResponse({ code: 'internal', message: 'boom' }, 500);
     global.fetch = vi.fn().mockImplementation(function (input: any) {
         const url = String(input);
@@ -218,6 +220,9 @@ function mockDetailFetch({ pr, prError, threads = [], diffText = '', commits = [
             // No file sides here: the inline panel stays on the classic patch viewer.
             if (req.sides) return Promise.resolve(rpcResponse({ code: 'unavailable', message: 'no local clone' }, 503));
             return Promise.resolve(rpcResponse({ diff: req.path ? extractFileDiffFromCombined(diffText, req.path) ?? '' : diffText }));
+        }
+        if (rpcMethod === 'MergePullRequest') {
+            return Promise.resolve('refusal' in merge ? rpcResponse({ code: 'failed_precondition', message: merge.refusal }, 400) : rpcResponse(merge));
         }
         if (rpcMethod) return Promise.resolve(rpcResponse({}));
         return Promise.resolve(detailFallbackResponse(diffText, url));
@@ -975,5 +980,128 @@ describe('error state', () => {
         fireEvent.click(screen.getByTestId('pr-refresh'));
         await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('boom'));
         expect(screen.getByTestId('threads-tab')).toBeInTheDocument();
+    });
+});
+
+// ── Merge ──────────────────────────────────────────────────────────────────────
+
+describe('merge', () => {
+    const openMenu = async () => {
+        await waitFor(() => expect(screen.getByTestId('pr-more-actions')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+    };
+    const mergeCalls = () => vi.mocked(global.fetch).mock.calls
+        .filter(([input]) => String(input).endsWith('.PullRequestService/MergePullRequest'))
+        .map(([, init]) => JSON.parse(new TextDecoder().decode((init as RequestInit).body as Uint8Array)));
+    const detailCalls = () => vi.mocked(global.fetch).mock.calls.filter(([input]) => String(input).endsWith('/GetPullRequest')).length;
+
+    it('asks first, naming the pull request and squash as the default, then merges with the head sha and refreshes', async () => {
+        mockDetailFetch({ pr: makePr({ headSha: 'head123' }) });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        expect(screen.getByTestId('pr-merge')).toBeEnabled();
+        expect(screen.queryByTestId('pr-merge-disabled-reason')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('pr-merge'));
+
+        expect(mergeCalls()).toEqual([]);
+        expect(screen.getByTestId('pr-merge-summary')).toHaveTextContent('#142 Add retry logic for transient failures');
+        expect(screen.getByTestId('pr-merge-summary')).toHaveTextContent('Squash and merge');
+        expect(screen.getByTestId('pr-merge-method')).toHaveValue('squash');
+
+        fireEvent.change(screen.getByTestId('pr-merge-method'), { target: { value: 'rebase' } });
+        expect(screen.getByTestId('pr-merge-summary')).toHaveTextContent('Rebase and merge');
+        const before = detailCalls();
+        fireEvent.click(screen.getByTestId('pr-merge-confirm'));
+
+        await waitFor(() => expect(mergeCalls()).toEqual([
+            { repoId: 'repo-1', number: 142, mergeMethod: 'rebase', expectedHeadSha: 'head123' },
+        ]));
+        await waitFor(() => expect(screen.queryByTestId('pr-merge-body')).not.toBeInTheDocument());
+        await waitFor(() => expect(detailCalls()).toBeGreaterThan(before));
+    });
+
+    it('closes the dialog on Cancel without merging', async () => {
+        mockDetailFetch({ pr: makePr() });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        fireEvent.click(screen.getByTestId('pr-merge'));
+        expect(screen.getByTestId('pr-merge-body')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('pr-merge-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('pr-merge-body')).not.toBeInTheDocument());
+        expect(mergeCalls()).toEqual([]);
+    });
+
+    it('shows the server\'s own reason when the merge is refused and keeps the dialog open', async () => {
+        mockDetailFetch({ pr: makePr(), merge: { refusal: 'New commits were pushed since you opened this.' } });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        fireEvent.click(screen.getByTestId('pr-merge'));
+        fireEvent.click(screen.getByTestId('pr-merge-confirm'));
+        await waitFor(() => expect(screen.getByTestId('pr-merge-error')).toHaveTextContent('New commits were pushed since you opened this.'));
+        expect(screen.getByTestId('pr-merge-confirm')).toBeEnabled();
+    });
+
+    it('says the merge has started when the provider has not finished it', async () => {
+        mockDetailFetch({ pr: makePr(), merge: { state: 'PULL_REQUEST_STATE_OPEN' } });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        fireEvent.click(screen.getByTestId('pr-merge'));
+        fireEvent.click(screen.getByTestId('pr-merge-confirm'));
+        await waitFor(() => expect(screen.getByTestId('pr-merge-finishing')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-merge-confirm')).toBeDisabled();
+    });
+
+    it.each<[string, any, any, string]>([
+        ['a draft', { status: 'draft', isDraft: true }, [], 'Still a draft'],
+        ['a merged pull request', { status: 'merged' }, [], 'Not open'],
+        ['a closed pull request', { status: 'closed' }, [], 'Not open'],
+        ['conflicts', { mergeability: { state: 'conflicting' } }, [], 'Has conflicts'],
+        ['failing checks', {}, [{ id: 'c1', name: 'build', status: 'failure' }], 'Checks are failing'],
+        ['running checks', {}, [{ id: 'c1', name: 'build', status: 'running' }], 'Checks are still running'],
+        ['checks that could not be loaded', {}, 'error', 'Checks could not be loaded'],
+        ['repository rules', { mergeability: { state: 'blocked' } }, [], "Blocked by the repository's rules"],
+    ])('disables Merge with a reason for %s', async (_name, overrides, checks, reason) => {
+        mockDetailFetch({ pr: makePr(overrides), checks });
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+        if (checks.length || checks === 'error') await waitFor(() => expect(vi.mocked(global.fetch).mock.calls.some(([i]) => String(i).endsWith('/ListPullRequestChecks'))).toBe(true));
+        await openMenu();
+        await waitFor(() => expect(screen.getByTestId('pr-merge')).toBeDisabled());
+        expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent(reason);
+    });
+
+    it('keeps Merge disabled while a refresh is still loading the checks', async () => {
+        mockDetailFetch({ pr: makePr(), checks: [{ id: 'c1', name: 'build', status: 'success' }] });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        expect(screen.getByTestId('pr-merge')).toBeEnabled();
+
+        const answer = global.fetch;
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        global.fetch = vi.fn().mockImplementation(async (input: any, init: any) => {
+            if (String(input).endsWith('/ListPullRequestChecks')) await gate;
+            return (answer as any)(input, init);
+        });
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        expect(screen.getByTestId('pr-merge')).toBeDisabled();
+        expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent('Loading checks…');
+
+        await act(async () => { release(); });
+        await waitFor(() => expect(screen.getByTestId('pr-merge')).toBeEnabled());
+        expect(screen.queryByTestId('pr-merge-disabled-reason')).not.toBeInTheDocument();
+    });
+
+    it('disables an enabled Merge when a refresh cannot load the checks', async () => {
+        mockDetailFetch({ pr: makePr(), checks: [{ id: 'c1', name: 'build', status: 'success' }] });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        expect(screen.getByTestId('pr-merge')).toBeEnabled();
+        mockDetailFetch({ pr: makePr(), checks: 'error' });
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        await waitFor(() => expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent('Checks could not be loaded'));
+        expect(screen.getByTestId('pr-merge')).toBeDisabled();
     });
 });

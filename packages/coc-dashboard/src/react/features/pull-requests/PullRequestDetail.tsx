@@ -14,6 +14,8 @@ import { PrCommitTable } from './PrCommitTable';
 import { PrChecksTable, PrMergeReadiness } from './PrChecksAndReadiness';
 import { PrFilesPanel } from './PrFilesPanel';
 import { PrReviewButton } from './PrReviewButton';
+import { PrMergeDialog } from './PrMergeDialog';
+import { mergeBlock, type MergeBlock, type MergeMethod } from './pr-merge-utils';
 import { PrAiAssistantDrawer } from './PrAiAssistantDrawer';
 import { PullRequestChatPlacementFrame } from './PullRequestChatPlacementFrame';
 import { createPrDiffSource } from '../git/diff/diffSource';
@@ -43,7 +45,7 @@ import type { PrDetailTab } from '../../types/dashboard';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { useReviewTestingEnabled } from '../../hooks/feature-flags/useReviewTestingEnabled';
 import { useDismiss } from '../../hooks/ui/useDismiss';
-import { tr } from '../../../i18n';
+import { tr, type MessageKey } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 
 export interface PullRequestDetailProps {
@@ -66,6 +68,17 @@ const TAB_DEFINITIONS: Array<{ id: PrDetailTab; label: string }> = [
     { id: 'commits',  label: tr('pullRequests.commits') },
     { id: 'checks',   label: tr('pullRequests.checks') },
 ];
+
+const MERGE_BLOCK_TEXT: Record<MergeBlock, MessageKey> = {
+    notOpen: 'pullRequests.mergeBlockedNotOpen',
+    draft: 'pullRequests.mergeBlockedDraft',
+    conflicts: 'pullRequests.mergeBlockedConflicts',
+    checksFailing: 'pullRequests.mergeBlockedChecksFailing',
+    checksRunning: 'pullRequests.mergeBlockedChecksRunning',
+    checksLoading: 'pullRequests.mergeBlockedChecksLoading',
+    checksUnavailable: 'pullRequests.mergeBlockedChecksUnavailable',
+    blocked: 'pullRequests.mergeBlockedByRules',
+};
 
 const EMPTY_FILES: FileChange[] = [];
 
@@ -106,6 +119,10 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     const [startedReview, setStartedReview] = useState({ count: 0, prId });
     const [moreMenuOpen, setMoreMenuOpen] = useState(false);
     const moreMenuRef = useRef<HTMLDivElement | null>(null);
+    const [mergeOpen, setMergeOpen] = useState(false);
+    const [merging, setMerging] = useState(false);
+    const [mergeError, setMergeError] = useState<string | null>(null);
+    const [mergeFinishing, setMergeFinishing] = useState(false);
 
     useDismiss(moreMenuOpen, [moreMenuRef], () => setMoreMenuOpen(false));
 
@@ -321,6 +338,37 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         onBack();
     };
 
+    const blockedBy = pr ? mergeBlock(pr, checks, checksError !== null, refreshing) : null;
+
+    async function handleMerge(options: { method: MergeMethod; deleteSourceBranch: boolean }) {
+        if (!pr || merging) return;
+        setMerging(true);
+        setMergeError(null);
+        try {
+            const result = await prReads(cloneClient).mergeForOrigin(originId, String(prId), {
+                workspaceId,
+                repoId: String(repoId),
+                mergeMethod: options.method,
+                expectedHeadSha: pr.headSha ?? '',
+                deleteSourceBranch: options.deleteSourceBranch,
+            });
+            if (result.merged) setMergeOpen(false);
+            else setMergeFinishing(true);
+            handleRefresh();
+        } catch (err) {
+            setMergeError(getSpaCocClientErrorMessage(err, tr('pullRequests.mergeFailed')));
+        } finally {
+            setMerging(false);
+        }
+    }
+
+    function openMerge() {
+        setMoreMenuOpen(false);
+        setMergeError(null);
+        setMergeFinishing(false);
+        setMergeOpen(true);
+    }
+
     function handleReviewStarted() {
         setStartedReview(last => ({ count: last.count + 1, prId }));
     }
@@ -489,7 +537,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                             {moreMenuOpen && (
                                 <div
                                     role="menu"
-                                    className="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-gray-200 bg-white py-1 text-[13px] shadow-lg dark:border-gray-700 dark:bg-gray-900"
+                                    className="absolute right-0 top-full z-50 mt-1 w-56 rounded-lg border border-gray-200 bg-white py-1 text-[13px] shadow-lg dark:border-gray-700 dark:bg-gray-900"
                                     data-testid="pr-more-menu"
                                 >
                                     <button
@@ -514,6 +562,21 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                                             {tr('pullRequests.openInBrowser')}
                                         </a>
                                     )}
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        disabled={blockedBy !== null}
+                                        onClick={openMerge}
+                                        className={MENU_ITEM_CLASS}
+                                        data-testid="pr-merge"
+                                    >
+                                        {tr('pullRequests.merge')}
+                                        {blockedBy && (
+                                            <span className="block text-[11px] text-gray-500 dark:text-gray-400" data-testid="pr-merge-disabled-reason">
+                                                {tr(MERGE_BLOCK_TEXT[blockedBy])}
+                                            </span>
+                                        )}
+                                    </button>
                                     <button
                                         type="button"
                                         role="menuitem"
@@ -673,6 +736,20 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                     </div>
                 )}
             </div>
+
+            <PrMergeDialog
+                key={`${prId}`}
+                open={mergeOpen}
+                number={pr.number}
+                title={pr.title}
+                sourceBranch={pr.sourceBranch}
+                targetBranch={pr.targetBranch}
+                pending={merging}
+                error={mergeError}
+                finishing={mergeFinishing}
+                onConfirm={handleMerge}
+                onClose={() => setMergeOpen(false)}
+            />
 
             {assistantOpen && assistantPresentation === 'lens' && (
                 <PullRequestChatPlacementFrame
