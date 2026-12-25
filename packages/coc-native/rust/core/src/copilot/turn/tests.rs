@@ -123,7 +123,7 @@ fn a_steer_that_never_arrives_settles_on_grace_or_failure() {
 }
 
 #[test]
-fn session_errors_fail_except_an_empty_answer() {
+fn session_errors_fail() {
     let mut turn = CopilotTurn::new(true);
     let actions = push(&mut turn, r#"{"type":"session.error","data":{"message":"boom"}}"#);
     assert_eq!(actions, vec![A::Fail("Copilot session error: boom".into())]);
@@ -135,14 +135,6 @@ fn session_errors_fail_except_an_empty_answer() {
         vec![A::Fail("Copilot session error: Unknown session error".into())]
     );
 
-    let mut silent = CopilotTurn::new(true);
-    push(&mut silent, r#"{"type":"assistant.message","data":{"content":""}}"#);
-    let actions = push(
-        &mut silent,
-        r#"{"type":"session.error","data":{"errorType":"query","message":"No response was returned from the model"}}"#,
-    );
-    assert_eq!(settled(&actions).unwrap().response, "");
-
     let mut other = CopilotTurn::new(true);
     push(&mut other, r#"{"type":"assistant.message","data":{"content":""}}"#);
     let actions = push(
@@ -150,6 +142,74 @@ fn session_errors_fail_except_an_empty_answer() {
         r#"{"type":"session.error","data":{"errorType":"query","message":"No response was returnedX"}}"#,
     );
     assert!(matches!(actions.as_slice(), [A::Fail(_)]));
+}
+
+const RESULT: &str =
+    r#"{"type":"user.message","data":{"content":"<coc-thread-result>\nIt ended."}}"#;
+const PERSON: &str = r#"{"type":"user.message","data":{"content":"Run it"}}"#;
+const STEERED: &str = r#"{"type":"user.message","data":{"content":"","transformedContent":"Say KEA","delivery":"steering"}}"#;
+const NUDGE: &str =
+    r#"{"type":"user.message","data":{"content":"Go on","isAutopilotContinuation":true}}"#;
+const TEXT: &str = r#"{"type":"assistant.message","data":{"content":"Hi"}}"#;
+const BASH: &str =
+    r#"{"type":"assistant.message","data":{"content":"Running","toolRequests":[{"name":"bash"}]}}"#;
+const ASKS: &str = r#"{"type":"assistant.message","data":{"content":"","toolRequests":[{"name":"coc_llm_tools-ask_user","mcpServerName":"coc_llm_tools","mcpToolName":"ask_user"}]}}"#;
+const FOLLOW_UPS: &str = r#"{"type":"assistant.message","data":{"content":"","toolRequests":[{"name":"suggest_follow_ups"}]}}"#;
+
+/// The turn's end when Copilot reports an empty last answer after `events`.
+fn after_an_empty_answer(events: &[&str]) -> Vec<A> {
+    let mut turn = CopilotTurn::new(true);
+    for event in events {
+        push(&mut turn, event);
+    }
+    push(&mut turn, r#"{"type":"assistant.message","data":{"content":""}}"#);
+    push(
+        &mut turn,
+        r#"{"type":"session.error","data":{"errorType":"query","message":"No response was returned. Send your message again to retry."}}"#,
+    )
+}
+
+#[test]
+fn an_empty_answer_fails_when_somebody_waits_for_one() {
+    for events in [
+        &[][..],
+        &[PERSON],
+        // What came before the command isn't what it was run for.
+        &[PERSON, BASH],
+        &[PERSON, BASH, STEERED],
+        &[PERSON, TEXT, STEERED],
+        &[RESULT, STEERED],
+        &[PERSON, RESULT],
+        &[PERSON, FOLLOW_UPS],
+        &[PERSON, NUDGE],
+    ] {
+        assert_eq!(
+            after_an_empty_answer(events),
+            vec![A::Fail(
+                "Copilot session error: No response was returned. Send your message again to retry."
+                    .into()
+            )],
+            "{events:?}"
+        );
+    }
+}
+
+#[test]
+fn an_empty_answer_is_silence_when_nobody_waits_for_one() {
+    for (events, response) in [
+        (&[RESULT][..], ""),
+        (&[RESULT, RESULT], ""),
+        (&[RESULT, BASH], "Running"),
+        (&[PERSON, TEXT], "Hi"),
+        (&[PERSON, TEXT, FOLLOW_UPS], "Hi"),
+        (&[PERSON, TEXT, RESULT], "Hi"),
+        (&[PERSON, TEXT, NUDGE], "Hi"),
+        (&[PERSON, ASKS], ""),
+        (&[PERSON, BASH, ASKS], "Running"),
+    ] {
+        let actions = after_an_empty_answer(events);
+        assert_eq!(settled(&actions).expect("settles").response, response, "{events:?}");
+    }
 }
 
 #[test]

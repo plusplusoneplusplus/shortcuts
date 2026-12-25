@@ -80,6 +80,8 @@ export interface IStreamableSession {
         prompt: string;
         attachments?: Attachment[];
         mode?: DeliveryMode;
+        /** What Copilot shows for the message; empty: nothing. */
+        displayPrompt?: string;
     }) => Promise<string | void>;
     /** Soft-abort: signals the SDK to stop in-flight work without disconnecting the session. */
     abort?(): Promise<void>;
@@ -239,7 +241,9 @@ export class StreamingSession {
     async steer(prompt: string, attachments?: Attachment[]): Promise<boolean> {
         if (!this.turn || !this.session.send || !this.turn.steerStarted()) { return false; }
         try {
-            await this.session.send({ prompt, ...(attachments?.length ? { attachments } : {}), mode: 'immediate' });
+            // A message that Copilot would show makes it move the running command
+            // to the background and tell the model not to respond.
+            await this.session.send({ prompt, ...(attachments?.length ? { attachments } : {}), mode: 'immediate', displayPrompt: '' });
             return true;
         } catch (error) {
             this.sessionLog.debug({ err: error }, 'Steer send failed');

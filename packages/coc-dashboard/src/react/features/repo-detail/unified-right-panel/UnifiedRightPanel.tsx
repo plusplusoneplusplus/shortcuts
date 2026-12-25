@@ -106,7 +106,7 @@ import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import { UnifiedPanelTabStrip } from './UnifiedPanelTabStrip';
 import { UnifiedPanelToolbar } from './UnifiedPanelToolbar';
 import { artifactIdOfAddress, canvasIdOfAddress, cocPageKindOf, formatCocAddress, parseCocAddress, type CocAddress, type CocPage } from './unifiedPanelAddresses';
-import { GitNavigatorOpenDetailContext } from './gitNavigatorContext';
+import { GitNavigatorOpenDetailContext, onGitNavigatorDetailRequest } from './gitNavigatorContext';
 import { UnifiedFileHistory } from './UnifiedFileHistory';
 import { UnifiedPanelTreeToggle } from './UnifiedPanelTreeToggle';
 import { unifiedToolbarBreadcrumbs } from './unifiedPanelBreadcrumbs';
@@ -327,7 +327,10 @@ export function UnifiedRightPanel({
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
     const gitActive = hostActive === null && cocPageKindOf(active?.browserUrl) === 'git';
     const [gitExplorerOpen, setGitExplorerOpen] = useState(false);
-    const [gitDetailOpen, setGitDetailOpen] = useState(false);
+    const [gitDetailOpen, setGitDetailOpen] = useState(() => {
+        const address = parseCocAddress(active?.browserUrl ?? '');
+        return 'kind' in address && address.kind === 'git' && !!address.view && address.view.type !== 'branch-range';
+    });
     useEffect(() => {
         if (!gitActive) setGitExplorerOpen(false);
     }, [gitActive]);
@@ -335,14 +338,8 @@ export function UnifiedRightPanel({
         setGitExplorerState(workspaceId, gitActive, gitActive && gitExplorerOpen);
     }, [workspaceId, gitActive, gitExplorerOpen]);
     useEffect(() => () => setGitExplorerState(workspaceId, false, false), [workspaceId]);
-    useEffect(() => {
-        if (!gitActive || !active?.browserUrl) return;
-        const address = parseCocAddress(active.browserUrl);
-        if ('kind' in address && address.kind === 'git' && address.view && address.view.type !== 'branch-range') {
-            setGitDetailOpen(true);
-        }
-    }, [gitActive, active?.browserUrl]);
     const openGitDetail = useCallback(() => setGitDetailOpen(true), []);
+    useEffect(() => onGitNavigatorDetailRequest(workspaceId, openGitDetail), [workspaceId, openGitDetail]);
     const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
     const requestedHostSeq = hostActiveRequest?.seq;
     const requestedHostId = hostActiveRequest?.id;
@@ -805,13 +802,15 @@ export function UnifiedRightPanel({
     const navigateBrowser = useCallback(
         (id: string, url: string) => {
             const current = workspaceTabsRef.current.find(tab => tab.id === id);
+            const address = parseCocAddress(url);
+            if ('kind' in address && address.kind === 'git' && address.view) openGitDetail();
             const recordId = (address: string | undefined) => canvasIdOfAddress(address) ?? artifactIdOfAddress(address);
             const canvasId = recordId(url);
             // Staying on the same canvas or artifact keeps its title; a new page takes the address label.
             const keepLabel = canvasId !== null && canvasId === recordId(current?.browserUrl);
             updateBrowser(id, keepLabel ? { url } : { url, label: browserLabelForUrl(url) });
         },
-        [updateBrowser],
+        [updateBrowser, openGitDetail],
     );
     const followBrowserPage = useCallback(
         (id: string, page: { url: string; title: string }) =>

@@ -113,8 +113,9 @@ export function useSplitGitPanel({
         const gitView = persistGitView(view);
         if (memberMatches && address && persistedViewIdentity(gitView) === persistedViewIdentity(address.view)) return;
         writtenAddressRef.current = formatCocAddress({ kind: 'git', ...(memberId === undefined ? {} : { gitMemberId: memberId }), view: gitView });
-        revealView(gitView);
-    }, [enabled, memberMatches, address, memberId, revealView]);
+        openPanelWorkspaceResource('git', { workspaceId: scopeWorkspaceId, routingRef: ownerRoutingRef ?? null, chatId: null },
+            { gitMemberId: memberId, view: gitView, backgroundGitView: true });
+    }, [enabled, memberMatches, address, memberId, scopeWorkspaceId, ownerRoutingRef]);
 
     // The detail reports its unsaved edits to whichever Git tab body is mounted
     // now, so closing that tab prompts like any dirty editor tab.

@@ -83,7 +83,10 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         store = new SqliteProcessStore({ dbPath: path.join(here.dataDir, 'processes.db') });
         farId = (await client(ServerService).createRemoteServer({ kind: RemoteServerKind.URL, label: 'Far box', address: far.url })).server!.id;
         project = (await client(ProjectService).createProject({ name: 'Care' })).project!.id;
-        await mutateRepoGroup(here.dataDir, project, file => ({ ...file, remoteRepos: [{ url: URL_APP }], notifications: { threads: true } }));
+        const old = new Date(Date.now() - 30 * DAY);
+        const chats = { [`old-${project}`]: { resolved: true, at: old.toISOString() }, [`later-${project}`]: { resolved: false, at: old.toISOString(), remindAt: old.toISOString() } };
+        for (const id of Object.keys(chats)) {await addChat(store, id, project, { status: 'completed', startTime: old, endTime: old, lastEventAt: old, title: id });}
+        await mutateRepoGroup(here.dataDir, project, file => ({ ...file, remoteRepos: [{ url: URL_APP }], notifications: { threads: true }, threadMarks: chats }));
         watch = await overHttp(here.url, 'json', { subscriptions: [{ id: 'n', notifications: {} }] }, false);
         await until(() => expect(watch.sent.length).toBeGreaterThan(0));
     }, 120_000);
@@ -94,20 +97,6 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         await Promise.all([here?.close(), far?.close()]);
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
-
-    // The jobs first run a minute after the start, during the other tests.
-    it('archives old resolved threads and brings back those set aside', async () => {
-        const old = new Date(Date.now() - 30 * DAY);
-        const chats = { [`old-${project}`]: { resolved: true, at: old.toISOString() }, [`later-${project}`]: { resolved: false, at: old.toISOString(), remindAt: old.toISOString() } };
-        for (const id of Object.keys(chats)) {await addChat(store, id, project, { status: 'completed', startTime: old, endTime: old, lastEventAt: old, title: id });}
-        await mutateRepoGroup(here.dataDir, project, file => ({ ...file, threadMarks: chats }));
-        const [gone, back] = Object.keys(chats);
-        await until(async () => {
-            expect((await store.getProcess(gone))?.archived).toBe(true);
-            expect(notices()).toContainEqual(expect.objectContaining({ projectId: project, chatId: back, kind: 'needs_input' }));
-        }, 90_000);
-        expect((await store.getProcess(back))?.archived).not.toBe(true);
-    }, 100_000);
 
     it('tells when a chat of the project ends a turn or asks, here and on another server', async () => {
         const { chat } = await client(ChatService).createChat({ repoId: project, text: 'hello there', model: { provider: 'copilot' } });
@@ -199,6 +188,16 @@ describe.skipIf(why !== undefined)(`Projects looked after without Node${why ? ` 
         await far.kill();
         await until(async () => expect((await usage()).uncountedServers).toEqual(['Far box']));
         expect((await usage()).threads).toHaveLength(2);
-        expect(here.log().split('\n').filter(line => line.includes('missing without Node: the') && !line.includes('dreams-idle'))).toEqual([]);
     }, 60_000);
+
+    // The jobs first run a minute after the start, during the other tests.
+    it('archives old resolved threads and brings back those set aside', async () => {
+        const [gone, back] = [`old-${project}`, `later-${project}`];
+        await until(async () => {
+            expect((await store.getProcess(gone))?.archived).toBe(true);
+            expect(notices()).toContainEqual(expect.objectContaining({ projectId: project, chatId: back, kind: 'needs_input' }));
+        }, 90_000);
+        expect((await store.getProcess(back))?.archived).not.toBe(true);
+        expect(here.log().split('\n').filter(line => line.includes('missing without Node: the') && !line.includes('dreams-idle'))).toEqual([]);
+    }, 100_000);
 });
