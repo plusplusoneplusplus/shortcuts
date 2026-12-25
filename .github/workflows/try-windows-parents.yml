@@ -1,0 +1,27 @@
+# Scratch, never merged: how often Windows names a parent that is not one.
+name: try-windows-parents
+on:
+  push:
+    branches: ['claude/try-windows-parents-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-native-windows-latest
+          path: packages/coc-native
+          run-id: 51734652735
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: |
+          ls packages/coc-native/*.node
+          node scratch/stale.mjs "$(cygpath -wa packages/coc-native/coc-native.win32-x64-msvc.node)"
