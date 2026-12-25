@@ -151,7 +151,12 @@ async fn a_deleted_chat_takes_its_pad_and_comments_along() {
     setup.own.hear("chat-deleted", &json!({ "chat": left.to_string() })).await;
 
     let place = json!({ "workspaceId": "ws", "processId": "c1" });
-    assert_eq!(lines.next::<Value>().await.unwrap(), json!({ "forget": place }));
+    // The pages may only now hear of the chat's record that the setup wrote.
+    let mut line: Value = lines.next().await.unwrap();
+    while line["all"].is_string() {
+        line = lines.next().await.unwrap();
+    }
+    assert_eq!(line, json!({ "forget": place }));
     let note = |chat: &str| pads.get("ws", chat).ok().unwrap().prop("note").js_string();
     assert_eq!([note("c1"), note("kept")], ["", "Later"]);
     assert_eq!(files.map(|file| std::path::Path::new(&file).exists()), [false, true]);

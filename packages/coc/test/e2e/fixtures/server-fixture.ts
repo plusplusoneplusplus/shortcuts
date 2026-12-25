@@ -254,6 +254,9 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
         await page.addInitScript(() => { (globalThis as { __COC_RPC_WS__?: boolean }).__COC_RPC_WS__ = false; });
         await patchApiResponses(page);
         await use(page);
+        // The server closes next, before the page: a faked call that is still
+        // asking it would fail a test that has passed.
+        if (!page.isClosed()) {await page.unrouteAll({ behavior: 'ignoreErrors' });}
     },
 });
 
