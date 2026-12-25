@@ -28,69 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: e027041dddd715fba27fccbff34b041b03f9d96a
+          ref: 1bada2b69e2378ec671e17f311e85a78fc873894
           submodules: recursive
-      - name: Apply the prepared correction
-        shell: bash
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          patch -p1 <<'PATCH'
-          diff --color -ru a/packages/coc-native/rust/core/src/usage_cost/stats.rs b/packages/coc-native/rust/core/src/usage_cost/stats.rs
-          --- a/packages/coc-native/rust/core/src/usage_cost/stats.rs	2026-12-24 15:39:01
-          +++ b/packages/coc-native/rust/core/src/usage_cost/stats.rs	2026-12-24 15:39:01
-          @@ -432,7 +432,7 @@
-               if !has_residual {
-                   return None;
-               }
-          -    residual.displayed_usd_cost_source = total.displayed_usd_cost_source.clone();
-          +    residual.displayed_usd_cost_source = total.displayed_usd_cost_source;
-               residual.pricing_source = total.pricing_source.clone();
-               residual.pricing_unavailable = total.pricing_unavailable;
-               Some(residual)
-          diff --color -ru a/packages/coc-native/rust/core/tests/git_reads.rs b/packages/coc-native/rust/core/tests/git_reads.rs
-          --- a/packages/coc-native/rust/core/tests/git_reads.rs	2026-12-24 15:39:01
-          +++ b/packages/coc-native/rust/core/tests/git_reads.rs	2026-12-24 15:39:01
-          @@ -77,7 +77,7 @@
-                               &input,
-                           )
-                           .0
-          -                .unwrap()
-          +                .unwrap_or_else(|_| panic!("{op}"))
-                       };
-                       let status = read("changes", Json::parse(r#"{"refresh":true}"#).unwrap());
-                       let change = status
-          diff --color -ru a/packages/coc-native/rust/core/tests/usage_cost.rs b/packages/coc-native/rust/core/tests/usage_cost.rs
-          --- a/packages/coc-native/rust/core/tests/usage_cost.rs	2026-12-24 15:39:01
-          +++ b/packages/coc-native/rust/core/tests/usage_cost.rs	2026-12-24 15:39:01
-          @@ -249,7 +249,7 @@
-               let got: Vec<String> = chats.by_model.iter().map(|(m, _)| m.clone()).collect();
-               assert_eq!(got, keys(ordered_stats.get("chats").and_then(|c| c.get("byModel"))));
-
-          -    let all: Vec<PartialTokenUsage> = records.iter().map(|r| r.usage.clone()).collect();
-          +    let all: Vec<PartialTokenUsage> = records.iter().filter_map(|r| r.usage.clone()).collect();
-               same!(usage_json(&sum_token_usage(&all)), stats["sum"]);
-               same!(usage_json(&sum_token_usage(&[])), stats["sumEmpty"]);
-           }
-          diff --color -ru a/packages/coc-native/rust/napi/src/usage_cost.rs b/packages/coc-native/rust/napi/src/usage_cost.rs
-          --- a/packages/coc-native/rust/napi/src/usage_cost.rs	2026-12-24 15:39:01
-          +++ b/packages/coc-native/rust/napi/src/usage_cost.rs	2026-12-24 15:39:01
-          @@ -204,12 +204,12 @@
-                                   .model
-                                   .as_deref()
-                                   .filter(|model| !model.trim().is_empty())
-          -                        .or_else(|| r.model.as_deref());
-          +                        .or(r.model.as_deref());
-                               let provider = turn
-                                   .provider
-                                   .as_deref()
-                                   .filter(|provider| !provider.trim().is_empty())
-          -                        .or_else(|| r.provider.as_deref());
-          +                        .or(r.provider.as_deref());
-                               UsageTurn {
-                                   timestamp_ms: turn.timestamp_ms,
-                                   model_key: usage_cost::usage_model_key(model, provider),
-          PATCH
-          git diff --stat
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -102,7 +41,7 @@ jobs:
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
           save-if: false
-      - name: Lint everything, without stopping at the first crate
+      - name: Lint everything
         shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
