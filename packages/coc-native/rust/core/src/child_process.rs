@@ -89,7 +89,7 @@ pub fn kill_tree(child: &mut Child, #[allow(unused_variables)] signal: i32) {
         }
     }
     #[cfg(windows)]
-    if crate::process_tree::end_tree_of(child.id()) {
+    if crate::process_tree::end_tree_of(child.id(), None) {
         return;
     }
     let _ = child.kill();
@@ -316,7 +316,7 @@ mod tests {
     fn a_kill_ends_what_the_child_started() {
         use std::io::{BufRead, BufReader};
 
-        let args = ["/c", "cmd /c \"echo started & pause\""].map(String::from);
+        let args = ["/c", "cmd", "/c", "echo started & pause"].map(String::from);
         let mut child = command("cmd", &args, Stdio::piped()).spawn().unwrap();
         // Both shells have it open: it only ends with the last of them.
         let mut output = BufReader::new(child.stdout.take().unwrap());

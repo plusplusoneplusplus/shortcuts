@@ -1,0 +1,54 @@
+name: scratch
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env: { CARGO_PROFILE_RELEASE_LTO: 'false', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', SCCACHE_GHA_ENABLED: 'true', SCCACHE_GHA_RW_MODE: READ_ONLY, RUSTC_WRAPPER: sccache, SCCACHE_IDLE_TIMEOUT: '0' }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: 1.100.1 }
+      - uses: Swatinem/rust-cache@v2
+        env: { RUSTC_WRAPPER: '' }
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
+          shared-key: coc-native-release
+          save-if: false
+      - uses: mozilla-actions/sccache-action@v0.0.9
+      - uses: ./.github/actions/node-deps
+      - shell: bash
+        run: CARGO_BUILD_TARGET=$(rustc -vV | sed -n 's/^host: //p') npm run build:coc-server -w packages/coc-native
+      - uses: actions/upload-artifact@v4
+        with: { name: counting-server, path: packages/coc-native/coc-server.*, retention-days: 1 }
+  count:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { copy: [1, 2, 3, 4, 5, 6] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with: { name: server-build, run-id: 51821534412, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: coc-native-windows-latest, path: packages/coc-native, run-id: 51821534412, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: counting-server, path: packages/coc-native }
+      - shell: bash
+        working-directory: packages/coc
+        env: { COC_CONFORMANCE_TARGET: rust-front }
+        run: |
+          set +e
+          tar -xzf ../../server-build.tar.gz -C ../..
+          COC_SERVER_BIN=$(cygpath -wa "$(ls ../coc-native/coc-server.*.exe)"); export COC_SERVER_BIN
+          COC_COUNT_LOG=$(cygpath -wa count.log); export COC_COUNT_LOG
+          npx vitest run test/conformance/rust-front-services.conformance.test.ts test/conformance/rust-front-chat-turns.conformance.test.ts test/conformance/rust-front-chat-timers.conformance.test.ts test/conformance/rust-front-pr-watches.conformance.test.ts test/conformance/rust-front-opened-pull-requests.conformance.test.ts test/conformance/rust-front-schedule-runs.conformance.test.ts test/conformance/rust-front-pull-requests.conformance.test.ts test/conformance/rust-front-projects.conformance.test.ts test/conformance/rust-front-repo-status.conformance.test.ts test/conformance/rust-front-remote-repos.conformance.test.ts test/conformance/rust-front-project-changes.conformance.test.ts test/conformance/rust-front-project-replies.conformance.test.ts test/conformance/rust-front-project-messages.conformance.test.ts test/conformance/rust-front-repo-changes.conformance.test.ts test/conformance/rust-front-chat-list-layout.conformance.test.ts test/conformance/rust-front-saved-environments.conformance.test.ts test/conformance/rust-front-terminals.conformance.test.ts test/conformance/rust-front-voice.conformance.test.ts test/conformance/rust-front-remote-servers.conformance.test.ts test/conformance/rust-front-devices.conformance.test.ts test/conformance/rust-front-mcp-servers.conformance.test.ts test/conformance/rust-front-dream-cards.conformance.test.ts test/conformance/rust-front-cli-sessions.conformance.test.ts test/conformance/rust-front-chat-programs.conformance.test.ts test/conformance/rust-front-settings.conformance.test.ts test/conformance/rust-front-server-info.conformance.test.ts test/conformance/rust-front-own- 2>&1 | grep -E "Tests  |×|exited|^ ?FAIL"
+          echo "COUNT ends $(grep -c ^ENDS count.log) reused $(grep -c ^REUSED count.log)"; grep ^REUSED count.log | head -40

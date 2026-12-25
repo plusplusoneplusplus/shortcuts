@@ -8656,6 +8656,8 @@ export interface ProcessTreeRow {
   pgid?: number
   /** Executable name, used to detect a recycled PID. */
   name: string
+  /** When it started (Windows only), used likewise. */
+  started?: string
 }
 
 /** A frozen set of processes that belonged to one root when captured. */
@@ -10848,7 +10850,8 @@ export declare function teamsStoreConversationId(chatId: string): string
 /**
  * End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
  * then SIGKILL the rest (Windows: ends it at once). Never signals this
- * process, its ancestors or its process group, nor a PID whose name changed.
+ * process, its ancestors or its process group, nor a PID that
+ * another program has got.
  */
 export declare function terminateProcessTree(snapshot: ProcessTreeSnapshot, graceMs?: number | undefined | null): Promise<ProcessTreeTermination>
 

@@ -8,7 +8,7 @@
  * alive; `terminateProcessTree` later ends what is left of that set plus
  * anything that still descends from it or shares a process group one of its
  * members leads. This process, its ancestors and its process group are never
- * signalled, nor a PID whose program name changed (recycled).
+ * signalled, nor a PID that another program has got.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';

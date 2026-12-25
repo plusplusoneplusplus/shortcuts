@@ -20,6 +20,8 @@ pub struct ProcessTreeRow {
     pub pgid: Option<u32>,
     /// Executable name, used to detect a recycled PID.
     pub name: String,
+    /// When it started (Windows only), used likewise.
+    pub started: Option<String>,
 }
 
 /// A frozen set of processes that belonged to one root when captured.
@@ -59,6 +61,7 @@ pub async fn capture_process_tree(root_pid: u32) -> Result<ProcessTreeSnapshot> 
                 ppid: row.ppid,
                 pgid: row.pgid,
                 name: row.name,
+                started: row.started.map(|started| started.to_string()),
             })
             .collect(),
     })
@@ -66,7 +69,8 @@ pub async fn capture_process_tree(root_pid: u32) -> Result<ProcessTreeSnapshot> 
 
 /// End what is left of a snapshot: SIGTERM, wait `graceMs` (default 1500),
 /// then SIGKILL the rest (Windows: ends it at once). Never signals this
-/// process, its ancestors or its process group, nor a PID whose name changed.
+/// process, its ancestors or its process group, nor a PID that
+/// another program has got.
 #[napi]
 pub async fn terminate_process_tree(
     snapshot: ProcessTreeSnapshot,
@@ -77,7 +81,13 @@ pub async fn terminate_process_tree(
         members: snapshot
             .members
             .into_iter()
-            .map(|row| ProcessRow { pid: row.pid, ppid: row.ppid, pgid: row.pgid, name: row.name })
+            .map(|row| ProcessRow {
+                pid: row.pid,
+                ppid: row.ppid,
+                pgid: row.pgid,
+                name: row.name,
+                started: row.started.and_then(|started| started.parse().ok()),
+            })
             .collect(),
     };
     let grace = grace_ms.map_or(DEFAULT_GRACE, |ms| Duration::from_millis(u64::from(ms)));
