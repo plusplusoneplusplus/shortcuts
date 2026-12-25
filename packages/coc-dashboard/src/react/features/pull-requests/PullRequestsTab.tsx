@@ -22,7 +22,9 @@ import { useWorkResourceNavigation } from '../repo-detail/unified-right-panel/wo
 import { buildWorkResourceHash } from '../../layout/workResourceRoute';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
+import { useReviewTestingEnabled } from '../../hooks/feature-flags/useReviewTestingEnabled';
 import { PullRequestDetail } from './PullRequestDetail';
+import { ReviewTestingPanel } from './ReviewTestingPanel';
 import { PullRequestRow } from './PullRequestRow';
 import { PrQueueFilters } from './PrQueueFilters';
 import { createPullRequestContextDragPayload } from '../chat/sessionContextDrag';
@@ -75,6 +77,8 @@ function formatFetchedAt(ts: number, now: number = Date.now()): string {
     return tr('pullRequests.updatedDiffMinHrAgo', { diffMin: Math.floor(diffMin / 60) });
 }
 
+/** In place of a pull request's number in the address. */
+const REVIEW_TESTING = 'review-testing';
 const STATUS_FILTER: PrStatus = 'open';
 const QUEUE_COLLAPSED_KEY = 'pr-queue-collapsed';
 const QUEUE_COLLAPSED_WIDTH = 44;
@@ -164,6 +168,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
     const { ref: containerRef, compact: isMobile } = useContainerCompact(viewportMobile);
     const routeOwner = attachmentDestinationId ?? workspaceId;
     const { path: panelPath, navigate, listHash } = useWorkResourceNavigation('pull-requests', routeOwner);
+    const reviewTesting = useReviewTestingEnabled();
     const [selectedPrId, setSelectedPrId] = useState<string | number | null>(null);
     useEffect(() => {
         if (panelPath === undefined) return;
@@ -378,12 +383,13 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
         });
     }
 
-    function handleRowClick(pr: PullRequest) {
-        const prNumber = pr.number ?? pr.id;
-        setSelectedPrId(prNumber);
-        navigate(buildWorkResourceHash(routeOwner, 'pull-requests', routeOwner, `${prNumber}/overview`));
+    function openDetail(id: string | number, path: string) {
+        setSelectedPrId(id);
+        navigate(buildWorkResourceHash(routeOwner, 'pull-requests', routeOwner, path));
         if (isMobile) setMobileShowDetail(true);
     }
+
+    const openPullRequest = (number: string | number) => openDetail(number, `${number}/overview`);
 
     /** Navigate to a PR detail page after validating that the PR exists. */
     const openPrInRepo = useCallback(async (targetRepoId: string, targetWorkspaceId: string, prNumber: number): Promise<unknown> => {
@@ -570,6 +576,20 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 </span>
             )}
             {!queueCollapsed && <span className="flex-1" />}
+            {!queueCollapsed && reviewTesting && (
+                <button
+                    type="button"
+                    onClick={() => openDetail(REVIEW_TESTING, REVIEW_TESTING)}
+                    aria-current={selectedPrId === REVIEW_TESTING ? 'page' : undefined}
+                    data-testid="review-testing-open"
+                    className={cn(
+                        'tap-target shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-800',
+                        selectedPrId === REVIEW_TESTING ? 'text-[#5b4bdb] dark:text-[#9d92f5]' : 'text-gray-600 dark:text-gray-300',
+                    )}
+                >
+                    {tr('reviewTesting.title')}
+                </button>
+            )}
             <button
                 type="button"
                 onClick={toggleQueueCollapsed}
@@ -801,7 +821,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                                 <PullRequestRow
                                     key={pr.id}
                                     pr={pr}
-                                    onClick={() => handleRowClick(pr)}
+                                    onClick={() => openPullRequest(pr.number ?? pr.id)}
                                     isSelected={selectedPrId != null && String(pr.number ?? pr.id) === String(selectedPrId)}
                                     isChecked={selectedPrIds.has(getPrSelectionId(pr))}
                                     onSelect={(id, checked, shiftKey) =>
@@ -849,6 +869,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
         </>
     );
 
+    const closeDetail = () => { setSelectedPrId(null); setMobileShowDetail(false); navigate(listHash); };
     const detailContent = batchMode && selectedPrIds.size > 0 ? (
         <BatchCommandPanel
             selectedPrIds={selectedPrIds}
@@ -861,7 +882,13 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 setAnchorPrId(null);
             }}
         />
-    ) : selectedPrId != null ? (
+    ) : selectedPrId === REVIEW_TESTING && reviewTesting ? (
+        <ReviewTestingPanel
+            workspaceId={workspaceId}
+            onOpenPullRequest={openPullRequest}
+            onBack={isMobile ? closeDetail : undefined}
+        />
+    ) : selectedPrId != null && selectedPrId !== REVIEW_TESTING ? (
         <PullRequestDetail
             attachmentDestinationId={attachmentDestinationId}
             repoId={repoId}
@@ -870,7 +897,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
             prId={selectedPrId}
             selectedTab={panelPath?.split('/')[1]}
             onNavigateTab={tab => navigate(buildWorkResourceHash(routeOwner, 'pull-requests', routeOwner, `${selectedPrId}/${tab}`))}
-            onBack={() => { setSelectedPrId(null); setMobileShowDetail(false); navigate(listHash); }}
+            onBack={closeDetail}
             isMobile={isMobile}
         />
     ) : (
