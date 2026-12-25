@@ -45,9 +45,6 @@ impl Started {
 impl Inner {
     /// Do what comes before the turn of a later message.
     pub(super) async fn begin_later(&self, started: &Started) -> Result<Start, String> {
-        if object(&started.task.prop("config"), "prGate").is_some() {
-            return Err(needs_node("plans that wait for a pull request"));
-        }
         let payload = started.task.prop("payload");
         let waited = payload.prop("deferredMessage");
         if let (Some(after), Some(message)) = (&self.after, string(&waited, "id")) {
