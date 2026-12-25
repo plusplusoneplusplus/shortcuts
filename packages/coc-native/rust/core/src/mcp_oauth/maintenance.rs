@@ -2,9 +2,13 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+/// How long Microsoft gets to answer, so that a pass always ends.
+const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,6 +229,7 @@ pub async fn run_maintenance_pass(options: MaintenancePassOptions) -> Maintenanc
                 .post(endpoint)
                 .header("content-type", "application/x-www-form-urlencoded")
                 .body(body)
+                .timeout(EXCHANGE_TIMEOUT)
                 .send()
                 .await
                 .map_err(|_| ())?;
@@ -351,7 +356,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::cell::RefCell;
-    use std::time::{Duration, UNIX_EPOCH};
+    use std::time::UNIX_EPOCH;
 
     const NOW: f64 = 1_700_000_000.0;
     const SERVER: &str = "https://mcp.example.com/v1";
