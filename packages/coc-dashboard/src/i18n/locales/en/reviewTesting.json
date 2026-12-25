@@ -29,5 +29,19 @@
     "noKnownBug": "No known bug",
     "caughtBy": "Caught by {{names}}: {{fix}}",
     "missed": "Nobody caught it: {{fix}}",
-    "noFindings": "No findings"
+    "noFindings": "No findings",
+    "rules": "Suggested rules",
+    "rulesIntro": "The reviewer writes rules for REVIEW.md from half of the bugs it missed, then reviews the other pull requests again with them.",
+    "suggestRules": "Suggest rules",
+    "suggestAgain": "Suggest again",
+    "writingRules": "Writing rules…",
+    "editRule": "Edit rule",
+    "withoutRules": "Without rules",
+    "withRules": "With rules",
+    "rulesHelp": "The rules clearly help.",
+    "rulesHurt": "The rules clearly make it worse.",
+    "rulesUnclear": "Too close to say whether the rules help.",
+    "addRules": "Open pull request",
+    "viewPullRequest": "View pull request",
+    "caughtNote": "{{caught}} of {{bugs}} bugs"
 }

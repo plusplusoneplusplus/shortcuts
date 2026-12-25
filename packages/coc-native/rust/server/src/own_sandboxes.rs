@@ -185,9 +185,8 @@ impl OwnSandboxes {
         self.0.change_record(&reads, id, "pullRequests.recordOpened", args, |record| record).await
     }
 
-    /// What follows from a list of the project's threads. Nobody is notified of
-    /// a chat on another server yet: that takes the stream
-    /// `project-chat-changes`, which needs Node.
+    /// What follows from a list of the project's threads, besides the
+    /// notifications ([`crate::own_project_care`]).
     fn listed(&self, project: &str, rows: &str) -> Result<(), String> {
         let rows = Js::parse(rows).ok_or("the listed threads are not JSON")?;
         if items(&rows).iter().any(|row| row.prop("changed").truthy()) {

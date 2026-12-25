@@ -31,8 +31,9 @@ pub enum Store {
 }
 
 impl Store {
-    /// Copies the files of the session `id` into the new folder `to`.
-    pub fn pack(&self, id: &str, to: &Path) -> Result<(), String> {
+    /// Copies the files of the session `id`, of a chat that works in `cwd`,
+    /// into the new folder `to`.
+    pub fn pack(&self, id: &str, cwd: &str, to: &Path) -> Result<(), String> {
         check_id(id)?;
         let failed = |error: io::Error| format!("The AI session can't be read: {error}");
         let missing = || format!("The AI session of a {} chat is missing", self.name());
@@ -40,11 +41,11 @@ impl Store {
         match self {
             Store::Claude(projects) => {
                 let log = format!("{id}.jsonl");
-                let folder = entries(projects)
-                    .map_err(failed)?
-                    .into_iter()
-                    .find(|folder| folder.join(&log).is_file());
-                let folder = folder.ok_or_else(missing)?;
+                // Other folders can hold copies from the chat's earlier stays here.
+                let folder = projects.join(claude_folder(&real_path(cwd))?);
+                if !folder.join(&log).is_file() {
+                    return Err(missing());
+                }
                 fs::copy(folder.join(&log), to.join(&log)).map_err(failed)?;
                 if folder.join(id).is_dir() {
                     copy_folder(&folder.join(id), &to.join(id)).map_err(failed)?;
@@ -226,10 +227,12 @@ mod tests {
     #[test]
     fn a_claude_session_arrives_under_the_new_folders_name() {
         let (dir, from, to, packed) = places();
+        // A copy from an earlier stay.
+        write(&from.join(format!("-an-older-place/{ID}.jsonl")), "old");
         write(&from.join(format!("-old-place/{ID}.jsonl")), "history");
         write(&from.join(format!("-old-place/{ID}/subagents/a.jsonl")), "helper");
         write(&from.join("-old-place/other.jsonl"), "someone else's");
-        Store::Claude(from).pack(ID, &packed).unwrap();
+        Store::Claude(from).pack(ID, "/old/place", &packed).unwrap();
 
         let cwd = dir.path().join("sandboxes/sb_1/my app");
         fs::create_dir_all(&cwd).unwrap();
@@ -254,7 +257,7 @@ mod tests {
         let path = format!("2026/12/24/rollout-2026-12-24T15-09-08-{ID}.jsonl");
         write(&from.join(&path), "history");
         write(&from.join("2026/12/23/rollout-2026-12-23T00-00-00-other.jsonl"), "x");
-        Store::Codex(from).pack(ID, &packed).unwrap();
+        Store::Codex(from).pack(ID, "/anywhere", &packed).unwrap();
         Store::Codex(to.clone()).unpack(ID, "/anywhere", &packed).unwrap();
         assert_eq!(read(&to.join(path)), "history");
         assert!(!to.join("2026/12/23").exists());
@@ -266,7 +269,7 @@ mod tests {
         write(&from.join(ID).join("events.jsonl"), "history");
         write(&from.join(ID).join("files/plan.md"), "plan");
         write(&from.join(ID).join(".workspace-fork.lock"), "");
-        Store::Copilot(from).pack(ID, &packed).unwrap();
+        Store::Copilot(from).pack(ID, "/anywhere", &packed).unwrap();
         write(&to.join(ID).join("events.jsonl"), "old");
         Store::Copilot(to.clone()).unpack(ID, "/anywhere", &packed).unwrap();
         assert_eq!(read(&to.join(ID).join("events.jsonl")), "history");
@@ -279,9 +282,12 @@ mod tests {
         let (_dir, from, _, packed) = places();
         for store in [Store::Claude(from.clone()), Store::Codex(from.clone()), Store::Copilot(from)]
         {
-            let error = store.pack(ID, &packed).unwrap_err();
+            let error = store.pack(ID, "/anywhere", &packed).unwrap_err();
             assert_eq!(error, format!("The AI session of a {} chat is missing", store.name()));
-            assert_eq!(store.pack("../x", &packed).unwrap_err(), "Invalid AI session id");
+            assert_eq!(
+                store.pack("../x", "/anywhere", &packed).unwrap_err(),
+                "Invalid AI session id"
+            );
         }
     }
 

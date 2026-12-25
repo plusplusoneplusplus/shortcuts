@@ -7,9 +7,9 @@ import { clone, create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    MergedPullRequestSchema, PastBugSchema, ReviewFindingSchema, ReviewTestCasesSchema, ReviewTestSchema, ReviewTestState,
+    MergedPullRequestSchema, PastBugSchema, ReviewFindingSchema, ReviewRuleTestSchema, ReviewTestCasesSchema, ReviewTestSchema, ReviewTestState,
     ReviewerScoreSchema, TestReviewSchema, TestReviewState,
-    type ReviewTest, type ReviewTestCases, type ReviewTestingService,
+    type ReviewRuleTest, type ReviewTest, type ReviewTestCases, type ReviewTestingService,
 } from '../gen/coc/v1/review_testing_pb';
 
 const merged = (number: number, title: string) => create(MergedPullRequestSchema, {
@@ -46,9 +46,21 @@ function finishNext(test: ReviewTest) {
     if (test.reviews.every(one => one.state === TestReviewState.DONE)) {test.state = ReviewTestState.DONE;}
 }
 
+/** The rules are there on the first read, and the reviews with them, which find every bug, on the next. */
+function finishRules(ruleTest: ReviewRuleTest) {
+    if (!ruleTest.rules.length) {
+        ruleTest.rules = ['When data is cached, check what makes it old; otherwise users see names that are gone.'];
+        return;
+    }
+    ruleTest.state = ReviewTestState.DONE;
+    ruleTest.doneReviews = ruleTest.totalReviews;
+    Object.assign(ruleTest.after!, { ...ruleTest.before!, caughtBugs: ruleTest.before!.bugs });
+}
+
 export function createMockReviewTestingService(): ServiceImpl<typeof ReviewTestingService> {
     const stored = new Map<string, ReviewTestCases>();
     const tests = new Map<string, ReviewTest>();
+    const ruleTests = new Map<string, ReviewRuleTest>();
     return {
         listPastBugs: req => {
             wantRepo(req.repoId);
@@ -88,19 +100,49 @@ export function createMockReviewTestingService(): ServiceImpl<typeof ReviewTesti
                     create(TestReviewSchema, { commitSha, reviewer, state: TestReviewState.PENDING }))),
             });
             tests.set(req.repoId, test);
+            ruleTests.delete(req.repoId);
             return { test };
         },
         getReviewTest: req => {
             wantRepo(req.repoId);
             const test = tests.get(req.repoId);
             if (test) {finishNext(test);}
-            return { test };
+            const ruleTest = ruleTests.get(req.repoId);
+            if (ruleTest?.state === ReviewTestState.RUNNING) {finishRules(ruleTest);}
+            return { test, ruleTest };
         },
         stopReviewTest: req => {
             wantRepo(req.repoId);
             const test = tests.get(req.repoId);
-            if (test?.state === ReviewTestState.RUNNING) {test.state = ReviewTestState.STOPPED;}
-            return { test };
+            const ruleTest = ruleTests.get(req.repoId);
+            for (const one of [test, ruleTest]) {
+                if (one?.state === ReviewTestState.RUNNING) {one.state = ReviewTestState.STOPPED;}
+            }
+            return { test, ruleTest };
+        },
+        startReviewRuleTest: req => {
+            wantRepo(req.repoId);
+            const test = tests.get(req.repoId);
+            const score = test?.scores[req.reviewer];
+            if (!test || !score) {throw new ConnectError('Test the reviewers first.', Code.FailedPrecondition);}
+            const missed = test.cases!.bugs.filter(bug => test.reviews.some(review => review.reviewer === req.reviewer
+                && review.commitSha === bug.cause!.commitSha && review.state === TestReviewState.DONE && !review.caughtFixShas.length));
+            if (missed.length < 2) {throw new ConnectError('Rules need at least two pull requests whose bug this reviewer missed.', Code.FailedPrecondition);}
+            const learnedFrom = missed.filter((_, at) => at % 2 === 1);
+            const ruleTest = create(ReviewRuleTestSchema, {
+                state: ReviewTestState.RUNNING, learnedFrom, totalReviews: test.cases!.bugs.length - learnedFrom.length + test.cases!.clean.length,
+                before: { ...score, $typeName: score.$typeName, bugs: score.bugs - learnedFrom.length }, after: { reviewer: score.reviewer },
+            });
+            ruleTests.set(req.repoId, ruleTest);
+            return { ruleTest };
+        },
+        createReviewRulesPullRequest: req => {
+            wantRepo(req.repoId);
+            if (!req.rules.some(rule => rule.trim())) {throw new ConnectError('Pick 1 to 5 rules', Code.InvalidArgument);}
+            const ruleTest = ruleTests.get(req.repoId);
+            if (!ruleTest) {throw new ConnectError('Test rules first.', Code.FailedPrecondition);}
+            ruleTest.pullRequestUrl = 'https://github.com/acme/app/pull/21';
+            return { ruleTest };
         },
     };
 }

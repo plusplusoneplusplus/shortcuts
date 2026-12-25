@@ -9,6 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use coc_api::v1::{ChecksState, DiffStats, PullRequest, PullRequestState};
@@ -40,6 +41,8 @@ const BINDINGS_MS: i64 = 30_000;
 const STATE_MS: i64 = 60_000;
 /// Pull requests read at once.
 const READS: usize = 6;
+/// How long the first sums wait for the states.
+const FIRST_WAIT: Duration = Duration::from_secs(5);
 
 /// A pull request some chat opened.
 struct Badge {
@@ -74,7 +77,10 @@ struct Inner {
     chats: ChatDatabase,
     credentials: Credentials,
     badges: Mutex<Badges>,
-    refreshing: AtomicBool,
+    /// Held while the pull requests are read again.
+    refreshing: Arc<tokio::sync::Mutex<()>>,
+    /// The sums had their wait.
+    waited: AtomicBool,
 }
 
 /// What a read of the provider says.
@@ -98,7 +104,8 @@ impl ChatPullRequests {
             chats,
             credentials: Credentials::default(),
             badges: Mutex::default(),
-            refreshing: AtomicBool::new(false),
+            refreshing: Arc::default(),
+            waited: AtomicBool::new(false),
         }))
     }
 
@@ -111,25 +118,23 @@ impl ChatPullRequests {
 
     /// Have what is old read again, unless that goes on already.
     pub fn refresh(&self) {
-        if self.0.refreshing.swap(true, Ordering::AcqRel) {
-            return;
-        }
+        let Ok(held) = Arc::clone(&self.0.refreshing).try_lock_owned() else { return };
         let inner = Arc::clone(&self.0);
         tokio::spawn(async move {
-            // Also when a read panics.
-            let _done = Refreshing(&inner);
+            let _held = held;
             if let Err(error) = inner.read_again().await {
                 eprintln!("[coc-server] reading the chats' pull requests failed: {error}");
             }
         });
     }
-}
 
-struct Refreshing<'a>(&'a Inner);
-
-impl Drop for Refreshing<'_> {
-    fn drop(&mut self) {
-        self.0.refreshing.store(false, Ordering::Release);
+    /// As [`Self::refresh`]; the first time it waits a moment, so that the
+    /// first sums have the states too.
+    pub async fn refresh_for_sums(&self) {
+        self.refresh();
+        if !self.0.waited.swap(true, Ordering::AcqRel) {
+            let _ = tokio::time::timeout(FIRST_WAIT, self.0.refreshing.lock()).await;
+        }
     }
 }
 

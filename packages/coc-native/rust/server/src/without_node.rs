@@ -110,9 +110,15 @@ fn refuse(
 /// for [`own_answer`].
 fn own_stream(req: &Request<()>) -> Option<&str> {
     let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?.strip_prefix("stream/")?;
-    let own =
-        matches!(name, "changes" | "run-task" | "page-updates" | "browser-updates" | "chat-hold")
-            || name.starts_with("canvas-");
+    let own = matches!(
+        name,
+        "changes"
+            | "run-task"
+            | "page-updates"
+            | "browser-updates"
+            | "chat-hold"
+            | "project-chat-changes"
+    ) || name.starts_with("canvas-");
     (own && !req.headers().contains_key("x-forwarded-for")).then_some(name)
 }
 
@@ -129,6 +135,7 @@ async fn answer_stream(
         let lines = match name {
             "run-task" => answers.run_task(body)?,
             "chat-hold" => answers.hold_chat(&body)?,
+            "project-chat-changes" => answers.care.follow()?,
             "page-updates" | "browser-updates" => answers.browser.follow(name)?,
             _ => answers.canvases.as_ref()?.follow(name, &body)?,
         };

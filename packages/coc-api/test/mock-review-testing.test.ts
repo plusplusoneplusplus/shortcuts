@@ -39,3 +39,20 @@ it('the mock ReviewTestingService pages through past bugs and keeps the picked o
     await expect(client.setReviewTestCases({ repoId: 'app', fixCommitShas: ['x'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
     await expect(client.listPastBugs({})).rejects.toMatchObject({ code: Code.InvalidArgument });
 });
+
+it('the mock ReviewTestingService learns rules from missed bugs and opens them as a pull request', async () => {
+    const client = connect();
+    const app = { repoId: 'app' };
+    await expect(client.startReviewRuleTest(app)).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    const { bugs } = await client.listPastBugs(app);
+    await client.setReviewTestCases({ ...app, fixCommitShas: bugs.map(bug => bug.fix!.commitSha) });
+    await client.startReviewTest({ ...app, reviewers: [{ provider: 'claude' }, { provider: 'codex' }] });
+    for (let read = 0; read < 12; read++) {await client.getReviewTest(app);}
+    await expect(client.startReviewRuleTest({ ...app, reviewer: 0 })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+    expect((await client.startReviewRuleTest({ ...app, reviewer: 1 })).ruleTest!.state).toBe(ReviewTestState.RUNNING);
+    await client.getReviewTest(app);
+    const { ruleTest } = await client.getReviewTest(app);
+    expect([ruleTest!.state, ruleTest!.before!.caughtBugs, ruleTest!.after!.caughtBugs, ruleTest!.after!.bugs]).toEqual([ReviewTestState.DONE, 1, 2, 2]);
+    await expect(client.createReviewRulesPullRequest({ ...app, rules: [' '] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    expect((await client.createReviewRulesPullRequest({ ...app, rules: ruleTest!.rules })).ruleTest!.pullRequestUrl).toContain('/pull/');
+});

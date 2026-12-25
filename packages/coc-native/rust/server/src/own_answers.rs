@@ -59,6 +59,7 @@ use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
 use crate::own_phones::OwnPhones;
+use crate::own_project_care::ProjectCare;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
@@ -91,12 +92,11 @@ use crate::without_node::json_answer;
 /// `API_VERSION` of coc-api's `src/api-version.ts`.
 const API_VERSION: i32 = 55;
 
-/// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 2] = ["config-saved", "repo-changed"];
-
 /// Notices for what only Node keeps in memory. Here it is read each time, or
 /// kept by the part that sends the notice.
-const IN_NODES_MEMORY: [&str; 5] = [
+const IN_NODES_MEMORY: [&str; 7] = [
+    "open-repos-changed",
+    "repo-files-changed",
     "remote-servers-listed",
     "mcp-config-changed",
     "agent-quota-read",
@@ -128,6 +128,8 @@ pub struct OwnAnswers {
     git_roots: Option<GitRoots>,
     pub(crate) queues: Option<OwnQueues>,
     pub(crate) turn_tools: Arc<OwnTurnTools>,
+    /// Usage, upkeep and notifications of the projects.
+    pub(crate) care: ProjectCare,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
@@ -203,6 +205,7 @@ impl OwnAnswers {
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
+            care: ProjectCare::new(turn_tools.projects.clone()),
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
@@ -382,6 +385,13 @@ impl OwnAnswers {
                 self.places.clones.start(project, item).await.map(|()| json!({}))
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
+            "chat-pull-request-states" => {
+                let ids = body["chatIds"].as_array()?.iter().filter_map(Value::as_str);
+                Ok(self.chat_context.as_ref()?.pull_request_states(ids).await)
+            }
+            "project-usage-threads" | "thread-archive-settings" | "active-chats" => {
+                return self.care.answer(name, body).await;
+            }
             "schedule-context" => self.schedule_context(body).await?,
             "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
@@ -505,6 +515,9 @@ impl OwnAnswers {
             _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
+                if name == "sandbox-threads-listed" {
+                    self.care.listed(body);
+                }
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
             }
             _ if name.starts_with("mcp-s") => {
@@ -789,7 +802,7 @@ impl OwnAnswers {
             peers.given_up(body).await;
             return true;
         }
-        if IN_NODES_MEMORY.contains(&name) {
+        if IN_NODES_MEMORY.contains(&name) || self.care.hear(name, body) {
             return true;
         }
         if name == "provider-install" {
@@ -830,6 +843,9 @@ impl OwnAnswers {
         if folders {
             self.watch_folders().await;
         }
+        if let Some(repo) = body["repoId"].as_str() {
+            self.repo_changed(name, repo, &body["action"]).await;
+        }
         if let ("schedule-changed", Some(schedules)) = (name, &self.schedules) {
             schedules.changed(body["workspaceId"].as_str().unwrap_or_default()).await;
         }
@@ -859,7 +875,21 @@ impl OwnAnswers {
         }
         let told = self.changes.tell(name, body);
         let canvas = name == "canvas-extension-saved" && self.canvases.is_some();
-        accounts || canvas || (told && !MORE_IN_NODE.contains(&name))
+        accounts || canvas || told
+    }
+
+    /// A repo's Git, its fields (`action`) or its place in the list changed.
+    async fn repo_changed(&self, name: &str, repo: &str, action: &Value) {
+        let updated = name == "repo-changed" && action == "updated";
+        if let (true, Some(status)) = (updated || name == "git-changed", &self.stores.git_status) {
+            status.invalidate(repo);
+        }
+        let removed = name == "repo-changed" && action == "removed";
+        if let (true, Some(servers)) = (removed, &self.stores.language_servers) {
+            if let Err(error) = servers.dispose_workspace(repo).await {
+                eprintln!("[coc-server] could not end a removed repo's language servers: {error}");
+            }
+        }
     }
 
     /// Whoever follows the turn of `chat` hears of a message: coc's
