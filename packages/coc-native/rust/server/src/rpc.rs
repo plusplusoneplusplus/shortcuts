@@ -9,6 +9,7 @@
 //! query touches only its own files; helpers several files share stay here.
 
 use std::net::SocketAddr;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
@@ -23,7 +24,9 @@ use hyper::body::Incoming;
 use hyper::client::conn::http1::SendRequest;
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::client::legacy::Client;
+use hyper_util::rt::{TokioExecutor, TokioIo};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::net::TcpStream;
@@ -41,6 +44,16 @@ const RPC_PATH_PREFIX: &str = "/rpc";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// For a query whose answer Node may take longer to provide.
 pub(crate) const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Sends the calls that read one whole answer. It keeps their connections for the
+/// next calls: one for each call uses up Windows' ports, which stay taken for
+/// minutes. Node closes a connection it has not heard from for five seconds.
+static CALLS: LazyLock<Client<HttpConnector, Full<Bytes>>> = LazyLock::new(|| {
+    let mut connector = HttpConnector::new();
+    connector.set_nodelay(true);
+    connector.set_connect_timeout(Some(CALL_TIMEOUT));
+    Client::builder(TokioExecutor::new()).pool_idle_timeout(Duration::from_secs(2)).build(connector)
+});
 
 #[derive(Debug)]
 pub enum RpcError {
@@ -123,7 +136,8 @@ async fn read(res: Response<Incoming>) -> Result<Bytes, RpcError> {
     Ok(body)
 }
 
-/// One POST to the Node server; answers a successful response's body.
+/// One POST to the Node server, over a connection of an earlier one if there is
+/// one; answers a successful response's body.
 async fn post(
     addr: SocketAddr,
     path: &str,
@@ -133,8 +147,13 @@ async fn post(
     limit: Duration,
 ) -> Result<Bytes, RpcError> {
     let call = async {
-        let (_connection, res) = open(addr, path, content_type, &[header], body.into()).await?;
-        read(res).await
+        let (name, value) = header;
+        let req = Request::post(format!("http://{addr}{path}"))
+            .header(header::CONTENT_TYPE, content_type)
+            .header(name, value)
+            .body(Full::new(body.into()))
+            .map_err(transport)?;
+        read(CALLS.request(req).await.map_err(transport)?).await
     };
     tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
@@ -497,4 +516,33 @@ pub async fn registered_repos(
     let request = ListReposRequest { ids, all, ..Default::default() };
     let response: ListReposResponse = unary(addr, "ProjectService", "ListRepos", &request).await?;
     Ok(response.repos)
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn calls_after_each_other_share_a_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        // It takes one connection only, and answers every call on it.
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            drop(listener);
+            let mut read = [0; 4096];
+            while stream.read(&mut read).await.unwrap() > 0 {
+                stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok").await.unwrap();
+            }
+        });
+        for _ in 0..3 {
+            let header = ("x-test", HeaderValue::from_static("1"));
+            let answer = post(addr, "/call", "text/plain", header, vec![], CALL_TIMEOUT);
+            assert_eq!(answer.await.unwrap(), "ok");
+        }
+        server.abort();
+    }
 }

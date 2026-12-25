@@ -324,6 +324,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
     }));
     // The Node child writes to the same pipes: they close once it has stopped too.
     const gone = new Promise<void>(resolve => child.once('close', () => resolve()));
+    void gone.then(() => fs.appendFileSync(`front-${process.pid}.log`, output));
     const baseUrl = await new Promise<string>((resolve, reject) => {
         let url: string | undefined;
         const timer = setTimeout(() => reject(new Error(`rust-front did not get ready in 60s:\n${output}`)), 60_000);
