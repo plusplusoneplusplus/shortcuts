@@ -54,8 +54,14 @@ impl Inbound for There {
                 json!({ "chat": { "id": body["id"], "detail": detail } })
             }
             "ListMessages" => {
-                let turn = json!({ "role": "TURN_ROLE_ASSISTANT", "content": "It broke." });
-                json!({ "messages": [{ "id": "m1", "turn": turn }] })
+                // As a server stores them: the run's message, then its reply just before it ended.
+                let asked = json!({
+                    "role": "TURN_ROLE_USER", "content": "Fix it", "timestamp": "2026-12-24T07:59:00.000Z",
+                });
+                let reply = json!({
+                    "role": "TURN_ROLE_ASSISTANT", "content": "It broke.", "timestamp": "2026-12-24T07:59:59.990Z",
+                });
+                json!({ "messages": [{ "id": "m0", "turn": asked }, { "id": "m1", "turn": reply }] })
             }
             "DeleteSandbox" => json!({}),
             _ => {
