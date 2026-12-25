@@ -445,7 +445,8 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
             .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')
-            .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')) as T;
+            // A long prompt may be cut in the middle of one.
+            .replace(/\d{4}-\d\d-\d\dT[\d:.]+(?:Z|(?=\\+n\[truncated\]))/g, '<time>')) as T;
     }
 }
 
