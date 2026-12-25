@@ -143,7 +143,8 @@ jobs:
         run: |
           t=$(rustc -vV | sed -n 's/^host: //p')
           start=$(date +%s)
-          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native -p coc-symbols-lsp -p coc-server --target "$t"
+          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native --target "$t"
+          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-symbols-lsp -p coc-server --target "$t"
           echo "::notice::release ${{ matrix.os }}: $(( $(date +%s) - start )) s"
       - if: always()
         shell: bash
