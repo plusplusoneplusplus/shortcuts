@@ -1288,6 +1288,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # The packaged app with a server that has no Node, on every system.
+      # Nightly or by hand, as packaging takes minutes. Last, because it moves
+      # the native binaries to where a release has them.
+      - name: Package the app and start it with a server without Node
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          case "$RUNNER_OS" in
+            Linux) triple=linux-x64-gnu; display='xvfb-run -a' ;;
+            macOS) triple=darwin-arm64; display= ;;
+            Windows) triple=win32-x64-msvc; display= ;;
+          esac
+          mkdir -p packages/coc-native/artifacts
+          mv packages/coc-native/*.$triple* packages/coc-native/artifacts/
+          node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
+          (cd packages/coc-desktop && npx electron-builder --dir -c.npmRebuild=false)
+          node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release "$triple"
+          $display node scripts/smoke-packaged-desktop.mjs packages/coc-desktop/release "$triple"
+
   # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
   # build (no push), then health, the loopback-only bind, graceful drain, the
   # same-netns sidecar path, and the CLI.

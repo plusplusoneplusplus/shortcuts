@@ -7,9 +7,13 @@
 //!
 //! `=node` keeps a part in Node, and then the defaults that need that part
 //! stay there too.
+//!
+//! With no Node server (`without_node`) nobody else can have a part, so all are
+//! coc-server's but those of [`LEFT_OUT`]. There `=node` switches a part off.
 
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{StoreId, StoreOwners};
+use coc_base::turn_owner::TurnProvider;
 
 use crate::services;
 
@@ -53,16 +57,37 @@ const SERVICES: &[&str] = &[
     "GitService",
 ];
 
+/// What stays off without a Node server too, until it was tried with real
+/// accounts and phones: the chat apps, the ways in for phones, and Freehand.
+const LEFT_OUT: &[&str] = &[
+    "COC_STORE_OWNER_MESSAGING",
+    "COC_STORE_OWNER_WHATSAPP",
+    "COC_STORE_OWNER_TEAMS_CONNECTION",
+    "COC_STORE_OWNER_TEAMS_CHATS",
+    "COC_STORE_OWNER_ACCOUNT_CHATS",
+    "COC_STORE_OWNER_PAIRINGS",
+    "COC_STORE_OWNER_PHONE_PORTS",
+    "COC_SERVICE_OWNER_MESSAGING_SERVICE",
+    "COC_TURN_OWNER_ACP",
+];
+
 /// The switch of every default.
-pub fn switches() -> Vec<String> {
-    let stores = STORES.iter().map(|store| store.env_var());
-    stores.chain(SERVICES.iter().map(|service| env_var(service))).collect()
+pub fn switches(without_node: bool) -> Vec<String> {
+    if !without_node {
+        let stores = STORES.iter().map(|store| store.env_var());
+        return stores.chain(SERVICES.iter().map(|service| env_var(service))).collect();
+    }
+    let stores = StoreId::ALL.into_iter().map(StoreId::env_var);
+    let services = services::SERVED.iter().map(|service| env_var(service));
+    let turns = TurnProvider::ALL.into_iter().map(TurnProvider::env_var);
+    let all = stores.chain(services).chain(turns);
+    all.filter(|switch| !LEFT_OUT.contains(&switch.as_str())).collect()
 }
 
 /// Set the switch of every default. Call it before any thread starts.
-pub fn take() {
+pub fn take(without_node: bool) {
     let set = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
-    for switch in to_set(switches(), set) {
+    for switch in to_set(switches(without_node), set) {
         std::env::set_var(switch, "server");
     }
 }
@@ -118,6 +143,19 @@ mod tests {
         assert_eq!(with(&[(DATABASE, "node")]), [SCHEDULES]);
         assert_eq!(with(&[(QUEUE, "node")]), [CHATS, DATABASE, SCHEDULES]);
         assert_eq!(with(&[(CHATS, "node")]), [RUNS, QUEUE, DATABASE, SCHEDULES]);
+    }
+
+    #[test]
+    fn without_node_all_is_on_but_what_is_left_out() {
+        let all = switches(true);
+        assert!(switches(false).iter().all(|switch| all.contains(switch)));
+        for left_out in LEFT_OUT {
+            assert!(!all.contains(&(*left_out).to_owned()));
+        }
+        let every = StoreId::ALL.len() + services::SERVED.len() + TurnProvider::ALL.len();
+        assert_eq!(all.len() + LEFT_OUT.len(), every, "LEFT_OUT names a switch that is gone");
+        // Nothing that is on needs what is left out.
+        assert_eq!(to_set(all.clone(), |_| None), all);
     }
 
     /// The start refuses these itself, and names the switch.

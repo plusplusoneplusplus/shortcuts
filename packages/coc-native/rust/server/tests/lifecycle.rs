@@ -46,7 +46,7 @@ impl Front {
 
     fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
         // The fake child opens no part, so all but the chat database stay with it, where they can.
-        let mut kept = coc_server::owner_defaults::switches();
+        let mut kept = coc_server::owner_defaults::switches(false);
         let ours = |switch: &String| ONLY_IN_SERVER.iter().any(|store| store.env_var() == *switch);
         kept.retain(|switch| {
             node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE" && !ours(switch)
@@ -361,10 +361,10 @@ fn runs_without_node_and_says_what_is_missing() {
     let port = front.port();
     front.line("[coc-server] ready, without Node");
     let left = front.line("[coc-server] missing is what these leave to Node: ");
-    assert!(left.contains("COC_STORE_OWNER_AGENT_TOOLS"), "{left}");
+    assert!(left.contains("COC_STORE_OWNER_WHATSAPP"), "{left}");
     // Nobody set these either: they are coc-server's by default.
-    for switch in coc_server::owner_defaults::switches() {
-        assert!(!left.contains(&switch), "{switch}: {left}");
+    for switch in coc_server::owner_defaults::switches(true) {
+        assert!(!left.split(", ").any(|name| name == switch), "{switch}: {left}");
     }
 
     let (status, body) = get(port, "/api/repos/secret-name");
@@ -373,10 +373,11 @@ fn runs_without_node_and_says_what_is_missing() {
     assert_eq!(front.line("[coc-server] missing without Node: GET /api/repos"), "");
 
     let localhost = IpAddr::from([127, 0, 0, 1]);
-    let (status, body) = post_json(localhost, port, "/rpc/coc.v1.ChatService/ListChats", "{}");
+    let (status, body) =
+        post_json(localhost, port, "/rpc/coc.v1.MessagingService/ListConversations", "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    assert!(body.contains("coc.v1.ChatService/ListChats still needs"), "{body}");
+    assert!(body.contains("coc.v1.MessagingService/ListConversations still needs"), "{body}");
 }
 
 /// Other CoC servers reach this one without Node: the event channel opens at
