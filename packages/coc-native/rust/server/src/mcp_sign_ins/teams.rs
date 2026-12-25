@@ -4,14 +4,14 @@
 //!
 //! One runs at a time. It is in the list from when its page is known, and
 //! ends there as done or as failed; [`McpSignIns::teams_waits`] is false from
-//! that same moment. No other account is ever tried, and no token leaves
-//! auth-sdk's store.
+//! that same moment. No other account is ever tried. A token goes from
+//! auth-sdk's store to the Teams server alone.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use auth::microsoft::Dependencies;
-use auth::{AuthError, ErrorCode as AuthCode};
+use auth::{AuthError, ErrorCode as AuthCode, Secret};
 use coc_native_core::mcp_oauth::{PendingMcpOAuthStatus as Status, RegisterMcpOAuthInput};
 use coc_native_core::providers::token::resolve_path;
 use tokio_util::sync::CancellationToken;
@@ -57,12 +57,17 @@ pub struct Begun {
 }
 
 impl McpSignIns {
-    /// Whether there is an account for the Teams server at `url` whose token
-    /// works.
-    pub async fn teams_token(&self, data_dir: &Path, url: &str) -> Result<(), AuthError> {
+    /// A working token of the account for the Teams server at `url`.
+    pub async fn teams_token(&self, data_dir: &Path, url: &str) -> Result<Secret, AuthError> {
         let sign_in = TeamsSignIn::mcp(Path::new(&resolve_path(data_dir)), url)?;
         let account = sign_in.account()?;
-        sign_in.token(&account, false, self.teams.network.as_ref()).await.map(drop)
+        let token = sign_in.token(&account, false, self.teams.network.as_ref()).await?;
+        Ok(token.access_token)
+    }
+
+    /// Whether an account is connected for the Teams server at `url`.
+    pub fn teams_account(&self, data_dir: &Path, url: &str) -> Result<(), AuthError> {
+        TeamsSignIn::mcp(Path::new(&resolve_path(data_dir)), url)?.account().map(drop)
     }
 
     /// Starts a sign-in to the server at `url` for `repo`; an error is for the

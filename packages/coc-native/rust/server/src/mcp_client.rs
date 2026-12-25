@@ -116,7 +116,10 @@ pub(crate) fn servers_of(settings: &Js) -> Vec<Server> {
         let config = serde_json::from_str::<ServerConfig>(&config.stringify()?);
         config
             .map(Server::from)
-            .map_err(|error| eprintln!("[coc-server] cannot use the MCP server {name}: {error}"))
+            // The error could quote the settings, which may hold a token.
+            .map_err(|_| {
+                eprintln!("[coc-server] the settings of the MCP server {name} can't be read")
+            })
             .ok()
     })
     .collect()

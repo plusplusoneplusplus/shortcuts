@@ -147,6 +147,14 @@ fn turn(id: &str, over: impl FnOnce(&mut TurnPerformanceRecord)) -> TurnPerforma
     record
 }
 
+#[test]
+fn its_own_methods_need_stores_but_no_switch() {
+    let stores = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_SETTINGS"];
+    let owned = |key: &str| stores.contains(&key).then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    assert_eq!(registry(&stores, "node").methods(), services::ONLY_HERE);
+}
+
 #[tokio::test]
 async fn left_to_node_without_the_switch_the_store_or_an_open_database() {
     let stores = chat_stores();
@@ -154,11 +162,8 @@ async fn left_to_node_without_the_switch_the_store_or_an_open_database() {
     // The chat database stays in Node.
     assert!(registry(&Stores::default(), "server").handler(USAGE).is_none());
     let registry = registry(&stores, "server");
-    // These exist only here, so no switch turns them on.
-    let only_here =
-        ["coc.v1.ShareService/", "ProjectService/ExportProject", "ProjectService/ImportProject"];
     let mut switched = registry.methods();
-    switched.retain(|method| !only_here.iter().any(|part| method.contains(part)));
+    switched.retain(|method| !services::ONLY_HERE.contains(method));
     assert_eq!(switched, [USAGE, PERFORMANCE, RESTART], "every other method is Node's");
     // Node has not opened the database yet.
     assert_eq!(ask(&registry, USAGE, json!({})).await, Answer::Decline);
