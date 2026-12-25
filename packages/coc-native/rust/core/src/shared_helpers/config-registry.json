@@ -354,6 +354,15 @@
       "hasDefault": true
     },
     {
+      "key": "serve.webSocketOrigins",
+      "default": [],
+      "validator": "serve.webSocketOrigins",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true
+    },
+    {
       "key": "serve.dataDir",
       "default": "~/.coc",
       "value": {
@@ -2536,6 +2545,7 @@
     "agentProviderRouting.auto": "AutoProviderRoutingConfig, ResolvedAutoProviderRoutingConfig",
     "features.chatStylePrompts": "ChatStylePromptOverrides",
     "skills.defaultSkills": "string[]",
-    "skills.globalExtraFolders": "string[]"
+    "skills.globalExtraFolders": "string[]",
+    "serve.webSocketOrigins": "string[]"
   }
 }

@@ -683,7 +683,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let secret =
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
     let gate = stores.phone_ports.as_ref().map(PhonePorts::gate);
-    let front = Front::new(secret.clone(), ready_rx, Arc::clone(&local), gate);
+    let front = Front::new_with_settings(
+        secret.clone(),
+        ready_rx,
+        Arc::clone(&local),
+        gate,
+        stores.settings.clone(),
+    );
     if let Some(ports) = &stores.phone_ports {
         ports.connect(&front);
     }

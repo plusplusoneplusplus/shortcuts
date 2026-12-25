@@ -1253,6 +1253,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         rpcWsServer,
         browserStream,
         storeOwner('page_sockets') === 'server' ? new FrontPageSockets(dataDir) : undefined,
+        () => runtimeConfigService.config.serve.webSocketOrigins,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);

@@ -64,6 +64,23 @@ const CLAUDE_BASE_URL = /^(?:https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-
 
 export function customValidator(key: string): (value: unknown) => string | undefined {
     if (key === 'agentProviderRouting.auto') return validateAutoProviderRouting;
+    if (key === 'serve.webSocketOrigins') return value => {
+        const validOrigin = (origin: unknown) => {
+            if (typeof origin !== 'string' || origin.includes('*') || origin.trim() !== origin) return false;
+            const separator = origin.indexOf('://');
+            const authority = separator < 0 ? '' : origin.slice(separator + 3);
+            if (!authority || /[/?#@]/.test(authority)) return false;
+            try {
+                const url = new URL(origin);
+                return (url.protocol === 'http:' || url.protocol === 'https:')
+                    && Boolean(url.hostname) && !url.username && !url.password
+                    && !url.search && !url.hash && url.pathname === '/';
+            } catch { return false; }
+        };
+        return Array.isArray(value) && value.every(validOrigin)
+            ? undefined
+            : 'serve.webSocketOrigins must be a list of exact http(s) origins without paths, user info, or wildcards';
+    };
     if (key === 'features.chatStylePrompts') return validateChatStylePromptOverrides;
     if (key === 'teamsReactionDelegation.dispatcherSkill') return value => typeof value === 'string' && value.length <= 256
         && (value === '' || /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(value)) ? undefined : 'Select one dispatcher skill by name, not a file path.';
