@@ -34,6 +34,7 @@ use coc_native_core::sandboxes::engine::MovingRepo;
 use coc_native_core::sandboxes::local_files::{fits, LocalFile};
 use coc_native_core::processes::waiting_message::{waiting, Kind, Note};
 use coc_native_core::sqlite::{Database, Error as SqliteError};
+use coc_native_core::store::chat_move::chats_of;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{edit_pending_messages, PendingMessageEdit};
 use coc_native_core::thread_moves::halts::{self, Halts, Late};
@@ -62,7 +63,7 @@ use crate::chat_timers::ChatTimers;
 use crate::live_config::LiveConfig;
 use crate::peer_links::PeerLinks;
 use crate::remote_servers::RemoteServers;
-use crate::rpc::{send_event, Upstream};
+use crate::rpc::{query_and_wait, send_event, Upstream};
 use crate::running_work::{update, RunningWork};
 use crate::sandboxes::{EngineHost, Sandboxes};
 
@@ -729,7 +730,8 @@ impl ThreadMoves {
         hinders.await?.map_or(Ok(()), |why| Err(for_now(why)))
     }
 
-    /// Stops what works in the held sandbox, once it is noted what that is.
+    /// Stops what works in the held sandbox, once it is noted what that is, and
+    /// lets go of its chats' AI sessions.
     async fn halt(&self, of: &str, sandbox: &str) -> Done<()> {
         let of = of.to_owned();
         let stop = self.on_chats(sandbox, move |database, workspace| {
@@ -738,10 +740,28 @@ impl ThreadMoves {
         for chat in stop.await? {
             self.0.parts.running_work.halt(&chat, STOPPED).await.map_err(for_now)?;
         }
-        match self.on_chats(sandbox, halts::runs).await? {
-            true => Err(for_now(WORKING)),
-            false => Ok(()),
+        if self.on_chats(sandbox, halts::runs).await? {
+            return Err(for_now(WORKING));
         }
+        self.leave_sessions(sandbox).await
+    }
+
+    /// Ends the AI processes kept ready for the chats' next turns. They have
+    /// the sessions in memory: one that is still up when the thread comes back
+    /// would go on from there, without what was said elsewhere.
+    async fn leave_sessions(&self, sandbox: &str) -> Done<()> {
+        let chats = self.on_chats(sandbox, |database, workspace| {
+            chats_of(database, workspace).map_err(|error| error.to_string())
+        });
+        let node = &self.reads().map_err(for_now)?.node;
+        for chat in chats.await? {
+            let close = json!({ "chatId": chat, "action": "close" });
+            let closed = query_and_wait(node, "project-chat", &close).await.map_err(for_now)?;
+            if let Some(why) = closed["failed"].as_str() {
+                return Err(for_now(why));
+            }
+        }
+        Ok(())
     }
 
     async fn late(&self, of: &str, sandbox: &str) -> Done<Vec<Late>> {
