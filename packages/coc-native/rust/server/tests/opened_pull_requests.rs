@@ -224,12 +224,16 @@ async fn a_linked_plans_thread_gets_no_watch_until_the_plan_is_stopped() {
         title: "Big".into(),
         repo_url: "https://github.com/acme/app".into(),
         main_branch: "main".into(),
-        parts: vec![part("one", Some("box")), part("two", None)],
+        parts: vec![part("one", Some("rcdd1e3bcfc71a")), part("two", None)],
         chat: None,
         told: None,
         times_told: 0,
     };
     plans.add("group-p", &plan, 0).unwrap();
+    // A thread's id is not its sandbox's.
+    let link = json!({ "id": "rcdd1e3bcfc71a", "sandboxId": "box", "workspaceId": "sandbox-box" });
+    let links = Documents::new(server.database.clone(), "remote-project-chats").unwrap();
+    links.put("group-p", "rcdd1e3bcfc71a", &link.to_string(), 0).unwrap();
     let ran = [(CREATE, "https://github.com/acme/app/pull/7")];
     server.chat("thread", "sandbox-box", json!({}), &ran);
 
