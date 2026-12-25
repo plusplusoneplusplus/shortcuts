@@ -342,16 +342,15 @@ fn windows_runs_taskkill_once_from_the_top_of_the_remaining_tree() {
 
 #[test]
 fn what_is_kept_goes_on_with_what_it_started() {
-    // 201 is a child of the CLI, with a child of its own.
-    for (windows, rows) in [(false, table()), (true, windows_table())] {
-        let child = rows.iter().find(|row| row.pid == 202).unwrap().ppid;
+    for (windows, mut rows) in [(false, table()), (true, windows_table())] {
+        rows.push(row(204, 203, (!windows).then_some(203), "node"));
         let fake = Fake::new(windows, rows);
-        let result =
-            terminate_except(&capture(200, &fake), &HashSet::from([child]), DEFAULT_GRACE, &fake);
+        let mut snapshot = capture(200, &fake);
+        // As `since` in `background_commands` leaves them out.
+        snapshot.members.retain(|row| row.pid < 203);
+        let result = terminate_except(&snapshot, &HashSet::from([203]), DEFAULT_GRACE, &fake);
         assert!(result.survivors.is_empty());
-        let left = fake.pids();
-        assert!(left.contains(&child) && left.contains(&202), "{left:?}");
-        assert!(!left.contains(&200), "{left:?}");
+        assert_eq!(fake.pids(), [&OTHERS[..3], &[203, 204], &OTHERS[3..]].concat());
     }
 }
 
