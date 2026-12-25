@@ -217,12 +217,18 @@ impl Service {
 
     /// Copies every sign-in of the GitHub CLI: each token is read once and
     /// checked with GitHub. CoC never runs `gh` afterwards.
-    pub(super) async fn import_gh_accounts(&self) -> (Vec<Js>, Vec<AccountImportFailure>) {
+    pub(super) async fn import_gh_accounts(
+        &self,
+    ) -> Result<(Vec<Js>, Vec<AccountImportFailure>), Failure> {
         let listed = tokio::task::spawn_blocking(|| {
-            accounts::gh_config_dir().map(|dir| accounts::gh_accounts(&dir)).unwrap_or_default()
+            accounts::gh_config_dir()
+                .map_or_else(|| Ok(Vec::new()), |dir| accounts::gh_accounts(&dir))
         });
         let (mut imported, mut failed) = (Vec::new(), Vec::new());
-        for GhAccount { host, login } in listed.await.unwrap_or_default() {
+        let listed = listed.await.map_err(|error| Failure::Other(error.to_string()))?;
+        let listed =
+            listed.map_err(|message| Failure::GitHub(GitHubAuthError { message, status: None }))?;
+        for GhAccount { host, login } in listed {
             match self.import_gh_account(&host, &login).await {
                 Ok(account) => imported.push(account),
                 Err(failure) => {
@@ -234,7 +240,7 @@ impl Service {
                 }
             }
         }
-        (imported, failed)
+        Ok((imported, failed))
     }
 
     async fn import_gh_account(&self, host: &str, login: &str) -> Result<Js, Failure> {

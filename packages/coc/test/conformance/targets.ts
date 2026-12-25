@@ -33,12 +33,25 @@ import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
 import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
-import { expect, vi } from 'vitest';
+import { afterAll, expect, vi } from 'vitest';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler, type FrontRegistration } from '../../src/server/front-events';
 import { createExecutionServer } from '../../src/server/index';
 import { defaultsInNode, everythingInRust } from '../helpers/rust-switches';
 import { findCocServerBinary, spawnFrontBesideStandIn, type FrontProcess } from '../helpers/stand-in-front';
+
+/**
+ * A home folder of the test file's own, for its servers too: no test reads the
+ * settings and sign-ins of whoever runs the suite. It lies in the real one,
+ * because the server lets every page read the temporary folder.
+ */
+function useOwnHome(): void {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), '.coc-conformance-home-')));
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData', 'Roaming') });
+    for (const folder of ['GH_CONFIG_DIR', 'AZURE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME', 'FREEHAND_HOME']) {delete process.env[folder];}
+    afterAll(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+}
+useOwnHome();
 
 export interface ConformanceTarget {
     /** Shown in test names. */

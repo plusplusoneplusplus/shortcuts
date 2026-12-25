@@ -48,4 +48,10 @@ describe('gh-cli-import', () => {
         fs.writeFileSync(path.join(dir, 'hosts.yml'), 'github.com:\n  users:\n    dana: {}\n  user: dana\n');
         expect(await listGhCliAccounts(dir)).toEqual([{ host: 'github.com', login: 'dana' }]);
     });
+
+    it.skipIf(process.platform === 'win32')('says which file could not be read', async () => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-gh-'));
+        fs.mkdirSync(path.join(dir, 'hosts.yml'));
+        await expect(listGhCliAccounts(dir)).rejects.toThrow(`Could not read the GitHub CLI's ${path.join(dir, 'hosts.yml')}: EISDIR`);
+    });
 });
