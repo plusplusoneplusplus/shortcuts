@@ -109,6 +109,17 @@ service ProjectService {
   rpc RetryLinkedPlanPart(RetryLinkedPlanPartRequest) returns (RetryLinkedPlanPartResponse);
   // DeleteLinkedPlan stops the plan. Its threads and pull requests stay.
   rpc DeleteLinkedPlan(DeleteLinkedPlanRequest) returns (DeleteLinkedPlanResponse);
+
+  // A project's settings as a JSON file (ProjectConfig in
+  // project_config.proto), for coc-server only.
+  rpc ExportProject(ExportProjectRequest) returns (ExportProjectResponse);
+  // ImportProject makes a new project from such a file, or replaces the
+  // settings of an existing one: what the file leaves out goes back to its
+  // default, except that repos are only added or changed, never removed.
+  // INVALID_ARGUMENT names what is wrong with the file, and nothing is saved.
+  // When saving fails partway, a new project is removed again; an existing one
+  // keeps the settings saved so far.
+  rpc ImportProject(ImportProjectRequest) returns (ImportProjectResponse);
 }
 
 message Project {
@@ -1014,3 +1025,80 @@ message DeleteLinkedPlanRequest {
 }
 
 message DeleteLinkedPlanResponse {}
+
+message ExportProjectRequest {
+  string project_id = 1;
+}
+
+message ExportProjectResponse {
+  // "<project name>.project.json".
+  string file_name = 1;
+  // Ends with a newline. The same settings always give the same text.
+  string json = 2;
+  // What the file can't carry.
+  repeated ProjectConfigNote notes = 3;
+}
+
+message ImportProjectRequest {
+  // The file's text.
+  string json = 1;
+  // The project whose settings to replace; empty = make a new project.
+  string project_id = 2;
+  // Where the file's folders are on this server: absolute paths by
+  // ProjectConfigRepo.name. A folder missing here is left out, unless the
+  // project already has a folder of that name.
+  map<string, string> folders = 3;
+  // Check the file and answer what would change, but save nothing.
+  bool validate_only = 4;
+}
+
+message ImportProjectResponse {
+  // The project as saved; unset with validate_only.
+  Project project = 1;
+  // What is different from the project before, or from an empty project.
+  repeated ProjectConfigChange changes = 2;
+  // What this server lacks. The import works without it, as each kind says.
+  repeated ProjectConfigNote notes = 3;
+  // The changed commands that new sandboxes will run, whole, for the user to
+  // read first. repo_url holds a folder's name for a folder.
+  repeated RepoSetup setup_commands = 4;
+}
+
+message ProjectConfigChange {
+  // The setting's name in the file, for example "instructions" or "repos".
+  string setting = 1;
+  // Which one, in "repos" (URL or folder name), "accounts" (host) and
+  // "plugins" (plugin id); empty for the other settings.
+  string item = 2;
+  // The value as JSON, as the file writes it; empty = the default.
+  string before = 3;
+  string after = 4;
+}
+
+enum ProjectConfigNoteKind {
+  PROJECT_CONFIG_NOTE_KIND_UNSPECIFIED = 0;
+  // A folder without a repo URL. Export: the file has no path. Import: it is
+  // left out until its place here is given.
+  PROJECT_CONFIG_NOTE_KIND_FOLDER = 1;
+  // A secret of the environment `detail`. Export: the file has no value.
+  // Import: its value has to be entered here.
+  PROJECT_CONFIG_NOTE_KIND_SECRET = 2;
+  // The remote server new chats run on. Export: it is gone, or never answered.
+  // Import: it isn't connected here, so chats run in the project's folders.
+  PROJECT_CONFIG_NOTE_KIND_SERVER = 3;
+  // Import: the account isn't signed in here on the host `detail`, so CoC
+  // picks one.
+  PROJECT_CONFIG_NOTE_KIND_ACCOUNT = 4;
+  // Import: the plugin isn't installed here, so its switch is left out.
+  PROJECT_CONFIG_NOTE_KIND_PLUGIN = 5;
+  // Import: the file isn't in the checkout here of the repo or folder
+  // `detail`, so it isn't pinned.
+  PROJECT_CONFIG_NOTE_KIND_PINNED_FILE = 6;
+}
+
+message ProjectConfigNote {
+  ProjectConfigNoteKind kind = 1;
+  // The folder, secret, server, login, plugin id or file.
+  string name = 2;
+  string detail = 3;
+}

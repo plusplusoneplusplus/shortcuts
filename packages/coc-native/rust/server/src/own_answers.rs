@@ -57,6 +57,7 @@ use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
 use crate::running_work::head;
+use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
@@ -721,13 +722,15 @@ impl OwnAnswers {
         }
     }
 
-    /// `schedule-context`; `None` when the schedules are left to Node.
+    /// `schedule-context`, asked while the schedules' clocks are left to Node.
     async fn schedule_context(&self, body: &Value) -> Option<Result<Value, String>> {
-        let schedules = self.schedules.as_ref()?;
-        Some(match self.repos(Vec::new()).await {
-            Ok(repos) => schedules.context(body, repos, &self.data_dir, time_zone()).await,
-            Err(error) => Err(error),
-        })
+        let scope = serde_json::from_value(body.clone()).ok()?;
+        let runs = self.stores.schedule_runs.clone();
+        match own_context(runs, self.stores.chats.as_ref()?, scope).await {
+            Ok(context) => Some(Ok(json!(context))),
+            Err(Answer::Decline) => None,
+            Err(_) => Some(Err("the schedules' runs could not be read".to_owned())),
+        }
     }
 
     /// A project came, changed or went: the chats of its repos move into it or
@@ -1013,8 +1016,9 @@ fn temp_dir() -> String {
 /// The zone this computer is in, `TZ` first, named as Node's
 /// `serverTimeZone()` names it.
 pub(crate) fn time_zone() -> String {
-    let named =
-        std::env::var("TZ").ok().filter(|zone| zone.contains('/') && !zone.starts_with([':', '/']));
+    let named = std::env::var("TZ")
+        .ok()
+        .filter(|zone| zone == "UTC" || (zone.contains('/') && !zone.starts_with([':', '/'])));
     let zone =
         named.or_else(|| iana_time_zone::get_timezone().ok()).unwrap_or_else(|| "UTC".into());
     node_zone_name(&zone).to_owned()
