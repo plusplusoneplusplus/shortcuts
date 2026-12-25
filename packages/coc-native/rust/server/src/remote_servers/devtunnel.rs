@@ -259,3 +259,38 @@ impl RemoteServers {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat_database::ChatDatabase;
+    use crate::remote_servers::Options;
+
+    /// One thread, so the check that listing starts only runs once this waits.
+    #[tokio::test]
+    async fn a_tunnel_lost_while_the_servers_are_listed_waits_for_its_retry() {
+        let options = Options { devtunnel: "no-such-devtunnel".into(), ..Options::default() };
+        let servers = RemoteServers::new(ChatDatabase::default(), options);
+        let text = |key, value| (key, Js::str(value));
+        let box_of = vec![text("id", "one"), text("kind", "devtunnel"), text("tunnelId", "box")];
+        servers.records().push(Js::obj(box_of));
+        let child = {
+            let core = &mut servers.tunnels().core;
+            let generation = core.connect("box", false).unwrap().generation;
+            core.begin_attempt("box", now());
+            let list = core.port_list("box", generation, "1 http coc", "");
+            assert!(core.attempt_succeeded("box", generation, 1.0, None, now()).current);
+            list.child.unwrap()
+        };
+
+        assert_eq!(servers.list()[0].prop("status"), Js::str("online"));
+        servers.tunnels().core.child_exit("box", child, Some(1.0), None, now());
+        while !servers.runtime().claim_listed_probe("one", now(), 0.0) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let state = servers.tunnel_state("box");
+        assert_eq!(state.prop("status"), Js::str("failed"));
+        let error = state.prop("lastError").js_string();
+        assert!(error.starts_with("devtunnel connect exited"), "{error}");
+    }
+}

@@ -77,6 +77,7 @@ mod own_browser;
 mod own_canvases;
 mod own_cards;
 mod own_changes;
+mod own_chat_activity;
 pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
@@ -173,6 +174,7 @@ pub mod turn_writes;
 pub mod turns;
 mod usage_limits;
 pub mod voice;
+pub mod warmth;
 pub mod watch_checks;
 pub mod web_pages;
 pub mod websocket;
@@ -338,7 +340,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         let settings = CliSettings::for_process(entry).ok_or("the home folder is not known")?;
         let home = settings.home.clone();
         Some(Arc::new(CopilotProvider::new(
-            CopilotClis::new(settings),
+            CopilotClis::new(settings, chats.warmth().clone()),
             chats.clone(),
             home,
             wsl.clone(),
@@ -897,9 +899,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.start_extensions(&command.node).await;
                         answers.begin().await;
                         own = Some(answers);
-                        eprintln!("[coc-server] ready, without Node, so these are missing:");
-                        for line in missing() {
-                            eprintln!("[coc-server]   - {line}");
+                        eprintln!("[coc-server] ready, without Node");
+                        let missing = missing();
+                        if !missing.is_empty() {
+                            eprintln!(
+                                "[coc-server] missing is what these leave to Node: {}",
+                                missing.join(", ")
+                            );
                         }
                         continue;
                     }

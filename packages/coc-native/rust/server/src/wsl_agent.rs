@@ -248,12 +248,11 @@ impl WslAgents {
         provider: &'static str,
         folder: &str,
     ) -> Result<Option<Arc<WslAgent>>, String> {
-        let context = Host { win32: false, default_distro: None }.resolve_context(Some(folder));
-        let ExecutionContext::Wsl { distro: Some(name), linux_working_directory: cwd, .. } =
-            context
-        else {
-            return Ok(None);
-        };
+        self.find_with(provider, folder, self.ask_version(provider, folder)).await
+    }
+
+    /// The version to run in WSL for `folder`; `None` when it isn't a sandbox's.
+    async fn ask_version(&self, provider: &str, folder: &str) -> Result<Option<String>, String> {
         let node = self.0.node.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let node = node.ok_or("The Node server is not up yet.")?;
         let asked = json!({ "provider": provider, "folder": folder });
@@ -263,9 +262,25 @@ impl WslAgents {
         if let Some(error) = answer["error"].as_str() {
             return Err(error.to_owned());
         }
-        let Some(version) = answer["version"].as_str() else { return Ok(None) };
+        Ok(answer["version"].as_str().map(str::to_owned))
+    }
+
+    /// [`find`](Self::find) with the answer of `version` for the version.
+    pub async fn find_with(
+        &self,
+        provider: &'static str,
+        folder: &str,
+        version: impl Future<Output = Result<Option<String>, String>>,
+    ) -> Result<Option<Arc<WslAgent>>, String> {
+        let context = Host { win32: false, default_distro: None }.resolve_context(Some(folder));
+        let ExecutionContext::Wsl { distro: Some(name), linux_working_directory: cwd, .. } =
+            context
+        else {
+            return Ok(None);
+        };
+        let Some(version) = version.await? else { return Ok(None) };
         let distro = self.0.distros.get(name.clone(), self.probe(&name)).await?;
-        let program = self.program(provider, version, &distro).await?;
+        let program = self.program(provider, &version, &distro).await?;
         Ok(Some(Arc::new(WslAgent {
             agents: self.clone(),
             provider,

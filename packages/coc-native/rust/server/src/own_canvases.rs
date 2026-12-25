@@ -251,12 +251,11 @@ impl OwnCanvases {
             if refresh {
                 update.push(("refreshOnly", Js::Bool(true)));
             }
-            if let Some(live) = this.0.chats.live_turns().get(&chat) {
-                live.publish(Js::obj(vec![
-                    ("type", Js::str("canvas-updated")),
-                    ("canvasUpdate", Js::obj(update)),
-                ]));
-            }
+            let event = Js::obj(vec![
+                ("type", Js::str("canvas-updated")),
+                ("canvasUpdate", Js::obj(update)),
+            ]);
+            this.0.chats.live_turns().tell(&chat, event);
         });
     }
 

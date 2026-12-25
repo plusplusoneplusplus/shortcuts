@@ -98,7 +98,7 @@ fn from_json(value: &Json) -> Js {
     Js::parse(&value.stringify()).unwrap_or(Js::Undef)
 }
 
-fn json_of(value: &Js) -> Option<Json> {
+pub(crate) fn json_of(value: &Js) -> Option<Json> {
     Json::parse(&value.stringify()?)
 }
 

@@ -639,6 +639,13 @@ async fn looks_up_what_the_tools_of_projects_ask() {
     }
     let threads = server.operation("t", "threads.sandboxLinks", json!([])).await;
     assert_eq!(threads["ok"].as_array().unwrap().len(), 2, "{threads}");
+    let threads = server.operation("t", "threads.list", json!(["group-app"])).await;
+    assert!(
+        threads["ok"].as_array().unwrap().iter().any(|row| {
+            row["title"] == "away" && row["serverId"] == "far" && row["processId"] == "gone"
+        }),
+        "{threads}"
+    );
     let tier = server.operation("t", "providers.tier", json!(["codex", "high"])).await;
     assert_eq!(tier["ok"]["model"], "gpt-5-codex", "{tier}");
     let off = server.operation("t", "providers.validate", json!(["codex"])).await;
