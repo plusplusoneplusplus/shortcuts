@@ -76,8 +76,8 @@ function ServerBrowserTab({ chat, ...props }: ServerBrowserTabProps) {
 }
 
 function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
-    const { connected, off, tabs, comments, apps, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
-    const unavailableAtAddress = !connected && !off && tabs === null && !isLoopbackUrl(window.location.origin);
+    const { connected, initialConnectionFailed, off, tabs, comments, apps, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+    const unavailableAtAddress = initialConnectionFailed && !off && !isLoopbackUrl(window.location.origin);
     const showsApp = viewId === appViewId(connection.chat.processId);
     // The page of an app that does not run is dead.
     const tab = showsApp && app?.status !== 'running' ? undefined : tabs?.find(candidate => candidate.id === viewId);

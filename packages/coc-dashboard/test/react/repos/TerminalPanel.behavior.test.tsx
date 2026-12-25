@@ -12,6 +12,7 @@ const terminalWebSocketMock = vi.hoisted(function () { return ({
     sendResize: vi.fn(),
     status: 'closed' as 'closed' | 'connecting' | 'open',
     hasConnected: false,
+    initialConnectionFailed: false,
     onData: null as null | ((data: string) => void),
 }); });
 
@@ -55,6 +56,7 @@ vi.mock('../../../src/react/features/terminal/hooks/useTerminalWebSocket', funct
     useTerminalWebSocket: function () { return ({
         status: terminalWebSocketMock.status,
         hasConnected: terminalWebSocketMock.hasConnected,
+        initialConnectionFailed: terminalWebSocketMock.initialConnectionFailed,
         connect: terminalWebSocketMock.connect,
         disconnect: terminalWebSocketMock.disconnect,
         sendInput: terminalWebSocketMock.sendInput,
@@ -90,6 +92,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     terminalWebSocketMock.status = 'closed';
     terminalWebSocketMock.hasConnected = false;
+    terminalWebSocketMock.initialConnectionFailed = false;
     terminalWebSocketMock.onData = null;
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
     vi.stubGlobal('MutationObserver', MockMutationObserver);
@@ -106,16 +109,26 @@ describe('TerminalPanel Enter restart', () => {
         await waitFor(() => expect(term.focus).toHaveBeenCalledTimes(2));
     });
 
-    it('shows the unavailable-address notice until the terminal connects from a non-local page', async () => {
+    it('shows the unavailable-address notice after an initial failure until a later connection succeeds', async () => {
         vi.stubGlobal('location', { origin: 'https://ubuntu-arm.example.ts.net' });
         const view = renderTerminalPanel();
 
+        expect(screen.queryByTestId('terminal-unavailable-at-address')).toBeNull();
+
+        terminalWebSocketMock.status = 'connecting';
+        view.rerender(<TerminalPanel sessionId="client-session" workspaceId="ws-123" isActive={false} />);
+        expect(screen.queryByTestId('terminal-unavailable-at-address')).toBeNull();
+
+        terminalWebSocketMock.status = 'closed';
+        terminalWebSocketMock.initialConnectionFailed = true;
+        view.rerender(<TerminalPanel sessionId="client-session" workspaceId="ws-123" isActive={false} />);
         expect(screen.getByTestId('terminal-unavailable-at-address')).toHaveTextContent(
             "The terminal isn't available at this address. Open CoC on the computer it runs on, at localhost.",
         );
-        await waitFor(() => expect(terminalWebSocketMock.connect).toHaveBeenCalled());
 
         terminalWebSocketMock.hasConnected = true;
+        terminalWebSocketMock.initialConnectionFailed = false;
+        terminalWebSocketMock.status = 'open';
         view.rerender(
             <TerminalPanel sessionId="client-session" workspaceId="ws-123" isActive={false} />,
         );

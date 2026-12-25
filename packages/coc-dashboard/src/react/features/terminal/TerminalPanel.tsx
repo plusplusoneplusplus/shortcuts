@@ -111,7 +111,7 @@ export function TerminalPanel({
     const fitAddonRef = useRef<FitAddon | null>(null);
     const attachSessionId = connectionMode === 'attach' ? serverSessionId : undefined;
 
-    const { connect, disconnect, sendInput, sendResize, hasConnected } = useTerminalWebSocket({
+    const { connect, disconnect, sendInput, sendResize, initialConnectionFailed } = useTerminalWebSocket({
         routingRef,
         onConnect: onConnected,
         onMessage: (msg) => {
@@ -177,7 +177,7 @@ export function TerminalPanel({
     }, [clipboard]);
 
     const closeMenu = useCallback(() => setMenu(null), []);
-    const unavailableAtAddress = !hasConnected && !isLoopbackUrl(window.location.origin);
+    const unavailableAtAddress = initialConnectionFailed && !isLoopbackUrl(window.location.origin);
 
     // Initialize xterm.js once on mount
     useEffect(() => {

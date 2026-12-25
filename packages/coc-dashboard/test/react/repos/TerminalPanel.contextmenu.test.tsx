@@ -62,6 +62,7 @@ vi.mock('../../../src/react/features/terminal/hooks/useTerminalWebSocket', funct
     useTerminalWebSocket: function () { return ({
         status: 'closed',
         hasConnected: false,
+        initialConnectionFailed: false,
         connect: terminalWebSocketMock.connect,
         disconnect: terminalWebSocketMock.disconnect,
         sendInput: terminalWebSocketMock.sendInput,

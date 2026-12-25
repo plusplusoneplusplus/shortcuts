@@ -20,6 +20,8 @@ export interface ServerBrowserChat {
 
 export interface ServerBrowserSnapshot {
     connected: boolean;
+    /** The first connection closed before the server sent its initial tab list. */
+    initialConnectionFailed: boolean;
     /** The server turned its own browser off; a chat that comes on screen while it is on connects again. */
     off: boolean;
     /** Null until the server first answers. */
@@ -54,7 +56,7 @@ const SHARE_MS = 60_000;
 const signInKeys = new Map<string, string>();
 
 export class ServerBrowserConnection {
-    private snapshot: ServerBrowserSnapshot = { connected: false, off: false, tabs: null, comments: false, apps: false, app: null };
+    private snapshot: ServerBrowserSnapshot = { connected: false, initialConnectionFailed: false, off: false, tabs: null, comments: false, apps: false, app: null };
     private readonly listeners = new Set<() => void>();
     private readonly messageListeners = new Set<(message: ServerBrowserMessage) => void>();
     private socket?: WebSocket;
@@ -170,7 +172,7 @@ export class ServerBrowserConnection {
             const message = JSON.parse(event.data as string) as BrowserStreamServerMessage;
             if (message.type === 'tabs') {
                 this.retryMs = 1000;
-                this.update({ connected: true, off: false, tabs: message.tabs, comments: message.comments === true, apps: message.apps === true });
+                this.update({ connected: true, initialConnectionFailed: false, off: false, tabs: message.tabs, comments: message.comments === true, apps: message.apps === true });
             } else if (message.type === 'app') {
                 const { type: _type, ...app } = message;
                 this.update({ app });
@@ -180,7 +182,11 @@ export class ServerBrowserConnection {
             if (this.socket !== socket) return;
             this.socket = undefined;
             const off = event.code === BROWSER_STREAM_OFF;
-            this.update({ connected: false, off });
+            this.update({
+                connected: false,
+                initialConnectionFailed: off ? false : this.snapshot.initialConnectionFailed || this.snapshot.tabs === null,
+                off,
+            });
             if (off) return;
             this.retry = setTimeout(() => this.connect(), this.retryMs);
             this.retryMs = Math.min(this.retryMs * 2, MAX_RETRY_MS);

@@ -153,6 +153,23 @@ describe('useTerminalWebSocket', () => {
         expect(result.current.hasConnected).toBe(true);
     });
 
+    it('shows an initial failure while retrying and clears it after a later connection succeeds', () => {
+        const { result } = renderHook(() => useTerminalWebSocket({ onMessage: vi.fn() }));
+        act(() => { result.current.connect('ws-123', 80, 24); });
+        expect(result.current.status).toBe('connecting');
+        expect(result.current.initialConnectionFailed).toBe(false);
+
+        act(() => { MockWebSocket.last.onclose?.(); });
+        expect(result.current.initialConnectionFailed).toBe(true);
+
+        act(() => { vi.advanceTimersByTime(1100); });
+        expect(result.current.status).toBe('connecting');
+        expect(result.current.initialConnectionFailed).toBe(true);
+        act(() => { MockWebSocket.last._open(); });
+        expect(result.current.initialConnectionFailed).toBe(false);
+        expect(result.current.hasConnected).toBe(true);
+    });
+
     it('sends terminal-create message on open', () => {
         const { result } = renderHook(() =>
             useTerminalWebSocket({ onMessage: vi.fn() }),
