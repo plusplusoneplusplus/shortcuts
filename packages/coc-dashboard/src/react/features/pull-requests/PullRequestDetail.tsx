@@ -75,6 +75,9 @@ const MERGE_BLOCK_TEXT: Record<MergeBlock, string> = {
     conflicts: 'pullRequests.mergeBlockedConflicts',
     checksFailing: 'pullRequests.mergeBlockedChecksFailing',
     checksRunning: 'pullRequests.mergeBlockedChecksRunning',
+    checksLoading: 'pullRequests.mergeBlockedChecksLoading',
+    checksUnavailable: 'pullRequests.mergeBlockedChecksUnavailable',
+    blocked: 'pullRequests.mergeBlockedByRules',
 };
 
 const EMPTY_FILES: FileChange[] = [];
@@ -335,7 +338,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         onBack();
     };
 
-    const blockedBy = pr ? mergeBlock(pr, checks) : null;
+    const blockedBy = pr ? mergeBlock(pr, checks, checksError !== null, refreshing) : null;
 
     async function handleMerge(options: { method: MergeMethod; deleteSourceBranch: boolean }) {
         if (!pr || merging) return;

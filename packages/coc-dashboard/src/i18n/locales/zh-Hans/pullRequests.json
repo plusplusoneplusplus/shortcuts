@@ -233,5 +233,8 @@
     "mergeBlockedDraft": "仍是草稿",
     "mergeBlockedConflicts": "存在冲突",
     "mergeBlockedChecksFailing": "检查未通过",
-    "mergeBlockedChecksRunning": "检查仍在运行"
+    "mergeBlockedChecksRunning": "检查仍在运行",
+    "mergeBlockedChecksUnavailable": "无法加载检查",
+    "mergeBlockedByRules": "被仓库规则阻止",
+    "mergeBlockedChecksLoading": "正在加载检查…"
 }

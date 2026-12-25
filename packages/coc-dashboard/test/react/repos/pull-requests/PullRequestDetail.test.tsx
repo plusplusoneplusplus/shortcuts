@@ -1040,20 +1040,58 @@ describe('merge', () => {
         expect(screen.getByTestId('pr-merge-confirm')).toBeDisabled();
     });
 
-    it.each([
+    it.each<[string, any, any, string]>([
         ['a draft', { status: 'draft', isDraft: true }, [], 'Still a draft'],
         ['a merged pull request', { status: 'merged' }, [], 'Not open'],
         ['a closed pull request', { status: 'closed' }, [], 'Not open'],
         ['conflicts', { mergeability: { state: 'conflicting' } }, [], 'Has conflicts'],
         ['failing checks', {}, [{ id: 'c1', name: 'build', status: 'failure' }], 'Checks are failing'],
         ['running checks', {}, [{ id: 'c1', name: 'build', status: 'running' }], 'Checks are still running'],
+        ['checks that could not be loaded', {}, 'error', 'Checks could not be loaded'],
+        ['repository rules', { mergeability: { state: 'blocked' } }, [], "Blocked by the repository's rules"],
     ])('disables Merge with a reason for %s', async (_name, overrides, checks, reason) => {
         mockDetailFetch({ pr: makePr(overrides), checks });
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
-        if (checks.length) await waitFor(() => expect(vi.mocked(global.fetch).mock.calls.some(([i]) => String(i).endsWith('/ListPullRequestChecks'))).toBe(true));
+        if (checks.length || checks === 'error') await waitFor(() => expect(vi.mocked(global.fetch).mock.calls.some(([i]) => String(i).endsWith('/ListPullRequestChecks'))).toBe(true));
         await openMenu();
         await waitFor(() => expect(screen.getByTestId('pr-merge')).toBeDisabled());
         expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent(reason);
+    });
+
+    it('keeps Merge disabled while a refresh is still loading the checks', async () => {
+        mockDetailFetch({ pr: makePr(), checks: [{ id: 'c1', name: 'build', status: 'success' }] });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        expect(screen.getByTestId('pr-merge')).toBeEnabled();
+
+        const answer = global.fetch;
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        global.fetch = vi.fn().mockImplementation(async (input: any, init: any) => {
+            if (String(input).endsWith('/ListPullRequestChecks')) await gate;
+            return (answer as any)(input, init);
+        });
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        expect(screen.getByTestId('pr-merge')).toBeDisabled();
+        expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent('Loading checks…');
+
+        await act(async () => { release(); });
+        await waitFor(() => expect(screen.getByTestId('pr-merge')).toBeEnabled());
+        expect(screen.queryByTestId('pr-merge-disabled-reason')).not.toBeInTheDocument();
+    });
+
+    it('disables an enabled Merge when a refresh cannot load the checks', async () => {
+        mockDetailFetch({ pr: makePr(), checks: [{ id: 'c1', name: 'build', status: 'success' }] });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        expect(screen.getByTestId('pr-merge')).toBeEnabled();
+        mockDetailFetch({ pr: makePr(), checks: 'error' });
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        await waitFor(() => expect(screen.getByTestId('pr-checks-error')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        expect(screen.getByTestId('pr-merge')).toBeDisabled();
+        expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent('Checks could not be loaded');
     });
 });

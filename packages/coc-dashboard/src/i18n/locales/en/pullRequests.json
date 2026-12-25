@@ -247,5 +247,8 @@
     "mergeBlockedDraft": "Still a draft",
     "mergeBlockedConflicts": "Has conflicts",
     "mergeBlockedChecksFailing": "Checks are failing",
-    "mergeBlockedChecksRunning": "Checks are still running"
+    "mergeBlockedChecksRunning": "Checks are still running",
+    "mergeBlockedChecksUnavailable": "Checks could not be loaded",
+    "mergeBlockedByRules": "Blocked by the repository's rules",
+    "mergeBlockedChecksLoading": "Loading checks…"
 }
