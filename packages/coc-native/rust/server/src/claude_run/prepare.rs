@@ -26,7 +26,8 @@ use serde_json::{json, Map, Value};
 use super::{LiveRequest, Request};
 use crate::agent_catalog::Launch;
 use crate::chat_turns::{Compaction, Prepared};
-use crate::one_shot::Question;
+use crate::one_shot::{Question, TEXT_ONLY_INSTRUCTIONS};
+use crate::own_answers::temp_dir;
 use crate::turn_writes::Reply;
 use crate::wsl_agent::{host_folder, Launch as Launched, WslAgent};
 
@@ -68,7 +69,7 @@ impl Host {
         Self {
             env: env.filter_map(|(key, value)| Some((text(key)?, text(value)?.into()))).collect(),
             home: std::env::home_dir().unwrap_or_default(),
-            temp: std::env::temp_dir(),
+            temp: temp_dir().into(),
         }
     }
 
@@ -296,7 +297,7 @@ fn start(
     sdk_version: &str,
     system_prompt: Option<&SystemPrompt>,
     (folder, wsl): (Option<&str>, Option<&WslAgent>),
-    hook: &str,
+    hook: Option<&str>,
 ) -> Result<(ClaudeSpawnOptions, String), String> {
     if let Some(wsl) = wsl {
         for key in ["additionalDirectories", "plugins", "settings"] {
@@ -338,7 +339,8 @@ fn start(
         agent_rules::run("claude.systemPrompt", &Js::obj(vec![("prompt", system_prompt)]))?;
     let mut initialize: Value =
         serde_json::from_str(&fields.to_json()).map_err(|error| error.to_string())?;
-    initialize["hooks"] = json!({ hook: [{ "hookCallbackIds": ["hook_0"] }] });
+    initialize["hooks"] =
+        hook.map_or_else(|| json!({}), |hook| json!({ hook: [{ "hookCallbackIds": ["hook_0"] }] }));
     Ok((launch, initialize.to_string()))
 }
 
@@ -352,11 +354,13 @@ pub(super) enum Asker<'a> {
 /// servers.
 pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, String> {
     let host = Host::this();
+    let text_only = asked.text_only.then_some(TEXT_ONLY_INSTRUCTIONS);
+    let instructions = text_only.or(asked.instructions.as_deref());
     let plan = plan_session(&SessionInput {
         model: asked.model.clone(),
         reasoning_effort: asked.effort.clone(),
         mode: asked.mode.map(str::to_owned),
-        system_message: asked.instructions.clone(),
+        system_message: instructions.map(str::to_owned),
         system_message_mode: Some("replace".to_owned()),
         home_dir: host.home.to_string_lossy().into_owned(),
         temp_dir: host.temp.to_string_lossy().into_owned(),
@@ -365,14 +369,14 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         ..SessionInput::default()
     });
     let session_id = uuid::Uuid::new_v4().to_string();
-    let options = json!({
+    let mut options = json!({
         "sessionId": session_id,
         "allowedTools": if asked.only_reads { Vec::new() } else { plan.ask_mode_allowed_tools },
         "disallowedTools": plan.disallowed_tools,
         "additionalDirectories": plan.additional_directories,
         "model": plan.model,
         "effort": plan.effort,
-        "tools": match &asked.instructions {
+        "tools": match instructions {
             Some(_) => json!([]),
             None if asked.only_reads => json!(["Read", "Grep", "Glob"]),
             None => Value::Null,
@@ -383,8 +387,16 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         "permissionMode": if asked.only_reads { "dontAsk" } else { plan.permission_mode },
         "allowDangerouslySkipPermissions": plan.allow_dangerously_skip_permissions,
     });
+    if asked.text_only {
+        for key in ["allowedTools", "additionalDirectories"] {
+            options[key] = json!([]);
+        }
+        options["permissionMode"] = "default".into();
+        options["safeMode"] = true.into();
+        options["persistSession"] = false.into();
+    }
     let options = options.as_object().cloned().unwrap_or_default();
-    let (command, env, sdk_version) = match asker {
+    let (command, mut env, sdk_version) = match asker {
         Asker::Catalog(launch) => {
             let env = launch.env().into_iter().map(|(key, value)| (key, value.into())).collect();
             ((launch.command.as_str(), &launch.args[..]), env, &launch.sdk_version)
@@ -394,7 +406,14 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
             ((cli.command.as_str(), &[][..]), env, &cli.sdk_version)
         }
     };
-    let folder = asked.folder.as_deref();
+    let temp = host.temp.to_string_lossy();
+    let mut folder = asked.folder.as_deref();
+    if asked.text_only {
+        folder = Some(&temp);
+        env.insert("CLAUDE_CODE_DISABLE_THINKING".into(), "1".into());
+        // Claude Code otherwise spends a second request on a title of its own.
+        env.insert("CLAUDE_CODE_DISABLE_TERMINAL_TITLE".into(), "1".into());
+    }
     let (launch, initialize) = start(
         command,
         options,
@@ -402,7 +421,7 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         sdk_version,
         plan.system_prompt.as_ref(),
         (folder, None),
-        AFTER_TOOL,
+        (!asked.text_only).then_some(AFTER_TOOL),
     )?;
     Ok(Request {
         launch,
@@ -414,7 +433,7 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         permissions: false,
         inventory: false,
         usage: false,
-        text_only: false,
+        text_only: asked.text_only,
         idle_timeout_ms: 0.0,
         drain_cap: host.drain_cap(asked.limit.as_millis() as f64)?,
         context_usage_timeout: host.context_usage_timeout()?,
@@ -467,7 +486,7 @@ pub(super) fn compact(
         None,
         // The CLI finds the session by the folder it is in.
         (Some(&asked.working_directory), wsl),
-        "PostCompact",
+        Some("PostCompact"),
     )?;
     Ok(Compact { launch, initialize, context_usage_timeout: host.context_usage_timeout()? })
 }
@@ -547,7 +566,7 @@ pub(super) fn ready(
         &cli.sdk_version,
         plan.system_prompt.as_ref(),
         (Some(&settings.working_directory), wsl.as_deref()),
-        AFTER_TOOL,
+        Some(AFTER_TOOL),
     )?;
 
     // A pinned chat's CLI goes on only with everything it was started with but
@@ -633,6 +652,26 @@ mod tests {
         write("repo/.claude/settings.json", json!("damaged"));
         let ids = native_plugins(&dir.path().join("config"), &dir.path().join("repo"));
         assert_eq!(ids, ["a@m", "b@m", "c@m"]);
+    }
+
+    #[test]
+    fn a_text_only_question_has_no_tools_and_no_folder() {
+        let cli = Cli { command: "/cli/claude".into(), ..Cli::default() };
+        let asked = |text_only| Question { prompt: "hi".into(), text_only, ..Question::default() };
+        let made = question(&Asker::Turns(&cli), &asked(true)).unwrap();
+        let args = &made.launch.args;
+        assert_eq!(args[..2], ["--tools", ""]);
+        for arg in ["--safe-mode", "--permission-mode=default", "--no-session-persistence"] {
+            assert!(args.iter().any(|given| given == arg), "{args:?}");
+        }
+        assert_eq!(made.launch.cwd, Some(temp_dir()));
+        let env = made.launch.env.unwrap();
+        for name in ["CLAUDE_CODE_DISABLE_THINKING", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] {
+            assert!(env.contains(&(name.into(), "1".into())), "{name}");
+        }
+        assert!(made.initialize.unwrap().contains(TEXT_ONLY_INSTRUCTIONS));
+        let other = question(&Asker::Turns(&cli), &asked(false)).unwrap();
+        assert!(!other.launch.args.iter().any(|arg| arg == "--tools"));
     }
 
     #[test]

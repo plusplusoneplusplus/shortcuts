@@ -26,10 +26,7 @@ const ORIGIN = 'https://github.com/acme/app.git', ELSEWHERE = 'ssh://git@127.0.0
  * What still needs Node, as coc-server's log names it. Whoever moves one takes its line out. Never add
  * one for something new: give it an answer in coc-server.
  */
-const STILL_NODES = [
-    'the query dreams-enabled',
-    'the query dreams-idle',
-];
+const STILL_NODES: string[] = [];
 
 type Loose = any;
 /** What the calls so far made, by a name of the test's own. */

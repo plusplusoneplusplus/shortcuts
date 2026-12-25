@@ -54,6 +54,7 @@ use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_comments;
+use crate::own_dreams::OwnDreams;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
@@ -69,7 +70,7 @@ use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
 use crate::rpc::Upstream;
-use crate::running_work::head;
+use crate::running_work::{head, RunningWork};
 use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
 use crate::services::chat_reads::blocking;
@@ -159,6 +160,7 @@ pub struct OwnAnswers {
     pub(crate) browser: OwnBrowser,
     phones: OwnPhones,
     pub(crate) canvases: Option<OwnCanvases>,
+    dreams: Option<OwnDreams>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
 }
@@ -202,6 +204,7 @@ impl OwnAnswers {
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
+            dreams: OwnDreams::new(&stores, queues.clone(), changes.clone(), &data_dir),
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
@@ -426,6 +429,9 @@ impl OwnAnswers {
             "chat-act" => return self.act(body).await,
             // The queue's own signal has ended the work around the turn too.
             "queue-stop-work" => Ok(json!({})),
+            "dreams-enabled" | "dreams-idle" | "dreams-enqueue" | "dream-run-changed" => {
+                return self.dreams.as_ref()?.answer(name, body).await;
+            }
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "kusto-run" => self.turn_tools.kusto_run(body).await,
@@ -823,6 +829,10 @@ impl OwnAnswers {
         if self.chat_apps.hear(name, body).await.is_some() {
             return true;
         }
+        // The status line of the chat is written and the commands counted here.
+        if name == "background-commands" {
+            return true;
+        }
         if name == "turn-tools-ended" {
             self.turn_tools.ended(body).await;
             return true;
@@ -1171,6 +1181,7 @@ impl OwnAnswers {
             "dashboardBuild": self.dashboard_build().await?,
             "bindAddress": self.host,
             "timeZone": time_zone(),
+            "runningBackgroundCommands": self.stores.running_work.as_ref().map_or(0, RunningWork::total),
         }))
     }
 }
@@ -1241,7 +1252,7 @@ impl Build {
 }
 
 /// `os.tmpdir()`.
-fn temp_dir() -> String {
+pub(crate) fn temp_dir() -> String {
     let dir = if cfg!(windows) {
         std::env::temp_dir().to_string_lossy().into_owned()
     } else {
