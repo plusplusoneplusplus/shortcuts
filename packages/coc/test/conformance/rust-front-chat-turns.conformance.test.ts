@@ -683,6 +683,20 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(JSON.stringify(seen)).toContain('steered: hurry up');
     }, 60_000);
 
+    it.each(['copilot', 'claude', 'codex'])('takes a message sent while the agent of a %s chat starts', async provider => {
+        // What is stored depends on whether the agent was ready first.
+        const said = await Promise.all(hosts.map(async host => {
+            const id = await host.create('please wait', ChatMode.UNSPECIFIED, provider);
+            await until(() => expect(host.chat(id).status).toBe('running'));
+            // Its session is not known yet.
+            await host.client(ChatService).sendMessage({ chatId: id, text: 'hurry up', workspaceId: REPO, delivery: DeliveryMode.STEER });
+            await host.settled(id, 'completed', 3);
+            return words(host, id);
+        }));
+        expect(said[1]).toEqual(said[0]);
+        expect(JSON.stringify(said)).toContain('steered: hurry up');
+    }, 60_000);
+
     it('fails when a message gets no answer', async () => {
         const seen = await same(async host => {
             const id = await host.create('say nothing');
@@ -790,7 +804,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             const done = await host.create('hello');
             await host.settled(done, 'completed', 2);
             const cut = await host.create('please wait');
-            await host.reaches(id, () => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.reaches(cut, () => expect(host.sent().at(-1)?.method).toBe('session.send'));
             await host.restart();
             await host.settled(cut, 'completed', 3);
             await host.send(done, 'still there?');
@@ -1232,11 +1246,14 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     }, 60_000);
 
     describe('Claude', () => {
-        /** A chat whose turn waits, its message with the CLI. */
+        /** A chat whose turn waits, its message with the CLI. Node steers into a session it knows. */
         const waiting = async (host: Host) => {
             const before = host.claude().length;
             const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
-            await host.reaches(id, () => expect(host.claude().slice(before).at(-1)?.method).toBe('user'));
+            await host.reaches(id, () => {
+                expect(host.claude().slice(before).at(-1)?.method).toBe('user');
+                expect(host.chat(id).sdk_session_id).toBeTruthy();
+            });
             return id;
         };
 
@@ -1296,11 +1313,14 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     describe('Codex', () => {
         /** How many turns the app-servers were asked to start. */
         const starts = (host: Host) => [...host.codex().values()].flat().filter(({ method }) => method === 'turn/start').length;
-        /** A chat whose turn waits, started on the app-server. */
+        /** A chat whose turn waits, started on the app-server. Node steers into a session it knows. */
         const waiting = async (host: Host) => {
             const before = starts(host);
             const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'codex');
-            await host.reaches(id, () => expect(starts(host)).toBe(before + 1));
+            await host.reaches(id, () => {
+                expect(starts(host)).toBe(before + 1);
+                expect(host.chat(id).sdk_session_id).toBeTruthy();
+            });
             return id;
         };
 
