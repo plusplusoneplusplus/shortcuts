@@ -47,7 +47,7 @@ fn end_held(root: u32) {
     }
 }
 
-const LEAVES: usize = 90;
+const LEAVES: usize = 45;
 fn run(role: &str) -> Child {
     Command::new(std::env::current_exe().unwrap()).arg(role).stdin(Stdio::piped()).stdout(Stdio::null())
         .stderr(Stdio::null()).creation_flags(0x0800_0000).spawn().unwrap()
@@ -55,10 +55,12 @@ fn run(role: &str) -> Child {
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("leaf") => { let _ = std::io::stdin().read_to_end(&mut vec![]); return }
+        // As an agent's wrapper: it ends once its program has.
+        Some("launcher") => { let _ = Command::new(std::env::current_exe().unwrap()).arg("leaf").status(); std::process::exit(1) }
         Some("new") => { let _ = std::io::stdin().read_to_end(&mut vec![]); return }
         Some("root") => {
             // Its leaves end by themselves once its own input ends; it stays.
-            let leaves: Vec<Child> = (0..LEAVES).map(|_| run("leaf")).collect();
+            let leaves: Vec<Child> = (0..LEAVES).map(|_| run("launcher")).collect();
             // Killed; then the input of all its leaves ends at once.
             thread::sleep(Duration::from_secs(60)); drop(leaves); return }
         _ => {}
@@ -69,7 +71,7 @@ fn main() {
         thread::scope(|s| { for _ in 0..1 { s.spawn(|| while Instant::now() < until {
             let mut old = run("root"); let pid = old.id();
             let born = Instant::now();
-            while list().iter().filter(|r| r.1 == pid).count() < LEAVES && born.elapsed() < Duration::from_secs(10) { thread::sleep(Duration::from_millis(20)); }
+            while { let rows = list(); let kids: Vec<u32> = rows.iter().filter(|r| r.1 == pid).map(|r| r.0).collect(); kids.len() < LEAVES || kids.iter().any(|k| !rows.iter().any(|r| r.1 == *k)) } && born.elapsed() < Duration::from_secs(10) { thread::sleep(Duration::from_millis(20)); }
             let killer = thread::spawn(move || {
                 let mut said = String::new();
                 if mode == "taskkill" {
