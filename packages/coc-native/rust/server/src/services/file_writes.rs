@@ -337,7 +337,7 @@ async fn reveal(node: SocketAddr, req: RevealFileRequest) -> Result<RevealFileRe
     Ok(RevealFileResponse {})
 }
 
-/// Starts the file manager at `path`, without the CoC server's own switches.
+/// Starts the file manager at `path`.
 fn show(path: &str) -> std::io::Result<()> {
     let (program, args) = if cfg!(windows) {
         ("explorer.exe", vec![format!("/select,{path}")])
@@ -347,6 +347,16 @@ fn show(path: &str) -> std::io::Result<()> {
         let folder = Path::new(path).parent().unwrap_or(Path::new(path));
         ("xdg-open", vec![folder.to_string_lossy().into_owned()])
     };
+    // Dropping the child leaves it running, and tokio reaps it.
+    start_apart(program, &args).map(drop)
+}
+
+/// Starts a program of the desktop for the user, without the CoC server's own
+/// switches.
+pub(crate) fn start_apart(
+    program: &str,
+    args: &[String],
+) -> std::io::Result<tokio::process::Child> {
     let mut command = tokio::process::Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     for (name, _) in std::env::vars_os() {
@@ -354,11 +364,10 @@ fn show(path: &str) -> std::io::Result<()> {
             command.env_remove(name);
         }
     }
-    // A group of its own: stopping the server leaves the file manager open.
+    // A group of its own: stopping the server leaves it open.
     #[cfg(unix)]
     command.process_group(0);
-    // Dropping the child leaves it running, and tokio reaps it.
-    command.spawn().map(drop)
+    command.spawn()
 }
 
 async fn replace(files: Files, req: ReplaceTextRequest) -> Result<ReplaceTextResponse, Answer> {
