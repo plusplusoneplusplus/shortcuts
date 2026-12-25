@@ -64,6 +64,8 @@ mod kusto;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub mod malloc_limits;
 pub(crate) mod markdown_page;
 pub mod mcp_client;
 pub mod mcp_sign_ins;
@@ -484,6 +486,8 @@ impl Ended {
 
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    malloc_limits::apply();
     serve_loop::take();
     owner_defaults::take();
     let entry = cli::entry(options.entry.clone()).ok_or(
