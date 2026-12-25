@@ -147,6 +147,11 @@ impl Setup {
         panic!("the turn's tools never ended");
     }
 
+    fn count(&self, name: &str) -> usize {
+        let seen = self.seen.lock().unwrap();
+        seen.iter().filter(|(path, _)| path.rsplit('/').next() == Some(name)).count()
+    }
+
     /// The bodies Node got under `name`, once there are `count`.
     async fn got(&self, name: &str, count: usize) -> Vec<Value> {
         for _ in 0..500 {
@@ -206,6 +211,20 @@ async fn the_agent_gets_the_tools_node_built_until_the_turn_ends() {
     let ended = json!({ "turn": asked["turn"] });
     assert_eq!(setup.got("turn-tools-ended", 1).await, [ended]);
     assert_eq!(call(&tools).await, None);
+}
+
+#[tokio::test]
+async fn a_stopped_turn_waits_until_its_tools_have_ended() {
+    let setup = setup(built(), Value::Null).await;
+    let open = setup.open(&settings()).await.unwrap();
+    open.end().await;
+    assert_eq!(setup.count("turn-tools-ended"), 1);
+    assert_eq!(call(open.tools.as_ref().unwrap()).await, None);
+    // Once is enough.
+    open.end().await;
+    drop(open);
+    tokio::task::yield_now().await;
+    assert_eq!(setup.count("turn-tools-ended"), 1);
 }
 
 #[tokio::test]

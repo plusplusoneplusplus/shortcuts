@@ -152,6 +152,7 @@ impl Setup {
                 approvals: Approvals::default(),
                 approver,
                 events: events_in,
+                stop: cancel.clone(),
             },
             mcp_tokens: Arc::new(NoTokens),
         };
