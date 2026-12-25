@@ -57,7 +57,7 @@ impl ProjectChats {
     }
 
     /// The chats of a workspace whose messages hold every word of `query`,
-    /// each with a snippet of its latest matching message.
+    /// with a snippet of the latest whole-word match, or else a prefix match.
     pub fn search(&self, workspace: &str, query: &str) -> Result<Vec<(String, String)>> {
         let query = sanitize_fts_query(query);
         if query.is_empty() {
@@ -66,7 +66,13 @@ impl ProjectChats {
         if self.database.is_postgres() {
             return self.search_postgres(workspace, &query);
         }
-        let rows = self.all(
+        let exact = query.strip_suffix('*');
+        let order = if exact.is_some() {
+            "conversation_search.rowid NOT IN (SELECT rowid FROM conversation_search WHERE conversation_search MATCH ?), t.turn_index DESC"
+        } else {
+            "t.turn_index DESC"
+        };
+        let sql = format!(
             "SELECT t.process_id AS \"processId\",
                  snippet(conversation_search, 0, '', '', '...', 32) AS snippet
              FROM conversation_search
@@ -74,9 +80,11 @@ impl ProjectChats {
              JOIN processes p ON p.id = t.process_id
              WHERE conversation_search MATCH ? AND p.workspace_id = ?
                  AND t.interrupted = 0 AND t.deleted_at IS NULL
-             ORDER BY t.turn_index DESC",
-            &[&query, workspace],
-        )?;
+             ORDER BY {order}"
+        );
+        let mut parameters = vec![query.as_str(), workspace];
+        parameters.extend(exact);
+        let rows = self.all(sql, &parameters)?;
         let mut seen = HashSet::new();
         Ok(rows
             .iter()
@@ -86,18 +94,24 @@ impl ProjectChats {
     }
 
     fn search_postgres(&self, workspace: &str, query: &str) -> Result<Vec<(String, String)>> {
-        let rows = self.all(
+        let exact = query.strip_suffix('*');
+        let priority =
+            if exact.is_some() { "NOT (cs.words @@ coc_search_query(?))" } else { "false" };
+        let sql = format!(
             "SELECT * FROM (
-                 SELECT DISTINCT ON (t.process_id) t.process_id, t.turn_index, cs.content
+                 SELECT DISTINCT ON (t.process_id) t.process_id, t.turn_index, cs.content, {priority} AS prefix_only
                  FROM coc_search_query(?) AS asked
                  JOIN conversation_search cs ON cs.words @@ asked
                  JOIN conversation_turns t ON t.id = cs.rowid
                  JOIN processes p ON p.id = t.process_id
                  WHERE p.workspace_id = ? AND t.interrupted = 0 AND t.deleted_at IS NULL
-                 ORDER BY t.process_id, t.turn_index DESC
-             ) AS latest ORDER BY turn_index DESC",
-            &[query, workspace],
-        )?;
+                 ORDER BY t.process_id, prefix_only, t.turn_index DESC
+             ) AS latest ORDER BY prefix_only, turn_index DESC"
+        );
+        let mut parameters = Vec::new();
+        parameters.extend(exact);
+        parameters.extend([query, workspace]);
+        let rows = self.all(sql, &parameters)?;
         let marks = Marks { open: "", close: "", cut: "...", words: 32 };
         let shown = |row| (text(row, "process_id"), snippet(&text(row, "content"), query, &marks));
         Ok(rows.iter().map(shown).collect())

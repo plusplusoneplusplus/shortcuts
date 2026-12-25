@@ -73,7 +73,7 @@ pub(super) fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-pub(super) fn now() -> String {
+pub(crate) fn now() -> String {
     iso_from_millis(now_millis())
 }
 
@@ -280,7 +280,7 @@ pub(super) fn show_phase(database: &Database, chat: &str, phase: &str) -> Read<b
 
 /// Groups the session's chats in the chat list. The session goes on without
 /// it, so a failure is only logged.
-pub(super) fn group_chats(database: &Database, data_dir: &str, repo: &str, session: &str) {
+pub(crate) fn group_chats(database: &Database, data_dir: &str, repo: &str, session: &str) {
     let op = Js::obj(vec![
         ("op", Js::str("readSessionRecord")),
         ("ws", Js::str(repo)),
@@ -299,7 +299,7 @@ pub(super) fn group_chats(database: &Database, data_dir: &str, repo: &str, sessi
 }
 
 /// How many iterations a loop in `repo` may have.
-pub(super) fn repo_limit(data_dir: &str, repo: &str) -> f64 {
+pub(crate) fn repo_limit(data_dir: &str, repo: &str) -> f64 {
     let default = f64::from(RALPH_DEFAULT_MAX_ITERATIONS);
     if repo.is_empty() {
         return default;

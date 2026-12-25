@@ -15,6 +15,113 @@ fn golden() -> Json {
     Json::parse(include_str!("fixtures/git_reads/golden.json")).unwrap()
 }
 
+#[test]
+fn working_tree_renames_keep_both_paths_and_content_bytes() {
+    use coc_base::workspace::Host;
+    use coc_native_core::forge_git::repo::RepoGit;
+    use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
+    use coc_native_core::git::patch::parse_patch;
+    use coc_native_core::server_git::git_reads::read_checkout;
+    use std::process::Command;
+    use std::sync::Arc;
+
+    let scenarios = Json::parse(include_str!("fixtures/git_reads/renames.json")).unwrap();
+    for stage in ["staged", "unstaged"] {
+        for scenario in scenarios.as_array().unwrap() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().canonicalize().unwrap();
+            let root_str = root.to_str().unwrap();
+            let git = |args: &[&str]| {
+                let output = Command::new("git").arg("-C").arg(&root).args(args).output().unwrap();
+                assert!(
+                    output.status.success(),
+                    "{args:?}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            };
+            git(&["init", "-q"]);
+            for (key, value) in [
+                ("user.name", "Test"),
+                ("user.email", "test@example.com"),
+                ("commit.gpgsign", "false"),
+                ("core.autocrlf", "false"),
+                ("core.quotepath", "false"),
+            ] {
+                git(&["config", key, value]);
+            }
+            let (old, path) = (text(scenario, "oldPath"), text(scenario, "path"));
+            std::fs::write(root.join(old), text(scenario, "base")).unwrap();
+            git(&["add", "--", old]);
+            git(&["commit", "-qm", "Initial"]);
+            if stage == "staged" {
+                git(&["mv", "--", old, path]);
+            } else {
+                std::fs::rename(root.join(old), root.join(path)).unwrap();
+            }
+            std::fs::write(root.join(path), text(scenario, "head")).unwrap();
+            if stage == "staged" {
+                git(&["add", "--", path]);
+            } else {
+                git(&["add", "-N", "--", path]);
+            }
+            let repo = RepoGit::new(root_str, Route::Host, &ProcessSpawner, None, Host::current());
+            let cache = ReadCache::default();
+            let read = |op: &str, input: Json| {
+                read_checkout(
+                    &repo,
+                    None,
+                    &cache,
+                    root_str,
+                    Arc::new(AtomicBool::new(false)),
+                    op,
+                    &input,
+                )
+                .0
+                .unwrap_or_else(|_| panic!("{op}"))
+            };
+            let status = read("changes", Json::parse(r#"{"refresh":true}"#).unwrap());
+            let change = status
+                .get("changes")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| text(row, "filePath").ends_with(path) && text(row, "stage") == stage)
+                .unwrap();
+            assert_eq!(text(change, "status"), "R");
+            assert!(text(change, "oldPath").ends_with(old));
+            let Some(Json::Num(changes)) = scenario.get("changes") else { panic!("changes") };
+            let changes = *changes as u32;
+            for full in [false, true] {
+                let input = Json::Obj(vec![
+                    ("path".into(), Json::Str(path.into())),
+                    ("oldPath".into(), Json::Str(old.into())),
+                    ("stage".into(), Json::Str(stage.into())),
+                    ("full".into(), Json::Bool(full)),
+                ]);
+                let result = read("workingTreeFileDiff", input);
+                let diff = text(&result, "diff");
+                assert!(diff.contains(&format!("rename from {old}")));
+                assert!(diff.contains(&format!("rename to {path}")));
+                assert!(!diff.contains("new file mode"));
+                assert!(result.get("truncated").is_none());
+                let files = parse_patch(diff);
+                assert_eq!(files.len(), 1);
+                assert_eq!((files[0].additions, files[0].deletions), (changes, changes));
+                if changes > 0 {
+                    assert!(diff.contains(if text(scenario, "base").contains('\r') {
+                        "-b\r\n+c\r"
+                    } else {
+                        "-b\n+c"
+                    }));
+                } else {
+                    assert!(!diff.contains("@@"));
+                }
+            }
+        }
+    }
+}
+
 /// The same value with every object's keys sorted: answers are read by key.
 fn sorted(value: &Json) -> Json {
     match value {

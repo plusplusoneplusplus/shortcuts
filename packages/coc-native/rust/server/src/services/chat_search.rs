@@ -91,7 +91,7 @@ impl ChatReads {
         let context = Context::ask(&self.node, &[], Parts::Row).await?;
         let reads = Arc::clone(&self);
         let (mut results, workspaces) = blocking(move || {
-            let query = js_trim(&req.query);
+            let query = req.query.as_str();
             let most = limit(req.limit, LIMIT, MAX_LIMIT) as usize;
             let all = ListChatsRequest {
                 all_projects: req.project_id.is_empty(),
@@ -103,7 +103,7 @@ impl ChatReads {
             let filter =
                 SearchFilter { limit: most as i64 * HITS_PER_RESULT, ..Default::default() };
             let hits = search(&store.database, query, &filter)?.results;
-            Ok(best(&rows, query, hits, most))
+            Ok(best(&rows, js_trim(query), hits, most))
         })
         .await?;
         let chats = || results.iter().filter_map(|result| result.chat.as_ref());
@@ -162,7 +162,7 @@ fn messages(database: &Database, req: SearchChatsRequest) -> Read<SearchChatsRes
         include_archived: false,
         earlier_in: None,
     };
-    let page = search(database, js_trim(&req.query), &filter)?;
+    let page = search(database, &req.query, &filter)?;
     Ok(SearchChatsResponse {
         total: page.total as i32,
         results: page.results.into_iter().map(message).collect::<Read<_>>()?,

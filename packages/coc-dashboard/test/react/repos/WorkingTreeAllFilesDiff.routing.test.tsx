@@ -18,7 +18,7 @@ vi.mock('../../../src/react/features/git/working-tree/WorkingTreeFileDiff', asyn
     return { WorkingTreeFileDiff: (props: any) => {
         const client = useCocClient(props.workspaceId);
         useEffect(() => { void client.git.getWorkingTreeFileDiff(props.workspaceId, props.filePath, { stage: props.stage }); }, [client, props.filePath, props.stage]);
-        return <div data-testid="owned-pane">{props.filePath}</div>;
+        return <div data-testid="owned-pane" data-old-path={props.oldPath}>{props.filePath}</div>;
     } };
 });
 import { WorkingTreeAllFilesDiff } from '../../../src/react/features/git/working-tree/WorkingTreeAllFilesDiff';
@@ -39,6 +39,14 @@ beforeEach(() => {
 });
 
 describe('working review concrete owner routing', () => {
+    it('passes the rename source from status to the file pane', async () => {
+        h.first.git.getWorkingTreeChanges.mockResolvedValue({
+            changes: [{ ...change('new name.ts'), status: 'R', originalPath: '/repo/old.ts' }],
+        });
+        render(<WorkingTreeAllFilesDiff {...props} attachmentDestinationId={first} />);
+        expect((await screen.findByTestId('owned-pane')).getAttribute('data-old-path')).toBe('/repo/old.ts');
+    });
+
     it('pins repo-group member reads and descendants to the supplied owner despite an active collision', async () => {
         render(<WorkingTreeAllFilesDiff {...props} attachmentDestinationId={first} />);
         expect((await screen.findByTestId('owned-pane')).textContent).toBe('/repo/first.ts');

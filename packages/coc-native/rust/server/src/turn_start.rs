@@ -8,14 +8,15 @@
 //! [`crate::own_queues`] stored with its task, adds the user's message and hands
 //! the turn over. Then it waits for the turn's end, and settles a chat whose turn
 //! ended without saying so in the database. What a later message of a chat needs
-//! before and after its turn is in `follow_up`.
+//! before and after its turn is in `follow_up`; a task that runs a script is in
+//! `script`.
 //!
 //! A dream's task is in `dream`. What it cannot do yet fails the task and says
-//! so: other tasks that are no chats, a provider that CoC picks, and the pull
-//! request gate of plans.
+//! so: a provider that CoC picks, and the pull request gate of plans.
 
 mod dream;
 mod follow_up;
+mod script;
 
 pub(crate) use follow_up::came_since;
 
@@ -50,6 +51,7 @@ use crate::own_dreams::DREAM_RUN;
 use crate::running_work::RunningWork;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::sandbox_thread_asks::relay_sender;
+use crate::shell_scripts::ShellScripts;
 use crate::stores::Stores;
 use crate::task_queues::TaskQueues;
 use crate::turn_after::TurnAfter;
@@ -73,6 +75,7 @@ struct Inner {
     locks: ChatLocks,
     running_work: Option<RunningWork>,
     after: Option<TurnAfter>,
+    scripts: ShellScripts,
     data_dir: String,
     places: TurnPlaces,
     /// By task.
@@ -165,6 +168,7 @@ impl TurnStarts {
             locks: stores.chat_delivery.as_ref().map(ChatDelivery::locks).unwrap_or_default(),
             running_work: stores.running_work.clone(),
             after: stores.turn_after.clone(),
+            scripts: stores.shell_scripts.clone(),
             data_dir: data_dir.to_owned(),
             places,
             turns: Mutex::default(),
@@ -254,6 +258,9 @@ impl Inner {
         let kind = text(&payload, "kind");
         if kind == DREAM_RUN {
             return self.dream(started, lines).await;
+        }
+        if kind == "run-script" {
+            return self.run_script(started, changed).await;
         }
         if kind != "chat" {
             return failed(&needs_node(&format!("tasks of the kind '{kind}'")));
@@ -345,11 +352,14 @@ impl Inner {
         let mut tools =
             tools_of(&started.chat, &workspace.unwrap_or_default(), plan.provider.clone(), 0.0);
         let (chat, task) = (started.chat.clone(), started.id.clone());
+        let agent = text(&started.task.prop("payload"), "kind") == "chat";
         let tools = blocking(&database, "the start of a chat", move |database| {
             ensure_tool_inventory_table(database)?;
             database.transaction(|| {
                 tools.turn_index = register(database, &chat, &task, plan)? as f64;
-                begin_turn(database, &tools)?;
+                if agent {
+                    begin_turn(database, &tools)?;
+                }
                 Ok(tools)
             })
         });
@@ -780,8 +790,12 @@ fn register(database: &Database, chat: &str, task: &str, plan: Plan) -> Stored<u
     let Some(earlier) = earlier else {
         let id = ("id", Js::str(chat));
         let record = Js::obj(std::iter::once(id).chain(record).collect());
-        insert_process_json(database, &record.stringify().unwrap_or_default(), "[]")?;
-        return add_turns(database, chat, turns);
+        let count = turns.len();
+        let turns = turns.into_iter().enumerate();
+        let turns = turns.map(|(at, turn)| turn.spread(vec![("turnIndex", Js::Num(at as f64))]));
+        let turns = Js::Arr(turns.collect()).stringify().unwrap_or_default();
+        insert_process_json(database, &record.stringify().unwrap_or_default(), &turns)?;
+        return Ok(count);
     };
     let known = earlier.prop("metadata");
     let same = text(&known, "queueTaskId") == task;

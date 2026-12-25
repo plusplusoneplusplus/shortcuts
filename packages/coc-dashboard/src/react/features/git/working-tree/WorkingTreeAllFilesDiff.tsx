@@ -243,7 +243,7 @@ function WorkingChangesReview(props: WorkingTreeAllFilesDiffProps) {
                 // Cross-file hunk navigation stays within this stage. The shell navigates all stages.
                 const stageChanges = paths.map(key => byKey.get(key)!).filter(c => c.stage === change.stage);
                 return <WorkingTreeFileDiff {...fileProps} workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId} key={changeKey(change)}
-                    filePath={change.filePath} stage={change.stage} initialHunkTarget={target}
+                    filePath={change.filePath} oldPath={change.oldPath ?? change.originalPath} stage={change.stage} initialHunkTarget={target}
                     contentSearchTarget={contentSearchTarget}
                     refreshKey={(refreshKey ?? 0) + attempt}
                     workingTreeFiles={stageChanges.map(c => c.filePath)}

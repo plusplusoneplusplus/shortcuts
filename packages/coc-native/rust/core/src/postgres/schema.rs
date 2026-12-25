@@ -174,12 +174,16 @@ $f$;
 CREATE OR REPLACE FUNCTION coc_search_query(query text) RETURNS tsquery
 LANGUAGE plpgsql IMMUTABLE STRICT PARALLEL SAFE AS $f$
 DECLARE
-    phrase text;
+    matched text[];
+    phrase tsquery;
     asked tsquery;
 BEGIN
-    FOR phrase IN SELECT matched[1] FROM regexp_matches(query, '"([^"]*)"', 'g') AS matched LOOP
-        asked := coalesce(asked && phraseto_tsquery('pg_catalog.simple', coc_plain_words(phrase)),
-            phraseto_tsquery('pg_catalog.simple', coc_plain_words(phrase)));
+    FOR matched IN SELECT regexp_matches(query, '"([^"]*)"(\*)?', 'g') LOOP
+        phrase := phraseto_tsquery('pg_catalog.simple', coc_plain_words(matched[1]));
+        IF matched[2] IS NOT NULL AND numnode(phrase) > 0 THEN
+            phrase := (phrase::text || ':*')::tsquery;
+        END IF;
+        asked := coalesce(asked && phrase, phrase);
     END LOOP;
     RETURN asked;
 END

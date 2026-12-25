@@ -117,6 +117,15 @@ describe('GitService reads', () => {
         });
     });
 
+    it.each([ChangeStage.STAGED, ChangeStage.UNSTAGED])('passes both rename paths for stage %s', async stage => {
+        answer({ workingTreeFileDiff: { diff: 'rename from old.txt\nrename to new name.txt' } });
+        const result = await rpc.diff({ repoId, path: 'new name.txt', oldPath: 'old.txt', full: true, source: { case: 'stage', value: stage } });
+        expect(result.diff).toContain('rename from old.txt');
+        expect(asked()).toEqual([['workingTreeFileDiff', {
+            path: 'new name.txt', oldPath: 'old.txt', full: true, stage: stage === ChangeStage.STAGED ? 'staged' : 'unstaged',
+        }]]);
+    });
+
     it('answers a refused read with its status and a missing addon with how to rebuild it', async () => {
         answer({ getCommit: new RuleError(404, 'Commit not found', 'NOT_FOUND'), commitFiles: new RuleError(400, 'Failed to get commit files: x', 'BAD_REQUEST') });
         await expect(rpc.getCommit({ repoId, sha: 'abcd' })).rejects.toThrow('[not_found] Commit not found');

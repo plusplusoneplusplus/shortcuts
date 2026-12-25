@@ -46,7 +46,8 @@ pub struct SearchPage {
 
 /// Quote whitespace-separated text for FTS5, keeping paired quotes as phrases.
 /// An unmatched quote is a separator. SQLite still tokenizes punctuation and
-/// folds case and diacritics inside each quoted term or phrase.
+/// folds case and diacritics inside each quoted term or phrase. An unfinished
+/// final word of at least four characters also matches longer words.
 pub fn sanitize_fts_query(raw: &str) -> String {
     fn js_whitespace(ch: char) -> bool {
         matches!(ch,
@@ -68,6 +69,7 @@ pub fn sanitize_fts_query(raw: &str) -> String {
     let mut terms = Vec::new();
     let mut term = String::new();
     let mut chars = raw.chars();
+    let mut unclosed_quote = false;
     while let Some(ch) = chars.next() {
         match ch {
             '"' => {
@@ -80,6 +82,8 @@ pub fn sanitize_fts_query(raw: &str) -> String {
                         term.push(if ch == '\0' { ' ' } else { ch });
                     }
                     push_term(&mut terms, &mut term);
+                } else {
+                    unclosed_quote = true;
                 }
             }
             '\0' => push_term(&mut terms, &mut term),
@@ -87,7 +91,21 @@ pub fn sanitize_fts_query(raw: &str) -> String {
             ch => term.push(ch),
         }
     }
+    let last_word = term
+        .chars()
+        .rev()
+        .take_while(|ch| {
+            ch.is_alphanumeric() || unicode_normalization::char::is_combining_mark(*ch)
+        })
+        .filter(|ch| ch.is_alphanumeric())
+        .count();
+    let prefix = !unclosed_quote && last_word >= 4;
     push_term(&mut terms, &mut term);
+    if prefix {
+        if let Some(last) = terms.last_mut() {
+            last.push('*');
+        }
+    }
     terms.join(" ")
 }
 
@@ -162,43 +180,76 @@ pub fn search_conversations(
              JOIN processes p ON ct.process_id = p.id WHERE {}",
             predicates.join(" AND ")
         );
-        let matching = Parameters::Positional(values.clone());
-        let total = reader.integer(&format!("SELECT COUNT(*) {from}"), &matching)?;
-        if total == 0 {
-            return Ok(SearchPage { results: vec![], total });
-        }
-        values.push(Value::Integer(filter.limit));
-        values.push(Value::Integer(filter.offset));
-        let sql = format!(
-            "SELECT ct.process_id, ct.turn_index, ct.role, \
-             {shown}, {rank}, \
-             p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time, \
-             ct.timestamp \
-             {from} ORDER BY {rank} LIMIT ? OFFSET ?"
-        );
-        let mut results = Vec::new();
-        reader.each(&sql, &Parameters::Positional(values), |row| {
-            results.push(SearchHit {
-                process_id: text(row, 0)?,
-                turn_index: integer(row, 1)?,
-                role: text(row, 2)?,
-                snippet: if postgres {
-                    snippet(&text(row, 3)?, &sanitized, &MARKS)
+        reader.snapshot(|| {
+            let count = |asked: &str| {
+                let mut parameters = values.clone();
+                parameters[0] = Value::Text(asked.to_owned());
+                reader.integer(&format!("SELECT COUNT(*) {from}"), &Parameters::Positional(parameters))
+            };
+            let fetch = |asked: &str, exclude: Option<&str>, limit: i64, offset: i64| {
+                let mut parameters = values.clone();
+                parameters[0] = Value::Text(asked.to_owned());
+                let exclusion = if let Some(exact) = exclude {
+                    parameters.push(Value::Text(exact.to_owned()));
+                    if postgres {
+                        " AND NOT (cs.words @@ coc_search_query(?))"
+                    } else {
+                        " AND cs.rowid NOT IN (SELECT rowid FROM conversation_search WHERE conversation_search MATCH ?)"
+                    }
                 } else {
-                    text(row, 3)?
-                },
-                rank: real(row, 4)?,
-                process_title: optional_text(row, 5)?,
-                prompt_preview: optional_text(row, 6)?,
-                process_status: text(row, 7)?,
-                process_type: text(row, 8)?,
-                workspace_id: text(row, 9)?,
-                start_time: text(row, 10)?,
-                timestamp: text(row, 11)?,
-            });
-            Ok(())
-        })?;
-        Ok(SearchPage { results, total })
+                    ""
+                };
+                parameters.push(Value::Integer(limit));
+                parameters.push(Value::Integer(offset));
+                let sql = format!(
+                    "SELECT ct.process_id, ct.turn_index, ct.role, \
+                     {shown}, {rank}, \
+                     p.title, p.prompt_preview, p.status, p.type, p.workspace_id, p.start_time, \
+                     ct.timestamp \
+                     {from}{exclusion} ORDER BY {rank}, ct.id LIMIT ? OFFSET ?"
+                );
+                let mut results = Vec::new();
+                reader.each(&sql, &Parameters::Positional(parameters), |row| {
+                    results.push(SearchHit {
+                        process_id: text(row, 0)?,
+                        turn_index: integer(row, 1)?,
+                        role: text(row, 2)?,
+                        snippet: if postgres {
+                            snippet(&text(row, 3)?, asked, &MARKS)
+                        } else {
+                            text(row, 3)?
+                        },
+                        rank: real(row, 4)?,
+                        process_title: optional_text(row, 5)?,
+                        prompt_preview: optional_text(row, 6)?,
+                        process_status: text(row, 7)?,
+                        process_type: text(row, 8)?,
+                        workspace_id: text(row, 9)?,
+                        start_time: text(row, 10)?,
+                        timestamp: text(row, 11)?,
+                    });
+                    Ok(())
+                })?;
+                Ok::<_, Error>(results)
+            };
+            let exact = sanitized.strip_suffix('*');
+            let first = exact.unwrap_or(&sanitized);
+            let mut results = fetch(first, None, filter.limit, filter.offset)?;
+            let total = count(&sanitized)?;
+            if let Some(exact) = exact {
+                let remaining = if filter.limit < 0 {
+                    -1
+                } else {
+                    filter.limit.saturating_sub(results.len() as i64)
+                };
+                if remaining != 0 {
+                    let exact_count = count(exact)?;
+                    let offset = filter.offset.saturating_sub(exact_count).max(0);
+                    results.extend(fetch(&sanitized, Some(exact), remaining, offset)?);
+                }
+            }
+            Ok(SearchPage { results, total })
+        })
     })
 }
 

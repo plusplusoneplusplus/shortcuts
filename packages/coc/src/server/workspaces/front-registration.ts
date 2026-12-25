@@ -21,6 +21,12 @@ export function projectClonesFrontRegistration({ dataDir, store, workspaceDirect
         queries: {
             /** This computer's name and the project repos being cloned. */
             'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
+            /** Starts the clone of a project's repo that has no checkout here. */
+            'project-clone': async ({ projectId, itemId }) => {
+                if (typeof projectId !== 'string' || typeof itemId !== 'string') {return undefined;}
+                await getProjectRepoClones(dataDir, store).start(projectId, itemId);
+                return {};
+            },
             /** The repos a message can name as `#repo@server`; none when they can't be listed. */
             'repo-directory': async () => {
                 const { entries } = await workspaceDirectory.list().catch(() => ({ entries: [] }));

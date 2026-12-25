@@ -36,7 +36,7 @@ describe('front registrations', () => {
         expect(names('events')).toEqual(expect.arrayContaining(['accounts-changed', 'git-changed', 'page-comments-changed', 'repo-preferences-changed', 'schedule-changed']));
         expect(names('queries')).toEqual(expect.arrayContaining([
             'account-context', 'chat-context', 'data-dir', 'extension-context', 'github-repos', 'github-token-store',
-            'project-clones', 'pull-request-scope', 'schedule-context',
+            'project-clone', 'project-clones', 'pull-request-scope', 'schedule-context',
         ]));
         const fields = Object.fromEntries(registrations.flatMap(r => Object.entries(r.events ?? {})).map(([name, e]) => [name, e.fields]));
         expect(fields).toMatchObject({

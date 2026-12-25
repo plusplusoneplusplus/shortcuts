@@ -88,7 +88,10 @@ pub(super) async fn search(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult 
         archived: is_true(&args.prop("include_archived")),
     };
     let query = args.prop("query");
-    let query = trimmed(&query);
+    let query = match &query {
+        Js::Str(text) if !js_trim(text).is_empty() => text.as_str(),
+        _ => "",
+    };
 
     if is_true(&args.prop("in_this_chat")) {
         if query.is_empty() || args.prop("title") != Js::Undef {
