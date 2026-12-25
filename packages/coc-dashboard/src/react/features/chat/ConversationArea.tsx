@@ -688,9 +688,8 @@ export function ConversationArea({
                                                 </div>
                                             )}
                                             <div className="flex-1 min-w-0">
-                                                {emptyReply === 'note' ? (
-                                                    <div className="text-xs text-[#848484] dark:text-[#999]" data-testid="empty-reply-note">{tr('chat.finishedWithoutWrittenAnswer')}</div>
-                                                ) : <ConversationTurnBubble
+                                                <ConversationTurnBubble
+                                                    emptyReplyNote={emptyReply === 'note'}
                                                     steeredResults={steeredResults[i]}
                                                     sourceSelectionId={sourceSelectionId}
                                                     sourceBaseUrl={sourceBaseUrl}
@@ -726,7 +725,7 @@ export function ConversationArea({
                                                     onFollowUpSidenote={onFollowUpSidenote}
                                                     onRetrySidenoteTurn={onRetrySidenoteTurn}
                                                     reaction={getUserTurnReaction(sortedTurns, i)}
-                                                />}
+                                                />
                                             </div>
                                         </div>
                                         ))}

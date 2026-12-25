@@ -3,11 +3,12 @@ import { render } from '@testing-library/react';
 import { createRef } from 'react';
 import { ConversationArea } from '../../src/react/features/chat/ConversationArea';
 import { emptyReplyDisplay } from '../../src/react/features/chat/conversation/emptyReply';
+import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/features/chat/conversation/ConversationTurnBubble', () => ({
     ConversationTurnBubble: (props: any) => (
-        <div data-testid={`mock-turn-${props.turn?.turnIndex}`}>{props.turn?.content ?? ''}</div>
+        <div data-testid={`mock-turn-${props.turn?.turnIndex}`} data-note={props.emptyReplyNote ? 'true' : 'false'}>{props.turn?.content ?? ''}</div>
     ),
 }));
 
@@ -21,7 +22,14 @@ const threadResult: ClientConversationTurn = {
     role: 'user', content: 'result', turnIndex: 0, timeline: [],
     turnSource: { source: 'chat', role: 'thread', chatId: 'c1' },
 };
-const wakeup: ClientConversationTurn = { ...threadResult, turnSource: { source: 'wakeup', wakeupId: 'w1' } };
+const prNews: ClientConversationTurn = {
+    role: 'user', content: `${THREAD_RESULT_PREFIX}{}`, turnIndex: 0, timeline: [],
+};
+const fromSource = (turnSource: ClientConversationTurn['turnSource']): ClientConversationTurn => ({ ...threadResult, turnSource });
+const wakeup = fromSource({ source: 'wakeup', wakeupId: 'w1' });
+const cron = fromSource({ source: 'cron', cronId: 'c1' });
+const trigger = fromSource({ source: 'trigger', triggerId: 't1' });
+const fromOrchestrator = fromSource({ source: 'chat', role: 'orchestrator', chatId: 'o1' });
 const reply = (extra: Partial<ClientConversationTurn> = {}): ClientConversationTurn =>
     ({ role: 'assistant', content: NONE, turnIndex: 1, timeline: [], ...extra });
 
@@ -37,12 +45,18 @@ function mount(turns: ClientConversationTurn[]) {
 }
 
 describe('emptyReplyDisplay', () => {
-    it('hides a placeholder reply to an automated message', () => {
+    it('hides a placeholder reply to a thread result, in either form', () => {
         expect(emptyReplyDisplay([threadResult, reply()], 1)).toBe('hide');
-        expect(emptyReplyDisplay([wakeup, reply()], 1)).toBe('hide');
+        expect(emptyReplyDisplay([prNews, reply()], 1)).toBe('hide');
     });
-    it('notes a placeholder reply to a person', () => {
-        expect(emptyReplyDisplay([person, reply()], 1)).toBe('note');
+    it.each([
+        ['a person', person],
+        ['a wake-up', wakeup],
+        ['a schedule', cron],
+        ['a trigger', trigger],
+        ['the orchestrator', fromOrchestrator],
+    ])('notes a placeholder reply to %s', (_name, user) => {
+        expect(emptyReplyDisplay([user, reply()], 1)).toBe('note');
     });
     it('shows failures, tool calls, real text and streaming turns', () => {
         expect(emptyReplyDisplay([person, reply({ isError: true })], 1)).toBe('show');
@@ -56,18 +70,17 @@ describe('emptyReplyDisplay', () => {
 });
 
 describe('ConversationArea — placeholder replies', () => {
-    it('renders no bubble for an automated message', () => {
+    it('renders no bubble for a thread result', () => {
         const { queryByTestId } = mount([threadResult, reply()]);
         expect(queryByTestId('mock-turn-1')).toBeNull();
-        expect(queryByTestId('empty-reply-note')).toBeNull();
     });
-    it('renders the muted note for a person\'s message', () => {
-        const { queryByTestId } = mount([person, reply()]);
-        expect(queryByTestId('mock-turn-1')).toBeNull();
-        expect(queryByTestId('empty-reply-note')?.textContent).toBe('Finished without a written answer.');
-    });
-    it('keeps a failed reply visible', () => {
-        const { queryByTestId } = mount([person, reply({ isError: true })]);
-        expect(queryByTestId('mock-turn-1')).not.toBeNull();
+    it.each([['a person', person], ['a wake-up', wakeup], ['a schedule', cron], ['a trigger', trigger], ['the orchestrator', fromOrchestrator]])(
+        'keeps the bubble, with the note, for %s', (_name, user) => {
+            const { getByTestId } = mount([user, reply()]);
+            expect(getByTestId('mock-turn-1').getAttribute('data-note')).toBe('true');
+        });
+    it('keeps a failed reply as it is', () => {
+        const { getByTestId } = mount([person, reply({ isError: true })]);
+        expect(getByTestId('mock-turn-1').getAttribute('data-note')).toBe('false');
     });
 });
