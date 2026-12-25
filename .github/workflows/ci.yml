@@ -291,7 +291,7 @@ jobs:
             node_modules
             packages/*/node_modules
           lookup-only: true
-          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ runner.os == 'Linux' && 'glibc-' || '' }}${{ hashFiles('package-lock.json') }}
       - if: steps.lookup.outputs.cache-hit != 'true'
         uses: ./.github/actions/node-deps
 
