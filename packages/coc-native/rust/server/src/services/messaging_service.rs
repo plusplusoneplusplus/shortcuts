@@ -47,6 +47,7 @@ use super::messaging_accounts;
 use super::messaging_channels::{list_posts, list_replies, list_teams, send_to_channel};
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::account_chats::networks::Network;
+use crate::account_chats::AccountChats;
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::json;
 use crate::teams_chats::client::{Failure, Writer, LONG_TIMEOUT, REQUEST_TIMEOUT};
@@ -94,31 +95,12 @@ macro_rules! methods {
 
 pub(super) use methods;
 
-/// Who answers a request.
-enum Owner {
-    Teams,
-    Account(Network),
-    Node,
-}
-
-/// Whose request it is; coc's `messaging-accounts.ts` has the same rule for
-/// Node's. Ids of other networks start with their name and a slash, which no
-/// Teams chat id has. The notification policy is one setting for every
-/// network, so a change to it goes through Node, which hands it to each.
-fn owner(request: &impl About) -> Owner {
-    let id = request.conversation_id();
-    if request.sets_notify_policy() {
-        return Owner::Node;
-    }
-    if let Some(network) = Network::of_provider(request.provider()).or(Network::of_id(id)) {
-        return Owner::Account(network);
-    }
-    let teams = [MessagingProvider::Unspecified as i32, MessagingProvider::Teams as i32];
-    if teams.contains(&request.provider()) && !id.contains('/') {
-        Owner::Teams
-    } else {
-        Owner::Node
-    }
+/// The network whose account answers a request; Teams without one. coc's
+/// `messaging-accounts.ts` has the same rule for Node's. Ids of other networks
+/// start with their name and a slash, which no Teams chat id has. WhatsApp has
+/// no chats here, so a request that names it is Teams' too.
+fn network(request: &impl About) -> Option<Network> {
+    Network::of_provider(request.provider()).or(Network::of_id(request.conversation_id()))
 }
 
 /// What a request is about.
@@ -130,9 +112,6 @@ trait About {
     /// A team's id for a request about a channel.
     fn conversation_id(&self) -> &str {
         ""
-    }
-    fn sets_notify_policy(&self) -> bool {
-        false
     }
 }
 
@@ -187,10 +166,6 @@ impl About for UpdateConversationRequest {
     fn conversation_id(&self) -> &str {
         &self.conversation_id
     }
-    fn sets_notify_policy(&self) -> bool {
-        let mask = self.update_mask.as_ref();
-        mask.is_some_and(|mask| mask.paths.iter().any(|path| path == "notify_policy"))
-    }
 }
 
 /// Runs a call as its own task: a client that goes away must not stop a send
@@ -215,13 +190,13 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             registry.register_unary(path, move |request| {
                 let (chats, accounts) = (chats.clone(), accounts.clone());
                 async move {
-                    let answer = match (owner(&request), accounts) {
-                        (Owner::Teams, _) => detached($handler(chats, request)).await,
-                        (Owner::Account(network), Some(accounts)) => {
+                    let answer = match (network(&request), accounts) {
+                        (None, _) => detached($handler(chats, request)).await,
+                        (Some(network), Some(accounts)) => {
                             let account = accounts.account(network);
                             detached(messaging_accounts::$handler(account, request)).await
                         }
-                        _ => return Err(Answer::Decline),
+                        (Some(_), None) => return Err(Answer::Decline),
                     };
                     answer.map_err(Answer::Error)
                 }
@@ -229,6 +204,49 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         };
     }
     methods!(serve);
+    let (chats, accounts) = (chats.clone(), accounts.clone());
+    registry.register_unary("coc.v1.MessagingService/UpdateConversation", move |request| {
+        let (chats, accounts) = (chats.clone(), accounts.clone());
+        async move {
+            // Node hands a policy to the accounts while they are its own.
+            let accounts = match accounts {
+                None if network(&request).is_some() || notify_settings(&request).is_some() => {
+                    return Err(Answer::Decline);
+                }
+                accounts => accounts,
+            };
+            detached(update_anywhere(chats, accounts, request)).await.map_err(Answer::Error)
+        }
+    });
+}
+
+/// The policy an update sets.
+fn notify_settings(request: &UpdateConversationRequest) -> Option<NotifyPolicy> {
+    let paths = &request.update_mask.as_ref()?.paths;
+    request.notify_policy.filter(|_| paths.iter().any(|path| path == "notify_policy"))
+}
+
+/// An update of a chat of Teams or an account. The notification policy is one
+/// setting for the whole server, so every account keeps it.
+async fn update_anywhere(
+    chats: TeamsChats,
+    accounts: Option<AccountChats>,
+    request: UpdateConversationRequest,
+) -> Answered<UpdateConversationResponse> {
+    let policy = notify_settings(&request);
+    let mut answer = match (network(&request), &accounts) {
+        (Some(network), Some(accounts)) => {
+            messaging_accounts::update(accounts.account(network), request).await?
+        }
+        _ => update(chats, request).await?,
+    };
+    if let Some(policy) = policy {
+        if let Some(accounts) = accounts {
+            accounts.set_notify(alerts(&policy), policy.do_not_disturb)?;
+        }
+        answer.notify_policy.get_or_insert(policy);
+    }
+    Ok(answer)
 }
 
 /// Answer Node's `call`: `{ method, request }`, the request as Connect JSON
@@ -469,6 +487,14 @@ pub fn notify_policy(groups: Alerts, do_not_disturb: bool) -> NotifyPolicy {
         }
         .into(),
         do_not_disturb,
+    }
+}
+
+fn alerts(policy: &NotifyPolicy) -> Alerts {
+    match policy.groups() {
+        GroupAlerts::All => Alerts::All,
+        GroupAlerts::Off => Alerts::Off,
+        _ => Alerts::MentionsAndReplies,
     }
 }
 
@@ -879,12 +905,7 @@ async fn update(
             "muted" => chats.set_muted(chat, req.muted),
             _ => {
                 let policy = req.notify_policy.unwrap_or_default();
-                let groups = match policy.groups() {
-                    GroupAlerts::All => Alerts::All,
-                    GroupAlerts::Off => Alerts::Off,
-                    _ => Alerts::MentionsAndReplies,
-                };
-                chats.set_policy(groups, policy.do_not_disturb);
+                chats.set_policy(alerts(&policy), policy.do_not_disturb);
             }
         }
     }
