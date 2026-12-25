@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../src/commands/serve', () => ({ executeServe: mocks.serve }));
 vi.mock('../../src/commands/wipe-data', () => ({ executeWipeData: mocks.wipe }));
-vi.mock('../../src/commands/serve-front', () => ({ serveStart: () => undefined, serveThroughFront: vi.fn() }));
 
 describe.each(['serve', 'admin wipe-data'])('%s data directory', command => {
     let tmp: string;
@@ -32,7 +31,7 @@ describe.each(['serve', 'admin wipe-data'])('%s data directory', command => {
         vi.stubEnv('HOME', home);
         vi.stubEnv('USERPROFILE', home);
         vi.stubEnv('COC_DATA_DIR', envDir);
-        vi.stubEnv('COC_SERVE_RUST_FRONT', '0');
+        vi.stubEnv('COC_FRONT_SECRET', 'behind-the-front');
         vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
         mocks.serve.mockClear();
         mocks.wipe.mockClear();

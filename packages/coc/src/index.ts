@@ -17,10 +17,7 @@ import { EXIT_CODES } from './exit-codes';
 
 async function main(): Promise<void> {
     try {
-        if (usesServeLauncher(process.argv, process.env)) {
-            const exitCode = await runServeLauncher();
-            if (exitCode !== undefined) {process.exit(exitCode);}
-        }
+        if (usesServeLauncher(process.argv, process.env)) {process.exit(await runServeLauncher());}
         if (usesRustCli(process.argv, process.env)) {process.exit(await runRustCli());}
         const { createProgram } = await import('./cli');
         const program = createProgram();

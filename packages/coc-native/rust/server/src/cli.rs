@@ -64,6 +64,8 @@ pub struct Options {
     pub extra: Vec<OsString>,
     /// Gets the address listened on, as one line, once the server answers.
     pub ready_file: Option<PathBuf>,
+    /// Show the dashboard in the browser once the server answers.
+    pub open_page: bool,
 }
 
 impl Options {
@@ -80,6 +82,7 @@ impl Options {
             forward_stdin: false,
             extra: Vec::new(),
             ready_file: None,
+            open_page: false,
         }
     }
 }
@@ -146,16 +149,28 @@ pub fn parse(
     Ok(Parsed::Run(options))
 }
 
-/// The CoC CLI entry: `packages/coc/dist/index.js` under the nearest ancestor
-/// of `exe` (the binary sits in `packages/coc-native/rust/target/<profile>/`),
-/// else of `cwd`.
-pub fn find_entry(exe: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
-    let relative = Path::new("packages").join("coc").join("dist").join("index.js");
+/// The CoC CLI entry: the one `given`, that of `COC_SERVER_ENTRY`, or the one
+/// found from this program, else from the current folder.
+pub fn entry(given: Option<PathBuf>) -> Option<PathBuf> {
+    let named = || std::env::var_os("COC_SERVER_ENTRY").filter(|entry| !entry.is_empty());
+    given.or_else(|| named().map(PathBuf::from)).or_else(|| {
+        // An installed `coc` may be a link to this program.
+        let exe = std::env::current_exe().ok().map(|exe| coc_base::paths::real_entry(&exe));
+        find_entry(exe.as_deref(), std::env::current_dir().ok().as_deref())
+    })
+}
+
+/// `packages/coc/dist/index.js` of the repository, or the installed coc
+/// package's, under the nearest ancestor of `exe` (the binary sits in
+/// `packages/coc-native/rust/target/<profile>/` or in the installed coc-native
+/// package), else of `cwd`.
+fn find_entry(exe: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
+    let places = ["packages/coc", "node_modules/@plusplusoneplusplus/coc"];
     [exe, cwd]
         .into_iter()
         .flatten()
         .flat_map(Path::ancestors)
-        .map(|dir| dir.join(&relative))
+        .flat_map(|dir| places.map(|place| dir.join(place).join("dist").join("index.js")))
         .find(|candidate| candidate.is_file())
 }
 
@@ -241,6 +256,12 @@ mod tests {
         let exe = root.join("packages/coc-native/rust/target/debug/coc-server");
         assert_eq!(find_entry(Some(&exe), None), Some(dist.join("index.js")));
         assert_eq!(find_entry(None, Some(&root)), Some(dist.join("index.js")));
+        let packages = root.join("lib/node_modules/@plusplusoneplusplus");
+        std::fs::create_dir_all(packages.join("coc/dist")).unwrap();
+        std::fs::write(packages.join("coc/dist/index.js"), "").unwrap();
+        let installed = packages.join("coc-native/prebuilt/linux-x64-gnu/coc-server");
+        let found = find_entry(Some(&installed), None).unwrap();
+        assert!(found.ends_with("@plusplusoneplusplus/coc/dist/index.js"), "{found:?}");
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(find_entry(Some(&exe), None), None);
     }

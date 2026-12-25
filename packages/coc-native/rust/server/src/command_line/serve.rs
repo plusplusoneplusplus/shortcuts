@@ -2,7 +2,7 @@
 //! `packages/coc/src/cli.ts` does, and run this binary's own server there with
 //! the Node server behind it, which gets the other options.
 //!
-//! The `coc` script waits for this process and passes signals on
+//! The `coc` script, if there is one, waits for this process and passes signals on
 //! (`commands/serve-front.ts`). A server that ends before it was ready says why
 //! and answers [`CANNOT_START`], which a service manager does not restart on.
 
@@ -20,7 +20,7 @@ use crate::cli;
 
 /// `FRONT_CANNOT_START_EXIT` of `serve-front.ts`.
 const CANNOT_START: u8 = 78;
-const HINT: &str = "Rebuild it on this machine (`npm run build:native -w packages/coc-native`), or serve without it: set COC_SERVE_RUST_FRONT=0 and remove every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch.";
+const HINT: &str = "Rebuild it on this machine (`npm run build:native -w packages/coc-native`).";
 
 /// Where the server listens, as the options, the config file and the defaults
 /// say, in this order.
@@ -30,6 +30,11 @@ struct Address {
 }
 
 pub fn run(words: &[String], parsed: &Parsed, script: &Script) -> u8 {
+    // The script starts Node by itself then.
+    if script.alone && std::env::var("COC_SERVE_RUST_FRONT").is_ok_and(|on| on.trim() == "0") {
+        err("coc serve: COC_SERVE_RUST_FRONT is 0, but this coc is coc-server itself. Remove it.");
+        return CANNOT_START;
+    }
     let address = match address(parsed) {
         Ok(address) => address,
         Err(error) => return Console::COLORED.thrown(&error),
@@ -37,7 +42,8 @@ pub fn run(words: &[String], parsed: &Parsed, script: &Script) -> u8 {
     match serve(address, words, script) {
         Ok(code) => code,
         Err(reason) => {
-            err(&format!("coc serve: coc-server can't start: {reason}. {HINT}"));
+            let hint = if script.alone { String::new() } else { format!(" {HINT}") };
+            err(&format!("coc serve: coc-server can't start: {reason}.{hint}"));
             CANNOT_START
         }
     }
@@ -72,6 +78,8 @@ fn serve(address: Address, words: &[String], script: &Script) -> Result<u8, Stri
     options.port = port as u16;
     options.extra = node_args(words);
     options.ready_file = script.ready_file.clone();
+    // The script opens the page itself.
+    options.open_page = script.alone && !words.iter().any(|word| word == "--no-open");
     if let Some(node) = &script.node {
         options.node = node.into();
     }

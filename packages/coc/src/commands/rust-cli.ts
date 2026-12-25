@@ -7,8 +7,7 @@
  * There is no fallback: without a coc-server binary the command fails.
  * `coc admin move-db` goes there whoever owns the others: Node has no Postgres.
  *
- * `coc serve` goes there too, unless `COC_SERVE_RUST_FRONT=0` keeps servers in
- * Node (serve-launcher.ts).
+ * `coc serve` goes there too (serve-launcher.ts).
  */
 
 import { spawn, type ChildProcess } from 'child_process';

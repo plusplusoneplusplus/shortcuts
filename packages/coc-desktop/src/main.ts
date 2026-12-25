@@ -1,11 +1,11 @@
 /**
  * CoC Desktop — Electron main process entry point.
  *
- * Boots the already-built CoC server in a forked child process and points a
+ * Boots the already-built CoC server through coc-server and points a
  * native BrowserWindow at the localhost URL it serves. Behaviour layers in by
  * acceptance criterion:
  *
- *   - AC-02: probe `GET /api/health`, attach-or-start a forked coc server.
+ *   - AC-02: probe `GET /api/health`, attach to or start a coc server.
  *   - AC-03: splash window + `loadURL('http://127.0.0.1:<port>')`.  ← this file
  *   - AC-04: native-module packaging.
  *   - AC-05: single-instance lock, tray, graceful drain on quit.
@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, shell, clipboard, ipcMain, globalShortcut, powerMonitor } from 'electron';
 import { attachOrStart, buildServerEnv, defaultDataDir, restartOnRequest, type AttachOrStartOptions, type ServerHandle } from './server-controller';
-import { ChatDatabaseError, oldServerEnv, rustFrontBinary } from './server-front';
+import { rustFrontBinary } from './server-front';
 import {
     createRotatingFileLogger,
     installConsoleTee,
@@ -25,7 +25,7 @@ import {
     DESKTOP_LOG_FILENAME,
     RotatingFileLogger,
 } from './desktop-logging';
-import { OLD_SERVER_URL, splashDataUrl } from './splash';
+import { splashDataUrl } from './splash';
 import { messagesChatHash, startMessagesNotifier } from './messages-notifier';
 import { startProjectNotifier } from './project-notifier';
 import { detectAgentClis, missingAgentClis, runFirstRunPreflight } from './agent-preflight';
@@ -196,13 +196,6 @@ function createSplashWindow(): BrowserWindow {
             contextIsolation: true,
             nodeIntegration: false,
         },
-    });
-    win.webContents.on('will-navigate', (event, url) => {
-        event.preventDefault();
-        if (url.startsWith(OLD_SERVER_URL)) {
-            void win.loadURL(splashDataUrl({ phase: 'loading' }));
-            void startServer(oldServerEnv(process.env));
-        }
     });
     void win.loadURL(splashDataUrl({ phase: 'loading' }));
     return win;
@@ -576,11 +569,11 @@ async function promptForUpdate(prompt: UpdatePrompt, release: ReleaseInfo): Prom
 }
 
 /** Surface a fatal startup error in the (re-shown) splash window. */
-function showSplashError(message: string, oldServer = false): void {
+function showSplashError(message: string): void {
     if (!splashWindow || splashWindow.isDestroyed()) {
         splashWindow = createSplashWindow();
     }
-    void splashWindow.loadURL(splashDataUrl({ phase: 'error', message, oldServer }));
+    void splashWindow.loadURL(splashDataUrl({ phase: 'error', message }));
     splashWindow.show();
 }
 
@@ -1156,8 +1149,8 @@ async function bootstrap(): Promise<void> {
     await startServer();
 }
 
-/** Attach to or start the server and show it, or the error. `env` is added to a server we start. */
-async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
+/** Attach to or start the server and show it, or the error. */
+async function startServer(): Promise<void> {
     try {
         // Validate supplied profiles on every platform before attach or server startup.
         const tunnel = getDevTunnelGlue();
@@ -1167,13 +1160,12 @@ async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
         const devTunnelPort = devTunnelConfig?.enabled
             ? await tunnel.readHttpPort()
             : undefined;
-        // AC-02: attach to an already-running CoC server, or fork our own
+        // AC-02: attach to an already-running CoC server, or start our own
         // against the shared ~/.coc data dir. Fix 2: when we start our own server,
         // tee its stdout/stderr into the desktop log (packaged/no-TTY only).
         // Read once per start: a saved change applies on the next app start.
         const executableSearchPaths = readExecutableSearchPaths(defaultDataDir()).paths;
-        // Through coc-server, the Rust front (server-front.ts). It throws when coc-server
-        // is not bundled, and the error is shown below: the server is never forked instead.
+        // Throws when coc-server is not bundled; the error is shown below.
         const frontBinary = rustFrontBinary(process.env, () =>
             (require('@plusplusoneplusplus/coc-native') as typeof import('@plusplusoneplusplus/coc-native')).findCocServerBinary());
         const startOptions: AttachOrStartOptions = {
@@ -1181,7 +1173,6 @@ async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
             tunnelProfileFile: devTunnelProfileFile,
             executableSearchPaths,
             frontBinary,
-            env,
             onServerOutput: desktopLogger
                 ? (chunk) => desktopLogger?.write(chunk)
                 : undefined,
@@ -1206,7 +1197,7 @@ async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
             ? { ownership: 'owned', appliedPaths: executableSearchPaths }
             : { ownership: 'external', appliedPaths: null };
         process.stdout.write(
-            `[coc-desktop] server ${!serverHandle.started ? 'attached (external)' : serverHandle.requestShutdown ? 'started (through coc-server)' : 'started (forked)'} at ${serverHandle.url}\n`,
+            `[coc-desktop] server ${serverHandle.started ? 'started (through coc-server)' : 'attached (external)'} at ${serverHandle.url}\n`,
         );
         if (!serverHandle.started && devTunnelProfileFile) {
             process.stderr.write('[coc-desktop] External server profile is unchanged. Start it with the matching SHORTCUTS_PROFILE for consistent tunnel pairing.\n');
@@ -1235,7 +1226,7 @@ async function startServer(env?: NodeJS.ProcessEnv): Promise<void> {
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[coc-desktop] failed to start CoC server: ${message}\n`);
-        showSplashError(tr('app.failedToStartServer', { error: message }), err instanceof ChatDatabaseError);
+        showSplashError(tr('app.failedToStartServer', { error: message }));
     }
 }
 

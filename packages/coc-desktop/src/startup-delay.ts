@@ -2,7 +2,7 @@
  * CoC Desktop — opt-in server start delay (test seam).
  *
  * The Windows startup smoke test (`test/e2e/desktop-startup.e2e.test.ts`) sets
- * {@link SERVER_START_DELAY_ENV} on the Electron process; the forked
+ * {@link SERVER_START_DELAY_ENV} on the Electron process; the
  * `server-entry` inherits it and waits that long before booting the server, so
  * readiness lands deterministically past 30s but inside the controller's
  * 120s allowance. Unset (every real launch) → no delay, startup unchanged.
