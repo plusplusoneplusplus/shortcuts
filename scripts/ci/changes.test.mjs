@@ -28,7 +28,7 @@ test("main covers every platform and suite", () => {
 
 test("a pull request outside the native and desktop packages skips macOS", () => {
     assert.deepEqual(decide("pull_request", ["packages/coc/src/server.ts", "packages/forge/src/index.ts"]),
-        { exclude: MACOS, coc_test_windows: "false", docs_only: "false", deps_changed: "false", full: "true", rust_changed: "false", monaco_kit: "none", wsl: "false", skippable: '["dependency-security","native-rust-checks","wsl-sandbox-test","macos-go","coc-native-macos","native-rust-checks-macos","forge-test-macos","coc-desktop-test-macos","coc-test-macos","coc-test-windows"]', macos: "false", windows: "true", coc_test_macos: "false" });
+        { exclude: MACOS, coc_test_windows: "false", docs_only: "false", deps_changed: "false", full: "true", rust_changed: "false", monaco_kit: "none", wsl: "false", skippable: '["dependency-security","native-rust-checks","wsl-sandbox-test","macos-go","coc-native-macos","coc-server-macos","native-rust-checks-macos","forge-test-macos","coc-desktop-test-macos","coc-test-macos","coc-test-windows"]', macos: "false", windows: "true", coc_test_macos: "false" });
 });
 
 test("native, desktop and workflow changes run macOS, but leave the coc-test shards to main", () => {
@@ -129,7 +129,7 @@ test("a manual run with its macos input off skips the macOS legs and lets them s
     const out = decide("workflow_dispatch", [], [], { MACOS: "false" });
     assert.deepEqual({ exclude: out.exclude, macos: out.macos, coc_test_macos: out.coc_test_macos, windows: out.windows, coc_test_windows: out.coc_test_windows, full: out.full },
         { exclude: MACOS, macos: "false", coc_test_macos: "false", windows: "true", coc_test_windows: "true", full: "true" });
-    assert.deepEqual(JSON.parse(out.skippable), ["macos-go", "coc-native-macos", "native-rust-checks-macos", "forge-test-macos", "coc-desktop-test-macos", "coc-test-macos"]);
+    assert.deepEqual(JSON.parse(out.skippable), ["macos-go", "coc-native-macos", "coc-server-macos", "native-rust-checks-macos", "forge-test-macos", "coc-desktop-test-macos", "coc-test-macos"]);
     assert.equal(decide("schedule", [], [], { MACOS: "false" }).macos, "true", "only a manual run reads the input");
 });
 
@@ -138,7 +138,7 @@ test("a manual run with its macos input off skips the macOS legs and lets them s
 // it, skip: a pull request whose macOS never ran never gets a green ci.
 test("macOS and its macos-go wait may skip only when macOS is off", () => {
     const on = JSON.parse(decide("pull_request", ["packages/coc-native/rust/core/src/lib.rs"]).skippable);
-    for (const job of ["macos-go", "coc-native-macos", "native-rust-checks-macos", "forge-test-macos", "coc-desktop-test-macos"]) {
+    for (const job of ["macos-go", "coc-native-macos", "coc-server-macos", "native-rust-checks-macos", "forge-test-macos", "coc-desktop-test-macos"]) {
         assert.ok(!on.includes(job), `${job} must not skip on a pull request that runs macOS`);
     }
     const noRust = JSON.parse(decide("pull_request", ["packages/coc-desktop/src/main.ts"]).skippable);

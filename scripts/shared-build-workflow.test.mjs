@@ -245,8 +245,8 @@ test("the shared build carries the dashboard bundle", () => {
 // ---------------------------------------------------------------------------
 
 test("coc-test downloads the shared build instead of rebuilding it", () => {
-    assert.match(cocTest, /^ {4}needs: \[coc-native-linux, build-shared, changes\]$/m);
-    assert.match(jobBlock("coc-test-windows"), /^ {4}needs: \[coc-native, build-shared, changes\]$/m);
+    assert.match(cocTest, /^ {4}needs: \[coc-native-linux, coc-server-linux, build-shared, changes\]$/m);
+    assert.match(jobBlock("coc-test-windows"), /^ {4}needs: \[coc-native, coc-server, build-shared, changes\]$/m);
     assert.match(cocTest, /name: shared-build\n/);
     assert.match(cocTest, /tar -xzf shared-build\.tar\.gz/);
 });
@@ -374,7 +374,7 @@ test("server-booting full-tier jobs download the server build instead of rebuild
         const job = jobBlock(name);
         // Each waits for its own OS's addon alone.
         const gate = name.endsWith("-windows") ? "coc-native" : "coc-native-linux";
-        assert.match(job, new RegExp(`^ {4}needs: \\[${gate}, changes, build-server\\]$`, "m"), name);
+        assert.match(job, new RegExp(`^ {4}needs: \\[${gate}, ${gate.replace("coc-native", "coc-server")}, changes, build-server\\]$`, "m"), name);
         if (name.endsWith("-windows")) {
             // The Windows twin runs its Linux job's steps through a YAML alias.
             const linux = name.replace(/-windows$/, "");

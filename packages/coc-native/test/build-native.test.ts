@@ -269,6 +269,14 @@ describe('build:native entry', () => {
         expect(generate).toHaveBeenCalledTimes(1);
     });
 
+    it('builds the addon alone when asked for --addon-only', () => {
+        const build = vi.fn();
+        runBuildNative({ env: {}, build, generators: [], argv: ['--addon-only'] });
+        expect(build).toHaveBeenCalledWith({ addonOnly: true });
+        runBuildNative({ env: {}, build, generators: [], argv: [] });
+        expect(build).toHaveBeenLastCalledWith({ addonOnly: false });
+    });
+
     it('leaves the tracked sources alone in a staged build', () => {
         const build = vi.fn();
         const generate = vi.fn();
@@ -335,6 +343,27 @@ describe('native build execution', () => {
         expect(fs.readdirSync(stage)).toEqual([scriptBinaryName()]);
         expect(fs.readdirSync(root).sort()).toEqual(['.native-stage', 'src']);
         expect(fs.readdirSync(path.join(root, 'src'))).toEqual([]);
+    });
+
+    // The language server's cargo command builds coc-server too; a second
+    // command can rebuild it (waproto's build script after a cold compile).
+    it('runs cargo once for both binaries: coc-server is only copied', () => {
+        const { options } = fixture();
+        buildNative(options);
+        expect(options.buildSymbolsLsp.mock.calls[0][0].run).toBeUndefined();
+        const run = options.buildCocServer.mock.calls[0][0].run;
+        expect(run).toBeTypeOf('function');
+        expect(run(['build'])).toBeUndefined();
+    });
+
+    it('leaves out both binaries with addonOnly, and still builds the browser helpers', () => {
+        const { options } = fixture();
+        buildNative({ ...options, addonOnly: true });
+        expect(options.run).toHaveBeenCalledTimes(1);
+        expect(options.buildSymbolsLsp).not.toHaveBeenCalled();
+        expect(options.buildCocServer).not.toHaveBeenCalled();
+        expect(options.buildWebView2).toHaveBeenCalledTimes(1);
+        expect(options.buildWkWebView).toHaveBeenCalledTimes(1);
     });
 
     it.each(['buildSymbolsLsp', 'buildCocServer'] as const)('names the %s step when it fails late', step => {
