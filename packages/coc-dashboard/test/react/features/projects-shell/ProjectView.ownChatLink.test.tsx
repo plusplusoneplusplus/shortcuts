@@ -13,6 +13,8 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { projectHash, type ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 import { openUnifiedPanelTab } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { useProjectPageLinks } from '../../../../src/react/features/projects-shell/projectPageLinks';
+import { buildWorkResourceHash } from '../../../../src/react/layout/workResourceRoute';
 
 const chatProps = vi.hoisted(() => [] as { taskId: string; targetTurnIndex?: number; sourceBaseUrl?: string }[]);
 vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
@@ -34,6 +36,9 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
 vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', () => ({ useArtifacts: () => [], ArtifactStrip: () => null }));
 vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ useSeenMap: () => null }));
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));
+vi.mock('../../../../src/react/features/repo-detail/unified-right-panel/UnifiedWorkResourceTab', () => ({
+    UnifiedWorkResourceTab: ({ tab }: { tab: { workPath?: string } }) => <div data-testid="mock-pr-detail">{tab.workPath}</div>,
+}));
 
 import { AppProvider } from '../../../../src/react/contexts/AppContext';
 import { ProjectView } from '../../../../src/react/features/projects-shell/ProjectView';
@@ -57,6 +62,32 @@ beforeEach(() => {
     window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia;
 });
 afterEach(() => { cleanup(); window.location.hash = ''; });
+
+describe('Projects look — direct PR links', () => {
+    it.each([
+        ['repo', false], ['repo', true], ['group', false], ['group', true],
+    ] as const)('opens a direct PR link on a %s project page (phone: %s)', async (kind, phone) => {
+        window.matchMedia = ((query: string) => ({
+            matches: query === '(min-width: 1024px)' ? !phone : phone && query === '(max-width: 767px)',
+            media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false,
+        })) as typeof window.matchMedia;
+        const project: ShellProject = kind === 'group' ? local : { selectionId: 'ws1', workspaceId: 'ws1', name: 'Repo', kind: 'repo' };
+        window.history.replaceState(null, '', buildWorkResourceHash(project.selectionId, 'pull-requests', 'ws1', '42/overview'));
+        function LinkedProject() {
+            useProjectPageLinks(vi.fn(), { selectionId: project.selectionId, ready: true });
+            return <ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]} />;
+        }
+        render(<AppProvider><LinkedProject /></AppProvider>);
+        await waitFor(() => expect(screen.getByTestId('mock-pr-detail')).toBeVisible());
+        expect(screen.getByTestId('mock-pr-detail')).toHaveTextContent('42/overview');
+        expect(screen.getByTestId('projects-side-panel')).toBeVisible();
+        expect(screen.getByTestId('projects-side-panel').getAttribute('data-covers')).toBe(phone ? 'true' : null);
+        expect(window.location.hash).toBe(projectHash(project.selectionId));
+        expect(readUnifiedPanelState(project.workspaceId).workspaceTabs).toEqual([
+            expect.objectContaining({ kind: 'pull-requests', ownerWorkspaceId: 'ws1', workPath: '42/overview' }),
+        ]);
+    });
+});
 
 describe('Projects look — links to a project\'s own chat', () => {
     it.each([local, remote])('restores project previews on $selectionId while removing settings file tabs', async project => {

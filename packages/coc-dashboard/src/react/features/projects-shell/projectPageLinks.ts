@@ -1,6 +1,6 @@
 /**
  * projectPageLinks — repo page links (`#repos/<id>/notes/...`, `/explorer/...`, `/git`, `/terminal`, `/settings`,
- * `/schedules`) in the Projects look.
+ * `/schedules`, `/panel/pull-requests/...`) in the Projects look.
  *
  * The Projects look has no pages for them: a note, file, Git, Terminal or Settings page is a tab of the right panel.
  * So a link never navigates. In a chat it opens the tab in that chat's panel and leaves the chat as it is; opened on
@@ -19,6 +19,7 @@ import { explorerFileTabInput } from '../repo-detail/unified-right-panel/unified
 import { WORKSPACE_SCOPE_KEY } from '../repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { useUnifiedPanelState } from '../repo-detail/unified-right-panel/unifiedPanelStore';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
+import { openWorkResourceRoute } from '../repo-detail/unified-right-panel/workResourceNavigation';
 import { openPanelWorkspaceResource, panelOwnerForSelection } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { encodeSegment } from '../../layout/routePath';
 import {
@@ -143,6 +144,11 @@ export function openProjectPageLink(
     if (plan.newTab) {
         // Called while the URL still holds the link, before the hook puts the thread's hash back.
         window.open(window.location.href, '_blank', 'noopener');
+        return;
+    }
+    if (target.type === 'work-resource') {
+        openWorkResourceRoute({ ...target.route, scopeId: plan.scopeWorkspaceId }, plan.chatId);
+        if (!projectPanelHost) setLinkedPanelWorkspace(plan.scopeWorkspaceId);
         return;
     }
     const owner = panelOwnerForSelection(link.selectionId, plan.chatId);
