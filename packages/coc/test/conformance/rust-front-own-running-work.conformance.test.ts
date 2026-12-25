@@ -1,7 +1,7 @@
 /**
- * Commands a chat's agent left running, on a coc-server without a Node server
- * (`COC_SERVER_WITHOUT_NODE`): the chat shows them until they exit or are stopped, and the
- * server counts them. `rust-front-chat-turns` checks the same with Node. The CLI is the fake one
+ * Work that goes on by itself, on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`).
+ * Commands a chat's agent left running: the chat shows them until they exit or are stopped, and the
+ * server counts them. A chat that hangs is marked failed, and its work ends. `rust-front-chat-turns` checks the same with Node. The CLI is the fake one
  * of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -77,5 +77,22 @@ describe.skipIf(why !== undefined)(`Commands a chat left running, without Node${
         await until(() => expect(line(stopped.id)).toBeUndefined());
         expect(await counted()).toBe(0);
         expect(front.log()).not.toContain('did not take the event background-commands');
+    }, 60_000);
+
+    // The server does the same to a chat that ran past its time limit (`running_work/tests.rs`).
+    it('ends a chat that hangs when it is marked failed, and goes on with the next message', async () => {
+        const { chat } = await chats().createChat({ repoId: REPO, text: 'please wait', mode: ChatMode.AUTOPILOT, title: 'Hangs', model: { provider: 'copilot' } });
+        const id = chat!.id;
+        const now = () => sql('SELECT status, error, end_time FROM processes WHERE id = ?', id)[0];
+        const log = () => fs.readFileSync(path.join(dir, 'cli.log'), 'utf8');
+        await until(() => expect(log()).toContain('please wait'));
+        expect(now().status).toBe('running');
+        const { failed } = await chats().updateQueue({ repoId: REPO, failRunning: true, failReason: 'It hangs' });
+        expect(failed).toBe(1);
+        await until(() => expect(now()).toEqual({ status: 'failed', error: 'It hangs', end_time: expect.any(String) }));
+        await until(() => expect(log()).toContain('session.abort'));
+
+        await chats().sendMessage({ chatId: id, text: 'and now?' });
+        await until(() => expect(now().status).toBe('completed'));
     }, 60_000);
 });

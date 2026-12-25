@@ -22,7 +22,6 @@ use std::time::{Duration, Instant};
 
 use auth::{AuthError, ErrorCode};
 use bytes::Bytes;
-use coc_base::workspace::{ExecutionContext, Host};
 use coc_base::CancellationToken;
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::mcp_client::{Endpoint, McpScope, ScopeOptions, Server};
@@ -41,6 +40,7 @@ use tokio::time::{sleep, timeout};
 use crate::agent_catalog::Launch;
 use crate::chat_database::ChatDatabase;
 use crate::copilot_cli::CopilotCli;
+use crate::copilot_clis::CliSettings;
 use crate::live_config::LiveConfig;
 use crate::mcp_sign_ins::session::McpSession;
 use crate::mcp_sign_ins::teams::TEAMS;
@@ -50,6 +50,8 @@ use crate::services::mcp_servers::resolved;
 use crate::services::sandbox_service::blocking;
 use crate::services::{Answer, Codec, Registry};
 use crate::stores::Stores;
+use crate::turn_end::to_value;
+use crate::wsl_agent::{host_folder, WslAgent, WslAgents};
 
 const SEND_MESSAGE: &str = "coc.v1.ChatService/SendMessage";
 /// How long what a connection showed counts.
@@ -97,6 +99,14 @@ pub struct OwnMcpServers {
     /// By [`key`].
     seen: Mutex<HashMap<String, Seen>>,
     probes: AtomicU64,
+    wsl: Result<WslAgents, String>,
+}
+
+/// Where the Copilot CLI that lists tools runs.
+enum Place {
+    Here(Launch),
+    /// In the distribution of a sandbox, whose own CLI has other files.
+    Wsl(CliSettings, Arc<WslAgent>),
 }
 
 /// One of a repo's servers.
@@ -304,38 +314,76 @@ async fn connect(server: &Defined, endpoint: Endpoint) -> Result<Value, Refused>
     Ok(found)
 }
 
+/// Where Copilot runs for a repo in `root`.
+async fn place(
+    providers: Arc<OwnProviders>,
+    wsl: Result<WslAgents, String>,
+    root: String,
+) -> Result<Place, String> {
+    let version = providers.version_in_wsl("copilot", &root);
+    match wsl?.find_with("copilot", &root, version).await? {
+        Some(wsl) => Ok(Place::Wsl(providers.copilot()?, wsl)),
+        None => providers.launch("copilot")?.map(Place::Here),
+    }
+}
+
 fn unreachable_in_copilot() -> Refused {
     let why = "Copilot could not connect to the MCP server or list its tools.";
     (why.to_owned(), Some("connection"))
+}
+
+fn late() -> Refused {
+    ("Copilot MCP tool discovery timed out.".to_owned(), Some("connection"))
+}
+
+/// The config of `server` as the CLI in `wsl` can use it.
+fn in_wsl(wsl: &WslAgent, server: &Defined) -> Result<Js, String> {
+    let own = Js::Obj(vec![(server.name.clone(), server.config.clone())]);
+    let servers = Js::from_value(&wsl.mcp_servers(&to_value(&own))?);
+    let config = servers.get(&server.name).cloned();
+    config.ok_or_else(|| {
+        "Copilot in WSL cannot reach this computer's loopback addresses without mirrored networking."
+            .to_owned()
+    })
 }
 
 /// List the tools of `server` over a Copilot CLI of its own, which is signed in
 /// where Copilot is. `others` are the names of the repo's other servers. The
 /// CLI's own errors are not shown: they can have the server's whole config.
 async fn connect_with_copilot(
-    launch: Result<Launch, String>,
+    place: Result<Place, String>,
     server: &Defined,
     others: &[String],
 ) -> Result<Value, Refused> {
     let hidden = |_: String| unreachable_in_copilot();
-    let launch = launch.map_err(|error| (error, Some("connection")))?;
-    let folder = Some(&*server.root).filter(|root| !root.is_empty());
-    if let ExecutionContext::Wsl { .. } = Host::current().resolve_context(folder) {
-        // The CLI here has not the sign-ins of the one in WSL.
-        let why = "coc-server cannot list the tools of a remote MCP server for a repo in WSL yet";
-        return Err((why.to_owned(), Some("connection")));
-    }
+    let shown = |error: String| (error, Some("connection"));
+    let place = place.map_err(shown)?;
+    let mut config = server.config.clone();
+    let folder = match &place {
+        Place::Here(_) => host_folder(&server.root).map_err(shown)?,
+        Place::Wsl(_, wsl) => {
+            config = in_wsl(wsl, server).map_err(shown)?;
+            wsl.cwd().to_owned()
+        }
+    };
+    let folder = Some(&*folder).filter(|folder| !folder.is_empty());
     let look = async {
-        let cli = CopilotCli::start(&launch).await.map_err(hidden)?;
-        let one = (&*server.name, &server.config);
+        let cli = match &place {
+            Place::Here(launch) => CopilotCli::start(launch).await,
+            Place::Wsl(settings, wsl) => CopilotCli::start_in(settings, wsl.clone()).await,
+        };
+        let (cli, one) = (cli.map_err(hidden)?, (&*server.name, &config));
         let session = McpSession::open(cli, one, folder, Some(others)).await.map_err(hidden)?;
         let tools = copilot_tools(&session, &server.name).await;
         Ok((session, tools))
     };
     // One that takes too long is dropped, which kills the CLI.
     let looked = timeout(PROBE_TIMEOUT, look).await;
-    let late = |_| ("Copilot MCP tool discovery timed out.".to_owned(), Some("connection"));
-    let (session, tools) = looked.map_err(late)??;
+    if let (Err(_) | Ok(Err(_)), Place::Wsl(_, wsl)) = (&looked, &place) {
+        // That ended `wsl.exe` only.
+        wsl.stop().await;
+    }
+    let (session, tools) = looked.map_err(|_| late())??;
     session.end().await;
     Ok(json!({ "status": "ok", "tools": tools? }))
 }
@@ -417,6 +465,7 @@ impl OwnMcpServers {
             home,
             seen: Mutex::default(),
             probes: AtomicU64::new(0),
+            wsl: WslAgents::for_process(),
         })
     }
 
@@ -545,8 +594,13 @@ impl OwnMcpServers {
         }
         let others = servers.iter().map(|other| other.name.clone());
         let others: Vec<String> = others.filter(|name| *name != server.name).collect();
-        let launch = self.providers.launch("copilot").and_then(|launch| launch);
-        connect_with_copilot(launch, server, &others).await
+        // On its own task: what takes too long, such as the first install in a
+        // distribution, is there the next time.
+        let place =
+            tokio::spawn(place(self.providers.clone(), self.wsl.clone(), server.root.clone()));
+        let place = timeout(PROBE_TIMEOUT, place).await.map_err(|_| late())?;
+        let place = place.unwrap_or_else(|error| Err(error.to_string()));
+        connect_with_copilot(place, server, &others).await
     }
 
     fn saw(&self, repo: &str, server: &Defined, sequence: u64, found: &Result<Value, Refused>) {
