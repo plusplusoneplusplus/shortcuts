@@ -21,6 +21,6 @@ jobs:
           done > caches.tsv
           awk -F'\t' '$3 ~ /exp-cache-trial/ || $4 ~ /trial/' caches.tsv > doomed.tsv
           echo "deleting $(wc -l < doomed.tsv) entries, $(awk -F'\t' '{s+=$2} END {printf "%.0f MB", s/1e6}' doomed.tsv)"
-          cut -f1 doomed.tsv | while read id; do gh api -X DELETE "$R/actions/caches/$id" >/dev/null; done
+          cut -f1 doomed.tsv | while read id; do gh api -X DELETE "$R/actions/caches/$id" >/dev/null || echo "gone already: $id"; done
           sleep 30; gh api $R/actions/cache/usage
           echo "== by ref"; awk -F'\t' '{s[$3]+=$2; n[$3]++} END {for (r in s) printf "%8.1f MB %5d %s\n", s[r]/1e6, n[r], r}' caches.tsv | sort -rn | head
