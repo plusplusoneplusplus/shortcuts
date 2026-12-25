@@ -80,6 +80,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
+use crate::agents_at_work::at_work;
 use crate::chat_database::ChatDatabase;
 use crate::claude_turns::{
     forward, initialize, invalid, launch, lock, text_field, Query, AREA, LINE_QUEUE,
@@ -437,8 +438,11 @@ impl Runs {
                 Err(message) => return Done::thrown(message, request.session_id.clone(), closed),
             };
             let query = Arc::clone(&session.query);
+            // Stopping it on Windows ends all it ever started.
+            let at_work = at_work(query.pid(), cfg!(unix)).await;
             let (mut done, lines) =
                 turn::run(request, session, key.is_some(), handle, &mut inbox).await;
+            drop(at_work);
             if let Some(key) = key {
                 done.live = self.settle(key, &query, lines, &done.session_id);
             }
@@ -559,6 +563,15 @@ impl Runs {
                 idle
             })
             .collect()
+    }
+
+    /// End the turns that run in WSL, which this process's end doesn't reach.
+    async fn stop_in_wsl(&self) {
+        let running: Vec<_> =
+            lock(&self.live).by_key.values().map(|session| Arc::clone(&session.query)).collect();
+        for query in running {
+            query.stop_in_wsl().await;
+        }
     }
 
     fn warm_keys(&self) -> Vec<String> {

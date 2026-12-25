@@ -6,10 +6,15 @@
 //! to be the command's; [`stop`] ends only processes that still have theirs, so
 //! a PID that another program got meanwhile is left alone. Commands are never
 //! looked up by their text.
+//!
+//! [`begin`] and [`since`] do the same for the agent of a reply that is cut off
+//! (`agent_work`), whose earlier commands go on.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
 
 use crate::process_tree::{self, ProcessHost, ProcessRow, Snapshot, SystemHost, DEFAULT_GRACE};
 
@@ -19,7 +24,7 @@ const STILL_RUNS: &str = "The background command is still running after Stop.";
 /// (Windows: `taskkill /F` returns first), so it gets this many looks to go.
 const EXIT_LOOKS: usize = 80;
 const EXIT_LOOK: Duration = Duration::from_millis(25);
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 const BIRTHS_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The machine, as far as commands need it; tests supply a fake.
@@ -42,7 +47,20 @@ impl CommandHost for SystemHost {
         Ok(pids.iter().filter_map(birth).collect())
     }
 
-    #[cfg(not(windows))]
+    /// In clock ticks since the boot: the times `ps` works out can differ by a
+    /// second from one look to the next.
+    #[cfg(target_os = "linux")]
+    fn births(&self, pids: &[u32]) -> io::Result<HashMap<u32, String>> {
+        let birth = |pid: &u32| {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+            // The program's name, in brackets, may hold anything.
+            let (_, fields) = stat.rsplit_once(')')?;
+            Some((*pid, fields.split_whitespace().nth(19)?.to_owned()))
+        };
+        Ok(pids.iter().filter_map(birth).collect())
+    }
+
+    #[cfg(not(any(windows, target_os = "linux")))]
     fn births(&self, pids: &[u32]) -> io::Result<HashMap<u32, String>> {
         let pids: Vec<_> = pids.iter().map(u32::to_string).collect();
         let args = ["-p", &pids.join(","), "-o", "pid=,lstart="].map(String::from);
@@ -51,7 +69,7 @@ impl CommandHost for SystemHost {
 }
 
 /// `<pid> <birth>` lines.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn parse_births(text: &str) -> HashMap<u32, String> {
     let line = |line: &str| {
         let (pid, birth) = line.trim().split_once(char::is_whitespace)?;
@@ -65,8 +83,26 @@ fn parse_births(text: &str) -> HashMap<u32, String> {
 pub struct Tree {
     snapshot: Snapshot,
     births: HashMap<u32, String>,
+    /// Go on, with what they started, when the rest is ended.
+    keep: HashSet<u32>,
     /// False when it could not be told which processes are the command's.
     pub known: bool,
+}
+
+impl Tree {
+    /// With the processes of an earlier look at the same agent.
+    pub fn with(mut self, earlier: Tree) -> Self {
+        for member in earlier.snapshot.members {
+            if self.births.contains_key(&member.pid) {
+                continue;
+            }
+            if let Some(birth) = earlier.births.get(&member.pid) {
+                self.births.insert(member.pid, birth.clone());
+                self.snapshot.members.push(member);
+            }
+        }
+        self
+    }
 }
 
 /// Write down the tree of the command `pid`.
@@ -77,7 +113,51 @@ pub fn capture(pid: u32, host: &dyn CommandHost) -> Tree {
     let unknown =
         |member: &ProcessRow| !births.contains_key(&member.pid) && host.is_running(member.pid);
     let known = !snapshot.members.is_empty() && !snapshot.members.iter().any(unknown);
-    Tree { snapshot, births, known }
+    Tree { snapshot, births, keep: HashSet::new(), known }
+}
+
+/// An agent's processes when it began a reply, by PID with their births.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Began {
+    pub pid: u32,
+    births: HashMap<u32, String>,
+}
+
+/// Write down the agent `pid` as it begins a reply. Without `keeps_earlier`
+/// the end of this reply ends what the agent had started before, too.
+pub fn begin(pid: u32, keeps_earlier: bool, host: &dyn CommandHost) -> Began {
+    let mut births = capture(pid, host).births;
+    births.retain(|child, _| keeps_earlier || *child == pid);
+    Began { pid, births }
+}
+
+impl Began {
+    /// Whether the agent still runs, and not another program with its PID.
+    pub fn runs(&self, host: &dyn CommandHost) -> bool {
+        let births = host.births(&[self.pid]).unwrap_or_default();
+        births.contains_key(&self.pid) && births.get(&self.pid) == self.births.get(&self.pid)
+    }
+}
+
+/// The agent and what it started since it began the reply. Kept out: what it
+/// had started before and moved out of its own process group, such as a server
+/// that an earlier reply left running. `None` when the agent has ended.
+pub fn since(began: &Began, host: &dyn CommandHost) -> Option<Tree> {
+    let mut tree = capture(began.pid, host);
+    let same = |pid: u32| {
+        let birth = tree.births.get(&pid);
+        birth.is_some() && birth == began.births.get(&pid)
+    };
+    if !same(began.pid) {
+        return None;
+    }
+    let members = &mut tree.snapshot.members;
+    let earlier =
+        |row: &&ProcessRow| row.pid != began.pid && row.pgid != Some(began.pid) && same(row.pid);
+    tree.keep = members.iter().filter(earlier).map(|row| row.pid).collect();
+    let ends = process_tree::descendants_except(members, [began.pid], &tree.keep);
+    members.retain(|row| ends.contains(&row.pid));
+    Some(tree)
 }
 
 fn births(members: &[ProcessRow], host: &dyn CommandHost) -> HashMap<u32, String> {
@@ -107,7 +187,8 @@ pub fn stop(tree: &Tree, host: &dyn CommandHost) -> Result<(), &'static str> {
         }
     }
     let left = Snapshot { root_pid: tree.snapshot.root_pid, members };
-    if !process_tree::terminate(&left, DEFAULT_GRACE, host).survivors.is_empty() {
+    let ended = process_tree::terminate_except(&left, &tree.keep, DEFAULT_GRACE, host);
+    if !ended.survivors.is_empty() {
         return Err(STILL_RUNS);
     }
     let mut left = left.members;
@@ -179,7 +260,7 @@ mod tests {
             Ok(())
         }
 
-        fn taskkill(&self, _pid: u32) {}
+        fn taskkill(&self, _pid: u32, _tree: bool) {}
 
         fn self_pid(&self) -> u32 {
             1000
@@ -255,6 +336,34 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_off_reply_ends_with_its_agent_and_earlier_commands_go_on() {
+        // The agent, a server that an earlier reply left, and one that shares its group.
+        let table = Table::with(&[(10, 1, "a"), (11, 10, "b"), (12, 10, "c")]);
+        table.rows.borrow_mut()[2].0.pgid = Some(10);
+        let began = begin(10, true, &table);
+        let all = begin(10, false, &table);
+        // This reply's, and one that the earlier server starts now.
+        table.add(13, 10, "d");
+        table.add(14, 11, "e");
+        let ends = |began: &Began| {
+            let members = since(began, &table).unwrap().snapshot.members;
+            members.iter().map(|row| row.pid).collect::<Vec<_>>()
+        };
+        assert_eq!(ends(&began), [10, 12, 13]);
+        assert_eq!(ends(&all), [10, 11, 12, 13, 14]);
+
+        assert_eq!(stop(&since(&began, &table).unwrap(), &table), Ok(()));
+        assert!(!began.runs(&table));
+        assert_eq!(
+            table.rows.borrow().iter().map(|(row, _)| row.pid).collect::<Vec<_>>(),
+            [11, 14]
+        );
+        // Another program with the agent's number.
+        table.add(10, 1, "later");
+        assert!(!began.runs(&table) && since(&began, &table).is_none());
+    }
+
+    #[test]
     fn says_when_a_killed_process_does_not_exit() {
         let table = Table::with(&[(10, 1, "a")]);
         let tree = capture(10, &table);
@@ -290,7 +399,7 @@ mod tests {
         assert!(!SystemHost.is_running(pid));
     }
 
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     #[test]
     fn reads_the_lines_of_ps() {
         let births = parse_births("  12 Thu Dec 24 10:00:00 2026\r\n7 later\nx y\n9 \n");

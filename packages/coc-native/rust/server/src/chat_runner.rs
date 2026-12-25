@@ -723,8 +723,8 @@ impl ChatRunner {
         reply: Reply,
         stop: &CancellationToken,
     ) -> Value {
-        if reply.error.is_some() && self.turns.stopping.load(Ordering::SeqCst) {
-            // Not the turn's own failure.
+        if self.turns.stopping.load(Ordering::SeqCst) && !stop.is_cancelled() {
+            // The turn was cut off, also when its agent ended it in order.
             return std::future::pending().await;
         }
         let (response, session) = (reply.text.clone(), reply.session_id.clone());
