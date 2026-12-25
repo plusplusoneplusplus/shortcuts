@@ -52,7 +52,9 @@ use coc_native_core::transcripts::json::Json;
 
 use super::git_notes::Notes;
 use super::git_service::{count, flag, invalid, required, s, string, text};
-use super::{commit_chats, failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry};
+use super::{
+    commit_chats, failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry,
+};
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{with_no_other_sign_in, Credentials};
 use crate::rpc::{repo_root, send_event, Upstream};
@@ -65,12 +67,7 @@ const RESET_TIMEOUT_MS: u64 = 5000;
 const NETWORK_OPS: [&str; 6] =
     ["push", "pushUpTo", "pull", "pullCurrentBranch", "fetch", "fetchCurrentBranch"];
 
-pub fn register(
-    registry: &mut Registry,
-    stores: &Stores,
-    node: &Upstream,
-    notes: Option<Notes>,
-) {
+pub fn register(registry: &mut Registry, stores: &Stores, node: &Upstream, notes: Option<Notes>) {
     let (node, git_ops, chats) = (node.clone(), stores.git_ops.clone(), stores.chats.clone());
     let credentials = Credentials::default();
     registry.register_unary("coc.v1.GitService/Run", move |req| {
@@ -157,7 +154,13 @@ pub(super) async fn pull_unattended(
     if repo.is_running("pull").await? {
         return Ok(in_flight());
     }
-    if let Some(skipped) = repo.safe_pull(Vec::new(), None, safe_pull::check).await? {
+    let (env, no_credentials) = match repo.network_env().await {
+        Ok(env) => (env, None),
+        Err(error) => (Vec::new(), Some(error)),
+    };
+    if let Some(skipped) =
+        repo.safe_pull(env.clone(), no_credentials.clone(), safe_pull::check).await?
+    {
         return Ok(skipped);
     }
     // Someone may have pulled while the tree was checked.
@@ -165,13 +168,9 @@ pub(super) async fn pull_unattended(
         return Ok(in_flight());
     }
     let job = repo.record("pull").await?;
-    let (env, no_credentials) = match repo.network_env().await {
-        Ok(env) => (env, None),
-        Err(error) => (Vec::new(), Some(error)),
-    };
     let pulled = repo.safe_pull(env, no_credentials, safe_pull::pull).await;
     let settled = match &pulled {
-        Ok((_, job)) if job.success => Ok(()),
+        Ok((_, job)) if job.success => Ok(job.output.as_ref().map(s)),
         Ok((_, job)) => Err(job.error.as_ref().map(s)),
         Err(_) => Err(Some(s("Unknown error"))),
     };
@@ -853,7 +852,7 @@ impl Repo {
         let (repo, job_id) = (self.clone(), id.clone());
         tokio::spawn(async move {
             let result = match repo.branch(job.op, job.input).await {
-                Ok(result) if succeeded(&result) => Ok(()),
+                Ok(result) if succeeded(&result) => Ok(result.get("output").cloned()),
                 Ok(result) => Err(result.get("error").cloned()),
                 Err(_) => Err(Some(s("Unknown error"))),
             };
@@ -885,7 +884,12 @@ impl Repo {
 
     /// Record how a job ended, with the error of one that failed, and report
     /// the change.
-    async fn settle(&self, kind: &'static str, id: String, result: Result<(), Option<Json>>) {
+    async fn settle(
+        &self,
+        kind: &'static str,
+        id: String,
+        result: Result<Option<Json>, Option<Json>>,
+    ) {
         let repo_id = self.id.clone();
         let update = self.job_store(move |store, warnings| {
             let status = if result.is_ok() { "success" } else { "failed" };
@@ -893,7 +897,10 @@ impl Repo {
                 ("status".to_owned(), s(status)),
                 ("finishedAt".to_owned(), s(iso_from_millis(now_ms()))),
             ];
-            set.extend(result.err().flatten().map(|error| ("error".to_owned(), error)));
+            match result {
+                Ok(output) => set.extend(output.map(|output| ("output".to_owned(), output))),
+                Err(error) => set.extend(error.map(|error| ("error".to_owned(), error))),
+            }
             store.update(&repo_id, &id, &set, &[], warnings)
         });
         // Already logged; the pages still have to hear of the change.

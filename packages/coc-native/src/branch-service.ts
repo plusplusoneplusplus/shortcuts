@@ -111,6 +111,7 @@ export interface PaginatedBranchResult {
 export interface GitOperationResult {
     success: boolean;
     error?: string;
+    output?: string;
 }
 
 export interface GitCherryPickOptions {

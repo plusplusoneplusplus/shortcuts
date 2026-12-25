@@ -114,6 +114,19 @@ describe('GitOperationRunner', () => {
             expect(ctx.broadcastGitChanged).toHaveBeenCalledWith('ws-1', 'rebase-continue');
         });
 
+        it('keeps a successful pull warning in the job output', async () => {
+            const { jobId } = await ctx.runner.start({
+                workspaceId: 'ws-1',
+                op: 'pull',
+                run: async () => ({ success: true, output: 'Submodule libs/sdk was not updated' }),
+            });
+            await flush();
+            expect(ctx.store.jobs.find(j => j.id === jobId)).toMatchObject({
+                status: 'success',
+                output: 'Submodule libs/sdk was not updated',
+            });
+        });
+
         it('marks the job failed and carries the error through when the op reports failure', async () => {
             const { jobId } = await ctx.runner.start({
                 workspaceId: 'ws-1',
