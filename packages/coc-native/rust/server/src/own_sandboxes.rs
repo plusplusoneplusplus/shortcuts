@@ -571,7 +571,7 @@ impl Inner {
     /// A deleted sandbox ends the pull request watches of its workspace.
     async fn deleted(&self, record: Js) -> Result<(), String> {
         let workspace = record.prop("workspaceId").js_string();
-        match &self.0.stores.pr_watches {
+        match &self.stores.pr_watches {
             Some(watches) => watches.end_workspace(workspace).await,
             None => Ok(()),
         }
