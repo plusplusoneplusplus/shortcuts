@@ -330,7 +330,13 @@ exit 1"#;
 
     std::fs::write(setup.dir.path().join("down"), "").unwrap();
     let failed = setup.shows("status", "REMOTE_SERVER_STATUS_FAILED").await;
-    assert!(failed["lastError"].as_str().unwrap().contains("devtunnel connect exited"), "{failed}");
+    // Listing the servers checks one that was online, and that check may have
+    // tried to connect again already.
+    let error = failed["lastError"].as_str().unwrap();
+    assert!(
+        error.contains("devtunnel connect exited") || error.contains("no hosts are accepting"),
+        "{failed}"
+    );
     // Retried after 2 s while it is still away, then 4 s later once it is back.
     tokio::time::sleep(Duration::from_millis(2_500)).await;
     let retried = setup.listed().await;
