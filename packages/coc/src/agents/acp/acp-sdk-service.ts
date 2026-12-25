@@ -449,7 +449,7 @@ export class AcpSDKService implements ISDKService {
      */
     private async registerToolBridge(options: SendMessageOptions): Promise<{ bridge: AcpToolBridge; cleanup: () => void } | undefined> {
         if (!options.tools?.length) {return undefined;}
-        const runtime = new CocToolRuntime(options.tools, { sessionId: options.sessionId });
+        const runtime = new CocToolRuntime(options.tools, { sessionId: options.sessionId, signal: options.signal });
         const registration = await cocToolBridgeServer.register(runtime);
         const http = buildCocLlmToolsHttpMcpConfig(registration);
         const stdio = buildCocLlmToolsMcpConfig({ endpoint: registration.endpoint, token: registration.token });

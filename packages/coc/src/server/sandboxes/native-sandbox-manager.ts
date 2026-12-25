@@ -206,6 +206,7 @@ export function sandboxEngineHost(options: SandboxManagerOptions): NativeHost {
         branchMerged: (repo: SandboxRepo, branch: string) => options.branchMerged?.(repo, branch),
         onPrepared: (record: SandboxInfo) => options.onPrepared?.(record),
         onRemoved: (record: SandboxInfo) => options.onRemoved?.(record),
+        onDeleted: (record: SandboxInfo) => options.onDeleted?.(record),
         warn: (step: string, message: string) => getServerLogger().warn({ step, error: message }, 'Sandbox work failed'),
     };
 }

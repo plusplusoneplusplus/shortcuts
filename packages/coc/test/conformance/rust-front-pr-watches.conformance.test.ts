@@ -65,7 +65,7 @@ describe.skipIf(why !== undefined)(`Rust front pull request watches${why ? ` [sk
                 expect(due.waits).toBe(true);
                 expect(old.status).toBe('expired');
             }, { timeout: 60_000, interval: 100 });
-            expect(read()).toMatchObject({ due: { status: 'active', event: { repairStatus: expect.stringContaining('Provider read failed') } }, later: { status: 'active' }, paused: { status: 'paused', waits: false } });
+            expect(read()).toMatchObject({ due: { status: 'active', event: { repairStatus: expect.stringContaining('Could not read the pull request') } }, later: { status: 'active' }, paused: { status: 'paused', waits: false } });
         }, 90_000);
 
         it('goes by a delete from the app', async () => {
@@ -117,7 +117,7 @@ describe.skipIf(why !== undefined)(`Rust front pull request watches${why ? ` [sk
                 front = await startRustFront('127.0.0.1', env, false, dataDir);
                 const read = () => use(watches => ids.map(id => watches.getById(id)!));
                 await vi.waitFor(() => {
-                    for (const row of read()) {expect(row.status !== 'active' || (row.lastTickAt ?? '') !== '' || JSON.stringify(row.event).includes('Provider read failed'), JSON.stringify(row)).toBe(true);}
+                    for (const row of read()) {expect(row.status !== 'active' || (row.lastTickAt ?? '') !== '' || JSON.stringify(row.event).includes('Could not read the pull request'), JSON.stringify(row)).toBe(true);}
                     // Sending a fix fails, since the chats do not exist; it is tried again later.
                     for (const row of read().slice(2, 4)) {expect(row.event).toHaveProperty('repairDelivery.retryAt');}
                 }, { timeout: 60_000, interval: 100 });
@@ -147,7 +147,7 @@ describe.skipIf(why !== undefined)(`Rust front pull request watches${why ? ` [sk
         const rerun = 'Re-ran 1 job that failed on CI infrastructure (network timeout)';
         expect(events[5]).toMatchObject({ attemptCount: 0, repairStatus: rerun, infraReruns: { runs: { 'github.com/acme/app/5': 1 }, note: rerun } });
         expect(events[6]).toMatchObject({ attemptCount: 0, repairStatus: 'Merge conflict requires explicit conflict repair authorization' });
-        expect(events[9]).toMatchObject({ lastSeenChecks: {}, repairStatus: expect.stringContaining('Provider read failed') });
+        expect(events[9]).toMatchObject({ lastSeenChecks: {}, repairStatus: expect.stringContaining('Could not read the pull request') });
         expect(rows.filter(({ inFlight }) => inFlight).map(({ id }) => id)).toEqual(['3', '4']);
         expect(requests.filter(request => !request.startsWith('GET '))).toEqual([expect.stringContaining('/actions/runs/5/rerun-failed-jobs')]);
     }, 120_000);

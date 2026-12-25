@@ -42,12 +42,14 @@ describe('pull request watches kept by coc-server', () => {
         watches.disarm('trigger_1');
         await watches.onActionComplete('trigger_1', true, 'r1');
         await watches.releaseStaleRepair('trigger_1', 'r1', 'the PR is merged');
+        watches.endWorkspace('sandbox-1');
         watches.shutdownAll();
         expect(call.mock.calls).toEqual([
             ['pr_watches', 'changed', { id: 'trigger_1' }],
             ['pr_watches', 'changed', { id: 'trigger_1' }],
             ['pr_watches', 'done', { id: 'trigger_1', success: true, deliveryId: 'r1' }],
             ['pr_watches', 'release', { id: 'trigger_1', deliveryId: 'r1', reason: 'the PR is merged' }],
+            ['pr_watches', 'end_workspace', { workspace: 'sandbox-1' }],
             ['pr_watches', 'stop', {}],
         ]);
     });

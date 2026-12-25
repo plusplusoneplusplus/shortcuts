@@ -753,6 +753,7 @@ dependencies = [
  "coc-base",
  "coc-connector",
  "coc-native-core",
+ "flate2",
  "futures-util",
  "getrandom 0.2.17",
  "http-body-util",
@@ -777,6 +778,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "slack",
+ "tar",
  "teams",
  "telegram-user",
  "tempfile",
@@ -5580,6 +5582,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

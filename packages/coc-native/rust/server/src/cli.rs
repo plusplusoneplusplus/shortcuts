@@ -162,8 +162,9 @@ pub fn entry(given: Option<PathBuf>) -> Option<PathBuf> {
 
 /// `packages/coc/dist/index.js` of the repository, or the installed coc
 /// package's, under the nearest ancestor of `exe` (the binary sits in
-/// `packages/coc-native/rust/target/<profile>/` or in the installed coc-native
-/// package), else of `cwd`.
+/// `packages/coc-native/rust/target/<profile>/`, in the installed coc-native
+/// package or at the top of a server archive), else of `cwd`. A server archive
+/// has the package without that script.
 fn find_entry(exe: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
     let places = ["packages/coc", "node_modules/@plusplusoneplusplus/coc"];
     [exe, cwd]
@@ -171,7 +172,14 @@ fn find_entry(exe: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
         .flatten()
         .flat_map(Path::ancestors)
         .flat_map(|dir| places.map(|place| dir.join(place).join("dist").join("index.js")))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| candidate.is_file() || is_without_script(candidate))
+}
+
+/// Whether `entry` is of a server archive (`scripts/build-server-archive.mjs`):
+/// coc's files are there, but no Node server to start.
+pub fn is_without_script(entry: &Path) -> bool {
+    let build = Path::new("server").join("core").join("build-info.js");
+    !entry.is_file() && entry.with_file_name(build).is_file()
 }
 
 #[cfg(test)]
@@ -262,6 +270,14 @@ mod tests {
         let installed = packages.join("coc-native/prebuilt/linux-x64-gnu/coc-server");
         let found = find_entry(Some(&installed), None).unwrap();
         assert!(found.ends_with("@plusplusoneplusplus/coc/dist/index.js"), "{found:?}");
+        assert!(!is_without_script(&found));
+        std::fs::remove_file(&found).unwrap();
+        assert!(!is_without_script(&found));
+        let core = found.with_file_name("server").join("core");
+        std::fs::create_dir_all(&core).unwrap();
+        std::fs::write(core.join("build-info.js"), "").unwrap();
+        assert!(is_without_script(&found));
+        assert_eq!(find_entry(Some(&root.join("lib/coc")), None), Some(found));
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(find_entry(Some(&exe), None), None);
     }

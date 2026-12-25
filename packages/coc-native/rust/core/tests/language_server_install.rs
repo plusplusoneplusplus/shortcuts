@@ -48,6 +48,14 @@ fn installs_into_the_managed_folder() {
 }
 
 #[test]
+fn installs_the_typescript_server_with_a_typescript_it_can_drive() {
+    let dir = tempfile::tempdir().unwrap();
+    finish(begin(dir.path(), "typescript", &[("npm", "echo \"$@\" > \"$3/ran\"")], LIMIT)).unwrap();
+    let ran = fs::read_to_string(dir.path().join("data/language-servers/typescript/ran")).unwrap();
+    assert!(ran.ends_with(" typescript-language-server typescript@5\n"), "{ran}");
+}
+
+#[test]
 fn shares_one_install_between_concurrent_calls() {
     let dir = tempfile::tempdir().unwrap();
     let tools = [("go", "echo x >> \"$GOBIN/runs\"; sleep 0.5")];

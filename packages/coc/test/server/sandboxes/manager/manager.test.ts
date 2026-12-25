@@ -47,6 +47,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
     let lastActivity: number;
     let prepared: string[];
     let removedHook: string[];
+    let deletedHook: string[];
     let failPrepare: boolean;
     let failRemove: boolean;
     let now: string;
@@ -63,6 +64,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         lastActivity = 0;
         prepared = [];
         removedHook = [];
+        deletedHook = [];
         failPrepare = false;
         failRemove = false;
         now = '2026-12-01T00:00:00.000Z';
@@ -91,6 +93,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
                 if (failRemove) {throw new Error('workspace removal refused');}
                 removedHook.push(sandbox.id);
             },
+            onDeleted: sandbox => { deletedHook.push(sandbox.id); },
         });
     });
 
@@ -250,6 +253,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         const removed = await manager.release(sandbox.id);
         expect(removed.status).toBe('removed');
         expect(removedHook).toEqual([sandbox.id]);
+        expect(deletedHook).toEqual([sandbox.id]);
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
         expect(manager.list()).toEqual([]);
         expect(git(clonePath(manager.sandboxesDir, URL_APP), 'branch', '--list', sandbox.branch).trim()).toBe('');
@@ -294,6 +298,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         expect(parked.status).toBe('parked');
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
         expect(removedHook).toEqual([sandbox.id]);
+        expect(deletedHook).toEqual([]);
         // Parked sandboxes take no slot.
         for (let i = 0; i < 3; i++) {await ready(`t${i}`);}
         await expect(manager.restore(sandbox.id)).rejects.toMatchObject({ status: 429 });

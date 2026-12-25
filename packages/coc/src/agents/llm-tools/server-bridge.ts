@@ -66,7 +66,10 @@ export function serveRustTurn(turn: string, chat: string, runtime: CocToolRuntim
 
 function offer(id: string, runtime: CocToolRuntime): { id: string; turn: string; tools: object[] } {
     const turn = crypto.randomUUID();
-    runtime.onDispose(() => tell('end', { id, turn }));
+    const end = () => tell('end', { id, turn });
+    runtime.onDispose(end);
+    // A stopped agent may wait for its call, so that must not wait for the turn's end.
+    runtime.context.signal?.addEventListener('abort', end, { once: true });
     return { id, turn, tools: serveTurn(turn, runtime) };
 }
 

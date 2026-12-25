@@ -216,6 +216,17 @@ async fn every_recorded_look_leaves_the_same_rows() {
         if index == OWES_A_FIX {
             expected[1][1]["nextTickAt"] = json!("2026-01-01T00:01:00.000Z");
         }
+        if scenario["outcome"].is_string() {
+            let rows = expected[1].as_array_mut().unwrap();
+            if let Some(event) = rows.iter_mut().find(|row| row["id"] == "trigger_1") {
+                let event = &mut event["event"];
+                if event["repairStatus"].as_str().is_some_and(|s| s.starts_with("Provider read")) {
+                    event["repairStatus"] =
+                        json!("Could not read the pull request: evaluator boom");
+                    event["readFailures"] = json!(1);
+                }
+            }
+        }
         if actual != expected {
             different.push(format!("{index}: {actual}\nrecorded: {expected}"));
         }
@@ -317,7 +328,11 @@ async fn clocks_follow_the_rows() {
     server.call("changed", json!({ "id": "later" })).await;
     server.until_looked_at(&["late", "new", "soon"]).await;
     let late = server.row("late");
-    assert!(late.event.contains("Provider read failed"), "{}", late.event);
+    assert!(
+        late.event.contains("Could not read the pull request: not signed in"),
+        "{}",
+        late.event
+    );
     assert!(date_parse(late.next_tick_at.as_deref().unwrap()) > now_ms() + 50_000.0);
 
     trigger::insert(&server.database, &watch("last", 100.0, json!({}))).unwrap();
@@ -528,4 +543,69 @@ async fn reads_the_pull_request_here_and_runs_jobs_the_network_broke_again() {
         .map(|(_, body)| serde_json::from_str(body).unwrap())
         .collect();
     assert_eq!(asked, [json!({ "workspaceId": "ws", "originId": "7" })]);
+}
+
+#[tokio::test]
+async fn failed_looks_wait_longer_each_time_up_to_an_hour() {
+    let event = |id: &str, failures: u32| {
+        json!({ "event": {
+            "type": "condition-monitor", "monitor": "ci-failure", "originId": id, "prId": id,
+            "pollIntervalMs": 60_000, "lastSeenChecks": {}, "readFailures": failures,
+        } })
+    };
+    let rows = [
+        watch("first", -1000.0, json!({})),
+        watch("third", -1000.0, event("third", 2)),
+        watch("tenth", -1000.0, event("tenth", 9)),
+    ];
+    let server = Server::start(unreadable(), &rows).await;
+    server.until_looked_at(&["first", "tenth", "third"]).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let wait = |id: &str| date_parse(server.row(id).next_tick_at.as_deref().unwrap()) - now_ms();
+    assert!((50_000.0..70_000.0).contains(&wait("first")), "{}", wait("first"));
+    assert!((230_000.0..250_000.0).contains(&wait("third")), "{}", wait("third"));
+    assert!((3_500_000.0..3_600_000.0).contains(&wait("tenth")), "{}", wait("tenth"));
+    assert!(server.row("tenth").event.contains("\"readFailures\":10"));
+}
+
+#[tokio::test]
+async fn a_watch_ends_at_its_next_look_when_its_sandbox_is_gone() {
+    let rows = [watch("gone", -1000.0, json!({ "workspaceId": "sandbox-gone" }))];
+    let server = Server::start(unreadable(), &rows).await;
+    for _ in 0..500 {
+        if server.row("gone").status == "disarmed" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let ended = server.row("gone");
+    assert_eq!(ended.status, "disarmed");
+    assert!(ended.event.contains("Its sandbox was deleted"), "{}", ended.event);
+    assert!(ended.next_tick_at.is_none());
+    assert!(server.looked_at().is_empty());
+}
+
+#[tokio::test]
+async fn a_deleted_sandbox_ends_the_live_watches_of_its_workspace() {
+    let of = |id: &str, workspace: &str, status: &str| {
+        watch(id, 60_000.0, json!({ "workspaceId": workspace, "status": status }))
+    };
+    let rows = [
+        of("active", "sandbox-1", "active"),
+        of("paused", "sandbox-1", "paused"),
+        of("expired", "sandbox-1", "expired"),
+        of("other", "ws", "active"),
+    ];
+    let server = Server::start(unreadable(), &rows).await;
+    server.call("end_workspace", json!({ "workspace": "sandbox-1" })).await;
+    for (id, status) in [
+        ("active", "disarmed"),
+        ("paused", "disarmed"),
+        ("expired", "expired"),
+        ("other", "active"),
+    ] {
+        let row = server.row(id);
+        assert_eq!(row.status, status, "{id}");
+        assert_eq!(row.event.contains("Its sandbox was deleted"), status == "disarmed", "{id}");
+    }
 }

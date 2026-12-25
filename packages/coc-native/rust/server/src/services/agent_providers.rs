@@ -10,7 +10,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -20,7 +19,6 @@ use coc_api::v1::{
     QuotaSnapshot, UpdateExtensionRequest,
 };
 use coc_native_core::agent_rules::models::{effort_tiers, merge_effort_tiers};
-use coc_native_core::child_process::inherited_env;
 use coc_native_core::config_file;
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::provider_rules;
@@ -36,6 +34,7 @@ use super::pull_request_cache::now_ms;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
 use crate::live_config;
+use crate::npm_registry::{self, Platform, Registry};
 use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
 
@@ -429,7 +428,7 @@ pub(crate) async fn query_model(
 
 // ── Installs ────────────────────────────────────────────────────────────────
 
-/// The providers whose `npm install` runs here now.
+/// The providers whose install runs here now.
 #[derive(Clone, Default)]
 pub struct Installs(Arc<Mutex<HashSet<String>>>);
 
@@ -447,7 +446,7 @@ impl Installs {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InstallPlan {
-    /// What `npm install` is given.
+    /// The package and version, as `npm install` takes them.
     spec: String,
     folder: String,
     status: String,
@@ -459,30 +458,18 @@ async fn report(node: &Upstream, id: &str, state: Value) -> bool {
     rpc::send_event(node, "provider-install", &body).await
 }
 
-/// `npm install`, or why it failed.
-async fn npm_install(plan: &InstallPlan) -> Result<(), String> {
-    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
-    let mut command = tokio::process::Command::new(npm);
-    command
-        .args(["install", &plan.spec])
-        .current_dir(&plan.folder)
-        .env_clear()
-        .envs(inherited_env())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
-    let output = command.output().await.map_err(|error| format!("Failed to start npm: {error}"))?;
-    if output.status.success() {
-        return Ok(());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    Err(match (stderr.trim(), output.status.code()) {
-        ("", Some(code)) => format!("npm install exited with code {code}"),
-        ("", None) => "npm install was stopped".to_owned(),
-        (stderr, _) => stderr.to_owned(),
-    })
+/// What `npm install <spec>` in `folder` did, done without npm: the packages
+/// come from the registry (`npm_config_registry`, else the public one), each
+/// checked against its published hash, into `folder/node_modules`.
+async fn fetch_install(plan: &InstallPlan) -> Result<(), String> {
+    let named = std::env::var("npm_config_registry").ok();
+    let registry = Registry::new(npm_registry::registry(named.as_deref()))?;
+    let node_modules = Path::new(&plan.folder).join("node_modules");
+    let platform = Platform::this();
+    let installed = npm_registry::install(&registry, &node_modules, &plan.spec, &platform);
+    let timed = tokio::time::timeout(npm_registry::INSTALL_TIMEOUT, installed).await;
+    let done = timed.map_err(|_| "the install took longer than 10 minutes".to_owned())?;
+    done.map_err(|error| format!("Could not install {}: {error}", plan.spec))
 }
 
 /// Start installing a provider's tool. Answers at once; the list says how it goes.
@@ -535,7 +522,7 @@ pub async fn install(
         }
         let (node, catalog, id) = (node.clone(), catalog.clone(), id.to_owned());
         tokio::spawn(async move {
-            let state = match npm_install(&plan).await {
+            let state = match fetch_install(&plan).await {
                 Ok(()) => json!({ "status": "installed" }),
                 Err(error) => json!({ "status": "install-failed", "error": error }),
             };

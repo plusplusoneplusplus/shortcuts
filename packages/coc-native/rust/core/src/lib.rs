@@ -19,6 +19,7 @@ pub mod ado;
 pub mod agent_contract;
 pub mod agent_rules;
 pub mod agent_turn;
+pub mod agent_work;
 pub mod attachments;
 pub mod canvas;
 pub mod canvas_extensions;

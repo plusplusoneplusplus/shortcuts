@@ -132,6 +132,7 @@ import { createDecisionService, type DecisionService } from '../decisions/decisi
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-types';
 import type { WakeupStore } from '../cron/wakeup-types';
+import type { FrontPrWatches } from '../triggers/front-pr-watches';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
@@ -189,6 +190,8 @@ export interface RegisterRoutesOptions {
     backgroundScheduler: BackgroundScheduler;
     /** Change signals for dashboards' `changes` streams (absent in some tests). */
     changeFeed?: ChangeFeed;
+    /** The pull request watches, told when a sandbox is deleted. */
+    prWatches?: Pick<FrontPrWatches, 'endWorkspace'>;
     /** Typed events to and from other CoC servers (absent in some tests). */
     peerChannel?: PeerLinksApi;
     bridge: MultiRepoQueueRouter;
@@ -1144,6 +1147,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             store,
             // A sandbox hosted for another server signals it (peers/sandbox-changes.ts).
             onRecordSaved: record => opts.changeFeed?.notifyIn(record.workspaceId, 'sandboxes'),
+            onDeleted: record => opts.prWatches?.endWorkspace(record.workspaceId),
             environments: new EnvironmentStore(dataDir),
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // "Resolve and close sandbox" after the user confirmed stopping its running chats.

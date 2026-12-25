@@ -989,7 +989,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel,
+        store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel, prWatches: triggerInfra.frontWatches,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,

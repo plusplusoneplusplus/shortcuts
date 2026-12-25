@@ -42,7 +42,7 @@ use crate::turn_after::known_provider;
 const USAGE_AGE: TimeDelta = TimeDelta::minutes(5);
 
 /// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
-const CLAUDE_VERSION: &str = "0.3.327";
+pub(crate) const CLAUDE_VERSION: &str = "0.3.327";
 
 /// The providers' tools on this computer.
 pub struct OwnProviders {
@@ -481,7 +481,7 @@ fn entry(provider: &str, models: &Models, id: Option<&str>) -> Result<Option<Js>
 }
 
 /// Claude Code's packages for this computer, preferred first.
-fn claude_packages() -> Result<Vec<String>, String> {
+pub(crate) fn claude_packages() -> Result<Vec<String>, String> {
     let asked = Js::obj(vec![
         ("platform", Js::str(platform())),
         ("arch", Js::str(arch())),

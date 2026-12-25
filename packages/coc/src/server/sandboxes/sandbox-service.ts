@@ -68,6 +68,8 @@ export interface SandboxServiceOptions {
      * the server that a sandbox is hosted for is told through it.
      */
     onRecordSaved?: (record: SandboxInfo) => void;
+    /** Called once a sandbox is deleted for good (not parked): its pull request watches end. */
+    onDeleted?: (record: SandboxInfo) => void;
     /** Stop one running or queued chat (as the chat's Stop does); without it, closing a busy sandbox stays refused. */
     cancelChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     /** Delete one chat for good (queue history and process store); default: the process store only. */
@@ -240,6 +242,7 @@ export class SandboxService {
             // Admission, preparation slots and the disk reserve, proved in coc-api-core.
             now: options.now,
             ...(options.branchMerged ? { branchMerged: (repo: SandboxRepo, branch: string) => options.branchMerged!(repo.url, branch) } : {}),
+            onDeleted: options.onDeleted,
             onPrepared: async sandbox => {
                 await store.registerWorkspace({ id: sandbox.workspaceId, name: sandbox.title, rootPath: sandbox.rootPath, virtual: true });
             },

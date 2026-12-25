@@ -42,12 +42,12 @@ export interface CopilotCocTools {
  */
 export async function registerCopilotCocTools(
     allTools: readonly Tool<any>[],
-    options: { sessionId?: string; excludedTools?: readonly string[] } = {},
+    options: { sessionId?: string; excludedTools?: readonly string[]; signal?: AbortSignal } = {},
 ): Promise<CopilotCocTools | undefined> {
     const excluded = new Set(options.excludedTools ?? []);
     const tools = allTools.filter(tool => !excluded.has(tool.name));
     if (tools.length === 0) {return undefined;}
-    const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
+    const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId, signal: options.signal });
     const registration = await cocToolBridgeServer.register(runtime);
     return {
         mcpServers: {

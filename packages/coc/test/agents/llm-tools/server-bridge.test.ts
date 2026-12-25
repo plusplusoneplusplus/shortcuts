@@ -57,6 +57,23 @@ describe('tools served by coc-server', () => {
         expect([bridge.activeCount, bridge.endpoint]).toEqual([0, null]);
     });
 
+    it('ends the tools at the Stop, not only once the turn is over', async () => {
+        const stop = new AbortController();
+        const first = new CocToolRuntime([served('mine')], { signal: stop.signal });
+        const registration = await new CocToolBridgeServer().register(first);
+        const [{ id, turn }] = calls('register');
+        expect(calls('end')).toEqual([]);
+        stop.abort();
+        expect(calls('end')).toEqual([{ id, turn }]);
+
+        // The next turn's under the same address, too.
+        const next = new AbortController();
+        await registration.replace(new CocToolRuntime([served('mine')], { signal: next.signal }));
+        next.abort();
+        expect(calls('end').at(-1)).toEqual({ id, turn: calls('replace')[0].turn });
+        registration.unregister();
+    });
+
     describe('a tool the user has to approve', () => {
         const refusal = { textResultForLlm: 'denied', resultType: 'denied' as const, error: 'denied' };
         const gated = (name: string, inner = served(name)) => {

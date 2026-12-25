@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { buildServerArchive } from "./build-server-archive.mjs";
 
 const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
 const nativeBuild = readFileSync(new URL("../.github/actions/native-release-build/action.yml", import.meta.url), "utf8");
@@ -84,6 +85,69 @@ test("a nightly main run warms the release Rust cache and publishes nothing", ()
         assert.match(jobBlock(name), /^    if: github\.event_name != 'schedule'$/m, `${name} must not run on the schedule`);
     }
     assert.match(jobBlock("create-release"), /^    needs: \[build-mac, build-win, build-linux\]$/m);
+});
+
+test("the server archive is built and tried on every target and never released", () => {
+    const job = jobBlock("server-archive");
+    assert.match(job, /^    needs: \[dependency-security, build-native\]$/m);
+    assert.doesNotMatch(job, /^    if:/m, "the nightly run builds it too");
+    for (const triple of ["linux-x64-gnu", "linux-arm64-gnu", "darwin-arm64", "win32-x64-msvc"]) {
+        assert.ok(job.includes(`triple: ${triple}`), triple);
+    }
+    assert.match(job, /build-server-archive\.mjs[\s\S]*smoke-server-archive\.mjs[\s\S]*name: coc-server-\$\{\{ matrix\.triple \}\}/);
+    for (const name of ["create-release", "build-docker"]) {
+        assert.doesNotMatch(jobBlock(name), /server-archive|coc-server-/, `${name} must not use it`);
+    }
+});
+
+test("the server archive has what coc-server reads, and no Node server", t => {
+    const root = mkdtempSync(path.join(tmpdir(), "server-archive-test-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const write = (file, text = file) => {
+        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        writeFileSync(path.join(root, file), text);
+    };
+    const dist = "packages/coc/dist";
+    write(`${dist}/server/core/build-info.js`, 'exports.BUILD_VERSION = exports.BUILD_COMMIT = void 0;\nexports.BUILD_VERSION = "1.2.3";\n');
+    for (const file of ["index.js", "server/spa/client/dist/bundle.js", "server/spa/client/dist/bundle.js.map", "server/canvas-extensions/coc-sdk-resolver.mjs", "server/canvas-extensions/tool-script-adapter.mjs"]) {write(`${dist}/${file}`);}
+    write("packages/forge/resources/bundled-skills/a/SKILL.md");
+    write("LICENSE");
+    for (const name of ["coc-server", "coc-symbols-lsp"]) {write(`packages/coc-native/prebuilt/linux-x64-gnu/${name}.linux-x64-gnu`);}
+    for (const name of ["@github/copilot-sdk-linux-x64", "@openai/codex", "@openai/codex/node_modules/@openai/codex-linux-x64"]) {write(`node_modules/${name}/package.json`);}
+    // The SDK brings one of its dependencies in its own folder.
+    write("node_modules/@github/copilot-sdk/package.json", '{"dependencies":{"own":"2","shared":"1"}}');
+    write("node_modules/@github/copilot-sdk/node_modules/own/package.json");
+    write("node_modules/own/package.json");
+    write("node_modules/shared/package.json", '{"dependencies":{"deep":"1"}}');
+    write("node_modules/deep/package.json", "{}");
+    const out = path.join(root, "out");
+    mkdirSync(out);
+    assert.throws(() => buildServerArchive("linux-x64-gnu", out, root), /claude-agent-sdk-linux-x64 is not installed/);
+
+    write("packages/coc/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/package.json");
+    const archive = buildServerArchive("linux-x64-gnu", out, root);
+    assert.equal(path.basename(archive), "coc-server-1.2.3-linux-x64-gnu.tar.gz");
+    const listed = spawnSync("tar", ["-tzf", path.basename(archive)], { cwd: out, encoding: "utf8" }).stdout;
+    const files = listed.split(/\r?\n/).filter(name => name && !name.endsWith("/")).map(name => name.split("/").slice(1).join("/")).sort();
+    const coc = "node_modules/@plusplusoneplusplus/coc/dist/server";
+    assert.deepEqual(files, [
+        "LICENSE",
+        "coc",
+        "coc-symbols-lsp",
+        "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/package.json",
+        "node_modules/@github/copilot-sdk-linux-x64/package.json",
+        "node_modules/@github/copilot-sdk/node_modules/own/package.json",
+        "node_modules/@github/copilot-sdk/package.json",
+        "node_modules/@openai/codex-linux-x64/package.json",
+        "node_modules/@openai/codex/package.json",
+        `${coc}/canvas-extensions/coc-sdk-resolver.mjs`,
+        `${coc}/canvas-extensions/tool-script-adapter.mjs`,
+        `${coc}/core/build-info.js`,
+        `${coc}/spa/client/dist/bundle.js`,
+        "node_modules/@plusplusoneplusplus/forge/resources/bundled-skills/a/SKILL.md",
+        "node_modules/deep/package.json",
+        "node_modules/shared/package.json",
+    ]);
 });
 
 // The auth and messaging SDKs and the skiff browser helper are tested in their

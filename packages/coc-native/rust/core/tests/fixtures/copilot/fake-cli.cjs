@@ -48,7 +48,7 @@
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
-//   runtime.shutdown   -> {}
+//   runtime.shutdown   -> {}, once the turns that wait have ended without an error
 // With FAKE_COPILOT_ANSWERS set, the function that module exports answers every
 // prompt: `(prompt, model, attachments) => Promise<{ text } | { error }>`.
 // With FAKE_COPILOT_LAST_LINE set, only a prompt's last line picks the script:
@@ -581,6 +581,7 @@ function onMessage(message) {
             break;
         }
         case 'runtime.shutdown':
+            for (const [sessionId, session] of sessions) {if (session.waiting) {reply(sessionId, 'half');}}
             write({ jsonrpc: '2.0', id, result: {} });
             break;
         case 'env':

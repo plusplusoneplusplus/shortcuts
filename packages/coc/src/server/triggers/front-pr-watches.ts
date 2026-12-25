@@ -39,6 +39,11 @@ export class FrontPrWatches implements TriggerWatches {
         this.tell('changed', { id });
     }
 
+    /** A sandbox was deleted: nothing is left for the watches of its workspace to fix. */
+    endWorkspace(workspace: string): void {
+        this.tell('end_workspace', { workspace });
+    }
+
     shutdownAll(): void {
         this.tell('stop', {});
     }

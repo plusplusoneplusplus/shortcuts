@@ -321,7 +321,8 @@ fn replay(flavour_name: &str) {
             let mut actual = reply.get("value").cloned().unwrap_or(Json::Null);
             if let (Json::Arr(ids), "installableDefinitionIds") = (&mut actual, function) {
                 // Came after the golden, and depend on this machine.
-                ids.retain(|id| !matches!(id.as_str(), Some("java" | "terraform")));
+                let later = ["java", "terraform", "typescript", "python"];
+                ids.retain(|id| !id.as_str().is_some_and(|id| later.contains(&id)));
             }
             if function == "planInstall" {
                 // The golden recorded only the outcome's kind and message.
