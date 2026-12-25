@@ -54,6 +54,7 @@ use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
 use crate::own_phones::OwnPhones;
+use crate::own_project_care::ProjectCare;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
@@ -118,6 +119,8 @@ pub struct OwnAnswers {
     git_roots: Option<GitRoots>,
     pub(crate) queues: Option<OwnQueues>,
     pub(crate) turn_tools: Arc<OwnTurnTools>,
+    /// Usage, upkeep and notifications of the projects.
+    pub(crate) care: ProjectCare,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
@@ -193,6 +196,7 @@ impl OwnAnswers {
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
+            care: ProjectCare::new(turn_tools.projects.clone()),
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
@@ -372,6 +376,13 @@ impl OwnAnswers {
                 self.places.clones.start(project, item).await.map(|()| json!({}))
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
+            "chat-pull-request-states" => {
+                let ids = body["chatIds"].as_array()?.iter().filter_map(Value::as_str);
+                Ok(self.chat_context.as_ref()?.pull_request_states(ids).await)
+            }
+            "project-usage-threads" | "thread-archive-settings" | "active-chats" => {
+                return self.care.answer(name, body).await;
+            }
             "schedule-context" => self.schedule_context(body).await?,
             "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
@@ -495,6 +506,9 @@ impl OwnAnswers {
             _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
+                if name == "sandbox-threads-listed" {
+                    self.care.listed(body);
+                }
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
             }
             _ if name.starts_with("mcp-s") => {
@@ -777,7 +791,7 @@ impl OwnAnswers {
             peers.given_up(body).await;
             return true;
         }
-        if IN_NODES_MEMORY.contains(&name) {
+        if IN_NODES_MEMORY.contains(&name) || self.care.hear(name, body) {
             return true;
         }
         if name == "provider-install" {

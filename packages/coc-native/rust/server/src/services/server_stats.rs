@@ -25,7 +25,7 @@ use coc_api::v1::{
 };
 use coc_api::{Message, Name};
 use coc_native_core::agent_contract::{
-    AgentCostSource, PartialTokenUsage, TokenUsage as Usage,
+    AgentCostSource, PartialTokenUsage, TokenCostBreakdown as CostBreakdown, TokenUsage as Usage,
 };
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_ai::turn_performance::{
@@ -248,6 +248,42 @@ pub(super) fn token_usage_message(usage: &Usage) -> Result<TokenUsage, Answer> {
         pricing_unavailable: usage.pricing_unavailable == Some(true),
         duration_ms: usage.duration.map(whole).transpose()?,
     })
+}
+
+/// The usage in a message of another server (coc's `fromTokenUsageMessage`).
+pub(super) fn token_usage_of(message: &TokenUsage) -> Usage {
+    Usage {
+        input_tokens: message.input_tokens as f64,
+        output_tokens: message.output_tokens as f64,
+        cache_read_tokens: message.cache_read_tokens as f64,
+        cache_write_tokens: message.cache_write_tokens as f64,
+        total_tokens: message.total_tokens as f64,
+        turn_count: message.turn_count.into(),
+        cost: message.cost,
+        actual_usd_cost: message.actual_usd_cost,
+        estimated_usd_cost: message.estimated_usd_cost,
+        displayed_usd_cost: message.displayed_usd_cost,
+        displayed_usd_cost_source: match message.displayed_usd_cost_source.as_str() {
+            "native" => Some(AgentCostSource::Native),
+            "estimated" => Some(AgentCostSource::Estimated),
+            "mixed" => Some(AgentCostSource::Mixed),
+            _ => None,
+        },
+        cost_breakdown: message.cost_breakdown.as_ref().map(|b| CostBreakdown {
+            input_usd: b.input_usd,
+            cached_input_usd: b.cached_input_usd,
+            cache_write_usd: b.cache_write_usd,
+            output_usd: b.output_usd,
+        }),
+        pricing_source: Some(message.pricing_source.clone()).filter(|source| !source.is_empty()),
+        pricing_unavailable: message.pricing_unavailable.then_some(true),
+        duration: None,
+        token_limit: None,
+        current_tokens: None,
+        system_tokens: None,
+        tool_definitions_tokens: None,
+        conversation_tokens: None,
+    }
 }
 
 // ── Turn performance ────────────────────────────────────────────────────────

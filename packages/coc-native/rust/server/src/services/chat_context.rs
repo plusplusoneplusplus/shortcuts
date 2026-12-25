@@ -8,7 +8,7 @@
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::{
-    BackgroundCommand, Chat, ChatPad, ChatPadRow, ListChatsResponse, QueueTask, RunLocation,
+    BackgroundCommand, Chat, ChatPad, ChatPadRow, ListChatsResponse, PullRequestState, QueueTask, RunLocation,
     RunLocationKind, SandboxState,
 };
 use coc_api::Message;
@@ -106,6 +106,24 @@ impl ChatContext {
             "lastOutput": last_output,
             "botControl": shows_bot,
         }))
+    }
+
+    /// Of each chat in `ids`, the pull requests it opened as a project's usage
+    /// counts them (`pullRequests` of coc's `project-usage.ts`).
+    pub async fn pull_request_states(&self, ids: impl Iterator<Item = &str>) -> Value {
+        self.pull_requests.refresh_for_sums().await;
+        let states = ids.map(|id| {
+            let opened = self.pull_requests.of(id).into_iter().map(|opened| {
+                let lines = opened.diff_stats.unwrap_or_default();
+                json!({
+                    "merged": opened.state() == PullRequestState::Merged,
+                    "additions": lines.additions,
+                    "deletions": lines.deletions,
+                })
+            });
+            (id.to_owned(), opened.collect())
+        });
+        Value::Object(states.collect())
     }
 
     fn settings(&self) -> Result<Settings, String> {
