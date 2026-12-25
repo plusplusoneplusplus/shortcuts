@@ -76,7 +76,7 @@ pub(super) fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDat
 
 /// The remotes found in checkouts, by folder, and when each was looked for.
 #[derive(Default)]
-pub(super) struct Remotes(Mutex<HashMap<String, (Option<String>, Instant)>>);
+pub(crate) struct Remotes(Mutex<HashMap<String, (Option<String>, Instant)>>);
 
 impl Remotes {
     fn of(&self, root: &str) -> Option<String> {
@@ -351,19 +351,25 @@ pub(super) fn archive_bound_chat(
     Ok(chat.map(|id| (task_id, id)))
 }
 
-/// A registered repo's origin (`resolveWorkspaceOriginId`).
-pub(super) fn origin_id(database: &Database, remotes: &Remotes, repo: &Js) -> Read<String> {
-    let id = text(repo, "id");
+/// A registered repo's remote, empty for none (`resolveWorkspaceRemoteUrl`).
+/// One that only the checkout names is saved.
+pub(crate) fn remote_of(database: &Database, remotes: &Remotes, repo: &Js) -> Read<String> {
     let mut remote = js_trim(&text(repo, "remoteUrl")).to_owned();
     let root = text(repo, "rootPath");
     if remote.is_empty() && !js_trim(&root).is_empty() {
         if let Some(found) = remotes.of(js_trim(&root)) {
             let updates = json!({ "remoteUrl": found }).to_string();
-            update_workspace_json(database, &id, &updates, &["remoteUrl".to_owned()])
+            update_workspace_json(database, &text(repo, "id"), &updates, &["remoteUrl".to_owned()])
                 .map_err(|error| failed("saving the repo's remote", error))?;
             remote = found;
         }
     }
+    Ok(remote)
+}
+
+/// A registered repo's origin (`resolveWorkspaceOriginId`).
+pub(super) fn origin_id(database: &Database, remotes: &Remotes, repo: &Js) -> Read<String> {
+    let (id, remote) = (text(repo, "id"), remote_of(database, remotes, repo)?);
     resolve_canonical_origin(Some(&remote), Some(&id))
         .map(|origin| origin.origin_id)
         .map_err(|error| failed("finding the repo's origin", error))

@@ -134,7 +134,7 @@ fn place(repo: &Js) -> Value {
 }
 
 /// `skills` of the config file. One that can't be read sets nothing.
-fn skill_settings(config_file: &str) -> Js {
+pub(crate) fn skill_settings(config_file: &str) -> Js {
     let text = std::fs::read_to_string(config_file).ok();
     let config = live_config::parse(text.as_deref(), config_file).ok().flatten();
     config.map_or(Js::Undef, |config| config.prop("skills"))
