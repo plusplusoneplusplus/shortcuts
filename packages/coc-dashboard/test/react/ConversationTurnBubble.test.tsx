@@ -1130,13 +1130,13 @@ describe('ConversationTurnBubble — copy button feedback', () => {
 });
 
 describe.each([
-    ['plain text', 'Copy to clipboard', 'copyText'],
-    ['HTML', 'Copy as HTML', 'copyHtmlToClipboard'],
-] as const)('ConversationTurnBubble copy feedback lifecycle — %s', (_format, title, method) => {
+    ['plain text', 'Copy to clipboard', 'copyText', true, false],
+    ['HTML', 'Copy as HTML', 'copyHtmlToClipboard', undefined, new Error('denied')],
+] as const)('ConversationTurnBubble copy feedback lifecycle — %s', (_format, title, method, success, failure) => {
     beforeEach(() => {
         vi.restoreAllMocks();
         vi.useFakeTimers();
-        vi.spyOn(formatUtils, method).mockResolvedValue(undefined);
+        vi.spyOn(formatUtils, method as 'copyText').mockResolvedValue(success as never);
     });
 
     afterEach(() => {
@@ -1159,7 +1159,7 @@ describe.each([
 
     it('does not start feedback after a clipboard write completes past unmount', async () => {
         let finishCopy!: () => void;
-        vi.mocked(formatUtils[method]).mockReturnValue(new Promise<void>(resolve => { finishCopy = resolve; }));
+        vi.mocked(formatUtils[method]).mockReturnValue(new Promise<never>(resolve => { finishCopy = () => resolve(success as never); }));
         const view = render(<ConversationTurnBubble turn={makeTurn()} />, { wrapper: StrictMode });
         fireEvent.click(screen.getByTitle(title));
         view.unmount();
@@ -1186,8 +1186,9 @@ describe.each([
     });
 
     it('does not start feedback when the clipboard write fails', async () => {
-        const error = new Error('denied');
-        vi.mocked(formatUtils[method]).mockRejectedValue(error);
+        const error = failure;
+        if (error instanceof Error) vi.mocked(formatUtils[method]).mockRejectedValue(error);
+        else vi.mocked(formatUtils[method]).mockResolvedValue(error as never);
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         render(<ConversationTurnBubble turn={makeTurn()} />);
         const button = screen.getByTitle(title);
@@ -1196,7 +1197,7 @@ describe.each([
         await act(async () => { fireEvent.click(button); });
         expect(button.textContent).toBe(originalLabel);
         expect(vi.getTimerCount()).toBe(0);
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('Copy'), error);
+        if (error instanceof Error) expect(log).toHaveBeenCalledWith(expect.stringContaining('Copy'), error);
     });
 });
 

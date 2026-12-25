@@ -4,8 +4,8 @@
  *
  * @vitest-environment jsdom
  */
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { ProgrammerCalculatorCard } from '../../../../src/react/features/dev-tools/ProgrammerCalculatorCard';
 
@@ -127,14 +127,17 @@ describe('ProgrammerCalculatorCard', () => {
         expect(screen.queryByTestId('calc-truncation-note')).toBeNull();
     });
 
-    it('offers a copy button for every readout', () => {
+    it('offers a copy button for every readout', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
         render(<ProgrammerCalculatorCard />);
         for (const base of ['dec', 'hex', 'oct', 'bin']) {
             const button = screen.getByTestId(`calc-copy-${base}`);
             expect(button.textContent).toBe('Copy');
-            // jsdom has no clipboard; the button must still not throw.
-            fireEvent.click(button);
+            await act(async () => { fireEvent.click(button); });
             expect(button.textContent).toBe('Copied');
         }
+        expect(writeText).toHaveBeenCalledTimes(4);
+        vi.unstubAllGlobals();
     });
 });
