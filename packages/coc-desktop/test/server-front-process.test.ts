@@ -120,7 +120,7 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
 });
 
 describe.skipIf(why !== undefined)(`the chats of the last release that kept them in Node${why ? ` [skipped: ${why}]` : ''}`, () => {
-    interface Chat { title: string; pinned?: string; archived?: boolean; messages: { text?: string }[] }
+    interface Chat { title: string; pinned: boolean; archived: boolean; messages: { role: string; parts: { text?: string }[] }[] }
 
     /** Start on `chats`, read every chat, and quit: what was read, and what the servers printed. */
     async function read(chats: string): Promise<{ chats: Record<string, Chat>; log: string }> {
@@ -144,20 +144,20 @@ describe.skipIf(why !== undefined)(`the chats of the last release that kept them
         const found: Record<string, Chat> = {};
         // 40 older chats and a new one with a second message.
         for (const id of [...Array.from({ length: 40 }, (_, n) => `queue_17977${100_000 + n}-old${n}`), 'queue_1798115818169-hrfju24']) {
-            const { chat } = await call('GetChat', { id }) as { chat: { title: string; pinnedAt?: string; archived?: boolean } };
-            found[id] = { title: chat.title, pinned: chat.pinnedAt, archived: chat.archived, ...await call('ListMessages', { chatId: id }) as { messages: Chat['messages'] } };
+            const { chat } = await call('GetChat', { id }) as { chat: { title: string; pinned?: boolean; archived?: boolean } };
+            found[id] = { title: chat.title, pinned: chat.pinned ?? false, archived: chat.archived ?? false, ...await call('ListMessages', { chatId: id }) as { messages: Chat['messages'] } };
         }
         expect(await shutdownServer(server, { timeoutMs: 30_000 }), output.join('')).toBe('drained');
         return { chats: found, log: output.join('') };
     }
 
     /** What the release wrote of a chat, read from its file. */
-    function written(database: string, id: string): { pinned?: string; archived: boolean; asked: string[] } {
+    function written(database: string, id: string): { pinned: boolean; archived: boolean; asked: string[] } {
         const db = new NativeDatabase(database);
         try {
             const chat = db.prepare('SELECT pinned_at, archived FROM processes WHERE id = ?').get(id) as { pinned_at: string | null; archived: number };
             const turns = db.prepare("SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'user' ORDER BY turn_index").all(id) as { content: string }[];
-            return { pinned: chat.pinned_at ?? undefined, archived: Boolean(chat.archived), asked: turns.map(({ content }) => content) };
+            return { pinned: chat.pinned_at !== null, archived: Boolean(chat.archived), asked: turns.map(({ content }) => content) };
         } finally {
             db.close();
         }
@@ -177,7 +177,8 @@ describe.skipIf(why !== undefined)(`the chats of the last release that kept them
             // The backup is what the release wrote.
             expect(written(path.join(chats, 'processes.db.before-rust'), id)).toEqual(before);
             expect(before.asked).not.toEqual([]);
-            expect({ pinned, archived: Boolean(archived), asked: messages.map(({ text }) => text).filter(text => before.asked.includes(text!)) }).toEqual(before);
+            const asked = messages.filter(({ role }) => role === 'ROLE_USER').map(({ parts }) => parts.map(({ text }) => text ?? '').join(''));
+            expect({ pinned, archived, asked }).toEqual(before);
         }
         expect(JSON.stringify(moved.chats)).toContain('検索の並び順');
 
