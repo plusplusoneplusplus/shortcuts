@@ -9,7 +9,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_server::live_config::LiveConfig;
 use coc_server::stores::Stores;
-use common::Front;
+use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
 fn git(cwd: &Path, args: &[&str]) {
@@ -22,6 +22,14 @@ fn commit(cwd: &Path, title: &str, file: &str, text: &str) {
     std::fs::write(cwd.join(file), text).unwrap();
     git(cwd, &["add", "."]);
     git(cwd, &["commit", "-qm", title]);
+}
+
+fn node() -> String {
+    std::env::var("NODE").unwrap_or_else(|_| "node".into())
+}
+
+fn has_node() -> bool {
+    Command::new(node()).arg("--version").output().is_ok_and(|output| output.status.success())
 }
 
 struct Server {
@@ -39,7 +47,18 @@ impl Server {
         let file = data.path().join("config.yaml");
         settings.open(file.to_str().unwrap(), Js::parse(&config)).unwrap();
         let stores = Stores { settings: Some(settings), ..Stores::default() };
-        let front = Front::start_with("SETTING_SERVICE", stores, Default::default(), None).await;
+        let (tool, log) = (data.path().join("reviewer.cjs"), data.path().join("log"));
+        std::fs::write(&tool, REVIEWER).unwrap();
+        let launch = NodeAnswer::reply(move |asked| {
+            let asked: Value = serde_json::from_str(asked).unwrap();
+            let launch = match asked["provider"] == "claude" {
+                true => json!({ "command": node(), "args": [tool], "set": { "REVIEW_LOG": log } }),
+                false => json!({ "error": "it is not turned on" }),
+            };
+            json!({ "result": launch }).to_string()
+        });
+        let answers = [("agent-launch", launch)].into();
+        let front = Front::start_with("SETTING_SERVICE", stores, answers, None).await;
         front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
         let database = Database::open(data.path().join("processes.db"), false).unwrap();
         for repo in ["app", "other"] {
@@ -63,6 +82,41 @@ impl Server {
 
     async fn rpc(&self, method: &str, body: Value) -> Value {
         self.front.rpc(&format!("ReviewTestingService/{method}"), body).await
+    }
+
+    /// Has Claude review with each of `models`.
+    async fn start_test(&self, models: &[&str]) -> Value {
+        let named = models.iter().map(|model| json!({ "provider": "claude", "model": model }));
+        let reviewers: Vec<Value> = named.collect();
+        self.rpc("StartReviewTest", json!({ "repoId": "app", "reviewers": reviewers })).await
+    }
+
+    /// The latest test, once `is` holds for it.
+    async fn test_when(&self, is: impl Fn(&Value) -> bool) -> Value {
+        for _ in 0..600 {
+            let test = self.rpc("GetReviewTest", json!({ "repoId": "app" })).await["test"].take();
+            if is(&test) {
+                return test;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the test did not get there");
+    }
+
+    /// Both bugs of `app`.
+    async fn pick_all(&self) {
+        let found = self.rpc("ListPastBugs", json!({ "repoId": "app" })).await;
+        let fixes = found["bugs"].as_array().unwrap().iter().map(|bug| &bug["fix"]["commitSha"]);
+        let fixes: Vec<_> = fixes.collect();
+        let pick = json!({ "repoId": "app", "fixCommitShas": fixes });
+        let picked = self.rpc("SetReviewTestCases", pick).await;
+        assert_eq!(numbers(&picked["cases"]["bugs"]), [(2, 6), (1, 4)]);
+    }
+
+    /// What the reviewers were started with and saw.
+    fn log(&self) -> Vec<Value> {
+        let log = std::fs::read_to_string(self.data.path().join("log")).unwrap_or_default();
+        log.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
     }
 }
 
@@ -104,7 +158,7 @@ async fn finds_past_bugs_page_by_page_and_keeps_the_picked_ones() {
 #[tokio::test]
 async fn refuses_what_it_cannot_do() {
     let off = Server::start(false).await;
-    for method in ["ListPastBugs", "GetReviewTestCases", "SetReviewTestCases"] {
+    for method in ["ListPastBugs", "SetReviewTestCases", "GetReviewTest", "StopReviewTest"] {
         let refused = off.rpc(method, json!({ "repoId": "app" })).await;
         assert_eq!(refused["code"], "failed_precondition", "{method}: {refused}");
     }
@@ -133,5 +187,136 @@ async fn refuses_what_it_cannot_do() {
     ] {
         let refused = server.rpc(method, body.clone()).await;
         assert_eq!(refused["code"], code, "{method} {body}: {refused}");
+    }
+}
+
+/// Plays Claude Code: it reviews what is in its folder as its model says, and
+/// notes how it was started and what it saw.
+const REVIEWER: &str = r#"
+const fs = require('fs');
+const given = name => (process.argv.find(arg => arg.startsWith(`${name}=`)) ?? '').slice(name.length + 1);
+const write = message => process.stdout.write(`${JSON.stringify({ ...message, session_id: 's' })}\n`);
+const read = name => fs.readFileSync(name, 'utf8');
+function answer() {
+    const seen = fs.readdirSync('.').sort();
+    fs.appendFileSync(process.env.REVIEW_LOG, `${JSON.stringify({ model: given('--model'), seen, args: process.argv.slice(2) })}\n`);
+    if (seen.includes('fix.diff')) {
+        const found = JSON.parse(read('findings.json')).find(({ text }) => read('fix.diff').includes(`-${text}`));
+        return JSON.stringify({ finding: found?.id ?? null });
+    }
+    const found = read('change.diff').split('\n').filter(line => /^\+[a-z]/.test(line)).map(line => line.slice(1));
+    const wanted = { 'claude-good': text => /bad|worse/.test(text), 'claude-loud': () => true, 'claude-blind': () => false }[given('--model')];
+    return JSON.stringify(found.filter(wanted).map(text => ({ file: 'x.ts', line: 1, serious: true, text })));
+}
+require('readline').createInterface({ input: process.stdin }).on('line', line => {
+    const message = JSON.parse(line);
+    if (message.type === 'control_request') {
+        return write({ type: 'control_response', response: { subtype: 'success', request_id: message.request_id, response: {} } });
+    }
+    if (message.type !== 'user' || given('--model') === 'claude-slow') return;
+    if (given('--model') === 'claude-broken') return write({ type: 'result', subtype: 'error_during_execution', is_error: true, result: "" });
+    const text = `Done.\n\n\`\`\`json\n${answer()}\n\`\`\``;
+    write({ type: 'assistant', parent_tool_use_id: null, message: { id: 'm', role: 'assistant', content: [{ type: 'text', text }] } });
+    write({ type: 'result', subtype: 'success', is_error: false, result: text, usage: { input_tokens: 1, output_tokens: 1 }, num_turns: 1 });
+}).on('close', () => process.exit(0));
+"#;
+
+fn state_is(state: &'static str) -> impl Fn(&Value) -> bool {
+    move |test| test["state"] == format!("REVIEW_TEST_STATE_{state}")
+}
+
+#[tokio::test]
+async fn scores_reviewers_on_the_picked_bugs() {
+    if !has_node() {
+        return eprintln!("skipped: node not found");
+    }
+    let server = Server::start(true).await;
+    server.pick_all().await;
+    let started = server.start_test(&["claude-good", "claude-loud", "claude-blind"]).await;
+    assert_eq!(started["test"]["state"], "REVIEW_TEST_STATE_RUNNING", "{started}");
+    let test = server.test_when(state_is("DONE")).await;
+    let score = |at: usize, name: &str| test["scores"][at][name].as_i64().unwrap_or(0);
+    let scores = [0, 1, 2].map(|at| (score(at, "caughtBugs"), score(at, "falseAlarms")));
+    assert_eq!(scores, [(2, 0), (2, 1), (0, 0)], "{test}");
+    assert_eq!((score(0, "bugs"), score(0, "cleanPullRequests")), (2, 1));
+    assert!((0..3).all(|at| test["scores"][at]["isClearlyBest"].is_null()), "two bugs say little");
+
+    let review = &test["reviews"][0];
+    let bug = &test["cases"]["bugs"][0];
+    assert_eq!(review["commitSha"], bug["cause"]["commitSha"]);
+    assert_eq!(review["caughtFixShas"], json!([bug["fix"]["commitSha"]]));
+    assert_eq!(review["findings"][0]["text"], "worse();");
+
+    // A reviewer saw the old code only, and could only read.
+    let log = server.log();
+    let saw = |what: Value| log.iter().filter(|entry| entry["seen"] == what).count();
+    assert_eq!(saw(json!(["change.diff", "code"])), 9);
+    assert_eq!(saw(json!(["change.diff", "findings.json", "fix.diff"])), 4);
+    assert_eq!(log.len(), 13);
+    for entry in &log {
+        let args: Vec<_> = entry["args"].as_array().unwrap().iter().collect();
+        for arg in ["Read,Grep,Glob", "--strict-mcp-config", "--permission-mode=dontAsk"] {
+            assert!(args.contains(&&json!(arg)), "{arg}: {args:?}");
+        }
+        assert!(!args.iter().any(|arg| arg.as_str().unwrap().contains("allowedTools")), "{args:?}");
+    }
+    let left = std::fs::read_dir(server.data.path().join("review-testing")).unwrap().count();
+    assert_eq!(left, 0, "the folders are gone");
+}
+
+#[tokio::test]
+async fn a_stopped_test_keeps_what_is_done_and_goes_on() {
+    if !has_node() {
+        return eprintln!("skipped: node not found");
+    }
+    let server = Server::start(true).await;
+    server.pick_all().await;
+    let app = json!({ "repoId": "app" });
+    assert_eq!(server.rpc("GetReviewTest", app.clone()).await, json!({}));
+    server.start_test(&["claude-good", "claude-slow"]).await;
+    let half = |test: &Value| {
+        test["scores"][0]["cleanPullRequests"] == 1 && test["scores"][0]["bugs"] == 2
+    };
+    server.test_when(half).await;
+    let again = server.start_test(&["claude-good"]).await;
+    assert_eq!(again["code"], "failed_precondition", "one at a time: {again}");
+    let stopped = server.rpc("StopReviewTest", app.clone()).await["test"].take();
+    assert_eq!(stopped["state"], "REVIEW_TEST_STATE_STOPPED");
+    assert_eq!(stopped["scores"][0]["caughtBugs"], 2);
+
+    let done = server.log().len();
+    server.start_test(&["claude-good", "claude-slow"]).await;
+    server.rpc("StopReviewTest", app.clone()).await;
+    assert_eq!(server.log().len(), done, "what was done is not done again");
+
+    // One that always fails is given up, and is asked again by the next start.
+    server.start_test(&["claude-broken"]).await;
+    let failed = server.test_when(state_is("STOPPED")).await;
+    assert_eq!(failed["scores"][0]["failedReviews"], 3, "{failed}");
+    assert!(
+        failed["reviews"][0]["error"].as_str().unwrap().contains("error_during_execution"),
+        "{failed}"
+    );
+    let retried = server.start_test(&["claude-broken"]).await;
+    assert_eq!(retried["test"]["scores"][0]["failedReviews"], Value::Null, "{retried}");
+}
+
+#[tokio::test]
+async fn refuses_a_test_it_cannot_run() {
+    let server = Server::start(true).await;
+    let start = |provider: &'static str| json!({ "repoId": "app", "reviewers": [{ "provider": provider }] });
+    let twice =
+        json!({ "repoId": "app", "reviewers": [{ "provider": "codex" }, { "provider": "codex" }] });
+    let no_bugs = server.rpc("StartReviewTest", start("claude")).await;
+    assert!(no_bugs["message"].as_str().unwrap().contains("Pick the past bugs"), "{no_bugs}");
+    server.pick_all().await;
+    for (body, code) in [
+        (json!({ "repoId": "app" }), "invalid_argument"),
+        (start("freehand"), "invalid_argument"),
+        (twice, "invalid_argument"),
+        (start("codex"), "failed_precondition"),
+    ] {
+        let refused = server.rpc("StartReviewTest", body.clone()).await;
+        assert_eq!(refused["code"], code, "{body}: {refused}");
     }
 }

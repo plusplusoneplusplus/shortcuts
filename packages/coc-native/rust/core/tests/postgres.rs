@@ -265,6 +265,9 @@ fn search_ignores_accents_and_case_and_takes_a_huge_message() {
             .unwrap();
     };
     add(0, "Le CAFÉ de src/main.rs, bien sûr");
+    add(2, "alpha diagnostics");
+    add(3, "alpha diagnost");
+    add(4, "COC_STORE_OWNER_SQLITE node.javascript some-word");
     let huge: String = (0..400_000).map(|n| format!("word{n} ")).collect();
     add(1, &huge);
     let filter = SearchFilter { limit: 5, ..SearchFilter::default() };
@@ -276,6 +279,18 @@ fn search_ignores_accents_and_case_and_takes_a_huge_message() {
     assert_eq!(found("main.rs SÛR").len(), 1);
     assert_eq!(found("\"rs main\"").len(), 0);
     assert_eq!(found("word7").len(), 1);
+    let prefix = found("alpha diagnost");
+    assert_eq!(prefix.iter().map(|(index, _)| *index).collect::<Vec<_>>(), [3, 2]);
+    assert!(prefix[1].1.contains("<mark>diagnostics</mark>"));
+    assert_eq!(found("alpha diagnost ").len(), 1);
+    assert_eq!(found("\"alpha diagnost\"").len(), 1);
+    assert!(found("di").is_empty());
+    assert!(found("COC_STORE_OWNER_SQL").is_empty());
+    assert_eq!(found("COC_STORE_OWNER_SQLI").len(), 1);
+    assert!(found("node.jav").is_empty());
+    assert_eq!(found("node.java").len(), 1);
+    assert!(found("some-wor").is_empty());
+    assert_eq!(found("some-word").len(), 1);
 }
 
 #[test]

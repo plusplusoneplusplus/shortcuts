@@ -649,12 +649,19 @@ impl GitReads<'_> {
     fn working_tree_file_diff(&self, input: &Json) -> Answer {
         let path = text(input, "path");
         let scope = if text(input, "stage") == "staged" { "staged" } else { "unstaged" };
-        let request = obj(vec![
+        let mut request = vec![
             ("scope", s(scope)),
             ("filePath", s(path)),
             ("options", file_patch_options(input)),
-        ]);
-        let patch = self.attempt("patch.loadWorkingTreePatch", request)?;
+        ];
+        if let Some(old) = filled(input, "oldPath").filter(|old| *old != path) {
+            for file in [old, path] {
+                resolve_working_tree_path(self.paths, self.root, file)
+                    .ok_or_else(|| bad_request(format!("Path is outside the workspace: {file}")))?;
+            }
+            request.push(("oldPath", s(old)));
+        }
+        let patch = self.attempt("patch.loadWorkingTreePatch", obj(request))?;
         Ok(with(patch.ok().as_ref().map_or_else(|| diff(""), patch_json), "path", s(path)))
     }
 

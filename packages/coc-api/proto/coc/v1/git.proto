@@ -170,7 +170,7 @@ message DiffRequest {
     // `patch_source`. No path.
     Shas format_patch = 10;
   }
-  // For a renamed file in a commit.
+  // The previous path of a renamed file in a commit or working-tree stage.
   string old_path = 5;
   bool notes = 6;
   // No line cap: the whole patch.

@@ -328,7 +328,9 @@ impl CopilotProvider {
                     match message {
                         Some(message) => {
                             let (run, wsl) = (Arc::clone(run), wsl.clone());
-                            tasks.spawn(async move { steer(&run, message, wsl.as_deref()).await });
+                            // Not one of `tasks`: the CLI may take the message and end
+                            // the turn at once, and its answer must still be heard.
+                            tokio::spawn(async move { steer(&run, message, wsl.as_deref()).await });
                         }
                         None => steerable = false,
                     }

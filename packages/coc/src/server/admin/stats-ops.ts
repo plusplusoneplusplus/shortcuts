@@ -37,7 +37,7 @@ export class InvalidGroupByError extends Error {}
  *   empty aggregate instead of an error.
  */
 export function createStatsOps(
-    store: Pick<ProcessStore, 'getAllProcesses'>,
+    store: Pick<ProcessStore, 'getAllProcesses' | 'getDatabase'>,
     getTurnPerformanceStore?: () => TurnPerformanceStore | undefined,
 ): StatsOps {
     return {
@@ -45,7 +45,17 @@ export function createStatsOps(
             const days = query.days !== undefined && Number.isSafeInteger(query.days) && query.days > 0 ? query.days : undefined;
             const timeZone = query.timeZone && query.timeZone.length <= 64 ? query.timeZone : undefined;
             const processes = await store.getAllProcesses({ exclude: ['conversation'] });
-            return aggregateTokenUsageStats(processes, {
+            const turns = await store.getDatabase().getTokenUsageTurns(processes.map(process => process.id));
+            const turnsByProcess = new Map<string, typeof turns>();
+            for (const turn of turns) {
+                const processTurns = turnsByProcess.get(turn.processId) ?? [];
+                processTurns.push(turn);
+                turnsByProcess.set(turn.processId, processTurns);
+            }
+            return aggregateTokenUsageStats(processes.map(process => ({
+                ...process,
+                usageTurns: turnsByProcess.get(process.id),
+            })), {
                 ...(days !== undefined ? { days } : {}),
                 ...(timeZone ? { timeZone } : {}),
             });

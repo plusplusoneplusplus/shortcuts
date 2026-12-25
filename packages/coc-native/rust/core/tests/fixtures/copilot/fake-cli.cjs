@@ -35,8 +35,10 @@
 //                         the MCP servers `asks` (which reports that it wants a
 //                         sign-in), `broker` (connected then) and `silent`, and
 //                         an error for `refuses`
+//   session.mcp.listTools -> two tools of the server, which
+//                         session.tools.getCurrentMetadata then has too
 //   session.mcp.list   -> the session's MCP servers, waiting for a sign-in
-//                         (`broken`: failed)
+//                         (`broken`: failed, `off`: disabled)
 //   session.history.compact -> what it removed; an error when the
 //                         instructions say `fail`
 //   session.history.truncate -> how many events went; an error for the event
@@ -300,6 +302,7 @@ function turn(sessionId, prompt) {
 /** How an MCP server of the session is doing; one signs in once FAKE_COPILOT_SIGNED_IN, a file, is there. */
 function mcpStatus(session, name) {
     if (name === 'broken') return 'failed';
+    if (name === 'off') return 'disabled';
     const signedIn = process.env.FAKE_COPILOT_SIGNED_IN && require('fs').existsSync(process.env.FAKE_COPILOT_SIGNED_IN);
     return session.brokered || signedIn ? 'connected' : 'needs-auth';
 }
@@ -366,7 +369,11 @@ function onSession(id, method, params) {
             write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });
             return;
         case 'session.tools.getCurrentMetadata':
-            write({ jsonrpc: '2.0', id, result: { tools: [{ name: 'bash', description: 'Run a command', input_schema: { type: 'object' } }] } });
+            write({ jsonrpc: '2.0', id, result: { tools: [{ name: 'bash', description: 'Run a command', input_schema: { type: 'object' } }, ...(session?.listed ?? [])] } });
+            return;
+        case 'session.mcp.listTools':
+            session.listed = [{ name: `${params.serverName}-find`, mcpServerName: params.serverName, mcpToolName: 'find', input_schema: { type: 'object', a: 1 } }];
+            write({ jsonrpc: '2.0', id, result: { tools: [{ name: 'find', description: 'Find it' }, { name: 'plain' }] } });
             return;
         case 'session.mcp.list': {
             const servers = Object.keys((session && session.mcpServers) || {}).map(name => ({ name, status: mcpStatus(session, name) }));

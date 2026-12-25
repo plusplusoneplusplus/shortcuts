@@ -55,6 +55,11 @@ export function agentProvidersFrontRegistration({ agentProviders: deps }: { agen
             'provider-install': async ({ provider }) => typeof provider === 'string' ? providerInstallPlan(provider, deps.cocInstallDir) : undefined,
             /** How coc-server asks Copilot for a small one-off answer (`rust/server/src/transforms.rs`). */
             'copilot-transform': async ({ cli }) => await ctx.getCopilotSdkService?.()?.transformLaunch(cli === true) ?? { transport: 'sdk', launch: { error: 'Copilot is not set up' } },
+            /** How `provider`'s tool starts, or the `error` why it can't (`rust/server/src/review_tests.rs`). */
+            'agent-launch': async ({ provider }) => {
+                const ask = (await launches(ctx)).find(({ id }) => id === provider);
+                return ask?.enabled ? ask.launch : { error: `${String(provider)} is not turned on` };
+            },
             /** The providers' state and how their tools start; with `checkSdk` also whether each one answers. */
             'agent-providers': async ({ checkSdk }) => {
                 const [{ providers }, asks, sdks] = await Promise.all([

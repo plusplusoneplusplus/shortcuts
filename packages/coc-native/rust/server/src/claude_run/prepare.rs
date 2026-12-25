@@ -296,7 +296,7 @@ fn start(
     sdk_version: &str,
     system_prompt: Option<&SystemPrompt>,
     (folder, wsl): (Option<&str>, Option<&WslAgent>),
-    hook: &str,
+    hook: Option<&str>,
 ) -> Result<(ClaudeSpawnOptions, String), String> {
     if let Some(wsl) = wsl {
         for key in ["additionalDirectories", "plugins", "settings"] {
@@ -338,7 +338,8 @@ fn start(
         agent_rules::run("claude.systemPrompt", &Js::obj(vec![("prompt", system_prompt)]))?;
     let mut initialize: Value =
         serde_json::from_str(&fields.to_json()).map_err(|error| error.to_string())?;
-    initialize["hooks"] = json!({ hook: [{ "hookCallbackIds": ["hook_0"] }] });
+    initialize["hooks"] =
+        hook.map_or_else(|| json!({}), |hook| json!({ hook: [{ "hookCallbackIds": ["hook_0"] }] }));
     Ok((launch, initialize.to_string()))
 }
 
@@ -369,14 +370,20 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
     let session_id = uuid::Uuid::new_v4().to_string();
     let mut options = json!({
         "sessionId": session_id,
-        "allowedTools": plan.ask_mode_allowed_tools,
+        "allowedTools": if asked.only_reads { Vec::new() } else { plan.ask_mode_allowed_tools },
         "disallowedTools": plan.disallowed_tools,
         "additionalDirectories": plan.additional_directories,
         "model": plan.model,
         "effort": plan.effort,
-        "tools": instructions.map(|_| json!([])),
+        "tools": match instructions {
+            Some(_) => json!([]),
+            None if asked.only_reads => json!(["Read", "Grep", "Glob"]),
+            None => Value::Null,
+        },
+        "safeMode": asked.only_reads,
         "includePartialMessages": true,
-        "permissionMode": plan.permission_mode,
+        // It then refuses what it would have to ask for: files elsewhere.
+        "permissionMode": if asked.only_reads { "dontAsk" } else { plan.permission_mode },
         "allowDangerouslySkipPermissions": plan.allow_dangerously_skip_permissions,
     });
     if asked.text_only {
@@ -413,7 +420,7 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         sdk_version,
         plan.system_prompt.as_ref(),
         (folder, None),
-        AFTER_TOOL,
+        (!asked.text_only).then_some(AFTER_TOOL),
     )?;
     Ok(Request {
         launch,
@@ -478,7 +485,7 @@ pub(super) fn compact(
         None,
         // The CLI finds the session by the folder it is in.
         (Some(&asked.working_directory), wsl),
-        "PostCompact",
+        Some("PostCompact"),
     )?;
     Ok(Compact { launch, initialize, context_usage_timeout: host.context_usage_timeout()? })
 }
@@ -558,7 +565,7 @@ pub(super) fn ready(
         &cli.sdk_version,
         plan.system_prompt.as_ref(),
         (Some(&settings.working_directory), wsl.as_deref()),
-        AFTER_TOOL,
+        Some(AFTER_TOOL),
     )?;
 
     // A pinned chat's CLI goes on only with everything it was started with but
@@ -644,6 +651,26 @@ mod tests {
         write("repo/.claude/settings.json", json!("damaged"));
         let ids = native_plugins(&dir.path().join("config"), &dir.path().join("repo"));
         assert_eq!(ids, ["a@m", "b@m", "c@m"]);
+    }
+
+    #[test]
+    fn a_text_only_question_has_no_tools_and_no_folder() {
+        let cli = Cli { command: "/cli/claude".into(), ..Cli::default() };
+        let asked = |text_only| Question { prompt: "hi".into(), text_only, ..Question::default() };
+        let made = question(&Asker::Turns(&cli), &asked(true)).unwrap();
+        let args = &made.launch.args;
+        assert_eq!(args[..2], ["--tools", ""]);
+        for arg in ["--safe-mode", "--permission-mode=default", "--no-session-persistence"] {
+            assert!(args.iter().any(|given| given == arg), "{args:?}");
+        }
+        assert_eq!(made.launch.cwd, Some(std::env::temp_dir().to_string_lossy().into_owned()));
+        let env = made.launch.env.unwrap();
+        for name in ["CLAUDE_CODE_DISABLE_THINKING", "CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] {
+            assert!(env.contains(&(name.into(), "1".into())), "{name}");
+        }
+        assert!(made.initialize.unwrap().contains(TEXT_ONLY_INSTRUCTIONS));
+        let other = question(&Asker::Turns(&cli), &asked(false)).unwrap();
+        assert!(!other.launch.args.iter().any(|arg| arg == "--tools"));
     }
 
     #[test]

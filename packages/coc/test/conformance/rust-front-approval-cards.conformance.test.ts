@@ -47,8 +47,10 @@ describe.skipIf(why !== undefined)(`Approval cards without Node${why ? ` [skippe
     /** Once no task waits or runs. */
     const idle = () => until(() => expect(query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running') AND id != ?", '')).toEqual([]));
 
+    /** Kills the CLI of the newest chat turn, not one that names a chat meanwhile. */
     async function agentDies(id: string) {
-        process.kill(Number(fs.readFileSync(path.join(dir, 'cli.pid'), 'utf8')), 'SIGKILL');
+        const sent = log().split('\n').filter(line => line.includes('session.send') && !line.includes('Summarise the following '));
+        process.kill(parseInt(JSON.parse(sent.at(-1)!).cli, 10), 'SIGKILL');
         await ended(id, 'failed');
     }
 
@@ -66,7 +68,7 @@ describe.skipIf(why !== undefined)(`Approval cards without Node${why ? ` [skippe
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-cards-')));
-        front = await startWithoutNode(dir, REPO, { approvalRequiredLlmTools: ['write_artifact'] });
+        front = await startWithoutNode(dir, REPO, { approvalRequiredLlmTools: ['write_artifact'] }, '', { FAKE_COPILOT_LOG_CLI: '1' });
         await client(ProjectService).createRepo({ id: REPO, rootPath: path.join(dir, 'repo'), name: 'cards' });
     }, 120_000);
 

@@ -23,6 +23,7 @@ use serde_json::{json, Value};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 
 pub mod login;
+pub(crate) mod session;
 pub mod teams;
 
 #[derive(Clone)]
