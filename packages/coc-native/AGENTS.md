@@ -352,6 +352,7 @@ With `COC_SERVER_WITHOUT_NODE=1` (or `--without-node`) it starts no Node server:
 `restart_recovery.rs` then settles the chats that were cut off, and has them continue seconds later (`chat_plans.rs`).
 `own_stop.rs` is the end: the runs it may cut off are written down for that, and the queues get `--drain-timeout` seconds to finish (none with `--no-drain`, or on a second signal).
 `own_mcp.rs` serves `/mcp` to programs on this computer, with coc's tools and answers; coc's `own-mcp-golden.test.ts` writes its `tools.json` and `protocol.json` (`COC_UPDATE_FIXTURES=1`), so run that after changing `server/mcp/`.
+`own_phones.rs` opens the pairings and the phones' ports, and each pairing's way in; phones come in only through the gate of `phone_ports.rs`, so without that store they can't pair.
 `own_browser.rs` tells the open pages and the server's browser what the settings allow and what happens to chats, and clears what a deleted chat leaves behind (its browser pages, pad and page comments).
 `own_pages.rs` answers what the settings, pull request, terminal and editor pages ask: the live settings, where a repo is and which account it uses, and what this computer has.
 `own_canvases.rs` starts and stops the canvas extensions with the settings, chats and repos, and answers what one asks of its chat, except for the chat's tools; `PROTOCOL_VERSION` there follows the installed `@github/copilot-sdk`.

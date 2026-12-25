@@ -49,6 +49,7 @@ use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
+use crate::own_phones::OwnPhones;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
@@ -133,6 +134,7 @@ pub struct OwnAnswers {
     restart: Notify,
     /// For the pages' browsers and the server's own.
     pub(crate) browser: OwnBrowser,
+    phones: OwnPhones,
     pub(crate) canvases: Option<OwnCanvases>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -194,6 +196,7 @@ impl OwnAnswers {
             ends: ChatEnds::new(&stores),
             peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
+            phones: OwnPhones::new(&stores, identity.clone()),
             canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
@@ -226,6 +229,11 @@ impl OwnAnswers {
             Some(peers) => peers.open().await,
             None => Ok(()),
         }
+    }
+
+    /// Open the ways in for phones to this server, which listens on `port`.
+    pub async fn open_phones(&self, port: u16) -> Result<(), String> {
+        self.phones.open(&self.data_dir, &self.host, port).await
     }
 
     /// Get what is JavaScript going, which `node` runs: the chats' canvas
@@ -365,6 +373,7 @@ impl OwnAnswers {
                 };
                 self.browser.chat(body, root).await
             }
+            "pairing-door" => self.phones.door(&body["mode"]).await,
             "canvas-extension-folders" => self.canvases.as_ref()?.folders(body).await,
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
@@ -689,6 +698,10 @@ impl OwnAnswers {
         }
         if let ("message-delivered", Some(chat)) = (name, body["chatId"].as_str()) {
             self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
+            return true;
+        }
+        if name == "pairing-idle" {
+            self.phones.idle().await;
             return true;
         }
         if let ("chat-deleted", Some(chat)) = (name, body["chat"].as_str()) {
