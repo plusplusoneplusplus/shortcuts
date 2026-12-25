@@ -31,7 +31,7 @@ describe.skipIf(why !== undefined)(`Questions to an AI without Node${why ? ` [sk
         await chatIsIdle(chat.id);
         return chat.id;
     };
-    /** What Copilot was sent, as text. */
+    /** What Copilot was sent, as text. The server warms up prompt completion in between, whenever it gets to it. */
     const sent = () => fs.readFileSync(path.join(dir, 'cli.log'), 'utf8').split('\n').filter(line => line.includes('"session.send"'));
 
     beforeAll(async () => {

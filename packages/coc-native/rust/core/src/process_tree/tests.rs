@@ -152,6 +152,40 @@ fn lists_a_real_process_with_its_parent_and_name() {
 }
 
 #[test]
+fn a_command_with_the_pid_of_an_ended_parent_is_told_apart_from_it() {
+    let coc = std::process::id();
+    let started = |pid: u32| match pid {
+        // Not to be read.
+        4 | 732 => None,
+        720 => Some(90),
+        740 => Some(91),
+        pid if pid == coc => Some(20),
+        _ => Some(10),
+    };
+    let mut rows = vec![
+        row(4, 0, None, "System"),
+        // Windows started these; 720 had ended before the command got its PID.
+        row(732, 720, None, "csrss.exe"),
+        row(856, 720, None, "wininit.exe"),
+        row(900, 856, None, "services.exe"),
+        row(coc, 900, None, "node.exe"),
+        row(720, coc, None, "command.exe"),
+        row(740, 720, None, "child.exe"),
+        row(950, 4, None, "smss.exe"),
+        row(960, 111, None, "explorer.exe"),
+    ];
+    // As Windows lists them, the command is an ancestor of CoC and started Windows' processes.
+    assert!(protected_pids(&rows, coc).contains(&720));
+    assert!(descendants(&rows, [720]).contains(&856));
+
+    forget_ended_parents(&mut rows, started);
+    let parents: Vec<_> = rows.iter().map(|row| row.ppid).collect();
+    assert_eq!(parents, [0, 0, 0, 856, 900, coc, 720, 4, 0]);
+    assert!(!protected_pids(&rows, coc).contains(&720));
+    assert_eq!(descendants(&rows, [720]), HashSet::from([720, 740]));
+}
+
+#[test]
 fn captures_only_the_cli_and_its_descendants() {
     let fake = Fake::new(false, table());
     let mut pids: Vec<u32> = capture(200, &fake).members.iter().map(|m| m.pid).collect();
