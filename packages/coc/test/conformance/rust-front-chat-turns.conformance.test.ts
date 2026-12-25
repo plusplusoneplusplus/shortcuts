@@ -407,19 +407,35 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /** The chat's turn is over, and so is the task it was: what Node does after it is done too. */
     async settled(id: string, status: string, turns: number): Promise<void> {
+        await this.reaches(id, () => {
+            expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
+            expect(this.chat(id).status).toBe(status);
+            // Last: before the turn is over, its task may not have started yet.
+            expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
+        });
+    }
+
+    /** Wait until `check` holds of the chat; if it never does, the error says what the chat, its tasks and the agents did. */
+    async reaches(id: string, check: () => void): Promise<void> {
         try {
-            await until(() => {
-                expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
-                expect(this.chat(id).status).toBe(status);
-                // Last: before the turn is over, its task may not have started yet.
-                expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
-            });
+            await until(check);
         } catch (error) {
-            const found = { owner: this.owner, chat: this.chat(id), turns: this.turns(id), claude: this.claude().slice(-6) };
+            const found = JSON.stringify({
+                owner: this.owner, chat: this.chat(id), turns: this.turns(id),
+                tasks: this.query("SELECT * FROM queue_tasks WHERE process_id = ? OR status IN ('running', 'queued')", id),
+                agents: this.agentLogs(),
+            }, null, 1);
             // A turn that never ends would hold up the chats of every later test.
             await this.client(ChatService).stopChat({ id }).catch(() => undefined);
-            throw new Error(`the chat did not settle: ${JSON.stringify(found)}`, { cause: error });
+            throw new Error(`${(error as Error).message}\nThe chat did not get there: ${found}\nIts server: ${this.front.log().slice(-4000)}`, { cause: error });
         }
+    }
+
+    /** The end of what the agents' processes were sent, also the ones that {@link claude} and {@link codex} leave out. */
+    private agentLogs(): Record<string, string[]> {
+        const codex = fs.readdirSync(path.join(this.dir, 'codex')).sort().slice(-4).map(name => path.join('codex', name));
+        return Object.fromEntries(['cli.log', 'claude.log', ...codex].filter(name => fs.existsSync(path.join(this.dir, name))).map(name =>
+            [name, fs.readFileSync(path.join(this.dir, name), 'utf8').trim().split('\n').slice(-10).map(line => line.length > 600 ? `${line.slice(0, 300)} ... ${line.slice(-300)}` : line)]));
     }
 
     /** `value` without what differs from run to run. */
@@ -659,7 +675,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     it('takes a message into the running turn', async () => {
         const seen = await same(async host => {
             const id = await host.create('please wait');
-            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.reaches(id, () => expect(host.sent().at(-1)?.method).toBe('session.send'));
             await host.client(ChatService).sendMessage({ chatId: id, text: 'hurry up', workspaceId: REPO, delivery: DeliveryMode.STEER });
             await host.settled(id, 'completed', 3);
             return [words(host, id), host.turns(id).map(turn => turn.timeline)];
@@ -679,7 +695,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     it('fails when a message into the running turn gets no answer', async () => {
         const seen = await same(async host => {
             const id = await host.create('please wait');
-            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.reaches(id, () => expect(host.sent().at(-1)?.method).toBe('session.send'));
             await host.client(ChatService).sendMessage({ chatId: id, text: 'say nothing', workspaceId: REPO, delivery: DeliveryMode.STEER });
             await until(() => expect(host.chat(id).status).toBe('failed'));
             await until(() => expect(host.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]));
@@ -715,7 +731,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     it('stops a turn', async () => {
         await same(async host => {
             const id = await host.create('please wait');
-            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.reaches(id, () => expect(host.sent().at(-1)?.method).toBe('session.send'));
             await host.client(ChatService).stopChat({ id });
             // Node says that it stopped before it has stored the reply.
             await host.settled(id, 'cancelled', 2);
@@ -774,7 +790,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             const done = await host.create('hello');
             await host.settled(done, 'completed', 2);
             const cut = await host.create('please wait');
-            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.reaches(id, () => expect(host.sent().at(-1)?.method).toBe('session.send'));
             await host.restart();
             await host.settled(cut, 'completed', 3);
             await host.send(done, 'still there?');
@@ -1220,7 +1236,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         const waiting = async (host: Host) => {
             const before = host.claude().length;
             const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
-            await until(() => expect(host.claude().slice(before).at(-1)?.method).toBe('user'));
+            await host.reaches(id, () => expect(host.claude().slice(before).at(-1)?.method).toBe('user'));
             return id;
         };
 
@@ -1284,7 +1300,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         const waiting = async (host: Host) => {
             const before = starts(host);
             const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'codex');
-            await until(() => expect(starts(host)).toBe(before + 1));
+            await host.reaches(id, () => expect(starts(host)).toBe(before + 1));
             return id;
         };
 
@@ -1448,7 +1464,7 @@ describe.skipIf(why !== undefined).each([
 
     it('stops the work of a task that is marked failed', async () => {
         const id = await host.create('please wait', ChatMode.AUTOPILOT);
-        await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+        await host.reaches(id, () => expect(host.sent().at(-1)?.method).toBe('session.send'));
         await host.client(ChatService).stopChat({ id, forceFail: true, reason: 'Lost' });
         expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
         const next = await host.create('hello', ChatMode.AUTOPILOT);
