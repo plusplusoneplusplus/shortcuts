@@ -25,10 +25,20 @@ service ReviewTestingService {
   // what is missing. FAILED_PRECONDITION without cases, while the repo's test
   // runs, or for a provider that can't be used.
   rpc StartReviewTest(StartReviewTestRequest) returns (StartReviewTestResponse);
-  // The latest test, also while it runs. Unset without one.
+  // The latest test and its rule test, also while they run. Unset without one.
   rpc GetReviewTest(GetReviewTestRequest) returns (GetReviewTestResponse);
-  // Ends the running reviews. Those that are done are kept.
+  // Ends the running reviews, of a rule test too. Those that are done are kept.
   rpc StopReviewTest(StopReviewTestRequest) returns (StopReviewTestResponse);
+
+  // Has a reviewer of the latest test write rules from half of the bugs it
+  // missed, then review the other pull requests again with those rules, in the
+  // background. The same start after a stop or a failure goes on with what is
+  // missing. FAILED_PRECONDITION when it missed fewer than two pull requests,
+  // or while a test of the repo runs.
+  rpc StartReviewRuleTest(StartReviewRuleTestRequest) returns (StartReviewRuleTestResponse);
+  // Opens a pull request that adds rules to the repo's `REVIEW.md`. The checkout
+  // stays as it is.
+  rpc CreateReviewRulesPullRequest(CreateReviewRulesPullRequestRequest) returns (CreateReviewRulesPullRequestResponse);
 }
 
 message MergedPullRequest {
@@ -177,6 +187,7 @@ message GetReviewTestRequest {
 
 message GetReviewTestResponse {
   ReviewTest test = 1;
+  ReviewRuleTest rule_test = 2;
 }
 
 message StopReviewTestRequest {
@@ -185,4 +196,47 @@ message StopReviewTestRequest {
 
 message StopReviewTestResponse {
   ReviewTest test = 1;
+  ReviewRuleTest rule_test = 2;
+}
+
+// What rules learned from missed bugs change, on pull requests they were not
+// learned from.
+message ReviewRuleTest {
+  ReviewTestState state = 1;
+  // Empty until they are written.
+  repeated string rules = 2;
+  // The missed bugs that the rules come from.
+  repeated PastBug learned_from = 3;
+  // The reviewer on the same pull requests without and with the rules. Counts
+  // reviews that are done. `is_clearly_best` says that the gap is more than chance
+  // explains.
+  ReviewerScore before = 4;
+  ReviewerScore after = 5;
+  // Of the reviews with the rules.
+  int32 done_reviews = 6;
+  int32 total_reviews = 7;
+  // Why the rules could not be written, or the first review that failed.
+  string error = 8;
+  // The pull request that adds rules of this test, once it is open.
+  string pull_request_url = 9;
+}
+
+message StartReviewRuleTestRequest {
+  string repo_id = 1;
+  // Its place in the `scores` of the latest test.
+  int32 reviewer = 2;
+}
+
+message StartReviewRuleTestResponse {
+  ReviewRuleTest rule_test = 1;
+}
+
+message CreateReviewRulesPullRequestRequest {
+  string repo_id = 1;
+  // One or more of the rule test's, reworded or not.
+  repeated string rules = 2;
+}
+
+message CreateReviewRulesPullRequestResponse {
+  ReviewRuleTest rule_test = 1;
 }

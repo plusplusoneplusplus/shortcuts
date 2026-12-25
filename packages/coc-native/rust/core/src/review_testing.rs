@@ -10,4 +10,5 @@ pub mod cases;
 pub mod folder;
 pub mod history;
 pub mod review;
+pub mod rules;
 pub mod test;

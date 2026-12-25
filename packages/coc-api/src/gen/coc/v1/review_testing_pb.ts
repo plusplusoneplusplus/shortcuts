@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/review_testing.proto.
  */
 export const file_coc_v1_review_testing: GenFile = /*@__PURE__*/
-  fileDesc("Chtjb2MvdjEvcmV2aWV3X3Rlc3RpbmcucHJvdG8SBmNvYy52MSKHAQoRTWVyZ2VkUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEg0KBXRpdGxlGAIgASgJEhIKCmNvbW1pdF9zaGEYAyABKAkSEAoIYmFzZV9zaGEYBCABKAkSLQoJbWVyZ2VkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJvCgdQYXN0QnVnEigKBWNhdXNlGAEgASgLMhkuY29jLnYxLk1lcmdlZFB1bGxSZXF1ZXN0EiYKA2ZpeBgCIAEoCzIZLmNvYy52MS5NZXJnZWRQdWxsUmVxdWVzdBISCgpjb25maWRlbmNlGAMgASgBIloKD1Jldmlld1Rlc3RDYXNlcxIdCgRidWdzGAEgAygLMg8uY29jLnYxLlBhc3RCdWcSKAoFY2xlYW4YAiADKAsyGS5jb2MudjEuTWVyZ2VkUHVsbFJlcXVlc3QiTQoTTGlzdFBhc3RCdWdzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJInoKFExpc3RQYXN0QnVnc1Jlc3BvbnNlEh0KBGJ1Z3MYASADKAsyDy5jb2MudjEuUGFzdEJ1ZxIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFQoNY2hlY2tlZF9maXhlcxgDIAEoBRITCgt0b3RhbF9maXhlcxgEIAEoBSIsChlHZXRSZXZpZXdUZXN0Q2FzZXNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkiRAoaR2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzIkUKGVNldFJldmlld1Rlc3RDYXNlc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIXCg9maXhfY29tbWl0X3NoYXMYAiADKAkiRAoaU2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzIkEKDlRlc3RlZFJldmlld2VyEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEg4KBmVmZm9ydBgDIAEoCSLYAQoKUmV2aWV3VGVzdBImCgVzdGF0ZRgBIAEoDjIXLmNvYy52MS5SZXZpZXdUZXN0U3RhdGUSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJQoGc2NvcmVzGAMgAygLMhUuY29jLnYxLlJldmlld2VyU2NvcmUSIwoHcmV2aWV3cxgEIAMoCzISLmNvYy52MS5UZXN0UmV2aWV3EiYKBWNhc2VzGAUgASgLMhcuY29jLnYxLlJldmlld1Rlc3RDYXNlcyLRAQoNUmV2aWV3ZXJTY29yZRIoCghyZXZpZXdlchgBIAEoCzIWLmNvYy52MS5UZXN0ZWRSZXZpZXdlchITCgtjYXVnaHRfYnVncxgCIAEoBRIMCgRidWdzGAMgASgFEhQKDGZhbHNlX2FsYXJtcxgEIAEoBRIbChNjbGVhbl9wdWxsX3JlcXVlc3RzGAUgASgFEhYKDmZhaWxlZF9yZXZpZXdzGAYgASgFEg8KB3NlY29uZHMYByABKAUSFwoPaXNfY2xlYXJseV9iZXN0GAggASgIIqsBCgpUZXN0UmV2aWV3EhAKCHJldmlld2VyGAEgASgFEhIKCmNvbW1pdF9zaGEYAiABKAkSJgoFc3RhdGUYAyABKA4yFy5jb2MudjEuVGVzdFJldmlld1N0YXRlEicKCGZpbmRpbmdzGAQgAygLMhUuY29jLnYxLlJldmlld0ZpbmRpbmcSFwoPY2F1Z2h0X2ZpeF9zaGFzGAUgAygJEg0KBWVycm9yGAYgASgJIk0KDVJldmlld0ZpbmRpbmcSDAoEcGF0aBgBIAEoCRIMCgRsaW5lGAIgASgFEhIKCmlzX3NlcmlvdXMYAyABKAgSDAoEdGV4dBgEIAEoCSJUChZTdGFydFJldmlld1Rlc3RSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSKQoJcmV2aWV3ZXJzGAIgAygLMhYuY29jLnYxLlRlc3RlZFJldmlld2VyIjsKF1N0YXJ0UmV2aWV3VGVzdFJlc3BvbnNlEiAKBHRlc3QYASABKAsyEi5jb2MudjEuUmV2aWV3VGVzdCInChRHZXRSZXZpZXdUZXN0UmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJIjkKFUdldFJldmlld1Rlc3RSZXNwb25zZRIgCgR0ZXN0GAEgASgLMhIuY29jLnYxLlJldmlld1Rlc3QiKAoVU3RvcFJldmlld1Rlc3RSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkiOgoWU3RvcFJldmlld1Rlc3RSZXNwb25zZRIgCgR0ZXN0GAEgASgLMhIuY29jLnYxLlJldmlld1Rlc3QqjgEKD1Jldmlld1Rlc3RTdGF0ZRIhCh1SRVZJRVdfVEVTVF9TVEFURV9VTlNQRUNJRklFRBAAEh0KGVJFVklFV19URVNUX1NUQVRFX1JVTk5JTkcQARIdChlSRVZJRVdfVEVTVF9TVEFURV9TVE9QUEVEEAISGgoWUkVWSUVXX1RFU1RfU1RBVEVfRE9ORRADKo0BCg9UZXN0UmV2aWV3U3RhdGUSIQodVEVTVF9SRVZJRVdfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlURVNUX1JFVklFV19TVEFURV9QRU5ESU5HEAESGgoWVEVTVF9SRVZJRVdfU1RBVEVfRE9ORRACEhwKGFRFU1RfUkVWSUVXX1NUQVRFX0ZBSUxFRBADMo4EChRSZXZpZXdUZXN0aW5nU2VydmljZRJJCgxMaXN0UGFzdEJ1Z3MSGy5jb2MudjEuTGlzdFBhc3RCdWdzUmVxdWVzdBocLmNvYy52MS5MaXN0UGFzdEJ1Z3NSZXNwb25zZRJbChJHZXRSZXZpZXdUZXN0Q2FzZXMSIS5jb2MudjEuR2V0UmV2aWV3VGVzdENhc2VzUmVxdWVzdBoiLmNvYy52MS5HZXRSZXZpZXdUZXN0Q2FzZXNSZXNwb25zZRJbChJTZXRSZXZpZXdUZXN0Q2FzZXMSIS5jb2MudjEuU2V0UmV2aWV3VGVzdENhc2VzUmVxdWVzdBoiLmNvYy52MS5TZXRSZXZpZXdUZXN0Q2FzZXNSZXNwb25zZRJSCg9TdGFydFJldmlld1Rlc3QSHi5jb2MudjEuU3RhcnRSZXZpZXdUZXN0UmVxdWVzdBofLmNvYy52MS5TdGFydFJldmlld1Rlc3RSZXNwb25zZRJMCg1HZXRSZXZpZXdUZXN0EhwuY29jLnYxLkdldFJldmlld1Rlc3RSZXF1ZXN0Gh0uY29jLnYxLkdldFJldmlld1Rlc3RSZXNwb25zZRJPCg5TdG9wUmV2aWV3VGVzdBIdLmNvYy52MS5TdG9wUmV2aWV3VGVzdFJlcXVlc3QaHi5jb2MudjEuU3RvcFJldmlld1Rlc3RSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Chtjb2MvdjEvcmV2aWV3X3Rlc3RpbmcucHJvdG8SBmNvYy52MSKHAQoRTWVyZ2VkUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEg0KBXRpdGxlGAIgASgJEhIKCmNvbW1pdF9zaGEYAyABKAkSEAoIYmFzZV9zaGEYBCABKAkSLQoJbWVyZ2VkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJvCgdQYXN0QnVnEigKBWNhdXNlGAEgASgLMhkuY29jLnYxLk1lcmdlZFB1bGxSZXF1ZXN0EiYKA2ZpeBgCIAEoCzIZLmNvYy52MS5NZXJnZWRQdWxsUmVxdWVzdBISCgpjb25maWRlbmNlGAMgASgBIloKD1Jldmlld1Rlc3RDYXNlcxIdCgRidWdzGAEgAygLMg8uY29jLnYxLlBhc3RCdWcSKAoFY2xlYW4YAiADKAsyGS5jb2MudjEuTWVyZ2VkUHVsbFJlcXVlc3QiTQoTTGlzdFBhc3RCdWdzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJInoKFExpc3RQYXN0QnVnc1Jlc3BvbnNlEh0KBGJ1Z3MYASADKAsyDy5jb2MudjEuUGFzdEJ1ZxIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFQoNY2hlY2tlZF9maXhlcxgDIAEoBRITCgt0b3RhbF9maXhlcxgEIAEoBSIsChlHZXRSZXZpZXdUZXN0Q2FzZXNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkiRAoaR2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzIkUKGVNldFJldmlld1Rlc3RDYXNlc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIXCg9maXhfY29tbWl0X3NoYXMYAiADKAkiRAoaU2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzIkEKDlRlc3RlZFJldmlld2VyEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEg4KBmVmZm9ydBgDIAEoCSLYAQoKUmV2aWV3VGVzdBImCgVzdGF0ZRgBIAEoDjIXLmNvYy52MS5SZXZpZXdUZXN0U3RhdGUSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJQoGc2NvcmVzGAMgAygLMhUuY29jLnYxLlJldmlld2VyU2NvcmUSIwoHcmV2aWV3cxgEIAMoCzISLmNvYy52MS5UZXN0UmV2aWV3EiYKBWNhc2VzGAUgASgLMhcuY29jLnYxLlJldmlld1Rlc3RDYXNlcyLRAQoNUmV2aWV3ZXJTY29yZRIoCghyZXZpZXdlchgBIAEoCzIWLmNvYy52MS5UZXN0ZWRSZXZpZXdlchITCgtjYXVnaHRfYnVncxgCIAEoBRIMCgRidWdzGAMgASgFEhQKDGZhbHNlX2FsYXJtcxgEIAEoBRIbChNjbGVhbl9wdWxsX3JlcXVlc3RzGAUgASgFEhYKDmZhaWxlZF9yZXZpZXdzGAYgASgFEg8KB3NlY29uZHMYByABKAUSFwoPaXNfY2xlYXJseV9iZXN0GAggASgIIqsBCgpUZXN0UmV2aWV3EhAKCHJldmlld2VyGAEgASgFEhIKCmNvbW1pdF9zaGEYAiABKAkSJgoFc3RhdGUYAyABKA4yFy5jb2MudjEuVGVzdFJldmlld1N0YXRlEicKCGZpbmRpbmdzGAQgAygLMhUuY29jLnYxLlJldmlld0ZpbmRpbmcSFwoPY2F1Z2h0X2ZpeF9zaGFzGAUgAygJEg0KBWVycm9yGAYgASgJIk0KDVJldmlld0ZpbmRpbmcSDAoEcGF0aBgBIAEoCRIMCgRsaW5lGAIgASgFEhIKCmlzX3NlcmlvdXMYAyABKAgSDAoEdGV4dBgEIAEoCSJUChZTdGFydFJldmlld1Rlc3RSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSKQoJcmV2aWV3ZXJzGAIgAygLMhYuY29jLnYxLlRlc3RlZFJldmlld2VyIjsKF1N0YXJ0UmV2aWV3VGVzdFJlc3BvbnNlEiAKBHRlc3QYASABKAsyEi5jb2MudjEuUmV2aWV3VGVzdCInChRHZXRSZXZpZXdUZXN0UmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJImQKFUdldFJldmlld1Rlc3RSZXNwb25zZRIgCgR0ZXN0GAEgASgLMhIuY29jLnYxLlJldmlld1Rlc3QSKQoJcnVsZV90ZXN0GAIgASgLMhYuY29jLnYxLlJldmlld1J1bGVUZXN0IigKFVN0b3BSZXZpZXdUZXN0UmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJImUKFlN0b3BSZXZpZXdUZXN0UmVzcG9uc2USIAoEdGVzdBgBIAEoCzISLmNvYy52MS5SZXZpZXdUZXN0EikKCXJ1bGVfdGVzdBgCIAEoCzIWLmNvYy52MS5SZXZpZXdSdWxlVGVzdCKRAgoOUmV2aWV3UnVsZVRlc3QSJgoFc3RhdGUYASABKA4yFy5jb2MudjEuUmV2aWV3VGVzdFN0YXRlEg0KBXJ1bGVzGAIgAygJEiUKDGxlYXJuZWRfZnJvbRgDIAMoCzIPLmNvYy52MS5QYXN0QnVnEiUKBmJlZm9yZRgEIAEoCzIVLmNvYy52MS5SZXZpZXdlclNjb3JlEiQKBWFmdGVyGAUgASgLMhUuY29jLnYxLlJldmlld2VyU2NvcmUSFAoMZG9uZV9yZXZpZXdzGAYgASgFEhUKDXRvdGFsX3Jldmlld3MYByABKAUSDQoFZXJyb3IYCCABKAkSGAoQcHVsbF9yZXF1ZXN0X3VybBgJIAEoCSI/ChpTdGFydFJldmlld1J1bGVUZXN0UmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhAKCHJldmlld2VyGAIgASgFIkgKG1N0YXJ0UmV2aWV3UnVsZVRlc3RSZXNwb25zZRIpCglydWxlX3Rlc3QYASABKAsyFi5jb2MudjEuUmV2aWV3UnVsZVRlc3QiRQojQ3JlYXRlUmV2aWV3UnVsZXNQdWxsUmVxdWVzdFJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRINCgVydWxlcxgCIAMoCSJRCiRDcmVhdGVSZXZpZXdSdWxlc1B1bGxSZXF1ZXN0UmVzcG9uc2USKQoJcnVsZV90ZXN0GAEgASgLMhYuY29jLnYxLlJldmlld1J1bGVUZXN0Ko4BCg9SZXZpZXdUZXN0U3RhdGUSIQodUkVWSUVXX1RFU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlSRVZJRVdfVEVTVF9TVEFURV9SVU5OSU5HEAESHQoZUkVWSUVXX1RFU1RfU1RBVEVfU1RPUFBFRBACEhoKFlJFVklFV19URVNUX1NUQVRFX0RPTkUQAyqNAQoPVGVzdFJldmlld1N0YXRlEiEKHVRFU1RfUkVWSUVXX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZVEVTVF9SRVZJRVdfU1RBVEVfUEVORElORxABEhoKFlRFU1RfUkVWSUVXX1NUQVRFX0RPTkUQAhIcChhURVNUX1JFVklFV19TVEFURV9GQUlMRUQQAzLpBQoUUmV2aWV3VGVzdGluZ1NlcnZpY2USSQoMTGlzdFBhc3RCdWdzEhsuY29jLnYxLkxpc3RQYXN0QnVnc1JlcXVlc3QaHC5jb2MudjEuTGlzdFBhc3RCdWdzUmVzcG9uc2USWwoSR2V0UmV2aWV3VGVzdENhc2VzEiEuY29jLnYxLkdldFJldmlld1Rlc3RDYXNlc1JlcXVlc3QaIi5jb2MudjEuR2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USWwoSU2V0UmV2aWV3VGVzdENhc2VzEiEuY29jLnYxLlNldFJldmlld1Rlc3RDYXNlc1JlcXVlc3QaIi5jb2MudjEuU2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USUgoPU3RhcnRSZXZpZXdUZXN0Eh4uY29jLnYxLlN0YXJ0UmV2aWV3VGVzdFJlcXVlc3QaHy5jb2MudjEuU3RhcnRSZXZpZXdUZXN0UmVzcG9uc2USTAoNR2V0UmV2aWV3VGVzdBIcLmNvYy52MS5HZXRSZXZpZXdUZXN0UmVxdWVzdBodLmNvYy52MS5HZXRSZXZpZXdUZXN0UmVzcG9uc2USTwoOU3RvcFJldmlld1Rlc3QSHS5jb2MudjEuU3RvcFJldmlld1Rlc3RSZXF1ZXN0Gh4uY29jLnYxLlN0b3BSZXZpZXdUZXN0UmVzcG9uc2USXgoTU3RhcnRSZXZpZXdSdWxlVGVzdBIiLmNvYy52MS5TdGFydFJldmlld1J1bGVUZXN0UmVxdWVzdBojLmNvYy52MS5TdGFydFJldmlld1J1bGVUZXN0UmVzcG9uc2USeQocQ3JlYXRlUmV2aWV3UnVsZXNQdWxsUmVxdWVzdBIrLmNvYy52MS5DcmVhdGVSZXZpZXdSdWxlc1B1bGxSZXF1ZXN0UmVxdWVzdBosLmNvYy52MS5DcmVhdGVSZXZpZXdSdWxlc1B1bGxSZXF1ZXN0UmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.MergedPullRequest
@@ -535,6 +535,11 @@ export type GetReviewTestResponse = Message<"coc.v1.GetReviewTestResponse"> & {
    * @generated from field: coc.v1.ReviewTest test = 1;
    */
   test?: ReviewTest | undefined;
+
+  /**
+   * @generated from field: coc.v1.ReviewRuleTest rule_test = 2;
+   */
+  ruleTest?: ReviewRuleTest | undefined;
 };
 
 /**
@@ -569,6 +574,11 @@ export type StopReviewTestResponse = Message<"coc.v1.StopReviewTestResponse"> & 
    * @generated from field: coc.v1.ReviewTest test = 1;
    */
   test?: ReviewTest | undefined;
+
+  /**
+   * @generated from field: coc.v1.ReviewRuleTest rule_test = 2;
+   */
+  ruleTest?: ReviewRuleTest | undefined;
 };
 
 /**
@@ -577,6 +587,162 @@ export type StopReviewTestResponse = Message<"coc.v1.StopReviewTestResponse"> & 
  */
 export const StopReviewTestResponseSchema: GenMessage<StopReviewTestResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_review_testing, 19);
+
+/**
+ * What rules learned from missed bugs change, on pull requests they were not
+ * learned from.
+ *
+ * @generated from message coc.v1.ReviewRuleTest
+ */
+export type ReviewRuleTest = Message<"coc.v1.ReviewRuleTest"> & {
+  /**
+   * @generated from field: coc.v1.ReviewTestState state = 1;
+   */
+  state: ReviewTestState;
+
+  /**
+   * Empty until they are written.
+   *
+   * @generated from field: repeated string rules = 2;
+   */
+  rules: string[];
+
+  /**
+   * The missed bugs that the rules come from.
+   *
+   * @generated from field: repeated coc.v1.PastBug learned_from = 3;
+   */
+  learnedFrom: PastBug[];
+
+  /**
+   * The reviewer on the same pull requests without and with the rules. Counts
+   * reviews that are done. `is_clearly_best` says that the gap is more than chance
+   * explains.
+   *
+   * @generated from field: coc.v1.ReviewerScore before = 4;
+   */
+  before?: ReviewerScore | undefined;
+
+  /**
+   * @generated from field: coc.v1.ReviewerScore after = 5;
+   */
+  after?: ReviewerScore | undefined;
+
+  /**
+   * Of the reviews with the rules.
+   *
+   * @generated from field: int32 done_reviews = 6;
+   */
+  doneReviews: number;
+
+  /**
+   * @generated from field: int32 total_reviews = 7;
+   */
+  totalReviews: number;
+
+  /**
+   * Why the rules could not be written, or the first review that failed.
+   *
+   * @generated from field: string error = 8;
+   */
+  error: string;
+
+  /**
+   * The pull request that adds rules of this test, once it is open.
+   *
+   * @generated from field: string pull_request_url = 9;
+   */
+  pullRequestUrl: string;
+};
+
+/**
+ * Describes the message coc.v1.ReviewRuleTest.
+ * Use `create(ReviewRuleTestSchema)` to create a new message.
+ */
+export const ReviewRuleTestSchema: GenMessage<ReviewRuleTest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 20);
+
+/**
+ * @generated from message coc.v1.StartReviewRuleTestRequest
+ */
+export type StartReviewRuleTestRequest = Message<"coc.v1.StartReviewRuleTestRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * Its place in the `scores` of the latest test.
+   *
+   * @generated from field: int32 reviewer = 2;
+   */
+  reviewer: number;
+};
+
+/**
+ * Describes the message coc.v1.StartReviewRuleTestRequest.
+ * Use `create(StartReviewRuleTestRequestSchema)` to create a new message.
+ */
+export const StartReviewRuleTestRequestSchema: GenMessage<StartReviewRuleTestRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 21);
+
+/**
+ * @generated from message coc.v1.StartReviewRuleTestResponse
+ */
+export type StartReviewRuleTestResponse = Message<"coc.v1.StartReviewRuleTestResponse"> & {
+  /**
+   * @generated from field: coc.v1.ReviewRuleTest rule_test = 1;
+   */
+  ruleTest?: ReviewRuleTest | undefined;
+};
+
+/**
+ * Describes the message coc.v1.StartReviewRuleTestResponse.
+ * Use `create(StartReviewRuleTestResponseSchema)` to create a new message.
+ */
+export const StartReviewRuleTestResponseSchema: GenMessage<StartReviewRuleTestResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 22);
+
+/**
+ * @generated from message coc.v1.CreateReviewRulesPullRequestRequest
+ */
+export type CreateReviewRulesPullRequestRequest = Message<"coc.v1.CreateReviewRulesPullRequestRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * One or more of the rule test's, reworded or not.
+   *
+   * @generated from field: repeated string rules = 2;
+   */
+  rules: string[];
+};
+
+/**
+ * Describes the message coc.v1.CreateReviewRulesPullRequestRequest.
+ * Use `create(CreateReviewRulesPullRequestRequestSchema)` to create a new message.
+ */
+export const CreateReviewRulesPullRequestRequestSchema: GenMessage<CreateReviewRulesPullRequestRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 23);
+
+/**
+ * @generated from message coc.v1.CreateReviewRulesPullRequestResponse
+ */
+export type CreateReviewRulesPullRequestResponse = Message<"coc.v1.CreateReviewRulesPullRequestResponse"> & {
+  /**
+   * @generated from field: coc.v1.ReviewRuleTest rule_test = 1;
+   */
+  ruleTest?: ReviewRuleTest | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateReviewRulesPullRequestResponse.
+ * Use `create(CreateReviewRulesPullRequestResponseSchema)` to create a new message.
+ */
+export const CreateReviewRulesPullRequestResponseSchema: GenMessage<CreateReviewRulesPullRequestResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 24);
 
 /**
  * @generated from enum coc.v1.ReviewTestState
@@ -700,7 +866,7 @@ export const ReviewTestingService: GenService<{
     output: typeof StartReviewTestResponseSchema;
   },
   /**
-   * The latest test, also while it runs. Unset without one.
+   * The latest test and its rule test, also while they run. Unset without one.
    *
    * @generated from rpc coc.v1.ReviewTestingService.GetReviewTest
    */
@@ -710,7 +876,7 @@ export const ReviewTestingService: GenService<{
     output: typeof GetReviewTestResponseSchema;
   },
   /**
-   * Ends the running reviews. Those that are done are kept.
+   * Ends the running reviews, of a rule test too. Those that are done are kept.
    *
    * @generated from rpc coc.v1.ReviewTestingService.StopReviewTest
    */
@@ -718,6 +884,31 @@ export const ReviewTestingService: GenService<{
     methodKind: "unary";
     input: typeof StopReviewTestRequestSchema;
     output: typeof StopReviewTestResponseSchema;
+  },
+  /**
+   * Has a reviewer of the latest test write rules from half of the bugs it
+   * missed, then review the other pull requests again with those rules, in the
+   * background. The same start after a stop or a failure goes on with what is
+   * missing. FAILED_PRECONDITION when it missed fewer than two pull requests,
+   * or while a test of the repo runs.
+   *
+   * @generated from rpc coc.v1.ReviewTestingService.StartReviewRuleTest
+   */
+  startReviewRuleTest: {
+    methodKind: "unary";
+    input: typeof StartReviewRuleTestRequestSchema;
+    output: typeof StartReviewRuleTestResponseSchema;
+  },
+  /**
+   * Opens a pull request that adds rules to the repo's `REVIEW.md`. The checkout
+   * stays as it is.
+   *
+   * @generated from rpc coc.v1.ReviewTestingService.CreateReviewRulesPullRequest
+   */
+  createReviewRulesPullRequest: {
+    methodKind: "unary";
+    input: typeof CreateReviewRulesPullRequestRequestSchema;
+    output: typeof CreateReviewRulesPullRequestResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_review_testing, 0);
