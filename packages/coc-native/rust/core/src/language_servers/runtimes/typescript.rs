@@ -1,8 +1,10 @@
 //! `typescript-language-server` and the TypeScript library it drives: the
-//! workspace's copy when there is one, otherwise the one packaged with CoC.
+//! workspace's copy when there is one, then the one packaged with CoC, then
+//! the one CoC installed.
 
 use serde::Serialize;
 
+use super::installer::managed_server_root;
 use super::npath::NodePath;
 use super::{is_plain_object, truthy, DefinitionView, Probe, RuntimeContext, RuntimeHost};
 use crate::transcripts::json::Json;
@@ -77,7 +79,20 @@ fn resolve_server(
     if let Some(cli) = truthy(host.resolve_bundled(SERVER_CLI_SPECIFIER)?) {
         return Ok((ctx.node_path.clone(), prepend(cli, stdio_args), "bundled"));
     }
+    if let Some(cli) = managed(&["typescript-language-server", "lib", "cli.mjs"], ctx, host)? {
+        return Ok((ctx.node_path.clone(), prepend(cli, stdio_args), "managed"));
+    }
     Ok((definition.command.clone(), definition.args.clone(), "path"))
+}
+
+/// `file` of the packages CoC installed.
+fn managed(file: &[&str], ctx: &RuntimeContext, host: &dyn RuntimeHost) -> Probe<Option<String>> {
+    let Some(data_dir) = ctx.data_dir.as_deref().filter(|dir| !dir.is_empty()) else {
+        return Ok(None);
+    };
+    let root = managed_server_root(ctx, data_dir, "typescript");
+    let file = ctx.host_path().join(&[&[&root, "node_modules"], file].concat());
+    Ok(host.exists(&file)?.then_some(file))
 }
 
 fn prepend(first: String, rest: Vec<String>) -> Vec<String> {
@@ -197,6 +212,7 @@ fn origin_label(origin: &str) -> &'static str {
     match origin {
         "workspace" => "workspace",
         "bundled" => "packaged with CoC",
+        "managed" => "installed by CoC",
         "path" => "system PATH",
         _ => "server default",
     }

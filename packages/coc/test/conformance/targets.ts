@@ -255,6 +255,7 @@ export interface RustFront {
  * Set `terminalEnabled` to exercise terminal WebSocket upgrades.
  * `dataDir` starts it on the data a killed one left. `config` adds lines to config.yaml.
  * `entry` starts another Node entry than packages/coc/dist's.
+ * `env.COC_SERVER_NODE` names another Node program than this one.
  */
 export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string, config: readonly string[] = [], entry = COC_ENTRY): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
@@ -285,7 +286,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         '',
     ].join('\n'));}
     const child = spawn(binary, [
-        '--port', '0', '--host', host, '--node', process.execPath, '--entry', entry,
+        '--port', '0', '--host', host, '--node', env.COC_SERVER_NODE ?? process.execPath, '--entry', entry,
         '--', '-d', dataDir, '--no-drain', '--no-color',
     ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...withOtherOwners(env) } });
     let output = '';

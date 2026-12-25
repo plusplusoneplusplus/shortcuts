@@ -1,8 +1,10 @@
-//! Pyright: the project's copy, the one packaged with CoC, or PATH; the
+//! Pyright: the project's copy, the one packaged with CoC, the one CoC
+//! installed, or PATH; the
 //! project's virtual environment as `python.pythonPath`; and the nearest
 //! project marker that stays inside the workspace after following links.
 
 use super::find_executable::find_executable_on_path;
+use super::installer::managed_server_root;
 use super::native::native_is_executable;
 use super::npath::NodePath;
 use super::typescript::set;
@@ -42,6 +44,18 @@ pub fn resolve(
             "bundled",
             "Server: packaged with CoC",
         ));
+    }
+    if let Some(data_dir) = ctx.data_dir.as_deref().filter(|dir| !dir.is_empty()) {
+        let root = managed_server_root(ctx, data_dir, "python");
+        let server = path_api.join(&[&[root.as_str()], &relative[..]].concat());
+        if host.exists(&server)? {
+            return Ok(runtime(
+                ctx.node_path.clone(),
+                with_server(server),
+                "managed",
+                "Server: installed by CoC",
+            ));
+        }
     }
     let on_path = match host.resolve_on_path(&definition.command) {
         Some(answer) => answer?,
