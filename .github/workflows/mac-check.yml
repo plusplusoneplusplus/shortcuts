@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/gh"
           printf 'ghe.invalid:\n  users:\n    dana: {}\n    "../x": {}\n  user: erin\n' > "$RUNNER_TEMP/gh/hosts.yml"
-          node -e 'const n=require("./dist/index.js"); console.log(JSON.stringify(n.parseGhHosts(require("fs").readFileSync(process.env.RUNNER_TEMP+"/gh/hosts.yml","utf8"))))'
+          node -e 'const n=require("./dist/src/index.js"); console.log(JSON.stringify(n.parseGhHosts(require("fs").readFileSync(process.env.RUNNER_TEMP+"/gh/hosts.yml","utf8"))))'
           env | grep -E '^(GH_|XDG_|TMPDIR|HOME)' | sed 's/=.*TOKEN.*/=x/'
       - name: The account tests
         working-directory: packages/coc
