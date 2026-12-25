@@ -76,7 +76,7 @@ const SERVICES: &[&str] = &[
     "MessagingService",
 ];
 /// The agents whose chat turns run here.
-const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot];
+const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot, TurnProvider::Claude];
 
 /// What stays off without a Node server too, until it was tried with real
 /// phones and agents: the ways in for phones, and Freehand.
