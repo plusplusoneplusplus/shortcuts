@@ -27,6 +27,11 @@ function turnProviders(): string[] {
     return [...source.matchAll(/TurnProvider::\w+ => "(\w+)"/g)].map(match => match[1].toUpperCase());
 }
 
+/** Every provider's chat turns at Node, where a test reaches its mock AI. */
+export function turnsInNode(): Record<string, string> {
+    return Object.fromEntries(turnProviders().map(provider => [`COC_TURN_OWNER_${provider}`, 'node']));
+}
+
 /** All stores and services at coc-server, and with `turns` the chat turns of every provider too. */
 export function everythingInRust(turns = true): Record<string, string> {
     return Object.fromEntries([
