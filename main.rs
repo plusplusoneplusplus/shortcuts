@@ -47,44 +47,44 @@ fn end_held(root: u32) {
     }
 }
 
-const LEAVES: usize = 40;
+const LEAVES: usize = 90;
 fn run(role: &str) -> Child {
     Command::new(std::env::current_exe().unwrap()).arg(role).stdin(Stdio::piped()).stdout(Stdio::null())
         .stderr(Stdio::null()).creation_flags(0x0800_0000).spawn().unwrap()
 }
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("leaf") => { let _ = std::io::stdin().read_to_end(&mut vec![]);
-            // Ends some time while the killer is at work.
-            thread::sleep(Duration::from_millis(std::process::id() as u64 / 4 * 7919 % 400)); return }
+        Some("leaf") => { let _ = std::io::stdin().read_to_end(&mut vec![]); return }
         Some("new") => { let _ = std::io::stdin().read_to_end(&mut vec![]); return }
         Some("root") => {
             // Its leaves end by themselves once its own input ends; it stays.
-            let mut leaves: Vec<Child> = (0..LEAVES).map(|_| run("leaf")).collect();
-            let _ = std::io::stdin().read_to_end(&mut vec![]);
-            for l in &mut leaves { drop(l.stdin.take()); }
-            for l in &mut leaves { let _ = l.wait(); }
-            drop(leaves);
-            thread::sleep(Duration::from_secs(1)); return }
+            let leaves: Vec<Child> = (0..LEAVES).map(|_| run("leaf")).collect();
+            // Killed; then the input of all its leaves ends at once.
+            thread::sleep(Duration::from_secs(60)); drop(leaves); return }
         _ => {}
     }
     let mode: &str = std::env::args().nth(1).unwrap().leak(); for _ in 0..4 {
-        let (tries, dead, trees) = (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
-        let until = Instant::now() + Duration::from_secs(75);
-        thread::scope(|s| { for _ in 0..2 { s.spawn(|| while Instant::now() < until {
+        static gone: AtomicU32 = AtomicU32::new(0); let (tries, dead, trees) = (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
+        let until = Instant::now() + Duration::from_secs(100);
+        thread::scope(|s| { for _ in 0..1 { s.spawn(|| while Instant::now() < until {
             let mut old = run("root"); let pid = old.id();
             let born = Instant::now();
             while list().iter().filter(|r| r.1 == pid).count() < LEAVES && born.elapsed() < Duration::from_secs(10) { thread::sleep(Duration::from_millis(20)); }
-            drop(old.stdin.take());
             let killer = thread::spawn(move || {
                 let mut said = String::new();
                 if mode == "taskkill" {
                     let o = Command::new("taskkill").args(["/pid", &pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000).output().unwrap();
                     said = String::from_utf8_lossy(&o.stdout).into_owned();
+                    gone.fetch_add(String::from_utf8_lossy(&o.stderr).matches("no running instance").count() as u32, SeqCst);
                 } else { end_held(pid) }
                 let _ = old.kill(); let _ = old.wait(); said });
-            let mut new = vec![];
-            while new.len() < 60 && (!killer.is_finished() || new.len() < 20) { new.push(run("new")); thread::sleep(Duration::from_millis(3)); }
+            let killer_ends = &killer;
+            let mut new: Vec<Child> = thread::scope(|s| {
+                let starts: Vec<_> = (0..4).map(|_| s.spawn(move || {
+                    let mut new = vec![];
+                    while !killer_ends.is_finished() && new.len() < 60 { new.push(run("new")); }
+                    new })).collect();
+                starts.into_iter().flat_map(|s| s.join().unwrap()).collect() });
             let said = killer.join().unwrap(); thread::sleep(Duration::from_millis(50));
             trees.fetch_add(1, SeqCst);
             for c in &mut new {
@@ -96,7 +96,7 @@ fn main() {
             }
             for mut c in new { drop(c.stdin.take()); let _ = c.wait(); }
         }); } });
-        println!("RESULT {mode}: {} trees ended, {} new processes, {} of them killed", trees.load(SeqCst), tries.load(SeqCst), dead.load(SeqCst));
+        println!("RESULT {mode}: {} trees ended, {} new processes, {} of them killed; {} PIDs were free when taskkill came to them", trees.load(SeqCst), tries.load(SeqCst), dead.load(SeqCst), gone.load(SeqCst));
         let _ = std::io::stdout().flush();
     }
 }

@@ -5,9 +5,9 @@ jobs:
   pids:
     runs-on: windows-latest
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { mode: [taskkill, held], copy: [1, 2] } }
+    strategy: { fail-fast: false, matrix: { mode: [taskkill, held], copy: [1, 2, 3] } }
     steps:
       - uses: actions/checkout@v5
       - run: rustc -O main.rs -o pids.exe
       - run: ./pids.exe ${{ matrix.mode }}
-        timeout-minutes: 8
+        timeout-minutes: 10
