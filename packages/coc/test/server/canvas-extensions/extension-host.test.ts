@@ -65,7 +65,7 @@ describe('CanvasExtensionHost with the installed SDK', () => {
     });
 
     it('runs the exact bundled canvas skill example with the pinned SDK', async () => {
-        const skill = await fs.readFile(path.resolve('../forge/resources/bundled-skills/canvas/SKILL.md'), 'utf8');
+        const skill = (await fs.readFile(path.resolve('../forge/resources/bundled-skills/canvas/SKILL.md'), 'utf8')).replace(/\r\n/g, '\n');
         const blocks = [...skill.matchAll(/```js\n([\s\S]*?)\n```/g)];
         expect(blocks).toHaveLength(1);
         await fs.writeFile(options.extension.extensionPath, blocks[0][1]);
