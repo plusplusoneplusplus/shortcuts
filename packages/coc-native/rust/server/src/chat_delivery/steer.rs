@@ -21,7 +21,7 @@ use coc_base::workspace::{ExecutionContext, Host};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::llm_tools::ask_user::open_questions_block;
 use coc_native_core::processes::chat_rules::steer_refusal;
-use coc_native_core::processes::waiting_message::{steered_turn, turn_receipt};
+use coc_native_core::processes::waiting_message::{add_files, steered_turn, turn_receipt};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::process_ops::{
@@ -165,8 +165,23 @@ impl ChatDelivery {
     /// the turn took it, now or before. It never goes ahead of messages that
     /// wait, and starts no turn.
     pub async fn join(&self, node: &Upstream, message: &Joining<'_>) -> Result<bool, String> {
+        self.join_with(node, message, &Js::Undef).await
+    }
+
+    /// [`ChatDelivery::join`] of a message with `files`, as
+    /// [`ChatDelivery::accept_with`] takes them. Only a turn that this process
+    /// runs takes those.
+    pub async fn join_with(
+        &self,
+        node: &Upstream,
+        message: &Joining<'_>,
+        files: &Js,
+    ) -> Result<bool, String> {
         let &Joining { chat, workspace: repo, receipt, text, ref from } = message;
         let Some(turns) = self.turns_of(chat) else {
+            if files.truthy() {
+                return Ok(false);
+            }
             let mut body =
                 json!({ "workspaceId": repo, "chatId": chat, "receipt": receipt, "content": text });
             if from.truthy() {
@@ -205,6 +220,7 @@ impl ChatDelivery {
         if from.truthy() {
             waiting.set("relayFrom", from.clone());
         }
+        add_files(&mut waiting, files);
         let joined = self.steer(turns, &chat_now, &waiting, receipt, text).await?;
         if let Some(joined) = &joined {
             tell_joined(node, chat, joined, "immediate", Some(receipt)).await;
