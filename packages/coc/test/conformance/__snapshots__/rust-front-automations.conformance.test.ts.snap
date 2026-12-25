@@ -1,0 +1,4565 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front automations > writes the same schedules > json 1`] = `
+[
+  "createAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+#0.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"By hand","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_SCRIPT","prompt":"x.sh","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","onFailureStop":true,"source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 200 application/json
+{"automation":{"id":"["group-automations","#0"]","name":"Weekly report","projectId":"group-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#2.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #2
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "deleteAutomation 200 application/json
+{}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN","""""""""",12:::aaabmprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#2.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #2
+createdAt: 'TIME'
+
+#0.yaml
+name: Weekly report
+target: p
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '2'
+  b: '1'
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "deleteAutomation 200 application/json
+{}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"set exactly one of project_id and repo_id"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"automation is required"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"set exactly one of project_id and repo_id"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Missing required field: name"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid cron expression: Expected five fields (minute hour day month weekday), got 2"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"events[0].event must be one of: pull_request, issues, release, workflow_run"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid mode: ralph. Valid values: ask, autopilot"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid provider: nope. Valid values: copilot, codex, claude, freehand"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"run_once needs chat_id"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"refine_prompt needs validate_only"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "createAutomation 200 application/json
+{"automation":{"name":" Weekly report ","triggers":[{"cron":{"expression":"30 9 1 1 *"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":" m ","mode":"ask",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: paused
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: |-
+  Write é 😀 "it"
+  please: yes
+params:
+  a: '1'
+onFailure: notify
+status: paused
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+chatPolicy: one-per-item
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},"apiToken":"TOKEN"}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid cron expression: Expected five fields (minute hour day month weekday), got 3"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"can't update created_at, running"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"can't update nothing"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"automation.id is required"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","sch_none"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation nope not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"source must be USER or REPO"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","repo:renamed"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_REPO","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: Renamed
+on:
+  schedule: 30 9 1 1 *
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "api": {
+      "tokenHash": "HASH",
+      "createdAt": "TIME"
+    }
+  }
+}",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"Schedule is already a repo schedule"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: Renamed
+on:
+  schedule: 30 9 1 1 *
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "api": {
+      "tokenHash": "HASH",
+      "createdAt": "TIME"
+    }
+  }
+}",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","repo:renamed"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_REPO","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: In the repo
+on:
+  pull_request:
+    types:
+      - opened
+    base:
+      - main
+      - dev
+    draft: 'false'
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "api": {
+      "tokenHash": "HASH",
+      "createdAt": "TIME"
+    },
+    "status": "active"
+  }
+}",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","repo:renamed"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_REPO","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: In the repo
+on:
+  pull_request:
+    types:
+      - opened
+    base:
+      - main
+      - dev
+    draft: 'false'
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "status": "active"
+  }
+}",
+  "updateAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:nightly"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:nightly"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:nightly"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "getAutomation 200 application/json
+{"automation":{"id":"["ws-automations","#0"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "getAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:old"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "listAutomations 200 application/json
+{"automations":[{"id":"["ws-automations","#0"]","name":"By hand","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_SCRIPT","prompt":"x.sh","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","onFailureStop":true,"source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},{"id":"["ws-automations","#1"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 200 application/json
+{}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","#0"] not found"}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 200 application/json
+{}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:gone"] not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","../x"] not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation nope not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation  not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "listAutomations 200 application/json
+{}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+]
+`;
+
+exports[`Rust front automations > writes the same schedules > proto 1`] = `
+[
+  "createAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+#0.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"By hand","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_SCRIPT","prompt":"x.sh","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","onFailureStop":true,"source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 200 application/proto
+{"automation":{"id":"["group-automations","#0"]","name":"Weekly report","projectId":"group-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#2.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #2
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 200 application/proto
+{}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Weekly report","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"p","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN","""""""""",12:::aaabmprs{}},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME","nextRunAt":"NEXT"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#2.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #2
+createdAt: 'TIME'
+
+#0.yaml
+name: Weekly report
+target: p
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '2'
+  b: '1'
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 200 application/proto
+{}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"set exactly one of project_id and repo_id"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"automation is required"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"set exactly one of project_id and repo_id"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Missing required field: name"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid cron expression: Expected five fields (minute hour day month weekday), got 2"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"events[0].event must be one of: pull_request, issues, release, workflow_run"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid mode: ralph. Valid values: ask, autopilot"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid provider: nope. Valid values: copilot, codex, claude, freehand"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"run_once needs chat_id"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 400 application/json
+{"code":"invalid_argument","message":"refine_prompt needs validate_only"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "createAutomation 200 application/proto
+{"automation":{"name":" Weekly report ","triggers":[{"cron":{"expression":"30 9 1 1 *"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":" m ","mode":"ask",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_ACTIVE"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Weekly report
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: active
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: |-
+  Write é 😀 "it"
+  please: yes
+cron: 30 9 1 1 *
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params:
+  a: '1'
+onFailure: notify
+status: paused
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"Write é 😀 \\"it\\"\\nplease: yes","provider":"claude","model":"m","mode":"ask","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN",""""""1::aaamprs{}},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: |-
+  Write é 😀 "it"
+  please: yes
+params:
+  a: '1'
+onFailure: notify
+status: paused
+targetType: prompt
+model: m
+mode: ask
+provider: claude
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+chatPolicy: one-per-item
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},"apiToken":"TOKEN"}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"Invalid cron expression: Expected five fields (minute hour day month weekday), got 3"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"can't update created_at, running"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"can't update nothing"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"automation.id is required"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","sch_none"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation nope not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"source must be USER or REPO"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: Renamed
+target: again
+params: {}
+onFailure: notify
+status: paused
+targetType: prompt
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+chatPolicy: one-per-item
+cron: 30 9 1 1 *
+api:
+  tokenHash: HASH
+  createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","repo:renamed"]","name":"Renamed","repoId":"ws-automations","triggers":[{"cron":{"expression":"30 9 1 1 *","text":"30 9 1 1 *","timeZone":"ZONE"}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_PAUSED","source":"AUTOMATION_SOURCE_REPO","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: Renamed
+on:
+  schedule: 30 9 1 1 *
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "api": {
+      "tokenHash": "HASH",
+      "createdAt": "TIME"
+    }
+  }
+}",
+  "updateAutomation 400 application/json
+{"code":"invalid_argument","message":"Schedule is already a repo schedule"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: Renamed
+on:
+  schedule: 30 9 1 1 *
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "api": {
+      "tokenHash": "HASH",
+      "createdAt": "TIME"
+    }
+  }
+}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","repo:renamed"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}},{"api":{"createdAt":"TIME"}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_REPO","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: In the repo
+on:
+  pull_request:
+    types:
+      - opened
+    base:
+      - main
+      - dev
+    draft: 'false'
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "api": {
+      "tokenHash": "HASH",
+      "createdAt": "TIME"
+    },
+    "status": "active"
+  }
+}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","repo:renamed"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_REPO","createdAt":"TIME"}}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+renamed.yaml
+name: In the repo
+on:
+  pull_request:
+    types:
+      - opened
+    base:
+      - main
+      - dev
+    draft: 'false'
+target: again
+params: {}
+onFailure: notify
+chatPolicy: one-per-item
+
+repo-schedule-overrides.json
+{
+  "repo:renamed": {
+    "status": "active"
+  }
+}",
+  "updateAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:nightly"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:nightly"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "updateAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:nightly"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "getAutomation 200 application/proto
+{"automation":{"id":"["ws-automations","#0"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+#0.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "getAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:old"] not found"}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "listAutomations 200 application/proto
+{"automations":[{"id":"["ws-automations","#0"]","name":"By hand","repoId":"ws-automations","action":{"kind":"AUTOMATION_ACTION_KIND_SCRIPT","prompt":"x.sh","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_NEW_PER_RUN"},"state":"AUTOMATION_STATE_ACTIVE","onFailureStop":true,"source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"},{"id":"["ws-automations","#1"]","name":"In the repo","repoId":"ws-automations","triggers":[{"repoEvent":{"event":"pull_request","actions":["opened"],"filters":[{"field":"base","op":"one_of","values":["main","dev"]},{"field":"draft","op":"equals","values":["false"]}]}}],"action":{"kind":"AUTOMATION_ACTION_KIND_PROMPT","prompt":"again","mode":"autopilot","chatPolicy":"AUTOMATION_CHAT_POLICY_ONE_PER_ITEM"},"state":"AUTOMATION_STATE_ACTIVE","source":"AUTOMATION_SOURCE_USER","createdAt":"TIME"}]}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+#1.yaml
+name: In the repo
+target: again
+events:
+  - actions:
+      - opened
+    event: pull_request
+    filters:
+      - field: base
+        op: one_of
+        value:
+          - main
+          - dev
+      - field: draft
+        op: equals
+        value: 'false'
+params: {}
+onFailure: notify
+status: active
+targetType: prompt
+mode: autopilot
+chatPolicy: one-per-item
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 200 application/proto
+{}
+#0.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #0
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","#0"] not found"}
+#1.yaml
+name: By hand
+target: x.sh
+params: {}
+onFailure: stop
+status: active
+targetType: script
+mode: autopilot
+id: #1
+createdAt: 'TIME'
+
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 200 application/proto
+{}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","repo:gone"] not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation ["ws-automations","../x"] not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation nope not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "deleteAutomation 404 application/json
+{"code":"not_found","message":"automation  not found"}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+  "listAutomations 200 application/proto
+{}
+broken.yaml
+name: [
+
+nightly.yml
+name: Nightly
+on:
+  schedule:
+    - cron: "0 3 1 1 *"
+target: Check the night build
+mode: plan
+
+old.yaml
+name: Old
+cron: "0 3 * * *"
+
+repo-schedule-overrides.json
+{}",
+]
+`;

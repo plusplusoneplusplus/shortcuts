@@ -1,6 +1,6 @@
 # Ralph
 
-Ralph runs a goal in repeated AI iterations until it is done, needs input or hits its cap. It is off by default (`ralph.enabled`). Code is in `packages/coc/src/server/ralph/`; the pure decision, parsing and prompt rules run natively in coc-native (`rust/core/src/ralph/`).
+Ralph runs a goal in repeated AI iterations until it is done, needs input or hits its cap. It is off by default (`ralph.enabled`). The loop runs in `packages/coc/src/server/ralph/`; the decision, parsing and prompt rules are in coc-native (`rust/core/src/ralph/`).
 
 ## Flow
 
@@ -28,4 +28,4 @@ Ralph runs a goal in repeated AI iterations until it is done, needs input or hit
 - Worktrees and branches are kept until someone removes them.
 - Schedules can start Ralph sessions; the scheduled run ends when the session does.
 
-The API is `AutomationService`: create to launch, interview or promote; run to resume, continue, answer, stop or submit.
+The API is `AutomationService`, answered by coc-server (`rust/server/src/services/ralph_starts.rs`, `ralph_runs.rs`): create to launch, interview or promote; run to resume, continue, answer, stop or submit.

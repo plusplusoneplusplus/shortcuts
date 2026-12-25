@@ -13,7 +13,6 @@ import { invalidateGitStatus } from '../git/repo-git-status';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import type { ScheduleManager } from '../schedule/schedule-manager';
 import { isRalphTask } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
@@ -27,14 +26,12 @@ import { isRalphTask } from '@plusplusoneplusplus/coc-native';
  * @param store           - Process store whose changes are forwarded over WS.
  * @param bridge          - Multi-repo bridge for drain and queue-change events.
  * @param registry        - Queue registry: which queues hold a chat's tasks, and their counts for the log.
- * @param scheduleManager - Schedule manager for schedule-change events.
  */
 export function createWebSocketInfrastructure(
     server: http.Server,
     store: ProcessStore,
     bridge: MultiRepoQueueRouter,
     registry: RepoQueueRegistry,
-    scheduleManager: ScheduleManager,
     terminalWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     languageServerWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     botManagedConversationsEnabled: () => boolean = () => false,
@@ -143,17 +140,6 @@ export function createWebSocketInfrastructure(
         wsServer.broadcastProcessEvent({ type: 'queue-updated', repoId: event.repoId });
     }
     bridge.on('queueChange', signalQueue);
-
-    // Bridge schedule change events to WebSocket
-    scheduleManager.on('change', (event: any) => {
-        wsServer.broadcastProcessEvent({
-            type: event.type,
-            repoId: event.repoId,
-            scheduleId: event.scheduleId,
-            schedule: event.schedule,
-            run: event.run,
-        } as any);
-    });
 
     return wsServer;
 }

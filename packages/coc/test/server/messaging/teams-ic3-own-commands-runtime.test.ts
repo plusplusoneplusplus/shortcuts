@@ -12,7 +12,7 @@ import { DEFAULT_CONFIG, mergeConfig } from '../../../src/config';
 import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { CLIConfigSchema } from '../../helpers/config-rules';
 import { createTeamsIc3OwnCommandsRuntime } from '../../../src/server/messaging/teams-ic3-own-commands-runtime';
-import type { ScheduleQueueEventBus } from '../../../src/server/schedule/schedule-queue-await';
+import type { QueueEventBus } from '../../../src/server/queue/queue-event-bus';
 import { createDecisionService } from '../../../src/server/decisions/decision-service';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { sendTeamsIc3OwnCommandReply } from '../../../src/server/messaging/teams-ic3-own-command-reply';
@@ -54,7 +54,7 @@ describe('basic IC3 own-command launcher', () => {
     };
     const createReactions = vi.fn((_options: Ic3DirectMessageOptions) => reactions);
     const events = new EventEmitter();
-    const queue: ScheduleQueueEventBus = {
+    const queue: QueueEventBus = {
         on: (event, listener) => { events.on(event, listener); },
         off: (event, listener) => { events.off(event, listener); },
         getTask: vi.fn(),

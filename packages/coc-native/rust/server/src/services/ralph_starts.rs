@@ -222,7 +222,7 @@ impl RalphRuns {
 
     /// The task as its queue has it, also once it has ended.
     async fn task(&self, id: &str) -> Read<Option<Js>> {
-        let queue = self.queue()?;
+        let queue = &self.queue;
         // Waits for the changes made so far.
         queue.context("", false).await?;
         Ok(queue.queues.read(None, |queue| queue.tasks.task(id).cloned()).into_iter().flatten().next())

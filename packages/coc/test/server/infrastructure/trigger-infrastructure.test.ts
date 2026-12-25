@@ -9,7 +9,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { SqliteProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createTriggerInfrastructure } from '../../../src/server/infrastructure/trigger-infrastructure';
-import { setTriggerStatus } from '../../../src/server/triggers/trigger-ops';
 import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { Trigger } from '../../../src/server/triggers/trigger-types';
 
@@ -120,20 +119,11 @@ describe('createTriggerInfrastructure', () => {
     describe('without coc-server', () => {
         beforeEach(() => { owner = 'node'; });
 
-        it('refuses a new watch and a resumed one, and keeps nothing of them', async () => {
+        it('refuses a new watch, and keeps nothing of it', async () => {
             const infra = await build();
             expect(infra.frontWatches).toBeUndefined();
             await expect(infra.createTrigger('ws_a', CREATE, true)).rejects.toThrow('Pull request watches need CoC\'s Rust server');
             expect(infra.triggerStore.getAll()).toEqual([]);
-
-            const paused = makeTrigger({ id: 'paused', status: 'paused' });
-            infra.triggerStore.insert(paused);
-            const context = { store: infra.triggerStore, manager: infra.triggerManager, emit: vi.fn() };
-            const before = infra.triggerStore.getById('paused');
-            expect(() => setTriggerStatus(context, infra.triggerStore.getById('paused')!, 'active')).toThrow('Pull request watches need');
-            expect(infra.triggerStore.getById('paused')).toEqual(before);
-            expect(context.emit).not.toHaveBeenCalled();
-            await expect(infra.triggerManager.repairNow('paused')).rejects.toThrow('Pull request watches need');
         });
 
         it('leaves the stored watches for coc-server, and says that they wait', async () => {

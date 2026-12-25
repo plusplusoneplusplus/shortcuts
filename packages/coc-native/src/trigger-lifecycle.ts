@@ -18,8 +18,6 @@ import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sq
 /** The slice of the addon this capability needs. */
 export interface NativeTriggerLifecycleAddon {
     triggerStaleRepairCheck: typeof Bindings.triggerStaleRepairCheck;
-    triggerSetStatus: typeof Bindings.triggerSetStatus;
-    triggerRemove: typeof Bindings.triggerRemove;
     triggerActionRoute: typeof Bindings.triggerActionRoute;
     validateCreateTriggerBodyJson: typeof Bindings.validateCreateTriggerBodyJson;
     buildTriggerFromCreateRequestJson: typeof Bindings.buildTriggerFromCreateRequestJson;
@@ -28,7 +26,7 @@ export interface NativeTriggerLifecycleAddon {
 }
 
 const REQUIRED: readonly (keyof NativeTriggerLifecycleAddon)[] = [
-    'triggerStaleRepairCheck', 'triggerSetStatus', 'triggerRemove', 'triggerActionRoute', 'validateCreateTriggerBodyJson',
+    'triggerStaleRepairCheck', 'triggerActionRoute', 'validateCreateTriggerBodyJson',
     'buildTriggerFromCreateRequestJson', 'planTriggerMonitorReuse', 'NativePrAutoRepairLedgerHandle',
 ];
 
@@ -101,32 +99,6 @@ export function triggerStaleRepairCheck(
 // ============================================================================
 // PR watch operations and the action executor
 // ============================================================================
-
-/**
- * Pause, resume or stop a watch: applies the change and says whether to
- * arm or disarm its timer, which event to emit, and the message for a
- * watch that expired instead of resuming.
- */
-export function changeTriggerStatus(
-    trigger: object,
-    target: 'active' | 'paused' | 'disarmed',
-    nowMs: number,
-): { arm: boolean; emit: 'trigger-updated' | 'trigger-expired' | 'trigger-paused' | 'trigger-disarmed'; error?: string } {
-    const change = rethrowDate(() => native().triggerSetStatus(json(trigger), target, nowMs));
-    applyTriggerPatch(trigger, change.patch);
-    return {
-        arm: change.arm,
-        emit: change.emit as 'trigger-updated' | 'trigger-expired' | 'trigger-paused' | 'trigger-disarmed',
-        ...(change.error != null ? { error: change.error } : {}),
-    };
-}
-
-/** Delete a watch: applies the stop; `keep` when a fix in flight keeps its row until it lands. */
-export function removeTrigger(trigger: object): { keep: boolean } {
-    const removal = native().triggerRemove(json(trigger));
-    applyTriggerPatch(trigger, removal.patch);
-    return { keep: removal.keep };
-}
 
 /** How the action executor delivers: verify the PR owner first, then throw `error`, or admit durably. */
 export function triggerActionRoute(trigger: object, hasDurableAdmission: boolean): { ownerCheck: boolean; error?: string; durable: boolean } {

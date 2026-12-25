@@ -51,8 +51,6 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
-            // Without the queue there are lists it cannot build.
-            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_QUEUE: 'node' }),
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'Marked', members: [] })).id;
@@ -78,10 +76,10 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
         expect((await get({ id: `p-${id}` })).chat).toMatchObject({ projectId: project });
     });
 
-    it('reads a chat by its own id, and leaves the rest to Node', async () => {
+    it('reads a chat by its own id, and says what is wrong with another request', async () => {
         await get({ id: 'main' });
         expect((await get({ id: 'in-repo' })).chat).toMatchObject({ repoId: 'ws-repo' });
-        for (const request of [{}, { id: 'none' }, { id: 'queue_bare' }, { id: 'bare', includeQueueTask: true }]) {await get(request, false);}
+        for (const request of [{}, { id: 'none' }, { id: 'queue_bare' }, { id: 'bare', includeQueueTask: true }]) {await get(request);}
     });
 
     it('lists the same chats outside projects', async () => {
@@ -113,9 +111,8 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
     });
 
     // The project feed needs the task queues (#2815): with every switch on,
-    // coc-server builds it the same as Node; with only the chat database, Node does.
-    it('builds the project feed only with the task queues, and leaves it to Node otherwise', async () => {
-        await list({ projectId: project, projectFeed: {} }, process.env.COC_CONFORMANCE_OWNERS === 'all');
+    it('builds the same project feed', async () => {
+        await list({ projectId: project, projectFeed: {} });
     });
 
     it('lists the same when chats are put together at random', async () => {

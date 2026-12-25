@@ -7,7 +7,7 @@ import { isTeamsCommandChat, NativeTeamsError, TeamsIc3Session, type TeamsIc3Acc
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { admitTeamsIc3OwnCommand } from './teams-ic3-own-command-admission';
 import type { createTeamsIc3OwnCommandLaunch } from './teams-ic3-own-command-launch';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { onTaskTerminal } from './chat-target';
 import { findRequestAnswer, findRequestTurn, isTerminalStatus, RELAY_ANSWER_TEXT } from './relay-answer';
 import { sendTeamsIc3OwnCommandReply, type TeamsIc3OwnCommandSource } from './teams-ic3-own-command-reply';
@@ -26,7 +26,7 @@ interface Options {
     teams: Pick<TeamsMessagingManager, 'getIc3Region' | 'onIc3RegionChange'>;
     config: Pick<RuntimeConfigService, 'config' | 'onChange'>;
     store: Pick<ProcessStore, 'getWorkspaces' | 'getProcess'>;
-    queue: ScheduleQueueEventBus;
+    queue: QueueEventBus;
     launch: ReturnType<typeof createTeamsIc3OwnCommandLaunch>;
     decisionService?: TeamsOutboundCompliance['decisionService'];
     sendReply?: typeof sendTeamsIc3OwnCommandReply;

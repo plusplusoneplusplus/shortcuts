@@ -13,6 +13,3 @@ export {
 
 export { CronExecutor } from './cron-executor';
 export type { CronEventEmit, CronExecutorDeps } from './cron-executor';
-
-export { resolveCronForWorkspace, pauseCron, resumeCron, cancelCron } from './cron-ops';
-export type { CronOpsContext } from './cron-ops';

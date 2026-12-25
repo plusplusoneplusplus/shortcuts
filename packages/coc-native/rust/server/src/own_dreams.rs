@@ -1,7 +1,7 @@
 //! What [`crate::dreams`] asks Node, when no Node server runs (`without_node`):
 //! whether dreams are on (`dreams-enabled`), which repos may dream and how
-//! often to look (`dreams-idle`), queueing the dream of a repo that is idle
-//! (`dreams-enqueue`), and each change of a run (`dream-run-changed`), which
+//! often to look (`dreams-idle`), queueing the dream of a repo that is idle or
+//! that a person runs (`dreams-enqueue`), and each change of a run (`dream-run-changed`), which
 //! its hidden task group follows. Node's answers are coc's
 //! `server/dreams/front-registration.ts`, `server/routes/dream-wiring.ts` and
 //! `server/task-groups/feature-sync.ts`.
@@ -64,7 +64,14 @@ impl OwnDreams {
             "dreams-enabled" => self.dreams().map(|dreams| json!(on(&dreams))),
             "dreams-idle" => self.idle().await,
             "dreams-enqueue" => match body["repo"].as_str() {
-                Some(repo) => self.enqueue(repo).await.map(|_| json!({})),
+                Some(repo) => {
+                    let manual = body["manual"] == true;
+                    match self.enqueue(repo, manual).await {
+                        // The person who asked reads why.
+                        Err(why) if manual => Ok(json!({ "error": why })),
+                        queued => queued.map(|id| json!({ "id": id })),
+                    }
+                }
                 None => return None,
             },
             "dream-run-changed" => self.run_changed(&body["run"]).await.map(|()| json!({})),
@@ -115,14 +122,15 @@ impl OwnDreams {
         matches!(enabled, Some(Val::Bool(true)))
     }
 
-    /// Queue a dream because `repo` is idle; the task's id.
-    async fn enqueue(&self, repo: &str) -> Result<String, String> {
+    /// Queue a dream because `repo` is idle, or a person asked for it
+    /// (`manual`); the task's id.
+    async fn enqueue(&self, repo: &str, manual: bool) -> Result<String, String> {
         if !self.repo_on(repo) {
             return Err(format!("Dreaming is not enabled for workspace '{repo}'"));
         }
         let config = self.settings.snapshot().ok_or("the settings are not open")?.config;
         let auto = self.settings.feature("autoAgentProviderRouting");
-        let task = idle_task(repo, &config, auto)?;
+        let task = dream_task(repo, manual, &config, auto)?;
         let id = self.queues.add(task).await??;
         self.changes.tell("chat-changed", &json!({ "chatId": format!("{QUEUE_PREFIX}{id}") }));
         self.changes.tell("queue-changed", &Value::Null);
@@ -200,9 +208,13 @@ fn on(dreams: &Js) -> bool {
     dreams.prop("enabled") == Js::Bool(true)
 }
 
-/// The task of an idle dream, with the dream settings for its options (coc's
+/// The task of a dream, `manual` or an idle one, with the dream settings for its options (coc's
 /// `buildDreamRunTask`), made ready as any new dream ([`prepare_dream`]).
-pub(crate) fn idle_task(repo: &str, config: &Js, auto: bool) -> Result<Js, String> {
+fn dream_task(repo: &str, manual: bool, config: &Js, auto: bool) -> Result<Js, String> {
+    let (trigger, priority, name) = match manual {
+        true => ("manual", "normal", "Dream Run: Manual"),
+        false => ("idle", "low", "Dream Run: Idle"),
+    };
     let dreams = config.prop("dreams");
     let set = |key: &str| match dreams.prop(key) {
         Js::Undef | Js::Null => None,
@@ -213,7 +225,7 @@ pub(crate) fn idle_task(repo: &str, config: &Js, auto: bool) -> Result<Js, Strin
     let mut payload = vec![
         ("kind", Js::str(DREAM_RUN)),
         ("workspaceId", Js::str(repo)),
-        ("trigger", Js::str("idle")),
+        ("trigger", Js::str(trigger)),
     ];
     for key in ["provider", "model"] {
         if let Some(value) = named(key) {
@@ -233,11 +245,11 @@ pub(crate) fn idle_task(repo: &str, config: &Js, auto: bool) -> Result<Js, Strin
     asked.push(("timeoutMs", timeout));
     let mut task = Js::obj(vec![
         ("type", Js::str(DREAM_RUN)),
-        ("priority", Js::str("low")),
+        ("priority", Js::str(priority)),
         ("repoId", Js::str(js_trim(repo))),
         ("payload", Js::obj(payload)),
         ("config", Js::obj(asked)),
-        ("displayName", Js::str("Dream Run: Idle")),
+        ("displayName", Js::str(name)),
     ]);
     let default = config.prop("defaultProvider");
     let default = known_provider(&default).unwrap_or("copilot");

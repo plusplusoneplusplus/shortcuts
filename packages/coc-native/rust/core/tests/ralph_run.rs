@@ -10,6 +10,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::ralph::run::{self, RunError, RunHost};
 use coc_native_core::ralph::session_store::{self, StoreError, StoreErrorKind};
 use coc_native_core::ralph::tasks;
+use serde_json::json;
 
 fn golden() -> Js {
     Js::parse_with_undefined(include_str!("fixtures/ralph_run/golden.json")).unwrap()
@@ -214,4 +215,23 @@ fn tasks_match_the_typescript() {
     for case in list(&golden.prop("submitPlans")) {
         assert_eq!(tasks::plan_submit(&case.prop("record")).to_json(), case.prop("plan").to_json());
     }
+}
+
+#[test]
+fn a_submit_ends_at_the_last_finished_iteration() {
+    let end = |iterations: serde_json::Value| {
+        let record = json!({ "iterations": iterations }).to_string();
+        let record = Js::parse(&record).unwrap();
+        tasks::plan_submit(&record).prop("endSha").to_json()
+    };
+    assert_eq!(
+        end(json!([
+            { "status": "completed", "headSha": "aaa" },
+            { "status": "failed", "headSha": "bad-1" },
+            { "status": "cancelled", "headSha": "bad-2" },
+            { "status": "running", "headSha": "bad-3" },
+        ])),
+        json!("aaa").to_string()
+    );
+    assert_eq!(end(json!([{ "status": "completed" }])), Js::Undef.to_json());
 }

@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AccountsFileError, AuthError, GitHubTokenError, type AccountsFetch, type AuthErrorCode } from '@plusplusoneplusplus/coc-native';
-import { AccountNotSignedInError, AccountsService, githubClientId, githubTokenFor, type AzLoginRunner, type GitHubSignInFlow } from '../../../src/server/accounts/accounts-service';
+import { AccountNotSignedInError, AccountsService, githubClientId, type AzLoginRunner, type GitHubSignInFlow } from '../../../src/server/accounts/accounts-service';
 import { onAccountsChanged } from '../../../src/server/accounts/accounts-store';
 import { usesSystemSecretStore } from '../../../src/server/accounts/github-tokens';
 
@@ -219,7 +219,6 @@ describe('AccountsService', () => {
             await expect(svc.list()).rejects.toThrow(AccountsFileError);
             await expect(svc.addGitHubToken('ghp_pat')).rejects.toThrow(AccountsFileError);
             await expect(svc.setRules([])).rejects.toThrow(AccountsFileError);
-            await expect(githubTokenFor(dataDir, context)).rejects.toThrow(AccountsFileError);
             expect(fs.readFileSync(file, 'utf8')).toBe(damaged);
         }
         fs.rmSync(file);

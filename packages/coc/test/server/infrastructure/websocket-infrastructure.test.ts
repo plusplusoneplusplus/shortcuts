@@ -5,7 +5,6 @@
  * - Wires drain events from the bridge to the WS server
  * - Wires store.onProcessChange to the WS server
  * - Wires queue-change events from the bridge to the WS server
- * - Wires schedule-change events from the scheduleManager to the WS server
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -53,14 +52,6 @@ function makeRegistry(): any {
     };
 }
 
-function makeScheduleManager(): any {
-    const emitter = new EventEmitter();
-    return {
-        on: (event: string, listener: (...args: any[]) => void) => emitter.on(event, listener),
-        emit: (event: string, ...args: any[]) => emitter.emit(event, ...args),
-    };
-}
-
 // ============================================================================
 // Tests
 // ============================================================================
@@ -70,20 +61,18 @@ describe('createWebSocketInfrastructure', () => {
     let store: ReturnType<typeof makeStore>;
     let bridge: ReturnType<typeof makeBridge>;
     let registry: ReturnType<typeof makeRegistry>;
-    let scheduleManager: ReturnType<typeof makeScheduleManager>;
 
     beforeEach(() => {
         server = makeServer();
         store = makeStore();
         bridge = makeBridge();
         registry = makeRegistry();
-        scheduleManager = makeScheduleManager();
     });
 
     it('preserves recovery lifecycle hooks installed before WebSocket setup', () => {
         const recovery = vi.fn();
         store.onProcessChange = recovery;
-        const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+        const ws = createWebSocketInfrastructure(server, store, bridge, registry);
         const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
         const process = { id: 'chat', status: 'completed', startTime: new Date(), metadata: { type: 'chat' } };
         const event = { type: 'process-updated', process };
@@ -96,7 +85,7 @@ describe('createWebSocketInfrastructure', () => {
         it.each(['drain-start', 'drain-progress', 'drain-complete', 'drain-timeout'] as const)(
             'forwards %s from bridge to wsServer',
             (eventType) => {
-                const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+                const ws = createWebSocketInfrastructure(server, store, bridge, registry);
                 const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
 
                 bridge.emit(eventType, { queued: 1, running: 2, outcome: 'completed' as const });
@@ -110,7 +99,7 @@ describe('createWebSocketInfrastructure', () => {
     describe('store process change wiring', () => {
         it('passes archive, removal and clear events to runtime lifecycle cleanup before broadcasting', () => {
             const lifecycle = vi.fn();
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager,
+            const ws = createWebSocketInfrastructure(server, store, bridge, registry,
                 undefined, undefined, () => false, undefined, undefined, lifecycle);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
             const process = { id: 'canvas-process', status: 'completed', output: [], archived: true,
@@ -125,7 +114,7 @@ describe('createWebSocketInfrastructure', () => {
 
         it('passes the removed process to host-owned state cleanup', () => {
             const removed = vi.fn();
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager,
+            const ws = createWebSocketInfrastructure(server, store, bridge, registry,
                 undefined, undefined, () => false, undefined, removed);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
             const process = { id: 'browser-process', metadata: { workspaceId: 'ws-browser' } } as any;
@@ -136,7 +125,7 @@ describe('createWebSocketInfrastructure', () => {
         });
         it('invalidates linked modes only on mode/owner changes, including follow-ups and removal/re-add', () => {
             const changed = vi.fn();
-            createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager,
+            createWebSocketInfrastructure(server, store, bridge, registry,
                 undefined, undefined, () => false, changed);
             const process = { id: 'queue_child', status: 'running', output: [],
                 metadata: { workspaceId: 'ws-child', mode: 'ask' } } as any;
@@ -153,7 +142,7 @@ describe('createWebSocketInfrastructure', () => {
         });
 
         it('broadcasts process-added event', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+            const ws = createWebSocketInfrastructure(server, store, bridge, registry);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
 
             store.onProcessChange({
@@ -167,7 +156,7 @@ describe('createWebSocketInfrastructure', () => {
         });
 
         it('broadcasts process-removed event', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+            const ws = createWebSocketInfrastructure(server, store, bridge, registry);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
 
             store.onProcessChange({
@@ -181,7 +170,7 @@ describe('createWebSocketInfrastructure', () => {
         });
 
         it('broadcasts processes-cleared event', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+            const ws = createWebSocketInfrastructure(server, store, bridge, registry);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
 
             store.onProcessChange({ type: 'processes-cleared' });
@@ -191,7 +180,7 @@ describe('createWebSocketInfrastructure', () => {
         });
 
         it('does not broadcast process-added when event.process is undefined', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+            const ws = createWebSocketInfrastructure(server, store, bridge, registry);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
 
             store.onProcessChange({ type: 'process-added', process: undefined });
@@ -202,7 +191,7 @@ describe('createWebSocketInfrastructure', () => {
 
     describe('queue change wiring', () => {
         it('signals the changed repo, without what is in its queue', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+            const ws = createWebSocketInfrastructure(server, store, bridge, registry);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
 
             bridge.emit('queueChange', { repoPath: '/repo', repoId: 'repo-123', type: 'enqueued', taskId: 't1' });
@@ -214,7 +203,7 @@ describe('createWebSocketInfrastructure', () => {
             const stats = { queued: 2, running: 1, total: 3, isPaused: false, isDraining: false };
             registry._mockManager.getStats.mockReturnValue(stats);
             registry.getAllQueues.mockReturnValue(new Map([['/a', registry._mockManager], ['/b', registry._mockManager]]));
-            createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+            createWebSocketInfrastructure(server, store, bridge, registry);
             const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 
             bridge.emit('queueChange', { repoPath: '/a', repoId: 'r1', type: 'enqueued', taskId: 't1' });
@@ -222,82 +211,5 @@ describe('createWebSocketInfrastructure', () => {
             expect(log).toHaveBeenCalledWith('[Queue] enqueued task=t1 — queued=4 running=2 ws_clients=0\n');
             log.mockRestore();
         });
-    });
-
-    describe('schedule change wiring', () => {
-        it('broadcasts schedule event when scheduleManager emits change', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            scheduleManager.emit('change', {
-                type: 'schedule-added',
-                repoId: 'r1',
-                scheduleId: 's1',
-                schedule: { id: 's1' },
-                run: undefined,
-            });
-
-            expect(broadcast).toHaveBeenCalledOnce();
-            const [event] = broadcast.mock.calls[0];
-            expect((event as any).type).toBe('schedule-added');
-            expect((event as any).repoId).toBe('r1');
-            expect((event as any).scheduleId).toBe('s1');
-        });
-
-        it('forwards running schedule-triggered payloads to dashboard clients', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            scheduleManager.emit('change', {
-                type: 'schedule-triggered',
-                repoId: 'r1',
-                scheduleId: 's1',
-                schedule: { id: 's1', name: 'Nightly Ralph' },
-                run: { id: 'run-1', scheduleId: 's1', repoId: 'r1', status: 'running' },
-            });
-
-            expect(broadcast).toHaveBeenCalledOnce();
-            const [event] = broadcast.mock.calls[0];
-            expect(event).toMatchObject({
-                type: 'schedule-triggered',
-                repoId: 'r1',
-                scheduleId: 's1',
-                run: { id: 'run-1', status: 'running' },
-            });
-        });
-
-        it.each(['missed', 'completed', 'failed'] as const)(
-            'forwards %s schedule-run-complete payloads to dashboard clients',
-            (status) => {
-                const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-                const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-                scheduleManager.emit('change', {
-                    type: 'schedule-run-complete',
-                    repoId: 'r1',
-                    scheduleId: 's1',
-                    schedule: { id: 's1', name: 'Nightly Ralph' },
-                    run: {
-                        id: `run-${status}`,
-                        scheduleId: 's1',
-                        repoId: 'r1',
-                        status,
-                        error: status === 'failed' ? 'final-check-failed' : undefined,
-                    },
-                });
-
-                expect(broadcast).toHaveBeenCalledOnce();
-                const [event] = broadcast.mock.calls[0];
-                expect(event).toMatchObject({
-                    type: 'schedule-run-complete',
-                    repoId: 'r1',
-                    scheduleId: 's1',
-                    run: { id: `run-${status}`, status },
-                });
-                if (status === 'failed') {
-                    expect((event as any).run.error).toBe('final-check-failed');
-                }
-            },
-        );
     });
 });

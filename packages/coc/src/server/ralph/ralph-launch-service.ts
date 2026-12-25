@@ -15,7 +15,7 @@ import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
-import { parseRalphAiSelection } from '../routes/ralph-route-utils';
+import { parseRalphAiSelection } from './ralph-options';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';
 import { createRalphLaunchWorktree, attachWorktreeToRalphSession } from './ralph-worktree-launch';
 import { captureRalphBaselineSha } from './capture-baseline-sha';

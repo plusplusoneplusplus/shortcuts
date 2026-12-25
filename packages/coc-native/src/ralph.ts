@@ -23,8 +23,6 @@ export interface NativeRalphAddon {
     ralphBuildIterationPrompt: typeof Bindings.ralphBuildIterationPrompt;
     ralphBuildFinalCheckPrompt: typeof Bindings.ralphBuildFinalCheckPrompt;
     ralphBuildSubmitPrompt: typeof Bindings.ralphBuildSubmitPrompt;
-    ralphBuildSynthesisPrompt: typeof Bindings.ralphBuildSynthesisPrompt;
-    ralphSynthesisHintMaxLength: typeof Bindings.ralphSynthesisHintMaxLength;
     ralphParseSubmitResult: typeof Bindings.ralphParseSubmitResult;
     ralphDecideIterationActions: typeof Bindings.ralphDecideIterationActions;
     ralphDecideFinalCheckActions: typeof Bindings.ralphDecideFinalCheckActions;
@@ -37,8 +35,6 @@ const ADDON_FUNCTIONS: readonly (keyof NativeRalphAddon)[] = [
     'ralphBuildIterationPrompt',
     'ralphBuildFinalCheckPrompt',
     'ralphBuildSubmitPrompt',
-    'ralphBuildSynthesisPrompt',
-    'ralphSynthesisHintMaxLength',
     'ralphParseSubmitResult',
     'ralphDecideIterationActions',
     'ralphDecideFinalCheckActions',
@@ -367,7 +363,6 @@ export interface RalphInputRequest {
     questions: RalphInputQuestion[];
 }
 
-
 // ============================================================================
 // Journal, prompts and parsers
 // ============================================================================
@@ -468,27 +463,6 @@ export function buildRalphSubmitPrompt(input: BuildRalphSubmitPromptInput): stri
  */
 export function parseRalphSubmitResult(response: string): RalphSubmitResult {
     return decode(loadNativeRalph().ralphParseSubmitResult(response, jsonParseError));
-}
-
-/** Hard cap for the user-supplied synthesis hint, in UTF-16 units. Mirrors the route validator. */
-export const RALPH_SYNTHESIS_HINT_MAX_LENGTH = 2000;
-
-export interface BuildRalphSynthesisPromptInput {
-    /** Optional one-line hint typed by the user into the message box. */
-    extraGuidance?: string;
-    /**
-     * Pre-existing `## Goal` block from the last assistant turn; the model is
-     * told to treat it as authoritative and keep its `[decision]` tags.
-     */
-    seedGoal?: string;
-}
-
-/**
- * The prompt enqueued when an ask-mode chat is promoted to a Ralph session:
- * load the `ultra-ralph` synthesis section and emit one `## Goal` block.
- */
-export function buildRalphSynthesisPrompt(input: BuildRalphSynthesisPromptInput = {}): string {
-    return loadNativeRalph().ralphBuildSynthesisPrompt(input.extraGuidance ?? undefined, input.seedGoal ?? undefined);
 }
 
 // ============================================================================
@@ -628,7 +602,6 @@ export type RalphIterationAction<TAdapterContext = Record<string, unknown>> =
     | RalphSurfaceTerminalReasonAction<TAdapterContext>
     | RalphAwaitInputAction<TAdapterContext>;
 
-
 export interface DecideRalphFinalCheckActionsInput<TAdapterContext = Record<string, unknown>> {
     /** Raw assistant response from the completed read-only final-check task. */
     responseText: string;
@@ -731,7 +704,6 @@ export type RalphFinalCheckAction<TAdapterContext = Record<string, unknown>> =
     | RalphBroadcastSessionCompleteAction<TAdapterContext>
     | RalphStartGapFixLoopAction<TAdapterContext>
     | RalphRequestFinalCheckRepairAction<TAdapterContext>;
-
 
 /**
  * Decide what follows one completed Ralph iteration: record it, then enqueue

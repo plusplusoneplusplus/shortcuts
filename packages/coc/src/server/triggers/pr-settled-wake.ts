@@ -12,14 +12,18 @@
 
 import { pickPrSettledWake } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { WakeupStore } from '../cron/wakeup-types';
 import type { WakeupExecutor } from '../cron/wakeup-executor';
-import { isAgentWakeup } from '../rpc/chat-automations';
+import type { WakeupEntry, WakeupStore } from '../cron/wakeup-types';
 
 export interface PrSettledWakeDeps {
     store: Pick<WakeupStore, 'getByProcess'>;
     executor: Pick<WakeupExecutor, 'fireNow'>;
 }
+
+/** The wake-ups CoC schedules for itself: usage-limit retries, and resuming after a restart. */
+const OWN_WAKEUPS = ['usage-retry_', 'restart-resume_'];
+
+const isAgentWakeup = ({ id }: WakeupEntry) => !OWN_WAKEUPS.some(prefix => id.startsWith(prefix));
 
 /**
  * Fire `processId`'s earliest pending agent wake-up now. Returns the id of the

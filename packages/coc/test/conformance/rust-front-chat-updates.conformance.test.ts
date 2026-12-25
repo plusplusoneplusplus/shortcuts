@@ -30,8 +30,6 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
-            // Some changes stay with a Node server that owns the queue.
-            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_QUEUE: 'node' }),
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'P', members: [] })).id;
@@ -121,12 +119,11 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
         expect((await store.getProcess(id))?.customTitle).toBeUndefined();
     });
 
-    // With everything on, coc-server makes these changes too.
-    it.skipIf(process.env.COC_CONFORMANCE_OWNERS === 'all')('leaves the rest to Node', async () => {
+    it('makes the other changes too, and refuses the same', async () => {
         await same(ended, [
             change('metadata', { metadata: { a: 1 } }), change('title,metadata', { title: 'x', metadata: { a: 1 } }), change('autoCompact', { autoCompact: { enabled: true, thresholdTokens: '50000' } }),
             change('nothing'), { request: () => ({ chat: { id: 'none' }, updateMask: 'title' }) },
-        ], false);
+        ]);
     });
 
     it('marks the same messages', async () => {

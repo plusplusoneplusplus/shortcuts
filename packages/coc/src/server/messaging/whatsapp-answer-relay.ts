@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { chunkWhatsAppText, formatWhatsAppAnswer, formatWhatsAppQuestion } from '@plusplusoneplusplus/coc-native';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { WhatsAppBindings, type WhatsAppBinding } from './whatsapp-bindings';
 import { WhatsAppNotConnectedError } from './whatsapp-messaging-manager';
 import { onTaskTerminal } from './chat-target';
@@ -12,7 +12,7 @@ import { RELAY_ANSWER_TEXT, findRequestFailureText, findRequestAnswer, findReque
 export interface WhatsAppRelayDeps {
     bindings: WhatsAppBindings;
     store: Pick<ProcessStore, 'getProcess' | 'getWorkspaces'>;
-    queue: Pick<ScheduleQueueEventBus, 'on' | 'off' | 'getTask'>;
+    queue: Pick<QueueEventBus, 'on' | 'off' | 'getTask'>;
     connected: () => boolean;
     groupJid: () => string | null;
     send: (text: string, quotedId: string) => Promise<string>;

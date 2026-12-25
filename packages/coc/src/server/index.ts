@@ -74,7 +74,7 @@ import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandboxes/
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
 import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { ensureMyWorkWorkspace, seedMyWorkDefaultNotes } from '@plusplusoneplusplus/coc-native';
-import { createScheduleInfrastructure } from './infrastructure/schedule-infrastructure';
+import { FrontSchedules } from './schedule/front-schedules';
 import { BackgroundScheduler } from './schedule/background-scheduler';
 import { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 import { createTurnPerformanceInfrastructure } from './infrastructure/turn-performance-infrastructure';
@@ -169,8 +169,7 @@ interface CloseHandlerDeps {
     notesSearchService: { dispose(): void };
     watchService: NativeWatchServiceLike;
     notesSearchPreferencesDispose: () => void;
-    scheduleManager: { dispose(): void };
-    scheduleInfraDispose: () => void;
+    schedules: { dispose(): void };
     notesGitTimerManager: NotesAutoCommits;
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
@@ -216,7 +215,7 @@ interface CloseHandlerDeps {
 function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }> {
     return async (closeOptions) => {
         const { staleDetector, outputPruner, taskWatcher, notesWatcher,
-                scheduleManager, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
+                schedules, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
 
         // Before anything stops: a provider child can get the same SIGTERM and
         // fail its turn while this closes. Startup resumes those runs.
@@ -236,9 +235,8 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         notesWatcher.closeAll();
         deps.notesSearchPreferencesDispose();
         deps.notesSearchService.dispose();
-        scheduleManager.dispose();
+        schedules.dispose();
         deps.watchService.dispose();
-        deps.scheduleInfraDispose();
         deps.cronExecutor?.shutdownAll();
         deps.cronInfraDispose?.();
         deps.turnPerformanceInfraDispose?.();
@@ -752,7 +750,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // Non-fatal — startup must not be blocked by resume re-enqueue failures.
     }
 
-    const { scheduleManager, repoEventPoller, dispose: scheduleInfraDispose } = await createScheduleInfrastructure(dataDir, queueFacade, store, watchService, backgroundScheduler);
+    const schedules = new FrontSchedules(queueFacade, dataDir);
+    await schedules.open();
 
     // Turn-performance metric store (TTFT/TPS rows in the shared processes.db).
     // Non-fatal: metrics must never block server startup.
@@ -930,8 +929,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         prevMyWorkEnabled = nextMyWorkEnabled;
     });
 
-    // Eagerly register all known workspaces with the schedule manager so repo
-    // schedules start timers immediately — not lazily on first HTTP request.
     const allWorkspaces = await store.getWorkspaces();
     // Tokens saved by an older version sit in a file; move them to the system's
     // secret store where there is one. Those it refuses keep working from the file.
@@ -942,9 +939,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Agents' own git commands ask `coc git-credential` for the same account.
     const disposeAgentGitCredentials = await startAgentGitCredentials(dataDir, store,
         err => getServerLogger().warn({ err }, 'Could not set up the Git credential helper'));
-    for (const ws of allWorkspaces) {
-        await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
-    }
+    await schedules.reposChanged();
     // The first Azure DevOps token runs several Azure CLI commands (seconds on
     // macOS). Start it in the background now so the first PR banner of an
     // Azure DevOps repository does not wait for it.
@@ -994,7 +989,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
+        store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
@@ -1011,9 +1006,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         remoteServerSshConnector,
         getLocalBaseUrl: () => localBaseUrl,
         cronStore: cronInfra?.cronStore,
-        cronExecutor: cronInfra?.cronExecutor,
         wakeupStore: cronInfra?.wakeupStore,
-        wakeupExecutor: cronInfra?.wakeupExecutor,
         usageLimitRetryWakeups: cronInfra ? {
             enqueue: createEnqueueWakeup({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }),
             cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
@@ -1021,12 +1014,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         } : undefined,
         restartInterruptedProcessIds,
         onRestartResumesScheduled: () => { if (restartIntentId) clearRestartIntent(dataDir, restartIntentId); },
-        triggerStore: triggerInfra?.triggerStore,
-        triggerManager: triggerInfra?.triggerManager,
-        triggerEmit: triggerInfra?.emit,
         mcpOauthManager: mcpOauthInfra?.manager,
         resolveAiServiceForProvider,
-        cronEmit: cronInfra?.emit,
         hostname: os.hostname(),
         syncEngines,
         getTurnPerformanceStore: () => turnPerformanceInfra?.turnPerformanceStore,
@@ -1153,7 +1142,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         canvases: canvasMutations,
         canvasExtensions,
         notes: notesFileOps,
-        scheduleManager,
         teamsChats,
         teamsChannels,
         accountChats,
@@ -1168,7 +1156,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerRpcServices(router, rpcContext);
     }, undefined, queueLink && (() => queueLink.stored()));
     const handleFrontEvent = createFrontEventHandler(frontRegistrations({
-        admin: rpcDeps.admin, dataDir, store, scheduleManager, repoTreeService,
+        admin: rpcDeps.admin, dataDir, store, schedules, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
@@ -1269,7 +1257,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     await pageCommentStore.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the comments store'));
     await getAccountsService(dataDir).store.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the accounts store'));
     wsServer = createWebSocketInfrastructure(
-        server, store, bridge, registry, scheduleManager,
+        server, store, bridge, registry,
         terminalWs,
         languageServerInfra.languageServerWsServer,
         () => runtimeConfigService.config.features.botManagedConversations === true,
@@ -1465,7 +1453,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
-            scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
+            schedules, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalWs,
             rpcWsServer,
             serverBrowser: serverBrowser instanceof ServerBrowser ? serverBrowser : undefined,
@@ -1575,14 +1563,12 @@ export { registerAdminRoutes } from './admin/admin-handler';
 export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
-export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';
-export { ScheduleManager, validateCronExpression, nextCronTime, describeCron, inspectCron } from './schedule/schedule-manager';
-export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
+export { validateCronExpression, nextCronTime, describeCron, inspectCron } from '@plusplusoneplusplus/coc-native';
 
 // Crons
 export { CronExecutor } from './cron';
 export type { CronStore } from './cron';
-export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronOpsContext } from './cron';
+export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps } from './cron';
 export { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 export type { CronInfrastructure, CronInfrastructureOptions } from './infrastructure/cron-infrastructure';
 

@@ -60,14 +60,6 @@ describe('pull request watches kept by coc-server', () => {
         await watches.turnEnded('chat', false);
     });
 
-    it('says why a repair by hand did not start', async () => {
-        const { call, watches } = setUp();
-        call.mockResolvedValueOnce({ error: null });
-        await watches.repairNow('trigger_1');
-        call.mockResolvedValueOnce({ error: 'not signed in' });
-        await expect(watches.repairNow('trigger_1')).rejects.toThrow(/^not signed in$/);
-    });
-
     it('still judges a waiting fix here', async () => {
         expect(await setUp().watches.findStaleRepairReason('trigger_1', 'r1')).toBe('the PR is merged');
     });

@@ -1,9 +1,9 @@
 /**
  * Ralph sessions on AutomationService (the list, one with its journal, and the
- * actions on one) answered by coc-server while it owns the task queues. Reads
- * are compared with Node's answers byte for byte. An action is done by
- * coc-server on one session and by Node (`?node`) on its twin, and both must
- * give the same answer, session files, tasks, chats and page updates.
+ * actions on one) answered by coc-server. A call that reaches Node first
+ * (`?node`) must get the direct call's answer byte for byte. An action is done
+ * directly on one session and through Node on its twin, and both must give the
+ * same answer, session files, tasks, chats and page updates.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -22,7 +22,7 @@ type Loose = Record<string, any>;
 
 const why = rustFrontUnavailable();
 const [REPO, TREE, OTHER] = ['ws-ralph', 'ws-tree', 'ws-elsewhere'];
-/** coc-server acts on the first session of a pair, Node on the second. */
+/** The first session of a pair is asked directly, the second through Node. */
 const SIDES = ['ours', 'node'];
 const AT = '2026-12-01T10:00:00.000Z';
 
@@ -48,7 +48,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
     /** The sessions the pages were told of. */
     const told = new Set<string>();
 
-    /** `?node` makes coc-server leave a request to Node. */
+    /** `?node` sends a request through Node. */
     async function call(method: string, request: object, node = false): Promise<string> {
         const answer = await fetch(`${front.url}/rpc/coc.v1.AutomationService/${method}${node ? '?node' : ''}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
@@ -84,7 +84,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         }
     };
 
-    /** Node keeps the place of a field that was left out and is filled in later. */
+    /** The place of a field that is filled in later does not matter. */
     const inOrder = ({ workingDirectory, ...payload }: Loose) => ({ ...payload, workingDirectory });
     const saved = (session: string) => fs.readFileSync(path.join(front.dataDir, 'repos', REPO, 'ralph-sessions', session, 'session.json'), 'utf8');
 
@@ -104,7 +104,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
         return text.replaceAll(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, at => at === AT ? 'then' : 'now').replaceAll(/\b1[789]\d{11}(-\w+)?\b/g, 'made').replaceAll(/"queue_position": \d+/g, 'place');
     };
 
-    /** Do the same on both sessions of a new pair; answers what coc-server did. */
+    /** Do the same on both sessions of a new pair; answers what the direct call did. */
     async function act(action: Loose, over: Loose | ((id: string) => Loose), metadata: Loose = {}, name = 's'): Promise<Loose> {
         const pair = `${name}-${Math.random().toString(36).slice(2, 10)}`;
         const ids = SIDES.map(side => `${pair}-${side}`);

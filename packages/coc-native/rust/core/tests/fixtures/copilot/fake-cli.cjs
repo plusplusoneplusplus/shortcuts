@@ -47,6 +47,8 @@
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
 //   runtime.shutdown   -> {}
+// With FAKE_COPILOT_ANSWERS set, the function that module exports answers every
+// prompt: `(prompt, model, attachments) => Promise<{ text } | { error }>`.
 // With FAKE_COPILOT_LAST_LINE set, only a prompt's last line picks the script:
 // what the user wrote, below what CoC adds and above a project's context.
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
@@ -164,11 +166,18 @@ function completePrompt(session, sessionId, prompt) {
 }
 
 /** The scripted turn for `prompt`. */
-function turn(sessionId, prompt) {
+function turn(sessionId, prompt, attachments = []) {
     const session = sessions.get(sessionId);
     event(sessionId, 'user.message', { content: prompt });
     if (session.model === 'gone-model') {
         event(sessionId, 'session.error', { errorType: 'model', message: 'Model "gone-model" is not available' });
+        return;
+    }
+    if (process.env.FAKE_COPILOT_ANSWERS) {
+        void require(process.env.FAKE_COPILOT_ANSWERS)(prompt, session.model, attachments).then(({ text, error }) => {
+            if (error) event(sessionId, 'session.error', { errorType: 'model', message: error });
+            else reply(sessionId, text);
+        });
         return;
     }
     if (prompt === 'please fail') {
@@ -334,7 +343,7 @@ function onSession(id, method, params) {
                 return;
             }
             turn(sessionId, loopReply(params.prompt)
-                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop()) : params.prompt));
+                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop()) : params.prompt), params.attachments);
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });

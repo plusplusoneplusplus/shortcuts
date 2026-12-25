@@ -45,14 +45,17 @@ impl Front {
     }
 
     fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
-        // The fake child opens no part, so all but the chat database stay with it, where they can.
+        // The fake child opens no part, so all stay with it that can.
         let mut kept = coc_server::owner_defaults::switches();
         let stores = store_owner::ONLY_IN_SERVER.iter().map(|store| store.env_var());
         let services =
             service_owner::ONLY_IN_SERVER.iter().map(|name| service_owner::env_var(name));
         let ours: Vec<String> = stores.chain(services).collect();
+        // What those need.
+        let needed = ["SQLITE", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
+            .map(|store| format!("COC_STORE_OWNER_{store}"));
         kept.retain(|switch| {
-            node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE" && !ours.contains(switch)
+            node != "no-such-node" && !needed.contains(switch) && !ours.contains(switch)
         });
         let mut child = Command::new(BIN)
             .envs(kept.iter().map(|switch| (switch, "node")))
@@ -217,8 +220,13 @@ fn a_server_owned_service_is_answered_by_the_front() {
     );
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
-    // Comments are answered here whatever is switched on.
-    let always = |method: &&str| ONLY_HERE.contains(method) || method.contains(".CommentService/");
+    // Comments and schedules are answered here whatever is switched on.
+    let always = |method: &&str| {
+        ONLY_HERE.contains(method)
+            || [".CommentService/", ".AutomationService/", "/schedules/"]
+                .iter()
+                .any(|part| method.contains(part))
+    };
     let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();
     assert_eq!(
         switched,
@@ -272,8 +280,8 @@ fn a_bad_service_owner_stops_the_start() {
         (("COC_SERVICE_OWNER_PEER_SERVICE", "server"), "has no handler for that service"),
         (("COC_SERVICE_OWNER_COMMENT_SERVICE", "node"), "only coc-server has this service"),
         (
-            ("COC_SERVICE_OWNER_AUTOMATION_SERVICE", "server"),
-            "needs COC_STORE_OWNER_SCHEDULES=server",
+            ("COC_SERVICE_OWNER_MESSAGING_SERVICE", "server"),
+            "needs COC_STORE_OWNER_TEAMS_CHATS=server",
         ),
         (("COC_STORE_OWNER_COMMENTS", "rust"), "is not a store owner"),
     ] {
@@ -930,8 +938,9 @@ fn chats_kept_in_node_do_not_move() {
     let Some(node) = node() else { return };
     let folder = release_database(&node);
     let mut front = open_chats(&node, folder.path(), &[("COC_STORE_OWNER_SQLITE", "node")]);
-    // The child gives up when coc-server refuses to open them.
-    assert_eq!(front.wait().code(), Some(1));
+    // Schedules and more are only here and need them, so the start refuses.
+    assert!(front.line("[coc-server] ").contains("needs COC_STORE_OWNER_SQLITE=server"));
+    assert_eq!(front.wait().code(), Some(2));
     let files: Vec<_> = std::fs::read_dir(folder.path()).unwrap().collect();
     assert_eq!(files.len(), 1, "{files:?}");
 }

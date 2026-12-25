@@ -2,7 +2,7 @@ import { toQueueProcessId, type AIProcess, type ProcessStore, type QueuedTask, t
 import { buildDashboardChatReference, getRalphContext } from '@plusplusoneplusplus/coc-native';
 import { onTaskTerminal } from '../messaging/chat-target';
 import { findRequestAnswer, findRequestFailureEvidence, findRequestTurn, isTerminalStatus, relayFailureText } from '../messaging/relay-answer';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { isProjectMessage, type DelegatedJob, type DelegatedJobStore } from './delegated-job-store';
 
 function responseText(result: unknown): string | undefined {
@@ -33,7 +33,7 @@ export class DelegatedJobResults {
         jobs: Pick<DelegatedJobStore, 'list' | 'recordResult' | 'serverIdentity'>;
         getRetainedTask?: (workspaceId: string, taskId: string) => QueuedTask | undefined;
         store: Pick<ProcessStore, 'getWorkspaces' | 'getProcess'>;
-        queue: Pick<ScheduleQueueEventBus, 'on' | 'off' | 'getTask'> & Pick<TaskQueueManager, 'getHistory' | 'getQueued' | 'getRunning'>;
+        queue: Pick<QueueEventBus, 'on' | 'off' | 'getTask'> & Pick<TaskQueueManager, 'getHistory' | 'getQueued' | 'getRunning'>;
         onResult?: (job: DelegatedJob) => Promise<void>;
     }) {
         this.unsubscribe = onTaskTerminal(deps.queue, task => {

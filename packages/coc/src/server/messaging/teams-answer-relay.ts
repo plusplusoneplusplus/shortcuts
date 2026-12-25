@@ -4,7 +4,7 @@ import {
     escapeTeamsHtml, formatTeamsAnswerChunks, formatTeamsQuestionChunks, TeamsOperationError, TeamsReceiptStore, teamsRequestOutcome,
     type InboundTeamsMessage, type TeamsAnswerStep, type TeamsChannelMessage, type TeamsReceipt,
 } from '@plusplusoneplusplus/coc-native';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { TeamsMessageNotSentError } from './teams-messaging-manager';
 import type { QuestionTransport } from './ask-user-relay';
 import { formatJobNotice, type JobNoticeTransport } from './job-notices';
@@ -18,7 +18,7 @@ import { releaseBotControlledConversation } from './bot-control-admission';
 export interface TeamsAnswerRelayDeps {
     dataDir: string;
     store: ProcessStore;
-    queue: Pick<ScheduleQueueEventBus, 'on' | 'off' | 'getTask'>
+    queue: Pick<QueueEventBus, 'on' | 'off' | 'getTask'>
         & Partial<Pick<TaskQueueManager, 'replaceBotControl'>> & { getAll?: () => QueuedTask[] };
     isEnabled: () => boolean;
     isBotManagedConversationsEnabled?: () => boolean;

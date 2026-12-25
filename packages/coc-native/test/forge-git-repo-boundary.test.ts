@@ -21,7 +21,6 @@ import {
     addWorktree,
     detectRemoteUrl,
     execGitAsync,
-    getRemoteUrl,
     GitBlobTooLargeError,
     GitOpsStore,
     loadGitHistory,
@@ -96,7 +95,6 @@ async function callOp(op: string, repoRoot: string, i: any): Promise<unknown> {
     switch (op) {
         case 'exec': return execGitAsync(i.args, repoRoot, i.options);
         case 'readBlob': return (await readGitBlob(repoRoot, i.sha, { maxBytes: i.maxBytes, timeout: i.timeout })).toString('utf8');
-        case 'getRemoteUrl': return i.remote === undefined ? getRemoteUrl(repoRoot) : getRemoteUrl(repoRoot, i.remote);
         case 'detectRemoteUrl': return detectRemoteUrl(repoRoot);
         case 'loadGitHistory': return loadGitHistory(repoRoot, i.options, i.rev, i.fixedSearch);
         case 'worktreeExecutionPath': return worktreeExecutionPath(repoRoot, i.path);
@@ -136,7 +134,8 @@ describe('forge git repository boundary', () => {
         const [major, minor] = (version.match(/(\d+)\.(\d+)/) ?? []).slice(1).map(Number);
         const picksInMemory = major > 2 || (major === 2 && minor >= 40);
         let checked = 0;
-        for (const step of golden.steps) {
+        const steps = golden.steps.filter((s: any) => s.op !== 'getRemoteUrl');
+        for (const step of steps) {
             const repo = step.repo ?? 'work';
             const cwd = step.sub ? join(roots[repo], step.sub) : roots[repo];
             if (step.git) {
@@ -163,7 +162,7 @@ describe('forge git repository boundary', () => {
             expect(actual, `step ${checked}: ${step.op} ${JSON.stringify(input)}`).toEqual(expected);
             checked++;
         }
-        expect(checked).toBe(golden.steps.filter((s: any) => s.op).length);
+        expect(checked).toBe(steps.filter((s: any) => s.op).length);
     });
 
     it('throws GitBlobTooLargeError with its code', async () => {

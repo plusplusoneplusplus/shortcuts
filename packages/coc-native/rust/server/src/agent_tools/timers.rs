@@ -53,15 +53,8 @@ fn cron_json(cron: CronRecord) -> Js {
     ])
 }
 
-/// The watch that was made; `None` for a chat that only Node knows.
-fn created(made: Result<Js, NotCreated>) -> Option<ToolResult> {
-    match made {
-        Ok(watch) => Some(Ok(watch)),
-        Err(NotCreated::UnknownChat) => None,
-        Err(NotCreated::Invalid(why) | NotCreated::Conflict(why) | NotCreated::Failed(why)) => {
-            Some(Err(ToolError::new(why)))
-        }
-    }
+fn created(made: Result<Js, NotCreated>) -> ToolResult {
+    made.map_err(|error| ToolError::new(error.text()))
 }
 
 impl BoundHost<'_> {
@@ -134,7 +127,7 @@ impl BoundHost<'_> {
                 match serde_json::from_str::<Value>(&event) {
                     Ok(event) => {
                         let request = json!({ "processId": self.chat, "event": event });
-                        created(watches.create(workspace, request, true).await)
+                        Some(created(watches.create(workspace, request, true).await))
                     }
                     Err(error) => Some(Err(ToolError::new(error.to_string()))),
                 }
@@ -148,7 +141,7 @@ impl BoundHost<'_> {
                 }
                 let (origin, pr) = (origin.js_string(), pr.js_string());
                 let made = watches.create_once(workspace, self.chat.clone(), origin, pr).await;
-                match created(made.map(|watch| watch.unwrap_or(Js::Undef)))? {
+                match created(made.map(|watch| watch.unwrap_or(Js::Undef))) {
                     // The pull request is open: not watching it never fails the call.
                     Err(error) => {
                         eprintln!(

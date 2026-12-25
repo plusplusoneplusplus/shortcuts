@@ -16,7 +16,6 @@ import { decode, encode, rethrowStoreError } from './ralph-internals';
 
 /** The slice of the addon this capability needs. */
 export interface NativeRalphGrillingAddon {
-    ralphGrillingIsValidGoal: typeof Bindings.ralphGrillingIsValidGoal;
     ralphGrillingGoalRevision: typeof Bindings.ralphGrillingGoalRevision;
     ralphGrillingExtractGoalSpec: typeof Bindings.ralphGrillingExtractGoalSpec;
     ralphGrillingGoalPath: typeof Bindings.ralphGrillingGoalPath;
@@ -24,7 +23,6 @@ export interface NativeRalphGrillingAddon {
 }
 
 const ADDON_FUNCTIONS: readonly (keyof NativeRalphGrillingAddon)[] = [
-    'ralphGrillingIsValidGoal',
     'ralphGrillingGoalRevision',
     'ralphGrillingExtractGoalSpec',
     'ralphGrillingGoalPath',
@@ -158,10 +156,6 @@ export class RalphGrillingStore {
     async validatedGoal(state: RalphGrillingState): Promise<string | undefined> {
         return run(this.dataDir, { op: 'validatedGoal', state });
     }
-}
-
-export function isValidRalphGoal(text: string): boolean {
-    return loadNativeRalphGrilling().ralphGrillingIsValidGoal(text);
 }
 
 export function goalRevision(text: string): string {

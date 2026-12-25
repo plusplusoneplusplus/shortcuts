@@ -21,8 +21,7 @@ import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { SqliteQueuePersistence } from '../queue/sqlite-queue-persistence';
-import type { ScheduleManager } from '../schedule/schedule-manager';
-import type { RepoEventPoller } from '../schedule/repo-events/repo-event-poller';
+import type { FrontSchedules } from '../schedule/front-schedules';
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
 import type { QueueOps } from '../queue/queue-ops';
@@ -72,7 +71,6 @@ import { createNotesRootOps, type NotesRootOps } from '@plusplusoneplusplus/coc-
 import { readRepoPreferences, updateRepoPreferences } from '../preferences-handler';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
-import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
@@ -133,14 +131,7 @@ import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, S
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-types';
-import type { CronTimers, CronEventEmit } from '../cron/cron-executor';
 import type { WakeupStore } from '../cron/wakeup-types';
-import type { WakeupTimers } from '../cron/wakeup-executor';
-import type { ChatAutomationDeps } from '../rpc/chat-automations';
-import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
-import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
-import type { TriggerStore } from '../triggers/trigger-store';
-import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-watches';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
@@ -191,7 +182,6 @@ import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
 import { registerDreamArea } from './dream-wiring';
-import type { DreamOps } from '../dreams/dream-ops';
 
 export interface RegisterRoutesOptions {
     store: ProcessStore;
@@ -203,9 +193,7 @@ export interface RegisterRoutesOptions {
     peerChannel?: PeerLinksApi;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
-    scheduleManager: ScheduleManager;
-    /** Source status and skip log for schedules' repo-event triggers. */
-    repoEventPoller?: Pick<RepoEventPoller, 'status' | 'skips'>;
+    schedules: Pick<FrontSchedules, 'fire' | 'reposChanged'>;
     notesGitTimerManager: NotesAutoCommits;
     dataDir: string;
     configPath: string | undefined;
@@ -225,22 +213,15 @@ export interface RegisterRoutesOptions {
     remoteServerSshConnector?: SshConnector;
     getLocalBaseUrl?: () => string | undefined;
     cronStore?: CronStore;
-    cronExecutor?: CronTimers;
-    /** Durable one-shot wakeups, listed and cancelled as chat automations. */
     wakeupStore?: WakeupStore;
-    wakeupExecutor?: WakeupTimers;
     /** Durable wakeups for usage-limit auto-retry; undefined when Cron & Wakeups is off. */
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */
     restartInterruptedProcessIds?: readonly string[];
     /** Called once those resumes are scheduled (or there is nothing to schedule them with). */
     onRestartResumesScheduled?: () => void;
-    triggerStore?: TriggerStore;
-    triggerManager?: TriggerWatches;
-    triggerEmit?: TriggerEventEmit;
     mcpOauthManager?: PendingSignIns;
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
-    cronEmit?: CronEventEmit;
     hostname?: string;
     syncEngines?: Map<string, NotesMirrorEngine>;
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
@@ -287,7 +268,6 @@ export interface RpcRouteDeps {
     admin: AdminDataOps;
     chatActions: ChatActions;
     chatActivity: ChatActivityWatch;
-    chatAutomations: ChatAutomationDeps;
     chatGroups: TaskGroupService;
     /** Follow-up message and note retarget ops (rpc/chat-service.ts). */
     chatMessages: ChatMessageOps;
@@ -300,7 +280,6 @@ export interface RpcRouteDeps {
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ChatProvider>;
     noteChats: NoteChatOps;
-    dreams: DreamOps;
     extensions: ExtensionServiceDeps;
     filePreviews: FilePreviewOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
@@ -325,7 +304,6 @@ export interface RpcRouteDeps {
     repoChatHistory: RepoChatHistoryOps;
     repoFiles: FileServiceDeps['repos'];
     sandboxes: SandboxServiceDeps;
-    scheduleExtras: ScheduleExtras;
     sideNotes: SideNoteOps;
     stats: StatsOps;
     tasks: TasksFileOps;
@@ -364,7 +342,7 @@ export interface RegisteredRoutes {
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): RegisteredRoutes {
     let sandboxOrigins: Promise<Array<string | undefined>> = Promise.resolve([]);
     const {
-        store, bridge, queueFacade, scheduleManager, repoEventPoller,
+        store, bridge, queueFacade, schedules,
         notesGitTimerManager,
         dataDir, configPath, globalWorkspaceRootPath,
         resolvedAiService, getWsServer, queuePersistence,
@@ -813,33 +791,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         runtimeConfigService: opts.runtimeConfigService,
     });
 
-    const getScheduleWorkspacePath = async (repoId: string) => (await store.getWorkspaces()).find(w => w.id === repoId)?.rootPath;
-    registerScheduleRoutes(routes, scheduleManager, getScheduleWorkspacePath);
-    const scheduleExtras = createScheduleExtras({ aiService: resolvedAiService, getWorkspacePath: getScheduleWorkspacePath, repoEvents: repoEventPoller });
-
-    // Resolve a process (conversation) ID to its owning workspace. Backs the
-    // automation route workspace-boundary checks (legacy cron compatibility and
-    // trigger create verification).
-    const resolveProcessWorkspaceId = createProcessWorkspaceResolver(bridge, store);
-
-    // A chat's loops (crons), wake-ups and pull request watches (triggers) are served by
-    // AutomationService; these are the contexts it works with.
-    const chatAutomations: ChatAutomationDeps = {
-        crons: opts.cronStore && opts.cronExecutor ? {
-            store: opts.cronStore,
-            executor: opts.cronExecutor,
-            emit: opts.cronEmit,
-            resolveWorkspaceId: resolveProcessWorkspaceId,
-        } : undefined,
-        triggers: opts.triggerStore && opts.triggerManager ? {
-            store: opts.triggerStore,
-            manager: opts.triggerManager,
-            emit: opts.triggerEmit,
-            resolveWorkspaceId: resolveProcessWorkspaceId,
-            validatePrOwner: createPrRepairOwnerValidator(store, resolveProcessWorkspaceId),
-        } : undefined,
-        wakeups: opts.wakeupStore && opts.wakeupExecutor ? { store: opts.wakeupStore, executor: opts.wakeupExecutor } : undefined,
-    };
+    registerScheduleRoutes(routes, schedules);
 
     // MCP sign-in ops (feature-flagged via mcpOauth.enabled), called by
     // ExtensionService (rpc/mcp-auth.ts).
@@ -960,7 +912,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // Match the startup workspace sweep so a freshly created group can
         // enqueue chats and host schedules without a server restart.
         bridge.registerRepoId(ws.id, ws.rootPath);
-        await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
+        await schedules.reposChanged();
     };
     // Every chat starts from its project, old resolved threads are archived,
     // and set-aside threads come back (unread) when their reminder is due.
@@ -1155,7 +1107,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         : () => opts.resolvedConfig?.features?.gitWorktreeExecution ?? false;
 
     const ralphSessions = createRalphSessionOps({
-        bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
+        bridge: bridgeWithResolvedDefaults, getWsServer, getRalphEnabled,
     });
 
     // Repo sandbox host: other CoC servers' projects run chats here in fresh
@@ -1493,7 +1445,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
-    const { dreamIdleScheduler, dreamOps, dreamsFront } = registerDreamArea({
+    const { dreamIdleScheduler, dreamsFront } = registerDreamArea({
         config: opts,
         store,
         bridge,
@@ -1563,7 +1515,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             compactFromMessaging,
             workspaceDirectory,
             chatMessages,
-            dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
             chatUpdates,
@@ -1576,7 +1527,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             turnActions,
             remoteServers,
             repoChatHistory,
-            chatAutomations,
             notesMirror,
             notesRoots: createNotesRootOps(store, dataDir, { readRepoPreferences, updateRepoPreferences }),
             projectActivity: createProjectActivityOps({
@@ -1594,7 +1544,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             noteChats: createNoteChatOps(() => store.getDatabase()),
             tasks: taskOps,
             pullRequestActions,
-            scheduleExtras,
             terminals: terminalOps,
             voice: voiceOps,
             queue: queueOps,
@@ -1622,13 +1571,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     }
                 },
                 onRepoChanged: (workspaceId, action) => {
-                    if (action !== 'removed') {
-                        // Its folder's schedules are kept up to date from here on.
-                        void store.getWorkspaces().then(all => {
-                            const repo = all.find(w => w.id === workspaceId);
-                            return repo && scheduleManager.registerWorkspacePath(repo.id, repo.rootPath);
-                        }).catch(error => getServerLogger().warn({ error, workspaceId }, 'Could not read the schedules of a repo'));
-                    }
+                    void schedules.reposChanged();
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                 },
                 onProjectsReordered: () => {
