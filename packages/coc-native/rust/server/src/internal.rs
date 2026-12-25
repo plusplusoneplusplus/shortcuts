@@ -307,7 +307,7 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
     let route = req.uri().path().strip_prefix(PATH_PREFIX);
     if let Some(accept) = route.and_then(|route| shared.registry.sockets.get(route)) {
         return match authenticate(shared, req.headers(), peer) {
-            Ok(()) => accept(req).map(Either::Left),
+            Ok(()) => accept(req.map(drop)).map(Either::Left),
             Err(error) => refusal(&error),
         };
     }

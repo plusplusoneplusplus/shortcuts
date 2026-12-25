@@ -20,6 +20,9 @@ path = "src/main.rs"
 # The GitHub token store Node also reads, and Azure CLI tokens
 # (`credentials.rs`). Without the SDK's own command line tool.
 auth = { path = "../../sdks/auth-sdk", default-features = false }
+# The front's routes, extractors and middleware (`proxy.rs`), on the hyper below.
+# Without its server: `Front::serve` ends connections in ways `axum::serve` can't.
+axum = { version = "0.8", default-features = false, features = ["query"] }
 bytes = "1"
 # The `coc.v1` messages the front sends and reads when it calls the Node
 # server's RPCs; hand-written request or response types do not belong here.
@@ -71,6 +74,7 @@ tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 # auth-sdk's calls take its cancellation token.
 tokio-util = "0.7"
+tower-service = "0.3"
 parking_lot = "0.12"
 url = "2"
 
@@ -114,6 +118,8 @@ whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp" }
 libc = "0.2"
 
 [dev-dependencies]
+# Stand-in servers are an axum app on `axum::serve` (`tests/services.rs`).
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 mock-onedrive = { path = "../mock-onedrive" }
 # Signs the made-up Microsoft account (`tests/common/microsoft.rs`).
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }

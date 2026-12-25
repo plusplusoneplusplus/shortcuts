@@ -333,6 +333,31 @@ async fn refused_upgrade_passes_the_upstream_answer() {
     assert!(head.starts_with("http/1.1 400"), "{head}");
 }
 
+/// `HEAD` answers without a length must not claim that the page is empty.
+#[tokio::test]
+async fn head_answers_pass_with_the_length_they_have() {
+    for (head, length) in [
+        ("200 OK\r\nTransfer-Encoding: chunked", None),
+        ("200 OK\r\nContent-Length: 5", Some("5")),
+        ("304 Not Modified\r\nETag: x", None),
+        ("204 No Content", None),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            read_head(&mut stream).await;
+            stream.write_all(format!("HTTP/1.1 {head}\r\n\r\n").as_bytes()).await.unwrap();
+        });
+        let (_ready, rx) = watch::channel(Readiness::Ready(addr));
+        let mut sender = connect(start_proxy(rx).await).await;
+        let req = Request::head("/page").header("host", "h").body(full("")).unwrap();
+        let res = sender.send_request(req).await.unwrap();
+        let passed = res.headers().get("content-length").map(|v| v.to_str().unwrap());
+        assert_eq!(passed, length, "{head}");
+    }
+}
+
 #[tokio::test]
 async fn dead_upstream_is_502() {
     // An upstream that hangs up on every connection without answering: the

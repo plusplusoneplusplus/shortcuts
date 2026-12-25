@@ -19,6 +19,8 @@
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
+use axum::extract::{self, State};
+use axum::response::{IntoResponse, Response as AxumResponse};
 use bytes::{Bytes, BytesMut};
 use coc_base::workspace::Host;
 use coc_native_core::canvas::file::{artifact_file, artifact_kind};
@@ -47,7 +49,7 @@ use super::file_artifacts::{field, revision};
 use super::file_previews::{home, Previews};
 use super::file_service::blocking;
 use super::sandbox_messages::text;
-use super::{Answer, HttpCall, Registry, ServiceContext};
+use super::{Answer, Registry, ServiceContext};
 use crate::proxy::{self, ProxyBody};
 use crate::web_pages;
 
@@ -76,10 +78,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext, previews: Pre
     if context.stores.chats.is_none() {
         return;
     }
-    registry.register_http(Method::GET, RAW, move |call| {
-        let raw = Raw { previews: previews.clone() };
-        async move { raw.answer(call).await.unwrap_or_else(Refused::response) }
-    });
+    registry.serve(Method::GET, RAW, raw, Raw { previews });
 }
 
 /// Why a file is not sent.
@@ -100,7 +99,10 @@ impl Refused {
         Self { code: Some("NOT_FOUND"), ..Self::new(404, format!("{what} not found")) }
     }
 
-    fn response(self) -> Response<ProxyBody> {
+}
+
+impl IntoResponse for Refused {
+    fn into_response(self) -> AxumResponse {
         if self.status >= 500 {
             eprintln!("[coc-server] sending a file failed: {}", self.message);
         }
@@ -111,7 +113,7 @@ impl Refused {
         let mut res = bytes_answer((body + "}").into());
         *res.status_mut() = StatusCode::from_u16(self.status).expect("a known status");
         set(&mut res, header::CONTENT_TYPE, "application/json; charset=utf-8");
-        res
+        res.into_response()
     }
 }
 
@@ -139,11 +141,6 @@ type Sent = Result<Response<ProxyBody>, Refused>;
 struct Query(Vec<(String, String)>);
 
 impl Query {
-    fn of(call: &HttpCall) -> Self {
-        let query = call.query.as_deref().unwrap_or_default();
-        Self(url::form_urlencoded::parse(query.as_bytes()).into_owned().collect())
-    }
-
     fn get(&self, name: &str) -> &str {
         self.0.iter().find(|(key, _)| key == name).map_or("", |(_, value)| value)
     }
@@ -153,25 +150,30 @@ impl Query {
     }
 }
 
+#[derive(Clone)]
 struct Raw {
     previews: Previews,
 }
 
-impl Raw {
-    async fn answer(&self, call: HttpCall) -> Sent {
-        let query = Query::of(&call);
-        match query.get("root") {
-            "repo" => self.repo(&query).await,
-            "notes" => self.note(&query).await,
-            "project-files" => self.project_file(&query).await,
-            "artifact" => self.artifact(&query, &call.headers).await,
-            other => {
-                let known = "repo, notes, artifact, project-files";
-                Err(Refused::new(400, format!("Unknown root \"{other}\" (expected {known})")))
-            }
+async fn raw(
+    State(raw): State<Raw>,
+    extract::Query(query): extract::Query<Vec<(String, String)>>,
+    headers: HeaderMap,
+) -> Sent {
+    let query = Query(query);
+    match query.get("root") {
+        "repo" => raw.repo(&query).await,
+        "notes" => raw.note(&query).await,
+        "project-files" => raw.project_file(&query).await,
+        "artifact" => raw.artifact(&query, &headers).await,
+        other => {
+            let known = "repo, notes, artifact, project-files";
+            Err(Refused::new(400, format!("Unknown root \"{other}\" (expected {known})")))
         }
     }
+}
 
+impl Raw {
     async fn repo(&self, query: &Query) -> Sent {
         let id = query.get("id");
         let root = self.previews.roots.workspace(id).await?.root;
