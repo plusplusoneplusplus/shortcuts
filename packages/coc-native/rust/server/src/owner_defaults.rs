@@ -57,6 +57,7 @@ const SERVICES: &[&str] = &[
     "SandboxService",
     "ServerService",
     "EventService",
+    "ExtensionService",
 ];
 
 /// The switch of every default.
