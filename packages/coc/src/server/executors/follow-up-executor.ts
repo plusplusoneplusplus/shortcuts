@@ -935,6 +935,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     dangerousCommandGuard: this.buildDangerousCommandGuardWiring(processId, {
                         enabled: interactiveTurn,
                         isInteractive: () => turnSource === undefined,
+                        signal: turnAbort.signal,
                     }),
                     // Strict resume owns this callback: a provider that hands
                     // back a different session must not overwrite the stopped

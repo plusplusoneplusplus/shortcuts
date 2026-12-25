@@ -17,6 +17,7 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 use crate::chat_turns::Event;
 
@@ -95,6 +96,9 @@ pub struct Guard {
     /// `None` when nobody can answer: a command that matches is refused.
     pub approver: Option<Arc<dyn Approver>>,
     pub events: mpsc::UnboundedSender<Event>,
+    /// Cancelled once the turn is stopped: from then on nothing that matches
+    /// may run, whatever the user approved or approves.
+    pub stop: CancellationToken,
 }
 
 impl Guard {
@@ -121,9 +125,12 @@ impl Guard {
             return Ok(());
         }
         let Some(rule) = matcher(command) else { return Ok(()) };
-        let remembered = self.approver.is_some() && self.approvals.has(&self.chat, &rule.rule_id);
+        let stopped = self.stop.is_cancelled();
+        let remembered =
+            !stopped && self.approver.is_some() && self.approvals.has(&self.chat, &rule.rule_id);
         let answer = match &self.approver {
             None => Js::Undef,
+            Some(_) if stopped => Js::str("error"),
             Some(_) if remembered => Js::str(Decision::ApproveSession.as_str()),
             Some(approver) => {
                 let request = json!({
@@ -133,7 +140,12 @@ impl Guard {
                     "description": rule.description,
                     "matchedSegment": rule.matched_segment,
                 });
-                match approver.ask(&request).await {
+                let said = tokio::select! {
+                    biased;
+                    () = self.stop.cancelled() => Err("the turn was stopped".to_owned()),
+                    said = approver.ask(&request) => said,
+                };
+                match said {
                     Ok(decision) => {
                         if decision == Decision::ApproveSession {
                             self.approvals.add(&self.chat, &rule.rule_id);
@@ -196,6 +208,7 @@ pub(crate) mod tests {
             approvals: Approvals::default(),
             approver: answers.clone().map(|answers| answers as Arc<dyn Approver>),
             events,
+            stop: CancellationToken::new(),
         };
         (guard, answers, sent)
     }
@@ -261,6 +274,32 @@ pub(crate) mod tests {
         let refused = failing.check(DANGEROUS).await.unwrap_err();
         assert!(refused.contains("The approval prompt failed"), "{refused}");
         assert_eq!(audit(&mut events), ("denied".into(), false));
+    }
+
+    #[tokio::test]
+    async fn nothing_that_matches_runs_once_the_turn_is_stopped() {
+        /// Approves for the session, just after the turn was stopped.
+        struct Late(CancellationToken);
+        #[async_trait]
+        impl Approver for Late {
+            async fn ask(&self, _: &Value) -> Result<Decision, String> {
+                self.0.cancel();
+                tokio::task::yield_now().await;
+                Ok(Decision::ApproveSession)
+            }
+        }
+        let (mut guard, _, mut events) = guard(Some(Ok(Decision::Deny)));
+        guard.approver = Some(Arc::new(Late(guard.stop.clone())));
+        assert!(guard.check(DANGEROUS).await.is_err());
+        assert_eq!(audit(&mut events), ("denied".into(), false));
+        assert!(guard.approvals.lock().is_empty(), "it counts for no later turn");
+
+        // Nor what was approved before.
+        guard.approvals.add("chat", &match_command(DANGEROUS).unwrap().rule_id);
+        assert!(guard.check(DANGEROUS).await.is_err());
+        assert_eq!(guard.check("ls -la").await, Ok(()));
+        guard.stop = CancellationToken::new();
+        assert_eq!(guard.check(DANGEROUS).await, Ok(()));
     }
 
     #[tokio::test]

@@ -9,13 +9,14 @@
 //! on an `ask_user` card of the chat, where the user's answer reaches it as for
 //! any other card.
 //!
-//! Both end when [`TurnTools`] is dropped: a call that comes later fails, and an
+//! Both end when the turn is over or stopped ([`TurnTools::end`]): a call that comes later fails, and an
 //! open card goes away. A question with no answer, whether the turn was
 //! stopped or a server went away, is an error or a refusal, never a yes.
 //!
 //! The calls a tool script makes, and how an approval of a CoC tool was
 //! settled, Node puts on the chat's live turn (`turn_writes`).
 
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -31,7 +32,7 @@ use crate::rpc::{self, Upstream};
 use crate::turn_guard::{Approver, Decision};
 use crate::turn_prompt;
 
-/// The tools of one turn, until it is dropped.
+/// The tools of one turn, until [`TurnTools::end`] or its drop.
 pub struct TurnTools {
     /// What the prompt says of them.
     pub told: turn_prompt::Tools,
@@ -52,6 +53,7 @@ struct Open {
     /// address and token.
     keep: bool,
     answered: AtomicBool,
+    over: AtomicBool,
 }
 
 impl TurnTools {
@@ -60,26 +62,44 @@ impl TurnTools {
     pub fn answered(&self) {
         self.open.answered.store(true, Ordering::Relaxed);
     }
+
+    /// End them as a drop does, and wait until the open cards are off the chat.
+    pub async fn end(&self) {
+        if let Some(told) = self.open.end() {
+            let _ = tokio::spawn(told).await;
+        }
+    }
 }
 
-impl Drop for Open {
-    fn drop(&mut self) {
+impl Open {
+    /// End the tools. What is left is to tell who keeps the cards; `None` when
+    /// that was given out before.
+    fn end(&self) -> Option<impl Future<Output = ()> + Send + 'static> {
+        if self.over.swap(true, Ordering::Relaxed) {
+            return None;
+        }
         if self.keep {
             self.agent.end(&self.chat, &self.turn);
         } else {
             self.agent.close(&self.chat, &self.turn);
         }
         let ended = json!({ "turn": self.turn });
-        let answered = *self.answered.get_mut();
+        let answered = self.answered.load(Ordering::Relaxed);
         let resolved = self.agent.resolved(&self.turn).filter(|_| answered);
         let (node, agent) = (self.node.clone(), self.agent.clone());
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                if let Some(resolved) = resolved {
-                    agent.save_resolved(resolved).await;
-                }
-                rpc::send_event(&node, "turn-tools-ended", &ended).await;
-            });
+        Some(async move {
+            if let Some(resolved) = resolved {
+                agent.save_resolved(resolved).await;
+            }
+            rpc::send_event(&node, "turn-tools-ended", &ended).await;
+        })
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        if let (Some(told), Ok(runtime)) = (self.end(), tokio::runtime::Handle::try_current()) {
+            runtime.spawn(told);
         }
     }
 }
@@ -113,6 +133,7 @@ pub async fn open(
         turn: turn.clone(),
         keep: settings.keep_warm,
         answered: AtomicBool::new(false),
+        over: AtomicBool::new(false),
     };
     let body = json!({
         "turn": turn,

@@ -128,6 +128,7 @@ impl Host {
             approvals: Approvals::default(),
             approver: turn.settings.attended.then(|| approver.clone() as _),
             events: events.clone(),
+            stop: cancel.clone(),
         };
         let links = Links {
             events,
