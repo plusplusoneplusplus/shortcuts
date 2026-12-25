@@ -29,8 +29,8 @@ pub const SANDBOX_PULL_REQUESTS: &str =
     instructions for this chat; its instructions are in its own repos. Before you push or open \
     a pull request, run the repo's lint, typecheck and tests, and push only when each exits 0. \
     Judge them by exit code: piping into `tail` or `head` returns that command's status, so use \
-    `set -o pipefail` or check `${PIPESTATUS[0]}`. When you open a pull request, prefer the create_pull_request tool to \
-    link the PR to this thread. If unavailable or unsuccessful, you may use `gh pr create`, \
+    `set -o pipefail` or check `${PIPESTATUS[0]}`. When you open a pull request, prefer the \
+    create_pull_request tool to link the PR to this thread. If unavailable or unsuccessful, you may use `gh pr create`, \
     `az repos pr create`, the provider API or another authorized method. Verify no PR already \
     exists before retrying; report the PR URL and any binding or automation limitations. Once \
     every PR from this sandbox has merged or closed and the thread is idle, CoC closes the \
