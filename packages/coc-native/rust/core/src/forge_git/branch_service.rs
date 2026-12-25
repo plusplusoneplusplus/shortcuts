@@ -1339,6 +1339,8 @@ impl<'a> BranchService<'a> {
             if let Some(body) = body {
                 new_message.extend_from_slice(b"\n\n");
                 new_message.extend_from_slice(body);
+            } else {
+                new_message.push(b'\n');
             }
             std::fs::write(&msg_path, new_message)
                 .map_err(|error| node_fs_error(&error, "open", &msg_path.display().to_string()))?;

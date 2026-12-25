@@ -120,7 +120,7 @@ fn unstaging_a_rename_does_not_unstage_another_staged_edit() {
         .call("wt.unstageFile", &Json::Obj(vec![("filePath".into(), Json::Str("new.txt".into()))]))
         .unwrap();
     assert_eq!(result.get("success"), Some(&Json::Bool(true)), "{}", result.stringify());
-    assert_eq!(run(&["diff", "--cached", "--name-only"]), "other.txt");
+    assert_eq!(run(&["diff", "--cached", "--name-only"]).trim(), "other.txt");
     let status = run(&["status", "--porcelain"]);
     for expected in [" D old.txt", "?? new.txt", "M  other.txt"] {
         assert!(status.lines().any(|line| line == expected), "{status}");
