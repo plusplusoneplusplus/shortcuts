@@ -14,7 +14,7 @@ use coc_native_core::canvas_extensions::host::script_tools::{self, is_extension_
 use coc_native_core::canvas_extensions::mcp::McpServerStatus;
 use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::tool_script::{self, Script, ToolCall, ToolHost};
+use coc_native_core::tool_script::{self, Engine, Node, Script, ToolCall, ToolHost};
 use coc_native_core::transcripts::json::Json;
 use futures_util::future::join_all;
 use tokio_util::sync::CancellationToken;
@@ -349,11 +349,12 @@ impl OwnCanvases {
             let offered = names.into_iter();
             let script = Script {
                 code,
-                node: tool_script::Node {
+                // Extensions need Node themselves.
+                engine: Engine::Node(Node {
                     command,
                     // The desktop app's own program is Node.js then.
                     env: vec![("ELECTRON_RUN_AS_NODE".into(), "1".into())],
-                },
+                }),
                 tools: offered
                     .filter(|name| tools.tools.iter().any(|tool| tool.name == *name))
                     .collect(),

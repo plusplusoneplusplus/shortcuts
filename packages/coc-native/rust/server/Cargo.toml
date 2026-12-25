@@ -57,6 +57,8 @@ flate2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # coc-native-core's version.
 regex = "1"
+# QuickJS, for tool scripts where there is no Node (`script_engine`).
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 # The internal channel's JSON bodies; already in the workspace lockfile.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -16,7 +16,8 @@ static DEFINITIONS: LazyLock<Js> = LazyLock::new(|| {
 /// `send_message` is a project thread's with `options.projectThread`, and
 /// `set_thread_resolved` the thread's own with `options.ownThread`;
 /// `run_tool_script` lists `options.toolNames` and `options.mcpServers` and
-/// names `options.limits` (`calls`, `inFlight`, `depth`).
+/// names `options.limits` (`calls`, `inFlight`, `depth`). `options.withoutIntl`
+/// says that its engine has no `Intl`.
 pub fn definition(tool: &str, options: &Js) -> Option<Js> {
     let tool = match tool {
         "send_message" if options.prop("projectThread").truthy() => "send_message.projectThread",
@@ -86,7 +87,13 @@ fn script_description(template: &str, options: &Js) -> String {
     tools.push("run_tool_script".into());
     let callable: Vec<String> = tools.iter().map(|name| format!("tools.{name}")).collect();
     let limit = |key: &str| options.prop("limits").prop(key).js_string();
+    let missing = if options.prop("withoutIntl").truthy() {
+        "process, timers or Intl (toLocaleString ignores locales)"
+    } else {
+        "process or timers"
+    };
     template
+        .replace("{missing}", missing)
         .replace("{calls}", &limit("calls"))
         .replace("{inFlight}", &limit("inFlight"))
         .replace("{depth}", &limit("depth"))

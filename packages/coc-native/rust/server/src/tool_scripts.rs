@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use coc_base::store_owner::StoreId;
 use coc_base::CancellationToken;
-use coc_native_core::tool_script::{self, Node, Script, ToolAnswer, ToolCall, ToolHost};
+use coc_native_core::tool_script::{self, Script, ToolAnswer, ToolCall, ToolHost};
 use coc_native_core::transcripts::json::Json;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -29,6 +29,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::internal::{ChannelError, ErrorCode, Lines, Registry};
+use crate::script_engine;
 
 /// How often a quiet run's stream gets a line, so a Node that went away is
 /// noticed.
@@ -40,8 +41,9 @@ struct Run {
     run: String,
     code: String,
     /// The Node executable, and what it needs on top of this process's
-    /// environment.
-    node: String,
+    /// environment. None named: `script_engine`.
+    node: Option<String>,
+    #[serde(default)]
     env: HashMap<String, String>,
     tools: Vec<String>,
     call_id: String,
@@ -184,7 +186,7 @@ impl ToolScripts {
             .map(|state| Json::parse(state).ok_or_else(|| invalid("state is not JSON")));
         let script = Script {
             code: run.code,
-            node: Node { command: run.node, env: run.env.into_iter().collect() },
+            engine: script_engine::engine(run.node, run.env),
             tools: run.tools,
             call_id: run.call_id,
             depth: run.depth,

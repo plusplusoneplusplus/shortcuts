@@ -270,8 +270,9 @@ impl OwnAnswers {
 
     /// Get what is JavaScript going, which `node` runs: the chats' canvas
     /// extensions, the agents' tool scripts, and some language servers once a page needs them.
-    pub async fn start_extensions(&self, node: &OsStr) {
-        self.turn_tools.runs_with(node);
+    /// In a server `archive` the scripts have `script_engine` instead.
+    pub async fn start_extensions(&self, node: &OsStr, archive: bool) {
+        self.turn_tools.runs_with((!archive).then_some(node));
         if let Some(pages) = &self.pages {
             pages.runs_with(node);
         }

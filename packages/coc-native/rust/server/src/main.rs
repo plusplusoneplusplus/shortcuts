@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use coc_native_core::agent_work;
 use coc_server::cli::{self, Parsed};
-use coc_server::{command_line, wsl_agent};
+use coc_server::{command_line, script_engine, wsl_agent};
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os();
@@ -15,6 +15,9 @@ fn main() -> ExitCode {
     }
     if wsl_agent::is_tool_bridge(args.peek().map(|arg| arg.as_os_str())) {
         return wsl_agent::run_tool_bridge();
+    }
+    if script_engine::is_script_engine(args.peek().map(|arg| arg.as_os_str())) {
+        return script_engine::run();
     }
     if agent_work::is_agent_watch(args.peek().map(|arg| arg.as_os_str())) {
         agent_work::run_agent_watch(std::io::BufReader::new(std::io::stdin()));
