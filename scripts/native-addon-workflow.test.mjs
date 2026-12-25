@@ -93,16 +93,17 @@ test("Windows consumers are separate jobs gated on the Windows addon alone, and 
         assert.deepEqual(jobOf(twin).steps, jobOf(name).steps, `${twin} must run ${name}'s steps`);
         assert.deepEqual(jobOf(name).strategy.matrix.os, ["ubuntu-latest"], `${name} must leave Windows to ${twin}`);
         assert.deepEqual(jobOf(twin).strategy.matrix.os, ["windows-latest"]);
-        assert.deepEqual(needsOf(twin), needsOf(name).map((n) => n === "coc-native-linux" ? "coc-native" : n), `${twin} waits for what ${name} waits for, with the Windows addon`);
-        assert.equal(jobOf(twin).if.replace("needs.coc-native.result", "needs.coc-native-linux.result").replace(" && needs.changes.outputs.coc_test_windows == 'true'", ""), jobOf(name).if);
+        const linux = { "coc-native-linux": "coc-native", "coc-server-linux": "coc-server" };
+        assert.deepEqual(needsOf(twin), needsOf(name).map((n) => linux[n] ?? n), `${twin} waits for what ${name} waits for, with the Windows addon and coc-server`);
+        assert.equal(jobOf(twin).if.replace("needs.coc-native.result", "needs.coc-native-linux.result").replace("needs.coc-server.result", "needs.coc-server-linux.result").replace(" && needs.changes.outputs.coc_test_windows == 'true'", ""), jobOf(name).if);
         assert.equal(jobOf(twin)["timeout-minutes"], jobOf(name)["timeout-minutes"]);
         assert.equal(jobOf(twin).name.split(" (")[0], twin, "stranded.mjs maps a leg to its job id by name");
         assert.ok(gateResults().needs.includes(name) && gateResults().needs.includes(twin), `the ci gate must require ${name} and ${twin}`);
     }
     assert.match(jobOf("coc-test-windows").if, /needs\.changes\.outputs\.coc_test_windows == 'true'/);
     assert.deepEqual(jobOf("coc-test-windows").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
-    assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "changes"]);
-    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "build-server"]);
+    assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "coc-server", "changes"]);
+    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server"]);
     assert.deepEqual(needsOf("e2e-without-node"), needsOf("everything-in-rust"));
     assert.deepEqual(jobOf("e2e-without-node").steps, jobOf("e2e").steps);
 });
@@ -120,13 +121,15 @@ test("macOS consumers are separate jobs gated on the macOS addon alone, and the 
         assert.ok(!jobOf(`${name}-windows`).strategy.matrix.os.includes("macos-15"), `${name}-windows must leave macOS to ${twin}`);
         assert.deepEqual(jobOf(twin).strategy.matrix.os, ["macos-15"]);
         assert.ok(needsOf(twin).includes("coc-native-macos") && !needsOf(twin).includes("coc-native-linux"), `${twin} waits only for the macOS addon`);
-        assert.match(jobOf(twin).if, /needs\.coc-native-macos\.result == 'success'/);
+        assert.ok(needsOf(twin).includes("coc-server-macos") && !needsOf(twin).includes("coc-server-linux"), `${twin} waits only for the macOS coc-server`);
+        assert.match(jobOf(twin).if, /needs\.coc-native-macos\.result == 'success' && needs\.coc-server-macos\.result == 'success'/);
         assert.equal(jobOf(twin)["timeout-minutes"], jobOf(name)["timeout-minutes"]);
         assert.equal(jobOf(twin).name.split(" (")[0], twin, "stranded.mjs maps a leg to its job id by name");
         assert.ok(gateResults().needs.includes(twin), `the ci gate must require ${twin}`);
     }
-    assert.ok(gateResults().needs.includes("coc-native-macos"));
-    assert.deepEqual(needsOf("coc-test-macos").filter((n) => n !== "coc-native-macos"), needsOf("coc-test").filter((n) => n !== "coc-native-linux"));
+    assert.ok(gateResults().needs.includes("coc-native-macos") && gateResults().needs.includes("coc-server-macos"));
+    const own = (os) => (n) => n !== `coc-native-${os}` && n !== `coc-server-${os}`;
+    assert.deepEqual(needsOf("coc-test-macos").filter(own("macos")), needsOf("coc-test").filter(own("linux")));
     assert.match(jobOf("coc-test-macos").if, /needs\.changes\.outputs\.coc_test_macos == 'true'/);
     assert.deepEqual(jobOf("coc-test-macos").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
     assert.equal(jobOf("coc-native-macos").if, "${{ !cancelled() && needs.macos-go.result == 'success' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}");
@@ -149,10 +152,12 @@ test("every job that boots the coc server supplies the addon", () => {
 // upload that carries just *.node leaves the e2e suite peeking at an index
 // nobody built, and the resolver calls it "not built for this platform".
 // release.yml already ships both; this is the same invariant for CI.
-test("the coc-native artifact carries the symbols language server too", () => {
-    const job = jobBlock(ci, "coc-native");
-    assert.match(job, /path: \|\n\s+packages\/coc-native\/\*\.node\n\s+packages\/coc-native\/coc-symbols-lsp\.\*/,
-        "the upload must list the symbols server beside the addon");
+test("the coc-server artifact carries the symbols language server, and every consumer downloads it", () => {
+    const job = jobBlock(ci, "coc-server");
+    assert.match(job, /name: coc-server-\$\{\{ matrix\.os \}\}\n\s+path: \|\n\s+packages\/coc-native\/coc-symbols-lsp\.\*\n\s+packages\/coc-native\/coc-server\.\*/,
+        "the upload must list the symbols server beside coc-server");
+    const names = loadAction("native-artifact").runs.steps.filter((step) => step.uses === "actions/download-artifact@v4").map((step) => step.with.name);
+    assert.deepEqual(names, ["coc-native-${{ inputs.os }}", "coc-server-${{ inputs.os }}"]);
 });
 
 // `if-no-files-found: error` only fires when every pattern misses, so an upload
@@ -161,16 +166,22 @@ test("the coc-native artifact carries the symbols language server too", () => {
 // and a version of it removed the server afterwards — the artifact uploaded
 // fine and the e2e suite failed four jobs later on a peek that never opened.
 // The check belongs between the suite and the upload, or it proves nothing.
-test("the coc-native job verifies both binaries after the suite and before the upload", () => {
+test("the coc-native and coc-server jobs verify their binaries after their tests and before the upload", () => {
     const job = jobBlock(ci, "coc-native");
     const tests = job.indexOf("npm run test:run -w packages/coc-native");
-    const verify = job.indexOf("ls packages/coc-native/coc-symbols-lsp.*");
+    const verify = job.indexOf("ls packages/coc-native/coc-native.*.node");
     const upload = job.indexOf("uses: actions/upload-artifact@v4");
-    assert.notEqual(verify, -1, "coc-native must verify the symbols server exists");
-    assert.match(job, /ls packages\/coc-native\/coc-native\.\*\.node/, "coc-native must verify the addon exists");
+    assert.notEqual(verify, -1, "coc-native must verify the addon exists");
     assert.match(job, /ls packages\/coc-native\/coc-native-sdks\.\*\.node/, "coc-native must verify the SDK addon exists");
     assert.ok(tests < verify, "the verification must run after the suite that can delete a binary");
     assert.ok(verify < upload, "the verification must run before the upload");
+    const server = jobBlock(ci, "coc-server");
+    const serverTests = server.indexOf("npm run test:run -w packages/coc-native");
+    const lsp = server.indexOf("ls packages/coc-native/coc-symbols-lsp.*");
+    const front = server.indexOf("ls packages/coc-native/coc-server.*");
+    const serverUpload = server.indexOf("uses: actions/upload-artifact@v4");
+    assert.ok(serverTests !== -1 && serverTests < lsp && serverTests < front, "coc-server verifies both binaries after its tests");
+    assert.ok(lsp < serverUpload && front < serverUpload, "and before the upload");
 });
 
 // Artifact download does not preserve the executable bit. The addon is loaded
@@ -1061,7 +1072,9 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
 
     // CI builds each addon only when its own inputs change.
     const native = jobBlock(ci, 'coc-native');
-    assert.match(native, /run: npm run build:native:core -w packages\/coc-native/);
+    // Pull requests build the addon alone (coc-server builds beside it); a push to main builds all.
+    assert.equal(pkg.scripts['build:native:addon'], 'node scripts/build-native.mjs --addon-only');
+    assert.match(native, /run: npm run build:native:\$\{\{ github\.event_name == 'push' && 'core' \|\| 'addon' \}\} -w packages\/coc-native/);
     assert.match(native, /if: steps\.sdks-cache\.outputs\.cache-hit != 'true'\n\s+run: npm run build:native:sdks -w packages\/coc-native/);
     const caches = stepsOf('coc-native').filter((step) => String(step.uses).startsWith('actions/cache@'));
     const main = caches.find((step) => step.id === 'native-cache');
@@ -1228,7 +1241,7 @@ test("coc-native reuses binaries built from the same sources", () => {
         assert.ok(!cache.with.key.includes(input), `a change to ${input} must not rebuild the Rust`);
     }
     const paths = cache.with.path.trim().split("\n");
-    for (const binary of ["coc-native.*.node", "coc-symbols-lsp.*", "skiff.*.exe", "skiff.darwin-*", "rust/target/debug/skiff"]) {
+    for (const binary of ["coc-native.*.node", "skiff.*.exe", "skiff.darwin-*", "rust/target/debug/skiff"]) {
         assert.ok(paths.includes(`packages/coc-native/${binary}`), `the native cache must hold ${binary}`);
     }
 
@@ -1251,7 +1264,7 @@ test("coc-native reuses binaries built from the same sources", () => {
     const rawNamed = (name) => raw.find((step) => step.name === name);
     const gated = raw.slice(raw.indexOf(rawNamed("Look up a passing N-API run on the same sources")) + 1, raw.indexOf(rawNamed("Verify both native binaries survived the suite")));
     assert.deepEqual(gated.map((step) => step.name), ["Reuse compiled Rust dependencies", "Cache compiled CoC crates", "Compile through sccache", "Build the debug browser helper", "Install dependencies",
-        "Restore dependencies", "Build the addon", "Build the SDK addon", "Build the Intel WKWebView helper", "Check the generated bindings are current",
+        "Restore dependencies", "Build the addon", "Save coc-server for pull requests", "Build the SDK addon", "Build the Intel WKWebView helper", "Check the generated bindings are current",
         "Run N-API boundary and parity tests"]);
     for (const step of gated) {
         if (step.name === "Reuse compiled Rust dependencies") {
@@ -1441,7 +1454,7 @@ test("a pull request's macOS jobs start only after every Linux job passed", { sk
     const linux = gateResults().needs.filter((name) => name !== "macos-go"
         && [].concat(jobOf(name).strategy?.matrix?.os ?? jobOf(name)["runs-on"]).includes("ubuntu-latest"));
     assert.deepEqual([...needsOf("macos-go")].sort(), linux.sort(), "macos-go waits for every Linux job the gate requires");
-    assert.deepEqual(MACOS_JOBS().sort(), ["coc-desktop-test-macos", "coc-native-macos", "coc-test-macos", "forge-test-macos", "native-rust-checks-macos"]);
+    assert.deepEqual(MACOS_JOBS().sort(), ["coc-desktop-test-macos", "coc-native-macos", "coc-server-macos", "coc-test-macos", "forge-test-macos", "native-rust-checks-macos"]);
     for (const name of MACOS_JOBS()) {
         const direct = needsOf(name).includes("macos-go");
         assert.ok(direct || needsOf(name).includes("coc-native-macos"), `${name} must wait for macos-go`);
@@ -1504,7 +1517,8 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     assert.equal(changes.steps.find((step) => step.id === "platforms").env.DRAFT, "${{ github.event.pull_request.draft }}");
     for (const name of FULL_TIER) {
         const gate = addonOf(name);
-        assert.equal(jobOf(name).if, `\${{ !cancelled() && needs.${gate}.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}`, name);
+        const server = gate.replace("coc-native", "coc-server");
+        assert.equal(jobOf(name).if, `\${{ !cancelled() && needs.${gate}.result == 'success' && needs.${server}.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}`, name);
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the tier choice`);
     }
     // build-server only feeds the full tier, so it skips drafts with it; it does
@@ -1651,4 +1665,50 @@ test("the Linux node_modules copy drops musl-only packages, on glibc runners onl
     assert.equal(steps[drop].if, "steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'");
     assert.match(steps[drop].run, /ld-musl-[\s\S]*exit 1/);
     assert.match(steps.find((step) => step.id === "cache").with.key, /'Linux' && 'glibc-'/);
+});
+
+// coc-server (one 172k-line crate) compiled after the addon in coc-native, so
+// every test job waited for the sum (Windows, Dec 25: 4-12 minutes of addon,
+// then 17 of coc-server). It builds in its own job per OS, beside coc-native;
+// a push to main still builds both in coc-native and saves coc-server's binary
+// under the key this job restores.
+test("coc-server builds beside coc-native on every OS, and every server-booting job waits for both", () => {
+    for (const leg of ["coc-server-linux", "coc-server-macos"]) {
+        assert.deepEqual(jobOf(leg).steps, jobOf("coc-server").steps, leg);
+        assert.deepEqual(jobOf(leg).env, jobOf("coc-native").env, leg);
+        assert.ok(gateResults().needs.includes(leg), `the gate requires ${leg}`);
+    }
+    assert.ok(gateResults().needs.includes("coc-server"));
+    assert.equal(jobOf("coc-server-linux").container.image, jobOf("coc-native-linux").container.image);
+    assert.deepEqual(jobOf("coc-server-linux").strategy.matrix, jobOf("coc-native-linux").strategy.matrix);
+    assert.deepEqual(needsOf("coc-server-macos"), needsOf("coc-native-macos"));
+    for (const name of ["coc-server", "coc-server-linux", "coc-server-macos"]) {
+        assert.match(jobOf(name).if, /github\.event_name != 'push'/, `${name} leaves a push to coc-native`);
+        assert.ok(!needsOf(name).some((n) => n.startsWith("coc-native")), `${name} runs beside the addon, not after it`);
+    }
+    const native = stepsOf("coc-native");
+    const save = native.find((step) => step.name === "Save coc-server for pull requests");
+    assert.equal(save.if, "steps.native-cache.outputs.cache-hit != 'true' && github.event_name == 'push'");
+    const steps = stepsOf("coc-server");
+    const restore = steps.find((step) => step.id === "server-cache");
+    assert.equal(restore.with.key, save.with.key, "pull requests restore what main's push saved");
+    assert.equal(restore.with.path, save.with.path);
+    assert.equal(restore.with.key.split("}}-").at(-1), native.find((step) => step.id === "native-cache").with.key.split("}}-").at(-1),
+        "the same sources as the addon's binary cache");
+    const deps = steps.find((step) => step.uses === "Swatinem/rust-cache@v2");
+    assert.equal(deps.with["shared-key"], native.find((step) => step.uses === "Swatinem/rust-cache@v2").with["shared-key"]);
+    assert.equal(deps.with["save-if"], false, "coc-native's push build saves the dependencies of both");
+    const build = steps.find((step) => step.name === "Build coc-server and the symbols language server");
+    assert.match(build.run, /CARGO_BUILD_TARGET=\$\(rustc -vV \| sed -n 's\/\^host: \/\/p'\)/, "the host triple, where napi's build put the dependencies");
+    assert.match(build.run, /npm run build:coc-server -w packages\/coc-native/);
+    // The N-API suite's real-coc-server file runs here, and only here.
+    const own = steps.find((step) => step.name === "Run the coc-server tests");
+    assert.equal(own.run, "npm run test:run -w packages/coc-native -- test/internal-channel.test.ts");
+    assert.equal(native.find((step) => step.name === "Run N-API boundary and parity tests").run,
+        "npm run test:run -w packages/coc-native -- --exclude test/internal-channel.test.ts");
+    for (const name of BOOTS_THE_SERVER) {
+        const server = addonOf(name).replace("coc-native", "coc-server");
+        assert.ok(needsOf(name).includes(server), `${name} must wait for ${server}`);
+        assert.ok(jobOf(name).if.includes(`needs.${server}.result == 'success'`), `${name} must run only once ${server} succeeded`);
+    }
 });

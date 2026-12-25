@@ -50,6 +50,8 @@ test("the CLI reads the API's one-object-per-line output", () => {
 test("a stranded macOS addon also covers the macOS jobs that waited for it", () => {
     assert.deepEqual(strandedJobs([stranded("coc-native-macos (macos-15)")]),
         ["coc-desktop-test-macos", "coc-native-macos", "coc-test-macos", "forge-test-macos"]);
+    assert.deepEqual(strandedJobs([stranded("coc-server-macos (macos-15)")]),
+        ["coc-desktop-test-macos", "coc-server-macos", "coc-test-macos", "forge-test-macos"]);
     assert.deepEqual(strandedJobs([leg("coc-native-macos (macos-15)", "failure", { label: "macos-15" })]), [],
         "a macOS addon that failed for real covers nothing");
 });

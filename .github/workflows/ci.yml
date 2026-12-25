@@ -174,8 +174,8 @@ jobs:
   # addon no longer hides every Linux result. The ci gate still needs them all.
   forge-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' }}
-    needs: [coc-native-linux, changes]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native-linux, coc-server-linux, changes]
     strategy:
       fail-fast: false
       matrix:
@@ -242,8 +242,8 @@ jobs:
   forge-test-windows:
     name: forge-test-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' }}
-    needs: [coc-native, changes]
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native, coc-server, changes]
     strategy:
       fail-fast: false
       matrix:
@@ -253,8 +253,8 @@ jobs:
   forge-test-macos:
     name: forge-test-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && github.event_name != 'push' }}
-    needs: [coc-native-macos, changes]
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native-macos, coc-server-macos, changes]
     strategy:
       fail-fast: false
       matrix:
@@ -359,13 +359,11 @@ jobs:
         with:
           path: |
             packages/coc-native/coc-native.*.node
-            packages/coc-native/coc-symbols-lsp.*
-            packages/coc-native/coc-server.*
             packages/coc-native/skiff.*.exe
             packages/coc-native/skiff.darwin-*
             packages/coc-native/rust/target/debug/skiff
             packages/coc-native/rust/target/debug/skiff.exe
-          key: coc-native-bin-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-bin-v5-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
       # The SDK addon (auth, Teams, WhatsApp bindings) is a function of its own
       # crate, the SDK submodules (not skiff, which the main key covers) and its
@@ -455,9 +453,24 @@ jobs:
         if: (steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true') && runner.os != 'Linux'
         uses: ./.github/actions/node-deps
 
+      # coc-server and the symbols language server compile in the coc-server
+      # jobs beside this one: one 172k-line crate, 17 minutes on Windows after
+      # the addon's 4 to 12 (Dec 25), so every test job waited for the sum.
+      # A push to main builds them here too: nobody waits for it, and it warms
+      # rust-cache and sccache with every crate both jobs compile, and saves
+      # coc-server's binary for pull requests (below).
       - name: Build the addon
         if: steps.native-cache.outputs.cache-hit != 'true'
-        run: npm run build:native:core -w packages/coc-native
+        run: npm run build:native:${{ github.event_name == 'push' && 'core' || 'addon' }} -w packages/coc-native
+
+      - name: Save coc-server for pull requests
+        if: steps.native-cache.outputs.cache-hit != 'true' && github.event_name == 'push'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/coc-server.*
+          key: coc-server-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
       - name: Build the SDK addon
         if: steps.sdks-cache.outputs.cache-hit != 'true'
@@ -484,9 +497,11 @@ jobs:
             exit 1
           fi
 
+      # test/internal-channel.test.ts runs the real coc-server, so it runs in
+      # the coc-server jobs, which have it.
       - name: Run N-API boundary and parity tests
         if: steps.native-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'
-        run: npm run test:run -w packages/coc-native
+        run: npm run test:run -w packages/coc-native -- --exclude test/internal-channel.test.ts
 
       # After the suite, which runs the real `buildSymbolsLsp` here and could
       # delete a binary; `if-no-files-found` only fires when every pattern misses.
@@ -495,8 +510,6 @@ jobs:
         run: |
           ls packages/coc-native/coc-native.*.node >/dev/null
           ls packages/coc-native/coc-native-sdks.*.node >/dev/null
-          ls packages/coc-native/coc-symbols-lsp.* >/dev/null
-          ls packages/coc-native/coc-server.* >/dev/null
           if [ "$RUNNER_OS" = Windows ] && [ "$RUNNER_ARCH" = X64 ]; then
             test -f packages/coc-native/skiff.win32-x64-msvc.exe
           fi
@@ -505,16 +518,14 @@ jobs:
             test -f packages/coc-native/skiff.darwin-x64
           fi
 
-      # The addon is dlopen'd; the symbols language server and skiff helper are
-      # spawned. Downstream jobs need all of them.
+      # The addon is dlopen'd; the skiff helper is spawned. Downstream jobs need
+      # both, and coc-server's artifact (.github/actions/native-artifact).
       - name: Upload the native binaries
         uses: actions/upload-artifact@v4
         with:
           name: coc-native-${{ matrix.os }}
           path: |
             packages/coc-native/*.node
-            packages/coc-native/coc-symbols-lsp.*
-            packages/coc-native/coc-server.*
             packages/coc-native/skiff.*.exe
             packages/coc-native/skiff.darwin-*
           if-no-files-found: error
@@ -581,6 +592,177 @@ jobs:
       matrix:
         os: [macos-15]
     steps: *coc-native-steps
+
+  # coc-server and the symbols language server (one cargo command), beside
+  # coc-native instead of after the addon: the test jobs wait for the longer
+  # of the two, not their sum. Pull requests, manual and nightly runs only: a
+  # push to main builds both in coc-native, which saves the binaries and the
+  # Rust caches this job restores. Same steps on every OS (YAML anchors).
+  coc-server:
+    name: coc-server (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [changes]
+    if: github.event_name != 'push' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.windows == 'true'
+    env: *coc-native-env
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
+    steps: &coc-server-steps
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Trust the workspace
+        shell: bash
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
+
+      - name: Compute the native binary cache key
+        id: native-key
+        shell: bash
+        run: echo "rustc=$(rustc -V | tr -c '[:alnum:].\n' '-')" >> "$GITHUB_OUTPUT"
+
+      # The same sources as coc-native's binary cache; main's push saves it.
+      - name: Reuse coc-server built from the same sources
+        id: server-cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/coc-server.*
+          key: coc-server-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/sdks/connector/**', '!packages/coc-native/sdks/connector/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+
+      - name: Look up a passing run of the coc-server tests on the same sources
+        id: server-tested
+        uses: actions/cache/restore@v5
+        with:
+          path: .server-tested
+          lookup-only: true
+          key: coc-server-tested-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts') }}
+
+      # coc-native's entry from main (saved by its push build), which holds the
+      # dependencies of both cargo commands. This job never saves it.
+      - name: Reuse compiled Rust dependencies
+        if: steps.server-cache.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
+          shared-key: coc-native-release
+          save-if: false
+
+      - name: Cache compiled CoC crates
+        if: steps.server-cache.outputs.cache-hit != 'true'
+        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Compile through sccache
+        if: steps.server-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        run: |
+          {
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_GHA_RW_MODE=$RW_MODE"
+            echo "RUSTC_WRAPPER=sccache"
+            # See coc-native: a release link of coc-server outlasts the
+            # default 10 idle minutes on Windows.
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+          } >> "$GITHUB_ENV"
+
+      # The build scripts import TypeScript; the coc-server tests need vitest.
+      - name: Install dependencies
+        if: (steps.server-cache.outputs.cache-hit != 'true' || steps.server-tested.outputs.cache-hit != 'true') && runner.os == 'Linux'
+        run: npm ci
+
+      - name: Restore dependencies
+        if: (steps.server-cache.outputs.cache-hit != 'true' || steps.server-tested.outputs.cache-hit != 'true') && runner.os != 'Linux'
+        uses: ./.github/actions/node-deps
+
+      # For the host triple, as napi builds the addon: the dependencies
+      # rust-cache restored sit under target/<triple>/release.
+      - name: Build coc-server and the symbols language server
+        if: steps.server-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          CARGO_BUILD_TARGET=$(rustc -vV | sed -n 's/^host: //p')
+          export CARGO_BUILD_TARGET
+          npm run build:coc-server -w packages/coc-native
+
+      # The N-API suite's file that runs the real coc-server.
+      - name: Run the coc-server tests
+        if: steps.server-cache.outputs.cache-hit != 'true' || steps.server-tested.outputs.cache-hit != 'true'
+        run: npm run test:run -w packages/coc-native -- test/internal-channel.test.ts
+
+      # After the tests, before the upload: an upload of two patterns stays
+      # green with one of them missing.
+      - name: Verify both binaries
+        shell: bash
+        run: |
+          ls packages/coc-native/coc-symbols-lsp.* >/dev/null
+          ls packages/coc-native/coc-server.* >/dev/null
+
+      - name: Upload coc-server
+        uses: actions/upload-artifact@v4
+        with:
+          name: coc-server-${{ matrix.os }}
+          path: |
+            packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/coc-server.*
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Record the passing coc-server tests
+        if: steps.server-tested.outputs.cache-hit != 'true'
+        shell: bash
+        run: echo "${{ github.sha }}" > .server-tested
+
+      - name: Save the passing coc-server tests
+        if: steps.server-tested.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .server-tested
+          key: ${{ steps.server-tested.outputs.cache-primary-key }}
+
+  # coc-server's Linux leg, in the image coc-native-linux builds in (glibc).
+  coc-server-linux:
+    name: coc-server (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    container:
+      image: ${{ matrix.container }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    needs: [changes]
+    if: github.event_name != 'push' && needs.changes.outputs.docs_only != 'true'
+    env: *coc-native-env
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        container: [ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm]
+    steps: *coc-server-steps
+
+  # coc-server's macOS leg, held back by macos-go like coc-native-macos.
+  coc-server-macos:
+    name: coc-server-macos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [changes, macos-go]
+    if: ${{ !cancelled() && needs.macos-go.result == 'success' && github.event_name != 'push' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}
+    env: *coc-native-env
+    strategy:
+      matrix:
+        os: [macos-15]
+    steps: *coc-server-steps
 
   # The Rust formatting, lint and crate suites. Nothing downstream needs their
   # output, so they run beside coc-native instead of ahead of the addon build.
@@ -672,7 +854,7 @@ jobs:
   # finished, whatever its result.
   macos-go:
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, lint, native-rust-checks, forge-test, coc-native-linux, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
+    needs: [changes, dependency-security, lint, native-rust-checks, forge-test, coc-native-linux, coc-server-linux, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
     if: ${{ !cancelled() && needs.changes.outputs.macos == 'true' }}
     steps:
       - name: Check that Linux passed
@@ -808,8 +990,8 @@ jobs:
 
   coc-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' }}
-    needs: [coc-native-linux, build-shared, changes]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native-linux, coc-server-linux, build-shared, changes]
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -901,8 +1083,8 @@ jobs:
   coc-test-windows:
     name: coc-test-windows (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_windows == 'true' }}
-    needs: [coc-native, build-shared, changes]
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_windows == 'true' }}
+    needs: [coc-native, coc-server, build-shared, changes]
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -914,8 +1096,8 @@ jobs:
   coc-test-macos:
     name: coc-test-macos (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_macos == 'true' }}
-    needs: [coc-native-macos, build-shared, changes]
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_macos == 'true' }}
+    needs: [coc-native-macos, coc-server-macos, build-shared, changes]
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -984,8 +1166,8 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # Linux only, so it waits for the Linux addon alone.
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native-linux, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-linux, coc-server-linux, changes, build-server]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
       options: --ipc=host
@@ -1056,8 +1238,8 @@ jobs:
   # The same browser tests on a coc-server without a Node server. Nightly, or by hand.
   e2e-without-node:
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    needs: [coc-native-linux, build-server]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    needs: [coc-native-linux, coc-server-linux, build-server]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
       options: --ipc=host
@@ -1074,8 +1256,8 @@ jobs:
   # The other jobs turn on only what a test is about. Nightly, or by hand.
   everything-in-rust:
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    needs: [coc-native-linux, build-server]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    needs: [coc-native-linux, coc-server-linux, build-server]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -1105,8 +1287,8 @@ jobs:
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native-linux, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-linux, coc-server-linux, changes, build-server]
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -1173,8 +1355,8 @@ jobs:
   coc-serve-smoke-windows:
     name: coc-serve-smoke-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native, coc-server, changes, build-server]
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -1184,8 +1366,8 @@ jobs:
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native-linux, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-linux, coc-server-linux, changes, build-server]
     strategy:
       fail-fast: false
       matrix:
@@ -1294,8 +1476,8 @@ jobs:
   coc-desktop-test-windows:
     name: coc-desktop-test-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native, coc-server, changes, build-server]
     strategy:
       fail-fast: false
       matrix:
@@ -1305,8 +1487,8 @@ jobs:
   coc-desktop-test-macos:
     name: coc-desktop-test-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native-macos, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-macos, coc-server-macos, changes, build-server]
     strategy:
       fail-fast: false
       matrix:
@@ -1316,8 +1498,8 @@ jobs:
   docker-build-smoke:
     runs-on: ubuntu-latest
     # Linux only, so it waits for the Linux addon alone.
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [coc-native-linux, changes]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-linux, coc-server-linux, changes]
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -1396,8 +1578,8 @@ jobs:
   # The suites skip themselves where COC_WSL_DISTRO is not set.
   wsl-sandbox-test:
     runs-on: windows-latest
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
-    needs: [coc-native, changes]
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
+    needs: [coc-native, coc-server, changes]
     timeout-minutes: 30
     env:
       COC_WSL_DISTRO: Ubuntu-24.04
@@ -1444,7 +1626,7 @@ jobs:
   ci:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos && 'ci-without-macos' || 'ci' }}
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, native-rust-checks, native-rust-checks-macos, macos-go, lint, forge-test, forge-test-windows, forge-test-macos, coc-native-linux, coc-native, coc-native-macos, build-shared, build-server, coc-test, coc-test-windows, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-serve-smoke-windows, coc-desktop-test, coc-desktop-test-windows, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
+    needs: [changes, dependency-security, native-rust-checks, native-rust-checks-macos, macos-go, lint, forge-test, forge-test-windows, forge-test-macos, coc-native-linux, coc-server-linux, coc-native, coc-server, coc-native-macos, coc-server-macos, build-shared, build-server, coc-test, coc-test-windows, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-serve-smoke-windows, coc-desktop-test, coc-desktop-test-windows, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
     if: always()
     permissions:
       actions: read
