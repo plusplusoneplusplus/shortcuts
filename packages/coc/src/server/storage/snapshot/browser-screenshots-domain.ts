@@ -1,5 +1,4 @@
-import { deleteStorageDirectories, listStorageRepoFiles } from '@plusplusoneplusplus/coc-native';
-import { PAGE_COMMENTS_DIR } from '../../comments/page-comments';
+import { deleteStorageDirectories, listStorageRepoFiles, PAGE_COMMENTS_DIR } from '@plusplusoneplusplus/coc-native';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';
 
 /** Machine-local screenshots and page comments (with their screenshots) participate in wipe, not export or import. */

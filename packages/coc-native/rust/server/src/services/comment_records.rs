@@ -18,7 +18,7 @@ use coc_native_core::schedules::js_trim;
 use coc_native_core::storage_snapshot::json::{utf16, ObjectBuilder};
 use prost_types::Timestamp;
 
-use super::{Answer, Code, Codec, ConnectError};
+use super::{failed, Answer, Code, Codec, ConnectError};
 use crate::json;
 
 /// Fields of a comment's record that are not part of `Comment.data`.
@@ -89,10 +89,9 @@ impl Target {
             return Err(invalid("target.kind is required"));
         }
         let kind = kind_in(&ws, &target.kind)?;
-        // Node puts params that a kind does not know in the ids.
         let known = |name: &String| kind == Kind::Diff || (kind == Kind::Note && name == ROOT);
-        if !target.params.keys().all(known) {
-            return Err(Answer::Decline);
+        if let Some(name) = target.params.keys().filter(|name| !known(name)).min() {
+            return Err(unknown_param(name, kind));
         }
         let key = Some(target.key).filter(|key| !key.is_empty());
         Ok(Target { ws, kind, key, params: target.params.into_iter().collect() })
@@ -135,6 +134,10 @@ fn kind_in(ws: &str, name: &str) -> Result<Kind, Answer> {
         let kinds = Kind::ALL.map(Kind::as_str).join(", ");
         invalid(format!("Invalid or missing kind (expected {kinds})"))
     })
+}
+
+fn unknown_param(name: &str, kind: Kind) -> Answer {
+    invalid(format!("{} comments have no target param {name}", kind.as_str()))
 }
 
 pub fn check(ws: &str, kind: Kind, key: Option<&str>) -> Result<(), Answer> {
@@ -182,9 +185,9 @@ impl Named {
         let reply_id = parts.get(5).map(|_| filled(5)).transpose()?;
         let kind = kind_in(ws, kind)?;
         let root = params.get(ROOT).and_then(|root| root.as_str());
-        // Node puts params that a kind does not know in the ids.
-        if params.len() != usize::from(root.is_some()) || (root.is_some() && kind != Kind::Note) {
-            return Err(Answer::Decline);
+        let known = |name: &str| kind == Kind::Note && name == ROOT && root.is_some();
+        if let Some(name) = params.keys().find(|name| !known(name)) {
+            return Err(unknown_param(name, kind));
         }
         let (ws, key, root) = (ws.to_owned(), key.to_owned(), root.map(str::to_owned));
         Ok(Named {
@@ -231,11 +234,12 @@ pub struct WireComment {
 }
 
 impl WireComment {
-    /// Declines a record Node's `String(...)` and `new Date(...)` would read
-    /// in ways of their own; the store writes none.
+    /// The store writes text and ISO times; anything else that a file holds
+    /// is shown as text, and a time that is none is left out.
     pub fn of(place: &Place, record: &JsJson) -> Result<WireComment, Answer> {
-        let JsJson::Obj(fields) = record else { return Err(Answer::Decline) };
-        let comment_id = text(record, "id")?;
+        let damaged = |what: &str| failed("reading the comments", what);
+        let JsJson::Obj(fields) = record else { return Err(damaged("a comment is no object")) };
+        let comment_id = string(record, "id");
         let Place { ws, kind, key, root } = place;
         let project = ws.starts_with("group-");
         let target = CommentTarget {
@@ -258,43 +262,43 @@ impl WireComment {
         let replies = match record.get("replies") {
             None | Some(JsJson::Null) => &[][..],
             Some(JsJson::Arr(replies)) => replies,
-            Some(_) => return Err(Answer::Decline),
+            Some(_) => return Err(damaged("the replies of a comment are no list")),
         };
         let replies = replies
             .iter()
             .map(|reply| {
-                let reply_id = text(reply, "id")?;
-                Ok(WireComment {
+                let reply_id = string(reply, "id");
+                WireComment {
                     place: place.clone(),
                     message: Comment {
                         id: id_of(Some(&reply_id)),
                         parent_id: id.clone(),
                         target: Some(target.clone()),
-                        author: string(reply, "author")?,
-                        text: string(reply, "text")?,
+                        author: string(reply, "author"),
+                        text: string(reply, "text"),
                         is_ai: reply.get("isAI") == Some(&JsJson::Bool(true)),
-                        created_at: time(reply, "createdAt")?,
-                        updated_at: time(reply, "updatedAt")?,
+                        created_at: time(reply, "createdAt"),
+                        updated_at: time(reply, "updatedAt"),
                         ..Default::default()
                     },
                     data: None,
                     replies: Vec::new(),
                     reply_id: Some(reply_id),
-                })
+                }
             })
-            .collect::<Result<_, Answer>>()?;
+            .collect();
         let data =
             fields.iter().filter(|(key, _)| !OWN_FIELDS.iter().any(|own| utf16(own) == *key));
         // As `JSON.stringify` leaves it: no -0, no infinities.
         let data = JsJson::Obj(data.cloned().collect()).stringify();
         Ok(WireComment {
             place: place.clone(),
-            data: Some(JsJson::parse(&data).map_err(|_| Answer::Decline)?),
+            data: Some(JsJson::parse(&data).map_err(|_| damaged("a comment is not JSON"))?),
             message: Comment {
                 id,
                 target: Some(target),
-                created_at: time(record, "createdAt")?,
-                updated_at: time(record, "updatedAt")?,
+                created_at: time(record, "createdAt"),
+                updated_at: time(record, "updatedAt"),
                 ..Default::default()
             },
             replies,
@@ -330,32 +334,17 @@ impl WireComment {
     }
 }
 
-/// A string field of a record, empty when there is none.
-fn string(record: &JsJson, key: &str) -> Result<String, Answer> {
+/// A field of a record as text, empty when there is none.
+fn string(record: &JsJson, key: &str) -> String {
     match record.get(key) {
-        None | Some(JsJson::Null) => Ok(String::new()),
-        Some(value) => value
-            .as_units()
-            .and_then(|units| String::from_utf16(units).ok())
-            .ok_or(Answer::Decline),
+        None | Some(JsJson::Null) => String::new(),
+        Some(value) => value.as_units().map_or_else(|| value.stringify(), String::from_utf16_lossy),
     }
 }
 
-/// A non-empty string field of a record.
-fn text(record: &JsJson, key: &str) -> Result<String, Answer> {
-    Some(string(record, key)?).filter(|text| !text.is_empty()).ok_or(Answer::Decline)
-}
-
-/// A time field: an ISO instant, or nothing.
-fn time(record: &JsJson, key: &str) -> Result<Option<Timestamp>, Answer> {
-    let Some(value) = record.get(key) else { return Ok(None) };
-    let units = value.as_units().ok_or(Answer::Decline)?;
-    let text = String::from_utf16(units).map_err(|_| Answer::Decline)?;
-    // `Date.toISOString()`, the only form the store writes.
-    if text.len() != "2026-01-01T00:00:00.000Z".len() || !text.ends_with('Z') {
-        return Err(Answer::Decline);
-    }
-    text.parse().map(Some).map_err(|_| Answer::Decline)
+/// A time field; `None` for text that is no instant.
+fn time(record: &JsJson, key: &str) -> Option<Timestamp> {
+    String::from_utf16(record.get(key)?.as_units()?).ok()?.parse().ok()
 }
 
 /// A message written field by field, in field number order, in the request's

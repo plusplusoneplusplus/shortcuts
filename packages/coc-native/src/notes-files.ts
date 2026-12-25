@@ -2,8 +2,6 @@
  * What a workspace's notes keep beside their text, in Rust
  * (`rust/core/src/notes_files`, `rust/core/src/store/note_chat.rs`):
  *
- * - comments: a note's `.comments.json`, both file versions, and which notes
- *   a workspace may annotate ({@link readNoteComments});
  * - attachments: images and PDFs ({@link saveNoteAttachment});
  * - chats bound to notes ({@link NoteChatBindingStore}) and the note paths
  *   they are keyed on;
@@ -14,16 +12,14 @@
  * JavaScript fallback.
  */
 
-import * as crypto from 'crypto';
 import * as os from 'os';
-import type { CommentErrorResult, CommentMutation, CommentMutationResult } from './comments';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 const FUNCTIONS = [
-    'readNoteCommentsJson', 'addNoteCommentJson', 'mutateNoteCommentJson', 'newNoteCommentJson', 'saveNoteAttachment', 'noteAttachmentFile',
+    'saveNoteAttachment', 'noteAttachmentFile',
     'normalizeNotePath', 'notePathSection', 'NativeNoteChatBindingsHandle', 'NativeNoteSearchScopes',
 ] as const;
 
@@ -52,55 +48,6 @@ export class NoteRequestError extends Error {
 
 function refuse({ error, statusCode }: { error?: string; statusCode?: number }): void {
     if (typeof error === 'string') throw new NoteRequestError(error, statusCode ?? 400);
-}
-
-// ── Comments ────────────────────────────────────────────────────────────────
-
-/** Anchor that locates a comment within a note's text. */
-export interface TextAnchor {
-    /** The exact text that was highlighted when the comment was created. */
-    quotedText: string;
-    /** ~50 characters of context before the highlighted text. */
-    prefix: string;
-    /** ~50 characters of context after the highlighted text. */
-    suffix: string;
-}
-
-/**
- * A note's comments, oldest version 1 threads converted to the shared comment
- * shape. `notePath` is relative to the root, or absolute on the default root.
- * Throws {@link NoteRequestError} when the root or the note is not allowed.
- */
-export async function readNoteComments<C extends object>(request: NoteRootRequest, notePath: string): Promise<C[]> {
-    return commentsAnswer(await loadNativeNotesFiles().readNoteCommentsJson(request, os.homedir(), notePath));
-}
-
-function commentsAnswer<T>(read: Bindings.NoteCommentsRead): T {
-    refuse(read);
-    // Not JSON: parse it here so the error is the engine's own.
-    return JSON.parse(read.commentsJson ?? read.invalidText ?? '');
-}
-
-/** Add a comment to a note, in one step: coc-server can change the same file. */
-export async function addNoteComment(request: NoteRootRequest, notePath: string, comment: object): Promise<void> {
-    commentsAnswer(await loadNativeNotesFiles().addNoteCommentJson(request, os.homedir(), notePath, JSON.stringify(comment)));
-}
-
-/** `mutateComments` on one of a note's comments, in one step. */
-export async function mutateNoteComment<C extends object>(
-    request: NoteRootRequest,
-    notePath: string,
-    commentId: string,
-    mutation: CommentMutation,
-): Promise<Omit<CommentMutationResult<C>, 'comments' | 'index'> | CommentErrorResult> {
-    return commentsAnswer(await loadNativeNotesFiles().mutateNoteCommentJson(
-        request, os.homedir(), notePath, commentId, JSON.stringify(mutation), new Date().toISOString(),
-    ));
-}
-
-/** A new open comment from a request body, or what the body is missing. */
-export function newNoteComment<C extends object>(body: object): C | { error: string } {
-    return JSON.parse(loadNativeNotesFiles().newNoteCommentJson(JSON.stringify(body), crypto.randomUUID(), new Date().toISOString()));
 }
 
 // ── Attachments ─────────────────────────────────────────────────────────────

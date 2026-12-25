@@ -1,4 +1,4 @@
-/** Starting the chat of "Resolve with AI", for this server's comment kinds and coc-server's (`front-registration.ts`). */
+/** Starting the chat of "Resolve with AI" for coc-server (`front-registration.ts`). */
 import { type CommentErrorResult, type CommentResolutionRun, enqueueCommentResolution } from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 

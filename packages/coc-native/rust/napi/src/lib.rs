@@ -38,7 +38,6 @@ mod codex_client;
 mod codex_items;
 mod codex_rollout;
 mod codex_service;
-mod comment_resolution;
 mod comments;
 mod config_file;
 mod connector;

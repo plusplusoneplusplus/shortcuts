@@ -86,7 +86,7 @@ impl Service {
             let comments = store.read(&named.place)?;
             let comment = find(&comments, &named.comment_id)
                 .ok_or_else(|| refused(404, "Comment not found"))?;
-            // One this front cannot answer goes to Node before the AI is asked.
+            // One that cannot be shown is refused before the AI is asked.
             WireComment::of(&named.place, comment)?;
             let subject = match named.place.kind {
                 Kind::Page => return Err(invalid("Page comments are sent to their chat")),
