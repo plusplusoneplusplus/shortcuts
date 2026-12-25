@@ -363,7 +363,7 @@ impl FileBlame {
 
 /// `/^([0-9a-f]{40}(?:[0-9a-f]{24})?) \d+ \d+/`: the commit hash of a
 /// porcelain header line.
-fn header_hash(line: &str) -> Option<&str> {
+pub(crate) fn header_hash(line: &str) -> Option<&str> {
     let bytes = line.as_bytes();
     let hex = bytes.iter().take_while(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')).count();
     let digits = |from: usize| {
