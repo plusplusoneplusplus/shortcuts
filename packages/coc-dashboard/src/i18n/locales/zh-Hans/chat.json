@@ -1109,6 +1109,7 @@
     "noOutput": "（无输出）",
     "countThreads": "{{count}} 个线程",
     "resultsFrom": "结果来自",
+    "countMessagesFromOrchestrator_other": "来自编排器的 {{count}} 条消息",
     "hideResults": "隐藏结果",
     "showResults": "显示结果",
     "dismissed": "已忽略",
