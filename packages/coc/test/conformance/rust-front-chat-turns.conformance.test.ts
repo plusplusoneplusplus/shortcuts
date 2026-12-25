@@ -1462,7 +1462,7 @@ describe.skipIf(why !== undefined).each([
         expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
         const next = await host.create('hello', ChatMode.AUTOPILOT);
         await until(() => expect(host.chat(next)?.status).toBe('completed'));
-        await host.settled(id, 'failed', 1);
+        await host.settled(id, 'failed', 2);
         expect(host.turns(id)[1].streaming).toBeFalsy();
     }, 60_000);
 });
