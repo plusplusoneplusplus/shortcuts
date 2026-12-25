@@ -842,7 +842,7 @@ impl Repo {
             "cherry-pick" => Ok(Stopped::CherryPick),
             "revert" => Ok(Stopped::Revert),
             _ => {
-                let message = "No merge or rebase is in progress";
+                let message = "No Git operation is in progress";
                 Err(ConnectError::new(Code::FailedPrecondition, message).into())
             }
         }
