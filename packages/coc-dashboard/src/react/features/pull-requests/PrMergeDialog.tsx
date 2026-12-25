@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui/Button';
-import { tr } from '../../../i18n';
+import { tr, type MessageKey } from '../../../i18n';
 import { MERGE_METHODS, type MergeMethod } from './pr-merge-utils';
 
-const METHOD_LABELS: Record<MergeMethod, string> = {
+const METHOD_LABELS: Record<MergeMethod, MessageKey> = {
     squash: 'pullRequests.squashAndMerge',
     merge: 'pullRequests.mergeCommit',
     rebase: 'pullRequests.rebaseAndMerge',

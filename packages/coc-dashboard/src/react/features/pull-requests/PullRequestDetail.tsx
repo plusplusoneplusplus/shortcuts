@@ -45,7 +45,7 @@ import type { PrDetailTab } from '../../types/dashboard';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { useReviewTestingEnabled } from '../../hooks/feature-flags/useReviewTestingEnabled';
 import { useDismiss } from '../../hooks/ui/useDismiss';
-import { tr } from '../../../i18n';
+import { tr, type MessageKey } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 
 export interface PullRequestDetailProps {
@@ -69,7 +69,7 @@ const TAB_DEFINITIONS: Array<{ id: PrDetailTab; label: string }> = [
     { id: 'checks',   label: tr('pullRequests.checks') },
 ];
 
-const MERGE_BLOCK_TEXT: Record<MergeBlock, string> = {
+const MERGE_BLOCK_TEXT: Record<MergeBlock, MessageKey> = {
     notOpen: 'pullRequests.mergeBlockedNotOpen',
     draft: 'pullRequests.mergeBlockedDraft',
     conflicts: 'pullRequests.mergeBlockedConflicts',
