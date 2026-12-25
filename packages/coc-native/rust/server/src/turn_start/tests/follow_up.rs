@@ -285,15 +285,6 @@ async fn a_turn_that_failed_unseen_says_so_in_its_chat() {
 #[tokio::test]
 async fn a_message_that_cannot_run_fails_its_chat() {
     let server = server(json!({}));
-    let gate = json!({ "prGate": { "url": "https://example.com/pull/1" } });
-    let task = server.start(message("go", json!({})), gate).await;
-    let line = server.run(&task).line().await;
-    assert_eq!(line["outcome"], "failed");
-    let message = line["message"].as_str().unwrap();
-    assert!(message.contains("without Node"), "{message}");
-    assert_eq!(server.turns_of()[2]["content"], format!("Error: {message}"));
-    assert_eq!(server.stored()["status"], "failed");
-
     let missing = json!({ "processId": "queue_none", "prompt": "go" });
     let task = server.start(missing, json!({})).await;
     let line = server.run(&task).line().await;

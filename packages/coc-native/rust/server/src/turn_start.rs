@@ -9,12 +9,13 @@
 //! the turn over. Then it waits for the turn's end, and settles a chat whose turn
 //! ended without saying so in the database. What a later message of a chat needs
 //! before and after its turn is in `follow_up`; a task that runs a script is in
-//! `script`.
+//! `script`; what a plan needs whose repo waits for its pull request is in
+//! `plan_gate`.
 //!
-//! What it cannot do yet fails the task and says so: dreams, and the pull
-//! request gate of plans.
+//! What it cannot do yet fails the task and says so: dreams.
 
 mod follow_up;
+mod plan_gate;
 mod script;
 
 pub(crate) use follow_up::came_since;
@@ -212,7 +213,7 @@ impl TurnStarts {
     ) {
         let end = match self.0.started(body) {
             Some(started) => {
-                let end = self.0.run(&started, &lines, &changed).await;
+                let end = self.0.run_gated(&started, &lines, &changed).await;
                 self.0.clean(&started);
                 changed(&started.chat);
                 end
@@ -640,14 +641,17 @@ fn update(database: &Database, chat: &str, fields: Vec<(&'static str, Js)>) -> S
     update_process_json(database, chat, &updates, &keys).map(drop)
 }
 
+/// The folder that the chat of `payload` works in; its queue's is `folder`.
+fn working_folder<'a>(payload: &'a Js, folder: &'a str) -> &'a str {
+    let own = ["workingDirectory", "folderPath"].map(|key| text(payload, key));
+    own.into_iter().find(|own| !own.is_empty()).unwrap_or(folder)
+}
+
 /// The record and the first turns of the chat of `task`.
 fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Plan, String> {
     let (payload, asked) = (task.prop("payload"), task.prop("config"));
     let context = payload.prop("context");
     let (task_value, payload_value) = (to_value(task), to_value(&payload));
-    if object(&asked, "prGate").is_some() {
-        return Err(needs_node("plans that wait for a pull request"));
-    }
     let control = task.prop("botControl");
     let (repo, workspace) = (text(task, "repoId"), text(&payload, "workspaceId"));
     if control.truthy() && (repo.is_empty() || workspace != repo) {
@@ -769,8 +773,7 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
     };
     turns.push(first);
 
-    let own = ["workingDirectory", "folderPath"].map(|key| text(&payload, key));
-    let folder = own.into_iter().find(|own| !own.is_empty()).unwrap_or(folder);
+    let folder = working_folder(&payload, folder);
     let window = agent_rules::run("model.contextWindow", &Js::obj(vec![("model", model)]));
     let record = vec![
         ("type", task.prop("type")),
