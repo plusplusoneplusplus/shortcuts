@@ -115,7 +115,7 @@ describe('sandbox limits', () => {
         expect((await make(URL_SMALL)).status).toBe('ready');
         const big = await make(URL_BIG);
         expect(big.status).toBe('failed');
-        expect(big.error).toMatch(/^Not enough disk space: the checkouts need .* must stay free \(Admin > Sandboxes\)$/);
+        expect(big.error).toMatch(/^Not enough disk space: 0\.00 GB is free at .+, but 0\.00 GB must stay free \(Admin > Sandboxes\)$/);
         expect(fs.existsSync(path.join(big.rootPath, 'big'))).toBe(false);
     });
 

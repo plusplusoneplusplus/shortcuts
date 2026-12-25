@@ -584,11 +584,13 @@ impl<'a> BranchService<'a> {
     fn read_upstream_config(&self) -> Result<Upstream, String> {
         let detached = || "Cannot fetch or pull while HEAD is detached".to_owned();
         if !self.wsl() {
-            let config = self
-                .ensure_safe_directory()
-                .ok()
-                .and_then(|()| upstream_config(&self.path()).ok())
-                .flatten()
+            let path = self.path();
+            if !path.exists() {
+                return Err(format!("The folder {} no longer exists", path.display()));
+            }
+            self.ensure_safe_directory()?;
+            let config = upstream_config(&path)
+                .map_err(|_| format!("{} is not a Git repository", path.display()))?
                 .filter(|c| !c.branch_name.is_empty())
                 .ok_or_else(detached)?;
             return Ok(Upstream {
@@ -600,7 +602,13 @@ impl<'a> BranchService<'a> {
         let branch_name = self
             .git(&["symbolic-ref", "--quiet", "--short", "HEAD"])
             .map(|o| js_trim(&o).to_owned())
-            .map_err(|_| detached())?;
+            .map_err(|_| {
+                if self.git(&["rev-parse", "--git-dir"]).is_err() {
+                    format!("{} is not a Git repository", self.repo_root)
+                } else {
+                    detached()
+                }
+            })?;
         if branch_name.is_empty() {
             return Err(detached());
         }
