@@ -259,12 +259,9 @@ fn put(node_modules: &Path, target: &Path, tarball: &[u8]) -> Result<(), String>
 }
 
 /// A package tarball's files, without its first folder (`package/`), in `dest`.
-pub fn unpack(tarball: &[u8], dest: &Path) -> Result<(), String> {
-    let mut gunzipped = Vec::new();
-    flate2::read::GzDecoder::new(tarball)
-        .read_to_end(&mut gunzipped)
-        .map_err(|error| format!("the tarball is not gzip: {error}"))?;
-    let mut archive = tar::Archive::new(gunzipped.as_slice());
+/// It is read as it is unpacked: a server archive is large.
+pub fn unpack(tarball: impl Read, dest: &Path) -> Result<(), String> {
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(tarball));
     std::fs::create_dir_all(dest).map_err(|error| format!("{}: {error}", dest.display()))?;
     let entries = archive.entries().map_err(|error| format!("the tarball: {error}"))?;
     for entry in entries {

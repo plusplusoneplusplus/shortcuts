@@ -111,7 +111,7 @@ test("the server archive has what coc-server reads, and no Node server", t => {
     write(`${dist}/server/core/build-info.js`, 'exports.BUILD_VERSION = exports.BUILD_COMMIT = void 0;\nexports.BUILD_VERSION = "1.2.3";\n');
     for (const file of ["index.js", "server/spa/client/dist/bundle.js", "server/spa/client/dist/bundle.js.map", "server/canvas-extensions/coc-sdk-resolver.mjs", "server/canvas-extensions/tool-script-adapter.mjs"]) {write(`${dist}/${file}`);}
     write("packages/forge/resources/bundled-skills/a/SKILL.md");
-    write("LICENSE");
+    for (const file of ["LICENSE", "scripts/coc-server.service"]) {write(file);}
     for (const name of ["coc-server", "coc-symbols-lsp"]) {write(`packages/coc-native/prebuilt/linux-x64-gnu/${name}.linux-x64-gnu`);}
     for (const name of ["@github/copilot-sdk-linux-x64", "@openai/codex", "@openai/codex/node_modules/@openai/codex-linux-x64"]) {write(`node_modules/${name}/package.json`);}
     // The SDK brings one of its dependencies in its own folder.
@@ -134,6 +134,7 @@ test("the server archive has what coc-server reads, and no Node server", t => {
         "LICENSE",
         "coc",
         "coc-symbols-lsp",
+        "coc.service",
         "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/package.json",
         "node_modules/@github/copilot-sdk-linux-x64/package.json",
         "node_modules/@github/copilot-sdk/node_modules/own/package.json",

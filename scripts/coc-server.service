@@ -1,0 +1,45 @@
+# systemd unit for CoC from a server archive, which needs no Node and no repo.
+# (scripts/coc.service.template is for CoC built from the repo.)
+#
+# Install:
+#   1. Unpack the archive where CoC should live, and link the version in use:
+#        sudo mkdir -p /opt/coc && sudo chown <USER> /opt/coc
+#        tar -xzf coc-server-<version>-<system>.tar.gz -C /opt/coc
+#        ln -s coc-server-<version>-<system> /opt/coc/current
+#   2. Copy this file to /etc/systemd/system/coc.service and replace <USER> with
+#      the user that runs CoC, never root.
+#   3. sudo systemctl daemon-reload && sudo systemctl enable --now coc
+#
+# Update, as <USER>:
+#        /opt/coc/current/coc update <archive or its web address> --sha256 <hash>
+#      Then restart CoC in Settings, or: sudo systemctl restart coc
+#
+# Logs: journalctl -u coc -f
+#
+# CoC listens on 127.0.0.1:4000. Don't open that port in a firewall; reach it
+# over SSH: ssh -N -L 4000:localhost:4000 <USER>@<SERVER>
+
+[Unit]
+Description=CoC Server
+After=network.target
+
+[Service]
+Type=simple
+User=<USER>
+ExecStart=/opt/coc/current/coc serve --no-open
+
+# systemd reads no shell profile. Name here where the tools are that agents use
+# and that are not in the system's folders, such as a Node in the home folder:
+#Environment=PATH=/home/<USER>/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+# CoC ends with 75 when it is asked to restart, which starts the version that
+# `current` names by then. 2 and 78 are settings only a person can put right.
+Restart=on-failure
+RestartSec=1s
+RestartPreventExitStatus=2 78
+
+# Running turns get time to finish.
+TimeoutStopSec=120s
+
+[Install]
+WantedBy=multi-user.target

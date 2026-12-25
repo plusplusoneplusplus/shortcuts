@@ -416,7 +416,7 @@ mod tests {
 
     fn parsed(line: &str) -> Outcome {
         let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
-        parse(&program("1.2.3"), &words, (None, None))
+        parse(&program("1.2.3", false), &words, (None, None))
     }
 
     fn command(line: &str) -> Parsed {

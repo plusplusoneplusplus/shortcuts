@@ -239,7 +239,8 @@ async fn what_it_cannot_resolve_fails_with_the_reason() {
 #[test]
 fn a_tarball_path_outside_its_package_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    let error = unpack(&pack_raw("package/../../escape.txt"), &dir.path().join("p")).unwrap_err();
+    let error =
+        unpack(pack_raw("package/../../escape.txt").as_slice(), &dir.path().join("p")).unwrap_err();
     assert!(error.contains("outside its package"), "{error}");
     assert!(!dir.path().join("escape.txt").exists());
 }
