@@ -1,5 +1,6 @@
 import type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEndReason, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 import { estimateDataUrlBytes } from '../../features/chat/utils/screenshotAttachment';
+import { randomId } from '../../utils/randomId';
 import { tr } from '../../../i18n';
 export type { BrowserAnnotationDeliveryEvent, BrowserAnnotationEvent, BrowserAnnotationImage, BrowserAnnotationSelection, BrowserPin, BrowserPinsCommand, BrowserPinsReport } from '@plusplusoneplusplus/coc-shared/coc';
 
@@ -45,7 +46,7 @@ export class BrowserAnnotationSession {
 
     constructor(private readonly bridge: DesktopBrowserAnnotation, viewId: string, sessionKey: string,
         private readonly notify: (event: BrowserAnnotationNotification) => void) {
-        this.identity = Object.freeze({ viewId, sessionKey, requestId: crypto.randomUUID() });
+        this.identity = Object.freeze({ viewId, sessionKey, requestId: randomId() });
     }
 
     start(): Promise<boolean> {

@@ -17,6 +17,7 @@ import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenot
 import type { ClientSideNote } from '../../../chat/quick-ask/types';
 import { captureRegion, type RegionCapture, type RegionViewportBox } from './paperRegionCapture';
 import { tr } from '../../../../../i18n';
+import { randomId } from '../../../../utils/randomId';
 
 export interface PdfRegionAskLayerProps {
     /** The pdf.js render container whose page canvases the box is cropped from. */
@@ -25,16 +26,7 @@ export interface PdfRegionAskLayerProps {
     workspaceId?: string;
 }
 
-function newId(): string {
-    try {
-        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-            return crypto.randomUUID();
-        }
-    } catch {
-        /* ignore */
-    }
-    return 'tmp-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
+const newId = randomId;
 
 function labelFor(text: string): string {
     const collapsed = text.replace(/\s+/g, ' ').trim();

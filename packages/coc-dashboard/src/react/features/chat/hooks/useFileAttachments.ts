@@ -3,6 +3,7 @@ import type { ChatAttachment, AttachmentPayload } from '../../../types/attachmen
 import { MAX_FILE_SIZE, MAX_ATTACHMENTS, MAX_FILE_SIZE_LABEL, getAttachmentCategory } from '../../../types/attachments';
 import { canCompressChatImageForLlm, compressChatImageForLlm } from '../utils/chatImageCompression';
 import { buildScreenshotAttachment } from '../utils/screenshotAttachment';
+import { randomId } from '../../../utils/randomId';
 import { tr } from '../../../../i18n';
 
 export interface UseFileAttachmentsResult {
@@ -78,7 +79,7 @@ export function useFileAttachments(maxAttachments: number = MAX_ATTACHMENTS): Us
                 const mimeType = file.type || 'application/octet-stream';
                 const category = getAttachmentCategory(mimeType, file.name);
                 const baseAttachment: ChatAttachment = {
-                    id: crypto.randomUUID(),
+                    id: randomId(),
                     name: file.name,
                     mimeType,
                     size: file.size,

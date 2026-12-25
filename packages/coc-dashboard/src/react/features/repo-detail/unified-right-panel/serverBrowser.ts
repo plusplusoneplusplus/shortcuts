@@ -10,6 +10,7 @@ import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRe
 import { getWsPath } from '../../../utils/config';
 import { getRemoteServers } from '../../../utils/serverRegistry';
 import { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
+import { randomId } from '../../../utils/randomId';
 import { tr } from '../../../../i18n';
 
 export interface ServerBrowserChat {
@@ -92,7 +93,7 @@ export class ServerBrowserConnection {
     /** Opens `url` signed in with `cookies`, in a window only this dashboard sees. `viewId` names the request. */
     share(viewId: string, url: string, cookies: BrowserStreamCookie[]): Promise<void> {
         const key = chatKey(this.chat);
-        const secret = signInKeys.get(key) ?? crypto.randomUUID();
+        const secret = signInKeys.get(key) ?? randomId();
         signInKeys.set(key, secret);
         return new Promise((resolve, reject) => {
             let waiting = true;

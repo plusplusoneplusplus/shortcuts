@@ -274,5 +274,19 @@ describe('TerminalView', () => {
             expect(createdPanel.getAttribute('data-connection-mode')).toBe('create');
             expect(screen.getByTestId('terminal-tab-title-client-tab-id').textContent).toBe('Terminal 1');
         });
+
+        it('opens a new terminal when randomUUID is unavailable', async () => {
+            const fetchMock = mockFetchSessions([]);
+            const getRandomValues = vi.fn((bytes: Uint8Array) => {
+                bytes.fill(0x12);
+                return bytes;
+            });
+            vi.stubGlobal('crypto', { getRandomValues });
+            render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
+            await waitFor(() => expect(callsTo(fetchMock, LIST)).not.toHaveLength(0));
+            fireEvent.click(screen.getByTestId('terminal-new-btn'));
+            expect(screen.getByTestId('mock-terminal-panel-12121212-1212-4212-9212-121212121212')).toBeTruthy();
+            expect(getRandomValues).toHaveBeenCalledOnce();
+        });
     });
 });

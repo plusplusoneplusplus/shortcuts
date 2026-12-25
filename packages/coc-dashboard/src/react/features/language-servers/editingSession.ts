@@ -10,17 +10,11 @@
  * still gives one id per JS realm.
  */
 
+import { randomId } from '../../utils/randomId';
+
 const STORAGE_KEY = 'coc.languageServers.editingSessionId';
 
 let fallbackId: string | null = null;
-
-function randomId(): string {
-    const cryptoLike = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-    if (typeof cryptoLike?.randomUUID === 'function') {
-        return cryptoLike.randomUUID();
-    }
-    return `es-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-}
 
 /** The stable id for this browser tab. Created on first use. */
 export function getEditingSessionId(): string {

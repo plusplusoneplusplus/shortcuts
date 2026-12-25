@@ -60,6 +60,7 @@ import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
 import { isShellRouteHash } from './features/projects-shell/projectPageLinks';
 import { repoClient } from './repos/projectRepos';
 import { tr } from '../i18n';
+import { randomId } from './utils/randomId';
 
 // Admin is an overlay dialog, not a route. Lazy so the (large) admin shell
 // stays out of the initial bundle even though the host is always mounted.
@@ -85,9 +86,7 @@ const ACTIVE_WORKSPACE_CLIENT_ID_KEY = 'coc-dashboard-active-workspace-client-id
 const ACTIVE_WORKSPACE_REPORT_INTERVAL_MS = 60 * 1000;
 
 function generateDashboardClientId(): string {
-    const randomId = globalThis.crypto?.randomUUID?.();
-    if (randomId) return `dashboard-${randomId}`;
-    return `dashboard-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    return `dashboard-${randomId()}`;
 }
 
 /* @internal – exported for testing only */

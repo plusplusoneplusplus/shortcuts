@@ -10,6 +10,7 @@ import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { isTerminalNotFound } from './terminalErrors';
 import type { TerminalSessionInfo } from './hooks/useTerminalWebSocket';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { randomId } from '../../utils/randomId';
 import { tr } from '../../../i18n';
 
 export interface TerminalViewProps {
@@ -82,7 +83,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
 
     const createTerminal = useCallback(() => {
         counterRef.current += 1;
-        const id = crypto.randomUUID();
+        const id = randomId();
         const title = tr('terminal.terminalN', { n: counterRef.current });
         setTerminals(prev => [...prev, { id, connectionMode: 'create', workspaceId, title, status: 'running', hasConnected: false }]);
         setActiveId(id);
