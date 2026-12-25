@@ -411,6 +411,6 @@ async fn auto_pull_updates_an_initialized_submodule() {
     let store = stores.git_ops.as_ref().unwrap().store().unwrap();
     let job = store.call("get_latest", r#"{"workspaceId":"offline"}"#).unwrap();
     let job: Value = serde_json::from_str(&job).unwrap();
-    assert_eq!(job["status"], "success", "{job}");
-    assert!(job["output"].as_str().unwrap().contains(name), "{job}");
+    assert_eq!(job["result"]["status"], "success", "{job}");
+    assert!(job["result"]["output"].as_str().unwrap().contains(name), "{job}");
 }
