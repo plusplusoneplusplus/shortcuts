@@ -1140,8 +1140,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async searchChats(req) {
             if (req.messagesOnly) {return needFullReads().searchMessages(req);}
-            const query = req.query.trim();
-            if (!query) {return { results: [] };}
+            const query = req.query;
+            if (!query.trim()) {return { results: [] };}
             const limit = Math.min(req.limit > 0 ? req.limit : 20, 100);
             const chats = await listFiltered({ projectId: req.projectId, allProjects: !req.projectId, kinds: [], includeDone: true });
             const byId = new Map(chats.map(c => [c.id, c]));
@@ -1153,7 +1153,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 results.push(create(ChatSearchResultSchema, { chat, messageId, ...hit }));
             };
             for (const chat of chats) {
-                const hit = snippetAround(chat.title, query);
+                const hit = snippetAround(chat.title, query.trim());
                 if (hit) {add(chat, '', hit);}
             }
             const hits = (await store.searchConversations?.(query, { limit: limit * 5 })
@@ -1163,7 +1163,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 if (chat) {add(chat, `t${hit.turnIndex}`, snippetFromMarked(hit.snippet));}
             }
             for (const chat of chats) {
-                const hit = snippetAround(chat.preview, query);
+                const hit = snippetAround(chat.preview, query.trim());
                 if (hit) {add(chat, '', hit);}
             }
             return { results };

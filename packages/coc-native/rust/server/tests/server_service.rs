@@ -15,7 +15,7 @@ use coc_api::v1::{ListTokenUsageResponse, ListTurnPerformanceResponse};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Parameters, Value as SqliteValue};
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_native_core::store::turn_performance::{
     ensure_turn_performance_table, record_turn, TurnPerformanceRecord,
@@ -101,6 +101,29 @@ fn add_chat(database: &Database, id: &str, start: Value, metadata: Value, usage:
         chat["cumulativeTokenUsage"] = usage;
     }
     insert_process_json(database, &chat.to_string(), "[]").unwrap();
+}
+
+fn add_usage_turn(
+    database: &Database,
+    process_id: &str,
+    turn_index: i64,
+    timestamp: &str,
+    usage: Value,
+    model: Option<&str>,
+) {
+    database
+        .prepare(
+            "INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, token_usage, model, provider) \
+             VALUES (?, ?, 'assistant', '', ?, ?, ?, 'copilot')",
+        )
+        .run(&Parameters::Positional(vec![
+            SqliteValue::Text(process_id.to_owned()),
+            SqliteValue::Integer(turn_index),
+            SqliteValue::Text(timestamp.to_owned()),
+            SqliteValue::Text(usage.to_string()),
+            model.map(|model| SqliteValue::Text(model.to_owned())).unwrap_or(SqliteValue::Null),
+        ]))
+        .unwrap();
 }
 
 fn turn(id: &str, over: impl FnOnce(&mut TurnPerformanceRecord)) -> TurnPerformanceRecord {
@@ -205,6 +228,63 @@ async fn adds_up_token_usage_per_day_and_model_in_node_s_order() {
     // Only the last day: nothing started that recently.
     assert_eq!(timeless(ask(&registry, USAGE, json!({ "days": 1 })).await), "{}");
     assert!(timeless(ask(&registry, USAGE, json!({ "days": -3 })).await).len() > 2, "all time");
+}
+
+#[tokio::test]
+async fn attributes_usage_by_turn_date_and_model_and_keeps_chat_total_remainder() {
+    let stores = chat_stores();
+    let registry = registry(&stores, "server");
+    let (_data, node) = open(&stores).await;
+    let usage = |input: i64, output: i64| {
+        json!({
+            "inputTokens": input, "outputTokens": output, "cacheReadTokens": 0, "cacheWriteTokens": 0,
+            "totalTokens": input + output, "turnCount": 1,
+        })
+    };
+    add_chat(
+        &node,
+        "switching",
+        json!("2026-12-11T07:30:00Z"),
+        json!({ "model": "gpt-5.5" }),
+        json!({
+            "inputTokens": 50, "outputTokens": 5, "cacheReadTokens": 0, "cacheWriteTokens": 0,
+            "totalTokens": 55, "turnCount": 4,
+        }),
+    );
+    add_usage_turn(&node, "switching", 0, "2026-12-11T07:30:00Z", usage(10, 1), Some("gpt-5.5"));
+    add_usage_turn(
+        &node,
+        "switching",
+        1,
+        "2026-12-11T08:30:00Z",
+        usage(20, 2),
+        Some("claude-sonnet-4.6"),
+    );
+    add_usage_turn(&node, "switching", 2, "2026-12-13T07:30:00Z", usage(10, 1), None);
+
+    let answer = text(ask(&registry, USAGE, json!({ "timeZone": "America/Los_Angeles" })).await);
+    let value: Value = serde_json::from_str(&answer).unwrap();
+    let days = value["days"].as_array().unwrap();
+    assert_eq!(
+        days.iter().map(|day| day["date"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["2026-12-12", "2026-12-11", "2026-12-10"]
+    );
+    assert_eq!(days[0]["byModel"]["gpt-5.5"]["inputTokens"], "10");
+    assert_eq!(days[1]["byModel"]["claude-sonnet-4.6"]["inputTokens"], "20");
+    assert_eq!(days[2]["byModel"]["gpt-5.5"]["inputTokens"], "20");
+    assert_eq!(
+        days.iter()
+            .map(|day| day["total"]["inputTokens"].as_str().unwrap().parse::<i64>().unwrap())
+            .sum::<i64>(),
+        50
+    );
+    assert_eq!(
+        days.iter()
+            .map(|day| day["total"]["totalTokens"].as_str().unwrap().parse::<i64>().unwrap())
+            .sum::<i64>(),
+        55
+    );
+    assert_eq!(days[2]["total"]["turnCount"], 2);
 }
 
 #[tokio::test]

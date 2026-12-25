@@ -146,6 +146,16 @@ impl OwnProviders {
         Ok(json!({ "unavailable": why }))
     }
 
+    /// `agent-launch`: how `provider`'s tool starts, or the `error` why not.
+    pub fn agent_launch(&self, body: &Value) -> Value {
+        let provider = text(&body["provider"]);
+        let launch = self.check_enabled(provider).and_then(|()| self.launch(provider)?);
+        match launch {
+            Ok(launch) => json!(launch),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
     /// `agent-providers`: every provider, whether it is on and its tool there;
     /// with `check` also the tools of those that are off.
     pub fn all(&self, config_file: &str, check: bool) -> Result<Value, String> {

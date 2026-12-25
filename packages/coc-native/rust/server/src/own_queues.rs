@@ -153,17 +153,17 @@ impl OwnQueues {
     /// Queue a task that is checked and prepared; its id, or why its queue
     /// refused it.
     pub async fn add(&self, task: Js) -> Result<Result<String, String>, String> {
-        self.blocking(move |inner| inner.add(task, None)).await
+        self.blocking(move |inner| inner.add(task, false)).await
     }
 
     /// `schedule-task` `{task}`: queue the task of a schedule's run as coc's
     /// `FrontScheduleManager.queueTask` does, answering `{id}` or `{error}`,
-    /// which the run records. A task with no folder and no workspace goes to
-    /// the queue of this process's folder, as Node's router puts it.
+    /// which the run records. It goes to the queue of its repo; without one, to
+    /// that of its folder or of this process's, as Node's router puts it.
     async fn schedule_task(&self, body: &Value) -> Answer {
         let task = body["task"].as_str().and_then(Js::parse);
         let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
-        let queued = self.blocking(move |inner| inner.add(task, Some(cwd()))).await;
+        let queued = self.blocking(move |inner| inner.add(task, true)).await;
         Ok(Some(match queued.and_then(|queued| queued) {
             Ok(id) => json!({ "id": id }),
             Err(error) => json!({ "error": error }),
@@ -551,27 +551,25 @@ impl Inner {
         })))
     }
 
-    /// `elsewhere`: the queue's folder for a task with no folder and no
-    /// workspace; the Global workspace's when `None`.
-    fn add(
-        &self,
-        mut task: Js,
-        elsewhere: Option<String>,
-    ) -> Result<Result<String, String>, String> {
+    /// The queue is that of the task's folder, else of its workspace, else the
+    /// Global workspace's. One that is `scheduled` goes by its repo first, and
+    /// at last to this process's folder.
+    fn add(&self, mut task: Js, scheduled: bool) -> Result<Result<String, String>, String> {
         let database = self.database()?;
         let mut payload = task.prop("payload");
         let mut state = self.lock();
         let all = self.workspaces(&mut state)?;
         let root_of = |id: &str| all.iter().find(|w| w.id == id).map(|w| w.root.clone());
         let folder = js_trim(text(&payload, "workingDirectory")).to_owned();
+        let repo = scheduled.then(|| root_of(text(&task, "repoId"))).flatten();
         let root = if !folder.is_empty() {
-            folder
+            repo.unwrap_or(folder)
         } else if let Some(root) = root_of(js_trim(text(&payload, "workspaceId"))) {
             payload.set("workingDirectory", Js::str(&*root));
             task.set("payload", payload.clone());
             root
-        } else if let Some(root) = elsewhere {
-            root
+        } else if scheduled {
+            repo.unwrap_or_else(cwd)
         } else {
             root_of(GLOBAL_WORKSPACE).ok_or("the Global workspace is missing")?
         };
