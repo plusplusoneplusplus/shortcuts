@@ -356,6 +356,7 @@ With `COC_SERVER_WITHOUT_NODE=1` (or `--without-node`) it starts no Node server:
 `own_pages.rs` answers what the settings, pull request, terminal and editor pages ask: the live settings, where a repo is and which account it uses, and what this computer has.
 `own_canvases.rs` starts and stops the canvas extensions with the settings, chats and repos, and answers what one asks of its chat, except for the chat's tools; `PROTOCOL_VERSION` there follows the installed `@github/copilot-sdk`.
 `own_schedules.rs` names the repos and projects to `schedule_runs.rs`, which sets their schedules' clocks, and watches the schedule files in the repos. `services/automation_service.rs` builds which schedules run and their last runs (`own_context`); Node is asked only while it starts the schedules.
+`own_project_care.rs` answers what a project's usage, daily archiving and notifications ask.
 `own_project_pauses.rs` holds a project's queues and chats for a pause or a reset, and holds those of paused projects again at a start.
 `usage_limits.rs` has a chat that hit a provider's limit continue when that resets, and pauses the queues for `queue.quotaAutoPause`.
 `turn_start.rs` does what is around a chat's first turn (its record and message before it, its state when it ends badly) and `turn_start/follow_up.rs` around a later one (its message, one that waited or the answers to a question; the mode and model it picks; a failure), `turn_context.rs` says what the turn starts from and `own_skills.rs` where its skills are; what these can't do yet fails the task with a clear error.

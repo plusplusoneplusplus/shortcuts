@@ -85,6 +85,7 @@ mod own_mcp;
 mod own_messages;
 mod own_pages;
 mod own_peers;
+mod own_project_care;
 mod own_project_pauses;
 mod own_projects;
 mod own_providers;

@@ -88,7 +88,8 @@ async fn tells_what_changed_in_the_chats_of_a_project() {
     let (chats, database) = project(data.path());
     let ask = json!([{ "batchId": "b", "questionId": "q", "question": "Which branch?" }]);
     let decision = |id: &str, state: &str| json!({ "id": id, "question": "Keep SQLite?", "options": [], "recommended": 0, "state": state, "createdAt": "" });
-    add_chat(&database, "group-a", "main", json!({ "result": "Opened PR 12.\nMore" }));
+    let first = json!({ "response": "Opened PR 12.\nMore", "sessionId": "s" }).to_string();
+    add_chat(&database, "group-a", "main", json!({ "result": first }));
     add_chat(&database, "box", "t", json!({ "status": "failed", "error": "Usage limit reached" }));
     add_chat(&database, "box", "asks", json!({ "status": "running", "pendingAskUser": ask }));
     add_chat(&database, "box", "answered", json!({ "status": "running" }));
