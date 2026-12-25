@@ -41,13 +41,16 @@ fn server_url() -> Opt {
     flag("--server-url <url>", "CoC server URL (default: COC_SERVER_URL or http://localhost:4000)")
 }
 
-pub fn program(version: &str) -> Command {
+/// `archive`: coc-server runs from a server archive, which updates itself.
+pub fn program(version: &str, archive: bool) -> Command {
+    let mut commands = vec![serve(), queue(), admin(), skills(), plugin(), git_credential()];
+    commands.extend(archive.then(update));
     Command {
         name: "coc",
         description: "CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard",
         version: Some(version.to_owned()),
         options: vec![flag("-V, --version", "output the version number")],
-        commands: vec![serve(), queue(), admin(), skills(), plugin(), git_credential()],
+        commands,
         ..Default::default()
     }
 }
@@ -86,6 +89,14 @@ fn serve() -> Command {
         off("--mcp", "Serve the local MCP endpoint at /mcp (Streamable HTTP) for this run"),
     ];
     leaf("serve", "Start the CoC (Copilot Of Copilot) web server", options)
+}
+
+fn update() -> Command {
+    let hash = flag("--sha256 <hash>", "SHA-256 of the archive");
+    Command {
+        arguments: vec![arg("<archive>", "Server archive (.tar.gz): a file or a web address")],
+        ..leaf("update", "Switch to the CoC of another server archive", vec![hash, no_color()])
+    }
 }
 
 fn queue() -> Command {

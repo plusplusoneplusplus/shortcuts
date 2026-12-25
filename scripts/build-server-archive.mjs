@@ -4,6 +4,7 @@
  *   coc-server-<version>-<triple>/
  *     coc[.exe]              coc-server, which is the whole `coc` command
  *     coc-symbols-lsp[.exe]  the C and C++ symbol index
+ *     coc.service            a systemd unit that runs it, to fill in (Linux)
  *     node_modules/          files coc-server reads where the packages have them:
  *                            the dashboard, CoC's skills, the native Copilot,
  *                            Claude and Codex programs, and the Copilot SDK for
@@ -66,6 +67,7 @@ export function archiveFiles(root, triple) {
         [native('coc-server'), `coc${exe}`],
         [native('coc-symbols-lsp'), `coc-symbols-lsp${exe}`],
         [path.join(root, 'LICENSE'), 'LICENSE'],
+        ...(os === 'linux' ? [[path.join(root, 'scripts/coc-server.service'), 'coc.service']] : []),
         [path.join(coc, 'core/build-info.js'), `${to}/core/build-info.js`],
         [path.join(coc, 'spa/client/dist'), `${to}/spa/client/dist`],
         ...['coc-sdk-resolver.mjs', 'tool-script-adapter.mjs'].map(name => [path.join(coc, 'canvas-extensions', name), `${to}/canvas-extensions/${name}`]),
