@@ -63,7 +63,7 @@ export interface UseRepoGitSelectionReturn {
     commitLookupLoading: boolean;
     commitLookupError: string | null;
     clearCommitLookupError: () => void;
-    lookupCommit: (sha: string) => Promise<void>;
+    lookupCommit: (sha: string, onOpened?: () => void) => Promise<void>;
     /** Truthy for a commit-ish view — drives CommitList's initial expansion. */
     initialCommitHash: string | null;
     /**
@@ -188,7 +188,7 @@ export function useRepoGitSelection({
     /** Fetch a commit that isn't in the loaded page and pin the panel to it. */
     const openCommitBySha = useCallback((
         sha: string,
-        options?: { filePath?: string | null },
+        options?: { filePath?: string | null; onOpened?: () => void },
     ) => {
         const generation = lookupGenerationRef.current += 1;
         const isCurrent = () => lookupGenerationRef.current === generation;
@@ -202,6 +202,7 @@ export function useRepoGitSelection({
                 setView(options?.filePath
                     ? { type: 'commit-file', hash: commit.hash, filePath: options.filePath, commit }
                     : { type: 'commit', commit });
+                options?.onOpened?.();
             })
             .catch(() => {
                 if (!isCurrent()) return;
@@ -211,7 +212,7 @@ export function useRepoGitSelection({
     }, [cloneClient, workspaceId]);
 
     /** Direct commit SHA lookup — used by search-input Enter and deep-link misses. */
-    const lookupCommit = useCallback(async (sha: string) => {
+    const lookupCommit = useCallback(async (sha: string, onOpened?: () => void) => {
         if (!isGitCommitLookupEnabled()) return;
         const normalizedSha = sha.toLowerCase().trim();
         if (!isLookupCandidate(normalizedSha)) return;
@@ -222,10 +223,11 @@ export function useRepoGitSelection({
         if (existing) {
             selectCommit(existing);
             setCommitLookupError(null);
+            onOpened?.();
             return;
         }
 
-        await openCommitBySha(normalizedSha);
+        await openCommitBySha(normalizedSha, { onOpened });
     }, [selectCommit, openCommitBySha]);
 
     // ── Restoring a persisted view ────────────────────────────────────────────

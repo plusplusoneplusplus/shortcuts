@@ -755,25 +755,31 @@ describe('useRepoGitSelection', () => {
         it('selects a already-loaded commit without hitting the server', async () => {
             const a = commit('aaaaaaaaaaaa');
             const { result } = setup([a]);
-            await act(async () => { await result.current.lookupCommit('AAAAAAA'); });
+            const opened = vi.fn();
+            await act(async () => { await result.current.lookupCommit('AAAAAAA', opened); });
             expect(clientFor(WS).git.getCommit).not.toHaveBeenCalled();
             expect(result.current.view).toEqual({ type: 'commit', commit: a });
+            expect(opened).toHaveBeenCalledOnce();
         });
 
         it('fetches an unloaded commit and selects it on success', async () => {
             const remote = commit('ffffffffffff');
             clientFor(WS).git.getCommit.mockResolvedValue(remote);
             const { result } = setup([]);
-            await act(async () => { await result.current.lookupCommit('ffffffffffff'); });
+            const opened = vi.fn();
+            await act(async () => { await result.current.lookupCommit('ffffffffffff', opened); });
             expect(result.current.view).toEqual({ type: 'commit', commit: remote });
+            expect(opened).toHaveBeenCalledOnce();
         });
 
         it('leaves the view untouched when the lookup fails', async () => {
             clientFor(WS).git.getCommit.mockRejectedValue(new Error('ambiguous'));
             const { result } = setup([]);
-            await act(async () => { await result.current.lookupCommit('ffffffffffff'); });
+            const opened = vi.fn();
+            await act(async () => { await result.current.lookupCommit('ffffffffffff', opened); });
             expect(result.current.commitLookupError).toBe('Commit not found or ambiguous SHA');
             expect(result.current.view).toBeNull();
+            expect(opened).not.toHaveBeenCalled();
         });
 
         it('ignores a query that is not SHA-shaped', async () => {
