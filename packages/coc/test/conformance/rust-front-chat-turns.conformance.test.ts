@@ -683,6 +683,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(JSON.stringify(seen)).toContain('steered: hurry up');
     }, 60_000);
 
+    describe.each(Array.from({ length: 25 }, (_, i) => i))('Early round %i', () => {
     it.each(['copilot', 'claude', 'codex'])('takes a message sent while the agent of a %s chat starts', async provider => {
         // What is stored depends on whether the agent was ready first.
         const said = await Promise.all(hosts.map(async host => {
@@ -696,6 +697,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(said[1]).toEqual(said[0]);
         expect(JSON.stringify(said)).toContain('steered: hurry up');
     }, 60_000);
+
+    });
 
     it('fails when a message gets no answer', async () => {
         const seen = await same(async host => {
@@ -1245,7 +1248,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
     }, 60_000);
 
-    describe('Claude', () => {
+    describe.each(Array.from({ length: 25 }, (_, i) => i))('Claude round %i', () => {
         /** A chat whose turn waits, its message with the CLI. Node steers into a session it knows. */
         const waiting = async (host: Host) => {
             const before = host.claude().length;
@@ -1310,7 +1313,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, 60_000);
     });
 
-    describe('Codex', () => {
+    describe.each(Array.from({ length: 25 }, (_, i) => i))('Codex round %i', () => {
         /** How many turns the app-servers were asked to start. */
         const starts = (host: Host) => [...host.codex().values()].flat().filter(({ method }) => method === 'turn/start').length;
         /** A chat whose turn waits, started on the app-server. Node steers into a session it knows. */

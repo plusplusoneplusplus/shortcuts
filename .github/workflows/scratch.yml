@@ -1,0 +1,37 @@
+name: scratch
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repeat:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        load: [0, 3, 6]
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with: { name: server-build, run-id: 51840566258, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: coc-native-windows-latest, path: packages/coc-native, run-id: 51840566258, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: coc-server-windows-latest, path: packages/coc-native, run-id: 51840566258, github-token: '${{ github.token }}' }
+      - shell: bash
+        run: tar -xzf server-build.tar.gz && rm server-build.tar.gz && grep -q earlySteers packages/coc/dist/server/queue/queue-executor-bridge.js
+      - shell: bash
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          COC_SERVER_BIN=$(cygpath -wa "$(ls ../coc-native/coc-server.*.exe)"); export COC_SERVER_BIN
+          for i in $(seq ${{ matrix.load }}); do node -e 'const e=Date.now()+25*6e4;while(Date.now()<e){}' & done
+          failed=0
+          for i in 1 2 3; do timeout 700 npx vitest run test/conformance/rust-front-chat-turns.conformance.test.ts -t "round" || failed=1; done
+          exit $failed
