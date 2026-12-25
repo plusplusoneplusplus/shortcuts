@@ -190,6 +190,21 @@ pub fn text_only_config(config_toml: &str) -> Js {
     ])
 }
 
+/// Thread config of a request that only reads files, over the user's
+/// `config.toml` as with [`text_only_config`]: it keeps the shell, which its
+/// read-only sandbox holds to that, and has no other way out.
+pub fn read_only_config(config_toml: &str) -> Js {
+    let mut config = text_only_config(config_toml);
+    let mut features = config.prop("features");
+    for shell in ["shell_tool", "unified_exec"] {
+        features.set(shell, Js::Bool(true));
+    }
+    config.set("features", features);
+    config.set("include_permissions_instructions", Js::Bool(true));
+    config.set("include_environment_context", Js::Bool(true));
+    config
+}
+
 /// Names of the `[mcp_servers.<name>]` tables in a Codex `config.toml`.
 fn configured_mcp_servers(toml: &str) -> impl Iterator<Item = &str> {
     static HEADER: LazyLock<Regex> = LazyLock::new(|| {

@@ -86,6 +86,12 @@ export class ProjectRepoClones {
         return failures.flat();
     }
 
+    /** Start {@link cloneItem} and wait for no more than its first steps; the item's checkout shows how it ends. */
+    async start(groupId: string, itemId: string): Promise<void> {
+        const job = this.cloneItem(groupId, itemId).then(() => undefined, () => undefined);
+        await Promise.race([job, new Promise(resolve => setImmediate(resolve))]);
+    }
+
     /** Clone one repo of the project (by item id `repo:<key>`) and link it. Throws on failure. */
     async cloneItem(groupId: string, itemId: string): Promise<WorkspaceInfo> {
         const key = itemId.replace(/^repo:/, '');

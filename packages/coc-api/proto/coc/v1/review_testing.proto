@@ -18,6 +18,17 @@ service ReviewTestingService {
   // Replaces the bugs that reviewers are tested on. The server adds as many
   // pull requests without a known bug, about as large.
   rpc SetReviewTestCases(SetReviewTestCasesRequest) returns (SetReviewTestCasesResponse);
+
+  // Has every reviewer review every pull request of the cases once, in the
+  // background. A reviewer gets a folder with the code as it was then, and may
+  // only read. The same start after a stop, a restart or a failure goes on with
+  // what is missing. FAILED_PRECONDITION without cases, while the repo's test
+  // runs, or for a provider that can't be used.
+  rpc StartReviewTest(StartReviewTestRequest) returns (StartReviewTestResponse);
+  // The latest test, also while it runs. Unset without one.
+  rpc GetReviewTest(GetReviewTestRequest) returns (GetReviewTestResponse);
+  // Ends the running reviews. Those that are done are kept.
+  rpc StopReviewTest(StopReviewTestRequest) returns (StopReviewTestResponse);
 }
 
 message MergedPullRequest {
@@ -75,4 +86,103 @@ message SetReviewTestCasesRequest {
 
 message SetReviewTestCasesResponse {
   ReviewTestCases cases = 1;
+}
+
+message TestedReviewer {
+  // `claude`, `codex` or `copilot`.
+  string provider = 1;
+  // The provider's own default when empty.
+  string model = 2;
+  string effort = 3;
+}
+
+enum ReviewTestState {
+  REVIEW_TEST_STATE_UNSPECIFIED = 0;
+  REVIEW_TEST_STATE_RUNNING = 1;
+  // Before the end; some reviews are missing or failed.
+  REVIEW_TEST_STATE_STOPPED = 2;
+  REVIEW_TEST_STATE_DONE = 3;
+}
+
+message ReviewTest {
+  ReviewTestState state = 1;
+  google.protobuf.Timestamp started_at = 2;
+  // In the order asked for.
+  repeated ReviewerScore scores = 3;
+  // By pull request, then by reviewer.
+  repeated TestReview reviews = 4;
+  // What the reviewers were tested on, which can differ from the cases by now.
+  ReviewTestCases cases = 5;
+}
+
+message ReviewerScore {
+  TestedReviewer reviewer = 1;
+  int32 caught_bugs = 2;
+  // How many it was tested on so far.
+  int32 bugs = 3;
+  // Findings in pull requests without a known bug.
+  int32 false_alarms = 4;
+  int32 clean_pull_requests = 5;
+  int32 failed_reviews = 6;
+  // On average, for one review.
+  int32 seconds = 7;
+  // Caught more bugs than each other reviewer by more than chance explains. No
+  // reviewer has it while the gap is too small to trust.
+  bool is_clearly_best = 8;
+}
+
+message TestReview {
+  // Its place in `scores`.
+  int32 reviewer = 1;
+  // The reviewed pull request, by its `commit_sha`.
+  string commit_sha = 2;
+  TestReviewState state = 3;
+  repeated ReviewFinding findings = 4;
+  // The bugs that a finding names, by the `commit_sha` of their fix.
+  repeated string caught_fix_shas = 5;
+  // Of a failed review.
+  string error = 6;
+}
+
+enum TestReviewState {
+  TEST_REVIEW_STATE_UNSPECIFIED = 0;
+  // Not started or not finished.
+  TEST_REVIEW_STATE_PENDING = 1;
+  TEST_REVIEW_STATE_DONE = 2;
+  TEST_REVIEW_STATE_FAILED = 3;
+}
+
+message ReviewFinding {
+  string path = 1;
+  // 0 when it names no line.
+  int32 line = 2;
+  // An error, not only a warning.
+  bool is_serious = 3;
+  string text = 4;
+}
+
+message StartReviewTestRequest {
+  string repo_id = 1;
+  // 1 to 6, each once.
+  repeated TestedReviewer reviewers = 2;
+}
+
+message StartReviewTestResponse {
+  ReviewTest test = 1;
+}
+
+message GetReviewTestRequest {
+  string repo_id = 1;
+}
+
+message GetReviewTestResponse {
+  ReviewTest test = 1;
+}
+
+message StopReviewTestRequest {
+  string repo_id = 1;
+}
+
+message StopReviewTestResponse {
+  ReviewTest test = 1;
 }

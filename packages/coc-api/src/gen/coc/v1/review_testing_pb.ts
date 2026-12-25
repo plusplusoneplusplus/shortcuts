@@ -2,8 +2,8 @@
 // @generated from file coc/v1/review_testing.proto (package coc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/review_testing.proto.
  */
 export const file_coc_v1_review_testing: GenFile = /*@__PURE__*/
-  fileDesc("Chtjb2MvdjEvcmV2aWV3X3Rlc3RpbmcucHJvdG8SBmNvYy52MSKHAQoRTWVyZ2VkUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEg0KBXRpdGxlGAIgASgJEhIKCmNvbW1pdF9zaGEYAyABKAkSEAoIYmFzZV9zaGEYBCABKAkSLQoJbWVyZ2VkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJvCgdQYXN0QnVnEigKBWNhdXNlGAEgASgLMhkuY29jLnYxLk1lcmdlZFB1bGxSZXF1ZXN0EiYKA2ZpeBgCIAEoCzIZLmNvYy52MS5NZXJnZWRQdWxsUmVxdWVzdBISCgpjb25maWRlbmNlGAMgASgBIloKD1Jldmlld1Rlc3RDYXNlcxIdCgRidWdzGAEgAygLMg8uY29jLnYxLlBhc3RCdWcSKAoFY2xlYW4YAiADKAsyGS5jb2MudjEuTWVyZ2VkUHVsbFJlcXVlc3QiTQoTTGlzdFBhc3RCdWdzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJInoKFExpc3RQYXN0QnVnc1Jlc3BvbnNlEh0KBGJ1Z3MYASADKAsyDy5jb2MudjEuUGFzdEJ1ZxIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFQoNY2hlY2tlZF9maXhlcxgDIAEoBRITCgt0b3RhbF9maXhlcxgEIAEoBSIsChlHZXRSZXZpZXdUZXN0Q2FzZXNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkiRAoaR2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzIkUKGVNldFJldmlld1Rlc3RDYXNlc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIXCg9maXhfY29tbWl0X3NoYXMYAiADKAkiRAoaU2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzMpsCChRSZXZpZXdUZXN0aW5nU2VydmljZRJJCgxMaXN0UGFzdEJ1Z3MSGy5jb2MudjEuTGlzdFBhc3RCdWdzUmVxdWVzdBocLmNvYy52MS5MaXN0UGFzdEJ1Z3NSZXNwb25zZRJbChJHZXRSZXZpZXdUZXN0Q2FzZXMSIS5jb2MudjEuR2V0UmV2aWV3VGVzdENhc2VzUmVxdWVzdBoiLmNvYy52MS5HZXRSZXZpZXdUZXN0Q2FzZXNSZXNwb25zZRJbChJTZXRSZXZpZXdUZXN0Q2FzZXMSIS5jb2MudjEuU2V0UmV2aWV3VGVzdENhc2VzUmVxdWVzdBoiLmNvYy52MS5TZXRSZXZpZXdUZXN0Q2FzZXNSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("Chtjb2MvdjEvcmV2aWV3X3Rlc3RpbmcucHJvdG8SBmNvYy52MSKHAQoRTWVyZ2VkUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEg0KBXRpdGxlGAIgASgJEhIKCmNvbW1pdF9zaGEYAyABKAkSEAoIYmFzZV9zaGEYBCABKAkSLQoJbWVyZ2VkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJvCgdQYXN0QnVnEigKBWNhdXNlGAEgASgLMhkuY29jLnYxLk1lcmdlZFB1bGxSZXF1ZXN0EiYKA2ZpeBgCIAEoCzIZLmNvYy52MS5NZXJnZWRQdWxsUmVxdWVzdBISCgpjb25maWRlbmNlGAMgASgBIloKD1Jldmlld1Rlc3RDYXNlcxIdCgRidWdzGAEgAygLMg8uY29jLnYxLlBhc3RCdWcSKAoFY2xlYW4YAiADKAsyGS5jb2MudjEuTWVyZ2VkUHVsbFJlcXVlc3QiTQoTTGlzdFBhc3RCdWdzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJInoKFExpc3RQYXN0QnVnc1Jlc3BvbnNlEh0KBGJ1Z3MYASADKAsyDy5jb2MudjEuUGFzdEJ1ZxIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFQoNY2hlY2tlZF9maXhlcxgDIAEoBRITCgt0b3RhbF9maXhlcxgEIAEoBSIsChlHZXRSZXZpZXdUZXN0Q2FzZXNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkiRAoaR2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzIkUKGVNldFJldmlld1Rlc3RDYXNlc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIXCg9maXhfY29tbWl0X3NoYXMYAiADKAkiRAoaU2V0UmV2aWV3VGVzdENhc2VzUmVzcG9uc2USJgoFY2FzZXMYASABKAsyFy5jb2MudjEuUmV2aWV3VGVzdENhc2VzIkEKDlRlc3RlZFJldmlld2VyEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEg4KBmVmZm9ydBgDIAEoCSLYAQoKUmV2aWV3VGVzdBImCgVzdGF0ZRgBIAEoDjIXLmNvYy52MS5SZXZpZXdUZXN0U3RhdGUSLgoKc3RhcnRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJQoGc2NvcmVzGAMgAygLMhUuY29jLnYxLlJldmlld2VyU2NvcmUSIwoHcmV2aWV3cxgEIAMoCzISLmNvYy52MS5UZXN0UmV2aWV3EiYKBWNhc2VzGAUgASgLMhcuY29jLnYxLlJldmlld1Rlc3RDYXNlcyLRAQoNUmV2aWV3ZXJTY29yZRIoCghyZXZpZXdlchgBIAEoCzIWLmNvYy52MS5UZXN0ZWRSZXZpZXdlchITCgtjYXVnaHRfYnVncxgCIAEoBRIMCgRidWdzGAMgASgFEhQKDGZhbHNlX2FsYXJtcxgEIAEoBRIbChNjbGVhbl9wdWxsX3JlcXVlc3RzGAUgASgFEhYKDmZhaWxlZF9yZXZpZXdzGAYgASgFEg8KB3NlY29uZHMYByABKAUSFwoPaXNfY2xlYXJseV9iZXN0GAggASgIIqsBCgpUZXN0UmV2aWV3EhAKCHJldmlld2VyGAEgASgFEhIKCmNvbW1pdF9zaGEYAiABKAkSJgoFc3RhdGUYAyABKA4yFy5jb2MudjEuVGVzdFJldmlld1N0YXRlEicKCGZpbmRpbmdzGAQgAygLMhUuY29jLnYxLlJldmlld0ZpbmRpbmcSFwoPY2F1Z2h0X2ZpeF9zaGFzGAUgAygJEg0KBWVycm9yGAYgASgJIk0KDVJldmlld0ZpbmRpbmcSDAoEcGF0aBgBIAEoCRIMCgRsaW5lGAIgASgFEhIKCmlzX3NlcmlvdXMYAyABKAgSDAoEdGV4dBgEIAEoCSJUChZTdGFydFJldmlld1Rlc3RSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSKQoJcmV2aWV3ZXJzGAIgAygLMhYuY29jLnYxLlRlc3RlZFJldmlld2VyIjsKF1N0YXJ0UmV2aWV3VGVzdFJlc3BvbnNlEiAKBHRlc3QYASABKAsyEi5jb2MudjEuUmV2aWV3VGVzdCInChRHZXRSZXZpZXdUZXN0UmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJIjkKFUdldFJldmlld1Rlc3RSZXNwb25zZRIgCgR0ZXN0GAEgASgLMhIuY29jLnYxLlJldmlld1Rlc3QiKAoVU3RvcFJldmlld1Rlc3RSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkiOgoWU3RvcFJldmlld1Rlc3RSZXNwb25zZRIgCgR0ZXN0GAEgASgLMhIuY29jLnYxLlJldmlld1Rlc3QqjgEKD1Jldmlld1Rlc3RTdGF0ZRIhCh1SRVZJRVdfVEVTVF9TVEFURV9VTlNQRUNJRklFRBAAEh0KGVJFVklFV19URVNUX1NUQVRFX1JVTk5JTkcQARIdChlSRVZJRVdfVEVTVF9TVEFURV9TVE9QUEVEEAISGgoWUkVWSUVXX1RFU1RfU1RBVEVfRE9ORRADKo0BCg9UZXN0UmV2aWV3U3RhdGUSIQodVEVTVF9SRVZJRVdfU1RBVEVfVU5TUEVDSUZJRUQQABIdChlURVNUX1JFVklFV19TVEFURV9QRU5ESU5HEAESGgoWVEVTVF9SRVZJRVdfU1RBVEVfRE9ORRACEhwKGFRFU1RfUkVWSUVXX1NUQVRFX0ZBSUxFRBADMo4EChRSZXZpZXdUZXN0aW5nU2VydmljZRJJCgxMaXN0UGFzdEJ1Z3MSGy5jb2MudjEuTGlzdFBhc3RCdWdzUmVxdWVzdBocLmNvYy52MS5MaXN0UGFzdEJ1Z3NSZXNwb25zZRJbChJHZXRSZXZpZXdUZXN0Q2FzZXMSIS5jb2MudjEuR2V0UmV2aWV3VGVzdENhc2VzUmVxdWVzdBoiLmNvYy52MS5HZXRSZXZpZXdUZXN0Q2FzZXNSZXNwb25zZRJbChJTZXRSZXZpZXdUZXN0Q2FzZXMSIS5jb2MudjEuU2V0UmV2aWV3VGVzdENhc2VzUmVxdWVzdBoiLmNvYy52MS5TZXRSZXZpZXdUZXN0Q2FzZXNSZXNwb25zZRJSCg9TdGFydFJldmlld1Rlc3QSHi5jb2MudjEuU3RhcnRSZXZpZXdUZXN0UmVxdWVzdBofLmNvYy52MS5TdGFydFJldmlld1Rlc3RSZXNwb25zZRJMCg1HZXRSZXZpZXdUZXN0EhwuY29jLnYxLkdldFJldmlld1Rlc3RSZXF1ZXN0Gh0uY29jLnYxLkdldFJldmlld1Rlc3RSZXNwb25zZRJPCg5TdG9wUmV2aWV3VGVzdBIdLmNvYy52MS5TdG9wUmV2aWV3VGVzdFJlcXVlc3QaHi5jb2MudjEuU3RvcFJldmlld1Rlc3RSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.MergedPullRequest
@@ -249,6 +249,402 @@ export const SetReviewTestCasesResponseSchema: GenMessage<SetReviewTestCasesResp
   messageDesc(file_coc_v1_review_testing, 8);
 
 /**
+ * @generated from message coc.v1.TestedReviewer
+ */
+export type TestedReviewer = Message<"coc.v1.TestedReviewer"> & {
+  /**
+   * `claude`, `codex` or `copilot`.
+   *
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * The provider's own default when empty.
+   *
+   * @generated from field: string model = 2;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string effort = 3;
+   */
+  effort: string;
+};
+
+/**
+ * Describes the message coc.v1.TestedReviewer.
+ * Use `create(TestedReviewerSchema)` to create a new message.
+ */
+export const TestedReviewerSchema: GenMessage<TestedReviewer> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 9);
+
+/**
+ * @generated from message coc.v1.ReviewTest
+ */
+export type ReviewTest = Message<"coc.v1.ReviewTest"> & {
+  /**
+   * @generated from field: coc.v1.ReviewTestState state = 1;
+   */
+  state: ReviewTestState;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp started_at = 2;
+   */
+  startedAt?: Timestamp | undefined;
+
+  /**
+   * In the order asked for.
+   *
+   * @generated from field: repeated coc.v1.ReviewerScore scores = 3;
+   */
+  scores: ReviewerScore[];
+
+  /**
+   * By pull request, then by reviewer.
+   *
+   * @generated from field: repeated coc.v1.TestReview reviews = 4;
+   */
+  reviews: TestReview[];
+
+  /**
+   * What the reviewers were tested on, which can differ from the cases by now.
+   *
+   * @generated from field: coc.v1.ReviewTestCases cases = 5;
+   */
+  cases?: ReviewTestCases | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ReviewTest.
+ * Use `create(ReviewTestSchema)` to create a new message.
+ */
+export const ReviewTestSchema: GenMessage<ReviewTest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 10);
+
+/**
+ * @generated from message coc.v1.ReviewerScore
+ */
+export type ReviewerScore = Message<"coc.v1.ReviewerScore"> & {
+  /**
+   * @generated from field: coc.v1.TestedReviewer reviewer = 1;
+   */
+  reviewer?: TestedReviewer | undefined;
+
+  /**
+   * @generated from field: int32 caught_bugs = 2;
+   */
+  caughtBugs: number;
+
+  /**
+   * How many it was tested on so far.
+   *
+   * @generated from field: int32 bugs = 3;
+   */
+  bugs: number;
+
+  /**
+   * Findings in pull requests without a known bug.
+   *
+   * @generated from field: int32 false_alarms = 4;
+   */
+  falseAlarms: number;
+
+  /**
+   * @generated from field: int32 clean_pull_requests = 5;
+   */
+  cleanPullRequests: number;
+
+  /**
+   * @generated from field: int32 failed_reviews = 6;
+   */
+  failedReviews: number;
+
+  /**
+   * On average, for one review.
+   *
+   * @generated from field: int32 seconds = 7;
+   */
+  seconds: number;
+
+  /**
+   * Caught more bugs than each other reviewer by more than chance explains. No
+   * reviewer has it while the gap is too small to trust.
+   *
+   * @generated from field: bool is_clearly_best = 8;
+   */
+  isClearlyBest: boolean;
+};
+
+/**
+ * Describes the message coc.v1.ReviewerScore.
+ * Use `create(ReviewerScoreSchema)` to create a new message.
+ */
+export const ReviewerScoreSchema: GenMessage<ReviewerScore> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 11);
+
+/**
+ * @generated from message coc.v1.TestReview
+ */
+export type TestReview = Message<"coc.v1.TestReview"> & {
+  /**
+   * Its place in `scores`.
+   *
+   * @generated from field: int32 reviewer = 1;
+   */
+  reviewer: number;
+
+  /**
+   * The reviewed pull request, by its `commit_sha`.
+   *
+   * @generated from field: string commit_sha = 2;
+   */
+  commitSha: string;
+
+  /**
+   * @generated from field: coc.v1.TestReviewState state = 3;
+   */
+  state: TestReviewState;
+
+  /**
+   * @generated from field: repeated coc.v1.ReviewFinding findings = 4;
+   */
+  findings: ReviewFinding[];
+
+  /**
+   * The bugs that a finding names, by the `commit_sha` of their fix.
+   *
+   * @generated from field: repeated string caught_fix_shas = 5;
+   */
+  caughtFixShas: string[];
+
+  /**
+   * Of a failed review.
+   *
+   * @generated from field: string error = 6;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message coc.v1.TestReview.
+ * Use `create(TestReviewSchema)` to create a new message.
+ */
+export const TestReviewSchema: GenMessage<TestReview> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 12);
+
+/**
+ * @generated from message coc.v1.ReviewFinding
+ */
+export type ReviewFinding = Message<"coc.v1.ReviewFinding"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * 0 when it names no line.
+   *
+   * @generated from field: int32 line = 2;
+   */
+  line: number;
+
+  /**
+   * An error, not only a warning.
+   *
+   * @generated from field: bool is_serious = 3;
+   */
+  isSerious: boolean;
+
+  /**
+   * @generated from field: string text = 4;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message coc.v1.ReviewFinding.
+ * Use `create(ReviewFindingSchema)` to create a new message.
+ */
+export const ReviewFindingSchema: GenMessage<ReviewFinding> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 13);
+
+/**
+ * @generated from message coc.v1.StartReviewTestRequest
+ */
+export type StartReviewTestRequest = Message<"coc.v1.StartReviewTestRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * 1 to 6, each once.
+   *
+   * @generated from field: repeated coc.v1.TestedReviewer reviewers = 2;
+   */
+  reviewers: TestedReviewer[];
+};
+
+/**
+ * Describes the message coc.v1.StartReviewTestRequest.
+ * Use `create(StartReviewTestRequestSchema)` to create a new message.
+ */
+export const StartReviewTestRequestSchema: GenMessage<StartReviewTestRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 14);
+
+/**
+ * @generated from message coc.v1.StartReviewTestResponse
+ */
+export type StartReviewTestResponse = Message<"coc.v1.StartReviewTestResponse"> & {
+  /**
+   * @generated from field: coc.v1.ReviewTest test = 1;
+   */
+  test?: ReviewTest | undefined;
+};
+
+/**
+ * Describes the message coc.v1.StartReviewTestResponse.
+ * Use `create(StartReviewTestResponseSchema)` to create a new message.
+ */
+export const StartReviewTestResponseSchema: GenMessage<StartReviewTestResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 15);
+
+/**
+ * @generated from message coc.v1.GetReviewTestRequest
+ */
+export type GetReviewTestRequest = Message<"coc.v1.GetReviewTestRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.GetReviewTestRequest.
+ * Use `create(GetReviewTestRequestSchema)` to create a new message.
+ */
+export const GetReviewTestRequestSchema: GenMessage<GetReviewTestRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 16);
+
+/**
+ * @generated from message coc.v1.GetReviewTestResponse
+ */
+export type GetReviewTestResponse = Message<"coc.v1.GetReviewTestResponse"> & {
+  /**
+   * @generated from field: coc.v1.ReviewTest test = 1;
+   */
+  test?: ReviewTest | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetReviewTestResponse.
+ * Use `create(GetReviewTestResponseSchema)` to create a new message.
+ */
+export const GetReviewTestResponseSchema: GenMessage<GetReviewTestResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 17);
+
+/**
+ * @generated from message coc.v1.StopReviewTestRequest
+ */
+export type StopReviewTestRequest = Message<"coc.v1.StopReviewTestRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.StopReviewTestRequest.
+ * Use `create(StopReviewTestRequestSchema)` to create a new message.
+ */
+export const StopReviewTestRequestSchema: GenMessage<StopReviewTestRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 18);
+
+/**
+ * @generated from message coc.v1.StopReviewTestResponse
+ */
+export type StopReviewTestResponse = Message<"coc.v1.StopReviewTestResponse"> & {
+  /**
+   * @generated from field: coc.v1.ReviewTest test = 1;
+   */
+  test?: ReviewTest | undefined;
+};
+
+/**
+ * Describes the message coc.v1.StopReviewTestResponse.
+ * Use `create(StopReviewTestResponseSchema)` to create a new message.
+ */
+export const StopReviewTestResponseSchema: GenMessage<StopReviewTestResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_review_testing, 19);
+
+/**
+ * @generated from enum coc.v1.ReviewTestState
+ */
+export enum ReviewTestState {
+  /**
+   * @generated from enum value: REVIEW_TEST_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: REVIEW_TEST_STATE_RUNNING = 1;
+   */
+  RUNNING = 1,
+
+  /**
+   * Before the end; some reviews are missing or failed.
+   *
+   * @generated from enum value: REVIEW_TEST_STATE_STOPPED = 2;
+   */
+  STOPPED = 2,
+
+  /**
+   * @generated from enum value: REVIEW_TEST_STATE_DONE = 3;
+   */
+  DONE = 3,
+}
+
+/**
+ * Describes the enum coc.v1.ReviewTestState.
+ */
+export const ReviewTestStateSchema: GenEnum<ReviewTestState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_review_testing, 0);
+
+/**
+ * @generated from enum coc.v1.TestReviewState
+ */
+export enum TestReviewState {
+  /**
+   * @generated from enum value: TEST_REVIEW_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Not started or not finished.
+   *
+   * @generated from enum value: TEST_REVIEW_STATE_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * @generated from enum value: TEST_REVIEW_STATE_DONE = 2;
+   */
+  DONE = 2,
+
+  /**
+   * @generated from enum value: TEST_REVIEW_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+}
+
+/**
+ * Describes the enum coc.v1.TestReviewState.
+ */
+export const TestReviewStateSchema: GenEnum<TestReviewState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_review_testing, 1);
+
+/**
  * ReviewTestingService tests AI reviewers on a repo's own past bugs. Only the
  * Rust server answers it (`coc-native/rust/server/src/services/review_testing.rs`),
  * and only while the setting `features.reviewTesting` is on; otherwise every
@@ -288,6 +684,40 @@ export const ReviewTestingService: GenService<{
     methodKind: "unary";
     input: typeof SetReviewTestCasesRequestSchema;
     output: typeof SetReviewTestCasesResponseSchema;
+  },
+  /**
+   * Has every reviewer review every pull request of the cases once, in the
+   * background. A reviewer gets a folder with the code as it was then, and may
+   * only read. The same start after a stop, a restart or a failure goes on with
+   * what is missing. FAILED_PRECONDITION without cases, while the repo's test
+   * runs, or for a provider that can't be used.
+   *
+   * @generated from rpc coc.v1.ReviewTestingService.StartReviewTest
+   */
+  startReviewTest: {
+    methodKind: "unary";
+    input: typeof StartReviewTestRequestSchema;
+    output: typeof StartReviewTestResponseSchema;
+  },
+  /**
+   * The latest test, also while it runs. Unset without one.
+   *
+   * @generated from rpc coc.v1.ReviewTestingService.GetReviewTest
+   */
+  getReviewTest: {
+    methodKind: "unary";
+    input: typeof GetReviewTestRequestSchema;
+    output: typeof GetReviewTestResponseSchema;
+  },
+  /**
+   * Ends the running reviews. Those that are done are kept.
+   *
+   * @generated from rpc coc.v1.ReviewTestingService.StopReviewTest
+   */
+  stopReviewTest: {
+    methodKind: "unary";
+    input: typeof StopReviewTestRequestSchema;
+    output: typeof StopReviewTestResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_review_testing, 0);

@@ -7,12 +7,14 @@
 //!
 //! One difference from Node: the time limit holds for Claude too.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use coc_native_core::codex::client::INTERRUPT_GRACE;
-use coc_native_core::codex::options::{turn_input, APPROVAL_POLICY, SANDBOX_MODE};
+use coc_native_core::codex::options::{
+    read_only_config, turn_input, APPROVAL_POLICY, SANDBOX_MODE,
+};
 use coc_native_core::codex::service::normalize_model;
 use coc_native_core::codex::CodexAppServerSpawnOptions;
 use coc_native_core::mcp_config::{self, McpSource};
@@ -42,6 +44,9 @@ const IDLE: Duration = Duration::from_secs(60 * 60);
 /// which comes first. A longer one makes the turn stream.
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
 
+/// Copilot's tools that only read files.
+const COPILOT_READS: [&str; 4] = ["view", "grep", "rg", "glob"];
+
 #[derive(Clone, Default)]
 pub struct Question {
     pub prompt: String,
@@ -59,6 +64,9 @@ pub struct Question {
     /// It may use every tool, as nobody is there to allow one. `false` for one
     /// that only answers.
     pub work: bool,
+    /// It may only read files, in its `folder`, without the user's MCP servers,
+    /// hooks and the web. Codex can read other files too.
+    pub only_reads: bool,
     /// Where it runs.
     pub folder: Option<String>,
     /// Added to the environment of Claude and Codex: a chat's saved
@@ -110,6 +118,7 @@ impl OneShots {
             return timeout(question.limit, answer).await.unwrap_or_else(|_| Err(late()));
         }
         let servers = match question.folder.clone() {
+            _ if question.only_reads => Js::obj(Vec::new()),
             Some(folder) => folder_mcp_servers(folder).await,
             None => global_mcp_servers().await,
         };
@@ -153,6 +162,9 @@ impl OneShots {
                 let system = vec![("mode", Js::str("replace")), ("content", Js::str(text))];
                 (Js::obj(system), Js::Arr(Vec::new()), Js::obj(Vec::new()))
             }
+            None if question.only_reads => {
+                (Js::Undef, Js::Arr(COPILOT_READS.map(Js::str).into()), mcp_servers)
+            }
             None => (Js::Undef, Js::Undef, mcp_servers),
         };
         let request = Js::obj(vec![
@@ -168,7 +180,11 @@ impl OneShots {
             ("timeoutMs", limit),
             ("idleTimeoutMs", Js::Num(question.limit.min(IDLE).as_millis() as f64)),
         ]);
-        let allowed = if question.work { "approve-once" } else { "reject" };
+        let folder = question.folder.as_deref().filter(|_| question.only_reads);
+        let allowed = |asked: &str| match question.work || folder.is_some_and(|f| reads(asked, f)) {
+            true => "approve-once",
+            false => "reject",
+        };
         let (lines, mut told) = mpsc::unbounded_channel();
         let run = Run::new(cli, self.copilot.clone(), request, lines, None);
         // It ends the session in the CLI, also when nobody waits any more.
@@ -180,7 +196,10 @@ impl OneShots {
                         // Every question is for a permission.
                         Some("ask") => run.answer(
                             line["id"].as_u64().unwrap_or_default(),
-                            Ok(Js::obj(vec![("kind", Js::str(allowed))])),
+                            Ok(Js::obj(vec![(
+                                "kind",
+                                Js::str(allowed(line["payload"].as_str().unwrap_or_default())),
+                            )])),
                         ),
                         Some("done") => return line["result"].as_str().and_then(Js::parse),
                         _ => {}
@@ -229,15 +248,21 @@ impl OneShots {
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
         let run = uuid::Uuid::new_v4().to_string();
         let input = turn_input(&question.prompt, question.instructions.as_deref(), &[]);
+        let config = match question.only_reads {
+            true => Value::String(tokio::task::spawn_blocking(codex_reads).await.unwrap()?),
+            false => Value::Null,
+        };
         let turn = json!({
-            "client": "questions",
+            // Their threads have another config.
+            "client": if question.only_reads { "reads" } else { "questions" },
+            "threadConfig": config,
             "idleClose": true,
             "run": run,
             "spawn": { "command": spawn.command, "prefixArgs": spawn.prefix_args, "env": env },
             "options": {
                 "model": normalize_model(question.model.as_deref()),
                 "modelReasoningEffort": question.effort,
-                "sandboxMode": SANDBOX_MODE,
+                "sandboxMode": if question.only_reads { "read-only" } else { SANDBOX_MODE },
                 "approvalPolicy": APPROVAL_POLICY,
                 "workingDirectory": question.folder,
             },
@@ -282,6 +307,30 @@ impl OneShots {
     }
 }
 
+/// Whether a Copilot permission request is for reading in `folder`.
+fn reads(asked: &str, folder: &str) -> bool {
+    let Ok(asked) = serde_json::from_str::<Value>(asked) else { return false };
+    let path = asked["path"].as_str().map(|path| Path::new(folder).join(path));
+    let inside = path.and_then(|path| Some((path.canonicalize().ok()?, folder)));
+    let inside =
+        inside.and_then(|(path, folder)| Some((path, Path::new(folder).canonicalize().ok()?)));
+    asked["kind"] == "read" && inside.is_some_and(|(path, folder)| path.starts_with(folder))
+}
+
+/// The config of a Codex thread that only reads: over the user's own, whose MCP
+/// servers have to be named to turn them off.
+fn codex_reads() -> Result<String, String> {
+    let home = std::env::var_os("CODEX_HOME").filter(|home| !home.is_empty()).map(PathBuf::from);
+    let home = home.or_else(|| Some(Path::new(&coc_base::paths::home_dir()?).join(".codex")));
+    let file = home.ok_or("the home folder is not known")?.join("config.toml");
+    let own = match std::fs::read_to_string(&file) {
+        Ok(own) => own,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("{}: {error}", file.display())),
+    };
+    Ok(read_only_config(&own).to_json())
+}
+
 /// The MCP servers of a session in `folder`, if there are any.
 async fn folder_mcp_servers(folder: String) -> Js {
     let home = coc_base::paths::home_dir().unwrap_or_default();
@@ -320,6 +369,24 @@ mod tests {
         let node = std::env::var("NODE").unwrap_or_else(|_| "node".into());
         let ran = Command::new(&node).arg("--version").output().ok();
         ran.filter(|output| output.status.success()).map(|_| node)
+    }
+
+    #[test]
+    fn a_question_that_only_reads_stays_in_its_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let inside = folder.path().join("in");
+        std::fs::create_dir(&inside).unwrap();
+        std::fs::write(inside.join("a.ts"), "").unwrap();
+        std::fs::write(folder.path().join("b.ts"), "").unwrap();
+        let at = inside.to_str().unwrap();
+        let asks =
+            |kind: &str, path: &str| reads(&json!({ "kind": kind, "path": path }).to_string(), at);
+        assert!(asks("read", "a.ts") && asks("read", inside.join("a.ts").to_str().unwrap()));
+        assert!(asks("read", at) && asks("read", "."));
+        assert!(!asks("write", "a.ts"));
+        assert!(!asks("read", "../b.ts") && !asks("read", folder.path().to_str().unwrap()));
+        assert!(!asks("read", "missing.ts"));
+        assert!(!reads(r#"{"kind":"read"}"#, at) && !reads("", at));
     }
 
     #[tokio::test]

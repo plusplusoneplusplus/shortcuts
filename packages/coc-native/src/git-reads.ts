@@ -92,7 +92,7 @@ export interface GitReads {
         untrackedTotal?: number;
         untrackedTruncated?: true;
     }];
-    workingTreeFileDiff: [{ path: string; stage?: string; full?: boolean }, GitReadDiff & { path: string }];
+    workingTreeFileDiff: [{ path: string; oldPath?: string; stage?: string; full?: boolean }, GitReadDiff & { path: string }];
     workingTreeFileContent: [{ path: string; stage?: string }, WorkingTreeFileContent];
     branches: [{ type: string; limit: number; offset: number; search?: string }, { local?: PaginatedBranchResult; remote?: PaginatedBranchResult }];
     branchStatus: [Record<string, never>, BranchStatus | null];

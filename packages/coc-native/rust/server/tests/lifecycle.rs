@@ -394,7 +394,7 @@ fn takes_other_servers_events_without_node() {
         Front::start_with_env("no-such-node", &["--data-dir", data], &["--without-node"], &env);
     let port = front.port();
     front.line("[coc-server] ready, without Node, so these are missing:");
-    let missing = front.line("[coc-server]   - opening what");
+    let missing = front.line("[coc-server]   - what chats that hang");
     assert!(!missing.contains("other CoC servers"), "{missing}");
     assert!(dir.path().join("peer-channel.db").is_file());
 
