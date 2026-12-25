@@ -40,11 +40,12 @@ fn lexical_traversal_is_rejected() {
 }
 
 #[test]
-fn reads_text_with_mime_and_lossy_utf8() {
+fn reads_text_with_mime_and_marks_lossy_utf8() {
     let dir = repo();
     fs::write(dir.path().join("a.TS"), b"const x = 1;\n\xff\n").unwrap();
     let blob = read_blob(dir.path(), "a.TS").unwrap();
     assert_eq!(blob.encoding, "utf-8");
+    assert!(blob.invalid_utf8);
     assert_eq!(blob.mime_type, "application/typescript");
     assert_eq!(blob.content, "const x = 1;\n\u{fffd}\n");
 }
@@ -55,6 +56,7 @@ fn nul_in_first_8k_is_binary_base64() {
     fs::write(dir.path().join("img.png"), [0x89, b'P', 0, 1]).unwrap();
     let blob = read_blob(dir.path(), "img.png").unwrap();
     assert_eq!(blob.encoding, "base64");
+    assert!(!blob.invalid_utf8);
     assert_eq!(blob.content, "iVAAAQ==");
     assert_eq!(blob.mime_type, "image/png");
 
@@ -207,6 +209,20 @@ fn write_creates_parents_and_overwrites() {
         RepoFilesError::PathTraversal
     ));
     assert!(matches!(write_blob(dir.path(), "deep", "x").unwrap_err(), RepoFilesError::Io(_)));
+}
+
+#[test]
+fn write_refuses_to_overwrite_invalid_utf8_without_changing_bytes() {
+    let dir = repo();
+    let path = dir.path().join("latin1.txt");
+    let original = b"needle caf\xe9\n";
+    fs::write(&path, original).unwrap();
+
+    assert_eq!(
+        write_blob(dir.path(), "latin1.txt", "needle café\n").unwrap_err().to_string(),
+        "File is not UTF-8 text"
+    );
+    assert_eq!(fs::read(path).unwrap(), original);
 }
 
 #[cfg(unix)]

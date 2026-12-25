@@ -112,7 +112,7 @@ export function useFileContent({ key, read, write, onError }: UseFileContentOpti
         return { content, isOversized: true };
     }, [blob]);
     const isOversized = textPreview?.isOversized ?? false;
-    const canWrite = write !== undefined && !isOversized;
+    const canWrite = write !== undefined && !isOversized && !blob?.invalidUtf8;
 
     const load = useCallback(() => {
         abortRef.current?.abort();

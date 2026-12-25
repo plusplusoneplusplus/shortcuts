@@ -29,6 +29,8 @@ pub struct Blob {
     pub content: String,
     #[cfg_attr(feature = "napi", napi(ts_type = "'utf-8' | 'base64'"))]
     pub encoding: &'static str,
+    /// The file was not valid UTF-8; `content` contains a lossy display value.
+    pub invalid_utf8: bool,
     pub mime_type: &'static str,
 }
 
@@ -83,7 +85,7 @@ pub fn mime_type(path: &Path) -> &'static str {
 }
 
 /// Read a file as UTF-8 text, or as base64 when it looks binary. Invalid UTF-8
-/// is replaced with U+FFFD, as `buffer.toString('utf-8')` does.
+/// is marked so callers can keep the lossy display value read-only.
 pub fn read_blob(root: &Path, relative: &str) -> Result<Blob, RepoFilesError> {
     let path = resolve_in_root(root, relative)?;
     let metadata =
@@ -116,10 +118,11 @@ pub fn read_blob(root: &Path, relative: &str) -> Result<Blob, RepoFilesError> {
     }
     if binary {
         let content = base64::engine::general_purpose::STANDARD.encode(&bytes);
-        return Ok(Blob { content, encoding: "base64", mime_type });
+        return Ok(Blob { content, encoding: "base64", invalid_utf8: false, mime_type });
     }
+    let invalid_utf8 = std::str::from_utf8(&bytes).is_err();
     let content = String::from_utf8_lossy(&bytes).into_owned();
-    Ok(Blob { content, encoding: "utf-8", mime_type })
+    Ok(Blob { content, encoding: "utf-8", invalid_utf8, mime_type })
 }
 
 /// A NUL byte in the first 8 KiB marks a file as binary.
@@ -131,6 +134,14 @@ pub(super) fn is_binary(bytes: &[u8]) -> bool {
 /// file is written in place, as it always has been.
 pub fn write_blob(root: &Path, relative: &str, content: &str) -> Result<(), RepoFilesError> {
     let path = resolve_in_root(root, relative)?;
+    match fs::read(&path) {
+        Ok(existing) if std::str::from_utf8(&existing).is_err() => {
+            return Err(RepoFilesError::InvalidUtf8);
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }

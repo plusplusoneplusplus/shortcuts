@@ -63,6 +63,14 @@ export function FileViewer({
     selectionContext, blob, fileName, language, onChange, onSave, readOnly,
     highlightRange, revealLine, revealColumn, revealNonce, markdown = 'off', resolveImage, codeTestId, markers, onModelMount, binaryActions,
 }: FileViewerProps) {
+    if (blob.invalidUtf8) {
+        return (
+            <div className="flex items-center justify-center h-full text-sm text-[#848484]" data-testid="preview-invalid-utf8">
+                {tr('repoDetail.fileIsNotUtf8Text')}
+            </div>
+        );
+    }
+
     if (blob.encoding === 'base64') {
         return blob.mimeType.startsWith('image/') ? (
             <div className="flex items-center justify-center p-4 h-full" data-testid="preview-image">

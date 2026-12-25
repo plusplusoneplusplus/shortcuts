@@ -232,10 +232,13 @@ pub fn apply_replacements(
         let Some(row) = row else {
             return Err(format!("Line {line_number} no longer exists"));
         };
-        if lines[row].0 != line_targets[0].text {
+        let has_bom = row == 0 && lines[row].0.starts_with('\u{feff}');
+        let line_text =
+            if has_bom { &lines[row].0['\u{feff}'.len_utf8()..] } else { &lines[row].0 };
+        if line_text != line_targets[0].text {
             return Err(format!("Line {line_number} changed on disk"));
         }
-        let original: Vec<u16> = lines[row].0.encode_utf16().collect();
+        let original: Vec<u16> = line_text.encode_utf16().collect();
         let mut text = original.clone();
         line_targets.sort_by(|a, b| b.start_column.total_cmp(&a.start_column));
         for target in line_targets {
@@ -254,7 +257,8 @@ pub fn apply_replacements(
             text.splice(start..end, cased);
             replaced += 1;
         }
-        lines[row].0 = String::from_utf16_lossy(&text);
+        let rewritten = String::from_utf16_lossy(&text);
+        lines[row].0 = if has_bom { format!("\u{feff}{rewritten}") } else { rewritten };
     }
     Ok((lines.iter().map(|(text, eol)| format!("{text}{eol}")).collect(), replaced))
 }
@@ -290,11 +294,12 @@ pub fn replace_content(
             if is_binary(&b) {
                 Err(skip("unreadable", "File is binary"))
             } else {
-                Ok(b)
+                std::str::from_utf8(&b)
+                    .map(str::to_owned)
+                    .map_err(|_| skip("unreadable", "File is not UTF-8 text"))
             }
         });
-        let outcome = bytes.and_then(|bytes| {
-            let content = String::from_utf8_lossy(&bytes);
+        let outcome = bytes.and_then(|content| {
             apply_replacements(&content, &file.targets, &matcher, replacement, options)
                 .map_err(|message| skip("stale", &message))
         });

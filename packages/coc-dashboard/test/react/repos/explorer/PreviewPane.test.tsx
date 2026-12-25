@@ -136,6 +136,21 @@ describe('PreviewPane', () => {
         expect(JSON.parse(screen.getByTestId('mock-monaco-editor').getAttribute('data-selection-context')!)).toEqual({ workspaceId: 'r1', filePath: 'src/app.ts', destinationId: 'r1' });
     });
 
+    it('shows invalid UTF-8 text read-only without mounting an editor', async () => {
+        mockExplorerApi.readBlob.mockResolvedValue({
+            content: 'needle caf\uFFFD',
+            encoding: 'utf-8',
+            mimeType: 'text/plain',
+            invalidUtf8: true,
+        });
+
+        render(<PreviewPane repoId="r1" filePath="latin1.txt" fileName="latin1.txt" />);
+
+        expect(await screen.findByTestId('preview-invalid-utf8')).toHaveTextContent('File is not UTF-8 text');
+        expect(screen.queryByTestId('mock-monaco-editor')).not.toBeInTheDocument();
+        expect(mockMonaco.onSave).toBeUndefined();
+    });
+
     it('keeps attachment destinations separate for file panes sharing a server workspace id', async () => {
         registerCloneBaseUrls([
             { workspaceId: 'r1', serverId: 'server-a', baseUrl: 'https://alpha.example' },
