@@ -37,6 +37,38 @@ fn git(cwd: &str, args: &[String], allow_fail: bool) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+#[test]
+fn stdout_failure_details_are_only_used_for_continue_operations() {
+    use coc_native_core::forge_git::transport::{git_invocation, Spawner};
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("one"), "one\n").unwrap();
+    std::fs::write(dir.path().join("two"), "two\n").unwrap();
+    let args =
+        ["-c", "core.autocrlf=false", "diff", "--no-index", "--", "one", "two"].map(str::to_owned);
+    let invocation =
+        git_invocation(&Route::Host, dir.path().to_str().unwrap(), &args, 30_000, vec![]).unwrap();
+    let ordinary = ProcessSpawner.run(&invocation).unwrap_err().to_string();
+    assert_eq!(
+        ordinary.trim_end(),
+        "git -c core.autocrlf=false diff --no-index -- one two failed:"
+    );
+    let error = ProcessSpawner.run(&invocation).unwrap_err();
+    assert!(error.stderr.is_empty());
+    assert!(error.stdout.contains("diff --git"), "{}", error.stdout);
+    assert_eq!(
+        error.to_string().trim_end(),
+        "git -c core.autocrlf=false diff --no-index -- one two failed:"
+    );
+
+    let args = ["rev-parse", "--verify", "invalid-revision"].map(str::to_owned);
+    let invocation =
+        git_invocation(&Route::Host, dir.path().to_str().unwrap(), &args, 30_000, vec![]).unwrap();
+    let error = ProcessSpawner.run(&invocation).unwrap_err();
+    assert!(!error.stderr.is_empty());
+    assert!(error.stdout.is_empty());
+}
+
 fn replace_all(text: &str, open: &str, f: impl Fn(&str) -> String) -> String {
     let mut out = String::new();
     let mut rest = text;

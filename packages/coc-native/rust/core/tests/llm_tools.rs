@@ -482,6 +482,34 @@ fn a_proposal_that_does_not_hold_posts_no_card() {
 }
 
 #[test]
+fn project_threads_lists_a_remote_thread() {
+    let answers = Js::parse(
+        r#"{"chats.children":[],"threads.list":[{"id":"link","title":"Tree words",
+        "state":"started","serverId":"far","sandboxId":"s1","processId":"remote-chat"}]}"#,
+    )
+    .unwrap();
+    let host = GoldenHost { answers: &answers, reads: &[], calls: Mutex::default() };
+    let ctx = Js::parse(r#"{"projectId":"group-app","orchestratorProcessId":"orch"}"#).unwrap();
+    let result = run_ready("project_threads", &Js::obj(vec![]), &ctx, &host).unwrap().unwrap();
+    let threads = result.prop("threads");
+    let row = &items(threads)[0];
+    assert_eq!(row.prop("title"), Js::str("Tree words"));
+    assert_eq!(row.prop("server"), Js::str("far"));
+    assert_eq!(row.prop("processId"), Js::str("remote-chat"));
+}
+
+#[test]
+fn descriptions_direct_project_thread_title_queries_to_the_cross_server_list() {
+    let description =
+        |name| definitions::definition(name, &Js::Undef).unwrap().prop("description").js_string();
+    let threads = description("project_threads");
+    assert!(threads.contains("thread by title") && threads.contains("on other servers"));
+    let search = description("search_conversations");
+    assert!(search.contains("use project_threads first"));
+    assert!(search.contains("default title lookup cover this server's chats only"));
+}
+
+#[test]
 fn definitions_fill_in_the_repos_a_sandbox_can_add() {
     let options = Js::parse(r#"{"repos":["docs","web"]}"#).unwrap();
     let tool = definitions::definition("add_sandbox_repo", &options).unwrap();

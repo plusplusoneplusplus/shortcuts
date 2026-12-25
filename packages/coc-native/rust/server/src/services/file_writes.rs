@@ -154,6 +154,9 @@ async fn write(
                         format!("Cannot check revision of {relative}"),
                     ))
                 })?;
+                if current.invalid_utf8 {
+                    return Err(repo_error(RepoFilesError::InvalidUtf8));
+                }
                 if repo_revision(&current.content, current.encoding == "base64")? != base_revision {
                     return Err(ConnectError::new(
                         Code::Aborted,
@@ -447,7 +450,10 @@ fn replace_problem(query: &str, files: &[ReplaceFile]) -> Option<String> {
 fn replace_error(error: RepoFilesError) -> Answer {
     let message = error.to_string();
     let lower = message.to_ascii_lowercase();
-    let code = if matches!(error, RepoFilesError::InvalidArg(_) | RepoFilesError::PathTraversal)
+    let code = if matches!(
+        error,
+        RepoFilesError::InvalidArg(_) | RepoFilesError::PathTraversal | RepoFilesError::InvalidUtf8
+    )
         || lower.contains("path traversal")
     {
         Code::InvalidArgument

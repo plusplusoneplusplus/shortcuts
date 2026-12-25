@@ -378,6 +378,8 @@ struct State {
     queues: BTreeMap<u64, Queue>,
     listeners: Vec<mpsc::UnboundedSender<Ended>>,
     followers: Vec<mpsc::UnboundedSender<TaskEvent>>,
+    /// Who hears which repo's queue changed.
+    watchers: Vec<mpsc::UnboundedSender<String>>,
 }
 
 impl State {
@@ -611,6 +613,13 @@ impl TaskQueues {
         events
     }
 
+    /// The repo of every queue that is changed here ([`Self::make`]) from now on.
+    pub fn changed_repos(&self) -> mpsc::UnboundedReceiver<String> {
+        let (watcher, repos) = mpsc::unbounded_channel();
+        self.lock().watchers.push(watcher);
+        repos
+    }
+
     /// Say whose the queue `queue` is from now on, and in which folder it works.
     pub(crate) fn place(&self, queue: u64, repo_id: &str, root_path: &str) -> Result<(), String> {
         let mut state = self.lock();
@@ -680,12 +689,16 @@ impl TaskQueues {
         change: impl FnOnce(&mut Queue) -> Result<T, String>,
     ) -> Result<T, String> {
         let mut state = self.lock();
-        let State { store, queues, .. } = &mut *state;
+        let State { store, queues, watchers, .. } = &mut *state;
         let store = self.store(store)?;
         let queue = queues.get_mut(&id).ok_or_else(|| format!("there is no queue {id}"))?;
+        let before = queue.applied;
         let changed = change(queue);
         // Also for a refusal: a pause marker can be gone by then.
         let saved = queue.save(store);
+        if queue.applied != before {
+            watchers.retain(|watcher| watcher.send(queue.repo_id.clone()).is_ok());
+        }
         state.announce();
         drop(state);
         self.changed.notify_one();

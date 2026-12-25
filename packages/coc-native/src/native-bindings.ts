@@ -12239,6 +12239,8 @@ export interface RepoBlob {
   /** UTF-8 text, or base64 when the file looks binary. */
   content: string
   encoding: 'utf-8' | 'base64'
+  /** The file was not valid UTF-8; `content` contains a lossy display value. */
+  invalidUtf8: boolean
   mimeType: string
 }
 

@@ -330,21 +330,22 @@ exit 1"#;
 
     std::fs::write(setup.dir.path().join("down"), "").unwrap();
     let failed = setup.shows("status", "REMOTE_SERVER_STATUS_FAILED").await;
-    // Listing the servers checks one that was online, and that check may have
-    // tried to connect again already.
-    let error = failed["lastError"].as_str().unwrap();
-    assert!(
-        error.contains("devtunnel connect exited") || error.contains("no hosts are accepting"),
-        "{failed}"
-    );
+    assert!(failed["lastError"].as_str().unwrap().contains("devtunnel connect exited"), "{failed}");
     // Retried after 2 s while it is still away, then 4 s later once it is back.
     tokio::time::sleep(Duration::from_millis(2_500)).await;
     let retried = setup.listed().await;
     assert_eq!(retried["status"], "REMOTE_SERVER_STATUS_FAILED", "{retried}");
     assert!(retried["lastError"].as_str().unwrap().contains("no hosts"), "{retried}");
     std::fs::remove_file(setup.dir.path().join("down")).unwrap();
-    setup.shows("status", "REMOTE_SERVER_STATUS_ONLINE").await;
+    // Nobody reads the list meanwhile.
+    for _ in 0..500 {
+        if setup.file("pid") != first {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_ne!(setup.file("pid"), first, "a new `devtunnel connect`");
+    setup.shows("status", "REMOTE_SERVER_STATUS_ONLINE").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

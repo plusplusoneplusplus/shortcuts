@@ -94,7 +94,7 @@ impl UsageLimits {
 
     /// Read the plans' usage from time to time, and pause or resume the queues
     /// by it.
-    pub async fn watch(self, queues: OwnQueues, changed: impl Fn() + Send) {
+    pub async fn watch(self, queues: OwnQueues) {
         let mut every = tokio::time::interval(READ_EVERY);
         every.tick().await;
         loop {
@@ -106,10 +106,8 @@ impl UsageLimits {
                     continue;
                 }
             };
-            match self.0.pause(&quota, &queues).await {
-                Ok(true) => changed(),
-                Ok(false) => {}
-                Err(error) => eprintln!("[Queue] cannot pause by the usage of the plans: {error}"),
+            if let Err(error) = self.0.pause(&quota, &queues).await {
+                eprintln!("[Queue] cannot pause by the usage of the plans: {error}");
             }
         }
     }

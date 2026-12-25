@@ -297,6 +297,9 @@ impl OwnAnswers {
         if let Some(peers) = &self.peers {
             peers.start();
         }
+        if let Some(sandboxes) = &self.sandboxes {
+            sandboxes.follow_changes();
+        }
         self.chat_apps.connect().await;
         if let Some(histories) = self.histories.clone() {
             let changes = self.changes.clone();
@@ -305,6 +308,12 @@ impl OwnAnswers {
             }));
         }
         if let Some(queues) = &self.queues {
+            let (mut repos, changes) = (queues.tasks().changed_repos(), self.changes.clone());
+            tokio::spawn(async move {
+                while let Some(repo) = repos.recv().await {
+                    changes.tell("queue-changed", &json!({ "repoId": repo }));
+                }
+            });
             if let Err(error) = self.hold_paused(queues).await {
                 eprintln!("[Queue] cannot hold the queues of paused projects: {error}");
             }
@@ -321,9 +330,7 @@ impl OwnAnswers {
             recovery.resume().await;
         }
         if let (Some(limits), Some(queues)) = (self.limits.clone(), self.queues.clone()) {
-            let changes = self.changes.clone();
-            let changed = move || _ = changes.tell("queue-changed", &Value::Null);
-            tokio::spawn(limits.watch(queues, changed));
+            tokio::spawn(limits.watch(queues));
         }
     }
 
@@ -718,12 +725,11 @@ impl OwnAnswers {
         Ok(Js::obj(done))
     }
 
-    /// The pages see that `chat` or its work changed; empty for any chat.
+    /// The pages see that `chat` changed; empty for none.
     async fn work_changed(&self, chat: &str) {
         if !chat.is_empty() {
             self.hear("chat-changed", &json!({ "chatId": chat, "change": "updated" })).await;
         }
-        self.changes.tell("queue-changed", &Value::Null);
     }
 
     /// `turns` are the ones that run in this process.
@@ -776,9 +782,6 @@ impl OwnAnswers {
                     let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
                     self.changes.tell("chat-changed", &chat);
                 }
-            }
-            if !["queue-context", "queue-new-chat"].contains(&name) {
-                self.changes.tell("queue-changed", &Value::Null);
             }
         }
         Some(answer)
@@ -855,6 +858,7 @@ impl OwnAnswers {
             if let Some(notes) = &self.stores.notes_sync {
                 notes.changed(repo, body["sync"] == "changed").await;
             }
+            return true;
         }
         let accounts = name == "accounts-changed";
         let folders = ["repo-changed", "project-changed", "import-end", "wipe-end"].contains(&name);
@@ -890,9 +894,6 @@ impl OwnAnswers {
             if let Some(limits) = &self.limits {
                 limits.changed(chat).await;
             }
-            if let Some(sandboxes) = &self.sandboxes {
-                sandboxes.changed(chat);
-            }
         }
         let told = self.changes.tell(name, body);
         let canvas = name == "canvas-extension-saved" && self.canvases.is_some();
@@ -913,20 +914,22 @@ impl OwnAnswers {
         }
     }
 
-    /// Whoever follows the turn of `chat` hears of a message: coc's
+    /// Whoever has `chat` open hears of a message: coc's
     /// `emitDeliveryEvents`.
     fn message_delivered(&self, chat: &str, events: &str) {
-        let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(chat));
+        let turns = self.stores.chats.as_ref().map(|chats| chats.live_turns());
+        let running = turns.is_some_and(|turns| turns.get(chat).is_some());
         let Some(Js::Arr(events)) = Js::parse(events) else { return };
         for event in events {
             let kind = ("type", event.prop("kind"));
             let event = Js::obj(vec![kind]).spread(
                 event.spread_entries().iter().map(|(key, value)| (&**key, value.clone())).collect(),
             );
-            match (&live, &self.canvases) {
-                (Some(live), _) => _ = live.publish(event),
-                (None, Some(canvases)) => canvases.said(chat, event),
-                (None, None) => {}
+            if let Some(canvases) = self.canvases.as_ref().filter(|_| !running) {
+                canvases.said(chat, event.clone());
+            }
+            if let Some(turns) = turns {
+                turns.tell(chat, event);
             }
         }
     }
@@ -1168,8 +1171,11 @@ impl OwnAnswers {
         }
         let served = self.served.get();
         let methods = served.map(|served| served.methods()).unwrap_or_default();
-        let methods: Vec<&str> =
-            methods.into_iter().filter(|method| method.starts_with("coc.v1.")).collect();
+        // The pages batch their reads only when it is on the list.
+        let methods = methods.into_iter().chain([crate::batch::METHOD]);
+        let mut methods: Vec<&str> =
+            methods.filter(|method| method.starts_with("coc.v1.")).collect();
+        methods.sort_unstable();
         Ok(json!({
             "version": self.build.version,
             "commit": self.build.commit,

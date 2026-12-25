@@ -7,6 +7,7 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures/server-fixture';
+import { WITHOUT_NODE } from './fixtures/without-node';
 
 // Import captureEntry from the compiled server module.
 // This is the same singleton used by the running test server.
@@ -19,6 +20,9 @@ function logRows(page: Page, level?: LogLevel) {
 }
 
 type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+
+/** A coc-server without Node logs only what it says itself, so nothing can be injected there. */
+const needsInjected = () => test.skip(WITHOUT_NODE, 'no lines can be injected without Node');
 
 function fakeEntry(overrides: {
     level?: LogLevel;
@@ -50,6 +54,8 @@ test.describe('Logs view — empty state', () => {
 // ── Log rendering ──────────────────────────────────────────────────────────
 
 test.describe('Logs view — rendering fake log data', () => {
+    needsInjected();
+
     test('history entries are rendered in the log list', async ({ page, serverUrl }) => {
         // Inject log entries before navigating
         captureEntry(fakeEntry({ level: 'info', msg: 'Server started successfully', component: 'http' }));
@@ -93,6 +99,8 @@ test.describe('Logs view — rendering fake log data', () => {
 // ── Level filter ───────────────────────────────────────────────────────────
 
 test.describe('Logs view — level filter', () => {
+    needsInjected();
+
     test('filter button "Warn+" hides debug and info entries', async ({ page, serverUrl }) => {
         captureEntry(fakeEntry({ level: 'debug', msg: 'Debug message' }));
         captureEntry(fakeEntry({ level: 'info', msg: 'Info message' }));
@@ -149,6 +157,8 @@ test.describe('Logs view — level filter', () => {
 // ── Search ─────────────────────────────────────────────────────────────────
 
 test.describe('Logs view — free-text search', () => {
+    needsInjected();
+
     test('typing in search box filters log entries', async ({ page, serverUrl }) => {
         captureEntry(fakeEntry({ msg: 'Token limit exceeded for model GPT-4' }));
         captureEntry(fakeEntry({ msg: 'Handling incoming HTTP request' }));
@@ -197,6 +207,8 @@ test.describe('Logs view — pause / resume', () => {
 // ── Clear ──────────────────────────────────────────────────────────────────
 
 test.describe('Logs view — clear button', () => {
+    needsInjected();
+
     test('clicking Clear removes all displayed log entries', async ({ page, serverUrl }) => {
         captureEntry(fakeEntry({ msg: 'Entry to clear A' }));
         captureEntry(fakeEntry({ msg: 'Entry to clear B' }));

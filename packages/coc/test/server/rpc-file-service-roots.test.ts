@@ -30,8 +30,9 @@ describe('FileService repo root', () => {
         },
         listFilesRecursive: async (...args: unknown[]) => { calls.push(['files', ...args]); return { files: ['a.ts', 'src/b.ts'], truncated: false }; },
         readBlob: async (_id: string, p: string) => {
-            if (p === 'logo.png') {return { content: 'iVBO', encoding: 'base64', mimeType: 'image/png' };}
-            if (p === 'README.md') {return { content: '# hi', encoding: 'utf-8', mimeType: 'text/markdown' };}
+            if (p === 'logo.png') {return { content: 'iVBO', encoding: 'base64', invalidUtf8: false, mimeType: 'image/png' };}
+            if (p === 'README.md') {return { content: '# hi', encoding: 'utf-8', invalidUtf8: false, mimeType: 'text/markdown' };}
+            if (p === 'latin1.txt') {return { content: 'caf\uFFFD', encoding: 'utf-8', invalidUtf8: true, mimeType: 'text/plain' };}
             if (p === 'dir') {throw new Error('Not a file: dir');}
             throw notFound();
         },
@@ -68,6 +69,7 @@ describe('FileService repo root', () => {
 
     it('reads, creates only missing files, writes text and maps read errors', async () => {
         expect(await client().getFile({ root: repo, path: 'logo.png' })).toMatchObject({ content: 'iVBO', binary: true, mimeType: 'image/png', file: { size: 3n } });
+        expect(await client().getFile({ root: repo, path: 'latin1.txt' })).toMatchObject({ content: 'caf\uFFFD', binary: false, invalidUtf8: true });
         await expect(client().getFile({ root: repo, path: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(client().getFile({ root: repo, path: 'dir' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().createFile({ root: repo, path: 'README.md', content: 'x' })).rejects.toMatchObject({ code: Code.AlreadyExists });
@@ -93,7 +95,7 @@ describe('FileService repo root', () => {
             readBlob: async () => {
                 const bytes = fs.readFileSync(target);
                 const binary = bytes.includes(0);
-                return { content: bytes.toString(binary ? 'base64' : 'utf8'), encoding: binary ? 'base64' : 'utf-8', mimeType: 'text/plain' };
+                return { content: bytes.toString(binary ? 'base64' : 'utf8'), encoding: binary ? 'base64' : 'utf-8', invalidUtf8: false, mimeType: 'text/plain' };
             },
             writeBlob: async (_id: string, _path: string, content: string) => { fs.writeFileSync(target, content); },
         } as RepoTreeService });

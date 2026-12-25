@@ -43,6 +43,7 @@ fn content_error(error: ContentError) -> Error {
     match error {
         ContentError::Denied(denied) => typed_error(denied.status_code, denied.error),
         ContentError::NotFound => typed_error(404, "File not found".to_string()),
+        ContentError::InvalidUtf8 => typed_error(400, "File is not UTF-8 text".to_string()),
         ContentError::Io(io) => typed_error(500, io.to_string()),
     }
 }

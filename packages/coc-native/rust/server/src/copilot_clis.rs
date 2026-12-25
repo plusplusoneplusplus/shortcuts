@@ -26,7 +26,7 @@ use coc_base::workspace::node_path_resolve_from;
 use coc_native_core::copilot::stored_token::stored_token;
 use coc_native_core::copilot::trusted_folders::ensure_trusted;
 use coc_native_core::copilot::{CopilotSpawnOptions, HEADLESS_ARGS};
-use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, WarmScopes};
+use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, StatusChange, WarmScopes};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, OnceCell};
 use tokio::task::JoinHandle;
@@ -34,6 +34,7 @@ use tokio::time::{timeout, Instant};
 
 use crate::agent_catalog as catalog;
 use crate::copilot_turns::Conn;
+use crate::warmth::Warmth;
 use crate::wsl_agent::{host_folder, Launch, WslAgent};
 
 /// The protocol of `connect` this speaks.
@@ -45,7 +46,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const METHOD_NOT_FOUND: f64 = -32601.0;
 /// The Microsoft app the CLI signs in with (auth-sdk's
 /// `DEFAULT_MICROSOFT_CLIENT_ID`).
-const MICROSOFT_CLIENT_ID: &str = "aebc6443-996d-45c2-90f0-388ff96faa56";
+pub(crate) const MICROSOFT_CLIENT_ID: &str = "aebc6443-996d-45c2-90f0-388ff96faa56";
 /// With one of these set, the CLI signs in with it and no token is looked up.
 const TOKEN_VARS: [&str; 4] =
     ["COPILOT_SDK_AUTH_TOKEN", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
@@ -174,6 +175,34 @@ impl CliSettings {
         Ok(CopilotSpawnOptions { command, args, cwd: None, env: Some(env) })
     }
 
+    /// The CLI's start in a WSL distribution, signed in as this computer's CLI
+    /// is; `extra` is added to its environment.
+    pub(crate) async fn start_in(
+        &self,
+        wsl: &WslAgent,
+        extra: &Env,
+    ) -> Result<CopilotSpawnOptions, String> {
+        let token = self.shared_token(extra).await?;
+        self.launch_in(wsl, extra, token.as_deref())
+    }
+
+    /// The token of the account this computer's CLI is signed in to, for one in
+    /// WSL. `None` when the environment names a token.
+    async fn shared_token(&self, extra: &Env) -> Result<Option<String>, String> {
+        let given = |name: &str| {
+            extra.get(name).is_some_and(|value| !value.is_empty()) || self.var(name).is_some()
+        };
+        if WSL_TOKEN_VARS.iter().any(|name| given(name)) {
+            return Ok(None);
+        }
+        let late = |_| "The Copilot CLI did not say how it is signed in.".to_owned();
+        let conn = connect(self.launch(None, &Env::new(), None)?, None);
+        let conn = timeout(SIGN_IN_TIMEOUT, conn).await.map_err(late)??;
+        let token = timeout(SIGN_IN_TIMEOUT, signed_in_token(&conn)).await;
+        stop(conn).await;
+        token.map_err(late)?
+    }
+
     /// The CLI's arguments and environment.
     fn start(&self, extra: &Env, token: Option<&str>) -> (Vec<String>, Env) {
         let mut args = Vec::new();
@@ -256,6 +285,7 @@ struct Inner {
     /// One writer of the trusted folders at a time.
     trust: Mutex<()>,
     began: Instant,
+    warmth: Warmth,
 }
 
 /// The Copilot CLIs of this process's own turns.
@@ -289,7 +319,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl CopilotClis {
-    pub fn new(settings: CliSettings) -> Self {
+    pub fn new(settings: CliSettings, warmth: Warmth) -> Self {
         let ttl = settings.number("COC_WARM_CLIENT_TTL_MS", DEFAULT_TTL_MS);
         let pinned = settings.number("COC_PINNED_WARM_MAX", DEFAULT_PINNED_MAX);
         Self(Arc::new(Inner {
@@ -301,7 +331,13 @@ impl CopilotClis {
             }),
             trust: Mutex::new(()),
             began: Instant::now(),
+            warmth,
         }))
+    }
+
+    /// Under the lock, so that changes are told in their order.
+    fn tell(&self, changes: Vec<StatusChange>) {
+        self.0.warmth.tell("copilot", changes);
     }
 
     fn now(&self) -> f64 {
@@ -322,7 +358,8 @@ impl CopilotClis {
         }
         let (generation, path, start) = {
             let mut warm = lock(&self.0.warm);
-            let (generation, path, _) = warm.scopes.acquire(key, request.pin, self.now());
+            let (generation, path, changes) = warm.scopes.acquire(key, request.pin, self.now());
+            self.tell(changes);
             let entry = warm.starts.entry(key.to_owned()).or_default();
             if entry.0 != generation {
                 *entry = (generation, Start::default());
@@ -342,9 +379,9 @@ impl CopilotClis {
             }
             Err(message) => {
                 if path == AcquirePath::Cold {
-                    warm.scopes.cold_failed(key, generation);
+                    self.tell(warm.scopes.cold_failed(key, generation));
                 } else {
-                    warm.scopes.attach_failed(key, generation);
+                    self.tell(warm.scopes.attach_failed(key, generation));
                 }
                 if !warm.scopes.has(key) {
                     warm.starts.remove(key);
@@ -363,7 +400,7 @@ impl CopilotClis {
         let started = warm.starts.get(key).and_then(|(_, start)| start.get());
         let conn = started.and_then(|started| started.as_ref().ok());
         let conn = Arc::clone(conn.filter(|conn| !conn.is_closed())?);
-        warm.scopes.acquire(key, false, self.now());
+        self.tell(warm.scopes.acquire(key, false, self.now()).2);
         self.schedule(&mut warm);
         Some(CliLease { clis: self.clone(), key: Some(key.to_owned()), conn })
     }
@@ -384,7 +421,8 @@ impl CopilotClis {
     pub async fn evict(&self, key: &str) {
         let start = {
             let mut warm = lock(&self.0.warm);
-            let (generation, _) = warm.scopes.evict(key);
+            let (generation, changes) = warm.scopes.evict(key);
+            self.tell(changes);
             let start = generation.and_then(|_| warm.starts.remove(key));
             self.schedule(&mut warm);
             start
@@ -441,8 +479,7 @@ impl CopilotClis {
     async fn start(&self, request: &CliRequest) -> Result<Arc<Conn>, String> {
         let settings = &self.0.settings;
         if let Some(wsl) = &request.wsl {
-            let token = self.shared_token(&request.env).await?;
-            let launch = settings.launch_in(wsl, &request.env, token.as_deref())?;
+            let launch = settings.start_in(wsl, &request.env).await?;
             return connect(launch, Some(Arc::clone(wsl))).await;
         }
         let cwd = request.working_directory.as_deref().filter(|cwd| !cwd.is_empty());
@@ -462,24 +499,6 @@ impl CopilotClis {
             }
         }
         connect(settings.launch(cwd, &request.env, token.as_deref())?, None).await
-    }
-
-    /// The token of the account this computer's CLI is signed in to, for one in
-    /// WSL. `None` when the environment names a token.
-    async fn shared_token(&self, extra: &Env) -> Result<Option<String>, String> {
-        let settings = &self.0.settings;
-        let given = |name: &str| {
-            extra.get(name).is_some_and(|value| !value.is_empty()) || settings.var(name).is_some()
-        };
-        if WSL_TOKEN_VARS.iter().any(|name| given(name)) {
-            return Ok(None);
-        }
-        let late = |_| "The Copilot CLI did not say how it is signed in.".to_owned();
-        let conn = connect(settings.launch(None, &Env::new(), None)?, None);
-        let conn = timeout(SIGN_IN_TIMEOUT, conn).await.map_err(late)??;
-        let token = timeout(SIGN_IN_TIMEOUT, signed_in_token(&conn)).await;
-        stop(conn).await;
-        token.map_err(late)?
     }
 
     /// The token the CLI kept in its config file, when it is the sign-in to
@@ -541,7 +560,8 @@ impl CliLease {
         let Some(key) = self.key else { return stop(self.conn).await };
         let action = {
             let mut warm = lock(&self.clis.0.warm);
-            let (action, _) = warm.scopes.release(&key, keep, self.clis.now());
+            let (action, changes) = warm.scopes.release(&key, keep, self.clis.now());
+            self.clis.tell(changes);
             self.clis.schedule(&mut warm);
             action
         };

@@ -31,11 +31,13 @@ describe('RepoFiles blobs', () => {
         await expect(files.readBlob('/a.md')).resolves.toEqual({
             content: '# héllo\n',
             encoding: 'utf-8',
+            invalidUtf8: false,
             mimeType: 'text/markdown',
         });
         await expect(files.readBlob('b.bin')).resolves.toEqual({
             content: Buffer.from([1, 0, 2]).toString('base64'),
             encoding: 'base64',
+            invalidUtf8: false,
             mimeType: 'application/octet-stream',
         });
     });
@@ -63,7 +65,7 @@ describe('RepoFiles blobs', () => {
                     const name = `.hidden.other.${extension.toUpperCase()}`;
                     fs.writeFileSync(path.join(dir, name), 'héllo');
                     await expect(files.readBlob(name)).resolves.toEqual({
-                        content: 'héllo', encoding: 'utf-8', mimeType,
+                        content: 'héllo', encoding: 'utf-8', invalidUtf8: false, mimeType,
                     });
                 }
             }

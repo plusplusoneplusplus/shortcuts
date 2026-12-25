@@ -15,6 +15,8 @@ import { sameAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
+/** With every switch on, coc-server has the task queues, and needs Node for no chat. */
+const withQueue = process.env.COC_CONFORMANCE_OWNERS === 'all';
 
 interface ChatList { chats?: (Loose & { id: string; state?: string })[]; nextPageToken?: string }
 
@@ -52,7 +54,7 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
             // Without the queue there are lists it cannot build.
-            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_QUEUE: 'node' }),
+            ...(withQueue ? {} : { COC_STORE_OWNER_QUEUE: 'node' }),
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'Marked', members: [] })).id;
@@ -78,10 +80,10 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
         expect((await get({ id: `p-${id}` })).chat).toMatchObject({ projectId: project });
     });
 
-    it('reads a chat by its own id, and leaves the rest to Node', async () => {
+    it('reads a chat by its own id, and the rest only with the task queues', async () => {
         await get({ id: 'main' });
         expect((await get({ id: 'in-repo' })).chat).toMatchObject({ repoId: 'ws-repo' });
-        for (const request of [{}, { id: 'none' }, { id: 'queue_bare' }, { id: 'bare', includeQueueTask: true }]) {await get(request, false);}
+        for (const request of [{}, { id: 'none' }, { id: 'queue_bare' }, { id: 'bare', includeQueueTask: true }]) {await get(request, withQueue);}
     });
 
     it('lists the same chats outside projects', async () => {
@@ -115,7 +117,7 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
     // The project feed needs the task queues (#2815): with every switch on,
     // coc-server builds it the same as Node; with only the chat database, Node does.
     it('builds the project feed only with the task queues, and leaves it to Node otherwise', async () => {
-        await list({ projectId: project, projectFeed: {} }, process.env.COC_CONFORMANCE_OWNERS === 'all');
+        await list({ projectId: project, projectFeed: {} }, withQueue);
     });
 
     it('lists the same when chats are put together at random', async () => {

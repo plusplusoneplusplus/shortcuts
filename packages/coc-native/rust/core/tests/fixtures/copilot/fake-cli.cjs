@@ -26,7 +26,9 @@
 //                         scripted by the prompt (see `turn` below); a send
 //                         with mode `immediate` during a waiting turn steers it
 //                         a prompt with no script gets FAKE_COPILOT_SAYS, else
-//                         an echo of itself
+//                         an echo of itself; with FAKE_COPILOT_ASKS, the
+//                         address of a server, that says what happens in a
+//                         turn (see `askServer` below)
 //   session.abort      -> an `abort` event; session.detach -> { success }
 //   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
 //                         unavailable model)
@@ -299,6 +301,48 @@ function turn(sessionId, prompt) {
     reply(sessionId, process.env.FAKE_COPILOT_SAYS ?? `echo: ${prompt}`);
 }
 
+/**
+ * A turn as the server at FAKE_COPILOT_ASKS tells it: it gets the prompt
+ * and the session's MCP servers, and answers with JSON lines, `{ chunk }`, `{ tool }` (a `ToolEvent`) and last
+ * `{ result }` (an `IInvocationResult`).
+ */
+async function askServer(sessionId, prompt) {
+    const session = sessions.get(sessionId);
+    const asked = session.asked = new AbortController();
+    event(sessionId, 'user.message', { content: prompt });
+    event(sessionId, 'assistant.turn_start', { turnId: '0' });
+    const tell = ({ chunk, tool, result }) => {
+        if (chunk !== undefined) event(sessionId, 'assistant.message_delta', { messageId: 'msg', deltaContent: chunk });
+        if (tool?.type === 'tool-start') {
+            event(sessionId, 'tool.execution_start', { toolCallId: tool.toolCallId, parentToolCallId: tool.parentToolCallId, toolName: tool.toolName, arguments: tool.parameters ?? {} });
+        } else if (tool) {
+            const outcome = tool.type === 'tool-complete' ? { success: true, result: { content: tool.result ?? '' } } : { success: false, error: { message: tool.error ?? 'failed' } };
+            event(sessionId, 'tool.execution_complete', { toolCallId: tool.toolCallId, parentToolCallId: tool.parentToolCallId, ...outcome });
+        }
+        if (!result) return;
+        if (!result.success) {
+            event(sessionId, 'session.error', { errorType: 'model', message: result.error ?? 'the turn failed' });
+            return;
+        }
+        const { inputTokens = 10, outputTokens = 5 } = result.tokenUsage ?? {};
+        event(sessionId, 'assistant.message', { messageId: 'msg', content: result.response ?? '' });
+        event(sessionId, 'assistant.usage', { model: 'fake-model', inputTokens, outputTokens });
+        event(sessionId, 'assistant.turn_end', { turnId: '0' });
+        event(sessionId, 'session.idle', {});
+    };
+    try {
+        const response = await fetch(process.env.FAKE_COPILOT_ASKS, { method: 'POST', body: JSON.stringify({ prompt, model: session.model, mcpServers: session.mcpServers }), signal: asked.signal });
+        let rest = '';
+        for await (const part of response.body.pipeThrough(new TextDecoderStream())) {
+            const lines = (rest + part).split('\n');
+            rest = lines.pop();
+            lines.forEach(line => tell(JSON.parse(line)));
+        }
+    } catch (error) {
+        if (!asked.signal.aborted) tell({ result: { success: false, error: String(error) } });
+    }
+}
+
 /** How an MCP server of the session is doing; one signs in once FAKE_COPILOT_SIGNED_IN, a file, is there. */
 function mcpStatus(session, name) {
     if (name === 'broken') return 'failed';
@@ -333,12 +377,20 @@ function onSession(id, method, params) {
                 reply(sessionId, `steered: ${params.prompt}`);
                 return;
             }
+            if (process.env.FAKE_COPILOT_ASKS) {
+                if (params.prompt.startsWith(TITLE_PROMPT)) reply(sessionId, 'Generated Title');
+                else void askServer(sessionId, params.prompt);
+                return;
+            }
             turn(sessionId, loopReply(params.prompt)
                 ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop()) : params.prompt));
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });
-            if (session) session.waiting = false;
+            if (session) {
+                session.waiting = false;
+                session.asked?.abort();
+            }
             event(sessionId, 'abort', { reason: 'user' });
             return;
         case 'session.detach':
