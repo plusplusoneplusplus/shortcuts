@@ -828,7 +828,7 @@ describe('useGitOperationActions', () => {
         const { result, refreshAll } = setup();
         await act(async () => { await result.current.fetch(); });
         expect(result.current.actionError).toBe('no remote');
-        expect(refreshAll).not.toHaveBeenCalled();
+        expect(refreshAll).toHaveBeenCalled();
     });
 
     it('restarts the auto-pull countdown on a manual pull', async () => {
@@ -860,13 +860,80 @@ describe('useGitOperationActions', () => {
         try {
             clientFor(WS).git.pull.mockResolvedValue({ jobId: 'job-2' });
             clientFor(WS).git.getOperation.mockResolvedValue({ id: 'job-2', status: 'failed', error: 'non-fast-forward' });
-            const { result } = setup();
+            const { result, refreshAll } = setup();
 
             await act(async () => { await result.current.pull(); });
             await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
             expect(result.current.actionError).toBe('non-fast-forward');
+            expect(refreshAll).toHaveBeenCalled();
         } finally { vi.useRealTimers(); }
     });
+
+    it.each(['rebaseAutosquash', 'dropCommit'] as const)('refreshes after a failed async %s', async method => {
+        vi.useFakeTimers();
+        try {
+            clientFor(WS).git[method].mockResolvedValue({ jobId: 'failed-job' });
+            clientFor(WS).git.getOperation.mockResolvedValue({ id: 'failed-job', status: 'failed', error: 'conflict' });
+            const { result, refreshAll } = setup();
+            await act(async () => {
+                if (method === 'dropCommit') await result.current.dropCommit(commit('aaaaaaaaaaaa'));
+                else await result.current.rebaseAutosquash();
+            });
+            await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+            expect(result.current.actionError).toBe('conflict');
+            expect(refreshAll).toHaveBeenCalled();
+        } finally { vi.useRealTimers(); }
+    });
+
+    it.each(['pull', 'rebaseAutosquash', 'dropCommit'] as const)('refreshes after %s fails to start', async method => {
+        clientFor(WS).git[method].mockRejectedValue(new Error('conflict'));
+        const { result, refreshAll } = setup();
+        await act(async () => {
+            if (method === 'dropCommit') await result.current.dropCommit(commit('aaaaaaaaaaaa'));
+            else await result.current[method]();
+        });
+        expect(result.current.actionError).toBe('conflict');
+        expect(refreshAll).toHaveBeenCalled();
+    });
+
+    it('refreshes and reports a failed async reword instead of showing success', async () => {
+        vi.useFakeTimers();
+        try {
+            clientFor(WS).git.reword.mockResolvedValue({ jobId: 'reword' });
+            clientFor(WS).git.getOperation.mockResolvedValue({ id: 'reword', status: 'failed', error: 'conflict' });
+            const { result, refreshAll, showToast } = setup();
+            await act(async () => { await result.current.reword(commit('aaaaaaaaaaaa'), 'new title'); });
+            expect(showToast).not.toHaveBeenCalled();
+            await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+            expect(result.current.actionError).toBe('conflict');
+            expect(refreshAll).toHaveBeenCalled();
+            expect(showToast).not.toHaveBeenCalled();
+        } finally { vi.useRealTimers(); }
+    });
+
+    it.each(['push', 'pushToCommit', 'hardReset', 'amend', 'reword', 'conflictAbort'] as const)(
+        'refreshes after %s fails', async action => {
+            const methods = { push: 'push', pushToCommit: 'pushTo', hardReset: 'reset', amend: 'amend', reword: 'reword', conflictAbort: 'abortOperation' };
+            clientFor(WS).git[methods[action]].mockRejectedValue(new Error('failure'));
+            const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+            try {
+                const { result, refreshAll } = setup({ repoState: { operation: 'rebase', conflictFiles: [] } });
+                const target = commit('aaaaaaaaaaaa');
+                await act(async () => {
+                    switch (action) {
+                        case 'push': await result.current.push(); break;
+                        case 'pushToCommit': await result.current.pushToCommit(target); break;
+                        case 'hardReset': await result.current.hardReset(target); break;
+                        case 'amend': await result.current.amend(target, 'title', 'body'); break;
+                        case 'reword': await result.current.reword(target, 'title'); break;
+                        case 'conflictAbort': await result.current.conflictAbort(); break;
+                    }
+                });
+                expect(result.current.actionError).toContain('failure');
+                expect(refreshAll).toHaveBeenCalled();
+            } finally { confirmSpy.mockRestore(); }
+        },
+    );
 
     it('recovers a running pull job on mount', async () => {
         clientFor(WS).git.getLatestOperation.mockResolvedValue({ id: 'job-3', status: 'running' });
@@ -955,7 +1022,7 @@ describe('useGitOperationActions', () => {
 
     it('reports a cherry-pick conflict and rethrows for the picker dialog', async () => {
         clientFor(WS).git.cherryPick.mockResolvedValue({ conflicts: true, error: 'dirty tree' });
-        const { result } = setup();
+        const { result, refreshAll } = setup();
         // The picker dialog needs the rejection to show its own error state, and
         // the tab needs the banner — so the action does both.
         let thrown: unknown;
@@ -964,6 +1031,7 @@ describe('useGitOperationActions', () => {
         });
         expect((thrown as Error).message).toBe('dirty tree');
         expect(result.current.actionError).toBe('dirty tree');
+        expect(refreshAll).toHaveBeenCalled();
     });
 
     it('sorts a selection oldest-first using the loaded list order', () => {
@@ -985,6 +1053,60 @@ describe('useGitOperationActions', () => {
         expect(clientFor(WS).git.rebaseReorder).toHaveBeenCalledWith(WS, [a.hash, b.hash]);
         expect(showToast).toHaveBeenCalledWith('Reorder started');
         expect(setPendingReorder).toHaveBeenCalledWith(null);
+    });
+
+    it('refreshes and reports a failed reorder job', async () => {
+        vi.useFakeTimers();
+        try {
+            const a = commit('aaaaaaaaaaaa');
+            clientFor(WS).git.rebaseReorder.mockResolvedValue({ jobId: 'reorder' });
+            clientFor(WS).git.getOperation.mockResolvedValue({ id: 'reorder', status: 'failed', error: 'conflict' });
+            const { result, refreshAll } = setup({ pendingReorder: [a], unpushedCount: 1 });
+            await act(async () => { await result.current.applyReorder(); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+            expect(result.current.actionError).toBe('conflict');
+            expect(refreshAll).toHaveBeenCalled();
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('refreshes and reports a reorder that fails to start', async () => {
+        clientFor(WS).git.rebaseReorder.mockRejectedValue(new Error('conflict'));
+        const { result, refreshAll } = setup({ pendingReorder: [commit('aaaaaaaaaaaa')], unpushedCount: 1 });
+        await act(async () => { await result.current.applyReorder(); });
+        expect(result.current.actionError).toContain('conflict');
+        expect(refreshAll).toHaveBeenCalled();
+    });
+
+    it('waits for continue to stop at the next conflict and refreshes', async () => {
+        vi.useFakeTimers();
+        try {
+            clientFor(WS).git.continueOperation.mockResolvedValue({ jobId: 'continue' });
+            clientFor(WS).git.getOperation.mockResolvedValue({ id: 'continue', status: 'failed', error: 'second conflict' });
+            const { result, refreshAll } = setup({ repoState: { operation: 'rebase', conflictFiles: ['a.ts'] } });
+            await act(async () => { await result.current.conflictContinue(); });
+            expect(refreshAll).not.toHaveBeenCalled();
+            await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+            expect(result.current.actionError).toContain('second conflict');
+            expect(refreshAll).toHaveBeenCalled();
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('refreshes if continue fails to start', async () => {
+        clientFor(WS).git.continueOperation.mockRejectedValue(new Error('conflict'));
+        const { result, refreshAll } = setup({ repoState: { operation: 'rebase', conflictFiles: ['a.ts'] } });
+        await act(async () => { await result.current.conflictContinue(); });
+        expect(result.current.actionError).toContain('conflict');
+        expect(refreshAll).toHaveBeenCalled();
+    });
+
+    it('keeps an error until it is dismissed even after a later successful action', async () => {
+        clientFor(WS).git.pull.mockRejectedValueOnce(new Error('conflict'));
+        const { result } = setup();
+        await act(async () => { await result.current.pull(); });
+        await act(async () => { await result.current.pull(); });
+        expect(result.current.actionError).toBe('conflict');
+        act(() => result.current.setActionError(null));
+        expect(result.current.actionError).toBeNull();
     });
 
     it('continues and aborts the stopped operation, whichever it is, on the server', async () => {

@@ -385,6 +385,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                 prevCommitsRef.current = commitsRef.current;
                 // Clear stale branch range cache so the next fetch returns current branch
                 clearBranchRangeCache(workspaceId);
+                data.fetchRepoState();
                 Promise.all([
                     data.fetchCommits(true, 0, data.searchQuery),
                     data.fetchBranchRange(false),
@@ -404,19 +405,20 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             if (pullJobId) {
                 gitService(cloneClient).getOperation({ repoId: workspaceId, id: pullJobId })
                     .then(({ operation: job }) => {
-                        if (job && job.status !== 'running') {
+                        if (job && job.status !== 'running' && actions.pullPoller.activeJobId() === pullJobId) {
                             actions.stopPullPolling();
                             if (job.status === 'failed') {
                                 actions.setActionError(job.error || tr('git.pullFailed'));
                             } else if (job.output) {
-                                actions.setActionError(job.output);
+                                actions.setActionError(previous => previous ?? job.output);
                             }
+                            data.refreshAll();
                         }
                     })
                     .catch(() => {});
             }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        }, [workspaceId, data.fetchCommits, data.fetchBranchRange, data.searchQuery, actions.pullPoller, actions.stopPullPolling]);
+        }, [workspaceId, data.fetchCommits, data.fetchBranchRange, data.fetchRepoState, data.refreshAll, data.searchQuery, actions.pullPoller, actions.stopPullPolling]);
     useServerChanges(workspaceId ? cloneClient : null, 'git', onGitChanged);
 
     // Never leave the debounce timer running past unmount / a workspace switch.
@@ -477,7 +479,6 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         closeContextMenu();
         const orderedCommits = actions.orderOldestFirst(selectedCommits);
         if (orderedCommits.length === 0) return;
-        actions.setActionError(null);
         setCherryPickTarget({ commits: orderedCommits });
     }, [closeContextMenu, actions]);
 

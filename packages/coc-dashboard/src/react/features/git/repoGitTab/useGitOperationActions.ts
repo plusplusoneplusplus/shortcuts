@@ -8,7 +8,7 @@
  * the injected `refreshAll`, so data loading stays the data hook's responsibility.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
@@ -57,7 +57,7 @@ export interface UseGitOperationActionsOptions {
 
 export interface UseGitOperationActionsReturn {
     actionError: string | null;
-    setActionError: (message: string | null) => void;
+    setActionError: Dispatch<SetStateAction<string | null>>;
     fetching: boolean;
     pulling: boolean;
     setPulling: (value: boolean) => void;
@@ -105,8 +105,10 @@ export function useGitOperationActions({
     // owns its interval and clears it on unmount / repo switch.
     const pullPoller = useGitOperationPoller(workspaceId);
     const rebasePoller = useGitOperationPoller(workspaceId);
+    const rewordPoller = useGitOperationPoller(workspaceId);
     const dropPoller = useGitOperationPoller(workspaceId);
     const reorderPoller = useGitOperationPoller(workspaceId);
+    const continuePoller = useGitOperationPoller(workspaceId);
 
     // ── Pull job polling ──────────────────────────────────────────────────────
     // Delegate interval lifecycle to the shared poller, keep the pull-specific
@@ -120,9 +122,9 @@ export function useGitOperationActions({
         setPulling(true);
         pullPoller.start(jobId, {
             // A missing job falls back to onSuccess → refreshAll, matching prior behavior.
-            onSuccess: (job) => { setPulling(false); if (job?.output) setActionError(job.output); refreshAll(); },
-            onFailure: (error) => { setPulling(false); setActionError(error || tr('git.pullFailed')); },
-            onError: () => { setPulling(false); },
+            onSuccess: (job) => { setPulling(false); if (job?.output) setActionError(previous => previous ?? job.output); refreshAll(); },
+            onFailure: (error) => { setPulling(false); setActionError(error || tr('git.pullFailed')); refreshAll(); },
+            onError: () => { setPulling(false); refreshAll(); },
         });
     }, [pullPoller, refreshAll]);
 
@@ -147,7 +149,7 @@ export function useGitOperationActions({
                 } else if (job.status === 'success' && job.output && job.finishedAt) {
                     const elapsed = Date.now() - timestampDate(job.finishedAt).getTime();
                     if (elapsed < PULL_FAILURE_TTL_MS) {
-                        setActionError(job.output);
+                        setActionError(previous => previous ?? job.output);
                     }
                 }
             })
@@ -161,13 +163,13 @@ export function useGitOperationActions({
     const fetch = useCallback(async () => {
         if (fetching) return;
         setFetching(true);
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'fetch', value: { currentBranchOnly: true } } });
             if (!result.success) throw new Error(result.message || tr('git.fetchFailed'));
             refreshAll();
         } catch (err: any) {
             setActionError(err.message || tr('git.fetchFailed'));
+            refreshAll();
         } finally {
             setFetching(false);
         }
@@ -177,7 +179,6 @@ export function useGitOperationActions({
         if (pulling) return;
         onManualPull(); // a manual pull changes the repo's last-pull picture
         setPulling(true);
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'pull', value: { rebase: true, currentBranchOnly: true } } });
             if (result.jobId) {
@@ -192,19 +193,20 @@ export function useGitOperationActions({
         } catch (err: any) {
             setActionError(err.message || tr('git.pullFailed'));
             setPulling(false);
+            refreshAll();
         }
     }, [pulling, workspaceId, refreshAll, startPullPolling, onManualPull]);
 
     const push = useCallback(async () => {
         if (pushing) return;
         setPushing(true);
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'push', value: {} } });
             if (!result.success) throw new Error(result.message || tr('git.pushFailed'));
             refreshAll();
         } catch (err: any) {
             setActionError(err.message || tr('git.pushFailed'));
+            refreshAll();
         } finally {
             setPushing(false);
         }
@@ -212,13 +214,13 @@ export function useGitOperationActions({
 
     const pushToCommit = useCallback(async (commit: GitCommitItem) => {
         setPushing(true);
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'push', value: { upToSha: commit.hash } } });
             if (!result.success) throw new Error(result.message || tr('git.pushFailed'));
             refreshAll();
         } catch (err: any) {
             setActionError(err.message || tr('git.pushFailed'));
+            refreshAll();
         } finally {
             setPushing(false);
         }
@@ -227,15 +229,14 @@ export function useGitOperationActions({
     const rebaseAutosquash = useCallback(async () => {
         if (rebasing) return;
         setRebasing(true);
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'rebaseAutosquash', value: {} } });
             if (result.jobId) {
                 // Async rebase — poll for job completion (missing job → onSuccess → refreshAll)
                 rebasePoller.start(result.jobId, {
                     onSuccess: () => { setRebasing(false); refreshAll(); },
-                    onFailure: (error) => { setRebasing(false); setActionError(error || tr('git.rebaseFailed')); },
-                    onError: () => { setRebasing(false); },
+                    onFailure: (error) => { setRebasing(false); setActionError(error || tr('git.rebaseFailed')); refreshAll(); },
+                    onError: () => { setRebasing(false); refreshAll(); },
                 });
             } else if (!result.success) {
                 throw new Error(result.message || tr('git.rebaseFailed'));
@@ -246,6 +247,7 @@ export function useGitOperationActions({
         } catch (err: any) {
             setActionError(err.message || tr('git.rebaseFailed'));
             setRebasing(false);
+            refreshAll();
         }
     }, [rebasing, workspaceId, refreshAll, rebasePoller]);
 
@@ -254,18 +256,17 @@ export function useGitOperationActions({
     const hardReset = useCallback(async (commit: GitCommitItem) => {
         const shortHash = commit.hash.slice(0, 7);
         if (!window.confirm(tr('git.resetToShortHashThisWillDiscard', { shortHash }))) return;
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'reset', value: { sha: commit.hash, mode: ResetMode.HARD } } });
             if (!result.success) throw new Error(result.message || tr('git.resetFailed'));
             refreshAll();
         } catch (err: any) {
             setActionError(err.message || tr('git.resetFailed'));
+            refreshAll();
         }
     }, [workspaceId, refreshAll]);
 
     const amend = useCallback(async (commit: GitCommitItem, title: string, body: string) => {
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'amend', value: { title, body } } });
             if (!result.success) throw new Error(result.message || tr('git.failedToAmendCommitMessage'));
@@ -277,30 +278,39 @@ export function useGitOperationActions({
             showToast(tr('git.commitMessageAmended'));
         } catch (err: any) {
             setActionError(err.message || tr('git.amendFailed'));
+            refreshAll();
         }
     }, [workspaceId, refreshAll, showToast]);
 
     const reword = useCallback(async (commit: GitCommitItem, title: string) => {
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'reword', value: { sha: commit.hash, title } } });
-            if (!result.jobId && !result.success) throw new Error(result.message || tr('git.gitOperationFailed'));
-            refreshAll();
-            showToast(tr('git.commitTitleAmended'));
+            if (result.jobId) {
+                rewordPoller.start(result.jobId, {
+                    onSuccess: () => { refreshAll(); showToast(tr('git.commitTitleAmended')); },
+                    onFailure: (error) => { setActionError(error || tr('git.rewordFailed')); refreshAll(); },
+                    onError: (error) => { setActionError(getSpaCocClientErrorMessage(error, tr('git.rewordFailed'))); refreshAll(); },
+                });
+            } else {
+                if (!result.success) throw new Error(result.message || tr('git.gitOperationFailed'));
+                refreshAll();
+                showToast(tr('git.commitTitleAmended'));
+            }
         } catch (err: any) {
             setActionError(err.message || tr('git.rewordFailed'));
+            refreshAll();
         }
-    }, [workspaceId, refreshAll, showToast]);
+    }, [workspaceId, refreshAll, showToast, rewordPoller]);
 
     const dropCommit = useCallback(async (commit: GitCommitItem) => {
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'dropCommit', value: commit.hash } });
             if (result.jobId) {
                 // Async drop — poll for completion (missing job → onSuccess → refreshAll)
                 dropPoller.start(result.jobId, {
                     onSuccess: () => refreshAll({ selectFallbackToHead: true }),
-                    onFailure: (error) => setActionError(error || tr('git.dropCommitFailed')),
+                    onFailure: (error) => { setActionError(error || tr('git.dropCommitFailed')); refreshAll(); },
+                    onError: () => refreshAll(),
                 });
                 return;
             }
@@ -308,14 +318,13 @@ export function useGitOperationActions({
             refreshAll({ selectFallbackToHead: true });
         } catch (err: any) {
             setActionError(err.message || tr('git.dropCommitFailed'));
+            refreshAll();
         }
     }, [workspaceId, refreshAll, dropPoller]);
 
     const cherryPickToBranch = useCallback(async (selected: GitCommitItem[], targetBranch: string) => {
         if (!selected.length) return;
         const hashes = selected.map(commit => commit.hash);
-        const primaryHash = hashes[0];
-        setActionError(null);
         try {
             const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'cherryPick', value: { shas: hashes, targetBranch } } });
             if (result.conflicts) {
@@ -330,6 +339,7 @@ export function useGitOperationActions({
         } catch (error) {
             const message = getSpaCocClientErrorMessage(error, tr('git.cherryPickFailed'));
             setActionError(message);
+            refreshAll();
             throw new Error(message);
         }
     }, [workspaceId, refreshAll, showToast]);
@@ -355,6 +365,7 @@ export function useGitOperationActions({
         const commitHashes = [...reorderedUnpushed].reverse().map(c => c.hash);
         try {
             const resp = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'rebaseReorder', value: { shas: commitHashes } } });
+            if (!resp.jobId && !resp.success) throw new Error(resp.message || tr('git.reorderFailed'));
             showToast(tr('git.reorderStarted'));
             setPendingReorder(null);
             // Poll for completion — reorder is terminal only on explicit success/failed
@@ -364,11 +375,18 @@ export function useGitOperationActions({
                     isComplete: (job) => job?.status === 'success' || job?.status === 'failed',
                     onSuccess: () => refreshAll(),
                     onFailure: (error) => { setActionError(error || tr('git.reorderFailed')); refreshAll(); },
+                    onError: (error) => {
+                        setActionError(tr('git.reorderFailedMessage', { message: getSpaCocClientErrorMessage(error, tr('common.unknownError')) }));
+                        refreshAll();
+                    },
                 });
+            } else {
+                refreshAll();
             }
         } catch (err: any) {
             setActionError(tr('git.reorderFailedMessage', { message: err.message || tr('common.unknownError') }));
             setPendingReorder(null);
+            refreshAll();
         }
     }, [pendingReorder, unpushedCount, workspaceId, refreshAll, reorderPoller, showToast, setPendingReorder]);
 
@@ -379,13 +397,29 @@ export function useGitOperationActions({
     const conflictContinue = useCallback(async () => {
         if (!repoState || repoState.operation === 'none') return;
         try {
-            await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'continueOperation', value: {} } });
+            const result = await gitService(cloneClient).run({ repoId: workspaceId, op: { case: 'continueOperation', value: {} } });
+            if (!result.jobId && !result.success) throw new Error(result.message || tr('common.unknownError'));
             showToast(tr('git.operationContinueStarted', { operation: repoState.operation }));
-            setTimeout(refreshAll, 2000);
+            if (result.jobId) {
+                continuePoller.start(result.jobId, {
+                    onSuccess: () => refreshAll(),
+                    onFailure: (error) => {
+                        setActionError(tr('git.continueFailedMessage', { message: error || tr('common.unknownError') }));
+                        refreshAll();
+                    },
+                    onError: (error) => {
+                        setActionError(tr('git.continueFailedMessage', { message: getSpaCocClientErrorMessage(error, tr('common.unknownError')) }));
+                        refreshAll();
+                    },
+                });
+            } else {
+                refreshAll();
+            }
         } catch (err: any) {
             setActionError(tr('git.continueFailedMessage', { message: err.message || tr('common.unknownError') }));
+            refreshAll();
         }
-    }, [repoState, workspaceId, refreshAll, showToast]);
+    }, [repoState, workspaceId, refreshAll, showToast, continuePoller]);
 
     const conflictAbort = useCallback(async () => {
         if (!repoState || repoState.operation === 'none') return;
@@ -396,6 +430,7 @@ export function useGitOperationActions({
             refreshAll();
         } catch (err: any) {
             setActionError(tr('git.abortFailedMessage', { message: err.message || tr('common.unknownError') }));
+            refreshAll();
         }
     }, [repoState, workspaceId, refreshAll]);
 
