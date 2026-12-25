@@ -452,7 +452,8 @@ mod wsl {
                 vec![prompt.clone(), ("GIT_CONFIG_COUNT".to_owned(), "1".to_owned())]
             );
             assert_eq!(calls[2].options.timeout_ms, 600_000);
-            assert_eq!(calls[3].options.env, vec![prompt]);
+            let unlocked = ("GIT_OPTIONAL_LOCKS".to_owned(), "0".to_owned());
+            assert_eq!(calls[3].options.env, vec![prompt, unlocked]);
         }
 
         let recorder = Recorder::new(vec![Ok("abcdef0123456789"), Ok("parent"), Ok("")]);
@@ -468,6 +469,27 @@ mod wsl {
         assert!(calls[2].options.env[1].1.starts_with("sh '"));
         // The temporary editor directory is gone afterwards.
         assert_eq!(std::fs::read_dir(temp.path().join(".git")).unwrap().count(), 0);
+    }
+
+    /// The conflicts of a merge are read without taking `index.lock`, which
+    /// would make the user's own checkout or commit fail meanwhile.
+    #[test]
+    fn reads_the_conflicts_of_a_merge_without_locking_the_index() {
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().to_string_lossy().into_owned();
+        assert!(std::process::Command::new("git")
+            .args(["init", "-q", &repo])
+            .status()
+            .unwrap()
+            .success());
+        std::fs::write(temp.path().join(".git/MERGE_HEAD"), "x").unwrap();
+        let recorder = Recorder::new(vec![Ok("a.txt\n")]);
+        let service = BranchService::new(&repo, Route::Host, &recorder, None, vec![], 0);
+        let state = service.call("getRepoState", &Json::parse("{}").unwrap()).unwrap().stringify();
+        assert!(state.contains(r#""conflictFiles":["a.txt"]"#), "{state}");
+        let calls = recorder.calls.lock().unwrap();
+        let read = calls.iter().find(|call| call.argv[0] == "diff").unwrap();
+        assert!(read.options.env.contains(&("GIT_OPTIONAL_LOCKS".to_owned(), "0".to_owned())));
     }
 
     #[test]
