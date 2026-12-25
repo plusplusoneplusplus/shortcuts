@@ -240,9 +240,8 @@ impl Reads {
 
     /// Notes the free space and measures the sandboxes when it became low.
     fn note_free(&self, limits: &Checks, free: &Js) {
-        let Some(sandboxes) = &self.sandboxes else { return };
         let free = if let Js::Num(free) = free { Some(*free) } else { None };
-        if sandboxes.disk().note(limits.disk_warnings, free, limits.min_free_bytes) {
+        if self.sandboxes.disk().note(limits.disk_warnings, free, limits.min_free_bytes) {
             let reads = self.clone();
             tokio::spawn(async move {
                 logged("measuring the sandboxes", reads.scan_disk()).await;
@@ -255,8 +254,7 @@ impl Reads {
     pub async fn disk_warnings(&self, context: &Context, free: &Js) -> Result<Js, Answer> {
         let limits = context.checks()?;
         self.note_free(limits, free);
-        let disk = self.sandboxes.as_ref().map(|sandboxes| sandboxes.disk().clone());
-        let disk = disk.unwrap_or_default();
+        let disk = self.sandboxes.disk().clone();
         let mut largest = Vec::new();
         if limits.disk_warnings {
             let records = self.existing().await?;
@@ -300,8 +298,7 @@ impl Reads {
 
     /// Measure every sandbox's folder, unless that is going on already.
     async fn scan_disk(&self) -> Result<(), Answer> {
-        let Some(sandboxes) = &self.sandboxes else { return Ok(()) };
-        let disk = sandboxes.disk().clone();
+        let disk = self.sandboxes.disk().clone();
         let Ok(_scanning) = disk.0.scanning.try_lock() else { return Ok(()) };
         let mut next = HashMap::new();
         for record in self.existing().await? {

@@ -1231,7 +1231,7 @@ mod tests {
         assert_eq!(needs(services::chat_service::SERVICE), Some(vec![StoreId::Sqlite]));
         assert_eq!(
             needs(services::project_service::SERVICE),
-            Some(vec![StoreId::Sqlite, StoreId::GitStatus])
+            Some(vec![StoreId::Sqlite, StoreId::GitStatus, StoreId::Sandboxes])
         );
         assert_eq!(needs(services::setting_service::SERVICE), None);
     }

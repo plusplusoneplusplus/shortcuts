@@ -1,7 +1,6 @@
 /**
  * A project's thread in a sandbox on another CoC server, started by
- * coc-server or by Node on either side: one sandbox and one first message,
- * whichever server is killed on the way, and a clear error when the thread
+ * coc-server: one sandbox and one first message, whichever server is killed on the way, and a clear error when the thread
  * can't start. The servers reach each other over the event channel. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -17,17 +16,11 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 
 const why = rustFrontUnavailable();
 const URL_APP = 'https://github.com/o/app';
-const RUST = {
-    COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server', COC_STORE_OWNER_QUEUE: 'server',
-    COC_STORE_OWNER_REMOTE_SERVERS: 'server', COC_STORE_OWNER_PEER_CHANNEL: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server',
-};
 const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
 
 interface Link { id: string; state: string; sandboxId: string; processId?: string; error?: string; firstChatOnHost?: boolean }
 
-describe.skipIf(why !== undefined).each([
-    ['server', 'server'], ['server', 'node'], ['node', 'server'],
-])(`threads started by %s on a server run by %s${why ? ` [skipped: ${why}]` : ''}`, (home, host) => {
+describe.skipIf(why !== undefined)(`threads started on another server${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let env: Record<string, string>;
     let here: RustFront;
@@ -43,9 +36,7 @@ describe.skipIf(why !== undefined).each([
             sandboxes: createCocClient(SandboxService, transport), servers: createCocClient(ServerService, transport), settings: createCocClient(SettingService, transport),
         };
     };
-    const open = (name: 'here' | 'far') => startRustFront('127.0.0.1', {
-        ...env, ...((name === 'here' ? home : host) === 'server' ? RUST : {}),
-    }, false, path.join(dir, name));
+    const open = (name: 'here' | 'far') => startRustFront('127.0.0.1', env, false, path.join(dir, name));
     const read = <T>(name: 'here' | 'far', sql: string, ...args: string[]): T[] => {
         const db = new NativeDatabase(path.join(dir, name, 'processes.db'));
         try { return db.prepare(sql).all(...args) as T[]; } finally { db.close(); }
@@ -54,29 +45,13 @@ describe.skipIf(why !== undefined).each([
     const link = (id: string) => links().find(item => item.id === id)!;
     const madeFor = (title: string) => read<{ json: string }>('far', "SELECT json FROM documents WHERE collection = 'sandboxes'")
         .map(({ json }) => JSON.parse(json) as { id: string; title: string }).filter(sandbox => sandbox.title === title);
-    /**
-     * The first message is queued once in the only sandbox of the thread.
-     * `restarted`: the other server may have started again after the task
-     * ended, and Node drops the tasks that ended when it starts: then the
-     * chat of the message is what shows it was queued.
-     */
-    const startedOnce = async (id: string, title: string, restarted = false) => {
+    /** The first message is queued once in the only sandbox of the thread. */
+    const startedOnce = async (id: string, title: string) => {
         await until(() => expect(link(id), JSON.stringify(link(id))).toMatchObject({ state: 'started' }));
         const made = madeFor(title);
         expect(made).toHaveLength(1);
         expect(link(id)).toMatchObject({ sandboxId: made[0].id, processId: `queue_first-${made[0].id}` });
-        const tasks = read('far', 'SELECT id FROM queue_tasks WHERE id = ?', `first-${made[0].id}`);
-        if (restarted && host === 'node' && tasks.length === 0) {
-            // It ran: a chat still queued with no task would be a lost message.
-            const chats = read<{ status: string }>('far', 'SELECT status FROM processes WHERE id = ?', `queue_first-${made[0].id}`);
-            expect(chats).toHaveLength(1);
-            expect(chats[0].status).not.toBe('queued');
-            // Started once: the chat has the message once.
-            const asked = read('far', "SELECT id FROM conversation_turns WHERE process_id = ? AND role = 'user'", `queue_first-${made[0].id}`);
-            expect(asked).toHaveLength(1);
-        } else {
-            expect(tasks).toHaveLength(1);
-        }
+        expect(read('far', 'SELECT id FROM queue_tasks WHERE id = ?', `first-${made[0].id}`)).toHaveLength(1);
         const [chat] = read<{ json: string }>('far', "SELECT json FROM documents WHERE collection = 'sandbox-first-chats' AND id = ?", made[0].id);
         expect(JSON.parse(chat.json)).toMatchObject({ state: 'started' });
     };
@@ -145,8 +120,7 @@ describe.skipIf(why !== undefined).each([
         if (cutOff.state === 'failed') {
             expect(cutOff.error).toEqual(expect.stringMatching(/./));
         } else {
-            // Killed after it started the message, whose task may have ended by then.
-            await startedOnce(cutOff.id, 'Host killed', true);
+            await startedOnce(cutOff.id, 'Host killed');
         }
 
         // Killed after it queued the first message, and before it kept that it did.
@@ -163,7 +137,7 @@ describe.skipIf(why !== undefined).each([
         };
         await cutOffAfter();
         // Killed after it stored the chat, and before it queued it: coc-server stores the queue on its own.
-        if (host === 'server') {await cutOffAfter('DELETE FROM queue_tasks WHERE id = ?');}
+        await cutOffAfter('DELETE FROM queue_tasks WHERE id = ?');
         await reconnect();
         const { thread: last } = await client(here).sandboxes.createSandboxThread({ projectId: project, content: 'Go on', title: 'Back' });
         await startedOnce(last!.id, 'Back');

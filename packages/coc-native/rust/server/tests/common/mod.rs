@@ -37,6 +37,7 @@ use coc_server::rpc::Upstream;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::schedule_runs::ScheduleRuns;
 use coc_server::services::repo_status::RepoStatus;
+use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
@@ -166,6 +167,29 @@ fn with_automation_parts(stores: Stores, chats: &ChatDatabase, schedules: &FileS
         pr_watches: Some(stores.pr_watches.unwrap_or_else(watches)),
         transforms: Some(stores.transforms.unwrap_or_default()),
         queue: Some(queue),
+        ..stores
+    }
+}
+
+/// The parts that start the threads in `sandboxes`; no other server is known.
+fn with_thread_starts(stores: Stores, chats: &ChatDatabase, sandboxes: &Sandboxes) -> Stores {
+    let queue = stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()));
+    let servers = RemoteServers::new(chats.clone(), Default::default());
+    let links = PeerLinks::default();
+    links.open_at("here", None, None).unwrap();
+    let starts = ThreadStarts::new(Parts {
+        chats: chats.clone(),
+        sandboxes: sandboxes.clone(),
+        queues: queue.clone(),
+        transforms: stores.transforms.clone(),
+        servers: servers.clone(),
+        links: links.clone(),
+    });
+    Stores {
+        queue: Some(queue),
+        remote_servers: Some(servers),
+        peer_channel: Some(links),
+        thread_starts: Some(starts),
         ..stores
     }
 }
@@ -328,6 +352,9 @@ impl Front {
         let schedules = stores.schedules.clone().unwrap_or_else(FileStore::schedules);
         let stores = match env {
             "AUTOMATION_SERVICE" => with_automation_parts(stores, &chats, &schedules),
+            "SANDBOX_SERVICE" if stores.thread_starts.is_none() => {
+                with_thread_starts(stores, &chats, &sandboxes)
+            }
             "EXTENSION_SERVICE" => Stores {
                 mcp_sign_ins: Some(stores.mcp_sign_ins.unwrap_or_default()),
                 agent_catalog: Some(stores.agent_catalog.unwrap_or_default()),

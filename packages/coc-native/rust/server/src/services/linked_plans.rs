@@ -136,7 +136,7 @@ fn message(plan: Plan) -> LinkedPlan {
 impl LinkedPlans {
     /// Looks at the plans now and then. Node must be up.
     pub async fn start(self, node: Upstream) {
-        let mut reads = Reads::new(self.chats.clone(), node, Some(self.sandboxes.clone()));
+        let mut reads = Reads::new(self.chats.clone(), node, self.sandboxes.clone());
         reads.prepared = Some(self.starts.prepared());
         reads.starts = Some(self.starts.clone());
         let passed = Passed::default();

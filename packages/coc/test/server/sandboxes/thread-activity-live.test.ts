@@ -1,7 +1,7 @@
 /**
  * End to end: a running chat's tool calls, emitted by the real executor into a
  * real process store on a sandbox host, move the thread's activityAt and
- * preview as the origin's ListSandboxThreads RPC reports them.
+ * preview as the origin lists them.
  */
 
 import { fetchPeers } from '../../helpers/fetch-peers';
@@ -11,12 +11,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { createCocClient, createCocTransport, SandboxService as SandboxServiceDef } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../../src/server/shared/router';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
+import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
@@ -62,7 +60,6 @@ describe('ListSandboxThreads for a running chat', () => {
     let host: SandboxService;
     let chats: RemoteProjectChats;
     let remote: { server: http.Server; url: string };
-    let origin: { server: http.Server; url: string };
     let groupId: string;
 
     beforeEach(async () => {
@@ -78,7 +75,7 @@ describe('ListSandboxThreads for a running chat', () => {
         const routes: Route[] = [];
         registerSandboxRoutes(routes, host);
         const router = createRouter({ routes, spaHtml: '' });
-        const rpc = createRpcHandler(r => registerSandboxService(r, { host }));
+        const rpc = createRpcHandler(r => registerSandboxHost(r, { host }));
         remote = await listen((req, res) => { if (!rpc(req, res)) { router(req, res); } });
 
         const localStore = createMockProcessStore();
@@ -95,13 +92,10 @@ describe('ListSandboxThreads for a running chat', () => {
             peers: fetchPeers(() => remote.url),
             serverIdentity: 'local-identity',
         });
-        const originRpc = createRpcHandler(r => registerSandboxService(r, { host, threads: chats }));
-        origin = await listen((req, res) => { if (!originRpc(req, res)) { res.statusCode = 404; res.end(); } });
     });
 
     afterEach(async () => {
         await new Promise<void>(resolve => remote.server.close(() => resolve()));
-        await new Promise<void>(resolve => origin.server.close(() => resolve()));
         hostStore.close?.();
         fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
@@ -118,16 +112,15 @@ describe('ListSandboxThreads for a running chat', () => {
             lastEventAt: stale, metadata: { type: 'chat', workspaceId },
         } as AIProcess);
 
-        const client = createCocClient(SandboxServiceDef, createCocTransport({ baseUrl: origin.url }));
         const listed = async () => {
-            const [thread] = (await client.listSandboxThreads({ projectId: groupId })).threads;
-            return { thread, age: Date.now() - timestampDate(thread.activityAt!).getTime() };
+            const [thread] = await chats.list(groupId);
+            return { thread, age: Date.now() - Date.parse(thread.activityAt!) };
         };
 
         const before = await listed();
         expect(before.thread.chatStatus).toBe('running');
         expect(before.age).toBeGreaterThan(40 * 60_000);
-        expect(before.thread.lastReplyPreview).toBe('');
+        expect(before.thread.lastReplyPreview).toBeFalsy();
 
         const executor = new LiveExecutor(hostStore);
         const handler = executor.toolHandler('queue_task-1');
@@ -144,7 +137,7 @@ describe('ListSandboxThreads for a running chat', () => {
             ages.push(seen.age);
             handler({ type: 'tool-complete', toolCallId: `b${i}`, toolName: 'bash', parameters: {}, result: 'ok' });
         }
-        console.log(`observed activityAt age through ListSandboxThreads (ms): before=${before.age} during=${ages.join(',')}`);
+        console.log(`observed activityAt age of the listed thread (ms): before=${before.age} during=${ages.join(',')}`);
         for (const age of ages) { expect(age).toBeLessThan(2 * 60_000); }
     });
 });

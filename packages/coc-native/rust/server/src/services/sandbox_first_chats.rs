@@ -1,7 +1,6 @@
 //! The first chat of a sandbox another server asks for, for `sandbox_writes`.
-//! Was `startFirstChat` of coc's `server/sandboxes/sandbox-service.ts`, which
-//! Node still uses for the ones left `pending` when the server starts again,
-//! unless `sandbox_thread_asks` starts them all.
+//! `sandbox_thread_asks` starts those left `pending` when the server starts
+//! again.
 //!
 //! The request is stored as `pending` when the sandbox is made, and queued once
 //! the sandbox is ready. The chat's id comes from the sandbox's, so a start
@@ -107,19 +106,17 @@ impl Reads {
     /// ready. A request sent again finds its chat here already.
     pub async fn keep_first_chat(
         &self,
-        queue: Arc<ChatQueue>,
         id: String,
         asked: Js,
     ) -> Result<(), Answer> {
         let store = self.store()?;
-        let (engine, _) = self.engine()?;
-        let (sandbox, request) = (id.clone(), asked.clone());
+        let sandbox = id.clone();
         let kept = blocking(move || {
             let chats = store.first_chats()?;
             let pending = Js::obj(vec![
                 ("sandboxId", Js::str(&*sandbox)),
                 ("state", Js::str("pending")),
-                ("request", request),
+                ("request", asked),
             ]);
             let keep = || {
                 let new = chats.get(RECORDS_KEY, &sandbox)?.is_none();
@@ -135,16 +132,7 @@ impl Reads {
         }
         if let Some(prepared) = self.prepared.clone() {
             self.tell_when_prepared(id, prepared);
-            return Ok(());
         }
-        let reads = self.clone();
-        tokio::spawn(async move {
-            // How the preparing ended is in the record.
-            let _ = engine.call("waitForPrepared", Js::obj(vec![("id", Js::str(&*id))])).await;
-            if let Err(error) = reads.start_first_chat(&queue, &id, asked).await {
-                eprintln!("[coc-server] starting the first chat of sandbox {id} failed: {error}");
-            }
-        });
         Ok(())
     }
 
@@ -177,9 +165,7 @@ impl Reads {
                         ("queuedAt", Js::Str(iso_from_millis(now_millis()))),
                     ],
                     // Stays waiting: it is looked at again.
-                    Err(Answer::Error(error))
-                        if self.prepared.is_some() && error.code == Code::Unavailable =>
-                    {
+                    Err(Answer::Error(error)) if error.code == Code::Unavailable => {
                         return Err(error.message)
                     }
                     Err(error) => {

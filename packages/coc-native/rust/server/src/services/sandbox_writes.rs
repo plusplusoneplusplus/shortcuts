@@ -1,6 +1,6 @@
-//! `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox` for `sandbox_service`,
-//! when this process owns the sandboxes; `sandbox_first_chats` starts the chat
-//! a create asks for. `sandbox_thread_asks` makes them for project threads. Was `create`, `park`, `restore`,
+//! `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox` for `sandbox_service`;
+//! `sandbox_first_chats` starts the chat a create asks for.
+//! `sandbox_thread_asks` makes them for project threads. Was `create`, `park`, `restore`,
 //! `addRepo` and `remove` of coc's `server/sandboxes/sandbox-service.ts`, which
 //! Node still uses for its own work.
 //!
@@ -13,7 +13,6 @@
 //! when the client goes away.
 
 use std::future::Future;
-use std::sync::Arc;
 
 use coc_api::v1::{
     CreateSandboxRequest, CreateSandboxResponse, DeleteSandboxRequest, DeleteSandboxResponse,
@@ -31,7 +30,6 @@ use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{get_process_head_json, update_process_json};
 use serde_json::{json, Value};
 
-use super::chat_queue::ChatQueue;
 use super::sandbox_extras::{extensions_of, Extras};
 use super::sandbox_first_chats as first_chats;
 use super::sandbox_messages::{items, sandbox_message, text};
@@ -144,24 +142,10 @@ impl From<Refusal> for NotMade {
 }
 
 impl Reads {
-    /// Whether this process makes the changes; decided before any work.
-    pub fn writable(&self) -> Result<(), Answer> {
-        match (&self.sandboxes, self.chats.get()) {
-            (Some(_), Some(_)) => Ok(()),
-            _ => Err(Answer::Decline),
-        }
-    }
-
-    /// `queue` takes the first chat; without one Node queues it.
     pub async fn create(
         self,
         request: CreateSandboxRequest,
-        queue: Option<Arc<ChatQueue>>,
     ) -> Result<CreateSandboxResponse, Answer> {
-        self.writable()?;
-        if request.first_chat.is_some() && queue.is_none() {
-            return Err(Answer::Decline);
-        }
         let extensions = request.project_extensions.map(extensions_of);
         let extras = Extras::read(&request.plugin_snapshot_json, extensions);
         let origin = request.origin.map(|origin| {
@@ -188,7 +172,7 @@ impl Reads {
             copy: None,
         };
         detached(async move {
-            let record = self.make(asked, queue).await.map_err(|not_made| not_made.answer)?;
+            let record = self.make(asked).await.map_err(|not_made| not_made.answer)?;
             let sandbox = sandbox_message(&record).map_err(unreadable)?;
             Ok(CreateSandboxResponse { sandbox: Some(sandbox) })
         })
@@ -200,7 +184,6 @@ impl Reads {
     pub(super) async fn make(
         &self,
         asked: Asked,
-        queue: Option<Arc<ChatQueue>>,
     ) -> Result<Js, NotMade> {
         if asked.copy.is_none() {
             let context = Context::ask(&self.node, &Default::default()).await?;
@@ -208,15 +191,8 @@ impl Reads {
             assert_enabled(&Js::Undef, &context)
                 .map_err(|answer| NotMade { answer, status: Some(403) })?;
         }
-        let first_chat = match (asked.first_chat, queue) {
-            (Some(chat), Some(queue)) => {
-                Some((first_chats::read(chat).map_err(NotMade::invalid)?, queue))
-            }
-            (Some(_), None) => {
-                return Err(NotMade::refused(400, "This server cannot start chats in sandboxes"))
-            }
-            (None, _) => None,
-        };
+        let first_chat = asked.first_chat.map(first_chats::read).transpose();
+        let first_chat = first_chat.map_err(NotMade::invalid)?;
         let mut options = vec![];
         if asked.origin.truthy() {
             let args = Js::obj(vec![
@@ -255,8 +231,8 @@ impl Reads {
         let mut record = self.acquire(args, repos).await?;
         asked.extras.save(self.data_dir(), text(&record.prop("workspaceId"))).await?;
         let id = text(&record.prop("id"));
-        if let Some((chat, queue)) = first_chat {
-            self.keep_first_chat(queue, id.clone(), chat).await?;
+        if let Some(chat) = first_chat {
+            self.keep_first_chat(id.clone(), chat).await?;
         }
         let store = self.store()?;
         let chat = blocking(move || store.first_chat(&id)).await.map_err(unreadable)?;
@@ -317,7 +293,6 @@ impl Reads {
         self,
         request: UpdateSandboxRequest,
     ) -> Result<UpdateSandboxResponse, Answer> {
-        self.writable()?;
         let wanted = request.sandbox.unwrap_or_default();
         if !is_sandbox_id(&wanted.id) {
             return Err(invalid("a sandbox id is required"));
@@ -428,7 +403,6 @@ impl Reads {
         self,
         request: DeleteSandboxRequest,
     ) -> Result<DeleteSandboxResponse, Answer> {
-        self.writable()?;
         if !is_sandbox_id(&request.id) {
             return Err(invalid("a sandbox id is required"));
         }
