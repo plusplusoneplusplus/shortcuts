@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value};
 use super::{LiveRequest, Request};
 use crate::agent_catalog::Launch;
 use crate::chat_turns::{Compaction, Prepared};
-use crate::one_shot::Question;
+use crate::one_shot::{Question, TEXT_ONLY_INSTRUCTIONS};
 use crate::turn_writes::Reply;
 use crate::wsl_agent::{host_folder, Launch as Launched, WslAgent};
 
@@ -352,11 +352,13 @@ pub(super) enum Asker<'a> {
 /// servers.
 pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, String> {
     let host = Host::this();
+    let text_only = asked.text_only.then_some(TEXT_ONLY_INSTRUCTIONS);
+    let instructions = text_only.or(asked.instructions.as_deref());
     let plan = plan_session(&SessionInput {
         model: asked.model.clone(),
         reasoning_effort: asked.effort.clone(),
         mode: asked.mode.map(str::to_owned),
-        system_message: asked.instructions.clone(),
+        system_message: instructions.map(str::to_owned),
         system_message_mode: Some("replace".to_owned()),
         home_dir: host.home.to_string_lossy().into_owned(),
         temp_dir: host.temp.to_string_lossy().into_owned(),
@@ -365,20 +367,28 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         ..SessionInput::default()
     });
     let session_id = uuid::Uuid::new_v4().to_string();
-    let options = json!({
+    let mut options = json!({
         "sessionId": session_id,
         "allowedTools": plan.ask_mode_allowed_tools,
         "disallowedTools": plan.disallowed_tools,
         "additionalDirectories": plan.additional_directories,
         "model": plan.model,
         "effort": plan.effort,
-        "tools": asked.instructions.as_ref().map(|_| json!([])),
+        "tools": instructions.map(|_| json!([])),
         "includePartialMessages": true,
         "permissionMode": plan.permission_mode,
         "allowDangerouslySkipPermissions": plan.allow_dangerously_skip_permissions,
     });
+    if asked.text_only {
+        for key in ["allowedTools", "additionalDirectories"] {
+            options[key] = json!([]);
+        }
+        options["permissionMode"] = "default".into();
+        options["safeMode"] = true.into();
+        options["persistSession"] = false.into();
+    }
     let options = options.as_object().cloned().unwrap_or_default();
-    let (command, env, sdk_version) = match asker {
+    let (command, mut env, sdk_version) = match asker {
         Asker::Catalog(launch) => {
             let env = launch.env().into_iter().map(|(key, value)| (key, value.into())).collect();
             ((launch.command.as_str(), &launch.args[..]), env, &launch.sdk_version)
@@ -388,7 +398,14 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
             ((cli.command.as_str(), &[][..]), env, &cli.sdk_version)
         }
     };
-    let folder = asked.folder.as_deref();
+    let temp = host.temp.to_string_lossy();
+    let mut folder = asked.folder.as_deref();
+    if asked.text_only {
+        folder = Some(&temp);
+        env.insert("CLAUDE_CODE_DISABLE_THINKING".into(), "1".into());
+        // Claude Code otherwise spends a second request on a title of its own.
+        env.insert("CLAUDE_CODE_DISABLE_TERMINAL_TITLE".into(), "1".into());
+    }
     let (launch, initialize) = start(
         command,
         options,
@@ -408,7 +425,7 @@ pub(super) fn question(asker: &Asker<'_>, asked: &Question) -> Result<Request, S
         permissions: false,
         inventory: false,
         usage: false,
-        text_only: false,
+        text_only: asked.text_only,
         idle_timeout_ms: 0.0,
         drain_cap: host.drain_cap(asked.limit.as_millis() as f64)?,
         context_usage_timeout: host.context_usage_timeout()?,

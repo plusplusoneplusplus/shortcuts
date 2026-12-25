@@ -7,12 +7,15 @@
 //!
 //! One difference from Node: the time limit holds for Claude too.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use coc_base::paths::home_dir;
 use coc_native_core::codex::client::INTERRUPT_GRACE;
-use coc_native_core::codex::options::{turn_input, APPROVAL_POLICY, SANDBOX_MODE};
+use coc_native_core::codex::options::{
+    text_only_config, turn_input, APPROVAL_POLICY, SANDBOX_MODE,
+};
 use coc_native_core::codex::service::normalize_model;
 use coc_native_core::codex::CodexAppServerSpawnOptions;
 use coc_native_core::mcp_config::{self, McpSource};
@@ -42,6 +45,21 @@ const IDLE: Duration = Duration::from_secs(60 * 60);
 /// which comes first. A longer one makes the turn stream.
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
 
+/// The system prompt of a [`Question::text_only`] (`TEXT_ONLY_SYSTEM_PROMPT`).
+pub(crate) const TEXT_ONLY_INSTRUCTIONS: &str =
+    "Reply with exactly the text the request asks for, and nothing else.";
+
+/// The user's `config.toml` of a Codex that starts with `env`; empty without one.
+async fn codex_toml(env: &Map<String, Value>) -> String {
+    let set = env.get("CODEX_HOME").and_then(Value::as_str).filter(|home| !home.is_empty());
+    let home = match set {
+        Some(home) => PathBuf::from(home),
+        None => home_dir().unwrap_or_default().join(".codex"),
+    };
+    let toml = tokio::fs::read(home.join("config.toml")).await.unwrap_or_default();
+    String::from_utf8_lossy(&toml).into_owned()
+}
+
 #[derive(Clone, Default)]
 pub struct Question {
     pub prompt: String,
@@ -59,6 +77,11 @@ pub struct Question {
     /// It may use every tool, as nobody is there to allow one. `false` for one
     /// that only answers.
     pub work: bool,
+    /// One text answer, with nothing to run, load or save: what coc's agent
+    /// services call `textOnly`. It runs in the temp folder. Claude has no
+    /// tools then and Codex cannot change anything; Copilot is refused every
+    /// tool anyway.
+    pub text_only: bool,
     /// Where it runs.
     pub folder: Option<String>,
     /// Added to the environment of Claude and Codex: a chat's saved
@@ -229,11 +252,11 @@ impl OneShots {
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
         let run = uuid::Uuid::new_v4().to_string();
         let input = turn_input(&question.prompt, question.instructions.as_deref(), &[]);
-        let turn = json!({
+        let mut turn = json!({
             "client": "questions",
             "idleClose": true,
             "run": run,
-            "spawn": { "command": spawn.command, "prefixArgs": spawn.prefix_args, "env": env },
+            "spawn": { "command": spawn.command, "prefixArgs": spawn.prefix_args, "env": &env },
             "options": {
                 "model": normalize_model(question.model.as_deref()),
                 "modelReasoningEffort": question.effort,
@@ -243,6 +266,16 @@ impl OneShots {
             },
             "inputJson": json!(input.text).to_string(),
         });
+        if question.text_only {
+            // A client keeps the config of its threads.
+            turn["client"] = "text-only".into();
+            turn["threadConfig"] = text_only_config(&codex_toml(&env).await).to_json().into();
+            let options = &mut turn["options"];
+            options["workingDirectory"] = std::env::temp_dir().to_string_lossy().into();
+            options["sandboxMode"] = "read-only".into();
+            options["baseInstructions"] = TEXT_ONLY_INSTRUCTIONS.into();
+            options["ephemeral"] = true.into();
+        }
         // Starting it only hands it to the client. Dropping the lines cancels
         // the turn too, but without waiting for it.
         let mut lines = match self.codex.run(turn).await {
