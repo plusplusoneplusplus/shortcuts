@@ -407,6 +407,14 @@ impl<'a> BranchService<'a> {
         self.git_with(args, DEFAULT_TIMEOUT_MS, &[])
     }
 
+    /// A read that must not take `index.lock`. `git status` and `git diff`
+    /// otherwise refresh the index while only reading, so a poll of the repo
+    /// could make the user's own checkout or commit fail with "index.lock:
+    /// File exists".
+    fn read_git(&self, args: &[&str]) -> Result<String, String> {
+        self.git_with(args, DEFAULT_TIMEOUT_MS, &env(&[("GIT_OPTIONAL_LOCKS", "0")]))
+    }
+
     fn git_long(&self, args: &[&str], extra: &[(String, String)]) -> Result<String, String> {
         self.git_with(args, LONG_OPERATION_TIMEOUT_MS, extra)
     }
@@ -854,7 +862,7 @@ impl<'a> BranchService<'a> {
     }
 
     fn has_uncommitted_changes(&self) -> bool {
-        self.git(&["status", "--porcelain"]).map(|o| !js_trim(&o).is_empty()).unwrap_or(false)
+        self.read_git(&["status", "--porcelain"]).map(|o| !js_trim(&o).is_empty()).unwrap_or(false)
     }
 
     fn repo_state(&self) -> RepoState {
@@ -883,7 +891,7 @@ impl<'a> BranchService<'a> {
         let conflict_files = if operation == "none" {
             Vec::new()
         } else {
-            self.git(&["diff", "--name-only", "--diff-filter=U"])
+            self.read_git(&["diff", "--name-only", "--diff-filter=U"])
                 .map(|o| parse_name_list(&o))
                 .unwrap_or_default()
         };
