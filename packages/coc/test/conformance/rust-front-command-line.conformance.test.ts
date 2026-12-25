@@ -136,21 +136,29 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
 
         it.skipIf(process.platform === 'win32')('listens where the config file says, hands on the other options and stops when asked', async () => {
             const done = await Promise.all(sides.map(async side => {
-                const port = await freePort();
-                side.write('chosen/config.yaml', `serve:\n  host: 0.0.0.0\n  port: ${port}\n`);
-                const child = spawn(process.execPath, [COC, 'serve', '--no-open', '--data-dir', '../chosen'], { cwd: path.join(side.root, 'work'), env: side.env({}) });
-                let printed = '';
-                child.stdout.on('data', chunk => { printed += String(chunk); });
-                child.stderr.on('data', chunk => { printed += String(chunk); });
-                const ended = new Promise<number | null>(resolve => { child.once('exit', resolve); });
-                try {
-                    await expect.poll(() => printed, { timeout: 90_000, interval: 100 }).toContain('coc serve: started through coc-server (');
-                    const health = await fetch(`http://127.0.0.1:${port}/api/health`);
-                    const data = fs.existsSync(path.join(side.root, 'chosen', 'processes.db'));
-                    child.kill('SIGTERM');
-                    return { health: health.status, data, code: await ended };
-                } finally {
-                    child.kill('SIGTERM');
+                // A free port can be taken again before coc-server binds it (the
+                // other side's servers bind ports of their own): then try another.
+                for (let attempt = 1; ; attempt++) {
+                    const port = await freePort();
+                    side.write('chosen/config.yaml', `serve:\n  host: 0.0.0.0\n  port: ${port}\n`);
+                    const child = spawn(process.execPath, [COC, 'serve', '--no-open', '--data-dir', '../chosen'], { cwd: path.join(side.root, 'work'), env: side.env({}) });
+                    let printed = '';
+                    child.stdout.on('data', chunk => { printed += String(chunk); });
+                    child.stderr.on('data', chunk => { printed += String(chunk); });
+                    const ended = new Promise<number | null>(resolve => { child.once('exit', resolve); });
+                    try {
+                        await expect.poll(() => printed, { timeout: 90_000, interval: 100 }).toMatch(/coc serve: started through coc-server \(|cannot listen on .*Address already in use/);
+                        if (!printed.includes('coc serve: started through coc-server (') && attempt < 3) {
+                            await ended;
+                            continue;
+                        }
+                        const health = await fetch(`http://127.0.0.1:${port}/api/health`);
+                        const data = fs.existsSync(path.join(side.root, 'chosen', 'processes.db'));
+                        child.kill('SIGTERM');
+                        return { health: health.status, data, code: await ended };
+                    } finally {
+                        child.kill('SIGTERM');
+                    }
                 }
             }));
             expect(done[1]).toEqual(done[0]);
