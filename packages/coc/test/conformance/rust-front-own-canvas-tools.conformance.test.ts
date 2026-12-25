@@ -1,7 +1,8 @@
 /**
  * Canvas extensions and the tools of their chats on a coc-server without a Node server
  * (`COC_SERVER_WITHOUT_NODE`): the agent gets the canvas tools and those the extensions bring, and an
- * extension lists, calls and scripts the tools of its chat. What it gets is what
+ * extension lists, calls and scripts the tools of its chat, as the agent does with `run_tool_script`. What an
+ * extension gets is what
  * `canvas-extensions/tools.test.ts` and `tool-script-bridge.test.ts` have Node answer. The CLI is the
  * fake one of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -21,7 +22,7 @@ const REPO = 'ws-canvas-tools';
 const COC = path.resolve(__dirname, '../..');
 const until = <T>(check: () => T | Promise<T>, timeout = 30_000) => vi.waitFor(check, { timeout, interval: 50 });
 
-describe.skipIf(why !== undefined)(`Canvas extensions and chat tools without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+describe.skipIf(why !== undefined)(`Canvas extensions, tool scripts and chat tools without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let chat: string;
@@ -127,5 +128,32 @@ describe.skipIf(why !== undefined)(`Canvas extensions and chat tools without Nod
         expect(await run('throw new Error("no");')).toMatchObject({ ok: false, code: 'script-error', error: expect.stringContaining('no') });
         // Kusto is off, so its tool is not there.
         expect(await run('return await tools.execute_kusto_query({});')).toMatchObject({ ok: false, code: 'script-error' });
+    }, 120_000);
+
+    it('runs the scripts of the agent', async () => {
+        const run = async (code: string) => {
+            const answer = await call('run_tool_script', { code });
+            return JSON.parse(answer.slice(answer.indexOf('{'))) as { result?: any; error?: { message: string } };
+        };
+        const { result, error } = await run(`
+            const chat = await tools.get_conversation({ processId: ${JSON.stringify(chat)}, includeToolCalls: false });
+            const { tools: listed } = await tools.mcp_list_tools({ server: 'alpha' });
+            return {
+                found: JSON.stringify(chat).includes('call tool'), listed: listed.map(tool => tool.name),
+                said: await tools.mcp_call({ server: 'alpha', tool: 'echo', args: { text: 'script' } }),
+                pid: await tools.mcp_call({ server: 'alpha', tool: 'pid' }),
+                refused: await tools.mcp_call({ server: 'alpha', tool: 'secret' }).catch(error => error.message),
+                nested: await tools.run_tool_script({ code: 'return 1 + 1;' }),
+            };`);
+        expect(error).toBeUndefined();
+        expect(result).toMatchObject({ found: true, said: 'echo:script', refused: 'tool-not-allowed: alpha/secret' });
+        expect(result.listed.sort()).toEqual(['echo', 'fail', 'pid']);
+        expect(JSON.stringify(result.nested)).toContain('2');
+        // Its MCP servers end with the turn.
+        await until(() => expect(() => process.kill(Number(result.pid), 0)).toThrow());
+        // The page shows the calls under the script.
+        const [turn] = query("SELECT * FROM conversation_turns WHERE process_id = ? AND role = 'assistant' ORDER BY turn_index DESC LIMIT 1", chat);
+        for (const name of ['get_conversation', 'mcp_list_tools', 'mcp_call']) {expect(JSON.stringify(turn)).toContain(name);}
+        expect(await run('throw new Error("no");')).toMatchObject({ error: { message: 'no' } });
     }, 120_000);
 });

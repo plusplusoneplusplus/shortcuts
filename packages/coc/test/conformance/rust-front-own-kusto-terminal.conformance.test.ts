@@ -76,7 +76,5 @@ describe.skipIf(why !== undefined)(`Kusto canvases and terminals without Node${w
         expect(await call('ChatService/LaunchTerminal')).toEqual({ workingDirectory: cwd, provider: 'copilot', reason, command: `cd '${cwd}' && copilot --yolo` });
         await set({ defaultProvider: 'claude' });
         expect(await call('ChatService/LaunchTerminal', { workingDirectory: dir })).toEqual({ workingDirectory: dir, provider: 'claude', reason, command: `cd '${dir}' && claude --dangerously-skip-permissions` });
-        await set({ 'features.autoAgentProviderRouting': true });
-        expect((await call('ChatService/LaunchTerminal')).message).toContain('without Node');
     });
 });

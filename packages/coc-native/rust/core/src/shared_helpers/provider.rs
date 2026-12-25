@@ -232,7 +232,7 @@ fn rule(rule: &Value, options: &Value) -> Value {
     decision
 }
 
-fn resolve(routing: &Value, options: &Value) -> Value {
+pub(super) fn resolve(routing: &Value, options: &Value) -> Value {
     let mut warnings = Vec::new();
     if !truthy(&options["quotaData"]) {
         warnings
