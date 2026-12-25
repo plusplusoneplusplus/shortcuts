@@ -120,9 +120,15 @@ export abstract class BaseExecutor {
         return this.sessions.getStreaming(processId);
     }
 
-    /** Clear per-turn state, retaining cross-turn Ralph grill state when present. */
-    protected cleanupSession(processId: string): void {
-        this.sessions.cleanupTurn(processId);
+    /**
+     * Clear per-turn state, retaining cross-turn Ralph grill state when present.
+     *
+     * Await it before the turn's result goes to another executor: the lifecycle
+     * runner stores a first turn's reply through its own write chain, so a flush
+     * still under way here would land after that reply as an extra empty one.
+     */
+    protected cleanupSession(processId: string): Promise<void> {
+        return this.sessions.cleanupTurn(processId);
     }
 
     protected async clearPendingAskUser(processId: string): Promise<void> {
