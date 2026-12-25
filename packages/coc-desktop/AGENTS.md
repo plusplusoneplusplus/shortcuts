@@ -33,6 +33,7 @@ A WebView2 view paints above the page, so dialogs and menus that overlap it must
 
 - Text people read lives in `src/locales/<language>.json`; read it with `tr()` when a menu or dialog is built, because the language follows the dashboard and can change while the app runs.
 - Replacing the clipboard needs consent.
+- Show message boxes through `message-box.ts`: on macOS a box without a window stops the main process until it is answered.
 - Confirm unsent drafts before closing, reloading or updating.
 - Updates install only when the user asks, or when idle if they chose that. Downloads must match the release, platform and architecture.
 - Dev Tunnel hosting runs from `coc-native/devtunnel`; the app only supplies settings.

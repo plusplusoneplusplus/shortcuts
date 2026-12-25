@@ -66,6 +66,7 @@ import {
 import { createDesktopMenuCopyDelegate } from './menu-copy-host';
 import { registerScreenshotShortcut, unregisterScreenshotShortcut } from './screenshot-capture';
 import { startScreenshotCapture, setScreenshotMainWindowProvider } from './screenshot-capture-host';
+import { createMessageBox } from './message-box';
 import { buildWindowOptions, buildMacInsetCss } from './window-config';
 import { selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
@@ -364,7 +365,7 @@ async function showServedSpa(url: string): Promise<void> {
  * launchd-minimal PATH a Finder/Dock-launched macOS app would otherwise see.
  *
  * This must never block startup: it runs after the window is already shown, the
- * dialog is unparented and fire-and-forget, and any failure is swallowed.
+ * dialog is fire-and-forget, and any failure is swallowed.
  */
 function runAgentPreflight(): void {
     try {
@@ -376,26 +377,25 @@ function runAgentPreflight(): void {
             return;
         }
         process.stdout.write(`[coc-desktop] agent-CLI preflight: ${guidance.summary}\n`);
-        void dialog
-            .showMessageBox({
-                type: 'info',
-                title: guidance.title,
-                message: guidance.summary,
-                detail: guidance.detail,
-                buttons: [tr('app.ok'), tr('preflight.openDocs')],
-                defaultId: 0,
-                cancelId: 0,
-                noLink: true,
-            })
-            .then((result) => {
-                if (result.response === 1) {
-                    // Open the docs for each still-missing CLI in the system browser.
-                    for (const { cli } of missingAgentClis(detectAgentClis({ pathEnv }))) {
-                        void shell.openExternal(cli.docsUrl);
-                    }
+        void showMessageBox({
+            type: 'info',
+            title: guidance.title,
+            message: guidance.summary,
+            detail: guidance.detail,
+            buttons: [tr('app.ok'), tr('preflight.openDocs')],
+            defaultId: 0,
+            cancelId: 0,
+            noLink: true,
+        })
+        .then((result) => {
+            if (result.response === 1) {
+                // Open the docs for each still-missing CLI in the system browser.
+                for (const { cli } of missingAgentClis(detectAgentClis({ pathEnv }))) {
+                    void shell.openExternal(cli.docsUrl);
                 }
-            })
-            .catch(() => { /* dialog failures are non-fatal */ });
+            }
+        })
+        .catch(() => { /* dialog failures are non-fatal */ });
     } catch {
         // Preflight is a startup nicety — it must never break boot.
     }
@@ -440,7 +440,7 @@ function startAutoUpdates(): void {
 /** One updater for every native window; installers launch before the normal quit drain. */
 function getUpdateCoordinator(): UpdateCoordinator {
     if (updateCoordinator) return updateCoordinator;
-    const dialogs = createUpdateDialogs(options => dialog.showMessageBox(options), url => shell.openExternal(url));
+    const dialogs = createUpdateDialogs(showMessageBox, url => shell.openExternal(url));
     updateCoordinator = new UpdateCoordinator({
         downloadOptions: { tempDir: app.getPath('temp') },
         setProgress: fraction => {
@@ -502,7 +502,7 @@ async function recoverUpdateThenCheck(): Promise<void> {
         const status = await recoverPendingUpdate(pendingUpdateFile(), { currentVersion: app.getVersion() });
         if (status.state === 'installing') return;
         if (status.state === 'failed') {
-            const dialogs = createUpdateDialogs(options => dialog.showMessageBox(options), url => shell.openExternal(url));
+            const dialogs = createUpdateDialogs(showMessageBox, url => shell.openExternal(url));
             if (await dialogs.promptError(status.reason)) {
                 await dialogs.openDownload(pickDownloadUrl(status.release, process.platform));
             }
@@ -532,7 +532,7 @@ async function runUpdateCheck(auto: boolean): Promise<void> {
             if (!auto) {
                 // Manual check: give explicit feedback even when nothing is new.
                 const upToDate = result.reason === 'up-to-date';
-                void dialog.showMessageBox({
+                void showMessageBox({
                     type: upToDate ? 'info' : 'warning',
                     title: upToDate ? tr('update.upToDate') : tr('update.checkFailed'),
                     message: upToDate
@@ -561,12 +561,19 @@ async function runUpdateCheck(auto: boolean): Promise<void> {
  * Keep browser downloads independent of coordinator creation and automatic installs.
  */
 async function promptForUpdate(prompt: UpdatePrompt, release: ReleaseInfo): Promise<void> {
-    const dialogs = createUpdateDialogs(options => dialog.showMessageBox(options), url => shell.openExternal(url));
+    const dialogs = createUpdateDialogs(showMessageBox, url => shell.openExternal(url));
     await dialogs.promptUpdate(prompt, {
         startUpdate: () => getUpdateCoordinator().start(release),
         skipVersion: version => setSkippedVersion(defaultDataDir(), version),
     });
 }
+
+const showMessageBox = createMessageBox<BrowserWindow>({
+    platform: process.platform,
+    getWindow: () => mainWindow && !mainWindow.isDestroyed() ? mainWindow : splashWindow,
+    bringBack: () => focusMainWindow(),
+    show: (options, window) => window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options),
+});
 
 /** Surface a fatal startup error in the (re-shown) splash window. */
 function showSplashError(message: string): void {
@@ -870,7 +877,7 @@ function submitIssueReport(title: string, description: string): void {
         process.stderr.write(`[coc-desktop] failed to open issue URL: ${message}\n`);
     });
     if (result.overflow) {
-        void dialog.showMessageBox({
+        void showMessageBox({
             type: 'info',
             title: tr('report.title'),
             message: tr('report.tooLong'),
@@ -1005,7 +1012,7 @@ function getDevTunnelGlue(): DevTunnelGlue {
             getParentWindow: () => mainWindow,
             preloadPath: path.join(__dirname, 'preload.js'),
             electron: {
-                showMessageBox: (options) => dialog.showMessageBox(options),
+                showMessageBox,
                 showNotification: (title, body) => new Notification({ title, body }).show(),
                 isNotificationSupported: () => Notification.isSupported(),
                 ipcMainOn: (channel, listener) => ipcMain.on(channel, listener),
