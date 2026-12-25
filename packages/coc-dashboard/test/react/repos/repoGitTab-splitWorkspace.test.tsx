@@ -191,6 +191,23 @@ describe('RepoGitTab — conflict refresh', () => {
         expect(screen.getByTestId('conflict-abort-btn')).toBeTruthy();
     });
 
+    it('does not open the navigator when an existing commit review reports a file', async () => {
+        const open = vi.fn();
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const view = render(<GitNavigatorOpenDetailContext.Provider value={open}>
+            <RepoGitTab workspaceId="ws-1" detailContainer={host} detailActive />
+        </GitNavigatorOpenDetailContext.Provider>);
+        await waitFor(() => expect(screen.getByTestId('stub-commit-file-select')).toBeTruthy());
+        fireEvent.click(screen.getAllByTestId('stub-commit-file-select')[0]);
+        await waitFor(() => expect(screen.getByTestId('stub-file-diff-next')).toBeTruthy());
+        expect(open).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByTestId('stub-file-diff-next'));
+        expect(open).toHaveBeenCalledTimes(1);
+        view.unmount();
+        host.remove();
+    });
+
     it('re-reads conflict state after a server-side auto-pull git change', async () => {
         await renderTab({});
         client.git.getRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: ['a.ts'] });
