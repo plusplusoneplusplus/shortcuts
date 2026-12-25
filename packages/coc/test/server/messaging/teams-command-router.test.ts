@@ -560,7 +560,7 @@ describe('TeamsCommandRouter', () => {
                 { id: 'copilot', quotaTypes: [{
                     type: 'premium_interactions', isUnlimitedEntitlement: false, usedRequests: 38,
                     entitlementRequests: 100, remainingPercentage: 0.62, usageAllowedWithExhaustedQuota: false,
-                    overage: 0, resetDate: '2026-11-01T00:00:00Z',
+                    overage: 0, resetDate: new Date(Date.now() + 5 * 86_400_000).toISOString(),
                 }] },
                 { id: 'codex', quotaTypes: [], error: 'boom' },
             ],
@@ -568,7 +568,7 @@ describe('TeamsCommandRouter', () => {
         router = new TeamsCommandRouter(deps);
         await router.handle(makeMsg('/QUOTA'));
         expect(sendReplySpy.mock.lastCall?.[0]).toBe(
-            'copilot: 62% left (premium_interactions, resets 2026-11-01)\ncodex: unavailable');
+            'copilot: 62% left (premium_interactions, resets in 5d)\ncodex: unavailable');
         vi.mocked(deps.getQuota!).mockRejectedValueOnce(new Error('down'));
         await router.handle(makeMsg('quota'));
         expect(sendReplySpy.mock.lastCall?.[0]).toBe('Quota data is unavailable.');

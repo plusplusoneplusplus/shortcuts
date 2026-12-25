@@ -42,6 +42,24 @@ describe('chatReads on ChatService', () => {
         expect(res.history).toMatchObject({ totalTurns: 2, oldestTurnIndex: 0, hasMore: false });
     });
 
+    it("shows the time of a limit notice in the viewer's time zone, and leaves other messages alone", async () => {
+        const tz = process.env.TZ;
+        process.env.TZ = 'America/Phoenix';
+        try {
+            const text = 'Thread "Fix" hit its Claude usage limit and retries at 2026-12-21T09:07:00Z.';
+            const reply = fetchMock.getMockImplementation()!;
+            fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => (urlOf(input).endsWith('/ListMessages')
+                ? json({ messages: [{ turn: { ...turn(0, 'assistant', text).turn, displayOnly: true } }, turn(1, 'assistant', text)], totalTurns: 2, oldestTurnIndex: 0 })
+                : reply(input, init)));
+            const { process: chat } = await reads().get('c1', { workspace: 'ws', turnsLimit: 2 });
+            const [notice, quoted] = (chat as { conversationTurns: { content: string }[] }).conversationTurns.map(t => t.content);
+            expect(notice).toMatch(/^Thread "Fix" hit its Claude usage limit and retries at .*2:07\s?AM\.$/);
+            expect(quoted).toBe(text);
+        } finally {
+            process.env.TZ = tz;
+        }
+    });
+
     it('get with conversation excluded reads the record view only', async () => {
         await reads().get('c1', { exclude: 'conversation' });
         expect(calls('GetChat')[0]).toMatchObject({ view: 'CHAT_VIEW_RECORD' });

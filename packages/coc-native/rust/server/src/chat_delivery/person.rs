@@ -46,7 +46,7 @@ use crate::services::queue_rows::QUEUE_PREFIX;
 
 const BUSY: &str = "Cannot switch providers while this conversation is busy. Wait for the current response to finish, then try again.";
 /// What a message changes in its chat's metadata (`metadataUpdate`).
-const METADATA: [&str; 2] = ["chatStyle", "browserMode"];
+const METADATA: [&str; 3] = ["chatStyle", "browserMode", "timeZone"];
 /// The states of a chat that works or is about to.
 const WORKING: [&str; 4] = ["created", "queued", "running", "cancelling"];
 

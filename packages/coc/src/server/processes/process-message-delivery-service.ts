@@ -103,6 +103,8 @@ export interface NormalizedFollowUpFields {
      * to read.
      */
     chatStyle: ChatStyle;
+    /** Time zone of the device the user wrote on. */
+    timeZone?: string;
     /**
      * Concrete provider the caller asked to run this turn on, when it named one.
      * Undefined means "use the conversation's active provider" — what every
@@ -201,6 +203,7 @@ export function normalizeFollowUpInput(
         ok: true,
         value: {
             chatStyle,
+            ...(typeof body.timeZone === 'string' && body.timeZone ? { timeZone: body.timeZone } : {}),
             ...(body.browserDemo !== undefined ? { browserDemo: { inputAllowed: false as const } } : {}),
             ...(mode ? { mode } : {}),
             deliveryMode,

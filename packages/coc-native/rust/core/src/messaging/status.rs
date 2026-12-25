@@ -35,7 +35,18 @@ fn window_label(kind: &str) -> String {
     kind.to_owned()
 }
 
-fn window_text(window: &QuotaWindow) -> String {
+/// How long until `ms`, in its largest unit that is still telling; `None` once
+/// it has passed. A chat app can't show a time in its reader's time zone.
+fn time_until(ms: f64, now_ms: f64) -> Option<String> {
+    let minutes = Some(((ms - now_ms) / 60_000.0).ceil()).filter(|minutes| *minutes > 0.0)?;
+    Some(match minutes {
+        _ if minutes < 60.0 => format!("{minutes}m"),
+        _ if minutes < 48.0 * 60.0 => format!("{}h", (minutes / 60.0).round()),
+        _ => format!("{}d", (minutes / 1440.0).round()),
+    })
+}
+
+fn window_text(window: &QuotaWindow, now_ms: f64) -> String {
     let remaining = match window.remaining.filter(|value| value.is_finite()) {
         Some(value) => format!("{}% left", (value * 100.0 + 0.5).floor().clamp(0.0, 100.0)),
         None => "remaining unknown".into(),
@@ -44,20 +55,23 @@ fn window_text(window: &QuotaWindow) -> String {
         .reset_date
         .as_deref()
         .map(date_parse)
-        .filter(|ms| !ms.is_nan())
-        .and_then(|ms| jiff::Timestamp::from_millisecond(ms as i64).ok())
-        .map_or_else(String::new, |at| format!(", resets {}", at.strftime("%Y-%m-%d")));
+        .and_then(|ms| time_until(ms, now_ms))
+        .map_or_else(String::new, |left| format!(", resets in {left}"));
     format!("{remaining} ({}{reset})", window_label(&window.kind))
 }
 
 /// The `quota` reply: one line per provider, without error details.
-pub fn quota_reply(providers: &[ProviderQuota]) -> String {
+pub fn quota_reply(providers: &[ProviderQuota], now_ms: f64) -> String {
     if providers.is_empty() {
         return "Quota data is unavailable.".into();
     }
     let line = |provider: &ProviderQuota| {
-        let limited: Vec<String> =
-            provider.windows.iter().filter(|w| !w.unlimited).map(window_text).collect();
+        let limited: Vec<String> = provider
+            .windows
+            .iter()
+            .filter(|w| !w.unlimited)
+            .map(|w| window_text(w, now_ms))
+            .collect();
         let text = if provider.failed {
             "unavailable".into()
         } else if !limited.is_empty() {
@@ -197,4 +211,21 @@ pub fn compact_reply(title: &str, outcome: Compaction) -> String {
 pub(super) fn slice(text: &str, limit: usize) -> String {
     let units = js::units(text);
     js::string(&units[..units.len().min(limit)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::time_until;
+
+    #[test]
+    fn a_reset_is_told_as_the_time_left() {
+        let left = |minutes: f64| time_until(minutes * 60_000.0, 0.0);
+        assert_eq!(left(0.0), None);
+        assert_eq!(left(0.5).as_deref(), Some("1m"));
+        assert_eq!(left(59.0).as_deref(), Some("59m"));
+        assert_eq!(left(60.0).as_deref(), Some("1h"));
+        assert_eq!(left(47.0 * 60.0).as_deref(), Some("47h"));
+        assert_eq!(left(72.0 * 60.0).as_deref(), Some("3d"));
+        assert_eq!(left(f64::NAN), None);
+    }
 }

@@ -102,6 +102,8 @@ export interface GenericProcessMetadata {
     workspaceId?: string;
     /** Human-readable workspace name */
     workspaceName?: string;
+    /** Time zone of the device the user last wrote on. */
+    timeZone?: string;
     /** Purpose of the session (e.g. code generation vs comment resolution). */
     sessionCategory?: SessionCategory;
     /**

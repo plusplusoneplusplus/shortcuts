@@ -322,17 +322,18 @@ pub fn notice(result: &Js) -> String {
     lines.join("\n\n")
 }
 
-/// `new Date(value).toUTCString()`: an explicit UTC date, never this
-/// machine's local clock.
-fn utc_string(value: &str) -> String {
+/// `value` in UTC as `2026-12-21T09:07:00Z`.
+fn instant(value: &str) -> String {
     let ms = date_parse(value);
     match jiff::Timestamp::from_millisecond(ms as i64) {
-        Ok(time) if !ms.is_nan() => time.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+        Ok(time) if !ms.is_nan() => time.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
         _ => "Invalid Date".into(),
     }
 }
 
-/// Notice that the thread waits out its provider's usage limit.
+/// Notice that the thread waits out its provider's usage limit. Apps find the
+/// time by the words before it and show it in the user's time zone (coc-shared's
+/// `localLimitTimes`, and the same in the phone apps).
 fn limit_notice(result: &Js, retry: &Js) -> String {
     let provider = retry.prop("provider");
     let provider = match provider.js_string().as_str() {
@@ -343,9 +344,9 @@ fn limit_notice(result: &Js, retry: &Js) -> String {
         other => format!("{other} "),
     };
     let text = format!(
-        "Thread {} hit its {provider}usage limit and retries on {}.",
+        "Thread {} hit its {provider}usage limit and retries at {}.",
         quoted(&result.prop("title")),
-        utc_string(&retry.prop("firesAt").js_string())
+        instant(&retry.prop("firesAt").js_string())
     );
     std::iter::once(text).chain(open_link(result)).collect::<Vec<_>>().join("\n\n")
 }

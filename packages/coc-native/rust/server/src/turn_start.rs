@@ -769,6 +769,7 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
     metadata.push(("autoProviderRouting", context.prop("autoProviderRouting")));
     metadata.push(("messagingOrigin", messaging_origin(&context.prop("messagingOrigin"))));
     metadata.push(("chatStyle", Js::opt_str(style.as_ref().map(|style| style.name.as_str()))));
+    metadata.push(("timeZone", present(payload.prop("timeZone"))));
 
     // A message from another chat shows only what that chat wrote.
     let relayed = match &parent {

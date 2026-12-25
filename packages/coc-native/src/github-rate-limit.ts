@@ -22,7 +22,7 @@ export function githubRateLimitFromGitError(url: string, error: unknown): GitHub
     return undefined;
 }
 
-/** Use the same time and wording for server responses and agent tools. */
+/** Use the same time and wording for server responses and agent tools. Apps show the time in the user's zone (coc-shared's `localLimitTimes`). */
 export function githubRateLimitMessage(retryAt?: number): string {
     if (retryAt === undefined || !Number.isFinite(retryAt)) {
         return "GitHub's request limit for this account is used up. Try again later.";
@@ -31,8 +31,7 @@ export function githubRateLimitMessage(retryAt?: number): string {
     if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() > 9999) {
         return "GitHub's request limit for this account is used up. Try again later.";
     }
-    const time = date.toISOString().slice(0, 16).replace('T', ' ');
-    return `GitHub's request limit for this account is used up until ${time} UTC.`;
+    return `GitHub's request limit for this account is used up until ${date.toISOString().replace('.000Z', 'Z')}.`;
 }
 
 const MAX_BLOCK_MS = 65 * 60_000;

@@ -1007,6 +1007,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             askUserAvailable: input.askUserAvailable,
             decisionToolsAvailable: input.decisionToolsAvailable,
             notePath: payload.context?.noteChat?.notePath,
+            timeZone: payload.timeZone,
         });
     }
 

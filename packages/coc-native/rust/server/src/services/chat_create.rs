@@ -198,6 +198,16 @@ fn chat_task(req: &CreateChatRequest, project: Option<&Project>) -> Read<Js> {
     ]))
 }
 
+/// The task `spec` of a chat whose user is in `time_zone`, when it is known.
+fn in_zone(mut spec: Js, time_zone: &str) -> Js {
+    let mut payload = spec.prop("payload");
+    if !time_zone.is_empty() && matches!(payload, Js::Obj(_)) {
+        payload.set("timeZone", Js::str(time_zone));
+        spec.set("payload", payload);
+    }
+    spec
+}
+
 /// The chat while it has no record of its own.
 fn starting_chat(id: String, req: &CreateChatRequest, project: Option<&Project>) -> Chat {
     let orchestrator = project.and_then(|project| project.orchestrator.clone());
@@ -274,7 +284,7 @@ impl ChatQueue {
         mut req: CreateChatRequest,
     ) -> Result<CreateChatResponse, Answer> {
         if let Some(task) = req.task.take() {
-            let id = self.add_task(struct_json(&task), None).await?;
+            let id = self.add_task(in_zone(struct_json(&task), &req.time_zone), None).await?;
             let chat = Some(self.new_chat(&id, true).await?);
             return Ok(CreateChatResponse { chat, message: None });
         }
@@ -291,7 +301,8 @@ impl ChatQueue {
             "" => None,
             id => Some(self.project(id.to_owned()).await?),
         };
-        let task = self.add_task(chat_task(&req, project.as_ref())?, None).await?;
+        let task = in_zone(chat_task(&req, project.as_ref())?, &req.time_zone);
+        let task = self.add_task(task, None).await?;
         let id = format!("{QUEUE_PREFIX}{task}");
         let chat = match self.reads.light(id.clone()).await? {
             Some(light) => Chat { pad: None, ..light.chat },
@@ -323,7 +334,7 @@ impl ChatQueue {
         let own = payload.prop("provider");
         let own = provider(&own).map(str::to_owned);
         let is_chat = text(&payload, "kind") == "chat";
-        let task = self.add_task(again.spec, None).await?;
+        let task = self.add_task(in_zone(again.spec, &req.time_zone), None).await?;
         if let Some(chat) = source.chat.filter(|_| is_chat) {
             self.link_restart(&chat, &task, own).await;
         }
@@ -405,6 +416,7 @@ impl ChatQueue {
     async fn summarize(&self, req: CreateChatRequest) -> Result<CreateChatResponse, Answer> {
         check_summary(&req.summarize_chat_ids, &req.project_id).map_err(refused)?;
         let database = self.reads.store()?.database;
+        let time_zone = req.time_zone.clone();
         let spec = blocking(move || {
             let mut chats = Vec::new();
             for id in &req.summarize_chat_ids {
@@ -417,7 +429,7 @@ impl ChatQueue {
             summary(&chats, asked, &req.project_id, &req.text).map_err(refused)
         })
         .await?;
-        let task = self.add_task(spec, None).await?;
+        let task = self.add_task(in_zone(spec, &time_zone), None).await?;
         let chat = self.new_chat(&task, false).await?;
         Ok(CreateChatResponse { chat: Some(chat), message: None })
     }

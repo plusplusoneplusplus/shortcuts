@@ -3192,7 +3192,7 @@ export declare function chatImageIdsBlock(images: Array<string>): string
 export declare function chatJobNoticeLine(repo: string, title: string, operation: string | undefined | null, status: string): string
 
 /** The `quota` reply. */
-export declare function chatQuotaReply(providers: Array<NativeChatProviderQuota>): string
+export declare function chatQuotaReply(providers: Array<NativeChatProviderQuota>, nowMs: number): string
 
 /** The `list remotes` reply. */
 export declare function chatRemoteList(servers: Array<NativeChatRemoteServer>, repos: Array<NativeChatRemoteRepo>): NativeChatRemoteList

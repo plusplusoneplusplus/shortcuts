@@ -792,6 +792,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 // gap. Later turns compare against this to decide whether the
                 // user switched styles.
                 chatStyle: taskChatStyle,
+                timeZone: isChatPayload(task.payload) ? task.payload.timeZone : undefined,
             },
         };
 

@@ -151,6 +151,7 @@ pub(in super::super) fn task_spec(params: &Js) -> Js {
                 ("provider", given("provider")),
                 ("customTitle", given("title")),
                 ("model", given("model")),
+                ("timeZone", given("timeZone")),
                 ("context", context),
             ]),
         ),

@@ -23,7 +23,7 @@ use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::repo_groups::{context, Registry};
 use coc_native_core::saved_environments;
 use coc_native_core::store::documents::Documents;
-use coc_native_core::store::process_ops::get_workspaces_json;
+use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
 use coc_native_core::workspaces::project_files;
 use serde_json::{json, Value};
 
@@ -90,6 +90,7 @@ fn asked(request: CreateSandboxThreadRequest) -> Result<Js, Answer> {
         ("reasoningEffort", request.reasoning_effort),
         ("effortTier", request.effort_tier),
         ("title", request.title),
+        ("timeZone", request.time_zone),
     ];
     let options = options.into_iter().filter(|(_, value)| !value.is_empty());
     asked.extend(options.map(|(key, value)| (key, Js::Str(value))));
@@ -198,6 +199,24 @@ impl Reads {
         detached(started).await.map(|(row, _)| row)
     }
 
+    /// A thread that a chat starts is for the user of that chat.
+    async fn in_parents_zone(&self, mut request: Js) -> Result<Js, Answer> {
+        let parent = text(&request.prop("parentProcessId"));
+        if parent.is_empty() || request.prop("timeZone").truthy() {
+            return Ok(request);
+        }
+        let database = self.store()?.database;
+        let read = move || get_process_head_json(&database, &parent, false);
+        let parent = blocking(move || read().map_err(|error| error.to_string())).await;
+        let parent = parent.map_err(|error| failed("reading a thread's parent chat", error))?;
+        let parent = parent.as_deref().and_then(Js::parse).unwrap_or(Js::Undef);
+        let zone = parent.prop("metadata").prop("timeZone");
+        if zone.truthy() {
+            request.set("timeZone", zone);
+        }
+        Ok(request)
+    }
+
     /// The thread's row, and this server's name.
     async fn start_row(
         &self,
@@ -205,6 +224,7 @@ impl Reads {
         id: String,
         request: Js,
     ) -> Result<(Js, String), Answer> {
+        let request = self.in_parents_zone(request).await?;
         let data_dir = self.data_dir();
         let of = project.to_owned();
         let group = blocking(move || Ok(read_group(&data_dir, &of, false))).await;
