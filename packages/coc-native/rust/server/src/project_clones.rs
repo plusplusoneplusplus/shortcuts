@@ -1,7 +1,8 @@
 //! CoC's own checkouts of the repos a project names by URL, when no Node server
 //! runs ([`crate::own_answers`]): coc's `ProjectRepoClones` in
 //! `server/workspaces/project-repo-clones.ts`. A repo without a checkout here
-//! gets one before a chat of the project runs ([`crate::turn_context`]).
+//! gets one before a chat of the project runs ([`crate::turn_context`]), or
+//! when the user asks for it (`project-clone`).
 //!
 //! One clone per repo, shared by every project that names it. It signs in as
 //! the account connected for the repo; when that account is signed out it
@@ -26,6 +27,7 @@ use coc_native_core::store::process_ops::{get_workspaces_json, register_workspac
 use coc_native_core::workspace_id::compute_workspace_id;
 use futures_util::future::{join_all, BoxFuture, FutureExt, Shared};
 use serde_json::{json, Value};
+use tokio::sync::Notify;
 
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{with_no_other_sign_in, AccountScope, Credentials, TokenStoreScope};
@@ -47,6 +49,7 @@ struct Inner {
     state: Mutex<State>,
     /// A repo was registered since [`ProjectClones::took_new`] was asked.
     new: AtomicBool,
+    registered: Notify,
 }
 
 /// By the repo's key.
@@ -65,6 +68,7 @@ impl ProjectClones {
             changes,
             state: Mutex::default(),
             new: AtomicBool::new(false),
+            registered: Notify::new(),
         }))
     }
 
@@ -81,6 +85,28 @@ impl ProjectClones {
     /// Whether a repo was registered since the last time this was asked.
     pub fn took_new(&self) -> bool {
         self.0.new.swap(false, Ordering::Relaxed)
+    }
+
+    /// Done once a repo was registered.
+    pub async fn registered(&self) {
+        self.0.registered.notified().await;
+    }
+
+    /// Starts the clone of the project's item `item` (`repo:<key>`), if it is a
+    /// repo without a checkout here. How it ends shows on the item.
+    pub async fn start(&self, project: &str, item: &str) -> Result<(), String> {
+        let repos = self.0.run("read", project, vec![]).await?.prop("remoteRepos");
+        for repo in items(&repos).iter().filter(|repo| !repo.prop("workspaceId").truthy()) {
+            let url = repo.prop("url").js_string();
+            let Some((key, _)) = self.parsed(project, &url).await else { continue };
+            if item.strip_prefix("repo:") == Some(&key) {
+                let job = self.job(project, &key, url);
+                let (this, project) = (self.clone(), project.to_owned());
+                tokio::spawn(async move { this.linked(&project, &key, job).await });
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Gives every repo of the project `id` a checkout here, unless its chats
@@ -104,19 +130,29 @@ impl ProjectClones {
     /// Why the repo at `url` has no checkout. One whose URL can't be read is
     /// left out, as the project's page shows it.
     async fn checked_out(&self, project: &str, url: String) -> Option<Value> {
-        let repo = self.0.run("parseContextUrl", project, vec![("url", Js::str(&url))]);
+        let (key, name) = self.parsed(project, &url).await?;
+        let linked = self.linked(project, &key, self.job(project, &key, url)).await;
+        linked.err().map(|error| json!({ "name": name, "error": error }))
+    }
+
+    /// The key and name of the repo at `url`.
+    async fn parsed(&self, project: &str, url: &str) -> Option<(String, String)> {
+        let repo = self.0.run("parseContextUrl", project, vec![("url", Js::str(url))]);
         let repo = repo.await.ok()?;
-        let key = repo.prop("key").js_string();
-        let linked = match self.job(project, &key, url).await {
+        Some((repo.prop("key").js_string(), repo.prop("name").js_string()))
+    }
+
+    /// The project names the checkout that `job` makes of the repo `key`.
+    async fn linked(&self, project: &str, key: &str, job: Job) -> Result<(), String> {
+        let linked = match job.await {
             Ok(workspace) => {
-                let link = vec![("key", Js::str(&key)), ("workspaceId", Js::Str(workspace))];
+                let link = vec![("key", Js::str(key)), ("workspaceId", Js::Str(workspace))];
                 self.0.run("linkClone", project, link).await.map(drop)
             }
             Err(error) => Err(error),
         };
         self.0.tell(project);
-        let name = repo.prop("name").js_string();
-        linked.err().map(|error| json!({ "name": name, "error": error }))
+        linked
     }
 
     /// The one clone of the repo `key`, started when none runs. It goes on when
@@ -210,6 +246,7 @@ impl Inner {
         })
         .await?;
         self.new.store(true, Ordering::Relaxed);
+        self.registered.notify_one();
         Ok(id)
     }
 
