@@ -218,7 +218,7 @@ fn open_all(
 /// The coc package's `dist`: `entry`'s folder, or in the desktop app, which has
 /// its own `entry`, that of the package beside it. What a program outside the
 /// app's archive reads is unpacked next to it.
-fn coc_dist(entry: &Path) -> PathBuf {
+pub(crate) fn coc_dist(entry: &Path) -> PathBuf {
     let dist = entry.parent().unwrap_or(entry);
     let coc = Path::new("node_modules").join("@plusplusoneplusplus").join("coc").join("dist");
     let installed = dist.ancestors().map(|dir| unpacked(&dir.join(&coc)));
