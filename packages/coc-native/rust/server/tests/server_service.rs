@@ -131,9 +131,11 @@ async fn left_to_node_without_the_switch_the_store_or_an_open_database() {
     // The chat database stays in Node.
     assert!(registry(&Stores::default(), "server").handler(USAGE).is_none());
     let registry = registry(&stores, "server");
-    // Calls that exist only here are answered without a switch.
+    // These exist only here, so no switch turns them on.
+    let only_here =
+        ["coc.v1.ShareService/", "ProjectService/ExportProject", "ProjectService/ImportProject"];
     let mut switched = registry.methods();
-    switched.retain(|method| method.starts_with("coc.v1.ServerService/"));
+    switched.retain(|method| !only_here.iter().any(|part| method.contains(part)));
     assert_eq!(switched, [USAGE, PERFORMANCE, RESTART], "every other method is Node's");
     // Node has not opened the database yet.
     assert_eq!(ask(&registry, USAGE, json!({})).await, Answer::Decline);
