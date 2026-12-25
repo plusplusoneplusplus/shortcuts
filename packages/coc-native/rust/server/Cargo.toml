@@ -53,6 +53,7 @@ hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 # it adds no new crates to the lockfile.
 # Turns a Markdown artifact into a page, to share it as a PDF.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+flate2 = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # coc-native-core's version.
 regex = "1"
@@ -78,6 +79,7 @@ zlib-rs = "0.6"
 brotli = { version = "9", default-features = false, features = ["std"] }
 # Ids of new comments and replies; coc-native-core's version.
 sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
 uuid = { version = "1", features = ["v4"] }
 iana-time-zone = "0.1"
 
