@@ -23,6 +23,7 @@ import {
     type QuickAskHistoryTurn as HistoryTurn,
 } from './useDocumentQuickAsk';
 import { tr } from '../../../../../i18n';
+import { randomId } from '../../../../utils/randomId';
 
 export interface PdfQuickAskLayerProps {
     /** The container whose text layer selections should raise the Ask pill. */
@@ -33,16 +34,7 @@ export interface PdfQuickAskLayerProps {
     pdfUrl?: string;
 }
 
-function newId(): string {
-    try {
-        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-            return crypto.randomUUID();
-        }
-    } catch {
-        /* ignore */
-    }
-    return 'tmp-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
+const newId = randomId;
 
 export function PdfQuickAskLayer({ containerRef, workspaceId, pdfUrl }: PdfQuickAskLayerProps) {
     const enabled = !!workspaceId;

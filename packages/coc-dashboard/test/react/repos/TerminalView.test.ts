@@ -17,6 +17,7 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
             isActive: boolean;
             readOnly?: boolean;
             onRestart?: () => void;
+            onConnected?: () => void;
             onServerSessionCreated?: (session: typeof runningSession) => void;
         }) => React.createElement('div', {
             'data-testid': `mock-terminal-panel-${props.sessionId}`,
@@ -25,6 +26,7 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
             'data-active': String(props.isActive),
             'data-read-only': String(props.readOnly ?? false),
             onKeyDown: () => props.onRestart?.(),
+            onClick: () => props.onConnected?.(),
         }),
     };
 });
@@ -111,6 +113,18 @@ describe('TerminalView', () => {
             expect(screen.queryByTestId('terminal-tab-exited-badge-server-sess-running')).toBeNull();
             expect(screen.getByTestId('terminal-tab-restart-server-sess-exited')).toBeTruthy();
             expect(screen.queryByTestId('terminal-tab-restart-server-sess-running')).toBeNull();
+        });
+
+        it('shows a running-terminal dot only after its WebSocket has connected', async () => {
+            mockFetchSessions([runningSession]);
+
+            render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
+            const panel = await screen.findByTestId('mock-terminal-panel-server-sess-running');
+            const indicator = screen.getByTestId('terminal-tab-indicator-server-sess-running');
+            expect(indicator.className).toContain('bg-gray-400');
+
+            fireEvent.click(panel);
+            expect(indicator.className).toContain('bg-green-500');
         });
 
         it('preserves the empty state when the workspace has no sessions', async () => {
@@ -259,6 +273,20 @@ describe('TerminalView', () => {
             expect(createdPanel.getAttribute('data-server-session-id')).toBe('');
             expect(createdPanel.getAttribute('data-connection-mode')).toBe('create');
             expect(screen.getByTestId('terminal-tab-title-client-tab-id').textContent).toBe('Terminal 1');
+        });
+
+        it('opens a new terminal when randomUUID is unavailable', async () => {
+            const fetchMock = mockFetchSessions([]);
+            const getRandomValues = vi.fn((bytes: Uint8Array) => {
+                bytes.fill(0x12);
+                return bytes;
+            });
+            vi.stubGlobal('crypto', { getRandomValues });
+            render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
+            await waitFor(() => expect(callsTo(fetchMock, LIST)).not.toHaveLength(0));
+            fireEvent.click(screen.getByTestId('terminal-new-btn'));
+            expect(screen.getByTestId('mock-terminal-panel-12121212-1212-4212-9212-121212121212')).toBeTruthy();
+            expect(getRandomValues).toHaveBeenCalledOnce();
         });
     });
 });

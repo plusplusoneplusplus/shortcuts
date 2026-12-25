@@ -229,8 +229,19 @@ describe('useTerminalClipboard actions', () => {
         const { result, sendInput } = mountHook(stubTerm(''), {
             readClipboard: () => Promise.reject(new Error('denied')),
         });
+
         await expect(result.current.paste()).resolves.toBeUndefined();
         expect(sendInput).not.toHaveBeenCalled();
+    });
+
+    it('handles copy and paste without the clipboard API', async () => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+        const term = stubTerm('selected');
+        const { result } = mountHook(term);
+        await expect(result.current.copySelection()).resolves.toBeUndefined();
+        await expect(result.current.copyAll()).resolves.toBeUndefined();
+        await expect(result.current.paste()).resolves.toBeUndefined();
+        expect(term.paste).not.toHaveBeenCalled();
     });
 
     it('does not paste into a replaced or disposed terminal after an async read', async () => {

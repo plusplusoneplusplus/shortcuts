@@ -18,6 +18,7 @@ import { deriveContext } from './quick-ask-selection';
 import type { ChatSideNote, ClientSideNote, QuickAskSelection, QuickAskTurn } from './types';
 import { MAX_QUICK_ASK_TURNS } from './types';
 import { tr } from '../../../../i18n';
+import { randomId } from '../../../utils/randomId';
 
 export interface UseQuickAskSidenotesResult {
     /** Whether the feature is active for this process. */
@@ -63,16 +64,7 @@ function patchThread(
     });
 }
 
-function newId(): string {
-    try {
-        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-            return crypto.randomUUID();
-        }
-    } catch {
-        /* ignore */
-    }
-    return 'tmp-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
+const newId = randomId;
 
 function labelFor(selectedText: string): string {
     const collapsed = selectedText.replace(/\s+/g, ' ').trim();

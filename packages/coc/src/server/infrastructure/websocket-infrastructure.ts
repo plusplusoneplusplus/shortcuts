@@ -41,10 +41,11 @@ export function createWebSocketInfrastructure(
     rpcWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     browserWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     frontPages?: FrontPageSockets,
+    allowedOrigins: () => readonly string[] = () => [],
 ): ProcessWebSocketServer {
     const wsServer = new ProcessWebSocketServer(frontPages);
     wsServer.attachConnectionHandler();
-    attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer, browserWsServer);
+    attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer, browserWsServer, allowedOrigins);
 
     wsServer.onGitChanged(invalidateGitStatus);
 

@@ -8,6 +8,7 @@ import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { escapeHtmlAttribute as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
 import { getLinkHandlersConfig } from '../../hooks/useLinkHandlers';
 import { openLink } from '../../utils/link-handler';
+import { randomId } from '../../utils/randomId';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
@@ -288,7 +289,7 @@ async function openHtmlPageOrSource(ref: FileReference, bridge: DesktopHtmlPageB
         const pageKey = `${ref.wsId ?? owner.id}\0${filePath}`;
         let pageId = htmlPageIds.get(pageKey);
         if (!pageId) {
-            pageId = crypto.randomUUID();
+            pageId = randomId();
             htmlPageIds.set(pageKey, pageId);
         }
         const result = await bridge.open(pageId, filePath);

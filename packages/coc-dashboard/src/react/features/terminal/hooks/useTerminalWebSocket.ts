@@ -58,6 +58,8 @@ export interface UseTerminalWebSocketOptions {
 
 export interface UseTerminalWebSocketReturn {
     status: WsStatus;
+    hasConnected: boolean;
+    initialConnectionFailed: boolean;
     connect: (workspaceId: string, cols: number, rows: number, options?: TerminalConnectOptions) => void;
     /** Detach only: closes the socket and leaves the server-side PTY running. */
     disconnect: () => void;
@@ -86,6 +88,9 @@ export function useTerminalWebSocket({
     onDisconnect,
 }: UseTerminalWebSocketOptions): UseTerminalWebSocketReturn {
     const [status, setStatus] = useState<WsStatus>('closed');
+    const [hasConnected, setHasConnected] = useState(false);
+    const [initialConnectionFailed, setInitialConnectionFailed] = useState(false);
+    const hasConnectedRef = useRef(false);
     const wsRef = useRef<WebSocket | null>(null);
     const sessionIdRef = useRef<string | null>(null);
     const reconnectDelayRef = useRef(1000);
@@ -149,6 +154,9 @@ export function useTerminalWebSocket({
         ws.onopen = () => {
             reconnectDelayRef.current = 1000;
             setStatus('open');
+            hasConnectedRef.current = true;
+            setHasConnected(true);
+            setInitialConnectionFailed(false);
             if (params.mode === 'attach') {
                 if (!params.sessionId) {
                     throw new Error(tr('terminal.cannotAttachTerminalWebSocketWithoutA'));
@@ -225,6 +233,7 @@ export function useTerminalWebSocket({
                 pingIntervalRef.current = null;
             }
             setStatus('closed');
+            if (!hasConnectedRef.current) setInitialConnectionFailed(true);
             onDisconnectRef.current?.();
             if (!manualCloseRef.current) {
                 reconnectTimerRef.current = setTimeout(() => {
@@ -296,5 +305,5 @@ export function useTerminalWebSocket({
         };
     }, [cleanup]);
 
-    return { status, connect, disconnect, killSession, sendInput, sendResize };
+    return { status, hasConnected, initialConnectionFailed, connect, disconnect, killSession, sendInput, sendResize };
 }

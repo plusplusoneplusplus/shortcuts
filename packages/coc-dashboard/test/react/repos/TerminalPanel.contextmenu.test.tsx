@@ -61,6 +61,8 @@ vi.mock('@xterm/xterm/css/xterm.css', function () { return ({}); });
 vi.mock('../../../src/react/features/terminal/hooks/useTerminalWebSocket', function () { return ({
     useTerminalWebSocket: function () { return ({
         status: 'closed',
+        hasConnected: false,
+        initialConnectionFailed: false,
         connect: terminalWebSocketMock.connect,
         disconnect: terminalWebSocketMock.disconnect,
         sendInput: terminalWebSocketMock.sendInput,

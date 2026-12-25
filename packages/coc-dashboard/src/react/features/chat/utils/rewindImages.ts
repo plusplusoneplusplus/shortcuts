@@ -1,5 +1,6 @@
 import type { ChatAttachment } from '../../../types/attachments';
 import { getAttachmentCategory } from '../../../types/attachments';
+import { randomId } from '../../../utils/randomId';
 
 /** Parse the MIME type out of a `data:<mime>;base64,...` URL, if present. */
 function parseDataUrlMime(dataUrl: string): string | null {
@@ -33,7 +34,7 @@ export function rewindImagesToAttachments(images: string[] | undefined): ChatAtt
         const ext = mimeType.split('/')[1]?.split('+')[0] || 'png';
         const name = `rewound-image-${i + 1}.${ext}`;
         out.push({
-            id: crypto.randomUUID(),
+            id: randomId(),
             name,
             mimeType,
             size: estimateDataUrlBytes(dataUrl),

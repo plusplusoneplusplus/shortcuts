@@ -20,6 +20,7 @@
     "selectAll": "Select all",
     "clearTerminal": "Clear terminal",
     "cannotAttachTerminalWebSocketWithoutA": "Cannot attach terminal WebSocket without a server session id",
+    "terminalUnavailableAtAddress": "The terminal isn't available at this address. Open CoC on the computer it runs on, at localhost.",
     "previousTerminalSessionIsGoneStarted": "Previous terminal session is gone — started a new shell.",
     "terminalN": "Terminal {{n}}"
 }

@@ -6,6 +6,7 @@ import { BrowserAnnotationButton } from '../../../shared/file-path/BrowserAnnota
 import { useBrowserPageComments } from '../../../shared/file-path/useBrowserPageComments';
 import { getBrowserSearchEngine } from '../../../utils/config';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
+import { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
 import { AppPreviewBar } from './AppPreviewBar';
 import { BrowserAddressBar } from './BrowserAddressBar';
 import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
@@ -13,7 +14,7 @@ import { ServerBrowserView } from './ServerBrowserView';
 import { acquireServerBrowser, appViewId, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, signInServerName, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
 import { serverBrowserAnnotation } from './serverBrowserAnnotation';
 import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
-import { isLoopbackUrl, resolveTypedBrowserAddress } from './unifiedBrowserTabs';
+import { resolveTypedBrowserAddress } from './unifiedBrowserTabs';
 import { isCocAddressText } from './unifiedPanelAddresses';
 import { tr } from '../../../../i18n';
 
@@ -75,7 +76,8 @@ function ServerBrowserTab({ chat, ...props }: ServerBrowserTabProps) {
 }
 
 function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
-    const { connected, off, tabs, comments, apps, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+    const { connected, initialConnectionFailed, off, tabs, comments, apps, app } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+    const unavailableAtAddress = initialConnectionFailed && !off && !isLoopbackUrl(window.location.origin);
     const showsApp = viewId === appViewId(connection.chat.processId);
     // The page of an app that does not run is dead.
     const tab = showsApp && app?.status !== 'running' ? undefined : tabs?.find(candidate => candidate.id === viewId);
@@ -193,6 +195,11 @@ function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageS
             {!connected && (off || tabs) && (
                 <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]">
                     {off ? tr('repoDetail.theBrowserOnTheChatsServer') : tr('repoDetail.reconnecting')}
+                </div>
+            )}
+            {unavailableAtAddress && (
+                <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]" data-testid="server-browser-unavailable-at-address">
+                    {tr('repoDetail.browserUnavailableAtAddress')}
                 </div>
             )}
             {message && (

@@ -57,6 +57,7 @@ export const CONFIG_SPEC = {
     "serve": {
         "port": setting({ "default": 4000, "value": {"gt":0,"integer":true,"kind":"number","max":65535} }),
         "host": setting({ "default": "127.0.0.1", "value": {"kind":"string"} }),
+        "webSocketOrigins": typed<string[]>()(setting({ "default": [], "value": { ...{"kind":"custom"}, validate: (value: unknown) => validateCustomSetting("serve.webSocketOrigins", value) } })),
         "dataDir": setting({ "default": "~/.coc", "value": {"kind":"string"} }),
         "theme": setting({ "default": "auto", "value": {"kind":"enum","values":["auto","light","dark"]} } as const),
         "devTunnelPhonePortEnabled": setting({ "default": true, "runtime": "restartRequired", "ui": {"badge":"restart","group":"infrastructure","hint":"Turn off to pair phones through the main tunnel port using tunnel-wide tokens (broader server access). Restart the server and re-pair affected phones.","label":"Dedicated Dev Tunnel phone port","order":50,"tab":"server","testId":"toggle-devtunnel-phone-port-enabled"}, "value": {"kind":"boolean"} }),

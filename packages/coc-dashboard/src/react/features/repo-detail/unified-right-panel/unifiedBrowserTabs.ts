@@ -19,11 +19,14 @@
  */
 
 import { type BrowserSearchEngine } from '../../../utils/config';
+import { isLoopbackHost, isLoopbackUrl } from '../../../utils/isLoopbackUrl';
 import { activateTab, openTab, visibleTabs, type OpenUnifiedTabInput, type UnifiedPanelState, type UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { artifactIdOfAddress, artifactPageResourceId, canvasIdOfAddress, canvasPageResourceId, cocAddressLabel, cocPageKindOf, formatCocAddress, isCocAddressText, parseCocAddress, ralphSessionIdOfAddress } from './unifiedPanelAddresses';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
 import { tr } from '../../../../i18n';
+
+export { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
 
 export type BrowserUrlResult =
     | { ok: true; url: string }
@@ -45,18 +48,6 @@ const SCHEME = /^([a-z][a-z0-9+.-]*):/i;
 const HOST_PORT = /^[^/?#:@\s]+:\d+(?:[/?#]|$)/;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i;
-
-function isLoopbackHost(hostname: string): boolean {
-    return hostname === 'localhost'
-        || hostname.endsWith('.localhost')
-        || hostname === '[::1]'
-        || /^127(?:\.\d{1,3}){3}$/.test(hostname);
-}
-
-/** An address that means "this machine", so which machine opens it matters. */
-export function isLoopbackUrl(url: string | undefined): boolean {
-    return url !== undefined && URL.canParse(url) && /^https?:$/.test(new URL(url).protocol) && isLoopbackHost(new URL(url).hostname);
-}
 
 /** A host a bare entry may name: localhost, an IP literal, or a dotted domain with a letter TLD. */
 function isPlausibleHost(hostname: string): boolean {

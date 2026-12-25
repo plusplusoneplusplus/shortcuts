@@ -111,6 +111,10 @@ fn leaf_schema(key: &str, leaf: &'static Value) -> Schema {
 fn custom(key: &str) -> Schema {
     match key {
         "models.enabled" | "skills.defaultSkills" | "skills.globalExtraFolders" => list(text()),
+        "serve.webSocketOrigins" => list(text().must(
+            crate::config_file::is_valid_websocket_origin,
+            "serve.webSocketOrigins entries must be exact http(s) origins without paths, user info, or wildcards",
+        )),
         // Checked where they are read.
         "models.reasoningEfforts" | "models.providers" => any(),
         "logging" => logging(),
