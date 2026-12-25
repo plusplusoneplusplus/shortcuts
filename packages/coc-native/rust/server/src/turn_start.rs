@@ -10,9 +10,11 @@
 //! ended without saying so in the database. What a later message of a chat needs
 //! before and after its turn is in `follow_up`.
 //!
-//! What it cannot do yet fails the task and says so: tasks that are no chats, a
-//! provider that CoC picks, and the pull request gate of plans.
+//! A dream's task is in `dream`. What it cannot do yet fails the task and says
+//! so: other tasks that are no chats, a provider that CoC picks, and the pull
+//! request gate of plans.
 
+mod dream;
 mod follow_up;
 
 pub(crate) use follow_up::came_since;
@@ -44,6 +46,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, ChatLocks};
 use crate::chat_messages::values::{is_true, object, slice, string, text};
 use crate::live_config::LiveConfig;
+use crate::own_dreams::DREAM_RUN;
 use crate::running_work::RunningWork;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::sandbox_thread_asks::relay_sender;
@@ -249,6 +252,9 @@ impl Inner {
     ) -> Value {
         let payload = started.task.prop("payload");
         let kind = text(&payload, "kind");
+        if kind == DREAM_RUN {
+            return self.dream(started, lines).await;
+        }
         if kind != "chat" {
             return failed(&needs_node(&format!("tasks of the kind '{kind}'")));
         }
@@ -648,6 +654,16 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
             metadata.push((key, if read.is_null() { Js::Undef } else { Js::from_value(&read) }));
         }
     }
+    let dream = (text(&payload, "kind") == DREAM_RUN).then(|| {
+        let of = |key| payload.prop(key);
+        let timeout = asked.prop("timeoutMs");
+        Js::obj(vec![
+            ("workspaceId", of("workspaceId")),
+            ("trigger", of("trigger")),
+            ("timeoutMs", timeout),
+        ])
+    });
+    metadata.push(("dream", dream.unwrap_or(Js::Undef)));
     metadata.push(("autoProviderRouting", context.prop("autoProviderRouting")));
     metadata.push(("messagingOrigin", messaging_origin(&context.prop("messagingOrigin"))));
     metadata.push(("chatStyle", Js::opt_str(style.as_ref().map(|style| style.name.as_str()))));

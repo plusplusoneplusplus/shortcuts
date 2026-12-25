@@ -36,7 +36,7 @@ use crate::streams;
 const NOT_MOVED: &[&str] = &[
     "opening what phones and terminals keep, which Node's first calls do",
     "tasks that are no chats",
-    "what chats that hang need, dreams",
+    "what chats that hang need",
 ];
 
 /// The lines that say what this process misses, for its log.

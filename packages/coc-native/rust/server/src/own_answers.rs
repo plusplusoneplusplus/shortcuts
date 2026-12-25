@@ -46,6 +46,7 @@ use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
+use crate::own_dreams::OwnDreams;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_peers::OwnPeers;
 use crate::own_providers::OwnProviders;
@@ -119,6 +120,7 @@ pub struct OwnAnswers {
     /// For the pages' browsers and the server's own.
     pub(crate) browser: OwnBrowser,
     pub(crate) canvases: Option<OwnCanvases>,
+    dreams: Option<OwnDreams>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
 }
@@ -162,6 +164,7 @@ impl OwnAnswers {
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
+            dreams: OwnDreams::new(&stores, queues.clone(), changes.clone(), &data_dir),
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
@@ -342,6 +345,9 @@ impl OwnAnswers {
             "chat-act" => return self.act(body).await,
             // The queue's own signal has ended the work around the turn too.
             "queue-stop-work" => Ok(json!({})),
+            "dreams-enabled" | "dreams-idle" | "dreams-enqueue" | "dream-run-changed" => {
+                return self.dreams.as_ref()?.answer(name, body).await;
+            }
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),

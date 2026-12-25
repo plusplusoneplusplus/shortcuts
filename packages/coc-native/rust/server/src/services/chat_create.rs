@@ -12,7 +12,7 @@
 //! chat apps' requests go through the router in Node, and here through
 //! [`crate::queue_place`].
 //!
-//! Left to Node: dreams, whose provider is chosen from the live quotas.
+//! Left to Node: dreams whose provider is chosen from the live quotas.
 
 use std::sync::Arc;
 
@@ -46,6 +46,7 @@ use super::{failed, node_query_failed, Answer, Code};
 use crate::chat_messages::values::{slice, string, text, timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::json::struct_json;
+use crate::own_dreams::{prepare_dream, DREAM_RUN};
 use crate::rpc::{query_and_wait, send_event, slow_query, RpcError, Upstream};
 
 /// The limits on files sent with one message.
@@ -482,8 +483,20 @@ impl ChatQueue {
         let chain = uuid::Uuid::new_v4().to_string();
         let mut task = parse_task(&spec, &clock, &chain).map_err(invalid)?;
         drop(spec);
-        if text(&task.prop("payload"), "kind") == "dream-run" {
-            return Err(Answer::Decline);
+        if text(&task.prop("payload"), "kind") == DREAM_RUN {
+            if task.prop("config").prop("effortTier").truthy() {
+                return Err(Answer::Decline);
+            }
+            let settings = self.settings(&task).await?;
+            let default = &settings.default_provider;
+            // CoC picks its provider from the live quotas, which Node knows.
+            prepare_dream(&mut task, default, settings.auto_routing)
+                .map_err(|_| Answer::Decline)?;
+            if let Some(id) = id {
+                task.set("id", Js::str(id));
+            }
+            let task = task.stringify().ok_or_else(|| failed("creating the chat", "its task is empty"))?;
+            return self.queue_new(task).await;
         }
         if let Some(id) = id {
             task.set("id", Js::str(id));
@@ -497,7 +510,11 @@ impl ChatQueue {
             task.stringify().ok_or_else(|| failed("creating the chat", "its task is empty"))
         })
         .await?;
-        // As text, for the order of its keys.
+        self.queue_new(task).await
+    }
+
+    /// Queue a new task, given as JSON text for the order of its keys.
+    async fn queue_new(&self, task: String) -> Read<String> {
         let added = query_and_wait(&self.reads.node, "queue-add", &json!({ "task": task }))
             .await
             .map_err(|error| node_query_failed("adding the chat to its queue", error))?;

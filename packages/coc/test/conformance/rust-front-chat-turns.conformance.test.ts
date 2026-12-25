@@ -192,9 +192,15 @@ require(${JSON.stringify(COC_ENTRY)});
         const rows = [chat, ...this.turns(id).map(turn => ({
             // coc-server's own delivery names a person's message, Node only one that waited.
             ...turn, id: undefined, relay_request_id: String(turn.relay_request_id).startsWith('pending:') ? null : turn.relay_request_id,
-        })), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
+        })), ...this.performance(id)];
         return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
             [key, typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value])));
+    }
+
+    /** The chat's turn timings; a server that ran no chat's turn yet has no table for them. */
+    performance(id: string): Record<string, unknown>[] {
+        const made = this.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'turn_performance'").length > 0;
+        return made ? this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id) : [];
     }
 
     /**
@@ -1896,9 +1902,12 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
         }],
         decisions: [{ candidateIndex: 0, verdict: 'accept', rationale: 'Repeated, source-linked and actionable.' }],
     });
-    const hosts = (['node', 'server'] as const).map(owner => new Host(owner, {
-        COC_STORE_OWNER_DREAMS: owner, FAKE_COPILOT_SAYS: FOUND,
-    }, 'dreams:\n  enabled: true\n  minIdleMs: 1\n'));
+    const settings = 'dreams:\n  enabled: true\n  minIdleMs: 1\n';
+    const hosts = [
+        ...(['node', 'server'] as const).map(owner => new Host(owner, { COC_STORE_OWNER_DREAMS: owner, FAKE_COPILOT_SAYS: FOUND }, settings)),
+        // No Node server: coc-server says when a dream is due, queues it and runs it.
+        new Host('server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1', COC_STORE_OWNER_DREAMS: 'server', FAKE_COPILOT_SAYS: FOUND }, settings),
+    ];
 
     beforeAll(async () => {
         await Promise.all(hosts.map(async host => {
@@ -1934,7 +1943,7 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
 
     /** Wait for the dream that `start` starts on both servers, and compare all it left. */
     async function dreams(start: (host: Host) => Promise<unknown>, status: string): Promise<{ chats: Record<string, unknown>[][]; documents: string[] }> {
-        const [node, server] = await Promise.all(hosts.map(async host => {
+        const [node, ...others] = await Promise.all(hosts.map(async host => {
             const known = new Set(host.chats());
             const asked = host.sent().length;
             await start(host);
@@ -1948,12 +1957,19 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
             return plain(host, {
                 chats: made().map(id => host.stored(id) as Record<string, unknown>[]),
                 documents: host.query("SELECT json FROM documents WHERE collection = 'dreams' ORDER BY id").map(({ json }) => String(json)),
+                // Each run's hidden group, with its analyzer and critic.
+                groups: host.query("SELECT group_id, title, status, hidden, extra FROM task_groups WHERE type = 'dream' ORDER BY created_at"),
+                members: host.query('SELECT group_id, role, process_id, member_index FROM task_group_members ORDER BY id'),
                 sent: host.sent().slice(asked).filter(({ method }) => /^session\.(create|send)$/.test(method ?? '')),
             });
         }));
-        expect(server.chats).toEqual(node.chats);
-        expect(server.documents).toEqual(node.documents);
-        expect(server.sent).toEqual(node.sent);
+        for (const other of others) {
+            expect(other.chats).toEqual(node.chats);
+            expect(other.documents).toEqual(node.documents);
+            expect(other.groups).toEqual(node.groups);
+            expect(other.members).toEqual(node.members);
+            expect(other.sent).toEqual(node.sent);
+        }
         return node;
     }
 
