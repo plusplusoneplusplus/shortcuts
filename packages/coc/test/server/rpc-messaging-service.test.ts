@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { Code } from '@connectrpc/connect';
 import {
-    ConversationKind, EventService, GroupAlerts, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
+    ConversationKind, EventService, GroupAlerts, MessagingProvider, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
     createEventService,
 } from '@plusplusoneplusplus/coc-api';
 import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
@@ -237,6 +237,16 @@ describe('Connect RPC: MessagingService', () => {
         expect([...image.data]).toEqual([0xff, 0xd8, 0xff, 0xe0]);
         expect(clients[0].calls).toContain('image ams/x/y');
         expect(clients[0].sent).toHaveLength(1);
+    });
+
+    it('refuses networks without chats here, instead of answering with those of Teams', async () => {
+        await start();
+        const refused = { code: Code.InvalidArgument };
+        for (const provider of [MessagingProvider.WHATSAPP, 99 as MessagingProvider]) {
+            await expect(client().listConversations({ provider })).rejects.toMatchObject(refused);
+            await expect(client().getMessagingStatus({ provider })).rejects.toMatchObject(refused);
+        }
+        await expect(client().sendChatMessage({ conversationId: 'matrix/x/!room', text: 'hi' })).rejects.toMatchObject(refused);
     });
 
     it('maps Teams errors, says when a write may have been delivered, and reports signed out', async () => {
