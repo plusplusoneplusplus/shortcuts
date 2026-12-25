@@ -13,15 +13,14 @@
  * termination signals, and exits with the front's code, so the serve loop's
  * restart code (75) passes through unchanged.
  *
- * `COC_SERVE_RUST_FRONT=0` starts Node directly instead.
- * There is no fallback to Node: a missing binary, or a front that ends before
+ * Node never serves without it: a missing binary, or a front that ends before
  * the server answers on its port (a cut-off file, one built for another
  * processor, a child that never got healthy), ends `coc serve` with
  * {@link FRONT_CANNOT_START_EXIT} after one last log line saying why and what
  * to do. A service manager lists that code as one not to restart on
  * (systemd: `RestartPreventExitStatus=`), so a broken coc-server stops the
- * service instead of looping. Server-owned stores or services without the
- * front fail the same way, rather than quietly staying in Node.
+ * service instead of looping. So does `COC_SERVE_RUST_FRONT=0`, which once
+ * started Node alone.
  */
 
 import { spawn, type ChildProcess } from 'child_process';
@@ -32,14 +31,6 @@ import * as path from 'path';
 // the launcher never needs (see serve-launcher.ts).
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native/coc-server';
 import { openBrowser } from './open-browser';
-
-/** `0` starts `coc serve` in Node directly; anything else starts it through coc-server. */
-export const SERVE_RUST_FRONT_ENV = 'COC_SERVE_RUST_FRONT';
-
-/** Whether `coc serve` starts through coc-server; the server behind it has {@link BEHIND_FRONT_ENV} too. */
-export function servesThroughFront(env: NodeJS.ProcessEnv): boolean {
-    return env[SERVE_RUST_FRONT_ENV]?.trim() !== '0';
-}
 
 /** Set by coc-server on the server it starts, so that server never starts another front. */
 export const BEHIND_FRONT_ENV = 'COC_FRONT_SECRET';
@@ -59,37 +50,24 @@ export const SERVE_LOOP_PID_VIA_FRONT_ENV = 'COC_SERVE_LOOP_PID_VIA_FRONT';
  */
 export const FRONT_CANNOT_START_EXIT = 78;
 
-const STOP_HINT = 'Rebuild it on this machine (`npm run build:native -w packages/coc-native`), or serve without it: set COC_SERVE_RUST_FRONT=0 and remove every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch.';
+const STOP_HINT = 'Rebuild it on this machine (`npm run build:native -w packages/coc-native`).';
 
 /** The last line `coc serve` logs before it exits with {@link FRONT_CANNOT_START_EXIT}. */
 export function cannotStartLine(reason: string): string {
     return `coc serve: coc-server can't start: ${reason}. ${STOP_HINT}`;
 }
 
-/** Every switch in `env` that only coc-server can follow: `COC_STORE_OWNER_*` and `COC_SERVICE_OWNER_*` set to `server`, and `COC_SERVER_WITHOUT_NODE=1`; sorted. */
-export function serverOwnedSwitches(env: NodeJS.ProcessEnv): string[] {
-    return Object.keys(env)
-        .filter(name => name === 'COC_SERVER_WITHOUT_NODE'
-            ? env[name] === '1'
-            : /^COC_(STORE|SERVICE)_OWNER_/i.test(name) && env[name]?.trim().toLowerCase() === 'server')
-        .sort();
-}
-
 /**
- * How `coc serve` starts: undefined to start Node directly (the front is off,
- * or this is the server behind it), the coc-server binary to start through, or
- * an exit code after logging why it cannot start at all.
+ * How `coc serve` starts: the coc-server binary to start through, or an exit
+ * code after logging why it cannot start at all.
  */
 export function serveStart(
     env: NodeJS.ProcessEnv,
     find: () => string | undefined = () => findCocServerBinary(env),
     log: (line: string) => void = line => process.stderr.write(`${line}\n`),
-): undefined | { binary: string } | { exitCode: number } {
-    if (env[BEHIND_FRONT_ENV]) {return undefined;}
-    if (!servesThroughFront(env)) {
-        const owned = serverOwnedSwitches(env);
-        if (owned.length === 0) {return undefined;}
-        log(cannotStartLine(`${owned.join(', ')} need coc-server, but COC_SERVE_RUST_FRONT is 0`));
+): { binary: string } | { exitCode: number } {
+    if (env.COC_SERVE_RUST_FRONT?.trim() === '0') {
+        log('coc serve: COC_SERVE_RUST_FRONT=0 can\'t be used: the server needs coc-server now. Remove the setting.');
         return { exitCode: FRONT_CANNOT_START_EXIT };
     }
     const binary = find();

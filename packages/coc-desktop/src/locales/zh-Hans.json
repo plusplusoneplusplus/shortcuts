@@ -129,7 +129,6 @@
     "failedToStart": "CoC 启动失败",
     "startingServer": "正在启动本地服务器…",
     "movingChats": "正在备份并更新你的聊天。可能需要几分钟。",
-    "openWithOldServer": "用旧服务器打开",
     "unsavedPdf": "未保存的 PDF 标注",
     "unsavedPdfMessage": "此 PDF 有未保存的标注。",
     "unsavedPdfDetail": "要放弃更改并关闭此窗口吗？",

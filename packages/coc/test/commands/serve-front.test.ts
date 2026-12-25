@@ -16,15 +16,18 @@ import {
 const find = () => '/bin/coc-server';
 
 describe('serveStart', () => {
-    it('is through coc-server unless COC_SERVE_RUST_FRONT is 0', () => {
-        expect(serveStart({ COC_SERVE_RUST_FRONT: '0' }, find)).toBeUndefined();
+    it('is through coc-server, also with the setting that once turned it on', () => {
+        const log = vi.fn();
         for (const value of [undefined, '', '1']) {
-            expect(serveStart({ COC_SERVE_RUST_FRONT: value }, find)).toEqual({ binary: '/bin/coc-server' });
+            expect(serveStart({ COC_SERVE_RUST_FRONT: value }, find, log)).toEqual({ binary: '/bin/coc-server' });
         }
+        expect(log).not.toHaveBeenCalled();
     });
 
-    it('never starts a second front from the server behind one', () => {
-        expect(serveStart({ COC_SERVE_RUST_FRONT: '1', COC_FRONT_SECRET: 's', COC_STORE_OWNER_COMMENTS: 'server' }, find)).toBeUndefined();
+    it('refuses the setting that once started Node alone', () => {
+        const log = vi.fn();
+        expect(serveStart({ COC_SERVE_RUST_FRONT: ' 0 ' }, find, log)).toEqual({ exitCode: FRONT_CANNOT_START_EXIT });
+        expect(log.mock.calls).toEqual([[expect.stringContaining('Remove the setting')]]);
     });
 
     it('exits with its own code, and says why and what to do, when no binary is found', () => {
@@ -34,24 +37,6 @@ describe('serveStart', () => {
         expect(log).toHaveBeenCalledOnce();
         expect(log.mock.calls[0][0]).toMatch(/^coc serve: coc-server can't start: no coc-server binary was found/);
         expect(log.mock.calls[0][0]).toContain('npm run build:native');
-    });
-
-    it('refuses server-owned stores and services without coc-server instead of keeping them in Node', () => {
-        const log = vi.fn();
-        const env = { COC_SERVE_RUST_FRONT: '0', COC_STORE_OWNER_COMMENTS: 'server', COC_SERVICE_OWNER_COMMENT_SERVICE: ' Server ', COC_STORE_OWNER_SQLITE: 'node' };
-        expect(serveStart(env, find, log)).toEqual({ exitCode: FRONT_CANNOT_START_EXIT });
-        expect(log.mock.calls[0][0]).toContain("coc-server can't start: COC_SERVICE_OWNER_COMMENT_SERVICE, COC_STORE_OWNER_COMMENTS need coc-server");
-        expect(env.COC_STORE_OWNER_COMMENTS).toBe('server');
-        expect(serveStart({ COC_SERVE_RUST_FRONT: '0', COC_STORE_OWNER_SQLITE: 'node' }, find, log)).toBeUndefined();
-        expect(serveStart({ COC_SERVE_RUST_FRONT: '0', COC_SERVER_WITHOUT_NODE: '0' }, find, log)).toBeUndefined();
-        expect(serveStart({ COC_SERVE_RUST_FRONT: '0', COC_SERVER_WITHOUT_NODE: '1' }, find, log)).toEqual({ exitCode: FRONT_CANNOT_START_EXIT });
-    });
-
-    it('logs nothing when it is off or a binary is found', () => {
-        const log = vi.fn();
-        serveStart({ COC_SERVE_RUST_FRONT: '0' }, () => undefined, log);
-        serveStart({}, find, log);
-        expect(log).not.toHaveBeenCalled();
     });
 });
 

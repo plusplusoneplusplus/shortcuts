@@ -1,7 +1,7 @@
 /**
  * Startup smoke test: the REAL desktop app (`dist/main.js` via `electron .`)
- * boots its REAL server (`dist/server-entry.js`) — through `coc-server`, the
- * Rust front, when the package has one built, else forked — whose readiness is held
+ * boots its REAL server (`dist/server-entry.js`) through `coc-server`, the Rust
+ * front, whose readiness is held
  * back past 30s by the opt-in SERVER_START_DELAY_ENV seam, and must still wait
  * for it (inside the controller's 120s allowance) and load the served SPA.
  *
@@ -237,7 +237,7 @@ async function waitForSpa(r: Run, serverUrl: string): Promise<{ href: string; re
     }
 }
 
-describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server, delayed readiness)', () => {
+describe.skipIf(skip)('desktop startup smoke (real Electron app and server, delayed readiness)', () => {
     afterAll(async () => {
         if (!run) return;
         const r = run;
@@ -254,7 +254,7 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server,
         expect(leaks, diagnostics(r, 'process cleanup')).toEqual([]);
     }, 90_000);
 
-    it(`waits ${DELAY_MS / 1000}s for its own forked server, then loads the served SPA`, async () => {
+    it(`waits ${DELAY_MS / 1000}s for its own server, then loads the served SPA`, async () => {
         for (const built of ['dist/main.js', 'dist/server-entry.js', '../coc/dist/server/index.js']) {
             expect(existsSync(path.join(pkgRoot, built)), `missing ${built} — build coc and coc-desktop first`).toBe(true);
         }
@@ -279,12 +279,7 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server,
         }
         Object.assign(env, { HOME: home, USERPROFILE: home, COC_DESKTOP_LOG_DIR: logDir, [SERVER_START_DELAY_ENV]: String(DELAY_MS) });
 
-        // The app starts the server through coc-server whenever coc-native has
-        // one (CI's native artifact does); the log line says which way it went.
-        const viaFront = Boolean((createRequire(import.meta.url)('@plusplusoneplusplus/coc-native') as {
-            findCocServerBinary(env: NodeJS.ProcessEnv): string | undefined;
-        }).findCocServerBinary({}));
-        const started = viaFront ? 'started (through coc-server)' : 'started (forked)';
+        const started = 'started (through coc-server)';
         const startedLine = new RegExp(`\\[coc-desktop\\] server ${started.replace(/[()]/g, '\\$&')} at (http:\\/\\/\\S+)`);
 
         const cdpPort = await findFreePort(DEFAULT_HOST, 0);
@@ -307,7 +302,7 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server,
         child.on('exit', (code, signal) => note(r, `electron exit code=${code} signal=${signal}`));
         note(r, `spawned electron pid=${child.pid}; expecting the server ${started}`);
 
-        // 1) The forked server-entry announces the seam — proof our child is the one booting.
+        // 1) The server-entry announces the seam — proof our child is the one booting.
         const marker = await waitFor(r, 'the server-entry delay marker', MARKER_DEADLINE_MS, () => {
             const m = /server-entry pid=(\d+) delaying startup (\d+)ms/.exec(readLog(r));
             return m ? { pid: Number(m[1]), ms: Number(m[2]) } : undefined;

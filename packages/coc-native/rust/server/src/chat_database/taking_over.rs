@@ -184,17 +184,12 @@ fn note(record: &Path, from: Option<i64>) -> Result<(), String> {
     write_file_atomic(record, &format!("{done:#}\n"))
 }
 
-/// The desktop app shows a button in place of the last sentence
-/// (`coc-desktop/src/server-front.ts`).
 fn stopped(moved: bool, reason: &str) -> String {
     let what = match moved {
         true => "be upgraded",
         false => "move to the new server",
     };
-    format!(
-        "your chat database could not {what}: {reason}. Your chats are unchanged. \
-         To open CoC with the old server, start it with COC_STORE_OWNER_SQLITE=node."
-    )
+    format!("your chat database could not {what}: {reason}. Your chats are unchanged.")
 }
 
 fn gigabytes(bytes: u64) -> String {

@@ -20,7 +20,7 @@ use crate::cli;
 
 /// `FRONT_CANNOT_START_EXIT` of `serve-front.ts`.
 const CANNOT_START: u8 = 78;
-const HINT: &str = "Rebuild it on this machine (`npm run build:native -w packages/coc-native`), or serve without it: set COC_SERVE_RUST_FRONT=0 and remove every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch.";
+const HINT: &str = "Rebuild it on this machine (`npm run build:native -w packages/coc-native`).";
 
 /// Where the server listens, as the options, the config file and the defaults
 /// say, in this order.
