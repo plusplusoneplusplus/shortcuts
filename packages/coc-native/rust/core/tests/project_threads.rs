@@ -525,7 +525,7 @@ fn a_late_reply_not_stored_yet_is_read_again() {
         ("completed", late("2026-12-25T10:03:00.050Z", "Two", None), json!({ "reply": "Two" })),
     ] {
         // The next run started first: nothing yet, then its own reply.
-        let unread = with(before_run(one), &[next.clone()]);
+        let unread = with(before_run(one), std::slice::from_ref(&next));
         assert_eq!(ended_run(running.clone(), ENDED, status, unread), Value::Null);
         let read = with(before_run(one), &[next.clone(), reply.clone()]);
         assert_eq!(ended_run(running.clone(), ENDED, status, read), own);
