@@ -155,15 +155,18 @@ impl Server {
     }
 
     /// The latest test, once `is` holds for it.
+    /// It fails with the last state it saw, which names what each review
+    /// ended with.
     async fn test_when(&self, is: impl Fn(&Value) -> bool) -> Value {
+        let mut test = Value::Null;
         for _ in 0..600 {
-            let test = self.rpc("GetReviewTest", json!({ "repoId": "app" })).await["test"].take();
+            test = self.rpc("GetReviewTest", json!({ "repoId": "app" })).await["test"].take();
             if is(&test) {
                 return test;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        panic!("the test did not get there");
+        panic!("the test did not get there: {test:#}");
     }
 
     /// Both bugs of `app`.
