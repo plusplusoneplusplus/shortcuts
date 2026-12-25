@@ -80,7 +80,7 @@ describe.skipIf(why !== undefined)(`Scripts without Node${why ? ` [skipped: ${wh
                 return JSON.parse(JSON.stringify(whole)
                     .replaceAll(JSON.stringify(side.root).slice(1, -1), 'ROOT').replaceAll(JSON.stringify(JSON.stringify(side.root).slice(1, -1)).slice(1, -1), 'ROOT')
                     .replaceAll(id, 'CHAT').replaceAll(id.replace(/^queue_/, ''), 'TASK')
-                    .replace(/\d+ms/g, 'Nms').replace(/(durationMs\\?":)\d+/g, '$10').replace(/20\d\d-[\dT:.-]+Z/g, 'WHEN'));
+                    .replace(/\d+ms/g, 'Nms').replace(/(durationMs\\?":)\d+/g, '$10').replace(/20\d\d-[\dT:.-]+Z/g, 'WHEN').replace(/(Run Script @ )[\d:]+/g, '$1WHEN'));
             });
         } finally {
             db.close();
