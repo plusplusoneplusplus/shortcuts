@@ -54,8 +54,6 @@ pub async fn until_ready<T, E: Display, F: Future<Output = Result<T, E>>>(
                 }
                 return Some(answer);
             }
-            // The end of the server: its own last words come last.
-            Err(_) if stop.is_cancelled() => return None,
             Err(error) => {
                 let pause = pauses[failures.min(pauses.len() - 1)];
                 say(format_args!("{what}: failed: {error}; retrying in {pause}s"));
