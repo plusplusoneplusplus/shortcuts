@@ -10,6 +10,8 @@
  *   4. The app quits, and its server with it.
  *
  * Usage: node scripts/smoke-packaged-desktop.mjs <electron-builder output dir> <triple>
+ * Package it with `-c.extraMetadata.version=999.0.0`: on macOS the app stands still
+ * while its dialog about an update is open.
  * On Linux it needs a display (`xvfb-run`). No CoC server may run on port 4000,
  * or the app would use that one. `smoke-packaged-coc-server.mjs` tries the server alone.
  */
