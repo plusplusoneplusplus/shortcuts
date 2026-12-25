@@ -4,18 +4,20 @@
 //! `server/rpc/chat-reads.ts`, `processes/chat-read-ops.ts` and
 //! `processes/repo-chat-history-ops.ts`, which Node still uses.
 //!
-//! Left to Node: a chat that isn't stored, and one in Ralph's interview, whose
-//! progress is in files of its own.
+//! A chat that waits in the queue without a record is read as the record it
+//! will get (`queue_rows::waiting_record`), when this process has the queue.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use coc_api::v1::{
-    Chat, ChatKind, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
+    Chat, ChatJobPreview, ChatKind, ChatView, GetChatRequest, GetChatResponse, ListChatsRequest, ListChatsResponse,
 };
 use coc_api_core::paging::continue_after;
+use coc_native_core::canvas::js::utf16_prefix;
+use coc_native_core::ralph::grilling;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::schedules::iso_from_ms;
+use coc_native_core::schedules::{iso_from_ms, js_trim};
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::job_modes::{chat_job_modes, ChatJob};
@@ -28,12 +30,14 @@ use prost_types::Timestamp;
 
 use super::chat_reads::{blocking, complete, node_parts, Asked, ChatReads, Context, Parts, Store};
 use super::chat_service::{resolve_with, stored_ids, History};
-use super::{failed, page_offset, Answer};
-use crate::chat_messages::values::{object, string, text, Read};
+use super::{failed, page_offset, Answer, Code, ConnectError};
+use crate::chat_messages::values::{date_if_set, string, text, timestamp, Read};
 use crate::chats::{Entry, Whole, Workspace};
 
 /// Most turns a full view covers when the request names a number.
 const MAX_TURNS: i32 = 200;
+/// UTF-16 units of a job's result or progress its preview shows.
+const PREVIEW_LENGTH: usize = 800;
 /// Rows of a page when the request names no size.
 const PAGE_SIZE: i32 = 100;
 /// Most rows of a repo's page.
@@ -48,16 +52,18 @@ struct Record {
 }
 
 impl Record {
-    fn read(database: &Database, req: &GetChatRequest) -> Read<Self> {
+    /// `None` when the chat is not stored, or is another workspace's.
+    fn read(database: &Database, req: &GetChatRequest) -> Read<Option<Self>> {
         let (id, workspace) = (req.id.as_str(), req.workspace_id.as_str());
-        // Node looks for a chat that is not here in its queue.
-        let missing = Answer::Decline;
+        if req.job_preview {
+            return Self::whole(database, id, workspace);
+        }
         if req.view() != ChatView::Full {
             let head = resolve_with(id, workspace, |id| get_process_head_json(database, id, true));
-            return Ok(Self { process: head?.ok_or(missing)?.1, turns: Vec::new() });
+            return Ok(head?.map(|(_, process)| Self { process, turns: Vec::new() }));
         }
         if req.turns_limit <= 0 {
-            return Self::whole(database, id, workspace)?.ok_or(missing);
+            return Self::whole(database, id, workspace);
         }
         let limit = i64::from(req.turns_limit.min(MAX_TURNS));
         for stored in stored_ids(id) {
@@ -66,9 +72,9 @@ impl Record {
             // A chat without turns still shows its prompt and result, which a
             // page of history leaves out.
             let whole = if total == 0 { Self::whole(database, id, workspace)? } else { None };
-            return Ok(whole.unwrap_or(Self { process, turns }));
+            return Ok(Some(whole.unwrap_or(Self { process, turns })));
         }
-        Err(missing)
+        Ok(None)
     }
 
     fn whole(database: &Database, id: &str, workspace: &str) -> Read<Option<Self>> {
@@ -85,10 +91,68 @@ impl Record {
         Ok(Some(Self { process, turns }))
     }
 
-    /// Ralph interviews the user in this chat.
-    fn is_interview(&self) -> bool {
-        let ralph = object(&self.process, "metadata").and_then(|data| object(data, "ralph"));
-        ralph.is_some_and(|ralph| text(ralph, "phase") == "grilling")
+    /// While Ralph interviews the user in this chat, how far the goal is: it
+    /// is in a file of the session's. Nothing is written.
+    fn add_goal(&mut self, data_dir: &str) -> Read<()> {
+        let metadata = self.process.prop("metadata");
+        let ralph = metadata.prop("ralph");
+        let (workspace, session) = (string(&metadata, "workspaceId"), text(&ralph, "sessionId"));
+        let (Some(workspace), "grilling", false) =
+            (workspace, text(&ralph, "phase"), session.is_empty())
+        else {
+            return Ok(());
+        };
+        let chat = self.process.spread(vec![("conversationTurns", Js::Arr(self.turns.clone()))]);
+        let goal = grilling::run(
+            data_dir,
+            &Js::obj(vec![
+                ("op", Js::str("project")),
+                ("ws", Js::str(workspace)),
+                ("sid", Js::str(session)),
+                ("process", chat),
+            ]),
+        );
+        let goal = goal.map_err(|error| failed("reading the Ralph goal", error))?;
+        if !goal.is_nullish() {
+            let mut shown = metadata.clone();
+            for (key, value) in goal.js_entries() {
+                shown.set(key, value.clone());
+            }
+            self.process.set("metadata", shown);
+        }
+        Ok(())
+    }
+
+    /// The little of a job that its row shows, and its result, error or last reply.
+    fn preview(&self) -> Read<(Self, ChatJobPreview)> {
+        let (chat, status) = (&self.process, text(&self.process, "status"));
+        let reply = self.turns.iter().rfind(|turn| text(turn, "role") == "assistant");
+        let ended = matches!(status, "completed" | "failed" | "cancelled");
+        let shown = |shows: bool, key| if shows { js_trim(text(chat, key)) } else { "" };
+        let (result, error) = (shown(ended, "result"), shown(status == "failed", "error"));
+        let progress = reply.map_or("", |reply| js_trim(text(reply, "content")));
+        let (excerpt, source) = match (result, error, progress) {
+            ("", "", "") => ("", "empty"),
+            ("", "", progress) => (progress, "progress"),
+            ("", error, _) => (error, "error"),
+            (result, _, _) => (result, "result"),
+        };
+        let updated = match source {
+            "result" | "error" => date_if_set(chat, "endTime")?,
+            _ => reply.map_or(Ok(None), |reply| date_if_set(reply, "timestamp"))?,
+        };
+        let preview = ChatJobPreview {
+            excerpt: utf16_prefix(excerpt, PREVIEW_LENGTH),
+            source: source.to_owned(),
+            updated_at: updated.map(timestamp),
+        };
+        let workspace = chat.prop("metadata").prop("workspaceId");
+        let mut process =
+            Js::obj(vec![("promptPreview", Js::str("")), ("workspaceId", workspace)]);
+        for key in ["id", "type", "status", "startTime"] {
+            process.set(key, chat.prop(key));
+        }
+        Ok((Self { process, turns: Vec::new() }, preview))
     }
 }
 
@@ -188,17 +252,34 @@ fn keeps(req: &ListChatsRequest, chat: &Chat) -> bool {
 }
 
 impl ChatReads {
-    /// `GetChat` with a whole record, its children, or scoped to a workspace.
-    pub async fn record(self: Arc<Self>, req: GetChatRequest) -> Result<GetChatResponse, Answer> {
+    /// `GetChat` with a whole record, a job's preview, its children, or scoped
+    /// to a workspace. `waiting`: the record of a chat that has none yet.
+    /// `None` when there is neither.
+    pub async fn record(
+        self: Arc<Self>,
+        req: GetChatRequest,
+        waiting: Option<Js>,
+    ) -> Read<Option<GetChatResponse>> {
+        if req.job_preview && req.workspace_id.is_empty() {
+            let message = "workspace is required for job previews";
+            return Err(ConnectError::new(Code::InvalidArgument, message).into());
+        }
         let store = self.store()?;
-        let view = req.view();
-        let (store, record, children) = blocking(move || {
-            let record = Record::read(&store.database, &req)?;
-            if record.is_interview() {
-                return Err(Answer::Decline);
+        let view = if req.job_preview { ChatView::Record } else { req.view() };
+        let read = blocking(move || {
+            let mut record = match (Record::read(&store.database, &req)?, waiting) {
+                (Some(record), _) => record,
+                (None, Some(process)) => Record { process, turns: Vec::new() },
+                (None, None) => return Ok(None),
+            };
+            let (mut children, mut preview) = (Vec::new(), None);
+            if req.job_preview {
+                let (row, shown) = record.preview()?;
+                (record, preview) = (row, Some(shown));
+            } else {
+                record.add_goal(&store.data_dir.to_string_lossy())?;
             }
-            let mut children = Vec::new();
-            if req.include_children {
+            if req.include_children && !req.job_preview {
                 let filter = ProcessFilter {
                     workspace_id: Some(req.workspace_id).filter(|id| !id.is_empty()),
                     parent_process_id: Some(Entry::whole(&record.process)?.id.to_owned()),
@@ -208,9 +289,10 @@ impl ChatReads {
                 let found = array(get_all_processes_json(&store.database, &filter, false))?;
                 children.extend(found.into_iter().map(|process| Record { process, turns: vec![] }));
             }
-            Ok((store, record, children))
+            Ok(Some((store, record, preview, children)))
         })
         .await?;
+        let Some((store, record, preview, children)) = read else { return Ok(None) };
         let records = std::iter::once(&record).chain(&children);
         let asked = asked(records.map(|record| Entry::whole(&record.process)))?;
         let (parts, shows_bot) = node_parts(&self.node, &asked, Parts::Folder).await?;
@@ -223,12 +305,15 @@ impl ChatReads {
                 _ => None,
             };
             let part = parts.next().ok_or(Answer::Decline)?;
-            let chat = record_chat(&mut workspaces, &record, whole, part, shows_bot)?;
+            let mut chat = record_chat(&mut workspaces, &record, whole, part, shows_bot)?;
+            if let Some(detail) = chat.detail.as_mut() {
+                detail.job_preview = preview;
+            }
             let children = children.iter().zip(parts).map(|(child, part)| {
                 record_chat(&mut workspaces, child, Some(Whole::Record), part, shows_bot)
             });
             let children = children.collect::<Read<_>>()?;
-            Ok(GetChatResponse { chat: Some(chat), children })
+            Ok(Some(GetChatResponse { chat: Some(chat), children }))
         })
         .await
     }

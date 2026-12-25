@@ -299,10 +299,13 @@ async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
     assert_eq!(record["children"][0]["id"], "child");
     let live = get(json!({ "id": "live", "view": "CHAT_VIEW_RECORD" })).await;
     assert_eq!(live["chat"]["state"], "CHAT_STATE_WORKING", "a record has no text to miss");
+    let interview = get(json!({ "id": "interview", "view": "CHAT_VIEW_RECORD" })).await;
+    assert_eq!(interview["chat"]["id"], "interview");
+    let preview = json!({ "id": "parent", "jobPreview": true, "workspaceId": "ws" });
+    let preview = get(preview).await["chat"]["detail"]["jobPreview"].take();
+    assert_eq!((&preview["excerpt"], &preview["source"]), (&json!("Done"), &json!("result")));
     for elsewhere in [
-        json!({ "id": "interview", "view": "CHAT_VIEW_RECORD" }),
         json!({ "id": "parent", "workspaceId": "other" }),
-        json!({ "id": "parent", "jobPreview": true, "workspaceId": "ws" }),
         json!({ "id": "none", "view": "CHAT_VIEW_FULL", "turnsLimit": 5 }),
     ] {
         assert_eq!(get(elsewhere).await, "node");
