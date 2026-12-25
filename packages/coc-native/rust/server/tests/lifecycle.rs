@@ -210,8 +210,12 @@ fn a_server_owned_service_is_answered_by_the_front() {
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
     // These exist only in coc-server, so no switch turns them on.
-    let own =
-        ["coc.v1.ShareService/", "ProjectService/ExportProject", "ProjectService/ImportProject"];
+    let own = [
+        "coc.v1.ReviewTestingService/",
+        "coc.v1.ShareService/",
+        "ProjectService/ExportProject",
+        "ProjectService/ImportProject",
+    ];
     let switched = line.split(", ").filter(|method| !own.iter().any(|own| method.contains(own)));
     let switched: Vec<_> = switched.collect();
     assert_eq!(

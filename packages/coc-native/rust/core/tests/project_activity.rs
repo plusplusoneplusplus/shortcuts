@@ -294,9 +294,11 @@ fn project_message_search_uses_literal_terms_and_phrases() {
         "CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, interrupted INTEGER, deleted_at TEXT);
          CREATE VIRTUAL TABLE conversation_search USING fts5(content);
          INSERT INTO conversation_turns VALUES
-            (1, 'idle', 0, 0, NULL), (2, 'bare', 0, 0, NULL), (3, 'left', 0, 0, '2026-01-01');
+            (1, 'idle', 0, 0, NULL), (2, 'bare', 0, 0, NULL), (3, 'left', 0, 0, '2026-01-01'),
+            (4, 'bare', 1, 0, NULL), (5, 'idle', 2, 0, NULL);
          INSERT INTO conversation_search(rowid, content) VALUES
-            (1, 'node.js alpha beta AND'), (2, 'node.js beta alpha'), (3, 'node.js deleted');",
+            (1, 'node.js alpha beta AND'), (2, 'node.js beta alpha'), (3, 'node.js deleted'),
+            (4, 'alpha diagnost'), (5, 'alpha diagnostics');",
     ).unwrap();
     let chats = ProjectChats::new(database);
     let ids = |query: &str| {
@@ -309,6 +311,10 @@ fn project_message_search_uses_literal_terms_and_phrases() {
     assert_eq!(ids("\"alpha beta\""), ["idle"]);
     assert_eq!(ids("AND"), ["idle"]);
     assert_eq!(ids("\"alpha beta"), ["bare", "idle"]);
+    assert!(ids("nod").is_empty());
+    let ranked: Vec<_> =
+        chats.search("repo", "diagnost").unwrap().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ranked, ["bare", "idle"]);
 }
 
 #[test]

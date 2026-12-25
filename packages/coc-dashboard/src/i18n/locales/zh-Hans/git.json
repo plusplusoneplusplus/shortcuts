@@ -667,6 +667,7 @@
     "modeMode": "模式 {{mode}}",
     "similaritySimilarity": "相似度 {{similarity}}%",
     "fromOldPath": "来自 {{oldPath}}",
+    "renamedWithoutContentChanges": "已重命名，内容未更改",
     "taskStatus": "任务 {{status}}",
     "countConflictFiles_other": " — {{count}} 个冲突文件",
     "countCommits": "{{count}} 个提交",

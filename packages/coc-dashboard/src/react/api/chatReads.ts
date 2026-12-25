@@ -140,8 +140,8 @@ export function chatReads(client: CocClient) {
             call(async () => {
                 const limit = query.limit ?? 50;
                 const offset = query.offset ?? 0;
-                const q = query.q.trim();
-                if (!q) {return { results: [], total: 0, query: '', limit, offset };}
+                const q = query.q;
+                if (!q.trim()) {return { results: [], total: 0, query: '', limit, offset };}
                 const res = await chats.searchChats({
                     query: q, messagesOnly: true, workspaceId: query.workspace ?? '', statusIn: statuses(query.status), type: query.type ?? '',
                     since: ts(query.since), until: ts(query.until), limit, offset,

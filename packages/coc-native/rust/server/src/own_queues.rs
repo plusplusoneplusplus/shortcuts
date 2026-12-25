@@ -104,11 +104,11 @@ struct State {
     global: Map<String, Value>,
 }
 
-/// The queue of a task that names no folder and no workspace.
+/// The queue of a task.
 enum Place {
-    /// The Global workspace's.
+    /// The Global workspace's, when it names no folder and no workspace.
     Global,
-    /// That of this process's folder.
+    /// That of its repo first, and at last that of this process's folder.
     Here,
     /// This one, whatever the task names.
     Queue(u64),
@@ -179,8 +179,8 @@ impl OwnQueues {
 
     /// `schedule-task` `{task}`: queue the task of a schedule's run as coc's
     /// `FrontScheduleManager.queueTask` does, answering `{id}` or `{error}`,
-    /// which the run records. A task with no folder and no workspace goes to
-    /// the queue of this process's folder, as Node's router puts it.
+    /// which the run records. It goes to the queue of its repo; without one, to
+    /// that of its folder or of this process's, as Node's router puts it.
     async fn schedule_task(&self, body: &Value) -> Answer {
         let task = body["task"].as_str().and_then(Js::parse);
         let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
@@ -572,6 +572,8 @@ impl Inner {
         })))
     }
 
+    /// The queue is that of the task's folder, else of its workspace, else as
+    /// `place` says.
     fn add(&self, mut task: Js, place: Place) -> Result<Result<String, String>, String> {
         let database = self.database()?;
         let mut payload = task.prop("payload");
@@ -579,18 +581,20 @@ impl Inner {
         let all = self.workspaces(&mut state)?;
         let root_of = |id: &str| all.iter().find(|w| w.id == id).map(|w| w.root.clone());
         let folder = js_trim(text(&payload, "workingDirectory")).to_owned();
+        let here = matches!(place, Place::Here);
+        let repo = here.then(|| root_of(text(&task, "repoId"))).flatten();
         let root = if let Place::Queue(queue) = place {
             let at = usize::try_from(queue).ok().and_then(|queue| queue.checked_sub(1));
             let folder = at.and_then(|at| state.folders.get(at));
             folder.ok_or_else(|| format!("there is no queue {queue}"))?.clone()
         } else if !folder.is_empty() {
-            folder
+            repo.unwrap_or(folder)
         } else if let Some(root) = root_of(js_trim(text(&payload, "workspaceId"))) {
             payload.set("workingDirectory", Js::str(&*root));
             task.set("payload", payload.clone());
             root
-        } else if let Place::Here = place {
-            cwd()
+        } else if here {
+            repo.unwrap_or_else(cwd)
         } else {
             root_of(GLOBAL_WORKSPACE).ok_or("the Global workspace is missing")?
         };

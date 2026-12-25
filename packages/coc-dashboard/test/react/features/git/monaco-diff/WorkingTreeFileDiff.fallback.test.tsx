@@ -130,6 +130,29 @@ beforeEach(() => {
 const banner = () => screen.queryByTestId('diff-engine-fallback-banner');
 
 describe('WorkingTreeFileDiff — classic fallback', () => {
+    it.each(['staged', 'unstaged'] as const)('sends the old path and explains a %s content-preserving rename', async stage => {
+        clients['ws-a'].git.getWorkingTreeFileDiff.mockResolvedValue({
+            diff: 'diff --git a/old.txt b/new name.txt\nsimilarity index 100%\nrename from old.txt\nrename to new name.txt',
+            truncated: false, totalLines: 0,
+        });
+        await renderDiff({ filePath: '/repo/new name.txt', oldPath: '/repo/old.txt', stage });
+        expect(clients['ws-a'].git.getWorkingTreeFileDiff).toHaveBeenCalledWith('ws-a', '/repo/new name.txt', {
+            stage, full: false, oldPath: '/repo/old.txt',
+        });
+        expect(screen.getByTestId('working-tree-file-diff-empty').textContent).toBe('Renamed without content changes');
+        expect(screen.queryByTestId('classic-viewer')).toBeNull();
+        expect(screen.queryByTestId('working-tree-file-diff-editor')).toBeNull();
+    });
+
+    it('keeps a changed rename visible in the classic fallback', async () => {
+        const diff = 'diff --git a/old.txt b/new.txt\nrename from old.txt\nrename to new.txt\n@@ -1 +1 @@\n-a\n+b';
+        clients['ws-a'].git.getWorkingTreeFileDiff.mockResolvedValue({ diff, truncated: false, totalLines: 0 });
+        clients['ws-a'].git.getWorkingTreeFileContent.mockRejectedValue(new Error('content unavailable'));
+        await renderDiff({ filePath: '/repo/new.txt', oldPath: '/repo/old.txt' });
+        expect(screen.getByTestId('classic-viewer').textContent).toBe(diff);
+        expect(screen.queryByTestId('working-tree-file-diff-empty')).toBeNull();
+    });
+
     it('shows no banner while the editor renders', async () => {
         await renderDiff();
         expect(screen.getByTestId('working-tree-file-diff-editor')).toBeTruthy();

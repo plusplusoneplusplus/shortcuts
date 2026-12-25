@@ -677,7 +677,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                     const lines = content.binary || content.tooLarge ? [] : content.head.content.replace(/\n$/, '').split('\n');
                     result = { diff: lines.length ? `--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(l => `+${l}`).join('\n')}\n` : '' };
                 } else {
-                    result = await gitRead(ws, 'workingTreeFileDiff', { path: required(req.path, 'path'), stage, full: req.full }, signal);
+                    result = await gitRead(ws, 'workingTreeFileDiff', { path: required(req.path, 'path'), oldPath: req.oldPath || undefined, stage, full: req.full }, signal);
                 }
                 return { diff: result.diff, truncated: result.truncated ?? false, totalLines: result.totalLines ?? 0 };
             });

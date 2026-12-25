@@ -26,8 +26,9 @@ import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } 
 import { openProjectInNewWindow } from './openInNewWindow';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
-import { deleteProject, moveProject, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
+import { deleteProject, moveProject, projectWorkspace, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
+import { ProjectImportDialog } from './ProjectImportDialog';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, inboxAttentionCount, resolveSandboxInboxHref, useInbox, type InboxReadState } from './InboxView';
 import { PluginsPanel } from '../../admin/plugins/PluginsPanel';
@@ -100,7 +101,7 @@ function PluginsPage() {
 }
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
-    const { state } = useApp();
+    const { state, dispatch } = useApp();
     const { repos, loading: reposLoading, loadError: reposLoadError = false, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
     const listState = projectListState(reposLoading, reposLoadError);
     const retryProjectServer = useCallback(async (serverId?: string) => {
@@ -116,6 +117,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const listStatus = useMemo(() => ({ state: listState, retry: retryProjectServer }), [listState, retryProjectServer]);
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
+    /** The settings file that is being imported as a new project. */
+    const [importFile, setImportFile] = useState<File | null>(null);
     const { isMobile } = useBreakpoint();
     const [drawerOpen, setDrawerOpen] = useState(false);
     // Project notifications (browser only; the desktop app shows its own).
@@ -363,7 +366,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={pageSources} unreachable={unreachable} unreadable={unreadable} targets={scheduleTargets} open={route.open} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={retryProjectServer} />;
+        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onImportProject={setImportFile} onRetry={retryProjectServer} />;
     } else if (route.kind === 'process-link') {
         main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
@@ -514,6 +517,17 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                     window.location.hash = projectHash(selectionId);
                 }}
             />
+            {importFile && (
+                <ProjectImportDialog
+                    file={importFile}
+                    onClose={() => setImportFile(null)}
+                    onImported={async created => {
+                        dispatch({ type: 'WORKSPACE_REGISTERED', workspace: await projectWorkspace(created) });
+                        setImportFile(null);
+                        window.location.hash = projectHash(created.id);
+                    }}
+                />
+            )}
         </div>
         </ProjectsNavMenuContext.Provider>
         </ProjectListStatusContext.Provider>

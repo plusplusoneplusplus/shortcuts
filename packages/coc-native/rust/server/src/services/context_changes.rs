@@ -4,23 +4,25 @@
 //! (`repo_groups::context`, under the project lock). Each answers the whole
 //! list afterwards.
 //!
-//! Node runs the clones, so it does a request that starts one (`checkout`).
+//! A request that starts a clone (`checkout`) is passed on to what runs those:
+//! Node, or `project_clones.rs` without it.
 
 use coc_api::v1::{
-    ContextItem, CreateContextItemsRequest, CreateContextItemsResponse, DeleteContextItemRequest,
+    CheckoutState, ContextItem, CreateContextItemsRequest, CreateContextItemsResponse, DeleteContextItemRequest,
     DeleteContextItemResponse, UpdateContextItemRequest, UpdateContextItemResponse,
 };
 use coc_native_core::ralph::json::Js;
+use serde_json::json;
 
 use super::project_changes::{invalid, or_null, run_op, strings, Changes};
 use super::project_service::{context_items, not_found, Known};
-use super::{Answer, Code, ConnectError, Registry};
+use super::{node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
-use crate::rpc::Upstream;
+use crate::rpc::{self, Upstream};
 
 const MAX_REPOS_PER_ADD: usize = 50;
 /// Fields UpdateContextItem may write here.
-const UPDATABLE: [&str; 4] = ["branch", "read_only", "note", "pinned_files"];
+const UPDATABLE: [&str; 5] = ["branch", "read_only", "note", "pinned_files", "checkout"];
 
 pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) {
     let changes = Changes { node: node.clone(), chats: chats.clone() };
@@ -103,9 +105,6 @@ async fn update(
 ) -> Result<UpdateContextItemResponse, Answer> {
     let paths = req.update_mask.unwrap_or_default().paths;
     let has = |field: &str| paths.iter().any(|path| path == field);
-    if has("checkout") {
-        return Err(Answer::Decline);
-    }
     let item = req.item.ok_or_else(|| invalid("item is required"))?;
     if paths.is_empty() {
         return Err(invalid("update_mask names no fields"));
@@ -117,6 +116,16 @@ async fn update(
     }
     if item.id.is_empty() {
         return Err(invalid("item.id is required"));
+    }
+    if has("checkout") {
+        if paths.len() > 1 {
+            return Err(invalid("checkout is updated on its own"));
+        }
+        if item.checkout() != CheckoutState::Cloning {
+            return Err(invalid("checkout can only be set to CHECKOUT_STATE_CLONING"));
+        }
+        let items = start_clone(changes, req.project_id, &item.id).await?;
+        return Ok(UpdateContextItemResponse { items });
     }
     let fields = [
         ("branch", "branch", or_null(&item.branch)),
@@ -139,6 +148,24 @@ async fn update(
         }
     };
     Ok(UpdateContextItemResponse { items: changed(changes, req.project_id, change).await? })
+}
+
+/// Answers once the clone runs; the item shows how it ends.
+async fn start_clone(
+    changes: Changes,
+    project: String,
+    item: &str,
+) -> Result<Vec<ContextItem>, Answer> {
+    let id = project.clone();
+    let there = changes.alone(move |_, known| {
+        known.group(&id).ok_or_else(|| not_found(&id))?;
+        Ok(())
+    });
+    there.await?;
+    let body = json!({ "projectId": project, "itemId": item });
+    let started = rpc::query(&changes.node, "project-clone", &body).await;
+    started.map_err(|error| node_query_failed("starting the clone", error))?;
+    context_items(changes.chats, changes.node, project).await
 }
 
 async fn delete(

@@ -167,6 +167,25 @@ pub struct ProcessTurnsJsonTask {
     process_id: String,
 }
 
+pub struct TokenUsageTurnsTask {
+    database: Database,
+    process_ids: Option<Vec<String>>,
+}
+
+impl Task for TokenUsageTurnsTask {
+    type Output = Vec<Row>;
+    type JsValue = Vec<JsSqliteRow>;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        process_reads::get_token_usage_turns(&self.database, self.process_ids.as_deref())
+            .map_err(to_napi_error)
+    }
+
+    fn resolve(&mut self, _env: Env, rows: Self::Output) -> Result<Self::JsValue> {
+        Ok(to_js_rows(rows))
+    }
+}
+
 impl Task for ProcessTurnsJsonTask {
     type Output = String;
     type JsValue = String;
@@ -478,6 +497,14 @@ impl NativeDatabaseHandle {
         process_id: String,
     ) -> AsyncTask<ProcessTurnsJsonTask> {
         AsyncTask::new(ProcessTurnsJsonTask { database: self.database.clone(), process_id })
+    }
+
+    #[napi(ts_return_type = "Promise<Array<Record<string, number | string | Buffer | null>>>")]
+    pub fn get_token_usage_turns(
+        &self,
+        process_ids: Option<Vec<String>>,
+    ) -> AsyncTask<TokenUsageTurnsTask> {
+        AsyncTask::new(TokenUsageTurnsTask { database: self.database.clone(), process_ids })
     }
 
     #[napi(ts_return_type = "Promise<Array<NativeProcessWithTurns>>")]

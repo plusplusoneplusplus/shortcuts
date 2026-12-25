@@ -17,7 +17,9 @@
 
 mod parse;
 
+use std::collections::HashMap;
 use std::fs;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use coc_base::workspace::{node_path_resolve_from, Host};
@@ -51,16 +53,33 @@ impl NotesGitRunner for RepoRunner<'_> {
     }
 }
 
-/// Run `job` against the notes repository at `notes_dir`, on a blocking worker.
+/// One lock per notes folder. Its jobs run git with the index (`add -A`,
+/// `commit`, `checkout`, `pull`), and two at once in one folder fail on
+/// `.git/index.lock` ("File exists"): the auto-commit timer and a sync, a
+/// status read and a commit. Jobs on the same folder therefore run one after
+/// another; jobs on different folders still run side by side.
+fn folder_lock(notes_dir: &str) -> Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+        LazyLock::new(Mutex::default);
+    let mut locks = LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
+    locks.entry(notes_dir.to_owned()).or_default().clone()
+}
+
+/// Run `job` against the notes repository at `notes_dir`, on a blocking worker,
+/// after every earlier job on the same folder has finished ([`folder_lock`]).
 /// The outer error: the worker stopped.
 pub async fn with_notes_git<T: Send + 'static>(
     notes_dir: String,
     job: impl FnOnce(&mut NotesGit) -> NotesGitResult<T> + Send + 'static,
 ) -> Result<NotesGitResult<T>, String> {
+    // Held by the worker, so a caller that stops waiting doesn't free the
+    // folder while git still runs in it.
+    let turn = folder_lock(&notes_dir).lock_owned().await;
     let parent_dir = dirname(&notes_dir);
     let notes_safe = safe_directory::entry_for(&notes_dir).await;
     let parent_safe = safe_directory::entry_for(&parent_dir).await;
     let run = move || {
+        let _turn = turn;
         let notes = RepoGit::open(notes_dir.clone(), notes_safe);
         let parent = RepoGit::open(parent_dir, parent_safe);
         let mut runner = RepoRunner { notes, parent };
@@ -755,6 +774,39 @@ impl<'a> NotesGit<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two jobs at once on one folder failed on `.git/index.lock`; on two
+    /// folders they still overlap.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn jobs_on_one_notes_folder_run_one_at_a_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        async fn most_at_once(dirs: [&str; 4]) -> usize {
+            let running = Arc::new(AtomicUsize::new(0));
+            let most = Arc::new(AtomicUsize::new(0));
+            let jobs = dirs.map(|dir| {
+                let (running, most) = (running.clone(), most.clone());
+                tokio::spawn(with_notes_git(dir.to_owned(), move |_| {
+                    let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                    most.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(100));
+                    running.fetch_sub(1, Ordering::SeqCst);
+                    Ok(())
+                }))
+            });
+            for job in jobs {
+                job.await.unwrap().unwrap().unwrap();
+            }
+            most.load(Ordering::SeqCst)
+        }
+
+        let root = std::env::temp_dir().join(format!("notes-lock-{}", std::process::id()));
+        let [one, two] =
+            ["one", "two"].map(|name| root.join(name).join("notes").to_string_lossy().into_owned());
+        assert_eq!(most_at_once([&one, &one, &one, &one]).await, 1);
+        assert_eq!(most_at_once([&one, &two, &one, &two]).await, 2);
+    }
 
     #[test]
     fn hash_rule() {
