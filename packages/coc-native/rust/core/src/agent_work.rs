@@ -307,8 +307,8 @@ impl ProcessHost for ListedOnce {
         SystemHost.signal(pid, signal)
     }
 
-    fn taskkill(&self, pid: u32, tree: bool) {
-        SystemHost.taskkill(pid, tree);
+    fn end(&self, process: &ProcessRow, tree: bool) {
+        SystemHost.end(process, tree);
     }
 
     fn self_pid(&self) -> u32 {
@@ -366,7 +366,8 @@ mod tests {
     fn a_process_that_has_ended_is_listed_while_its_pid_is_held() {
         const GONE: u32 = 2_147_483_646;
         let me = std::process::id();
-        let row = ProcessRow { pid: GONE, ppid: me, pgid: None, name: "agent".into() };
+        let row =
+            ProcessRow { pid: GONE, ppid: me, pgid: None, name: "agent".into(), started: None };
         let held = HashMap::from([(GONE, (row.clone(), "a".to_owned()))]);
         let host = ListedOnce { rows: OnceCell::new(), held };
         let rows = host.list().unwrap();

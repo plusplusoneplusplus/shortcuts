@@ -68,7 +68,7 @@ export async function captureCopilotShellTrees(session: CopilotTasksSession, tim
 
 /**
  * End what is left of captured shell trees after the CLI's grace window:
- * SIGTERM, then SIGKILL (Windows: `taskkill /T /F`). Never throws.
+ * SIGTERM, then SIGKILL (Windows: ends it at once). Never throws.
  */
 export async function endCopilotShellTrees(
     snapshots: readonly ProcessTreeSnapshot[],

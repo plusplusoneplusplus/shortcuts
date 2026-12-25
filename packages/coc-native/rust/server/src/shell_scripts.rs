@@ -256,7 +256,13 @@ impl Started {
             let mut tree = capture(pid, &SystemHost);
             if tree.members.is_empty() && cfg!(unix) {
                 // It ended by itself; what it left behind is still in its group.
-                let row = ProcessRow { pid, ppid: 0, pgid: Some(pid), name: String::new() };
+                let row = ProcessRow {
+                    pid,
+                    ppid: 0,
+                    pgid: Some(pid),
+                    name: String::new(),
+                    started: None,
+                };
                 tree.members.push(row);
             }
             terminate(&tree, DEFAULT_GRACE, &SystemHost)
