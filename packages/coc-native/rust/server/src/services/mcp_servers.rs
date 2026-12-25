@@ -42,6 +42,7 @@ use coc_native_core::store::process_ops::update_workspace_json;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::opened_pull_requests::reason;
 use super::project_service::{text, with_database, Known};
 use super::{failed, node_query_failed, Answer, Code, ConnectError, ServiceContext};
 use crate::chat_database::ChatDatabase;
@@ -405,6 +406,21 @@ pub async fn listed(
         Ok((servers.js_entries().into_iter().map(named).collect(), enabled))
     })
     .await
+}
+
+/// The MCP servers repo `id` can use, by name with `config` and
+/// `executionRoot`, and the names of those that are on (`None`: all).
+pub(crate) async fn resolved(
+    chats: &ChatDatabase,
+    id: String,
+    home: String,
+) -> Result<(Js, Option<Vec<String>>), String> {
+    let found = with_database(chats, move |database, data_dir| {
+        let known = Known::read(database, data_dir)?;
+        let repo = Repo::find(&known, &id, home)?;
+        Ok((repo.resolve(&known).servers, strings(&repo.enabled)))
+    });
+    found.await.map_err(reason)
 }
 
 /// What a project adds to its threads' sandboxes on this server: its own

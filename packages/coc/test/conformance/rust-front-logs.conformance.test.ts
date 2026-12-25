@@ -47,7 +47,9 @@ describe.skipIf(why)('the server log in the Rust front', () => {
         const [ours, node] = streams.map(entries).map(byTime);
         const shared = Math.min(ours.length, node.length);
         expect(shared).toBeGreaterThan(before);
-        expect(ours.slice(-shared)).toEqual(node.slice(-shared));
+        // Lines of the same moment can come in another order.
+        const sorted = (lines: object[]) => lines.slice(-shared).map(line => JSON.stringify(line)).sort();
+        expect(sorted(ours)).toEqual(sorted(node));
         streams.forEach(s => s.close());
     });
 
