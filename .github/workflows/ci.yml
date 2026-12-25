@@ -564,7 +564,10 @@ jobs:
   # The macOS leg of coc-native, as its own job so the Linux and Windows
   # consumers never wait on the macOS runner queue. Only the
   # macOS consumers below wait on it; the ci gate still requires it. It waits
-  # for macos-go, so a pull request builds it only once Linux passed.
+  # for macos-go, so a pull request builds it only once Linux passed. The
+  # explicit result check: a bare condition means success() of every job
+  # upstream, so on a manual or nightly run one red Linux job would skip
+  # macOS too, although macos-go let it through.
   coc-native-macos:
     name: coc-native-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -572,7 +575,7 @@ jobs:
       group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-macos', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-macos', matrix.os) }}
       cancel-in-progress: false
     needs: [changes, macos-go]
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'
+    if: ${{ !cancelled() && needs.macos-go.result == 'success' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}
     env: *coc-native-env
     strategy:
       matrix:
@@ -651,7 +654,7 @@ jobs:
     name: native-rust-checks-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: [changes, macos-go]
-    if: github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.macos == 'true'
+    if: ${{ !cancelled() && needs.macos-go.result == 'success' && github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.macos == 'true' }}
     env: *rust-checks-env
     strategy:
       matrix:
