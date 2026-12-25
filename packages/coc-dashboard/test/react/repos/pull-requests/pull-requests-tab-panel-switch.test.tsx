@@ -44,6 +44,16 @@ vi.mock('../../../../src/react/features/pull-requests/PullRequestDetail', () => 
     ),
 }));
 
+const flags = vi.hoisted(() => ({ reviewTesting: false }));
+vi.mock('../../../../src/react/hooks/feature-flags/useReviewTestingEnabled', () => ({
+    useReviewTestingEnabled: () => flags.reviewTesting,
+}));
+vi.mock('../../../../src/react/features/pull-requests/ReviewTestingPanel', () => ({
+    ReviewTestingPanel: ({ onOpenPullRequest }: { onOpenPullRequest: (number: number) => void }) => (
+        <button data-testid="mock-review-testing" onClick={() => onOpenPullRequest(12)}>Review testing page</button>
+    ),
+}));
+
 const templates = [
     {
         key: '/validate',
@@ -120,5 +130,24 @@ describe('PullRequestsTab batch panel switching', () => {
 
         await waitFor(() => expect(screen.queryByTestId('batch-command-panel')).toBeNull());
         expect(screen.getByTestId('mock-pr-detail')).toHaveTextContent('PR detail 1');
+    });
+});
+
+describe('PullRequestsTab review testing', () => {
+    it('opens the page from the queue header, and a pull request from the page', async () => {
+        flags.reviewTesting = true;
+        mockFetchOk();
+        await act(async () => { await renderTab(); });
+        fireEvent.click(await screen.findByTestId('review-testing-open'));
+        fireEvent.click(await screen.findByTestId('mock-review-testing'));
+        expect(await screen.findByTestId('mock-pr-detail')).toHaveTextContent('PR detail 12');
+    });
+
+    it('shows nothing of it while the feature is off', async () => {
+        flags.reviewTesting = false;
+        mockFetchOk();
+        await act(async () => { await renderTab(); });
+        await waitFor(() => expect(screen.getByTestId('pr-row')).toBeInTheDocument());
+        expect(screen.queryByTestId('review-testing-open')).toBeNull();
     });
 });
