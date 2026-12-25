@@ -15,6 +15,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use crate::forge_git::safe_directory;
+use crate::forge_git::submodules;
 use crate::forge_git::transport::{git_invocation, merge_env, shell_invocation, Route, Spawner};
 use crate::forge_git::{
     check_git_argument, is_am_conflict, is_cherry_pick_conflict, is_valid_commit_hash,
@@ -780,16 +781,69 @@ impl<'a> BranchService<'a> {
         })
     }
 
-    fn pull_current_branch(&self, rebase: bool) -> Json {
-        let result = self.current_branch_upstream().and_then(|(remote, remote_ref)| {
-            let mut args = vec!["pull"];
-            if rebase {
-                args.push("--rebase");
+    /// Repair a stale submodule only when it is the entire tracked difference.
+    pub fn repair_stale_submodules(&self, allow_fetch: bool) -> Result<(), String> {
+        if self.repo_state().operation != "none" {
+            return Err("Skipped: a Git operation is in progress.".to_owned());
+        }
+        submodules::repair(
+            &|args, network| {
+                if network {
+                    self.network_git(args)
+                } else {
+                    self.git(args)
+                }
+            },
+            allow_fetch,
+        )
+    }
+
+    fn pulled(&self, pull: impl FnOnce() -> Result<String, String>, message: &str) -> Json {
+        let git = |args: &[&str], network| {
+            if network {
+                self.network_git(args)
+            } else {
+                self.git(args)
             }
-            args.extend(["--no-tags", "--", &remote, &remote_ref]);
-            self.network_git(&args)
-        });
-        self.simple(result, || "Failed to pull current branch".to_owned())
+        };
+        let before = submodules::snapshot(&git);
+        match pull() {
+            Err(error) => {
+                let error = error.replacen(
+                    "git -c submodule.recurse=false -c fetch.recurseSubmodules=false pull",
+                    "git pull",
+                    1,
+                );
+                self.log(message, Some(&error));
+                fail(error)
+            }
+            Ok(_) => match submodules::sync(&git, before) {
+                Some(output) => obj(vec![("success", Json::Bool(true)), ("output", s(output))]),
+                None => ok(),
+            },
+        }
+    }
+
+    fn pull_current_branch(&self, rebase: bool) -> Json {
+        self.pulled(
+            || {
+                self.current_branch_upstream().and_then(|(remote, remote_ref)| {
+                    let mut args = vec![
+                        "-c",
+                        "submodule.recurse=false",
+                        "-c",
+                        "fetch.recurseSubmodules=false",
+                        "pull",
+                    ];
+                    if rebase {
+                        args.push("--rebase");
+                    }
+                    args.extend(["--no-tags", "--", &remote, &remote_ref]);
+                    self.network_git(&args)
+                })
+            },
+            "Failed to pull current branch",
+        )
     }
 
     fn fetch_current_branch(&self) -> Json {
@@ -1392,8 +1446,17 @@ impl<'a> BranchService<'a> {
             "push" => self.push(flag("setUpstream")),
             "pushUpTo" => self.push_up_to(&name("commitHash")),
             "pull" => {
-                let args: &[&str] = if flag("rebase") { &["pull", "--rebase"] } else { &["pull"] };
-                self.simple(self.network_git(args), || "Failed to pull".to_owned())
+                let mut args = vec![
+                    "-c",
+                    "submodule.recurse=false",
+                    "-c",
+                    "fetch.recurseSubmodules=false",
+                    "pull",
+                ];
+                if flag("rebase") {
+                    args.push("--rebase");
+                }
+                self.pulled(|| self.network_git(&args), "Failed to pull")
             }
             "pullCurrentBranch" => self.pull_current_branch(flag("rebase")),
             "rebaseAutosquash" => {
