@@ -24,6 +24,7 @@ import type { RepoData } from '../../repos/repoGrouping';
 import type { RepoSubTab } from '../../types/dashboard';
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 export interface WorkspaceTabsClusterProps {
     repo: RepoData;
@@ -182,7 +183,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                 icon: 'Copy',
                 onClick: () => {
                     close();
-                    navigator.clipboard.writeText(menuRepo.workspace.rootPath ?? '').catch(() => {});
+                    copyText(menuRepo.workspace.rootPath ?? '').catch(() => {});
                 },
             },
             { label: '', separator: true, onClick: () => {} },

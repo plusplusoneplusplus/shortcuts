@@ -8,10 +8,11 @@ import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/featur
 import { mockViewport } from '../../helpers/viewport-mock';
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { copyToClipboard } from '../../../src/react/utils/format';
+import { copyText } from '../../../src/react/utils/format';
 
 const commit: GitCommitItem = {
     hash: 'a'.repeat(40),
@@ -133,7 +134,7 @@ describe('CommitTooltip', () => {
         fireEvent.mouseDown(copyButton);
         fireEvent.mouseUp(copyButton);
         await act(async () => fireEvent.click(copyButton));
-        expect(copyToClipboard).toHaveBeenCalledWith(commit.hash);
+        expect(copyText).toHaveBeenCalledWith(commit.hash);
         expect(copyButton).toHaveTextContent('Copied!');
         expect(panel).not.toHaveClass('hidden');
 
@@ -165,7 +166,7 @@ describe('CommitTooltip', () => {
         fireEvent.mouseUp(document.body);
         act(() => vi.advanceTimersByTime(300));
         expect(panel).toHaveClass('hidden');
-        expect(copyToClipboard).not.toHaveBeenCalled();
+        expect(copyText).not.toHaveBeenCalled();
     });
 
     it('dismisses both the peek and its portaled tooltip on Escape', () => {

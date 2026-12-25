@@ -17,6 +17,7 @@ import { useQueueOptional } from '../../contexts/QueueContext';
 import { buildNudgeDraft, formatPersonSummary, type PersonGroup } from './taskBuckets';
 import { SectionHeading, TaskRow, type TaskRowActions } from './TaskRow';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 export interface WaitingOnSectionProps {
     groups: PersonGroup[];
@@ -44,7 +45,7 @@ export function WaitingOnSection({ groups, actions, expanded, onToggleExpanded, 
             });
             return;
         }
-        void navigator.clipboard?.writeText(initialPrompt);
+        void copyText(initialPrompt);
     };
 
     return (

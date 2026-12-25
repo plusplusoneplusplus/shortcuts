@@ -74,7 +74,7 @@ import { ConversationMiniMap } from './conversation/ConversationMiniMap';
 import { AgentCanvas, AgentTreeMenu, SubAgentDetailView } from './agent-canvas';
 import { useConversationSelection } from './hooks/useConversationSelection';
 import { snapshotConversation, embedMathCssForCopy } from '../../utils/snapshot-copy-utils';
-import { copyHtmlToClipboard, formatConversationAsText } from '../../utils/format';
+import { copyHtmlToClipboard, formatConversationAsText, copyText } from '../../utils/format';
 import { useChatPadEnabled } from '../../hooks/feature-flags/useChatPadEnabled';
 import { useChatPad } from './pad/useChatPad';
 import { useChatPadView } from './pad/chat-pad-view-state';
@@ -2170,7 +2170,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onCreateSidenote={quickAsk.createSidenote}
                         onRetrySidenote={quickAsk.retrySidenote}
                         onDeleteSidenote={quickAsk.deleteSidenote}
-                        onCopySidenote={(note, text) => { try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* ignore */ } }}
+                        onCopySidenote={(note, text) => { try { void copyText(text ?? note.answer); } catch { /* ignore */ } }}
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
                         postConversationContent={restartNotices}

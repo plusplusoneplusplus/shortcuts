@@ -51,6 +51,7 @@ import type { PaletteMode } from './paletteQuery';
 import type { WorkspaceSymbolResult } from '../../language-servers/workspaceSymbols';
 import { tr } from '../../../../i18n';
 import { decodeSegment, invalidExplorerOwner, tokenizeHash } from '../../../layout/routePath';
+import { copyText } from '../../../utils/format';
 
 /**
  * How much of the Explorer this mount renders.
@@ -983,13 +984,13 @@ export function ExplorerPanel({
         items.push({
             label: tr('repoDetail.copyPath'),
             icon: '📋',
-            onClick: () => { navigator.clipboard.writeText(entry.path); },
+            onClick: () => { copyText(entry.path); },
         });
 
         items.push({
             label: tr('repoDetail.copyName'),
             icon: '📝',
-            onClick: () => { navigator.clipboard.writeText(entry.name); },
+            onClick: () => { copyText(entry.name); },
         });
 
         items.push({

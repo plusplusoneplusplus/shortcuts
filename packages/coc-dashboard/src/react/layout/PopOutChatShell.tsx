@@ -16,6 +16,7 @@ import { ThemeProvider } from './ThemeProvider';
 import { ToastProvider } from '../contexts/ToastContext';
 import { ChatPreferencesProvider } from '../contexts/ChatPreferencesContext';
 import { ToastContainer, useToast } from '../ui';
+import { useCopyFailureToast } from '../hooks/ui/useCopyFailureToast';
 import { ChatDetail } from '../features/chat/ChatDetail';
 import { usePopOutChannel, type PopOutMessage } from '../features/chat/hooks/usePopOutChannel';
 import { getHostname } from '../utils/config';
@@ -68,6 +69,7 @@ function PopOutContent({
     ownerKey?: string;
 }) {
     const { toasts, addToast, removeToast } = useToast();
+    useCopyFailureToast(addToast);
     const hasNotifiedRef = useRef(false);
     const owner = useMemo(() => ownerKey && workspaceId && sourceSelectionId
         ? { workspaceId, selectionId: sourceSelectionId, baseUrl: cloneBaseUrl }

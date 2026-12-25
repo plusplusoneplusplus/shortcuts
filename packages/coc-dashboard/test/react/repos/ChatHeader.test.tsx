@@ -75,6 +75,7 @@ vi.mock('../../../src/react/features/chat/conversation/ConversationMetadataPopov
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
     copyHtmlToClipboard: vi.fn().mockResolvedValue(undefined),
     formatConversationAsText: vi.fn().mockReturnValue('text'),

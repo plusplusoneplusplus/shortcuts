@@ -26,7 +26,7 @@ import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
 import { getSpaCocClient } from '../../../api/cocClient';
 import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
-import { copyToClipboard, copyHtmlToClipboard, copyImageToClipboard, splitMarkdownSections } from '../../../utils/format';
+import { copyHtmlToClipboard, copyImageToClipboard, splitMarkdownSections, copyText, isInsecureContext } from '../../../utils/format';
 import { embedMathCssForCopy } from '../../../utils/snapshot-copy-utils';
 import { getLinkHrefFromEventTarget } from '@plusplusoneplusplus/tiptap-kit/link';
 import { openLink } from '../../../utils/link-handler';
@@ -254,11 +254,8 @@ function AttachedSessionContextBlockCard({ context }: { context: ParsedSessionCo
     const [copiedRawBlock, showCopiedRawBlock] = useCopyFeedback();
 
     const handleCopyRawBlock = async () => {
-        try {
-            await copyToClipboard(context.rawBlock);
+        if (await copyText(context.rawBlock)) {
             showCopiedRawBlock();
-        } catch (e) {
-            console.error('Copy attached session context block failed:', e);
         }
     };
 
@@ -392,11 +389,8 @@ function AttachedPointerContextBlockCard({ context }: { context: ParsedPointerCo
     const [copiedRawBlock, showCopiedRawBlock] = useCopyFeedback();
 
     const handleCopyRawBlock = async () => {
-        try {
-            await copyToClipboard(context.rawBlock);
+        if (await copyText(context.rawBlock)) {
             showCopiedRawBlock();
-        } catch (e) {
-            console.error('Copy attached pointer context block failed:', e);
         }
     };
 
@@ -453,11 +447,8 @@ function AttachedRalphSessionContextBlockCard({ context }: { context: ParsedRalp
     const [copiedRawBlock, showCopiedRawBlock] = useCopyFeedback();
 
     const handleCopyRawBlock = async () => {
-        try {
-            await copyToClipboard(context.rawBlock);
+        if (await copyText(context.rawBlock)) {
             showCopiedRawBlock();
-        } catch (e) {
-            console.error('Copy attached Ralph session context block failed:', e);
         }
     };
 
@@ -706,11 +697,8 @@ function LargePasteCard({ content, onOpenInPanel }: { content: string; onOpenInP
     const previewLines = useMemo(() => getPastePreviewLines(content), [content]);
 
     const handleCopy = async () => {
-        try {
-            await copyToClipboard(content);
+        if (await copyText(content)) {
             showCopiedFullContent();
-        } catch (e) {
-            console.error('Copy large paste content failed:', e);
         }
     };
 
@@ -1571,7 +1559,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                 label: tr('chat.copyUrl'),
                 icon: '📋',
                 onClick: async () => {
-                    try { await copyToClipboard(linkHref); } catch {}
+                    await copyText(linkHref);
                 },
             });
             items.push({ label: '', separator: true, onClick: () => {} });
@@ -1596,7 +1584,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             icon: '📋',
             onClick: async () => {
                 const text = showRaw ? buildRawContent(logicalTurn) : copyTurnContent(logicalTurn);
-                try { await copyToClipboard(text); } catch {}
+                await copyText(text);
             },
         });
         items.push({
@@ -1612,16 +1600,21 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         });
         // Copy image — only when image data is already in hand (inline or already-loaded lazy).
         const availableImages = (turn.images && turn.images.length > 0) ? turn.images : fetchedImages;
+        const imageCopyBlocked = isInsecureContext()
+            ? { disabled: true, title: tr('ui.copyImageNeedsHttps') }
+            : {};
         if (availableImages.length === 1) {
             items.push({
                 label: tr('chat.copyImage'),
                 icon: '🖼️',
+                ...imageCopyBlocked,
                 onClick: async () => { try { await copyImageToClipboard(availableImages[0]); } catch {} },
             });
         } else if (availableImages.length > 1) {
             items.push({
                 label: tr('chat.copyImage'),
                 icon: '🖼️',
+                ...imageCopyBlocked,
                 onClick: () => {},
                 children: availableImages.map((img, i) => ({
                     label: tr('chat.imageI', { i: i + 1 }),
@@ -1995,11 +1988,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         data-copied={copied || undefined}
                         onClick={async () => {
                             const text = showRaw ? buildRawContent(logicalTurn) : copyTurnContent(logicalTurn);
-                            try {
-                                await copyToClipboard(text);
+                            if (await copyText(text)) {
                                 showCopied();
-                            } catch (e) {
-                                console.error('Copy failed:', e);
                             }
                         }}
                     >

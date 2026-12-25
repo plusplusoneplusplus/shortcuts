@@ -27,7 +27,7 @@ import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { getLinkHrefFromEventTarget } from '@plusplusoneplusplus/tiptap-kit/link';
 import { openLink } from '../../../utils/link-handler';
 import { useLinkHandlers } from '../../../hooks/useLinkHandlers';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText } from '../../../utils/format';
 import { wordDiff, type DiffChunk, type EditDiffRegion } from '@plusplusoneplusplus/tiptap-kit/edit-diff';
 import type { PaperLinkInfo } from './extensions/paperLink';
 import type { PdfPopupTarget } from './extensions/PdfPopupDialog';
@@ -1588,7 +1588,7 @@ export function NoteEditor({
                         label: tr('notes.copyLink'),
                         icon: '📋',
                         onClick: () => {
-                            void copyToClipboard(linkHref);
+                            void copyText(linkHref);
                             setContextMenu(null);
                         },
                     });

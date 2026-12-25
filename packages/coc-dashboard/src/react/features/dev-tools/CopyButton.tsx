@@ -1,13 +1,12 @@
 /**
  * CopyButton — the small "Copy" affordance every Dev Tools card puts next to a readout.
  *
- * `copyToClipboard` can throw *synchronously* when neither the async clipboard API nor `document.execCommand` exists
- * (jsdom, and browsers with the permission denied), so the try/catch has to wrap the call itself rather than only the
- * returned promise. A clipboard-less environment must never break the card — the readout stays selectable either way.
+ * `copyText` never throws and says whether the copy worked; "Copied" shows only after it did. A clipboard-less
+ * environment must never break the card — the readout stays selectable either way.
  */
 
 import { useState } from 'react';
-import { copyToClipboard } from '../../utils/format';
+import { copyText } from '../../utils/format';
 import { tr } from '../../../i18n';
 
 export interface CopyButtonProps {
@@ -19,13 +18,11 @@ export interface CopyButtonProps {
 export function CopyButton({ text, label, testId }: CopyButtonProps) {
     const [copied, setCopied] = useState(false);
     const onClick = () => {
-        try {
-            void copyToClipboard(text).catch(() => undefined);
-        } catch {
-            /* ignore */
-        }
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
+        void copyText(text).then(ok => {
+            if (!ok) return;
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+        });
     };
     return (
         <button

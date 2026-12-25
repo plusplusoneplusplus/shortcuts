@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText } from '../../../utils/format';
 import type { GitReviewHeader, GitReviewToolbarAction } from '../diff/GitReviewToolbar';
 import { CommitInfoHeader, CommitInfoSummary } from './CommitInfoHeader';
 import type { GitCommitItem } from './commitListTypes';
@@ -26,7 +26,7 @@ export function useCommitReviewHeader({ commit, fileCount, actions, resetKey, co
     const info = commit ? {
         commit, headerCollapsed: collapsed, headerId, hashCopied: copied,
         onToggle: () => setCollapsed(value => !value),
-        onCopy: () => { void copyToClipboard(commit.hash).then(() => setCopied(true)); },
+        onCopy: () => { void copyText(commit.hash).then(ok => { if (ok) setCopied(true); }); },
     } : null;
     return {
         identity: info && <CommitInfoSummary {...info} picker={commitPicker} />,

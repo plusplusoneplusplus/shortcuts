@@ -195,8 +195,9 @@ vi.mock('../../../src/comments/diff-context-utils', () => ({
     buildDiffContext: (...args: any[]) => mockBuildDiffContext(...args),
 }));
 
-// Mock copyToClipboard
+// Mock copyText
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
 }));
 

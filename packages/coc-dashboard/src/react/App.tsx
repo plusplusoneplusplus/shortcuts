@@ -34,6 +34,7 @@ import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } fr
 import { getWorkspaceIdFromSelectionId } from './repos/cloneIdentity';
 import { RemoteCloneEventBridge } from './features/remote-shell/RemoteCloneEventBridge';
 import { ToastContainer, useToast } from './ui';
+import { useCopyFailureToast } from './hooks/ui/useCopyFailureToast';
 import { BrowserControlSwitchBackNotices } from './shared/file-path/BrowserControlSwitchBackNotice';
 import { FloatingBrowserNavigationPrompts } from './shared/file-path/BrowserNavigationApprovalCard';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
@@ -114,6 +115,7 @@ function AppInner() {
     const { dispatch: queueDispatch } = useQueue();
     const { addNotification } = useNotifications();
     const { toasts, addToast, removeToast } = useToast();
+    useCopyFailureToast(addToast);
     const prevWsStatusRef = useRef(appState.wsStatus);
     const hasConnectedRef = useRef(false);
     // Pop-out lock: if this window carries `?window=<id>`, pin it to that scope

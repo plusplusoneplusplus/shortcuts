@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getBindAddress, isExposedBinding } from '../utils/config';
 import { tr } from '../../i18n';
 import { Tr } from '../../i18n/Tr';
+import { copyText } from '../utils/format';
 
 const ACK_STORAGE_KEY = 'coc:security-ack';
 const SAFE_RESTART_COMMAND = 'coc serve --host 127.0.0.1';
@@ -59,24 +60,7 @@ export function SecurityBanner(): JSX.Element | null {
     }, []);
 
     const handleCopy = useCallback(async () => {
-        try {
-            if (navigator?.clipboard?.writeText) {
-                await navigator.clipboard.writeText(SAFE_RESTART_COMMAND);
-            } else {
-                const ta = document.createElement('textarea');
-                ta.value = SAFE_RESTART_COMMAND;
-                ta.setAttribute('readonly', '');
-                ta.style.position = 'absolute';
-                ta.style.left = '-9999px';
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-            }
-            setCopied(true);
-        } catch {
-            /* ignore — clipboard unavailable */
-        }
+        if (await copyText(SAFE_RESTART_COMMAND)) setCopied(true);
     }, []);
 
     if (!exposed || acknowledged) return null;

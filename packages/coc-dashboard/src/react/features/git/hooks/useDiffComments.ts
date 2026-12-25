@@ -25,6 +25,7 @@ import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutCo
 import { commentsApi } from '../../../api/comments';
 import { readQueueTask } from '../../../queue/queueRpc';
 import { tr } from '../../../../i18n';
+import { copyText, copyToClipboard } from '../../../utils/format';
 
 // ── Request/Response Types ──
 
@@ -317,7 +318,7 @@ export function useDiffComments(
 
         const prompt = formatDiffCommentsPrompt(ctx, commentsRef.current);
 
-        await navigator.clipboard.writeText(prompt);
+        await copyToClipboard(prompt);
     }, []); // commentsRef and contextRef are always up-to-date
 
     // ── resolveWithAI — batch resolve all open comments via AI ──
@@ -408,7 +409,7 @@ export function useDiffComments(
             `2. For each comment, explain whether the code change is correct or what improvement could be made.\n` +
             `3. Call \`resolve_comment(commentId, summary)\` for each addressed comment.\n`;
 
-        void navigator.clipboard.writeText(prompt);
+        void copyText(prompt);
     }, []);
 
     // ── refresh ──

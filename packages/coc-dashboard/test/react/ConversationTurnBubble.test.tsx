@@ -128,7 +128,7 @@ describe('ConversationTurnBubble — semantic hooks', () => {
     // --- bubble-copy-btn ---
 
     it('copies turn.content to clipboard when .bubble-copy-btn is clicked', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
 
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ role: 'assistant', content: 'Copy me!' })} />
@@ -139,7 +139,7 @@ describe('ConversationTurnBubble — semantic hooks', () => {
     });
 
     it('shows trailing files beside images and copies only the typed text', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         const content = 'Read this\n\n<attached_file name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2">\nhi\n</attached_file>'
             + '\n\n<attached_file name="data.bin" path="/tmp/data.bin" type="application/octet-stream" size="2">\nbinary\n</attached_file>';
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ content, images: ['data:image/png;base64,aaaa'] })} />);
@@ -153,7 +153,7 @@ describe('ConversationTurnBubble — semantic hooks', () => {
     });
 
     it('keeps typed block text and words before real trailing attachments', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         const typed = '<attached_file name="x.txt" size="2">\nhi\n</attached_file>';
         const content = `${typed}\nMY OWN WORDS\n\n<attached_file name="one.txt" type="text/plain" size="1">\n1\n</attached_file>`;
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ content })} />);
@@ -393,7 +393,7 @@ describe('ConversationTurnBubble — large pasted content card', () => {
     });
 
     it('copies only the exact pasted payload from the card action', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         const pastedContent = makeLargePaste();
         render(
             <ConversationTurnBubble
@@ -538,7 +538,7 @@ describe('ConversationTurnBubble — attached session context blocks', () => {
     });
 
     it('copies the raw session context block from the expanded card', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         render(
             <ConversationTurnBubble
                 turn={makeTurn({ role: 'user', content: makeSessionContextContent('Use this source.') })}
@@ -604,7 +604,7 @@ describe('ConversationTurnBubble — attached session context blocks', () => {
     });
 
     it('copies the raw Ralph context block from the expanded card', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
         render(
             <ConversationTurnBubble
                 turn={makeTurn({ role: 'user', content: makeRalphContextContent('Use this Ralph source.') })}
@@ -1118,7 +1118,7 @@ describe('ConversationTurnBubble — copy button feedback', () => {
     });
 
     it('copies empty string when turn.content is undefined', async () => {
-        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const spy = vi.spyOn(formatUtils, 'copyText').mockResolvedValue(true);
 
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn({ role: 'user', content: undefined as any })} />
@@ -1130,13 +1130,14 @@ describe('ConversationTurnBubble — copy button feedback', () => {
 });
 
 describe.each([
-    ['plain text', 'Copy to clipboard', 'copyToClipboard'],
-    ['HTML', 'Copy as HTML', 'copyHtmlToClipboard'],
-] as const)('ConversationTurnBubble copy feedback lifecycle — %s', (_format, title, method) => {
+    // copyText never rejects: it resolves true or false and the app shows the shared failure message.
+    ['plain text', 'Copy to clipboard', 'copyText', true, { resolves: false }],
+    ['HTML', 'Copy as HTML', 'copyHtmlToClipboard', undefined, { rejects: new Error('denied') }],
+] as const)('ConversationTurnBubble copy feedback lifecycle — %s', (_format, title, method, success, failure) => {
     beforeEach(() => {
         vi.restoreAllMocks();
         vi.useFakeTimers();
-        vi.spyOn(formatUtils, method).mockResolvedValue(undefined);
+        vi.spyOn(formatUtils, method as 'copyText').mockResolvedValue(success as never);
     });
 
     afterEach(() => {
@@ -1159,7 +1160,7 @@ describe.each([
 
     it('does not start feedback after a clipboard write completes past unmount', async () => {
         let finishCopy!: () => void;
-        vi.mocked(formatUtils[method]).mockReturnValue(new Promise<void>(resolve => { finishCopy = resolve; }));
+        vi.mocked(formatUtils[method]).mockReturnValue(new Promise<never>(resolve => { finishCopy = () => resolve(success as never); }));
         const view = render(<ConversationTurnBubble turn={makeTurn()} />, { wrapper: StrictMode });
         fireEvent.click(screen.getByTitle(title));
         view.unmount();
@@ -1186,8 +1187,8 @@ describe.each([
     });
 
     it('does not start feedback when the clipboard write fails', async () => {
-        const error = new Error('denied');
-        vi.mocked(formatUtils[method]).mockRejectedValue(error);
+        if ('rejects' in failure) vi.mocked(formatUtils[method]).mockRejectedValue(failure.rejects);
+        else vi.mocked(formatUtils[method]).mockResolvedValue(failure.resolves as never);
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         render(<ConversationTurnBubble turn={makeTurn()} />);
         const button = screen.getByTitle(title);
@@ -1196,7 +1197,8 @@ describe.each([
         await act(async () => { fireEvent.click(button); });
         expect(button.textContent).toBe(originalLabel);
         expect(vi.getTimerCount()).toBe(0);
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('Copy'), error);
+        if ('rejects' in failure) expect(log).toHaveBeenCalledWith(expect.stringContaining('Copy'), failure.rejects);
+        else expect(log).not.toHaveBeenCalled();
     });
 });
 

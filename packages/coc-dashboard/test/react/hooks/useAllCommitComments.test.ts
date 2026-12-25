@@ -9,6 +9,7 @@
  */
 
 // @vitest-environment jsdom
+import { createHash } from 'crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
@@ -18,8 +19,6 @@ import type { DiffComment, DiffCommentContext } from '../../../src/comments/diff
 /** The CommentsApi calls the hook makes (diff kind). */
 const comments = vi.hoisted(() => ({ listAll: vi.fn(), update: vi.fn(), delete: vi.fn(), resolve: vi.fn() }));
 vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => comments }));
-/** The storage key crypto.subtle.digest yields below (32 bytes of 0xab). */
-const STORAGE_KEY = 'ab'.repeat(32);
 
 // ============================================================================
 // Shared test data
@@ -31,6 +30,12 @@ const mockCtx: DiffCommentContext = {
     newRef: 'abc123',
     filePath: 'src/index.ts',
 };
+
+/** The storage key of a diff context: SHA-256 of repositoryId + oldRef + newRef + filePath (working tree: repositoryId + filePath + 'working-tree'). */
+const keyOf = (c: { repositoryId: string; oldRef: string; newRef: string; filePath: string }) =>
+    createHash('sha256').update(c.newRef === 'working-tree' ? c.repositoryId + c.filePath + 'working-tree' : c.repositoryId + c.oldRef + c.newRef + c.filePath, 'utf8').digest('hex');
+/** The real storage key of mockCtx, hashed with Node's crypto rather than a stand-in. */
+const STORAGE_KEY = keyOf(mockCtx);
 
 function makeComment(overrides: Partial<DiffComment> = {}): DiffComment {
     return {
@@ -54,13 +59,6 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
 
-    vi.stubGlobal('crypto', {
-        subtle: {
-            digest: vi.fn().mockImplementation(async () =>
-                new Uint8Array(32).fill(0xab).buffer
-            ),
-        },
-    });
 
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -313,7 +311,7 @@ describe('useAllCommitComments', () => {
         const { result } = renderHook(() => useAllCommitComments('ws-1', 'abc123'));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        await expect(result.current.copyAllCommentsAsPrompt()).rejects.toThrow('denied');
+        await expect(result.current.copyAllCommentsAsPrompt()).rejects.toThrow('Could not copy to clipboard');
     });
 
     it('stops listening on unmount', async () => {

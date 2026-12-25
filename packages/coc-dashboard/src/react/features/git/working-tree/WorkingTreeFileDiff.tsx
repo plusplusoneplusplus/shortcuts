@@ -47,7 +47,7 @@ import { explorerApi } from '../../repo-detail/explorer/explorerApi';
 import { FileSaveConflict } from '../../../shared/file-viewer/FileSaveConflict';
 import { repoRelative } from './WorkingTree';
 import { buildDiffContext } from '../../../../comments/diff-context-utils';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText } from '../../../utils/format';
 import type { DiffCommentSelection, DiffComment } from '../../../../comments/diff-comment-types';
 import { DiffCommentThread } from '../diff/DiffCommentThread';
 import { useDiffPanelComments, useRevealDiffComment } from '../diff/useDiffPanelComments';
@@ -572,7 +572,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     const handleCopyAsContext = useCallback(
         (selection: DiffCommentSelection, selectedText: string) => {
             const contextStr = buildDiffContext({ selectedText, selection, filePath });
-            void copyToClipboard(contextStr);
+            void copyText(contextStr);
         },
         [filePath],
     );

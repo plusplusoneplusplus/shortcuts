@@ -118,6 +118,7 @@ vi.mock('../../../src/react/api/cocClient', () => ({
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn(),
     copyToClipboard: vi.fn(),
     formatDuration: (ms: number) => `${Math.round(ms / 1000)}s`,
     formatRelativeTime: (d: string) => d,
@@ -811,7 +812,7 @@ describe('ChatListPane Activity tab — ralph session context menu', () => {
     });
 
     it('"Copy session info" writes the expected clipboard payload', async () => {
-        const { copyToClipboard: mockCopy } = await import('../../../src/react/utils/format') as any;
+        const { copyText: mockCopy } = await import('../../../src/react/utils/format') as any;
 
         renderActivity(fixtureWithGrilling());
 

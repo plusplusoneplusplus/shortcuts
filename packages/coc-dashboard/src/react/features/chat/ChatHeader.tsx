@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { type MetaRow } from './conversation/ConversationMetadataPopover';
 import { ChatMetadataButton, type ChatHeaderMetadata } from './conversation/ChatMetadataButton';
-import { copyToClipboard, copyHtmlToClipboard, formatConversationAsText, formatConversationAsHtml, formatDuration } from '../../utils/format';
+import { copyHtmlToClipboard, formatConversationAsText, formatConversationAsHtml, formatDuration, copyText } from '../../utils/format';
 import { ChatStatusPill } from './ChatStatusPill';
 import { chatMarkdownToHtml } from './conversation/markdownHtml';
 import { snapshotConversation, openPrintPreview, embedMathCssForCopy } from '../../utils/snapshot-copy-utils';
@@ -413,7 +413,8 @@ export function ChatHeader({
     const isNarrow = tier === 'narrow';
     const wrapsActions = isNarrow && !oneRow;
     const copyConversation = () => {
-        void copyToClipboard(formatConversationAsText(turns)).then(() => {
+        void copyText(formatConversationAsText(turns)).then(ok => {
+            if (!ok) return;
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         });

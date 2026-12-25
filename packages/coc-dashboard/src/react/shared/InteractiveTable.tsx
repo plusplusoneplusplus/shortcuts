@@ -20,6 +20,7 @@ import {
 import type { ColumnAlignment, ExtractedTableData } from './extractTablesFromHtml';
 import { useDismiss } from '../hooks/ui/useDismiss';
 import { tr } from '../../i18n';
+import { copyText } from '../utils/format';
 
 // ── Constants ──
 
@@ -406,21 +407,17 @@ export function InteractiveTable({
 
     // Copy handlers
     const handleCopyMarkdown = async () => {
-        try {
-            await navigator.clipboard.writeText(originalMarkdown);
-            setCopyFeedback('md');
-            setTimeout(() => setCopyFeedback(null), 1500);
-        } catch { /* ignore */ }
+        if (!(await copyText(originalMarkdown))) return;
+        setCopyFeedback('md');
+        setTimeout(() => setCopyFeedback(null), 1500);
     };
 
     const handleCopyCsv = async () => {
-        try {
-            const plainHeaders = headers.map(h => stripHtml(h));
-            const csv = tableToCsv(plainHeaders, rows);
-            await navigator.clipboard.writeText(csv);
-            setCopyFeedback('csv');
-            setTimeout(() => setCopyFeedback(null), 1500);
-        } catch { /* ignore */ }
+        const plainHeaders = headers.map(h => stripHtml(h));
+        const csv = tableToCsv(plainHeaders, rows);
+        if (!(await copyText(csv))) return;
+        setCopyFeedback('csv');
+        setTimeout(() => setCopyFeedback(null), 1500);
     };
 
     const filteredRowCount = table.getFilteredRowModel().rows.length;

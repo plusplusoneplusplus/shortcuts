@@ -83,8 +83,9 @@ vi.mock('../../../src/react/features/git/commits/CommitChatPanel', () => ({
     CommitChatPanel: () => null,
 }));
 
-const mockCopyToClipboard = vi.fn().mockResolvedValue(undefined);
+const mockCopyText = vi.fn().mockResolvedValue(true);
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: (...args: any[]) => mockCopyText(...args),
     copyToClipboard: (...args: any[]) => mockCopyToClipboard(...args),
     formatRelativeTime: (d: string) => d,
 }));
@@ -153,7 +154,7 @@ describe('CommitDetail — commit hash switcher', () => {
         expect(copy.getAttribute('aria-label')).toBe('Copy commit hash 1da3ade1');
         expect(copy.contains(screen.getByTestId('commit-hash-picker-trigger'))).toBe(false);
         await act(async () => { fireEvent.click(copy); });
-        expect(mockCopyToClipboard).toHaveBeenCalledWith(commit.hash);
+        expect(mockCopyText).toHaveBeenCalledWith(commit.hash);
         expect(screen.queryByTestId('commit-hash-picker')).toBeNull();
     });
 

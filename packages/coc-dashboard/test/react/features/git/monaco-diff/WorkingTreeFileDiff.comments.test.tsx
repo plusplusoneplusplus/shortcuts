@@ -16,7 +16,7 @@ const hooks = vi.hoisted(() => ({
     comments: [] as unknown[],
     addComment: vi.fn(), updateComment: vi.fn(), deleteComment: vi.fn(),
     resolveComment: vi.fn(), unresolveComment: vi.fn(), askAI: vi.fn(),
-    runRelocation: vi.fn(), queueDispatch: vi.fn(), copyToClipboard: vi.fn(async () => {}),
+    runRelocation: vi.fn(), queueDispatch: vi.fn(), copyText: vi.fn(async () => true),
 }));
 
 // The unstaged editor opens a language document (AC-06); keep the transport inert.
@@ -39,6 +39,7 @@ vi.mock('../../../../../src/react/contexts/QueueContext', () => ({
 
 vi.mock('../../../../../src/react/utils/format', async (importOriginal) => ({
     ...(await importOriginal<object>()),
+    copyText: hooks.copyText,
     copyToClipboard: hooks.copyToClipboard,
 }));
 
@@ -188,7 +189,7 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
             type: 'OPEN_DIALOG', workspaceId: 'ws-a', mode: 'ask', initialPrompt: expect.stringContaining('/repo/src/a.ts'),
         }));
         act(() => fake().runAction('coc.diff.comment.copyContext', sel));
-        expect(hooks.copyToClipboard).toHaveBeenCalledWith(expect.stringContaining('d'));
+        expect(hooks.copyText).toHaveBeenCalledWith(expect.stringContaining('d'));
         view.unmount();
     });
 
@@ -221,8 +222,6 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
 
     it.each(['unified', 'split'] as const)('copies and drafts from original- and modified-side cards in the %s layout', async viewMode => {
         localStorage.setItem('coc-diff-view-mode', viewMode);
-        const writeText = vi.fn().mockResolvedValue(undefined);
-        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
         const insert = vi.fn();
         publishUnifiedChatCanvasActions('chat-a', { askAi: vi.fn(), insertDraft: insert, sendToAi: vi.fn(async () => {}) });
         hooks.comments = [
@@ -236,7 +235,7 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
             const card = within(zoneOf(id)!.domNode).getByTestId(`comment-card-${id}`);
             await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'Copy resolve prompt' })); });
             fireEvent.click(within(card).getByRole('button', { name: 'Send to current chat' }));
-            expect(writeText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(hooks.comments[i] as DiffComment));
+            expect(hooks.copyText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(hooks.comments[i] as DiffComment), { quiet: true });
             expect(insert).toHaveBeenLastCalledWith(formatDiffCommentPrompt(hooks.comments[i] as DiffComment));
         }
         clearUnifiedChatCanvasActions();
@@ -269,8 +268,6 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
     });
 
     it('copies a resolve prompt for only the clicked card with working-tree context', async () => {
-        const writeText = vi.fn().mockResolvedValue(undefined);
-        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
         hooks.comments = [
             comment('c1'),
             comment('c2', { selection: { diffLineStart: 2, diffLineEnd: 2, side: 'removed', oldLineStart: 2, oldLineEnd: 2, newLineStart: NaN, newLineEnd: NaN, startColumn: 0, endColumn: 1 }, selectedText: 'b' }),
@@ -278,7 +275,7 @@ describe('WorkingTreeFileDiff — comments in the editor', () => {
         const view = await renderEditor();
         const card = within(zoneOf('c2')!.domNode).getByTestId('comment-card-c2');
         await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'Copy resolve prompt' })); });
-        const prompt: string = writeText.mock.calls[0][0];
+        const prompt: string = hooks.copyText.mock.lastCall![0];
         expect(prompt).toContain('file: /repo/src/a.ts\nDiff range: working tree changes');
         expect(prompt).toContain('id: c2, status: open');
         expect(prompt).toContain('(removed)');

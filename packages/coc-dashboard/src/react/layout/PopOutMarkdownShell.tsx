@@ -11,6 +11,7 @@ import { QueueProvider } from '../contexts/QueueContext';
 import { ThemeProvider } from './ThemeProvider';
 import { ToastProvider } from '../contexts/ToastContext';
 import { ToastContainer, useToast } from '../ui';
+import { useCopyFailureToast } from '../hooks/ui/useCopyFailureToast';
 import { NoteEditor } from '../features/notes/editor/NoteEditor';
 import { noopCommentBackend } from '../features/notes/editor/NoteEditorCommentBackend';
 import { createTasksNoteEditorIO } from '../tasks/TasksNoteEditorIO';
@@ -55,6 +56,7 @@ export function mdPopOutKey(wsId: string, filePath: string): string {
 
 function PopOutMarkdownContent({ params }: { params: PopOutMarkdownParams }) {
     const { toasts, addToast, removeToast } = useToast();
+    useCopyFailureToast(addToast);
     const hasNotifiedRef = useRef(false);
     const key = mdPopOutKey(params.wsId, params.filePath);
 

@@ -4,6 +4,7 @@ import { getServerEndpoint, type RemoteServer } from '../../utils/serverRegistry
 import { useDismiss } from '../../hooks/ui/useDismiss';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
+import { copyText } from '../../utils/format';
 
 type CardServer = RemoteServer | { id: 'local'; label: string; url: string };
 
@@ -86,7 +87,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
             return;
         }
         try {
-            void navigator.clipboard?.writeText(endpoint);
+            void copyText(endpoint);
         } catch {
             // best-effort
         }
@@ -98,7 +99,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
             return;
         }
         try {
-            void navigator.clipboard?.writeText(health.publicUrl);
+            void copyText(health.publicUrl);
         } catch {
             // best-effort
         }

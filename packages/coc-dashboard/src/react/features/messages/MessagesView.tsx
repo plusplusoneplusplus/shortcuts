@@ -18,6 +18,7 @@ import {
 } from './messagingStore';
 import { startLiveRead } from '../../api/liveRead';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 const MUTED_TEXT = 'text-[#616161] dark:text-[#a0a0a0]';
 const TYPING_THROTTLE_MS = 3000;
@@ -166,7 +167,7 @@ function MessageActions({ message, store, onEdit, onReply, className }: {
         <div className={cn('absolute -top-2 hidden gap-0.5 rounded-md border border-[#e0e0e0] bg-white p-0.5 text-[12px] shadow-sm group-hover:flex dark:border-[#3c3c3c] dark:bg-[#252526]', className)}>
             <button type="button" title={tr('messages.like')} aria-label={tr('messages.like')} onClick={() => void store.react(message.id, 'like')} className={button}>👍</button>
             {onReply && <button type="button" data-testid="messages-reply" title={tr('messages.reply')} onClick={onReply} className={button}>{tr('messages.reply')}</button>}
-            <button type="button" title={tr('common.copy')} aria-label={tr('common.copy')} onClick={() => void navigator.clipboard?.writeText(message.text)} className={button}>{tr('common.copy')}</button>
+            <button type="button" title={tr('common.copy')} aria-label={tr('common.copy')} onClick={() => void copyText(message.text)} className={button}>{tr('common.copy')}</button>
             {message.fromMe && <>
                 <button type="button" data-testid="messages-edit" onClick={onEdit} className={button}>{tr('common.edit')}</button>
                 <button type="button" data-testid="messages-delete" onClick={() => void store.remove(message.id)} className={cn(button, 'text-[#c42b1c]')}>{tr('common.delete')}</button>

@@ -1,10 +1,10 @@
 /**
  * Verifies CRUD operations, AI flows, WebSocket subscription, and
  * isEphemeral flag. Fakes the comment calls (commentsApi), and mocks fetch
- * (queue task polls), WebSocket, and crypto.subtle.digest to avoid real
- * network and crypto calls.
+ * (queue task polls) and WebSocket to avoid real network calls.
  */
 
+import { createHash } from 'crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useDiffComments } from '../../../src/react/features/git/hooks/useDiffComments';
@@ -16,12 +16,14 @@ const comments = vi.hoisted(() => ({
     listAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), askAI: vi.fn(), resolve: vi.fn(),
 }));
 vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => comments }));
-/** The storage key crypto.subtle.digest yields below (32 bytes of 0xab). */
-const STORAGE_KEY = 'ab'.repeat(32);
 
 // ============================================================================
 // Test Data
 // ============================================================================
+
+/** The storage key of a diff context: SHA-256 of repositoryId + oldRef + newRef + filePath (working tree: repositoryId + filePath + 'working-tree'). */
+const keyOf = (c: { repositoryId: string; oldRef: string; newRef: string; filePath: string }) =>
+    createHash('sha256').update(c.newRef === 'working-tree' ? c.repositoryId + c.filePath + 'working-tree' : c.repositoryId + c.oldRef + c.newRef + c.filePath, 'utf8').digest('hex');
 
 const mockContextA: DiffCommentContext = {
     repositoryId: 'repo-1',
@@ -29,6 +31,9 @@ const mockContextA: DiffCommentContext = {
     newRef: 'def456',
     filePath: 'src/index.ts',
 };
+
+/** The real storage key of mockContextA, hashed with Node's crypto rather than a stand-in. */
+const STORAGE_KEY = keyOf(mockContextA);
 
 const mockContextB: DiffCommentContext = {
     repositoryId: 'repo-1',
@@ -107,15 +112,6 @@ describe('useDiffComments', () => {
         MockWebSocket.instances = [];
         vi.stubGlobal('WebSocket', MockWebSocket);
 
-        // Stable mock for crypto.subtle.digest — returns a deterministic 32-byte
-        // buffer so storage-key computations are synchronous in effect order.
-        vi.stubGlobal('crypto', {
-            subtle: {
-                digest: vi.fn().mockImplementation(async () =>
-                    new Uint8Array(32).fill(0xab).buffer
-                ),
-            },
-        });
 
         fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
@@ -443,6 +439,16 @@ describe('useDiffComments', () => {
         expect(prompt).toContain('2 comment');
     });
 
+    it('copyAllCommentsAsPrompt rejects when the clipboard write fails', async () => {
+        vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+        comments.listAll.mockResolvedValue([makeComment({ id: 'c1', status: 'open', comment: 'Fix this' })]);
+
+        const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
+        await waitFor(() => expect(result.current.loading).toBe(false));
+
+        await expect(result.current.copyAllCommentsAsPrompt()).rejects.toThrow('Could not copy to clipboard');
+    });
+
     it('copyAllCommentsAsPrompt does nothing when there are no comments', async () => {
         const writeTextMock = vi.fn();
         vi.stubGlobal('navigator', { clipboard: { writeText: writeTextMock } });
@@ -548,13 +554,6 @@ describe('useDiffComments — runRelocation', () => {
     beforeEach(() => {
         MockWebSocket.instances = [];
         vi.stubGlobal('WebSocket', MockWebSocket);
-        vi.stubGlobal('crypto', {
-            subtle: {
-                digest: vi.fn().mockImplementation(async () =>
-                    new Uint8Array(32).fill(0xab).buffer
-                ),
-            },
-        });
         fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
         for (const fn of Object.values(comments)) {fn.mockReset();}

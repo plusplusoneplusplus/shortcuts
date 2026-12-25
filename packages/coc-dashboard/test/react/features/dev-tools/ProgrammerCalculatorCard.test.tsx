@@ -4,8 +4,8 @@
  *
  * @vitest-environment jsdom
  */
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { ProgrammerCalculatorCard } from '../../../../src/react/features/dev-tools/ProgrammerCalculatorCard';
 
@@ -127,14 +127,30 @@ describe('ProgrammerCalculatorCard', () => {
         expect(screen.queryByTestId('calc-truncation-note')).toBeNull();
     });
 
-    it('offers a copy button for every readout', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('turns each readout copy button to Copied and copies its own value', async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
         render(<ProgrammerCalculatorCard />);
         for (const base of ['dec', 'hex', 'oct', 'bin']) {
             const button = screen.getByTestId(`calc-copy-${base}`);
             expect(button.textContent).toBe('Copy');
-            // jsdom has no clipboard; the button must still not throw.
-            fireEvent.click(button);
+            writeText.mockClear();
+            await act(async () => { fireEvent.click(button); });
             expect(button.textContent).toBe('Copied');
+            expect(writeText).toHaveBeenCalledTimes(1);
+            expect(writeText).toHaveBeenCalledWith(readout(base).replace(/ /g, ''));
+        }
+    });
+
+    it('does not throw and stays on Copy when no clipboard is available', async () => {
+        vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+        render(<ProgrammerCalculatorCard />);
+        for (const base of ['dec', 'hex', 'oct', 'bin']) {
+            const button = screen.getByTestId(`calc-copy-${base}`);
+            await act(async () => { fireEvent.click(button); });
+            expect(button.textContent).toBe('Copy');
         }
     });
 });

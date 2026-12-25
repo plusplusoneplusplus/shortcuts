@@ -19,6 +19,7 @@ import { downsample, encodeWav16 } from './wav-encoder';
 import { PhraseSegmenter, chunkLevels, dictationPrompt, finalPassAudio } from './live-dictation';
 import { START_CUE_GUARD_MS, playDictationCue } from './dictation-sounds';
 import { tr } from '../../../../i18n';
+import { isInsecureContext } from '../../../utils/format';
 
 export type VoiceDictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -272,7 +273,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         if (recorderRef.current) return;
         setError(null);
         if (!navigator.mediaDevices?.getUserMedia) {
-            setError(tr('chat.microphoneAccessIsNotAvailableHere'));
+            setError(tr(isInsecureContext() ? 'chat.microphoneNeedsHttps' : 'chat.microphoneAccessIsNotAvailableHere'));
             playDictationCue('error');
             return;
         }

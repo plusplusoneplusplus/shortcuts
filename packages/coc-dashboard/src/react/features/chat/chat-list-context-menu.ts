@@ -11,7 +11,7 @@ export type QueueFreezeDurationHours = 1 | 2 | 4 | 8 | 24;
 import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import type { RalphSession } from './ralph-session-grouping';
 import type { GroupFolderTarget } from './group-folder-key';
-import { copyToClipboard } from '../../utils/format';
+import { copyText } from '../../utils/format';
 import { formatMetadataText } from './conversation/ConversationMetadataPopover';
 import { buildRalphSessionCopyInfo } from './task-group-copy-info';
 import { tr } from '../../../i18n';
@@ -174,7 +174,7 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
                         .map(id => history.find((t: any) => t.id === id))
                         .filter(Boolean);
                     const text = tasks.map(t => formatMetadataText(t)).join('\n\n---\n\n');
-                    void copyToClipboard(text);
+                    void copyText(text);
                     closeContextMenu();
                 },
             },
@@ -182,7 +182,7 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
                 label: tr('chat.copySessionInfo'),
                 icon: '📎',
                 onClick: () => {
-                    void copyToClipboard(buildRalphSessionCopyInfo(contextMenu.ralphSession!, ids));
+                    void copyText(buildRalphSessionCopyInfo(contextMenu.ralphSession!, ids));
                     closeContextMenu();
                 },
             }] : []),
@@ -215,7 +215,7 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
                 : buildMoveToFolderItems([taskId])),
             { label: tr('chat.copyMetadata'), icon: '📋', onClick: () => {
                 const task = running.find((t: any) => t.id === taskId);
-                if (task) void copyToClipboard(formatMetadataText(task));
+                if (task) void copyText(formatMetadataText(task));
                 closeContextMenu();
             }},
             { label: '', icon: '', separator: true, onClick: () => {} },
@@ -258,7 +258,7 @@ export function buildChatListContextMenuItems(ctx: ChatListContextMenuContext): 
         ...(isAdmitted ? [{ label: tr('chat.cancelScheduling'), icon: '🚫', onClick: () => handleUnadmit(taskId) }] : []),
         ...((isHeld || isAdmitted) ? [{ label: '', icon: '', separator: true, onClick: () => {} }] : []),
         { label: tr('chat.copyMetadata'), icon: '📋', onClick: () => {
-            if (task) void copyToClipboard(formatMetadataText(task));
+            if (task) void copyText(formatMetadataText(task));
             closeContextMenu();
         }},
         ...(isFrozen

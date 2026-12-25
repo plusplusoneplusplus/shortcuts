@@ -11,6 +11,7 @@ import { useState } from 'react';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { tr } from '../../i18n';
 import { Tr } from '../../i18n/Tr';
+import { copyText } from '../utils/format';
 
 export interface WorktreeChipProps {
     worktree: WorktreeMetadata;
@@ -54,13 +55,9 @@ export function WorktreeChip({
     const cleanupDisabled = !canCleanup || cleaningUp;
 
     async function copyPath() {
-        try {
-            await navigator.clipboard?.writeText(worktree.path);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-        } catch {
-            // Clipboard unavailable — no-op; the path is shown inline anyway.
-        }
+        if (!(await copyText(worktree.path))) return;
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
     }
 
     function handleCleanup() {

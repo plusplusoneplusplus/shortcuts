@@ -4,6 +4,7 @@
  * requests.
  */
 
+import { createHash } from 'crypto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     computeStorageKey,
@@ -54,14 +55,6 @@ function serve(handlers: Record<string, RpcHandler>) {
 }
 
 beforeEach(() => {
-    vi.stubGlobal('crypto', {
-        subtle: {
-            digest: vi.fn().mockImplementation(async () =>
-                new Uint8Array(32).fill(0xab).buffer
-            ),
-        },
-    });
-
     serve({});
     resetCloneRegistryForTests();
 });
@@ -88,28 +81,14 @@ describe('computeStorageKey', () => {
         expect(key).toHaveLength(64);
     });
 
-    it('encodes normal diff as repositoryId+oldRef+newRef+filePath', async () => {
-        const encoder = new TextEncoder();
-        const digestSpy = vi.mocked(crypto.subtle.digest);
-
-        await computeStorageKey(ctx);
-
-        expect(digestSpy).toHaveBeenCalledWith(
-            'SHA-256',
-            encoder.encode(ctx.repositoryId + ctx.oldRef + ctx.newRef + ctx.filePath),
-        );
+    it('hashes a normal diff as sha256(repositoryId+oldRef+newRef+filePath)', async () => {
+        const expected = createHash('sha256').update(ctx.repositoryId + ctx.oldRef + ctx.newRef + ctx.filePath, 'utf8').digest('hex');
+        expect(await computeStorageKey(ctx)).toBe(expected);
     });
 
-    it('encodes working-tree diff as repositoryId+filePath+"working-tree"', async () => {
-        const encoder = new TextEncoder();
-        const digestSpy = vi.mocked(crypto.subtle.digest);
-
-        await computeStorageKey(workingTreeCtx);
-
-        expect(digestSpy).toHaveBeenCalledWith(
-            'SHA-256',
-            encoder.encode(workingTreeCtx.repositoryId + workingTreeCtx.filePath + 'working-tree'),
-        );
+    it('hashes a working-tree diff as sha256(repositoryId+filePath+"working-tree")', async () => {
+        const expected = createHash('sha256').update(workingTreeCtx.repositoryId + workingTreeCtx.filePath + 'working-tree', 'utf8').digest('hex');
+        expect(await computeStorageKey(workingTreeCtx)).toBe(expected);
     });
 });
 

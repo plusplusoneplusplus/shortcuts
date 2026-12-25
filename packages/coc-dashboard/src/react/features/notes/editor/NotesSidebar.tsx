@@ -24,6 +24,7 @@ import {
 } from './NotesTreeExpansion';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 import { tr } from '../../../../i18n';
+import { copyText } from '../../../utils/format';
 
 /** Synthetic root node used when right-clicking empty space in the sidebar. */
 const ROOT_NODE: NoteTreeNode = { name: '', path: '', type: 'notebook' };
@@ -514,7 +515,7 @@ export function NotesSidebar({ workspaceId, selectedPath, onSelectPage, onNoteRe
     }, [deleteNode, onNoteDeleted]);
 
     const copyTextAndRestoreFocus = useCallback((text: string | null) => {
-        if (text !== null) void navigator.clipboard.writeText(text);
+        if (text !== null) void copyText(text);
         closeContextMenu();
         onRestoreEditorFocus?.();
     }, [closeContextMenu, onRestoreEditorFocus]);

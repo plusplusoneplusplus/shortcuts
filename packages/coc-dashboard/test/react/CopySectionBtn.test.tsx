@@ -7,19 +7,20 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import React from 'react';
 import { CopySectionBtn } from '../../src/react/ui/CopySectionBtn';
 
-// Mock copyToClipboard
+// Mock copyText
 vi.mock('../../src/react/utils/format', () => ({
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { copyToClipboard } from '../../src/react/utils/format';
+import { copyText } from '../../src/react/utils/format';
 
 describe('CopySectionBtn', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
 
-    it('calls copyToClipboard with the section markdown on click', async () => {
+    it('calls copyText with the section markdown on click', async () => {
         const md = '## My Section\n\nSome content here.';
         render(<CopySectionBtn sectionMarkdown={md} />);
         const btn = screen.getByTestId('section-copy-btn');
@@ -28,7 +29,7 @@ describe('CopySectionBtn', () => {
             fireEvent.click(btn);
         });
 
-        expect(copyToClipboard).toHaveBeenCalledWith(md);
+        expect(copyText).toHaveBeenCalledWith(md);
     });
 
     it('reverts to copy icon after timeout', async () => {

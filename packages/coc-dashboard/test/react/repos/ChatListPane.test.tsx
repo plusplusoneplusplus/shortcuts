@@ -34,7 +34,7 @@ import {
     getTaskModeKey,
     getTaskModeLabel,
 } from '../../../src/react/features/chat/ChatListPane';
-import { copyToClipboard } from '../../../src/react/utils/format';
+import { copyText } from '../../../src/react/utils/format';
 import { formatMetadataText } from '../../../src/react/features/chat/conversation/ConversationMetadataPopover';
 import { POINTER_CONTEXT_DRAG_MIME, SESSION_CONTEXT_DRAG_MIME } from '../../../src/react/features/chat/sessionContextDrag';
 import { readSessionContextDropPayloads } from '../../../src/react/features/chat/sessionContextDrop';
@@ -172,6 +172,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn(),
     copyToClipboard: vi.fn(),
     formatDuration: (ms: number) => `${Math.round(ms / 1000)}s`,
     formatRelativeTime: (d: string) => d,
@@ -1621,7 +1622,7 @@ describe('ChatListPane', () => {
                 renderPane({ running: [task] });
                 fireEvent.contextMenu(document.querySelector('[data-task-id="run-1"]')!);
                 fireEvent.click(screen.getByText(/Copy metadata/));
-                expect(copyToClipboard).toHaveBeenCalledWith(formatMetadataText(task));
+                expect(copyText).toHaveBeenCalledWith(formatMetadataText(task));
             });
 
             it('clicking "Pin to top" calls pinChat', () => {

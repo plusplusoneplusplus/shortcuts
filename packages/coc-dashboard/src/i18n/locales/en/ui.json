@@ -97,6 +97,8 @@
     "everySundayAtMidnight": "Every Sunday at midnight",
     "n1stOfMonthAtNoon": "1st of month at noon",
     "couldNotCopyToClipboard": "Could not copy to clipboard",
+    "clipboardNeedsHttpsUseBrowserPaste": "Not available over http. Use your browser's own Paste.",
+    "copyImageNeedsHttps": "Not available over http. Open CoC over https or localhost.",
     "clipboardImageWriteNotSupported": "Clipboard image write not supported",
     "fileReaderFailed": "FileReader failed",
     "running": "Running",

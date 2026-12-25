@@ -17,7 +17,7 @@ import { canvasIdOf, canvasTypeOf, chatIdOf, revisionOf, type CanvasDoc } from '
 import { useCocClient, useUnresolvedRemoteServer } from '../../repos/cloneRouting';
 import { RemoteServerPending } from './components/RemoteServerPending';
 import { ContextMenu, type ContextMenuItem } from '../../tasks/comments/ContextMenu';
-import { copyImageToClipboard } from '../../utils/format';
+import { copyImageToClipboard, isInsecureContext } from '../../utils/format';
 import { ToastContext } from '../../contexts/ToastContext';
 import { isKustoEnabled } from '../../utils/config';
 import { canvasKind, saveStatusLabel, type ViewMode } from './canvas-panel-model';
@@ -228,6 +228,7 @@ function CanvasPanelBody({
     const imageMenuItems = useMemo((): ContextMenuItem[] => [{
         label: tr('canvas.copyImage'),
         icon: '🖼️',
+        ...(isInsecureContext() ? { disabled: true, title: tr('ui.copyImageNeedsHttps') } : {}),
         onClick: async () => {
             if (!imageMenu) return;
             try {

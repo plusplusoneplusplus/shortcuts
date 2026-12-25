@@ -6,9 +6,9 @@ import type { GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-shared
 import { RailOutgoingCommits } from '../../../src/react/features/repo-detail/RailOutgoingCommits';
 import { RailHoverPreview } from '../../../src/react/features/repo-detail/RailHoverPreview';
 import { TOOLTIP_SHOW_DELAY_MS, TOOLTIP_HIDE_DELAY_MS } from '../../../src/react/features/git/commits/useCommitListGestures';
-import { copyToClipboard } from '../../../src/react/utils/format';
+import { copyText } from '../../../src/react/utils/format';
 
-vi.mock('../../../src/react/utils/format', () => ({ copyToClipboard: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../src/react/utils/format', () => ({ copyText: vi.fn().mockResolvedValue(true) }));
 const commit: GitCommit = {
     hash: 'a'.repeat(40), shortHash: 'aaaaaaaa', subject: 'Outgoing subject', body: 'Full description',
     author: 'Owner author', authorEmail: 'owner@example.test', date: '2026-10-01T12:00:00.000Z', parentHashes: ['b'.repeat(40)],
@@ -88,7 +88,7 @@ describe('outgoing commit info in Sync preview', () => {
         fireEvent.pointerDown(copy);
         fireEvent.mouseDown(copy);
         await act(async () => fireEvent.click(copy));
-        expect(copyToClipboard).toHaveBeenCalledWith(commit.hash);
+        expect(copyText).toHaveBeenCalledWith(commit.hash);
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(onOpen).not.toHaveBeenCalled();
         expect(listCommits).toHaveBeenCalledExactlyOnceWith('member', { limit: 50, skip: undefined, refresh: true });

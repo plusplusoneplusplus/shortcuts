@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { type RepoEventTrigger, type ScheduleEventsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui';
-import { copyToClipboard, formatRelativeTime } from '../../utils/format';
+import { formatRelativeTime, copyText } from '../../utils/format';
 import { getApiBase } from '../../utils/config';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getCocClientFor } from '../../api/cocClient';
@@ -116,7 +116,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
     }, [client, workspaceId, schedule.id, onChanged]);
 
     const copy = (key: string, text: string) => {
-        void copyToClipboard(text).then(() => setCopied(key));
+        void copyText(text).then(ok => { if (ok) setCopied(key); });
     };
 
     const fireUrl = schedule.api || token ? buildFireUrl(client.schedules.firePath(workspaceId, schedule.id)) : '';

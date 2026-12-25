@@ -38,6 +38,7 @@ import {
 } from '../../../repos/workspacesWithRemote';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 import { tr } from '../../../../i18n';
+import { copyText } from '../../../utils/format';
 
 function basename(p: string): string {
     const normalized = p.replace(/\\/g, '/');
@@ -401,14 +402,11 @@ export function SourceCanvasPanel({
         || !!repoChip;
 
     const handleCopy = useCallback(() => {
-        const clip = navigator.clipboard;
-        if (!clip?.writeText) { return; }
-        void clip.writeText(effectiveFullPath)
-            .then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-            })
-            .catch(() => { /* clipboard unavailable */ });
+        void copyText(effectiveFullPath).then(ok => {
+            if (!ok) return;
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+        });
     }, [effectiveFullPath]);
 
     const handleReveal = useCallback(() => {

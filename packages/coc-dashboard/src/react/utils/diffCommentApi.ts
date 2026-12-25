@@ -6,6 +6,7 @@
  * without depending on a single DiffCommentContext at hook construction time.
  */
 
+import { sha256Hex } from '@plusplusoneplusplus/coc-shared/git/sha256';
 import type { CocClient } from '../api/coc-client';
 import type { DiffComment, DiffCommentContext } from '../../comments/diff-comment-types';
 import type { UpdateDiffCommentRequest } from '../features/git/hooks/useDiffComments';
@@ -25,11 +26,8 @@ export async function computeStorageKey(ctx: DiffCommentContext): Promise<string
         ctx.newRef === 'working-tree'
             ? ctx.repositoryId + ctx.filePath + 'working-tree'
             : ctx.repositoryId + ctx.oldRef + ctx.newRef + ctx.filePath;
-    const data = new TextEncoder().encode(input);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(hashBuffer))
-        .map(b => b.toString(16).padStart(2, '0'))
-        .join('');
+    // Not crypto.subtle: it is missing on plain-http pages that are not localhost.
+    return sha256Hex(input);
 }
 
 // ── Fetch helpers ──

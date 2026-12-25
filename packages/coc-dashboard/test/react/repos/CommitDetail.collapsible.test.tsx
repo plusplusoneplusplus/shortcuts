@@ -83,6 +83,7 @@ vi.mock('../../../src/react/features/git/commits/CommitChatPanel', () => ({
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
     formatRelativeTime: (d: string) => d,
 }));

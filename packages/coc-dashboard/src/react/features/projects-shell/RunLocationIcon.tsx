@@ -23,6 +23,7 @@ import { formatStepDuration, type StartupRow, type ThreadStartupTimes } from '..
 import { getHostname } from '../../utils/config';
 import type { ShellProject } from './projectsModel';
 import { tr } from '../../../i18n';
+import { copyText } from '../../utils/format';
 
 export type RunLocationKind = 'local' | 'local-sandbox' | 'remote' | 'remote-sandbox';
 
@@ -106,14 +107,10 @@ function CopyBranchButton({ branch }: { branch: string }) {
     const timer = useRef<number | undefined>(undefined);
     useEffect(() => () => window.clearTimeout(timer.current), []);
     const copy = async () => {
-        try {
-            await navigator.clipboard?.writeText(branch);
-            setCopied(true);
-            window.clearTimeout(timer.current);
-            timer.current = window.setTimeout(() => setCopied(false), 1500);
-        } catch {
-            // Clipboard unavailable: the branch is selectable text in the card.
-        }
+        if (!(await copyText(branch))) return;
+        setCopied(true);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setCopied(false), 1500);
     };
     return (
         <button type="button" onClick={copy} data-testid="run-location-copy-branch"

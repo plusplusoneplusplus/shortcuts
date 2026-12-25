@@ -1443,6 +1443,7 @@
     "dictate": "听写",
     "labelTranscribedOnThisMachine": "{{label}}（在本机转写）",
     "transcriptionFailed": "转写失败",
+    "microphoneNeedsHttps": "http 下不可用。麦克风需要 https 或 localhost。",
     "microphoneAccessIsNotAvailableHere": "此处无法使用麦克风。",
     "microphoneAccessWasDeniedAllowIt": "麦克风访问被拒绝。请在系统设置中允许后重试。",
     "countFilesChanged_other": "已更改 {{count}} 个文件",

@@ -4,7 +4,7 @@ import React, { useState, useCallback } from 'react';
 import { TruncatedPath } from '../../../ui';
 import { ContextMenu } from '../../../tasks/comments/ContextMenu';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText } from '../../../utils/format';
 import { writePointerContextDragData, type GitFileContextDragPayload } from '../../chat/sessionContextDrag';
 import { tr } from '../../../../i18n';
 
@@ -198,13 +198,13 @@ function buildCopyPathMenuItems(filePath: string, repoRoot?: string): ContextMen
     return [
         {
             label: tr('git.copyRelativePath'),
-            onClick: () => { copyToClipboard(filePath); },
+            onClick: () => { void copyText(filePath); },
         },
         {
             label: tr('git.copyAbsolutePath'),
             disabled: !repoRoot,
             onClick: () => {
-                if (repoRoot) copyToClipboard(buildAbsolutePath(repoRoot, filePath));
+                if (repoRoot) void copyText(buildAbsolutePath(repoRoot, filePath));
             },
         },
     ];

@@ -54,21 +54,68 @@ export function escapeHtml(str: string | null | undefined): string {
     return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export async function copyToClipboard(text: string): Promise<void> {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        return navigator.clipboard.writeText(text);
-    }
+/** Fired on `window` when a copy fails, so the app shell can show one small error for every copy button. */
+export const COPY_FAILED_EVENT = 'coc:copy-failed';
+
+function copyWithHiddenField(text: string): boolean {
+    if (typeof document === 'undefined' || typeof document.execCommand !== 'function') return false;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const ta = document.createElement('textarea');
     ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.setAttribute('aria-hidden', 'true');
     ta.style.position = 'fixed';
     ta.style.left = '-9999px';
+    ta.style.opacity = '0';
     document.body.appendChild(ta);
     try {
+        ta.focus({ preventScroll: true });
         ta.select();
-        if (!document.execCommand('copy')) throw new Error(tr('ui.couldNotCopyToClipboard'));
+        ta.setSelectionRange(0, text.length);
+        return document.execCommand('copy');
+    } catch {
+        return false;
     } finally {
         document.body.removeChild(ta);
+        previous?.focus?.({ preventScroll: true });
     }
+}
+
+/**
+ * Copy text to the clipboard and say whether it worked. Uses `navigator.clipboard` when it exists. It is missing on
+ * plain-http pages that are not localhost, so there it copies through a hidden text field and
+ * `document.execCommand('copy')`, which works inside a click. Never throws. On failure it fires
+ * {@link COPY_FAILED_EVENT} unless `quiet` is set (use that when the caller shows its own error).
+ */
+export async function copyText(text: string, options: { quiet?: boolean } = {}): Promise<boolean> {
+    let ok = false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+        } catch {
+            ok = copyWithHiddenField(text);
+        }
+    } else {
+        ok = copyWithHiddenField(text);
+    }
+    if (!ok && !options.quiet && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(COPY_FAILED_EVENT));
+    }
+    return ok;
+}
+
+/**
+ * True on a plain-http page that is not localhost. Browsers hide the clipboard-read API and image copy there, and
+ * no fallback exists for them.
+ */
+export function isInsecureContext(): boolean {
+    return typeof window !== 'undefined' && window.isSecureContext === false;
+}
+
+/** Same as {@link copyText}, but rejects when copying fails. */
+export async function copyToClipboard(text: string): Promise<void> {
+    if (!(await copyText(text, { quiet: true }))) throw new Error(tr('ui.couldNotCopyToClipboard'));
 }
 
 /**

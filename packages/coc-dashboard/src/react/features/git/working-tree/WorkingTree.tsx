@@ -8,7 +8,7 @@ import { useCommitContextOwner } from '../../chat/gitCommitContext';
 import { createWorkingTreeFileContextPayload, gitFileContextScopeError } from '../../chat/gitFileContext';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { Button, Dialog, Spinner } from '../../../ui';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText } from '../../../utils/format';
 import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { FlatFileList, FileTreeView, buildFileTree, compactFolders, STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
 import type { FileChange, FileNode } from '../diff/FileTree';
@@ -174,7 +174,8 @@ function FileActions({
 
     const handleCopyPath = (e: React.MouseEvent) => {
         e.stopPropagation();
-        copyToClipboard(change.filePath).then(() => {
+        void copyText(change.filePath).then(ok => {
+            if (!ok) return;
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         });

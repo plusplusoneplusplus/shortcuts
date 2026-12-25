@@ -6,7 +6,7 @@
  */
 
 import { useEffect } from 'react';
-import { copyToClipboard } from '../../utils/format';
+import { copyText, copyToClipboard } from '../../utils/format';
 import { tr } from '../../../i18n';
 
 /**
@@ -147,10 +147,10 @@ function handleTableCopy(btn: HTMLElement): void {
         .replace(/&quot;/g, '"')
         .replace(/&amp;/g, '&');
 
-    if (!navigator.clipboard?.writeText) return;
-    navigator.clipboard.writeText(decoded).then(() => {
+    void copyText(decoded).then(ok => {
+        if (!ok) return;
         const original = btn.textContent;
         btn.textContent = '\u2713 Copied';
         setTimeout(() => { btn.textContent = original; }, 1500);
-    }).catch(() => { /* clipboard write failed silently */ });
+    });
 }

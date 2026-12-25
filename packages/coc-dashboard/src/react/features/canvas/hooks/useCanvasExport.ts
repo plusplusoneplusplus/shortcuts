@@ -14,6 +14,7 @@ import { exportCanvasAsHtml, type ExportableCanvas } from '../html-export/export
 import { createHtmlExportDeps } from '../html-export/htmlExportDeps';
 import { notesFiles } from '../../notes/notesFiles';
 import { tr } from '../../../../i18n';
+import { copyToClipboard } from '../../../utils/format';
 
 const EXPORT_STATUS_MS = 2500;
 
@@ -25,7 +26,7 @@ export interface CanvasExportDeps {
 }
 
 export function browserCopyText(text: string): Promise<void> {
-    return navigator.clipboard.writeText(text);
+    return copyToClipboard(text);
 }
 
 export function browserDownloadBlob(blob: Blob, filename: string): void {

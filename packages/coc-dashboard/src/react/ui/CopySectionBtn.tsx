@@ -1,7 +1,7 @@
 /** CopySectionBtn — small copy button shown on hover next to H2/H3 headings. */
 
 import React, { useState, useCallback } from 'react';
-import { copyToClipboard } from '../utils/format';
+import { copyText } from '../utils/format';
 import { tr } from '../../i18n';
 
 interface CopySectionBtnProps {
@@ -14,12 +14,9 @@ export function CopySectionBtn({ sectionMarkdown }: CopySectionBtnProps) {
 
     const handleCopy = useCallback(async (e: React.MouseEvent) => {
         e.stopPropagation();
-        try {
-            await copyToClipboard(sectionMarkdown);
+        if (await copyText(sectionMarkdown)) {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
-        } catch (err) {
-            console.error('Section copy failed:', err);
         }
     }, [sectionMarkdown]);
 

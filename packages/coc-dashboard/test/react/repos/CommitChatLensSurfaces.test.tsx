@@ -159,6 +159,7 @@ vi.mock('../../../src/react/shared/ResolveContextDialog', () => ({
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
+    copyText: vi.fn().mockResolvedValue(true),
     copyToClipboard: vi.fn().mockResolvedValue(undefined),
     formatRelativeTime: (value: string) => value,
 }));

@@ -11,7 +11,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
-import { copyToClipboard } from '../../../utils/format';
+import { copyText, isInsecureContext } from '../../../utils/format';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { tr } from '../../../../i18n';
 
@@ -151,11 +151,7 @@ export function useTerminalClipboard({
         const selection = term.getSelection() ?? '';
         // Never clear the clipboard when there is nothing selected.
         if (selection.length === 0) return;
-        try {
-            await copyToClipboard(selection);
-        } catch {
-            // Silent, like a normal terminal.
-        }
+        await copyText(selection);
     }, [getTerminal]);
 
     const copyAll = useCallback(async () => {
@@ -163,11 +159,7 @@ export function useTerminalClipboard({
         if (!term) return;
         const text = readTerminalBuffer(term);
         if (text.length === 0) return;
-        try {
-            await copyToClipboard(text);
-        } catch {
-            // Silent.
-        }
+        await copyText(text);
     }, [getTerminal]);
 
     const paste = useCallback(async () => {
@@ -220,7 +212,12 @@ export function buildTerminalContextMenuItems(
 ): ContextMenuItem[] {
     return [
         { label: tr('common.copy'), disabled: !opts.hasSelection, onClick: () => { void actions.copySelection(); } },
-        { label: tr('terminal.paste'), onClick: () => { void actions.paste(); } },
+        {
+            label: tr('terminal.paste'),
+            // Reading the clipboard needs https or localhost; the browser's own Paste still works.
+            ...(isInsecureContext() ? { disabled: true, title: tr('ui.clipboardNeedsHttpsUseBrowserPaste') } : {}),
+            onClick: () => { void actions.paste(); },
+        },
         { label: tr('terminal.copyAllOutput'), onClick: () => { void actions.copyAll(); } },
         { label: tr('terminal.selectAll'), onClick: () => actions.selectAll() },
         { label: '', separator: true, onClick: () => {} },
