@@ -961,9 +961,6 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node");
-                        if stores.teams_chats.is_none() {
-                            eprintln!("[coc-server] {}", without_node::NO_CHAT_APPS);
-                        }
                         let missing = missing();
                         if !missing.is_empty() {
                             eprintln!(
