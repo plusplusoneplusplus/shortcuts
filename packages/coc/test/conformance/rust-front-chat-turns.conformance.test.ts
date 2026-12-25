@@ -667,6 +667,28 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(JSON.stringify(seen)).toContain('steered: hurry up');
     }, 60_000);
 
+    it('fails when a message gets no answer', async () => {
+        const seen = await same(async host => {
+            const id = await host.create('say nothing');
+            await host.settled(id, 'failed', 1);
+            return [words(host, id), host.chat(id).error];
+        });
+        expect(seen[1]).toContain('No response was returned');
+    }, 60_000);
+
+    it('fails when a message into the running turn gets no answer', async () => {
+        const seen = await same(async host => {
+            const id = await host.create('please wait');
+            await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
+            await host.client(ChatService).sendMessage({ chatId: id, text: 'say nothing', workspaceId: REPO, delivery: DeliveryMode.STEER });
+            await until(() => expect(host.chat(id).status).toBe('failed'));
+            await until(() => expect(host.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]));
+            return [words(host, id), host.chat(id).error];
+        });
+        expect(seen[1]).toContain('No response was returned');
+        expect(JSON.stringify(seen[0])).toContain('say nothing');
+    }, 60_000);
+
     it('posts a question, and its answer starts the next turn', async () => {
         const seen = await same(async host => {
             const id = await host.create(`call tool ask_user ${JSON.stringify({ questions: [{ question: 'Which color?', type: 'select', options: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }] }] })}`);
@@ -1379,7 +1401,7 @@ describe.skipIf(why !== undefined).each([
         expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
         const next = await host.create('hello', ChatMode.AUTOPILOT);
         await until(() => expect(host.chat(next)?.status).toBe('completed'));
-        await host.settled(id, 'failed', 2);
+        await host.settled(id, 'failed', 1);
         expect(host.turns(id)[1].streaming).toBeFalsy();
     }, 60_000);
 });
