@@ -7,7 +7,9 @@ use std::sync::Arc;
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
-use coc_native_core::store::process_ops::{get_workspaces_json, register_workspace_json};
+use coc_native_core::store::process_ops::{
+    get_workspaces_json, register_workspace_json, update_workspace_json,
+};
 use coc_server::own_answers::OwnAnswers;
 use coc_server::rpc::{self, Upstream};
 use coc_server::services::pull_request_actions::pull_request_scope;
@@ -220,4 +222,31 @@ async fn the_providers_are_listed_and_their_install_is_followed() {
         let next = setup.ask("provider-install", json!({ "provider": "claude" })).await;
         assert_eq!(next["status"], plan);
     }
+}
+
+#[tokio::test]
+async fn a_repos_mcp_servers_are_listed_with_their_state() {
+    // Freehand's sign-ins are not CoC's to read.
+    let setup = setup(json!({ "defaultProvider": "freehand" })).await;
+    let folder = setup.dir.path().join("repo").join(".vscode");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mine = json!({ "type": "http", "url": "http://127.0.0.1:1/mcp" });
+    std::fs::write(folder.join("mcp.json"), json!({ "servers": { "mine": mine } }).to_string())
+        .unwrap();
+    // Only it is connected to, not what this computer's user has.
+    let database = setup.stores.chats.as_ref().unwrap().get().unwrap();
+    let only = json!({ "enabledMcpServers": ["mine"] }).to_string();
+    update_workspace_json(&database, "r", &only, &["enabledMcpServers".to_owned()]).unwrap();
+    for (discover, status) in [(false, "unknown"), (true, "err")] {
+        let asked = json!({
+            "kinds": ["EXTENSION_KIND_MCP_SERVER"], "repoId": "r", "discoverTools": discover,
+        });
+        let listed = setup.call("ExtensionService/ListExtensions", asked).await.unwrap();
+        let all = listed["extensions"].as_array().unwrap();
+        let mine = all.iter().find(|server| server["name"] == "mine").unwrap();
+        assert_eq!(mine["mcp"]["status"], status, "{mine}");
+        assert_eq!(mine["mcp"]["discoveryError"].is_string(), discover);
+    }
+    let setup = setup.ask("mcp-sign-in", json!({ "launch": true })).await;
+    assert_eq!((&setup["copilot"], setup.get("launch")), (&json!(false), None));
 }

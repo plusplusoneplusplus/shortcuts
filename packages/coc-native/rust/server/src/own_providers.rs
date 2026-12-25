@@ -33,6 +33,7 @@ use crate::one_shot::{OneShots, Question, Reply, STUCK};
 use crate::own_pages::installed;
 use crate::services::sandbox_service::{blocking, read_records};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
 
 /// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
 const CLAUDE_VERSION: &str = "0.3.327";
@@ -156,13 +157,17 @@ impl OwnProviders {
         }
     }
 
+    pub(crate) fn default_provider(&self) -> Result<String, String> {
+        Ok(match self.config()?.prop("defaultProvider") {
+            Js::Str(name) if label(&name).is_ok() => name,
+            _ => "copilot".to_owned(),
+        })
+    }
+
     /// `agent-providers`: every provider, whether it is on and its tool there;
     /// with `check` also the tools of those that are off.
     pub fn all(&self, config_file: &str, check: bool) -> Result<Value, String> {
-        let default = match self.config()?.prop("defaultProvider") {
-            Js::Str(name) if label(&name).is_ok() => name,
-            _ => "copilot".to_owned(),
-        };
+        let default = self.default_provider()?;
         let provider = |id: &str| {
             let on = self.enabled(id)?;
             let found = self.launch(id).and_then(|launch| launch);
@@ -261,6 +266,21 @@ impl OwnProviders {
         Ok(json!({ "transport": "sdk", "launch": launch }))
     }
 
+    /// `prompt-completion`: the default agent, and with `launch` how its tool
+    /// starts. No agent for Freehand, which only Node can ask.
+    pub fn completes_prompts(&self, launch: bool) -> Result<Value, String> {
+        let provider = known_provider(&self.config()?.prop("defaultProvider")).unwrap_or("copilot");
+        if provider == "freehand" {
+            return Ok(json!({}));
+        }
+        if !launch {
+            return Ok(json!({ "provider": provider }));
+        }
+        let launch = self.launch(provider)?;
+        let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+        Ok(json!({ "provider": provider, "launch": launch }))
+    }
+
     /// The answer of `provider`'s model, outside any chat and with no tools of
     /// the user's.
     pub async fn ask(&self, provider: &str, question: &Question) -> Result<Reply, String> {
@@ -306,7 +326,7 @@ impl OwnProviders {
 
     /// How the provider's tool starts, or why it can't. The outer error is for
     /// one that is never started here.
-    fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
+    pub(crate) fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
         Ok(match provider {
             "copilot" => CliSettings::in_folder(&self.dist)
                 .ok_or_else(|| "the home folder is not known".to_owned())
@@ -419,7 +439,7 @@ fn claude_packages() -> Result<Vec<String>, String> {
 }
 
 /// `process.platform`.
-fn platform() -> &'static str {
+pub(crate) fn platform() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",

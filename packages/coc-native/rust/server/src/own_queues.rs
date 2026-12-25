@@ -104,6 +104,16 @@ struct State {
     global: Map<String, Value>,
 }
 
+/// The queue of a task.
+enum Place {
+    /// The Global workspace's, when it names no folder and no workspace.
+    Global,
+    /// That of its repo first, and at last that of this process's folder.
+    Here,
+    /// This one, whatever the task names.
+    Queue(u64),
+}
+
 /// A repo as it is registered.
 struct Workspace {
     id: String,
@@ -153,7 +163,18 @@ impl OwnQueues {
     /// Queue a task that is checked and prepared; its id, or why its queue
     /// refused it.
     pub async fn add(&self, task: Js) -> Result<Result<String, String>, String> {
-        self.blocking(move |inner| inner.add(task, false)).await
+        self.blocking(move |inner| inner.add(task, Place::Global)).await
+    }
+
+    /// Queue the task of a Ralph session, in the queue `queue` or that of its
+    /// repo, as [`Self::add`] does.
+    pub(crate) async fn add_ralph(
+        &self,
+        task: Js,
+        queue: Option<u64>,
+    ) -> Result<Result<String, String>, String> {
+        let place = queue.map_or(Place::Here, Place::Queue);
+        self.blocking(move |inner| inner.add(task, place)).await
     }
 
     /// `schedule-task` `{task}`: queue the task of a schedule's run as coc's
@@ -163,7 +184,7 @@ impl OwnQueues {
     async fn schedule_task(&self, body: &Value) -> Answer {
         let task = body["task"].as_str().and_then(Js::parse);
         let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
-        let queued = self.blocking(move |inner| inner.add(task, true)).await;
+        let queued = self.blocking(move |inner| inner.add(task, Place::Here)).await;
         Ok(Some(match queued.and_then(|queued| queued) {
             Ok(id) => json!({ "id": id }),
             Err(error) => json!({ "error": error }),
@@ -551,24 +572,28 @@ impl Inner {
         })))
     }
 
-    /// The queue is that of the task's folder, else of its workspace, else the
-    /// Global workspace's. One that is `scheduled` goes by its repo first, and
-    /// at last to this process's folder.
-    fn add(&self, mut task: Js, scheduled: bool) -> Result<Result<String, String>, String> {
+    /// The queue is that of the task's folder, else of its workspace, else as
+    /// `place` says.
+    fn add(&self, mut task: Js, place: Place) -> Result<Result<String, String>, String> {
         let database = self.database()?;
         let mut payload = task.prop("payload");
         let mut state = self.lock();
         let all = self.workspaces(&mut state)?;
         let root_of = |id: &str| all.iter().find(|w| w.id == id).map(|w| w.root.clone());
         let folder = js_trim(text(&payload, "workingDirectory")).to_owned();
-        let repo = scheduled.then(|| root_of(text(&task, "repoId"))).flatten();
-        let root = if !folder.is_empty() {
+        let here = matches!(place, Place::Here);
+        let repo = here.then(|| root_of(text(&task, "repoId"))).flatten();
+        let root = if let Place::Queue(queue) = place {
+            let at = usize::try_from(queue).ok().and_then(|queue| queue.checked_sub(1));
+            let folder = at.and_then(|at| state.folders.get(at));
+            folder.ok_or_else(|| format!("there is no queue {queue}"))?.clone()
+        } else if !folder.is_empty() {
             repo.unwrap_or(folder)
         } else if let Some(root) = root_of(js_trim(text(&payload, "workspaceId"))) {
             payload.set("workingDirectory", Js::str(&*root));
             task.set("payload", payload.clone());
             root
-        } else if scheduled {
+        } else if here {
             repo.unwrap_or_else(cwd)
         } else {
             root_of(GLOBAL_WORKSPACE).ok_or("the Global workspace is missing")?

@@ -9,7 +9,8 @@
 //! [`crate::own_chat_ends`], what shortens its history in
 //! [`crate::own_chat_histories`], the user's answers to posted questions in
 //! [`crate::own_questions`], the other changes to a chat in
-//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
+//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`]. The
+//! MCP servers and signing in to them are in [`crate::own_mcp_servers`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -36,6 +37,7 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::agent_tools::Machines;
+use crate::canvas_extensions::WipeHold;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::AccountScope;
@@ -46,9 +48,12 @@ use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
+use crate::own_comments;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
+use crate::own_phones::OwnPhones;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
@@ -57,6 +62,7 @@ use crate::own_schedules::OwnSchedules;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
+use crate::rpc::Upstream;
 use crate::running_work::head;
 use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
@@ -65,6 +71,7 @@ use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
 use crate::turn_context::TurnPlaces;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
@@ -97,6 +104,8 @@ pub struct OwnAnswers {
     calls: Registry,
     /// The calls this process serves, known once it does.
     pub(crate) served: Arc<OnceLock<Registry>>,
+    /// Where this process answers for the Node server, known once it does.
+    pub(crate) here: OnceLock<Upstream>,
     pub(crate) data_dir: String,
     config_file: String,
     identity: String,
@@ -108,19 +117,22 @@ pub struct OwnAnswers {
     build: Build,
     git_roots: Option<GitRoots>,
     pub(crate) queues: Option<OwnQueues>,
-    pub(crate) turn_tools: OwnTurnTools,
+    pub(crate) turn_tools: Arc<OwnTurnTools>,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
     /// What the pages' services ask.
     pages: Option<OwnPages>,
+    mcp_servers: Option<OwnMcpServers>,
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
     schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
-    places: TurnPlaces,
+    pub(crate) places: TurnPlaces,
     /// Held while [`Self::hear_of_clones`] works.
     clones_heard: tokio::sync::Mutex<()>,
+    /// Keeps the canvases closed while an import deletes all data.
+    importing: tokio::sync::Mutex<Option<WipeHold>>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     pub(crate) ends: Option<ChatEnds>,
@@ -133,6 +145,7 @@ pub struct OwnAnswers {
     restart: Notify,
     /// For the pages' browsers and the server's own.
     pub(crate) browser: OwnBrowser,
+    phones: OwnPhones,
     pub(crate) canvases: Option<OwnCanvases>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -158,14 +171,14 @@ impl OwnAnswers {
             changes.clone(),
             (data_dir.clone(), identity.clone()),
         );
-        let turn_tools = OwnTurnTools::new(
+        let turn_tools = Arc::new(OwnTurnTools::new(
             stores.clone(),
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
             served.clone(),
             sandboxes.clone(),
-        );
+        ));
         let places = TurnPlaces::new(&stores, &data_dir, changes.clone());
         let queues = OwnQueues::new(&stores, &data_dir, queues);
         Ok(Self {
@@ -180,7 +193,6 @@ impl OwnAnswers {
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
-            turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
@@ -189,14 +201,25 @@ impl OwnAnswers {
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
             clones_heard: Default::default(),
+            importing: Default::default(),
+            here: OnceLock::new(),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
             peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
-            canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
+            phones: OwnPhones::new(&stores, identity.clone()),
+            canvases: OwnCanvases::new(
+                &stores,
+                providers.clone(),
+                turn_tools.clone(),
+                data_dir.clone(),
+                dist,
+            ),
+            mcp_servers: OwnMcpServers::new(&stores, providers.clone(), served.clone(), &data_dir),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
+            turn_tools,
             providers,
             identity,
             restart: Notify::new(),
@@ -226,6 +249,11 @@ impl OwnAnswers {
             Some(peers) => peers.open().await,
             None => Ok(()),
         }
+    }
+
+    /// Open the ways in for phones to this server, which listens on `port`.
+    pub async fn open_phones(&self, port: u16) -> Result<(), String> {
+        self.phones.open(&self.data_dir, &self.host, port).await
     }
 
     /// Get what is JavaScript going, which `node` runs: the chats' canvas
@@ -345,6 +373,7 @@ impl OwnAnswers {
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "schedule-context" => self.schedule_context(body).await?,
+            "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
@@ -364,6 +393,7 @@ impl OwnAnswers {
                 };
                 self.browser.chat(body, root).await
             }
+            "pairing-door" => self.phones.door(&body["mode"]).await,
             "canvas-extension-folders" => self.canvases.as_ref()?.folders(body).await,
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
@@ -377,6 +407,18 @@ impl OwnAnswers {
             "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
+            "kusto-run" => self.turn_tools.kusto_run(body).await,
+            "terminal-launch" => self.default_agent(),
+            "prompt-completion" => self.providers.completes_prompts(body["launch"] == true),
+            "comments-ask-ai" => {
+                let (transforms, here) = (self.stores.transforms.as_ref()?, self.here.get()?);
+                Ok(own_comments::ask_ai(transforms, here, body["prompt"].as_str()?).await)
+            }
+            "comments-resolve-chat" => {
+                let added = self.queue("queue-add", &own_comments::resolve_task(body)?).await?;
+                Ok(own_comments::resolve_started(added))
+            }
+            "page-comments-send" => own_comments::send_page(self.served.get(), body).await,
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
             "agent-launch" => Ok(self.providers.agent_launch(body)),
@@ -417,6 +459,13 @@ impl OwnAnswers {
                 let config = self.stores.settings.as_ref()?.snapshot()?.config;
                 Ok(json!(config.prop("cron").prop("enabled") == Js::Bool(true)))
             }
+            "import-begin" => self.import_begins().await,
+            "import-wiped" => {
+                self.importing.lock().await.take();
+                self.hear(name, body).await;
+                Ok(json!({}))
+            }
+            "import-end" => self.import_ends(body).await,
             "wipe-end" => {
                 self.hear(name, body).await;
                 Ok(json!({}))
@@ -442,10 +491,14 @@ impl OwnAnswers {
             _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
                 return self.chat_apps.answer(name, body).await;
             }
+            _ if name.starts_with("ralph-") => return self.ralph(name, body).await,
             _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
+            }
+            _ if name.starts_with("mcp-s") => {
+                return self.mcp_servers.as_ref()?.answer(name, body).await;
             }
             _ => {
                 if let Some(pages) = &self.pages {
@@ -465,6 +518,46 @@ impl OwnAnswers {
         if self.places.clones.took_new() {
             self.hear("repo-changed", &json!({})).await;
         }
+    }
+
+    /// Before an import deletes all data: close the canvases and empty the
+    /// queues, whose changes are stored by then.
+    async fn import_begins(&self) -> Result<Value, String> {
+        let closed = match &self.stores.canvas_extensions {
+            Some(canvases) => Some(canvases.hold_for_wipe().await?),
+            None => None,
+        };
+        if let Some(queues) = &self.queues {
+            queues.reset().await?;
+        }
+        *self.importing.lock().await = closed;
+        Ok(json!({}))
+    }
+
+    /// The data is back, or the import failed; `queueError` says why the queues
+    /// could not be read again.
+    async fn import_ends(&self, body: &Value) -> Result<Value, String> {
+        self.importing.lock().await.take();
+        let read = match &self.queues {
+            Some(queues) if body["mode"] == "replace" => queues.read_again().await,
+            _ => Ok(()),
+        };
+        let ids = |key: &str| {
+            let ids = body[key].as_array().into_iter().flatten();
+            ids.filter_map(|id| id.as_str().map(str::to_owned)).collect::<Vec<_>>()
+        };
+        for repo in ids("repoIds") {
+            let saved = json!({ "workspaceId": repo, "sync": "changed" });
+            self.hear("repo-settings-saved", &saved).await;
+        }
+        self.hear("import-end", body).await;
+        // A repo that was there before may have other schedules now.
+        if let (Some(schedules), Ok(repos)) = (&self.schedules, self.repos(Vec::new()).await) {
+            for repo in repos {
+                schedules.changed(&repo.id).await;
+            }
+        }
+        Ok(json!({ "queueError": read.err() }))
     }
 
     /// What follows from the answer to `turn-context`.
@@ -651,6 +744,19 @@ impl OwnAnswers {
         Some(answer)
     }
 
+    /// `terminal-launch`: the agent of a new terminal, and this process's folder.
+    fn default_agent(&self) -> Result<Value, String> {
+        let config = self.stores.settings.as_ref().and_then(|live| live.snapshot());
+        let config = config.ok_or("the settings are not open here")?.config;
+        if config.prop("features").prop("autoAgentProviderRouting") == Js::Bool(true) {
+            let error = "this CoC server runs without Node, which picking an agent still needs";
+            return Ok(json!({ "error": error }));
+        }
+        let provider = known_provider(&config.prop("defaultProvider")).unwrap_or("copilot");
+        let folder = std::env::current_dir().map_err(|error| error.to_string())?;
+        Ok(json!({ "known": { "provider": provider, "folder": folder } }))
+    }
+
     /// The models of a new chat's provider, or null when they aren't known or
     /// the provider is picked later: then the turn finds out what it has.
     async fn new_chat_models(&self, settings: &Value, body: &Value) -> Value {
@@ -689,6 +795,10 @@ impl OwnAnswers {
             self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
             return true;
         }
+        if name == "pairing-idle" {
+            self.phones.idle().await;
+            return true;
+        }
         if let ("chat-deleted", Some(chat)) = (name, body["chat"].as_str()) {
             self.browser.deleted(chat).await;
         }
@@ -701,7 +811,7 @@ impl OwnAnswers {
             }
         }
         let accounts = name == "accounts-changed";
-        let folders = ["repo-changed", "project-changed", "wipe-end"].contains(&name);
+        let folders = ["repo-changed", "project-changed", "import-end", "wipe-end"].contains(&name);
         if accounts || folders {
             self.refresh_git_roots().await;
         }

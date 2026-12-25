@@ -1,9 +1,8 @@
 //! A start without Node (`without_node`): find the data folder and the config
 //! file, and open the stores there, which Node's first calls do otherwise.
 //!
-//! Stores that need more than the folder (the phones' ports, terminals, ...)
-//! stay closed, and each call to them says so. The questions that only need
-//! the folder are answered by [`OwnAnswers`].
+//! Stores that need more than the folder open later; [`OwnAnswers`] answers
+//! the questions that only need the folder.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -161,6 +160,7 @@ pub async fn open(
         tokio::spawn(start_chores::plugin_updates(live.clone(), folder.clone()));
         tokio::spawn(start_chores::my_work_notes(live, folder));
     }
+    opened.open_phones(port).await?;
     opened.open_links().await?;
     opened.open_chat_apps().await;
     opened.refresh_git_roots().await;
