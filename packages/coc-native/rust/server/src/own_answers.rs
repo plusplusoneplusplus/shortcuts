@@ -48,6 +48,7 @@ use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
+use crate::own_comments;
 use crate::own_mcp::{self, ChatTools};
 use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
@@ -61,6 +62,7 @@ use crate::own_schedules::OwnSchedules;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
+use crate::rpc::Upstream;
 use crate::running_work::head;
 use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
@@ -102,6 +104,8 @@ pub struct OwnAnswers {
     calls: Registry,
     /// The calls this process serves, known once it does.
     pub(crate) served: Arc<OnceLock<Registry>>,
+    /// Where this process answers for the Node server, known once it does.
+    pub(crate) here: OnceLock<Upstream>,
     pub(crate) data_dir: String,
     config_file: String,
     identity: String,
@@ -198,6 +202,7 @@ impl OwnAnswers {
             places,
             clones_heard: Default::default(),
             importing: Default::default(),
+            here: OnceLock::new(),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
@@ -404,6 +409,16 @@ impl OwnAnswers {
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "kusto-run" => self.turn_tools.kusto_run(body).await,
             "terminal-launch" => self.default_agent(),
+            "prompt-completion" => self.providers.completes_prompts(body["launch"] == true),
+            "comments-ask-ai" => {
+                let (transforms, here) = (self.stores.transforms.as_ref()?, self.here.get()?);
+                Ok(own_comments::ask_ai(transforms, here, body["prompt"].as_str()?).await)
+            }
+            "comments-resolve-chat" => {
+                let added = self.queue("queue-add", &own_comments::resolve_task(body)?).await?;
+                Ok(own_comments::resolve_started(added))
+            }
+            "page-comments-send" => own_comments::send_page(self.served.get(), body).await,
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
             "agent-launch" => Ok(self.providers.agent_launch(body)),

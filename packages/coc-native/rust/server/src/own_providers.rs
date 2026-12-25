@@ -33,6 +33,7 @@ use crate::one_shot::{OneShots, Question, Reply, STUCK};
 use crate::own_pages::installed;
 use crate::services::sandbox_service::{blocking, read_records};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
 
 /// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
 const CLAUDE_VERSION: &str = "0.3.327";
@@ -263,6 +264,21 @@ impl OwnProviders {
         let launch = self.launch("copilot")?;
         let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
         Ok(json!({ "transport": "sdk", "launch": launch }))
+    }
+
+    /// `prompt-completion`: the default agent, and with `launch` how its tool
+    /// starts. No agent for Freehand, which only Node can ask.
+    pub fn completes_prompts(&self, launch: bool) -> Result<Value, String> {
+        let provider = known_provider(&self.config()?.prop("defaultProvider")).unwrap_or("copilot");
+        if provider == "freehand" {
+            return Ok(json!({}));
+        }
+        if !launch {
+            return Ok(json!({ "provider": provider }));
+        }
+        let launch = self.launch(provider)?;
+        let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+        Ok(json!({ "provider": provider, "launch": launch }))
     }
 
     /// The answer of `provider`'s model, outside any chat and with no tools of
