@@ -81,6 +81,7 @@ export interface UseRepoGitDataReturn {
     setBaseModeAndRefetch: (mode: GitRangeBaseMode) => void;
     // Repo state / freshness
     repoState: GitRepoStateInfo | null;
+    fetchRepoState: () => void;
     lastRefreshedAt: number | null;
     workingChangesRefreshKey: number;
     refreshAll: (options?: RefreshSelectionOptions) => void;
@@ -395,7 +396,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
         loading, error, retry, refreshing, refreshError, setRefreshError,
         branchRangeData, branchRangeFiles, resolvedBaseRef, onDefaultBranch,
         branchName, setBranchName, ahead, behind, baseMode, setBaseModeAndRefetch,
-        repoState, lastRefreshedAt, workingChangesRefreshKey,
+        repoState, fetchRepoState, lastRefreshedAt, workingChangesRefreshKey,
         refreshAll, reloadAfterBranchSwitch,
         fetchCommits, fetchBranchRange, markRefreshed, bumpWorkingChanges,
         pendingReorder, setPendingReorder,

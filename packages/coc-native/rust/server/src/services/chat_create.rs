@@ -12,7 +12,7 @@
 //! chat apps' requests go through the router in Node, and here through
 //! [`crate::queue_place`].
 //!
-//! Left to Node: dreams, whose provider is chosen from the live quotas.
+//! Left to Node: dreams whose provider is chosen from the live quotas.
 
 use std::sync::Arc;
 
@@ -46,6 +46,7 @@ use super::{failed, node_query_failed, Answer, Code};
 use crate::chat_messages::values::{slice, string, text, timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::json::struct_json;
+use crate::own_dreams::{prepare_dream, DREAM_RUN};
 use crate::rpc::{query_and_wait, send_event, slow_query, RpcError, Upstream};
 
 /// The limits on files sent with one message.
@@ -259,7 +260,7 @@ fn first_message(chat: &str, req: CreateChatRequest) -> Message {
 }
 
 /// A chat's record as the store read it.
-fn whole_chat(read: Result<Option<String>, SqliteError>) -> Read<Option<Js>> {
+pub(super) fn whole_chat(read: Result<Option<String>, SqliteError>) -> Read<Option<Js>> {
     let chat = read.map_err(|error| failed("reading a chat", error))?;
     let parsed = |chat: String| {
         Js::parse(&chat).ok_or_else(|| failed("reading a chat", "its record is not JSON"))
@@ -351,14 +352,19 @@ impl ChatQueue {
     }
 
     async fn check_provider(&self, provider: &str) -> Read<()> {
+        self.why_unavailable(provider).await?.map_or(Ok(()), |why| Err(invalid(why)))
+    }
+
+    /// Why no chat can go to `provider`; `None` when one can.
+    pub(super) async fn why_unavailable(&self, provider: &str) -> Read<Option<String>> {
         let what = "asking Node whether the provider is there";
         let body = json!({ "provider": provider });
         let answer = slow_query(&self.reads.node, "queue-provider", &body)
             .await
             .map_err(|error| node_query_failed(what, error))?;
         match answer.get("unavailable") {
-            Some(Value::Null) => Ok(()),
-            Some(Value::String(why)) => Err(invalid(why)),
+            Some(Value::Null) => Ok(None),
+            Some(Value::String(why)) => Ok(Some(why.clone())),
             _ => Err(failed(what, "it did not say")),
         }
     }
@@ -482,8 +488,20 @@ impl ChatQueue {
         let chain = uuid::Uuid::new_v4().to_string();
         let mut task = parse_task(&spec, &clock, &chain).map_err(invalid)?;
         drop(spec);
-        if text(&task.prop("payload"), "kind") == "dream-run" {
-            return Err(Answer::Decline);
+        if text(&task.prop("payload"), "kind") == DREAM_RUN {
+            if task.prop("config").prop("effortTier").truthy() {
+                return Err(Answer::Decline);
+            }
+            let settings = self.settings(&task).await?;
+            let default = &settings.default_provider;
+            // CoC picks its provider from the live quotas, which Node knows.
+            prepare_dream(&mut task, default, settings.auto_routing)
+                .map_err(|_| Answer::Decline)?;
+            if let Some(id) = id {
+                task.set("id", Js::str(id));
+            }
+            let task = task.stringify().ok_or_else(|| failed("creating the chat", "its task is empty"))?;
+            return self.queue_new(task).await;
         }
         if let Some(id) = id {
             task.set("id", Js::str(id));
@@ -497,7 +515,11 @@ impl ChatQueue {
             task.stringify().ok_or_else(|| failed("creating the chat", "its task is empty"))
         })
         .await?;
-        // As text, for the order of its keys.
+        self.queue_new(task).await
+    }
+
+    /// Queue a new task, given as JSON text for the order of its keys.
+    async fn queue_new(&self, task: String) -> Read<String> {
         let added = query_and_wait(&self.reads.node, "queue-add", &json!({ "task": task }))
             .await
             .map_err(|error| node_query_failed("adding the chat to its queue", error))?;
@@ -508,7 +530,7 @@ impl ChatQueue {
         }
     }
 
-    async fn settings(&self, task: &Js) -> Read<Settings> {
+    pub(super) async fn settings(&self, task: &Js) -> Read<Settings> {
         let what = "asking Node for a new chat's settings";
         new_chat_settings(&self.reads.node, task).await.map_err(|error| match error {
             NoSettings::Query(error) => node_query_failed(what, error),

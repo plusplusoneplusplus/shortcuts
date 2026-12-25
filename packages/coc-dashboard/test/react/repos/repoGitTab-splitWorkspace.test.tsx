@@ -13,7 +13,7 @@
 
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 const client = {
@@ -21,18 +21,25 @@ const client = {
     git: {
         listCommits: vi.fn().mockResolvedValue({ commits: [], unpushedCount: 0 }),
         getBranchRange: vi.fn().mockResolvedValue({ onDefaultBranch: true, branchName: 'main', baseRef: 'origin/main' }),
-        getRepoState: vi.fn().mockResolvedValue(null),
+        getRepoState: vi.fn().mockResolvedValue(null as { operation: string; conflictFiles: string[] } | null),
         getLatestOperation: vi.fn().mockResolvedValue(null),
-        getOperation: vi.fn().mockResolvedValue(null),
+        getOperation: vi.fn().mockResolvedValue(null as { id: string; status: string; error: string } | null),
         getWorkingTreeChanges: vi.fn().mockResolvedValue({ changes: [] }),
         getAutoPullStatus: vi.fn().mockResolvedValue({ enabled: false }),
         getCommit: vi.fn(),
+        pull: vi.fn().mockResolvedValue({ jobId: 'pull-job' }),
     },
     preferences: { getRepo: vi.fn().mockResolvedValue({}), patchRepo: vi.fn().mockResolvedValue({}) },
     queue: { enqueue: vi.fn() },
 };
 
 const lookupCloneBaseUrl = vi.hoisted(() => vi.fn());
+const gitChanges = vi.hoisted(() => ({ notify: (_ids: string[]) => {} }));
+vi.mock('../../../src/react/hooks/useServerChanges', () => ({
+    useServerChanges: (_client: unknown, topic: string, callback: (ids: string[]) => void) => {
+        if (topic === 'git') gitChanges.notify = callback;
+    },
+}));
 vi.mock('../../../src/react/repos/cloneRouting', () => ({
     useCocClient: () => client,
     useCloneBaseUrl: () => undefined,
@@ -130,15 +137,17 @@ vi.mock('../../../src/react/features/git/diff/FileDiffPanel', () => ({
     ),
 }));
 vi.mock('../../../src/react/features/git/GitPanelHeader', () => ({
-    GitPanelHeader: ({ onRefresh, repositorySelector }: { onRefresh: () => void; repositorySelector?: ReactNode }) => (
+    GitPanelHeader: ({ onRefresh, onPull, repositorySelector }: { onRefresh: () => void; onPull: () => void; repositorySelector?: ReactNode }) => (
         <div data-testid="stub-git-header">
             {repositorySelector}
             <button data-testid="stub-git-header-refresh" onClick={onRefresh}>refresh</button>
+            <button data-testid="stub-git-header-pull" onClick={onPull}>pull</button>
         </div>
     ),
 }));
 
 import { RepoGitTab } from '../../../src/react/features/git/RepoGitTab';
+import { GitNavigatorOpenDetailContext } from '../../../src/react/features/repo-detail/unified-right-panel/gitNavigatorContext';
 import { clearBranchRangeCache } from '../../../src/react/features/git/hooks/useBranchRangeCache';
 import {
     MobileWorkspacePaneProvider,
@@ -160,12 +169,46 @@ beforeEach(() => {
     client.git.getBranchRange.mockResolvedValue({ onDefaultBranch: true, branchName: 'main', baseRef: 'origin/main' });
     client.git.getRepoState.mockResolvedValue(null);
     client.git.getLatestOperation.mockResolvedValue(null);
+    client.git.getOperation.mockResolvedValue(null);
+    client.git.pull.mockResolvedValue({ jobId: 'pull-job' });
     client.preferences.getRepo.mockResolvedValue({});
     client.request.mockResolvedValue({ skills: [] });
     localStorage.clear();
 });
 
+describe('RepoGitTab — conflict refresh', () => {
+    it('shows a conflict and keeps the error when a pull ends on a git change', async () => {
+        await renderTab({});
+        fireEvent.click(screen.getByTestId('stub-git-header-pull'));
+        await waitFor(() => expect(client.git.pull).toHaveBeenCalled());
+        client.git.getRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: ['a.ts'] });
+        client.git.getOperation.mockResolvedValue({ id: 'pull-job', status: 'failed', error: 'pull conflict' });
+        act(() => gitChanges.notify(['ws-1']));
+        await waitFor(() => expect(screen.getByTestId('conflict-banner').textContent).toContain('1 conflict file'));
+        expect(screen.getByTestId('git-action-error').textContent).toContain('pull conflict');
+        expect(screen.getByTestId('conflict-resolve-ai-btn')).toBeTruthy();
+        expect(screen.getByTestId('conflict-continue-btn')).toBeTruthy();
+        expect(screen.getByTestId('conflict-abort-btn')).toBeTruthy();
+    });
+
+    it('re-reads conflict state after a server-side auto-pull git change', async () => {
+        await renderTab({});
+        client.git.getRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: ['a.ts'] });
+        act(() => gitChanges.notify(['ws-1']));
+        await waitFor(() => expect(screen.getByTestId('conflict-banner').textContent).toContain('1 conflict file'));
+    });
+});
+
 describe('RepoGitTab — member selector', () => {
+    it('opens narrow-host detail on every commit selection, including the same commit', async () => {
+        const open = vi.fn();
+        render(<GitNavigatorOpenDetailContext.Provider value={open}><RepoGitTab workspaceId="ws-1" /></GitNavigatorOpenDetailContext.Provider>);
+        await waitFor(() => expect(screen.getByTestId('stub-commit-select')).toBeTruthy());
+        fireEvent.click(screen.getByTestId('stub-commit-select'));
+        fireEvent.click(screen.getByTestId('stub-commit-select'));
+        expect(open).toHaveBeenCalledTimes(2);
+    });
+
     it('passes the repository selector into the Git toolbar', async () => {
         await renderTab({ repositorySelector: <select aria-label="Member repository"><option>repo-a</option></select> });
         expect(screen.getByTestId('stub-git-header').contains(screen.getByRole('combobox'))).toBe(true);

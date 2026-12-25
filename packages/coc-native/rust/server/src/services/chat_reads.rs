@@ -4,8 +4,9 @@
 //! `server/rpc/chat-context.ts`; `chat_context` without Node). Whole records, one repo's list and the index
 //! of every workspace are in `chat_records`.
 //!
-//! Left to Node: a chat still in the queue, job previews, a queued task's own data and, without
-//! the task queues here, the project feed (`chat_feed`).
+//! Left to Node without the task queues here: a chat that is not stored, a
+//! queued task's own data (`chat_waiting` has both) and the project feed
+//! (`chat_feed`).
 //!
 //! The streaming reply put over the stored turns (`live`) is Node's, except
 //! for a turn this process writes (`crate::turn_writes`): that one is taken
@@ -203,6 +204,14 @@ pub async fn blocking<T: Send + 'static>(
         .unwrap_or_else(|error| Err(failed("reading the chats", error)))
 }
 
+/// Whether the answer needs more than the light view of a chat.
+pub fn wants_record(req: &GetChatRequest) -> bool {
+    matches!(req.view(), ChatView::Full | ChatView::Record)
+        || req.include_children
+        || req.job_preview
+        || !req.workspace_id.is_empty()
+}
+
 impl ChatReads {
     pub fn new(chats: ChatDatabase, node: Upstream, transforms: Option<Transforms>) -> Arc<Self> {
         Arc::new(Self { chats, node, transforms, previews: ReplyPreviews::default() })
@@ -219,16 +228,20 @@ impl ChatReads {
             || req.include_resolved_prompt
             || req.include_queue_task
             || req.include_queue_providers;
-        if of_queue || req.job_preview {
+        if of_queue {
             return Err(Answer::Decline);
         }
-        let light = !matches!(req.view(), ChatView::Full | ChatView::Record);
-        if !light || req.include_children || !req.workspace_id.is_empty() {
-            return self.record(req).await;
-        }
         // Node looks for a chat that is not here in its queue.
-        let light = self.light(req.id).await?.ok_or(Answer::Decline)?;
-        Ok(GetChatResponse { chat: Some(light.chat), children: Vec::new() })
+        self.find(req).await?.ok_or(Answer::Decline)
+    }
+
+    /// The chat as it is stored; `None` when it is not.
+    pub async fn find(self: Arc<Self>, req: GetChatRequest) -> Read<Option<GetChatResponse>> {
+        if wants_record(&req) {
+            return self.record(req, None).await;
+        }
+        let light = self.light(req.id).await?;
+        Ok(light.map(|light| GetChatResponse { chat: Some(light.chat), children: Vec::new() }))
     }
 
     /// The light view of a chat; `None` when it is not stored.

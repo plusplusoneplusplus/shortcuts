@@ -26,12 +26,7 @@ const ORIGIN = 'https://github.com/acme/app.git', ELSEWHERE = 'ssh://git@127.0.0
  * What still needs Node, as coc-server's log names it. Whoever moves one takes its line out. Never add
  * one for something new: give it an answer in coc-server.
  */
-const STILL_NODES = [
-    // A chat with its place in the queue or a preview of its job.
-    'some kind of request to coc.v1.ChatService/GetChat',
-    'the query dreams-enabled',
-    'the query dreams-idle',
-];
+const STILL_NODES: string[] = [];
 
 type Loose = any;
 /** What the calls so far made, by a name of the test's own. */
@@ -341,7 +336,8 @@ describe.skipIf(why !== undefined)(`Every method without Node${why ? ` [skipped:
             });
             return { status: answer.status, text: await answer.text() };
         }
-        const answer = await fetch(`${front.url}/rpc/coc.v1.${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' }, body: JSON.stringify(request), signal: AbortSignal.timeout(60_000) });
+        const answer = await fetch(`${front.url}/rpc/coc.v1.${method}`, { method: 'POST', headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' }, body: JSON.stringify(request), signal: AbortSignal.timeout(60_000) })
+            .catch(error => { throw new Error(`${method} got no answer`, { cause: error }); });
         return { status: answer.status, text: await answer.text() };
     }
 

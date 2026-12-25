@@ -1815,7 +1815,7 @@
       "properties": {
         "thread_id": {
           "type": "string",
-          "description": "The thread's `threadId` from project_threads."
+          "description": "The thread's `threadId` or `processId` from project_threads."
         },
         "server_id": {
           "type": "string",

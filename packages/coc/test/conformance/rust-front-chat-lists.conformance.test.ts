@@ -81,7 +81,7 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
     it('reads a chat by its own id, and leaves the rest to Node', async () => {
         await get({ id: 'main' });
         expect((await get({ id: 'in-repo' })).chat).toMatchObject({ repoId: 'ws-repo' });
-        for (const request of [{}, { id: 'none' }, { id: 'queue_bare' }, { id: 'bare', jobPreview: true }, { id: 'bare', includeQueueTask: true }]) {await get(request, false);}
+        for (const request of [{}, { id: 'none' }, { id: 'queue_bare' }, { id: 'bare', includeQueueTask: true }]) {await get(request, false);}
     });
 
     it('lists the same chats outside projects', async () => {

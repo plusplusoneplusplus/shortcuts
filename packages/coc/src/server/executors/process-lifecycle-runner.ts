@@ -1226,7 +1226,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             }
 
             const buffer = this.getOutputBuffer(processId);
-            this.cleanupSession(processId);
+            await this.cleanupSession(processId);
             this.store.unregisterFlushHandler?.(processId);
             // coc-server keeps no raw output file of a turn it ran: nothing reads it.
             const afterHere = afterTurnInServer(task.id);

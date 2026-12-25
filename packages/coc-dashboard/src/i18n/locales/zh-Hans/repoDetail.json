@@ -94,6 +94,7 @@
     "expandLabel": "展开{{label}}",
     "collapseLabel": "收起{{label}}",
     "backToGitLabelList": "返回{{gitLabel}}列表",
+    "backToChanges": "返回更改",
     "back": "← 返回",
     "workspacePane": "工作区窗格",
     "keepSidebarOpen": "保持侧边栏打开",

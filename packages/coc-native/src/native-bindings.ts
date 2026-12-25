@@ -6284,6 +6284,9 @@ export interface MaintenanceRefreshResult {
   transientFailures: number
 }
 
+/** Makes a folder that only this user can open, also when it is there already. */
+export declare function makePrivateFolder(folder: string): Promise<void>
+
 export declare function mapSystemErrorCode(nodeCode: string): ErrorCode
 
 export interface MarkdownComment {

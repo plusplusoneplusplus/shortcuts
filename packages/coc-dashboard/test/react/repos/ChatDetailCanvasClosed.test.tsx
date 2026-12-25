@@ -27,6 +27,9 @@ import { ToastProvider } from '../../../src/react/contexts/ToastContext';
 import { NotificationProvider } from '../../../src/react/contexts/NotificationContext';
 import { toQueueProcessId } from '../../../src/react/utils/queue-process-id';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';
+import { useWorkspaceDock } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { openPanelWorkspaceResource } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { workspaceDockModeStorageKey, workspaceDockOpenStorageKey } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import { readUnifiedTreeState, writeUnifiedTreeState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTree';
 import { readUnifiedPanelState, clearUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
@@ -579,6 +582,33 @@ describe('ChatDetail — no chat-owned AI canvas column', () => {
         expect(readUnifiedTreeState(WS_ID).open).toBe(false);
         expect(localStorage.getItem(workspaceDockOpenStorageKey(WS_ID))).toBe('1');
         expect(readUnifiedPanelState(WS_ID)).toBe(tabsBefore);
+    });
+
+    it.each([false, true])('opens and closes Explorer from the chat header on Git (saved open: %s)', async savedOpen => {
+        function Panel() {
+            const dock = useWorkspaceDock(WS_ID, undefined, 900);
+            return <UnifiedRightPanel workspaceId={WS_ID} chatId="task-A" dock={dock} gitNavigator={<div>Git files</div>} />;
+        }
+        writeUnifiedTreeState(WS_ID, { open: savedOpen, width: 220 });
+        act(() => { openPanelWorkspaceResource('git', { workspaceId: WS_ID, routingRef: null, chatId: 'task-A' }); });
+        render(
+            <Wrap>
+                <UnifiedPanelHostProvider host={{ workspaceId: WS_ID, chatId: 'task-A' }}>
+                    <ChatDetail taskId="task-A" workspaceId={WS_ID} />
+                    <Panel />
+                </UnifiedPanelHostProvider>
+            </Wrap>,
+        );
+        const toggle = await screen.findByTestId('chat-explorer-toggle-btn');
+        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
+        expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
+        fireEvent.click(toggle);
+        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('true'));
+        expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
+        fireEvent.click(toggle);
+        await waitFor(() => expect(toggle.getAttribute('aria-pressed')).toBe('false'));
+        expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
+        expect(readUnifiedTreeState(WS_ID).open).toBe(savedOpen);
     });
 
     it('reopens a collapsed hosted panel when Explorer mode and its tree were already selected', async () => {

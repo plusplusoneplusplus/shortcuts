@@ -1119,6 +1119,8 @@
     "noOutput": "(no output)",
     "countThreads": "{{count}} threads",
     "resultsFrom": "Results from",
+    "countMessagesFromOrchestrator_one": "{{count}} message from orchestrator",
+    "countMessagesFromOrchestrator_other": "{{count}} messages from orchestrator",
     "hideResults": "Hide results",
     "showResults": "Show results",
     "dismissed": "Dismissed",

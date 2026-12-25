@@ -94,6 +94,7 @@ mod peer_channel;
 mod plugin_store;
 mod plugins;
 mod preferences;
+mod private_folder;
 mod process_store;
 mod process_tree;
 mod processes;

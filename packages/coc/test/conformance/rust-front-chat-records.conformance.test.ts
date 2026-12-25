@@ -133,13 +133,14 @@ describe.skipIf(why !== undefined)(`Rust front chat records${why ? ` [skipped: $
     it('finds a chat by its queue id, and only in its workspace', async () => {
         for (const view of VIEWS) {
             expect((await get({ id: 'queue_finished', ...view })).chat).toMatchObject({ id: 'finished' });
-            await get({ id: 'finished', workspaceId: 'elsewhere', ...view }, false);
-            await get({ id: 'none', ...view }, false);
+            await get({ id: 'finished', workspaceId: 'elsewhere', ...view });
+            await get({ id: 'none', ...view });
         }
         await get({ id: 'finished', workspaceId: REPO });
-        await get({ id: 'finished', workspaceId: REPO, jobPreview: true }, false);
+        for (const id of Object.keys(RECORDS)) {await get({ id, workspaceId: REPO, jobPreview: true });}
+        await get({ id: 'finished', jobPreview: true });
         await addChat(store, 'interview', 'ws-other', { ...ended, metadata: { ralph: { sessionId: 'ralph-9', phase: 'grilling' } } });
-        await get({ id: 'interview', view: 'CHAT_VIEW_RECORD' }, false);
+        for (const view of VIEWS) {await get({ id: 'interview', ...view });}
     });
 
     it('lists the same chats of a repo and of the index', async () => {
