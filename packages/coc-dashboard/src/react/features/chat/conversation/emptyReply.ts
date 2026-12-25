@@ -1,8 +1,8 @@
 /** Replies that were stored with only the "(No text response)" placeholder. */
 
 import type { ClientConversationTurn } from '../../../types/dashboard';
-import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { tr } from '../../../../i18n';
+import { relayItemFromTurn } from './relayMessages';
 
 const STORED_PLACEHOLDER = '(No text response)';
 
@@ -18,8 +18,8 @@ function isPlaceholderOnly(turn: ClientConversationTurn): boolean {
 
 /** A thread's result or pull request news, which the orchestrator may leave without an answer on purpose. */
 function isThreadReport(turn: ClientConversationTurn): boolean {
-    if (turn.turnSource) return turn.turnSource.source === 'chat' && turn.turnSource.role === 'thread';
-    return !!turn.content?.includes(THREAD_RESULT_PREFIX);
+    const item = relayItemFromTurn(turn);
+    return item?.kind === 'result' || (item?.kind === 'from' && !item.target.orchestrator);
 }
 
 /**

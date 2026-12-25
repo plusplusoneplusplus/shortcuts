@@ -18,14 +18,15 @@ vi.mock('../../src/react/features/chat/hooks/useMessageNavigation', () => ({
 
 const NONE = '(No text response)';
 const person: ClientConversationTurn = { role: 'user', content: 'hi', turnIndex: 0, timeline: [] };
-const threadResult: ClientConversationTurn = {
-    role: 'user', content: 'result', turnIndex: 0, timeline: [],
-    turnSource: { source: 'chat', role: 'thread', chatId: 'c1' },
-};
-const prNews: ClientConversationTurn = {
-    role: 'user', content: `${THREAD_RESULT_PREFIX}{}`, turnIndex: 0, timeline: [],
-};
-const fromSource = (turnSource: ClientConversationTurn['turnSource']): ClientConversationTurn => ({ ...threadResult, turnSource });
+const report = (payload: object): ClientConversationTurn => ({
+    role: 'user', turnIndex: 0, timeline: [],
+    content: `<coc-thread-result>\nA thread you started has finished a run.\n</coc-thread-result>\n${THREAD_RESULT_PREFIX}\n${JSON.stringify(payload)}`,
+});
+// As stored: no turnSource.
+const threadResult = report({ title: 'Fix it', outcome: 'completed', summary: 'Done' });
+const prNews = report({ title: 'Fix it', outcome: 'running', summary: 'PR opened' });
+const fromSource = (turnSource: ClientConversationTurn['turnSource']): ClientConversationTurn => ({ role: 'user', content: 'ping', turnIndex: 0, timeline: [], turnSource });
+const fromThread = fromSource({ source: 'chat', role: 'thread', chatId: 't1' });
 const wakeup = fromSource({ source: 'wakeup', wakeupId: 'w1' });
 const cron = fromSource({ source: 'cron', cronId: 'c1' });
 const trigger = fromSource({ source: 'trigger', triggerId: 't1' });
@@ -45,9 +46,10 @@ function mount(turns: ClientConversationTurn[]) {
 }
 
 describe('emptyReplyDisplay', () => {
-    it('hides a placeholder reply to a thread result, in either form', () => {
+    it('hides a placeholder reply to a thread result, pull request news or a thread message', () => {
         expect(emptyReplyDisplay([threadResult, reply()], 1)).toBe('hide');
         expect(emptyReplyDisplay([prNews, reply()], 1)).toBe('hide');
+        expect(emptyReplyDisplay([fromThread, reply()], 1)).toBe('hide');
     });
     it.each([
         ['a person', person],
