@@ -18,7 +18,7 @@
 //! start: Node, which has this code in its addon, ends its agents itself.
 
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -132,7 +132,7 @@ impl Drop for AtWork {
 /// The agents at work and what they started for their replies.
 pub fn capture() -> Vec<Tree> {
     let at_work: Vec<Began> = agents().at_work.values().cloned().collect();
-    let host = ListedOnce(OnceCell::new());
+    let host = ListedOnce::default();
     at_work.iter().filter_map(|began| since(began, &host)).collect()
 }
 
@@ -158,7 +158,9 @@ pub fn is_agent_watch(first: Option<&OsStr>) -> bool {
 ///
 /// Their stdin closes at the same moment. One that exits before it was looked
 /// at leaves its children without a parent, so nobody could tell whose they
-/// are: the agents are held meanwhile, and [looked at](LOOK) all the time.
+/// are: the agents are held meanwhile, and [looked at](LOOK) all the time. On
+/// Windows, where they can't be held, their PIDs are, and children go on
+/// naming those ([`Watched::held`]).
 pub fn run_agent_watch(input: impl BufRead + Send + 'static) {
     let (lines, heard) = mpsc::channel();
     thread::spawn(move || {
@@ -168,7 +170,7 @@ pub fn run_agent_watch(input: impl BufRead + Send + 'static) {
             }
         }
     });
-    let mut at_work: BTreeMap<u64, (Began, Option<Tree>)> = BTreeMap::new();
+    let mut at_work: BTreeMap<u64, Watched> = BTreeMap::new();
     let mut looked = Instant::now();
     loop {
         let line = if at_work.is_empty() {
@@ -177,7 +179,9 @@ pub fn run_agent_watch(input: impl BufRead + Send + 'static) {
             heard.recv_timeout(LOOK.saturating_sub(looked.elapsed()))
         };
         match line.map(|line| serde_json::from_str(&line)) {
-            Ok(Ok(Line { id, began: Some(began) })) => drop(at_work.insert(id, (began, None))),
+            Ok(Ok(Line { id, began: Some(began) })) => {
+                drop(at_work.insert(id, Watched::new(began)))
+            }
             Ok(Ok(Line { id, began: None })) => drop(at_work.remove(&id)),
             Ok(Err(_)) => {}
             Err(RecvTimeoutError::Timeout) => {
@@ -188,7 +192,7 @@ pub fn run_agent_watch(input: impl BufRead + Send + 'static) {
         }
     }
     let mut held = Vec::new();
-    for (began, _) in at_work.values() {
+    for Watched { began, .. } in at_work.values() {
         if began.runs(&SystemHost) {
             signal_group(began.pid, Pause::Stop);
             held.push(began.pid);
@@ -196,14 +200,48 @@ pub fn run_agent_watch(input: impl BufRead + Send + 'static) {
     }
     look(&mut at_work);
     held.into_iter().for_each(|pid| signal_group(pid, Pause::Continue));
-    let trees: Vec<Tree> = at_work.into_values().filter_map(|(_, tree)| tree).collect();
+    let trees: Vec<Tree> = at_work.into_values().filter_map(|agent| agent.seen).collect();
     end(&trees);
 }
 
+/// An agent as the watcher knows it.
+struct Watched {
+    began: Began,
+    /// What it had started when it was last looked at.
+    seen: Option<Tree>,
+    /// Until the reply is over; not when another program has the PID.
+    #[cfg(windows)]
+    held: Option<crate::process_tree::Held>,
+}
+
+impl Watched {
+    fn new(began: Began) -> Self {
+        #[cfg(windows)]
+        let held = crate::process_tree::Held::new(began.pid)
+            .filter(|held| began.birth() == Some(&held.started.to_string()));
+        Self {
+            began,
+            seen: None,
+            #[cfg(windows)]
+            held,
+        }
+    }
+
+    /// The agent's birth while its PID can't be another program's.
+    fn held(&self) -> Option<(u32, String)> {
+        #[cfg(windows)]
+        let held = self.held.is_some();
+        #[cfg(not(windows))]
+        let held = false;
+        held.then(|| self.began.birth().map(|birth| (self.began.pid, birth.clone()))).flatten()
+    }
+}
+
 /// Add what the agents have started by now to what was seen of them.
-fn look(at_work: &mut BTreeMap<u64, (Began, Option<Tree>)>) {
-    let host = ListedOnce(OnceCell::new());
-    for (began, seen) in at_work.values_mut() {
+fn look(at_work: &mut BTreeMap<u64, Watched>) {
+    let held = at_work.values().filter_map(Watched::held).collect();
+    let host = ListedOnce { rows: OnceCell::new(), held };
+    for Watched { began, seen, .. } in at_work.values_mut() {
         *seen = match (since(began, &host), seen.take()) {
             (Some(now), Some(earlier)) => Some(now.with(earlier)),
             (now, earlier) => now.or(earlier),
@@ -213,7 +251,12 @@ fn look(at_work: &mut BTreeMap<u64, (Began, Option<Tree>)>) {
 
 /// The machine, its processes listed at most once: on macOS and Linux that
 /// starts `ps`.
-struct ListedOnce(OnceCell<Vec<ProcessRow>>);
+#[derive(Default)]
+struct ListedOnce {
+    rows: OnceCell<Vec<ProcessRow>>,
+    /// Agents with their births that are listed also once they have ended.
+    held: HashMap<u32, String>,
+}
 
 impl ProcessHost for ListedOnce {
     fn windows(&self) -> bool {
@@ -221,10 +264,20 @@ impl ProcessHost for ListedOnce {
     }
 
     fn list(&self) -> io::Result<Vec<ProcessRow>> {
-        if self.0.get().is_none() {
-            let _ = self.0.set(SystemHost.list()?);
+        if self.rows.get().is_none() {
+            let mut rows = SystemHost.list()?;
+            let listed: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
+            let ended = self.held.keys().filter(|pid| !listed.contains(pid));
+            let name = String::from("an agent that has ended");
+            rows.extend(ended.map(|&pid| ProcessRow {
+                pid,
+                ppid: 0,
+                pgid: None,
+                name: name.clone(),
+            }));
+            let _ = self.rows.set(rows);
         }
-        Ok(self.0.get().cloned().unwrap_or_default())
+        Ok(self.rows.get().cloned().unwrap_or_default())
     }
 
     fn signal(&self, pid: u32, signal: Signal) -> io::Result<()> {
@@ -250,7 +303,10 @@ impl CommandHost for ListedOnce {
     }
 
     fn births(&self, pids: &[u32]) -> io::Result<HashMap<u32, String>> {
-        SystemHost.births(pids)
+        let mut births = SystemHost.births(pids)?;
+        let held = pids.iter().filter_map(|pid| Some((*pid, self.held.get(pid)?.clone())));
+        births.extend(held);
+        Ok(births)
     }
 }
 
@@ -276,3 +332,23 @@ fn signal_group(pid: u32, pause: Pause) {
 /// Windows remembers a process's parent after that has ended.
 #[cfg(not(unix))]
 fn signal_group(_pid: u32, _pause: Pause) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agent_that_has_ended_is_listed_while_its_pid_is_held() {
+        const GONE: u32 = 2_147_483_646;
+        let me = std::process::id();
+        let held = HashMap::from([(GONE, "a".to_owned())]);
+        let host = ListedOnce { rows: OnceCell::new(), held };
+        let rows = host.list().unwrap();
+        assert!(rows.iter().any(|row| row.pid == me));
+        assert_eq!(rows.iter().filter(|row| row.pid == GONE).count(), 1);
+        let births = host.births(&[me, GONE]).unwrap();
+        assert_eq!((births.len(), &births[&GONE][..]), (2, "a"));
+        assert!(!host.is_running(GONE));
+        assert!(ListedOnce::default().list().unwrap().iter().all(|row| row.pid != GONE));
+    }
+}

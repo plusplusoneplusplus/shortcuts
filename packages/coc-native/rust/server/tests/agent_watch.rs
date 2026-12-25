@@ -20,6 +20,34 @@ fn agent() -> Child {
     child_process::command(program, &args.map(str::to_owned), Stdio::piped()).spawn().unwrap()
 }
 
+/// An agent exits as soon as its server is gone, before anybody looked at it.
+#[cfg(windows)]
+#[test]
+fn the_command_of_an_agent_that_ended_first_ends_too() {
+    let mut watcher = Command::new(env!("CARGO_BIN_EXE_coc-server"))
+        .arg("agent-watch")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut told = watcher.stdin.take().unwrap();
+    let mut agent = agent();
+    let began = begin(agent.id(), true, &SystemHost);
+    writeln!(told, "{}", json!({ "id": 0, "began": began })).unwrap();
+    // The watcher holds it from the first line on.
+    std::thread::sleep(Duration::from_millis(500));
+    agent.stdin.as_mut().unwrap().write_all(b"go\r\n").unwrap();
+    BufReader::new(agent.stdout.as_mut().unwrap()).read_line(&mut String::new()).unwrap();
+    let pids: Vec<_> = capture(agent.id(), &SystemHost).members.iter().map(|row| row.pid).collect();
+    assert!(pids.len() > 1, "{pids:?}");
+    agent.kill().unwrap();
+    agent.wait().unwrap();
+    assert_eq!(running(&pids), pids.len() - 1);
+
+    drop(told);
+    assert!(watcher.wait().unwrap().success());
+    assert_eq!(running(&pids), 0);
+}
+
 /// How many of these run. The list leaves out those that ended with nobody to
 /// wait for them, as in a container whose first process never does.
 fn running(pids: &[u32]) -> usize {

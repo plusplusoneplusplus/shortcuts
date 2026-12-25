@@ -132,10 +132,15 @@ pub fn begin(pid: u32, keeps_earlier: bool, host: &dyn CommandHost) -> Began {
 }
 
 impl Began {
+    /// When the agent itself started, as [`CommandHost::births`] tells it.
+    pub fn birth(&self) -> Option<&String> {
+        self.births.get(&self.pid)
+    }
+
     /// Whether the agent still runs, and not another program with its PID.
     pub fn runs(&self, host: &dyn CommandHost) -> bool {
         let births = host.births(&[self.pid]).unwrap_or_default();
-        births.contains_key(&self.pid) && births.get(&self.pid) == self.births.get(&self.pid)
+        births.contains_key(&self.pid) && births.get(&self.pid) == self.birth()
     }
 }
 
