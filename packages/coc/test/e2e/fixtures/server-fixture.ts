@@ -256,7 +256,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
         await use(page);
         // The server closes next, before the page: a faked call that is still
         // asking it would fail a test that has passed.
-        await page.unrouteAll({ behavior: 'ignoreErrors' });
+        if (!page.isClosed()) {await page.unrouteAll({ behavior: 'ignoreErrors' });}
     },
 });
 

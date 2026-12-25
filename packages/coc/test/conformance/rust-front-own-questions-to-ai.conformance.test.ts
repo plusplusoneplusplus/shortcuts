@@ -55,7 +55,7 @@ describe.skipIf(why !== undefined)(`Questions to an AI without Node${why ? ` [sk
         const asked = await call('CommentService/CreateComment', { parentId: comment.id, askAi: true, data: { question: 'What is it?' } });
         expect(asked.comment, JSON.stringify(asked)).toMatchObject({ isAi: true, text: asked.answer });
         expect(asked.answer).toBeTruthy();
-        expect(sent().at(-1)).toContain('What is it?');
+        expect(sent().filter(line => line.includes('What is it?'))).toHaveLength(1);
 
         const { result } = await call('CommentService/ResolveComments', { target, data: { documentContent: '# Doc' } });
         await chatIsIdle(`queue_${result.taskId}`);
@@ -83,7 +83,7 @@ describe.skipIf(why !== undefined)(`Questions to an AI without Node${why ? ` [sk
         const id = await newChat('hello note');
         const { message } = await call('ChatService/SendMessage', { chatId: id, workspaceId: REPO, text: 'What does it mean?', sideNote: { turnIndex: 1, anchor: { selectedText: 'you said' } } });
         expect(message).toMatchObject({ role: 'ROLE_SIDE_NOTE' });
-        expect(sent().at(-1)).toContain('What does it mean?');
+        expect(sent().filter(line => line.includes('What does it mean?'))).toHaveLength(1);
     }, 60_000);
 
     it('completes a prompt, from history and with the default agent', async () => {
