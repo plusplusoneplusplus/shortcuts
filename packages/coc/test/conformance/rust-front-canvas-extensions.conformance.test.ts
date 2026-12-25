@@ -142,7 +142,9 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         }, 60_000);
 
         it('says what is wrong with a call', async () => {
-            const { instanceId } = await open({ instanceId: 'one' });
+            const opened = await open({ instanceId: 'one' });
+            expect(opened).toMatchObject({ success: true, instanceId: 'one' });
+            const { instanceId } = opened;
             const message = async (name: string, args: unknown) => (await call(name, args)).error;
             const failed = (text: string) => ({ code: 'canvas-extension-error', message: text });
             expect(await message('manage_canvas', { action: 'open', canvasId: 'ws:none/x' })).toEqual(failed('Unknown canvas: ws:none/x'));
