@@ -124,6 +124,13 @@ pub(super) fn try_parse(url: &Js) -> Option<ContextRepo> {
     }
 }
 
+/// The item id of a `remoteRepos` entry with no checkout here.
+pub fn unlinked_id(entry: &Js) -> Option<String> {
+    let linked = entry.prop("workspaceId").truthy();
+    let repo = try_parse(&entry.prop("url")).filter(|_| !linked)?;
+    Some(format!("repo:{}", repo.key))
+}
+
 fn key_is(url: &Js, key: &str) -> bool {
     try_parse(url).is_some_and(|repo| repo.key == key)
 }
@@ -255,7 +262,8 @@ fn pin_key(item: &Js) -> Option<String> {
     id.truthy().then(|| format!("ws:{}", id.js_string()))
 }
 
-fn check_pin_path(path: &str) -> Result<String, GroupError> {
+/// A pin's path, normalized; refuses one that can't be inside a repo.
+pub fn check_pin_path(path: &str) -> Result<String, GroupError> {
     let value = js_trim(path);
     let mut chars = value.chars();
     let absolute = match chars.next() {
@@ -429,7 +437,7 @@ fn own_clone<'a>(registry: &'a Registry, key: &str) -> Option<&'a Workspace> {
 }
 
 /// Links the entry at `index` to a member checkout: the member joins, and the
-/// read-only flag and note move to the member maps.
+/// read-only flag, note and sandbox setup move to the member maps.
 fn link_entry(file: &Js, index: usize, workspace_id: &str) -> Js {
     let mut entries = entries(file);
     let entry = entries[index].clone();
@@ -449,6 +457,14 @@ fn link_entry(file: &Js, index: usize, workspace_id: &str) -> Js {
         let read_only = string_list(&file.prop("readOnlyMembers"));
         let read_only = dedupe(read_only.into_iter().chain([workspace_id.to_owned()]));
         next.set("readOnlyMembers", strings(read_only));
+    }
+    let mut setups = Js::Obj(file.prop("sandboxSetup").spread_entries());
+    if let Some(id) = unlinked_id(&entry) {
+        if let Some(setup) = setups.get(&id).cloned() {
+            setups.remove(&id);
+            setups.set(workspace_id, setup);
+            next.set("sandboxSetup", setups);
+        }
     }
     if entry.prop("note").truthy() {
         let descriptions = file.prop("descriptions");

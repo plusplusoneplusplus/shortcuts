@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// ReviewTestingService tests AI reviewers on a repo's own past bugs. Only the
+// Rust server answers it (`coc-native/rust/server/src/services/review_testing.rs`),
+// and only while the setting `features.reviewTesting` is on; otherwise every
+// call is FAILED_PRECONDITION. What is stored belongs to the repo's origin, so
+// all its clones share it.
+service ReviewTestingService {
+  // Goes through merged fixes, newest first, and answers the pull requests that
+  // likely caused what they fixed. It reads the clone's Git history alone, so a
+  // page can take some seconds. FAILED_PRECONDITION for a shallow clone.
+  rpc ListPastBugs(ListPastBugsRequest) returns (ListPastBugsResponse);
+  rpc GetReviewTestCases(GetReviewTestCasesRequest) returns (GetReviewTestCasesResponse);
+  // Replaces the bugs that reviewers are tested on. The server adds as many
+  // pull requests without a known bug, about as large.
+  rpc SetReviewTestCases(SetReviewTestCasesRequest) returns (SetReviewTestCasesResponse);
+}
+
+message MergedPullRequest {
+  int32 number = 1;
+  string title = 2;
+  // Its change is `base_sha..commit_sha`.
+  string commit_sha = 3;
+  string base_sha = 4;
+  google.protobuf.Timestamp merged_at = 5;
+}
+
+message PastBug {
+  MergedPullRequest cause = 1;
+  MergedPullRequest fix = 2;
+  // How much of what the fix removed the cause had written, from 0 to 1.
+  double confidence = 3;
+}
+
+message ReviewTestCases {
+  repeated PastBug bugs = 1;
+  // Pull requests without a known bug: findings there are likely false alarms.
+  repeated MergedPullRequest clean = 2;
+}
+
+message ListPastBugsRequest {
+  string repo_id = 1;
+  // How many fixes to go through: 20 when unset, at most 50.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListPastBugsResponse {
+  // Fewer than the fixes gone through: only those with one clear cause.
+  repeated PastBug bugs = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // Of all pages so far.
+  int32 checked_fixes = 3;
+  int32 total_fixes = 4;
+}
+
+message GetReviewTestCasesRequest {
+  string repo_id = 1;
+}
+
+message GetReviewTestCasesResponse {
+  ReviewTestCases cases = 1;
+}
+
+message SetReviewTestCasesRequest {
+  string repo_id = 1;
+  // The `fix.commit_sha` of each bug, at most 50. Empty forgets all cases.
+  repeated string fix_commit_shas = 2;
+}
+
+message SetReviewTestCasesResponse {
+  ReviewTestCases cases = 1;
+}

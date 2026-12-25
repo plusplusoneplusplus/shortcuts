@@ -8,9 +8,8 @@ import { ProjectService, type ArtifactsFolder } from '@plusplusoneplusplus/coc-a
 import { Button, Dialog, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
-import { browseWorkspaceFolders } from '../../repos/repositoryService';
-import { joinBrowserPath, type BrowserResponse } from '../../repos/useRepositoryFolderBrowser';
 import { formatFileSize } from '../../types/attachments';
+import { FolderField } from './FolderField';
 import type { ShellProject } from './projectsModel';
 import { tr } from '../../../i18n';
 
@@ -110,21 +109,10 @@ function ChangeArtifactsFolderDialog({ project, folder, onClose, onMove }: {
     onMove: (path: string, leaveMissing: boolean) => Promise<void>;
 }) {
     const [path, setPath] = useState('');
-    const [listing, setListing] = useState<BrowserResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [starting, setStarting] = useState(false);
     const missing = !!folder.missingReason;
 
-    const browse = async (dir: string) => {
-        setError(null);
-        try {
-            const found = await browseWorkspaceFolders(dir, project.baseUrl);
-            setListing(found);
-            setPath(found.path);
-        } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, tr('repos.unableToBrowseThisPath')));
-        }
-    };
     const move = async (to: string) => {
         setStarting(true);
         setError(null);
@@ -139,7 +127,6 @@ function ChangeArtifactsFolderDialog({ project, folder, onClose, onMove }: {
         : folder.artifactCount === 0 ? tr('projects.noArtifactsToMove')
             : tr('projects.movesCountArtifacts', { count: folder.artifactCount, size: formatFileSize(Number(folder.sizeBytes)) });
 
-    const entry = 'block w-full truncate rounded px-1.5 py-0.5 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#333]';
     return (
         <Dialog open onClose={onClose} title={tr('projects.changeArtifactsFolder')} id="artifacts-folder-dialog" className="max-w-[560px]"
             footer={(
@@ -154,23 +141,8 @@ function ChangeArtifactsFolderDialog({ project, folder, onClose, onMove }: {
                 </>
             )}>
             <div className="flex flex-col gap-2 text-[13px]">
-                <div className="flex gap-2">
-                    <input autoFocus value={path} onChange={e => setPath(e.target.value)} aria-label={tr('projects.artifactsFolder')} placeholder={folder.path || folder.defaultPath}
-                        spellCheck={false} data-testid="artifacts-folder-path"
-                        className="min-w-0 flex-1 rounded-lg border border-[#d4d4d4] bg-[#fafafa] px-2.5 py-1.5 font-mono text-[12px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
-                    <Button variant="secondary" className="flex-none" onClick={() => void browse(path.trim() || '~')} data-testid="artifacts-folder-browse">{tr('projects.browseFolders')}</Button>
-                </div>
-                {listing && (
-                    <div className="max-h-44 overflow-y-auto rounded-lg border border-[#e0e0e0] p-1.5 text-[12px] dark:border-[#3c3c3c]" data-testid="artifacts-folder-browser">
-                        {(listing.drives ?? []).length > 1 && listing.drives!.map(drive => (
-                            <button key={drive} type="button" className="mr-1 rounded border border-[#d0d0d0] px-1 dark:border-[#444]" onClick={() => void browse(drive)}>{drive}</button>
-                        ))}
-                        {listing.parent && <button type="button" className={entry} onClick={() => void browse(listing.parent!)}>..</button>}
-                        {(listing.entries ?? []).map(e => (
-                            <button key={e.name} type="button" className={entry} onClick={() => void browse(joinBrowserPath(listing.path, e.name))}>{e.name}</button>
-                        ))}
-                    </div>
-                )}
+                <FolderField path={path} onPath={setPath} label={tr('projects.artifactsFolder')} placeholder={folder.path || folder.defaultPath}
+                    baseUrl={project.baseUrl} testId="artifacts-folder" />
                 {error && <div role="alert" className={cn('break-words', ERROR)}>{error}</div>}
                 <div>{what}</div>
                 <div className={MUTED}>{tr('projects.threadsOnOtherComputersSaveThere')}</div>

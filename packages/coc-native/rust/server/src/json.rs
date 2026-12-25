@@ -66,6 +66,43 @@ pub fn decode_named(full_name: &str, body: &[u8]) -> Read<Vec<u8>> {
     read_message(&descriptor(full_name), &json, 1)
 }
 
+/// The path of the first field in the JSON text `body` that message `M` does
+/// not have, or whose enum name it does not know: what [`decode`] leaves out.
+pub fn unknown_field<M: Name>(body: &str) -> Option<String> {
+    unknown_in(&descriptor(&M::full_name()), &Js::parse(body)?)
+}
+
+fn unknown_in(desc: &MessageDescriptor, json: &Js) -> Option<String> {
+    let Js::Obj(_) = json else { return None };
+    json.js_entries().into_iter().find_map(|(key, value)| {
+        let field = desc.get_field_by_json_name(key).or_else(|| desc.get_field_by_name(key));
+        let Some(field) = field else { return Some(key.clone()) };
+        let kind = field.kind();
+        let within = |kind: &Kind, value: &Js| match (kind, value) {
+            (Kind::Message(desc), _) if !desc.full_name().starts_with("google.protobuf.") => {
+                unknown_in(desc, value).map(|path| format!(".{path}"))
+            }
+            (Kind::Enum(desc), Js::Str(name)) => {
+                desc.get_value_by_name(name).is_none().then(String::new)
+            }
+            _ => None,
+        };
+        let path = match (&kind, value) {
+            (Kind::Message(entry), Js::Obj(_)) if field.is_map() => {
+                let kind = entry.map_entry_value_field().kind();
+                let mut entries = value.js_entries().into_iter();
+                entries.find_map(|(key, value)| Some(format!(".{key}{}", within(&kind, value)?)))
+            }
+            (_, Js::Arr(items)) => {
+                let mut items = items.iter().enumerate();
+                items.find_map(|(at, item)| Some(format!("[{at}]{}", within(&kind, item)?)))
+            }
+            _ => within(&kind, value),
+        };
+        path.map(|path| format!("{key}{path}"))
+    })
+}
+
 /// The first key that an object in the JSON text `body` has twice.
 fn duplicate_key(body: &str) -> Option<String> {
     // The keys of each open object; none for an array.

@@ -5,8 +5,7 @@
 //! look up that no store answers. Coc's `chat-turn-context-builder.ts`,
 //! `prompt-builder.ts` and `send-to-conversation-tool.ts`.
 //!
-//! What they start and send is in [`crate::own_messages`]. Not done here yet, so
-//! a call for it says so: a message with images to a chat of this server.
+//! What they start and send is in [`crate::own_messages`].
 
 use std::sync::{Arc, OnceLock};
 

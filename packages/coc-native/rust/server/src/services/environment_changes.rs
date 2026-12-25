@@ -83,7 +83,7 @@ fn answered(record: &Js, project_ids: Vec<String>) -> Result<SavedEnvironment, A
     })
 }
 
-fn repo_setups(repos: Vec<RepoSetup>) -> Js {
+pub(super) fn repo_setups(repos: Vec<RepoSetup>) -> Js {
     let mut setups = Js::obj(vec![]);
     for repo in repos {
         let setup = vec![("command", Js::Str(repo.command)), ("copy", strings(repo.copy))];
@@ -93,7 +93,7 @@ fn repo_setups(repos: Vec<RepoSetup>) -> Js {
 }
 
 /// A `map` field, which arrives in no order, by name.
-fn values(map: HashMap<String, String>) -> Js {
+pub(super) fn values(map: HashMap<String, String>) -> Js {
     let mut entries: Vec<_> = map.into_iter().map(|(name, value)| (name, Js::Str(value))).collect();
     entries.sort_by(|a, b| a.0.cmp(&b.0));
     Js::Obj(entries)

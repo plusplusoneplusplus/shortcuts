@@ -206,6 +206,24 @@ async fn a_message_joins_the_running_turn_that_takes_it() {
 }
 
 #[tokio::test]
+async fn images_for_a_chat_whose_turns_node_runs_are_left_to_node() {
+    let data = folder();
+    let mut node = answers();
+    let posted = json!({ "ok": { "turnIndex": 3, "delivery": "steered" } });
+    node.insert("agent-tool-op", json!(posted.to_string()).into());
+    let server = start(&data, node).await;
+    let block = image_ids_block(&[IMAGE.to_owned()]);
+    let images = json!([block.split('"').nth(1).unwrap()]);
+    let args = json!({ "thread": "queue_b", "content": "Look", "attachments": images });
+    let sent = server.send(args).await;
+    assert_eq!(sent["delivery"], "steered", "{sent}");
+    let asked = server.asked("agent-tool-op");
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].to_string().contains("chats.post"), "{}", asked[0]);
+    assert_eq!(server.waiting("queue_b"), Vec::<Value>::new());
+}
+
+#[tokio::test]
 async fn a_message_arrives_once_though_node_and_this_process_go_away() {
     let data = folder();
     let mut node = answers();
