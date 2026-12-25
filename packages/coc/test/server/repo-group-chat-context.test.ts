@@ -341,6 +341,7 @@ describe('repo-group-chat-context', () => {
         expect(block).toContain('This sandbox has checked out shortcuts.');
         expect(block).toContain('- tiptap-kit [read-only]: https://github.com/o/tiptap-kit.git');
         expect(block).toContain('add_sandbox_repo');
+        expect(block).toContain('The folders above its own belong to other work and hold no instructions for this chat; its instructions are in its own repos.');
         // Prefer native binding, but allow other authorized PR creation methods.
         expect(block).toContain('prefer the create_pull_request tool');
         expect(block).toContain('you may use `gh pr create`, `az repos pr create`');
