@@ -33,7 +33,7 @@ const status = {
 };
 
 describe('SandboxDiskWarningBanner', () => {
-    beforeEach(() => mocks.capacity.mockReset());
+    beforeEach(() => { mocks.capacity.mockReset(); localStorage.clear(); });
     afterEach(() => { delete (window as any).matchMedia; });
     const setNarrow = () => {
         window.matchMedia = ((query: string) => ({
@@ -102,5 +102,75 @@ describe('SandboxDiskWarningBanner', () => {
         expect(within(low).getByRole('link', { name: 'Build thread' })).toBeInTheDocument();
         fireEvent.click(button);
         expect(within(low).queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    describe('dismissing', () => {
+        const show = async (next: object) => {
+            mocks.capacity.mockResolvedValue({ ...status, ...next });
+            const view = render(<SandboxDiskWarningBanner />);
+            await act(async () => {});
+            const kind = screen.queryByTestId('sandbox-disk-warning-free') ? 'free'
+                : screen.queryByTestId('sandbox-disk-warning-size') ? 'size' : 'none';
+            return { kind, close: view.unmount };
+        };
+        const dismiss = async (next: object) => {
+            const view = await show(next);
+            fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+            expect(screen.queryByTestId('sandbox-disk-notices')).not.toBeInTheDocument();
+            view.close();
+        };
+        const reopen = async (next: object) => {
+            const view = await show(next);
+            view.close();
+            return view.kind;
+        };
+
+        it('stays hidden after a reload while the disk stays about as full', async () => {
+            await dismiss({});
+            expect(await reopen({})).toBe('none');
+            expect(await reopen({ freeBytes: 9n * gib })).toBe('none');
+        });
+
+        it('comes back once free space has halved', async () => {
+            await dismiss({});
+            expect(await reopen({ freeBytes: 8n * gib })).toBe('free');
+            expect(await reopen({ freeBytes: 10n * gib })).toBe('free');
+        });
+
+        it('comes back when space runs low again after it had cleared', async () => {
+            await dismiss({});
+            expect(await reopen({ diskWarningLowFree: false, freeBytes: 60n * gib, largestSandboxes: [] })).toBe('none');
+            expect(await reopen({})).toBe('free');
+        });
+
+        it('stays hidden across a server restart that has not read the disk yet', async () => {
+            await dismiss({});
+            expect(await reopen({ diskWarningLowFree: false, freeBytesKnown: false, freeBytes: 0n, largestSandboxes: [] })).toBe('none');
+            expect(await reopen({})).toBe('none');
+        });
+
+        it('hides a large-sandbox notice until no sandbox is over the limit', async () => {
+            const large = { diskWarningLowFree: false };
+            await dismiss(large);
+            expect(await reopen(large)).toBe('none');
+            expect(await reopen({})).toBe('free');
+            expect(await reopen({ ...large, largestSandboxes: [status.largestSandboxes[1]] })).toBe('none');
+            expect(await reopen(large)).toBe('size');
+        });
+
+        it('hides an open notice at the next check after another tab dismissed it, and only that server', async () => {
+            vi.useFakeTimers();
+            try {
+                await show({});
+                localStorage.setItem('coc:sandbox-disk-dismissed', JSON.stringify({ 'other-id:free': null }));
+                await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+                expect(screen.getByTestId('sandbox-disk-warning-free')).toBeInTheDocument();
+                localStorage.setItem('coc:sandbox-disk-dismissed', JSON.stringify({ 'remote-id:free': null }));
+                await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+                expect(screen.queryByTestId('sandbox-disk-notices')).not.toBeInTheDocument();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
     });
 });

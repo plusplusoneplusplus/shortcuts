@@ -33,11 +33,12 @@ describe('front server browser', () => {
     });
 
     it('knows which chats may be watched, and where their app runs', async () => {
-        const known = serverBrowserFrontRegistration({ serverBrowser: undefined, store, dataDir: '/data' }).queries!['browser-chat'];
-        await expect(known({ workspaceId: 'w', processId: 'p' })).resolves.toEqual({ known: true, done: false, folder: '/work', dataDir: '/data' });
-        await expect(known({ workspaceId: 'w', processId: 'done' })).resolves.toEqual({ known: true, done: true, folder: '/repo', dataDir: '/data' });
+        const { front, settings } = browser();
+        const known = serverBrowserFrontRegistration({ serverBrowser: front, store, dataDir: '/data' }).queries!['browser-chat'];
+        await expect(known({ workspaceId: 'w', processId: 'p' })).resolves.toEqual({ known: true, done: false, folder: '/work', dataDir: '/data', settings });
+        await expect(known({ workspaceId: 'w', processId: 'done' })).resolves.toEqual({ known: true, done: true, folder: '/repo', dataDir: '/data', settings });
         for (const chat of [{ workspaceId: 'x', processId: 'p' }, { workspaceId: 'w', processId: 'q' }, { workspaceId: 'w', processId: 'broken' }]) {
-            await expect(known(chat)).resolves.toEqual({ known: false });
+            await expect(known(chat)).resolves.toEqual({ known: false, settings });
         }
         await expect(known({ workspaceId: 'w' })).resolves.toBeUndefined();
     });

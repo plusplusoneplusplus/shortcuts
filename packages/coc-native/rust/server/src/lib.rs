@@ -64,6 +64,8 @@ mod kusto;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub mod malloc_limits;
 pub(crate) mod markdown_page;
 pub mod mcp_client;
 pub mod mcp_sign_ins;
@@ -510,6 +512,8 @@ fn keep_streams() {}
 
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    malloc_limits::apply();
     keep_streams();
     serve_loop::take();
     if let Err(error) = owner_defaults::take(options.without_node) {
@@ -994,6 +998,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     // Last, so that whoever started this process shows the reason.
     let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
         Some(reason) => {
+            startup_retry::end();
             eprintln!("{CANNOT_START}{reason}");
             CANNOT_START_EXIT
         }
