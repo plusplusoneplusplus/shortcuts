@@ -39,7 +39,12 @@ describe.skipIf(why)('the server log in the Rust front', () => {
         await until('a new line', () => streams.every(s => entries(s).length > before));
         // What is logged by the end of the last round reaches both within one.
         await new Promise(resolve => setTimeout(resolve, 1_000));
-        const [ours, node] = streams.map(entries);
+        // Each answer starts with the lines so far, oldest first, then adds new
+        // ones as they come. Node's lines come in batches, so a batch that
+        // lands between the two starts is in time order in one answer and
+        // after coc-server's newer lines in the other.
+        const byTime = (lines: object[]) => [...lines].sort((a, b) => Date.parse((a as { time: string }).time) - Date.parse((b as { time: string }).time));
+        const [ours, node] = streams.map(entries).map(byTime);
         const shared = Math.min(ours.length, node.length);
         expect(shared).toBeGreaterThan(before);
         expect(ours.slice(-shared)).toEqual(node.slice(-shared));

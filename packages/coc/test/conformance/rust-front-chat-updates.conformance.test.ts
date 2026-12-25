@@ -5,7 +5,7 @@
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { ChatLayout, createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -44,6 +44,21 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
         await front?.close();
     });
 
+    /**
+     * Wait until the page has heard everything told so far. A pong is not enough
+     * when coc-server serves the page: what Node tells it comes on another
+     * stream. So Node marks another chat read, and its news comes after the rest.
+     */
+    let marks = 0;
+    async function heardAll(): Promise<void> {
+        const marker = 'heard-marker';
+        if (marks === 0) {await addChat(store, marker, project, ended);}
+        const heard = events.length;
+        const request = { chat: { id: marker, unread: ++marks % 2 === 0 }, updateMask: 'unread' };
+        await oneAnswer(front.url, 'updateChat', request, true);
+        await vi.waitFor(() => expect(events.slice(heard).some(event => JSON.stringify(event).includes(marker))).toBe(true), { timeout: 10_000, interval: 5 });
+    }
+
     /** Without the chat's own id and with every time of now as one word. */
     const plain = (value: unknown, id: string) => JSON.parse(JSON.stringify(value ?? null)
         .replaceAll(id, 'ID').replace(/"20(?!26-01-02)\d\d-\d\d-\d\dT[\d:.]+Z"/g, '"NOW"')) as unknown;
@@ -60,8 +75,7 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
                 const answer = await oneAnswer(front.url, method, request(id), node);
                 expect(answer.byFront).toBe(byFront && !node);
                 answers.push({ status: answer.status, body: answer.body });
-                // The page has heard everything once it answers a ping made now.
-                await new Promise(resolve => { page.once('pong', resolve); page.ping(); });
+                await heardAll();
                 // Node may tell of one request in steps; coc-server tells of the result.
                 pages.push(...events.filter(event => JSON.stringify(event).includes(id)).slice(-1));
             }
