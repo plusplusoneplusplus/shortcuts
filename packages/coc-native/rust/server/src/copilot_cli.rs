@@ -8,6 +8,7 @@
 //! ([`stored_token`]), and only passed on when the CLI finds no sign-in of its
 //! own, or only GitHub CLI's.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,7 +21,9 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 
 use crate::agent_catalog::Launch;
+use crate::copilot_clis::{CliSettings, MICROSOFT_CLIENT_ID};
 use crate::copilot_turns::Conn;
+use crate::wsl_agent::WslAgent;
 
 /// The protocol version CoC speaks.
 const PROTOCOL_VERSION: f64 = 3.0;
@@ -76,8 +79,23 @@ impl CopilotCli {
         args.extend(HEADLESS_ARGS.iter().map(|arg| (*arg).to_owned()));
         let command = launch.command.clone();
         let options = CopilotSpawnOptions { command, args, cwd: None, env: Some(env) };
+        Self::connect(options, None, entra_client_id, hear).await
+    }
+
+    /// Start the CLI in a WSL distribution, signed in as this computer's is.
+    pub async fn start_in(settings: &CliSettings, wsl: Arc<WslAgent>) -> Result<Self, String> {
+        let options = settings.start_in(&wsl, &HashMap::new()).await?;
+        Self::connect(options, Some(wsl), Some(MICROSOFT_CLIENT_ID), |_| ()).await
+    }
+
+    async fn connect(
+        options: CopilotSpawnOptions,
+        wsl: Option<Arc<WslAgent>>,
+        entra_client_id: Option<&str>,
+        hear: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Result<Self, String> {
         let (ended, closed) = watch::channel(false);
-        let conn = Conn::start(options, None, move |lines| {
+        let conn = Conn::start(options, wsl, move |lines| {
             for line in &lines {
                 if line["kind"] == "closed" {
                     let _ = ended.send(true);

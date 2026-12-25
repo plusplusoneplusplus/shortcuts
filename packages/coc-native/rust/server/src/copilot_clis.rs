@@ -46,7 +46,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const METHOD_NOT_FOUND: f64 = -32601.0;
 /// The Microsoft app the CLI signs in with (auth-sdk's
 /// `DEFAULT_MICROSOFT_CLIENT_ID`).
-const MICROSOFT_CLIENT_ID: &str = "aebc6443-996d-45c2-90f0-388ff96faa56";
+pub(crate) const MICROSOFT_CLIENT_ID: &str = "aebc6443-996d-45c2-90f0-388ff96faa56";
 /// With one of these set, the CLI signs in with it and no token is looked up.
 const TOKEN_VARS: [&str; 4] =
     ["COPILOT_SDK_AUTH_TOKEN", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"];
@@ -173,6 +173,34 @@ impl CliSettings {
         let (args, env) = self.start(extra, token);
         let Launch { command, args, env } = wsl.launch(&args, env.iter())?;
         Ok(CopilotSpawnOptions { command, args, cwd: None, env: Some(env) })
+    }
+
+    /// The CLI's start in a WSL distribution, signed in as this computer's CLI
+    /// is; `extra` is added to its environment.
+    pub(crate) async fn start_in(
+        &self,
+        wsl: &WslAgent,
+        extra: &Env,
+    ) -> Result<CopilotSpawnOptions, String> {
+        let token = self.shared_token(extra).await?;
+        self.launch_in(wsl, extra, token.as_deref())
+    }
+
+    /// The token of the account this computer's CLI is signed in to, for one in
+    /// WSL. `None` when the environment names a token.
+    async fn shared_token(&self, extra: &Env) -> Result<Option<String>, String> {
+        let given = |name: &str| {
+            extra.get(name).is_some_and(|value| !value.is_empty()) || self.var(name).is_some()
+        };
+        if WSL_TOKEN_VARS.iter().any(|name| given(name)) {
+            return Ok(None);
+        }
+        let late = |_| "The Copilot CLI did not say how it is signed in.".to_owned();
+        let conn = connect(self.launch(None, &Env::new(), None)?, None);
+        let conn = timeout(SIGN_IN_TIMEOUT, conn).await.map_err(late)??;
+        let token = timeout(SIGN_IN_TIMEOUT, signed_in_token(&conn)).await;
+        stop(conn).await;
+        token.map_err(late)?
     }
 
     /// The CLI's arguments and environment.
@@ -451,8 +479,7 @@ impl CopilotClis {
     async fn start(&self, request: &CliRequest) -> Result<Arc<Conn>, String> {
         let settings = &self.0.settings;
         if let Some(wsl) = &request.wsl {
-            let token = self.shared_token(&request.env).await?;
-            let launch = settings.launch_in(wsl, &request.env, token.as_deref())?;
+            let launch = settings.start_in(wsl, &request.env).await?;
             return connect(launch, Some(Arc::clone(wsl))).await;
         }
         let cwd = request.working_directory.as_deref().filter(|cwd| !cwd.is_empty());
@@ -472,24 +499,6 @@ impl CopilotClis {
             }
         }
         connect(settings.launch(cwd, &request.env, token.as_deref())?, None).await
-    }
-
-    /// The token of the account this computer's CLI is signed in to, for one in
-    /// WSL. `None` when the environment names a token.
-    async fn shared_token(&self, extra: &Env) -> Result<Option<String>, String> {
-        let settings = &self.0.settings;
-        let given = |name: &str| {
-            extra.get(name).is_some_and(|value| !value.is_empty()) || settings.var(name).is_some()
-        };
-        if WSL_TOKEN_VARS.iter().any(|name| given(name)) {
-            return Ok(None);
-        }
-        let late = |_| "The Copilot CLI did not say how it is signed in.".to_owned();
-        let conn = connect(settings.launch(None, &Env::new(), None)?, None);
-        let conn = timeout(SIGN_IN_TIMEOUT, conn).await.map_err(late)??;
-        let token = timeout(SIGN_IN_TIMEOUT, signed_in_token(&conn)).await;
-        stop(conn).await;
-        token.map_err(late)?
     }
 
     /// The token the CLI kept in its config file, when it is the sign-in to
