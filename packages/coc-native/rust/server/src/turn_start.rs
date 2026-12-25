@@ -665,6 +665,12 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
     };
     let model = models::resolve_for_provider(&Js::str(named), &asked.prop("model"))?;
     if is_true(&model, "coerced") {
+        if is_true(&context.prop("autoProviderRouting"), "requested") {
+            return Err(format!(
+                "Model '{}' is not compatible with Auto-selected provider '{named}'.",
+                text(&model, "requestedModel")
+            ));
+        }
         eprintln!(
             "[Queue] {named} does not have the model '{}'; its default is used.",
             text(&model, "requestedModel")

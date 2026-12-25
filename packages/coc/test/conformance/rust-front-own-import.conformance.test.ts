@@ -37,10 +37,11 @@ describe.skipIf(why !== undefined)(`Import and wipe without Node${why ? ` [skipp
         const answer = await fetch(`${front.url}/api/admin/import?mode=${mode}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
         return { status: answer.status, body: await answer.json() };
     };
-    const count = (table: string) => {
+    const rows = (sql: string) => {
         const db = new NativeDatabase(path.join(dir, 'data/processes.db'));
-        try {return (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;} finally {db.close();}
+        try {return db.prepare(sql).all();} finally {db.close();}
     };
+    const count = (table: string) => rows(`SELECT 1 FROM ${table}`).length;
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-own-import-')));
@@ -93,7 +94,8 @@ describe.skipIf(why !== undefined)(`Import and wipe without Node${why ? ` [skipp
         const { deleted } = await call('ServerService/WipeData');
         expect(Number(deleted.processes)).toBeGreaterThan(0);
         expect(deleted.errors ?? []).toEqual([]);
-        expect(['processes', 'conversation_turns', 'workspaces', 'queue_tasks'].map(count)).toEqual([0, 0, 0, 0]);
+        expect(['processes', 'conversation_turns', 'workspaces'].map(count)).toEqual([0, 0, 0]);
+        expect(rows('SELECT id, status, display_name FROM queue_tasks')).toEqual([]);
         await register();
         const next = await chat('after the wipe');
         await becomes(next, 'CHAT_STATE_IDLE');
