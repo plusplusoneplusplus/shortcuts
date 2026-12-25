@@ -8,7 +8,7 @@
  * project or server the open chat belongs to.
  */
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
     parseProjectPageLink,
     type ProjectPageLink,
@@ -16,6 +16,8 @@ import {
 import { isAdminShellHash } from '../../admin/adminDialogRoute';
 import type { AppAction } from '../../contexts/AppContext';
 import { explorerFileTabInput } from '../repo-detail/unified-right-panel/unifiedExplorerFiles';
+import { WORKSPACE_SCOPE_KEY } from '../repo-detail/unified-right-panel/unifiedPanelTabsModel';
+import { useUnifiedPanelState } from '../repo-detail/unified-right-panel/unifiedPanelStore';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { openPanelWorkspaceResource, panelOwnerForSelection } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { encodeSegment } from '../../layout/routePath';
@@ -54,6 +56,31 @@ export interface ProjectPageLinkPlan {
 export interface ProjectPanelHost { workspaceId: string; chatId: string | null }
 let projectPanelHost: ProjectPanelHost | null = null;
 export function setProjectPanelHost(host: ProjectPanelHost | null): void { projectPanelHost = host; }
+
+/**
+ * The workspace whose panel-less project page a link has asked to show its panel. Such a page (a project of one repo,
+ * no chat open) has no panel of its own; a link opening a tab there turns it on, and it goes away with the page or
+ * with the last tab.
+ */
+let linkedPanelWorkspace: string | null = null;
+const linkedPanelListeners = new Set<() => void>();
+function setLinkedPanelWorkspace(workspaceId: string | null): void {
+    if (linkedPanelWorkspace === workspaceId) return;
+    linkedPanelWorkspace = workspaceId;
+    linkedPanelListeners.forEach(listener => listener());
+}
+
+/** Whether a link has asked for `workspaceId`'s panel on its panel-less page, and has a tab still open in it. */
+export function useLinkedProjectPanel(workspaceId: string, enabled: boolean): boolean {
+    const asked = useSyncExternalStore(
+        useCallback(listener => { linkedPanelListeners.add(listener); return () => { linkedPanelListeners.delete(listener); }; }, []),
+        () => linkedPanelWorkspace === workspaceId,
+    );
+    const [panel] = useUnifiedPanelState(workspaceId);
+    useEffect(() => () => { if (linkedPanelWorkspace === workspaceId) setLinkedPanelWorkspace(null); }, [workspaceId]);
+    // The page has no chat, so its tabs are the workspace's own and the files filed under no chat.
+    return enabled && asked && panel.workspaceTabs.length + (panel.chatTabs[WORKSPACE_SCOPE_KEY]?.length ?? 0) > 0;
+}
 
 /** The page a link to a schedule opens: the Scheduled page, which has no create or panel form to deep link. */
 function scheduledHash(link: ProjectPageLink): string {
@@ -136,12 +163,14 @@ export function openProjectPageLink(
             chatId: plan.chatId,
         });
         if (input) openUnifiedPanelTab(scopeWorkspaceId, input);
+        if (!projectPanelHost) setLinkedPanelWorkspace(scopeWorkspaceId);
         return;
     }
     const { address } = target;
     if (target.settingsSection) dispatch?.({ type: 'SET_SETTINGS_SECTION', section: target.settingsSection });
     const { kind, ...options } = address;
     openPanelWorkspaceResource(kind, owner, { ...options, scopeWorkspaceId, repoLabel });
+    if (!projectPanelHost) setLinkedPanelWorkspace(scopeWorkspaceId);
 }
 
 /**
