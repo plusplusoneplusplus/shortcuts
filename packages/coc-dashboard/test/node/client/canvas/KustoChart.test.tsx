@@ -32,10 +32,12 @@ vi.mock('../../../../src/react/features/canvas/rechartsLoader', () => ({
  * which is what recharts reads) and a ResizeObserver that reports it once.
  */
 beforeAll(() => {
-    const define = (prop: 'offsetWidth' | 'offsetHeight', value: number) =>
+    const define = (prop: 'offsetWidth' | 'offsetHeight' | 'clientWidth' | 'clientHeight', value: number) =>
         Object.defineProperty(HTMLElement.prototype, prop, { configurable: true, value });
     define('offsetWidth', 640);
+    define('clientWidth', 640);
     define('offsetHeight', 360);
+    define('clientHeight', 360);
     // Hover maths divide the bounding rect by offsetWidth to undo any CSS
     // scale; jsdom's all-zero rect would make that 0 and push the pointer to
     // Infinity, so report the same size here.
