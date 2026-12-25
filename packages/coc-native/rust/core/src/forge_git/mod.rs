@@ -11,6 +11,7 @@ pub mod pull_request;
 pub mod repo;
 pub mod safe_directory;
 pub mod services;
+mod submodules;
 pub mod transport;
 
 use std::sync::LazyLock;

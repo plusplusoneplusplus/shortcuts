@@ -58,7 +58,7 @@ impl Scripted {
     fn outcome(&self, call: &str) -> Result<Outcome, String> {
         let value = self.answer(call, self.script.prop(call))?;
         let error = Some(value.prop("error")).filter(Js::truthy).map(|error| error.js_string());
-        Ok(Outcome { success: value.prop("success").truthy(), error })
+        Ok(Outcome { success: value.prop("success").truthy(), error, output: None })
     }
 }
 

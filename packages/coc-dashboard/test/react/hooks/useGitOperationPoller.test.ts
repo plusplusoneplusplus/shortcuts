@@ -101,7 +101,7 @@ describe('useGitOperationPoller', () => {
     // ── Terminal routing ──────────────────────────────────────────
 
     it('stops polling and calls onSuccess on a successful job', async () => {
-        getOperationMock.mockResolvedValue({ status: 'success' });
+        getOperationMock.mockResolvedValue({ status: 'success', output: 'Submodule libs/sdk was not updated' });
         const onSuccess = vi.fn();
         const { result } = renderHook(() => useGitOperationPoller('ws-A'));
 
@@ -109,6 +109,7 @@ describe('useGitOperationPoller', () => {
         await tick();
 
         expect(onSuccess).toHaveBeenCalledTimes(1);
+        expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ output: 'Submodule libs/sdk was not updated' }));
         expect(result.current.isPolling()).toBe(false);
         expect(result.current.activeJobId()).toBe(null);
 

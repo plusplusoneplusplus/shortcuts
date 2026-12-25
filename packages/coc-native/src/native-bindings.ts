@@ -10582,7 +10582,7 @@ export declare function serverGitSafePull(repoRoot: string, networkEnv?: Record<
  * Why the repository must not be pulled unattended now: `{ skip, logs }`,
  * `skip` null when it can be.
  */
-export declare function serverGitSafePullCheck(repoRoot: string): Promise<string>
+export declare function serverGitSafePullCheck(repoRoot: string, networkEnv?: Record<string, string> | undefined | null, credentialsError?: string | undefined | null): Promise<string>
 
 export declare function serverGitSummarizeChecks(statuses: Array<string>): string
 

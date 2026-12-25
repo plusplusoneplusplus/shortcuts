@@ -121,10 +121,12 @@ impl Repo {
                 let (status, error) = match done.status.as_str() {
                     "completed" => ("success", None),
                     "failed" => ("failed", None),
-                    "removed" => ("interrupted", Some("Rebase-reorder task was removed from the queue")),
+                    "removed" => {
+                        ("interrupted", Some("Rebase-reorder task was removed from the queue"))
+                    }
                     _ => ("interrupted", Some("Rebase-reorder task was cancelled")),
                 };
-                return repo.settle_as(REORDER, job_id, status, error.map(s)).await;
+                return repo.settle_as(REORDER, job_id, status, error.map(s), None).await;
             }
         });
         Ok(RunResponse { success: true, job_id: job, task_id: task, ..Default::default() })

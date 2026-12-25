@@ -1,8 +1,8 @@
 //! One `pull --rebase` that nobody watches (auto-pull, a project's "Pull
 //! all"), so it is stricter than the Pull button: it leaves alone a tree with
 //! staged or unstaged changes (untracked files never block a pull) or with a
-//! rebase, merge or cherry-pick in progress, and it aborts a rebase the pull
-//! left stopped on a conflict.
+//! rebase, merge or cherry-pick in progress. It repairs clean stale submodules
+//! before skipping and aborts a rebase the pull left stopped on a conflict.
 
 use crate::forge_git::branch_service::BranchService;
 use crate::forge_git::services::GitServices;
@@ -23,6 +23,7 @@ const GENERIC_FAILURE: &str = "The pull could not complete cleanly.";
 pub struct Outcome {
     pub success: bool,
     pub error: Option<String>,
+    pub output: Option<String>,
 }
 
 /// The repository a safe pull works on. An `Err` is a command that could not
@@ -30,6 +31,9 @@ pub struct Outcome {
 pub trait Repository {
     /// The stage of every working-tree change.
     fn change_stages(&self) -> Result<Vec<String>, String>;
+    fn repair_dirty(&self) -> Result<(), String> {
+        Err(DIRTY.to_owned())
+    }
     /// The stopped operation, or `none`.
     fn operation(&self) -> Result<String, String>;
     fn abort_rebase(&self) -> Result<Outcome, String>;
@@ -65,6 +69,7 @@ impl Outcome {
         Js::obj(vec![
             ("success", Js::Bool(self.success)),
             ("error", self.error.clone().map_or(Js::Undef, Js::Str)),
+            ("output", self.output.clone().map_or(Js::Undef, Js::Str)),
         ])
     }
 }
@@ -75,7 +80,14 @@ pub fn check(repo: &dyn Repository) -> Option<PullResult> {
         return Some(result("skipped-precheck-error", PRECHECK_ERROR));
     };
     if stages.iter().any(|stage| stage == "staged" || stage == "unstaged") {
-        return Some(result("skipped-dirty", DIRTY));
+        if let Err(message) = repo.repair_dirty() {
+            return Some(result("skipped-dirty", message));
+        }
+        match repo.change_stages() {
+            Ok(stages) if !stages.iter().any(|stage| stage == "staged" || stage == "unstaged") => {}
+            Ok(_) => return Some(result("skipped-dirty", DIRTY)),
+            Err(_) => return Some(result("skipped-precheck-error", PRECHECK_ERROR)),
+        }
     }
     match repo.operation() {
         Ok(operation) if operation == "none" => None,
@@ -89,16 +101,22 @@ pub fn pull(repo: &dyn Repository) -> (PullResult, Outcome) {
     let before = repo.head().ok();
     let (ran, outcome) = match repo.pull() {
         Ok(outcome) => (true, outcome),
-        Err(error) => (false, Outcome { success: false, error: Some(error) }),
+        Err(error) => (false, Outcome { success: false, error: Some(error), output: None }),
     };
     if outcome.success {
         let updated = before.and_then(|before| Some(repo.head().ok()? != before));
-        return (PullResult { outcome: "success", message: None, updated }, outcome);
+        return (
+            PullResult { outcome: "success", message: outcome.output.clone(), updated },
+            outcome,
+        );
     }
     if let Some(message) = roll_back(repo) {
         // A pull that could not run keeps its own error in the job record.
         let error = if ran { Some(message.to_owned()) } else { outcome.error };
-        return (result("failed-conflict", message), Outcome { success: false, error });
+        return (
+            result("failed-conflict", message),
+            Outcome { success: false, error, output: None },
+        );
     }
     let message = outcome.error.clone().filter(|error| !error.is_empty());
     (result("failed", message.unwrap_or_else(|| GENERIC_FAILURE.to_owned())), outcome)
@@ -127,6 +145,7 @@ fn outcome(answer: &Json) -> Outcome {
     Outcome {
         success: matches!(answer.get("success"), Some(Json::Bool(true))),
         error: answer.get("error").and_then(Json::as_str).map(str::to_owned),
+        output: answer.get("output").and_then(Json::as_str).map(str::to_owned),
     }
 }
 
@@ -140,6 +159,10 @@ impl Repository for Checkout<'_> {
             .collect())
     }
 
+    fn repair_dirty(&self) -> Result<(), String> {
+        self.branches.repair_stale_submodules(self.credentials_error.is_none())
+    }
+
     fn operation(&self) -> Result<String, String> {
         let state = self.branches.call("getRepoState", &Json::Null)?;
         Ok(state.get("operation").and_then(Json::as_str).unwrap_or_default().to_owned())
@@ -151,7 +174,7 @@ impl Repository for Checkout<'_> {
 
     fn pull(&self) -> Result<Outcome, String> {
         if let Some(error) = &self.credentials_error {
-            return Ok(Outcome { success: false, error: Some(error.clone()) });
+            return Ok(Outcome { success: false, error: Some(error.clone()), output: None });
         }
         let input = Json::Obj(vec![("rebase".to_owned(), Json::Bool(true))]);
         self.branches.call("pullCurrentBranch", &input).map(|answer| outcome(&answer))
