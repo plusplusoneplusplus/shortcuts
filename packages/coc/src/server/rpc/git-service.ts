@@ -496,7 +496,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             case 'abortOperation': {
                 const { operation } = await branches.getRepoState(root);
                 if (operation !== 'merge' && operation !== 'rebase') {
-                    throw new ConnectError('No merge or rebase is in progress', Code.FailedPrecondition);
+                    throw new ConnectError('No Git operation is in progress', Code.FailedPrecondition);
                 }
                 if (op.case === 'continueOperation') {
                     const { jobId } = await runner.start({

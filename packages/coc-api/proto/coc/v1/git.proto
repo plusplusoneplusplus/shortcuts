@@ -111,7 +111,7 @@ message GetStatusResponse {
   repeated FileChange changes = 6;
   // Only the first untracked files are listed.
   bool untracked_truncated = 7;
-  // "merge", "rebase" or "cherry-pick" while one is stopped; empty otherwise.
+  // "merge", "rebase", "cherry-pick", "revert" or "am" while stopped; empty otherwise.
   string operation = 8;
   // Notes only: the notes folder is not a git repo yet.
   bool uninitialized = 9;

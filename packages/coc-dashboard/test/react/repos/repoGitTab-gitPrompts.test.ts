@@ -138,6 +138,8 @@ describe('conflict prompts', () => {
         ['cherry-pick', 'git cherry-pick --continue'],
         ['rebase', 'git rebase --continue'],
         ['merge', 'git merge --continue'],
+        ['revert', 'git revert --continue'],
+        ['am', 'git am --continue'],
     ])('maps a %s to its continue command', (operation, expected) => {
         expect(conflictContinueCommand(operation)).toBe(expected);
     });
