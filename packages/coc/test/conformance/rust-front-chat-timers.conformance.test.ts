@@ -1,9 +1,9 @@
 /**
  * Crons and wake-ups with coc-server keeping their timers
- * (`COC_STORE_OWNER_CHAT_TIMERS=server`), and the same with Node doing it:
+ * (`COC_STORE_OWNER_CHAT_TIMERS=server`):
  * what came due while the server was down fires at the next start, once, and
  * the rows say how it went. No agent is installed here, so every message ends
- * in an error, which both must record the same way.
+ * in an error, which is recorded the same way whether Node or coc-server sends it.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
@@ -31,11 +31,9 @@ const wakeup = (id: string, due: number): WakeupEntry => ({
 describe.skipIf(why !== undefined)(`Rust front chat timers${why ? ` [skipped: ${why}]` : ''}`, () => {
     const ended: Record<string, unknown> = {};
 
-    describe.each(['server', 'node', 'delivery'])('owner %s', owner => {
-        // With `delivery`, coc-server sends the messages too.
+    describe.each(['node', 'server'])('messages sent by %s', sender => {
         const ENV = {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_TIMERS: owner === 'node' ? 'node' : 'server',
-            ...(owner === 'delivery' ? { COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' } : {}),
+            COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender,
         };
         const start = (dataDir?: string) => startRustFront('127.0.0.1', ENV, false, dataDir, ['cron:', '  enabled: true']);
         let front: RustFront;
@@ -84,12 +82,12 @@ describe.skipIf(why !== undefined)(`Rust front chat timers${why ? ` [skipped: ${
                 expect(crons.broken.status).toBe('paused');
                 expect([wakeups.late.status, wakeups.gone.status, wakeups['restart-resume_x'].status]).not.toContain('pending');
             }, { timeout: 60_000, interval: 100 });
-            ended[owner] = read();
-            expect(ended[owner]).toMatchObject({
+            ended[sender] = read();
+            expect(ended[sender]).toMatchObject({
                 crons: { due: { status: 'active' }, broken: { pausedReason: 'auto-paused: process failed' }, later: { status: 'active', tickCount: 0 } },
                 wakeups: { 'restart-resume_x': { status: 'cancelled' }, wakeup_waiting: { status: 'pending' } },
             });
-            if (ended.node) {expect(ended[owner === 'node' ? 'server' : owner]).toEqual(ended.node);}
+            expect(ended[sender]).toEqual(ended.node);
         }, 90_000);
 
         it('goes by a cancel from the app', async () => {

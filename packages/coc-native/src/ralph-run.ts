@@ -12,14 +12,12 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import type { ReasoningEffort } from './generated-model-types';
-import type { RalphHumanInput, RalphSessionCompleteReason, RalphSessionRecord, RalphSubmitRecord } from './ralph';
+import type { RalphHumanInput, RalphSessionCompleteReason, RalphSessionRecord } from './ralph';
 import { decode, encode, jsonParseError, notifySessionChanged, rethrowStoreError } from './ralph-internals';
 
 const FUNCTIONS = [
     'ralphRunStart',
     'ralphBuildIterationTask',
-    'ralphBuildSubmitTask',
-    'ralphPlanSubmit',
 ] as const;
 
 /** The slice of the addon this capability needs. */
@@ -240,40 +238,4 @@ export function buildRalphIterationTask<TProvider extends string = string>(
     input: BuildRalphIterationTaskInput<TProvider>,
 ): RalphTask<TProvider> {
     return decode(loadNativeRalphRun().ralphBuildIterationTask(encode(input)));
-}
-
-/** What a session's next PR submit looks like. */
-export interface RalphSubmitPlan {
-    /** A submit still queued or running; it blocks another one. */
-    activeSubmit?: RalphSubmitRecord;
-    submitIndex: number;
-    /** HEAD after the last completed iteration; closes the commit range. */
-    endSha?: string;
-    /** Commits earlier submits already sent. */
-    excludeShas: string[];
-}
-
-export function planRalphSubmit(record: RalphSessionRecord): RalphSubmitPlan {
-    return decode(loadNativeRalphRun().ralphPlanSubmit(encode(record)));
-}
-
-export interface BuildRalphSubmitTaskInput {
-    workspaceId: string;
-    sessionId: string;
-    originalGoal: string;
-    submitIndex: number;
-    progressPath: string;
-    /** HEAD when the session was created; absent on old sessions. */
-    baselineSha?: string;
-    endSha?: string;
-    excludeShas?: string[];
-    sessionStartedAt: string;
-    sessionCompletedAt?: string;
-    workingDirectory?: string;
-    folderPath?: string;
-}
-
-/** The task that publishes a session's commits as a pull request, on the workspace's default model. */
-export function buildRalphSubmitTask(input: BuildRalphSubmitTaskInput): RalphTask {
-    return decode(loadNativeRalphRun().ralphBuildSubmitTask(encode(input)));
 }

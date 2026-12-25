@@ -1,11 +1,8 @@
 //! A chat's own automations on `AutomationService`: its crons, the wake-ups
-//! the agent asked for and its pull request watches. For `node` this is coc's
-//! `server/rpc/chat-automations.ts`.
+//! the agent asked for and its pull request watches.
 //!
-//! Answered while this front owns the timers of all three
-//! (`COC_STORE_OWNER_CHAT_TIMERS` and `COC_STORE_OWNER_PR_WATCHES`) and Node
-//! has crons on. Finding the workspace of a cron stored before crons had one, or
-//! of a chat that is not stored yet, needs Node's queue, so those are declined.
+//! Crons and wake-ups are only there while crons are on, and watches while
+//! their clocks run.
 
 use coc_api::v1::automation_trigger::Kind;
 use coc_api::v1::{
@@ -27,7 +24,7 @@ use super::automation_service::automation_id;
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
 use crate::chat_timers::{ChatTimers, CronChange};
-use crate::pr_watches::{watch_of, NotCreated, PrWatches};
+use crate::pr_watches::{watch_of, workspace_of_chat, NotCreated, PrWatches};
 use crate::stores::Stores;
 
 const CRON: &str = "chat-cron:";
@@ -69,9 +66,6 @@ impl ChatAutomations {
         &self,
         work: impl FnOnce(&Database) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Answer> {
-        if !self.timers.on() || !self.watches.on() {
-            return Err(Answer::Decline);
-        }
         let read = self.chats.transaction(work).await;
         read.map_err(|error| failed("reading the chats' automations", error))
     }
@@ -82,6 +76,7 @@ impl ChatAutomations {
         workspaces: Option<Vec<String>>,
         chat: String,
     ) -> Result<Vec<Automation>, Answer> {
+        let (timers, watching) = (self.timers.on(), self.watches.on());
         self.read(move |database| {
             let scopes = match workspaces {
                 Some(ids) => ids.into_iter().map(Some).collect(),
@@ -95,6 +90,7 @@ impl ChatAutomations {
                     scope.map(str::to_owned).or(stored.clone()).filter(|id| !id.is_empty())
                 };
                 let crons = match scope {
+                    _ if !timers => Vec::new(),
                     Some(id) => cron::crons_by_workspace(database, id)?,
                     None => cron::all_crons(database)?,
                 };
@@ -103,6 +99,7 @@ impl ChatAutomations {
                 }
                 // One that fired is done.
                 let wakeups = match scope {
+                    _ if !timers => Vec::new(),
                     Some(id) => cron::wakeups_by_workspace(database, id)?,
                     None => cron::pending_wakeups(database)?,
                 };
@@ -113,6 +110,7 @@ impl ChatAutomations {
                     found.extend(owner(&wakeup.workspace_id).map(|id| of_wakeup(&id, wakeup)));
                 }
                 let watches = match scope {
+                    _ if !watching => Vec::new(),
                     Some(id) => trigger::get_by_workspace(database, id)?,
                     None => trigger::get_all(database)?,
                 };
@@ -135,11 +133,20 @@ impl ChatAutomations {
 
     async fn find(&self, workspace: &str, key: &str, id: &str) -> Result<Found, Answer> {
         let own = key.to_owned();
+        let on = if own.starts_with(WATCH) { self.watches.on() } else { self.timers.on() };
+        if !on {
+            return Err(not_found(id));
+        }
         let found = self.read(move |database| {
             Ok(if let Some(id) = own.strip_prefix(WAKEUP) {
                 cron::get_wakeup(database, id)?.filter(asked_for).map(Found::Wakeup)
             } else if let Some(id) = own.strip_prefix(CRON) {
-                cron::get_cron(database, id)?.map(Found::Cron)
+                let mut cron = cron::get_cron(database, id)?;
+                // One stored before crons had a workspace is its chat's.
+                if let Some(cron) = cron.as_mut().filter(|cron| cron.workspace_id.is_none()) {
+                    cron.workspace_id = workspace_of_chat(database, &cron.process_id)?;
+                }
+                cron.map(Found::Cron)
             } else {
                 let id = own.strip_prefix(WATCH).unwrap_or_default();
                 let watch = trigger::get_by_id(database, id)?.as_ref().map(watch_of).transpose()?;
@@ -148,8 +155,7 @@ impl ChatAutomations {
         });
         let found = found.await?.ok_or_else(|| not_found(id))?;
         let owner = match &found {
-            // Node looks at the chat, which can be in its queue only.
-            Found::Cron(cron) => Some(cron.workspace_id.clone().ok_or(Answer::Decline)?),
+            Found::Cron(cron) => cron.workspace_id.clone(),
             Found::Wakeup(wakeup) => wakeup.workspace_id.clone(),
             Found::Watch(watch) => Some(watch.prop("workspaceId").js_string()),
         };
@@ -198,8 +204,9 @@ impl ChatAutomations {
 
     /// A pull request watch for a chat, or with `run_once` a one-time fix.
     pub async fn create(&self, req: CreateAutomationRequest) -> Result<Automation, Answer> {
-        if !self.timers.on() || !self.watches.on() {
-            return Err(Answer::Decline);
+        if !self.watches.on() {
+            let why = "pull request watches are off on this server";
+            return Err(ConnectError::new(Code::Unimplemented, why).into());
         }
         let workspace = if req.project_id.is_empty() { req.repo_id } else { req.project_id };
         let triggers = req.automation.map(|wanted| wanted.triggers).unwrap_or_default();
@@ -226,7 +233,6 @@ impl ChatAutomations {
             false => self.watches.create(workspace, request, true).await,
         };
         created.map(|watch| of_watch(&watch)).map_err(|why| match why {
-            NotCreated::UnknownChat => Answer::Decline,
             NotCreated::Invalid(why) => ConnectError::new(Code::InvalidArgument, why).into(),
             NotCreated::Conflict(why) => refused(why),
             NotCreated::Failed(error) => failed("creating the pull request watch", error),

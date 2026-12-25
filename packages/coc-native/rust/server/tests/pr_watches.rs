@@ -376,19 +376,14 @@ async fn a_fix_a_restart_kept_from_its_chat_goes_out_at_once() {
 }
 
 #[tokio::test]
-async fn answers_a_repair_by_hand_and_the_end_of_a_fix() {
+async fn answers_the_end_of_a_fix() {
     let mut fixing = watch("fixing", 600_000.0, json!({ "inFlight": true }));
     fixing.event = json!({
         "type": "condition-monitor", "monitor": "ci-failure", "originId": "o", "prId": "1", "pollIntervalMs": 60_000,
         "lastSeenChecks": {}, "repairDelivery": { "id": "r1", "prompt": "Fix", "state": "admitted", "attempts": 1 },
     })
     .to_string();
-    let rows = [fixing, watch("by-hand", 0.0, json!({ "status": "paused" }))];
-    let server = Server::start(unreadable(), &rows).await;
-    assert_eq!(
-        server.call("repair_now", json!({ "id": "by-hand" })).await,
-        json!({ "error": "not signed in" })
-    );
+    let server = Server::start(unreadable(), &[fixing]).await;
 
     server.call("done", json!({ "id": "fixing", "success": true, "deliveryId": "other" })).await;
     assert!(server.row("fixing").in_flight);
@@ -588,4 +583,29 @@ async fn a_watch_ends_at_its_next_look_when_its_sandbox_is_gone() {
     assert!(ended.event.contains("Its sandbox was deleted"), "{}", ended.event);
     assert!(ended.next_tick_at.is_none());
     assert!(server.looked_at().is_empty());
+}
+
+#[tokio::test]
+async fn a_deleted_sandbox_ends_the_live_watches_of_its_workspace() {
+    let of = |id: &str, workspace: &str, status: &str| {
+        watch(id, 60_000.0, json!({ "workspaceId": workspace, "status": status }))
+    };
+    let rows = [
+        of("active", "sandbox-1", "active"),
+        of("paused", "sandbox-1", "paused"),
+        of("expired", "sandbox-1", "expired"),
+        of("other", "ws", "active"),
+    ];
+    let server = Server::start(unreadable(), &rows).await;
+    server.call("end_workspace", json!({ "workspace": "sandbox-1" })).await;
+    for (id, status) in [
+        ("active", "disarmed"),
+        ("paused", "disarmed"),
+        ("expired", "expired"),
+        ("other", "active"),
+    ] {
+        let row = server.row(id);
+        assert_eq!(row.status, status, "{id}");
+        assert_eq!(row.event.contains("Its sandbox was deleted"), status == "disarmed", "{id}");
+    }
 }

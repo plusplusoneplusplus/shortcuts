@@ -1,9 +1,8 @@
 //! A schedule that something outside CoC starts, with the token of its API
-//! trigger: `POST /api/workspaces/<id>/schedules/<id>/fire`, answered here when
-//! this process runs the schedules (`COC_STORE_OWNER_SCHEDULE_RUNS=server`).
-//! For `node` it is coc's `server/schedule/schedule-handler.ts`.
+//! trigger: `POST /api/workspaces/<id>/schedules/<id>/fire`. The requests of
+//! phones and other computers pass Node's gate first, which hands them on
+//! (coc's `server/schedule/schedule-handler.ts`).
 
-use bytes::Bytes;
 use coc_native_core::language_servers::uri_mapping::decode_uri_component;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::fire::{bearer_token, fire_text};
@@ -30,16 +29,33 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_http(Method::POST, FIRE, move |call| {
         let (runs, chats) = (runs.clone(), chats.clone());
         async move {
-            let (status, body) = fire(&runs, &chats, call).await.unwrap_or_else(|(status, why)| {
-                if status.is_server_error() {
-                    eprintln!("[coc-server] firing a schedule failed: {why}");
-                }
-                (status, Js::obj(vec![("error", Js::Str(why))]))
-            });
-            json_answer(status, body.to_json())
+            let HttpCall { path, headers, body, .. } = call;
+            let token = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+            let body = String::from_utf8_lossy(&body);
+            let (status, body) = answer(&runs, &chats, &path, token, &body).await;
+            json_answer(status, body)
                 .map(|body| body.map_err(|never| match never {}).boxed())
         }
     });
+}
+
+/// The status and the JSON for a request to `path` with the header
+/// `authorization`.
+pub async fn answer(
+    runs: &ScheduleRuns,
+    chats: &ChatDatabase,
+    path: &str,
+    authorization: Option<&str>,
+    body: &str,
+) -> (StatusCode, String) {
+    let answer = fire(runs, chats, path, authorization, body).await;
+    let (status, body) = answer.unwrap_or_else(|(status, why)| {
+        if status.is_server_error() {
+            eprintln!("[coc-server] firing a schedule failed: {why}");
+        }
+        (status, Js::obj(vec![("error", Js::Str(why))]))
+    });
+    (status, body.to_json())
 }
 
 /// The workspace and the schedule that `path` names; `None` for another path.
@@ -62,11 +78,12 @@ fn failed(error: impl ToString) -> Refused {
 async fn fire(
     runs: &ScheduleRuns,
     chats: &ChatDatabase,
-    call: HttpCall,
+    path: &str,
+    authorization: Option<&str>,
+    body: &str,
 ) -> Result<(StatusCode, Js), Refused> {
-    let (workspace, schedule) = named(&call.path).ok_or_else(|| failed("not a schedule's path"))?;
-    let token = call.headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
-    let token = token.and_then(bearer_token);
+    let (workspace, schedule) = named(path).ok_or_else(|| failed("not a schedule's path"))?;
+    let token = authorization.and_then(bearer_token);
     // Whatever is wrong with the address, the caller only learns that the
     // token does not fit.
     let fits = match token {
@@ -86,7 +103,7 @@ async fn fire(
     if !fits {
         return Err((StatusCode::UNAUTHORIZED, "Invalid or missing API token".into()));
     }
-    let text = text_of(&call.body)?;
+    let text = text_of(body)?;
     let fired = runs.fire_from_outside(&workspace, &schedule, text).await.map_err(failed)?;
     if let Some(refused) = fired.get("refused") {
         let status = match refused["code"].as_str() {
@@ -114,12 +131,11 @@ async fn fire(
 }
 
 /// What the caller adds to the run; `Undef` for nothing.
-fn text_of(body: &Bytes) -> Result<Js, Refused> {
+fn text_of(body: &str) -> Result<Js, Refused> {
     let bad = |why: String| (StatusCode::BAD_REQUEST, why);
     if body.len() > MAX_BODY {
         return Err((StatusCode::PAYLOAD_TOO_LARGE, "Request body too large".into()));
     }
-    let body = String::from_utf8_lossy(body);
     let body = match body.trim() {
         "" => Js::obj(vec![]),
         text => Js::parse(text).ok_or_else(|| bad("Invalid JSON".into()))?,
@@ -158,13 +174,12 @@ mod tests {
 
     #[test]
     fn a_body_is_optional_and_limited() {
-        let text = |body: &str| text_of(&Bytes::copy_from_slice(body.as_bytes()));
-        assert_eq!(text(" ").unwrap(), Js::Undef);
-        assert_eq!(text("[1]").unwrap(), Js::Undef);
-        assert_eq!(text(r#"{"text":"hi"}"#).unwrap(), Js::str("hi"));
-        assert_eq!(text("{").unwrap_err(), (StatusCode::BAD_REQUEST, "Invalid JSON".into()));
-        assert_eq!(text(r#"{"text":1}"#).unwrap_err().0, StatusCode::BAD_REQUEST);
+        assert_eq!(text_of(" ").unwrap(), Js::Undef);
+        assert_eq!(text_of("[1]").unwrap(), Js::Undef);
+        assert_eq!(text_of(r#"{"text":"hi"}"#).unwrap(), Js::str("hi"));
+        assert_eq!(text_of("{").unwrap_err(), (StatusCode::BAD_REQUEST, "Invalid JSON".into()));
+        assert_eq!(text_of(r#"{"text":1}"#).unwrap_err().0, StatusCode::BAD_REQUEST);
         let large = format!(r#"{{"text":"{}"}}"#, "x".repeat(MAX_BODY));
-        assert_eq!(text(&large).unwrap_err().0, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(text_of(&large).unwrap_err().0, StatusCode::PAYLOAD_TOO_LARGE);
     }
 }

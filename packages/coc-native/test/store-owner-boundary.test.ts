@@ -34,7 +34,6 @@ const step = async (name, fn) => {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
-    await step('scheduleWrite', () => addon.saveScheduleYaml(process.argv[2] + '/schedules', '{"id":"a","name":"A"}'));
     await step('storedComments', () => {
         const db = new addon.NativeDatabaseHandle(':memory:');
         try { new addon.NativeStoredCommentsHandle(db, false); } finally { db.close(); }
@@ -90,7 +89,7 @@ describe('store owners', () => {
             { id: 'git_ops', owner: 'node' }, { id: 'git_status', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' }, { id: 'chat_timers', owner: 'node' }, { id: 'chat_delivery', owner: 'node' }, { id: 'pr_watches', owner: 'node' }, { id: 'schedule_runs', owner: 'node' }, { id: 'projects', owner: 'node' }, { id: 'peer_channel', owner: 'node' }, { id: 'project_replies', owner: 'node' }, { id: 'messaging', owner: 'node' }, { id: 'dreams', owner: 'node' }, { id: 'notes_sync', owner: 'node' }, { id: 'running_work', owner: 'node' }, { id: 'turn_after', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:account_chats': 'ok', 'assert:teams_connection': 'ok', 'assert:whatsapp': 'ok', 'assert:pairings': 'ok', 'assert:phone_ports': 'ok', 'assert:web_pages': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:page_sockets': 'ok', 'assert:server_browser': 'ok', 'assert:canvas_extensions': 'ok', 'assert:mcp_client': 'ok', 'assert:tool_scripts': 'ok', 'assert:agent_catalog': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
+            'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:account_chats': 'ok', 'assert:teams_connection': 'ok', 'assert:whatsapp': 'ok', 'assert:pairings': 'ok', 'assert:phone_ports': 'ok', 'assert:web_pages': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:page_sockets': 'ok', 'assert:server_browser': 'ok', 'assert:canvas_extensions': 'ok', 'assert:mcp_client': 'ok', 'assert:tool_scripts': 'ok', 'assert:agent_catalog': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
         });
     });
 
@@ -131,14 +130,6 @@ describe('store owners', () => {
         expect(out).toMatchObject({ peerChannelInMemory: 'ok', 'assert:git_ops': 'ok', gitOps: 'ok' });
     });
 
-    it('refuses to write schedule files in Node when coc-server owns them', () => {
-        const out = inChild({ COC_STORE_OWNER_SCHEDULES: 'server' }, notesRoot());
-        expect(out['assert:schedules']).toMatch(/owned by coc-server/);
-        expect(out.scheduleWrite).toMatch(/store `schedules` is owned by coc-server \(COC_STORE_OWNER_SCHEDULES=server\)/);
-        expect(fs.existsSync(path.join(tmp!, 'schedules'))).toBe(false);
-        expect(out).toMatchObject({ 'assert:comments': 'ok', storedComments: 'ok' });
-    });
-
     it('refuses to write the settings files in Node when coc-server owns them', () => {
         const root = notesRoot();
         const out = inChild({ COC_STORE_OWNER_SETTINGS: 'server' }, root);
@@ -150,6 +141,6 @@ describe('store owners', () => {
     it('fails loudly on a value that is not an owner', () => {
         const out = inChild({ COC_STORE_OWNER_SQLITE: 'sever' }, notesRoot());
         expect(out.owners).toMatch(/COC_STORE_OWNER_SQLITE="sever" is not a store owner/);
-        expect(out.scheduleWrite).toMatch(/is not a store owner/);
+        expect(out.gitOps).toMatch(/is not a store owner/);
     });
 });

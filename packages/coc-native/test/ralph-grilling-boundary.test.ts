@@ -19,7 +19,6 @@ import {
     admitRalphGrilling,
     extractGoalSpecFromGrillingResponse,
     goalRevision,
-    isValidRalphGoal,
     projectRalphGrillingState,
     RalphGrillingStore,
     reconcileRalphGrillingGoal,
@@ -123,7 +122,6 @@ function expectError(actual: any, expected: any, name: string): void {
 
 describe('Ralph grilling boundary', () => {
     it('replays the text rules', () => {
-        for (const c of golden.pure.valid) expect(isValidRalphGoal(c.text), JSON.stringify(c.text)).toBe(c.result);
         for (const c of golden.pure.revision) expect(goalRevision(c.text), JSON.stringify(c.text)).toBe(c.result);
         for (const c of golden.pure.extract) {
             expect(extractGoalSpecFromGrillingResponse(c.text ?? undefined) ?? null, JSON.stringify(c.text)).toBe(c.result);

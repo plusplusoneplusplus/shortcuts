@@ -32,12 +32,6 @@ fn tagged(error: GrillingError) -> Error {
     Error::from_reason(text)
 }
 
-/// `isValidRalphGoal`.
-#[napi]
-pub fn ralph_grilling_is_valid_goal(text: String) -> bool {
-    grilling::is_valid_goal(&text)
-}
-
 /// `goalRevision`: sha256 (hex) of the trimmed text.
 #[napi]
 pub fn ralph_grilling_goal_revision(text: String) -> String {

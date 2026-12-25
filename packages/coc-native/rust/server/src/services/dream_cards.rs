@@ -1,17 +1,14 @@
 //! AutomationService's dream cards: what a repo's dream runs suggest, and the
 //! review of each. The cards are in the chat database
-//! (`coc_native_core::dreams::store`, which Node runs through the addon); the
-//! checks and texts follow coc's `server/dreams/dream-ops.ts` and
-//! `server/rpc/dream-automations.ts`.
+//! (`coc_native_core::dreams::store`, which Node runs through the addon).
 //!
-//! Node says whether dreams are turned on (`dreams-enabled`), and runs them:
-//! starting a run is left to it.
+//! Node says whether dreams are turned on (`dreams-enabled`), and queues the
+//! run that a person starts ([`run`], `dreams-enqueue`).
 
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
 use coc_api::v1::{
-    DreamCard, DreamConversion, DreamSourceRange, ListDreamCardsRequest, ListDreamCardsResponse,
-    UpdateDreamCardRequest, UpdateDreamCardResponse,
+    Automation, AutomationRun, AutomationRunStatus, DreamCard, DreamConversion, DreamSourceRange,
+    ListDreamCardsRequest, ListDreamCardsResponse, RunAutomationResponse, UpdateDreamCardRequest,
+    UpdateDreamCardResponse,
 };
 use coc_native_core::dreams::candidate::is_dream_status;
 use coc_native_core::dreams::store::{DreamError, DreamResult, DreamStore, SystemClock};
@@ -20,7 +17,9 @@ use coc_native_core::schedules::js_trim;
 use coc_native_core::transcripts::json::Json;
 use serde_json::json;
 
+use super::automation_service::{automation_id, once_open};
 use super::project_service::with_database;
+use super::pull_request_cache::now_ms;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{date_if_set, int32, items, text_or_empty, timestamp};
@@ -60,13 +59,21 @@ async fn check_enabled(node: &Upstream) -> Result<(), Answer> {
 
 /// A refusal of the store, with the code its text stands for.
 fn refused(error: DreamError) -> Answer {
-    let DreamError::Message(message) = error else {
-        return failed("the dream cards", error);
-    };
+    match error {
+        DreamError::Message(message) => refusal(message),
+        error => failed("the dream cards", error),
+    }
+}
+
+fn refusal(message: String) -> Answer {
     let has = |text: &str| message.contains(text);
     let code = if has("not found") {
         Code::NotFound
-    } else if has("only candidate") || has("only visible") || has("cannot supersede") {
+    } else if has("not enabled for workspace")
+        || has("only candidate")
+        || has("only visible")
+        || has("cannot supersede")
+    {
         Code::FailedPrecondition
     } else {
         Code::InvalidArgument
@@ -83,6 +90,7 @@ async fn with_cards<T: Send + 'static>(
         work(&store).map_err(refused)
     })
     .await
+    .map_err(once_open)
 }
 
 async fn list(
@@ -101,14 +109,46 @@ async fn list(
     }
     let statuses: Vec<Json> = statuses.iter().map(|status| Json::Str((*status).into())).collect();
     let statuses = (!statuses.is_empty()).then_some(Json::Arr(statuses));
-    let id = Json::Arr(vec![Json::Str(req.repo_id.clone()), Json::Str(AUTOMATION_KEY.into())]);
+    let automation_id = automation_id(&req.repo_id, AUTOMATION_KEY);
     let cards = with_cards(&chats, move |store| {
         store.list_cards(&req.repo_id, req.include_hidden, statuses.as_ref())
     });
     Ok(ListDreamCardsResponse {
         cards: cards.await?.iter().map(message).collect::<Read<_>>()?,
-        automation_id: URL_SAFE_NO_PAD.encode(id.stringify()),
+        automation_id,
     })
+}
+
+/// A dream of `repo` that a person asked for, in the queue; it goes on after
+/// the answer.
+pub(super) async fn run(node: &Upstream, repo: String) -> Result<RunAutomationResponse, Answer> {
+    if repo.is_empty() {
+        return Err(invalid("repo_id is required"));
+    }
+    check_enabled(node).await?;
+    let asked = json!({ "repo": repo, "manual": true });
+    let queued = rpc::query_and_wait(node, "dreams-enqueue", &asked).await;
+    let queued = queued.map_err(|error| node_query_failed("queueing the dream", error))?;
+    if let Some(why) = queued["error"].as_str() {
+        return Err(refusal(why.to_owned()));
+    }
+    let task = queued["id"].as_str().ok_or_else(|| failed("queueing the dream", "no task id"))?;
+    let automation = Automation {
+        id: automation_id(&repo, AUTOMATION_KEY),
+        name: "Dreams".to_owned(),
+        repo_id: repo,
+        running: true,
+        ..Default::default()
+    };
+    let run = AutomationRun {
+        id: task.to_owned(),
+        task_id: task.to_owned(),
+        status: AutomationRunStatus::Running.into(),
+        trigger: "manual".to_owned(),
+        started_at: Some(timestamp(now_ms())),
+        ..Default::default()
+    };
+    Ok(RunAutomationResponse { automation: Some(automation), run: Some(run), ..Default::default() })
 }
 
 async fn update(

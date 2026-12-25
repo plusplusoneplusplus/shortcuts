@@ -268,6 +268,8 @@ export interface AgentProviderStatus {
    * in-memory install state or runtime require.resolve detection.
    */
   installStatus?: ProviderInstallStatus;
+  /** The version of the provider's tool that runs (codex, claude); absent when it is not installed. */
+  toolVersion?: string;
 }
 
 /** Response from GET /api/agent-providers. */

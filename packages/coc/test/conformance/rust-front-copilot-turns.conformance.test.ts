@@ -93,7 +93,7 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-remote-')));
         const info = path.join(dir, 'front.json');
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: { ...process.env, ...defaultsInNode(), COC_TURN_OWNER_COPILOT: 'server', FRONT_INFO_FILE: info },
+            env: { ...process.env, ...defaultsInNode(), COC_TURN_OWNER_COPILOT: 'server', COC_STORE_OWNER_AGENT_TOOLS: 'server', FRONT_INFO_FILE: info },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
         let stderr = '';

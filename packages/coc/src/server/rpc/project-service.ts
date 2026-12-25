@@ -22,14 +22,13 @@ import { createProjectContextMethods } from './project-context-service';
 import { createArtifactsFolderMethods } from './artifacts-folder';
 import { createSavedEnvironmentMethods } from './saved-environments';
 import { MAX_BADGE_SCOPES, createChatListMethods, readBadgeCounts } from './chat-list-service';
-import { countRalphAwaitingInput } from './ralph-automations';
 import type { ChatListOps } from '../processes/chat-list-ops';
 import type { ProjectPauseOps } from '../workspaces/project-pause';
 import { notificationStream, type ProjectNotifier } from '../workspaces/project-notifications';
 import { PROJECT_USAGE_MAX_CHAT_IDS, type ProjectUsage, type ProjectUsageOps } from '../workspaces/project-usage';
 import { toTokenUsageMessage } from './server-service';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
-import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
+import { EnvironmentStore, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 import { DiscoverReposError, hasGitDirectory } from '@plusplusoneplusplus/coc-native';
 import { discoverRepos, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
@@ -270,6 +269,13 @@ function rethrow(err: unknown): never {
         throw new ConnectError(err.message, API_ERROR_CODES[err.statusCode], undefined, conflictDetails(err.details));
     }
     throw err;
+}
+
+/** A repo's Ralph sessions waiting for the user's input (list badges). */
+export async function countRalphAwaitingInput(dataDir: string, repoId: string): Promise<number> {
+    const store = new RalphSessionStore({ dataDir });
+    const records = await Promise.all((await store.listSessionIds(repoId)).map(id => store.readSessionRecord(repoId, id)));
+    return records.filter(record => record?.phase === 'awaiting-input').length;
 }
 
 /**

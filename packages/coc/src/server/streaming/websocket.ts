@@ -123,11 +123,8 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'document-updated'; filePath: string; content: string; comments: MarkdownCommentSummary[] }
     | { type: 'data-wiped'; timestamp: number }
     | { type: 'data-imported'; timestamp: number; mode: 'replace' | 'merge' }
-    | { type: 'schedule-added'; repoId: string; scheduleId: string; schedule?: unknown }
-    | { type: 'schedule-updated'; repoId: string; scheduleId: string; schedule?: unknown }
-    | { type: 'schedule-removed'; repoId: string; scheduleId: string }
-    | { type: 'schedule-triggered'; repoId: string; scheduleId: string; schedule?: unknown; run?: unknown }
-    | { type: 'schedule-run-complete'; repoId: string; scheduleId: string; schedule?: unknown; run?: unknown }
+    /** A schedule of the repo, or one of its runs, changed. */
+    | { type: 'schedules-changed'; repoId: string }
     | { type: 'git-changed'; workspaceId: string; trigger: string; timestamp: number }
     | { type: 'workspace-topology-changed'; workspaceId: string; action: 'added' | 'updated' | 'removed'; timestamp: number }
     /** The user's project order or project pins changed (UpdateProject sort_order / pinned). */

@@ -44,6 +44,10 @@ message AgentProvider {
   map<string, EffortTier> effort_tiers = 13;
   // Get: the provider's built-in tiers.
   map<string, EffortTier> effort_tier_defaults = 14;
+  // List and Get: the version of the provider's tool that runs, read from
+  // its installed package; empty when it is not installed or CoC does not
+  // install it (Copilot, Freehand).
+  string tool_version = 15;
 }
 
 // A provider account's quota, from the server's quota cache.

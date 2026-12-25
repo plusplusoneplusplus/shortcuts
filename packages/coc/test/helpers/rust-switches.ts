@@ -45,13 +45,17 @@ export function defaultsInRust(): Record<string, string> {
     return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'server']));
 }
 
-/** Those defaults, all at Node where Node still has the code: for a coc-server that must own only what a test names. */
+/** What the parts need that only coc-server has: it refuses to start with one of these at Node. */
+const NEEDED = ['SQLITE', 'QUEUE', 'CHAT_TIMERS', 'AGENT_CATALOG'].map(store => `COC_STORE_OWNER_${store}`);
+
+/** Those defaults, all at Node that can be: for a coc-server that must own only what a test names. */
 export function defaultsInNode(): Record<string, string> {
     const listed = (file: string, item: RegExp) => [...(/ONLY_IN_SERVER: &\[[&\w]+\] =\s*&\[([^\]]*)\]/
         .exec(fs.readFileSync(path.join(RUST, 'base/src', file), 'utf-8')))![1].matchAll(item)].map(match => snake(match[1]));
-    const onlyInServer = [
+    const inServer = [
+        ...NEEDED,
         ...listed('store_owner.rs', /\bStoreId::(\w+)/g).map(name => `COC_STORE_OWNER_${name}`),
         ...listed('service_owner.rs', /"(\w+)"/g).map(name => `COC_SERVICE_OWNER_${name}`),
     ];
-    return Object.fromEntries(Object.keys(defaultsInRust()).filter(name => !onlyInServer.includes(name)).map(name => [name, 'node']));
+    return Object.fromEntries(Object.keys(defaultsInRust()).filter(name => !inServer.includes(name)).map(name => [name, 'node']));
 }

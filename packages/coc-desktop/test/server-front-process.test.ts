@@ -14,6 +14,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { gunzipSync } from 'zlib';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { attachOrStart, findFreePort, probeHealth, restartOnRequest, DEFAULT_HOST, type ServerHandle } from '../src/server-controller';
 import { shutdownServer } from '../src/lifecycle';
 
@@ -119,17 +120,17 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
 });
 
 describe.skipIf(why !== undefined)(`the chats of the last release that kept them in Node${why ? ` [skipped: ${why}]` : ''}`, () => {
-    const IN_NODE = { COC_STORE_OWNER_SQLITE: 'node' };
+    interface Chat { title: string; pinned: boolean; archived: boolean; messages: { role: string; parts: { text?: string }[] }[] }
 
     /** Start on `chats`, read every chat, and quit: what was read, and what the servers printed. */
-    async function read(chats: string, env: NodeJS.ProcessEnv): Promise<{ chats: Record<string, unknown>; log: string }> {
+    async function read(chats: string): Promise<{ chats: Record<string, Chat>; log: string }> {
         const output: string[] = [];
         const server = handle = await attachOrStart({
             dataDir: chats,
             attachPort: await findFreePort(DEFAULT_HOST, 0),
             serverEntryPath: entry,
             frontBinary: frontBinary(),
-            env,
+            env: {},
             onServerOutput: chunk => { output.push(String(chunk)); },
             startTimeoutMs: 90_000,
         });
@@ -140,43 +141,55 @@ describe.skipIf(why !== undefined)(`the chats of the last release that kept them
             expect(answer.status, output.join('')).toBe(200);
             return await answer.json() as Record<string, unknown>;
         };
-        const found: Record<string, unknown> = {};
+        const found: Record<string, Chat> = {};
         // 40 older chats and a new one with a second message.
         for (const id of [...Array.from({ length: 40 }, (_, n) => `queue_17977${100_000 + n}-old${n}`), 'queue_1798115818169-hrfju24']) {
-            const { chat } = await call('GetChat', { id }) as { chat: { title: string; pinnedAt?: string; archived?: boolean } };
-            found[id] = { title: chat.title, pinned: chat.pinnedAt, archived: chat.archived, ...await call('ListMessages', { chatId: id }) };
+            const { chat } = await call('GetChat', { id }) as { chat: { title: string; pinned?: boolean; archived?: boolean } };
+            found[id] = { title: chat.title, pinned: chat.pinned ?? false, archived: chat.archived ?? false, ...await call('ListMessages', { chatId: id }) as { messages: Chat['messages'] } };
         }
         expect(await shutdownServer(server, { timeoutMs: 30_000 }), output.join('')).toBe('drained');
         return { chats: found, log: output.join('') };
     }
 
-    it('move by themselves, read the same, and open in Node again', async () => {
+    /** What the release wrote of a chat, read from its file. */
+    function written(database: string, id: string): { pinned: boolean; archived: boolean; asked: string[] } {
+        const db = new NativeDatabase(database);
+        try {
+            const chat = db.prepare('SELECT pinned_at, archived FROM processes WHERE id = ?').get(id) as { pinned_at: string | null; archived: number };
+            const turns = db.prepare("SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'user' ORDER BY turn_index").all(id) as { content: string }[];
+            return { pinned: chat.pinned_at !== null, archived: Boolean(chat.archived), asked: turns.map(({ content }) => content) };
+        } finally {
+            db.close();
+        }
+    }
+
+    it('move by themselves, once, and lose nothing', async () => {
         const chats = path.join(dataDir, 'release');
         fs.mkdirSync(chats);
         const packed = path.join(pkgRoot, '..', 'coc-native', 'rust', 'server', 'tests', 'fixtures', 'release-3.5.91.db.gz');
-        fs.writeFileSync(path.join(chats, 'processes.db'), gunzipSync(fs.readFileSync(packed)));
-        const backup = path.join(chats, 'processes.db.before-rust');
+        const release = path.join(dataDir, 'release.db');
+        for (const file of [release, path.join(chats, 'processes.db')]) {fs.writeFileSync(file, gunzipSync(fs.readFileSync(packed)));}
 
-        const before = await read(chats, IN_NODE);
-        expect(before.log).not.toContain('moving the chat database');
-        expect(fs.existsSync(backup)).toBe(false);
-        expect(JSON.stringify(before.chats)).toContain('検索の並び順');
-
-        const moved = await read(chats, {});
+        const moved = await read(chats);
         expect(moved.log).toContain('moving the chat database: done');
-        expect(fs.existsSync(backup)).toBe(true);
-        expect(moved.chats).toEqual(before.chats);
+        for (const [id, { pinned, archived, messages }] of Object.entries(moved.chats)) {
+            const before = written(release, id);
+            // The backup is what the release wrote.
+            expect(written(path.join(chats, 'processes.db.before-rust'), id)).toEqual(before);
+            expect(before.asked).not.toEqual([]);
+            const asked = messages.filter(({ role }) => role === 'ROLE_USER').map(({ parts }) => parts.map(({ text }) => text ?? '').join(''));
+            expect({ pinned, archived, asked }).toEqual(before);
+        }
+        expect(JSON.stringify(moved.chats)).toContain('検索の並び順');
 
-        expect((await read(chats, IN_NODE)).chats).toEqual(before.chats);
-        const again = await read(chats, {});
+        const again = await read(chats);
         expect(again.log).not.toContain('moving the chat database');
-        expect(again.chats).toEqual(before.chats);
+        expect(again.chats).toEqual(moved.chats);
     }, 480_000);
 });
 
 describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed${why ? ` [skipped: ${why}]` : ''}`, () => {
-    // The second run, the default, has coc-server open the chat database and Node join it.
-    it.each(['node', ''])('stops by itself, with COC_STORE_OWNER_SQLITE=%s', async (owner) => {
+    it('stops by itself', async () => {
         const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-killed-'));
         const started = path.join(home, 'started');
         const stopped = path.join(home, 'stopped');
@@ -195,7 +208,7 @@ describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed
         `);
         const front = spawn(frontBinary()!, [
             '--port', '0', '--node', process.execPath, '--entry', wrapper, '--', '--data-dir', path.join(home, 'data'),
-        ], { env: { ...process.env, HOME: home, USERPROFILE: home, COC_STORE_OWNER_SQLITE: owner }, stdio: ['ignore', 'ignore', 'pipe'] });
+        ], { env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: ['ignore', 'ignore', 'pipe'] });
         let output = '';
         front.stderr.setEncoding('utf8').on('data', (chunk: string) => { output += chunk; });
         try {

@@ -1,0 +1,21 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front schedule runs > has API fires wait for the run before them 1`] = `
+[
+  [
+    "401 {"error":"Invalid or missing API token"}",
+    "401 {"error":"Invalid or missing API token"}",
+    "401 {"error":"Invalid or missing API token"}",
+    "400 {"error":"Invalid JSON"}",
+    "400 {"error":"text must be a string"}",
+    "413 {"error":"Request body too large"}",
+  ],
+  [
+    "202 {"status":"started","runId":"X","processId":"X"}",
+    "202 {"status":"queued","position":1}",
+    "202 {"status":"queued","position":2}",
+    "202 {"status":"queued","position":3}",
+    "429 {"error":"Too many fires are already waiting for this schedule"}",
+  ],
+]
+`;

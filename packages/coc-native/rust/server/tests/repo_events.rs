@@ -157,17 +157,20 @@ impl Server {
         entry.as_object_mut().unwrap().extend(over.as_object().unwrap().clone());
         let entry = Json::parse(&entry.to_string()).unwrap();
         let entry = self.files().create(&entry, now()).unwrap();
-        self.changed(json!("/repo")).await;
+        self.changed("/repo").await;
         entry.get("id").and_then(Json::as_str).unwrap().to_owned()
     }
 
-    async fn changed(&self, root: Value) {
-        let mut body = json!({ "workspaceId": "ws", "timeZone": "UTC" });
-        if !root.is_null() {
-            body["rootPath"] = root;
-        }
-        let answer = self.front.store("schedule_runs/changed", body).await;
+    /// The repo's folder is `root` now, and its schedules changed.
+    async fn changed(&self, root: &str) {
+        let repo = format!(
+            "INSERT INTO workspaces (id, name, root_path) VALUES ('ws', 'ws', '{root}') \
+             ON CONFLICT (id) DO UPDATE SET root_path = excluded.root_path"
+        );
+        self.chats.get().unwrap().exec(&repo).unwrap();
+        let answer = self.front.store("schedule_runs/repos", Value::Null).await;
         assert!(answer.get("result").is_some(), "{answer}");
+        self.runs.changed("ws", "").await;
     }
 
     /// Let `minutes` pass and look once; answers the status Node got.
@@ -225,13 +228,13 @@ async fn new_events_start_schedules_once_and_node_hears_how_it_goes() {
     let id = server.schedule(json!({ "targetType": "other" })).await;
 
     // Where the repo can't be watched, and why.
-    server.changed(Value::Null).await;
+    server.changed("").await;
     let status = server.poll(0).await;
     assert_eq!(
         status,
         json!({ "state": "unavailable", "reason": "Workspace folder is not known yet" })
     );
-    server.changed(json!("/repo")).await;
+    server.changed("/repo").await;
     let unavailable = |status: Value| {
         assert_eq!(status["state"], "unavailable", "{status}");
         status["reason"].as_str().unwrap().to_owned()
@@ -297,7 +300,9 @@ async fn new_events_start_schedules_once_and_node_hears_how_it_goes() {
 
     // Without a schedule that waits, the repo is left alone.
     server.files().remove(&id).unwrap();
-    server.changed(json!("/repo")).await;
+    server.changed("/repo").await;
+    // What was stored of its events goes with it.
+    assert_eq!(server.skips(&id), [] as [&str; 0]);
     assert_eq!(server.poll(1).await, json!({ "state": "idle" }));
     assert_eq!(server.asked(), [] as [&str; 0]);
 

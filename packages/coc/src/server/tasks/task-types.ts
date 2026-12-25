@@ -27,13 +27,6 @@ import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import type { ChatRelaySource } from '@plusplusoneplusplus/forge';
 
 // ============================================================================
-// Target Type
-// ============================================================================
-
-export type TargetType = 'prompt' | 'script';
-
-
-// ============================================================================
 // Task Type Union
 // ============================================================================
 

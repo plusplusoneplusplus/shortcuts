@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 import { Code } from '@connectrpc/connect';
 import {
     installProviderSdk,
@@ -16,6 +17,8 @@ import {
     noteProviderInstall,
     providerInstallPlan,
     providerInstallSpec,
+    providerToolVersion,
+    CODEX_SDK_VERSION,
 } from '../../src/server/providers/provider-install';
 import { CLAUDE_AGENT_SDK_VERSION, claudeCodeBinaryPackages } from '../../src/agents';
 
@@ -54,8 +57,10 @@ describe('Provider SDK installs', () => {
             expect(spec).toMatch(/^@anthropic-ai\/claude-agent-sdk-[a-z0-9]+-[a-z0-9]+(-musl)?@\d+\.\d+\.\d+$/);
         });
 
-        it('installs Codex by its package name and knows no other provider', () => {
-            expect(providerInstallSpec('codex')).toBe('@openai/codex-sdk');
+        it('installs the Codex SDK CoC ships with, and knows no other provider', () => {
+            const shipped = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf-8'));
+            expect(shipped.dependencies['@openai/codex-sdk']).toBe(CODEX_SDK_VERSION);
+            expect(providerInstallSpec('codex')).toBe(`@openai/codex-sdk@${CODEX_SDK_VERSION}`);
             expect(providerInstallSpec('unknown')).toBeUndefined();
         });
     });
@@ -83,9 +88,22 @@ describe('Provider SDK installs', () => {
         });
     });
 
+    describe('providerToolVersion', () => {
+        it('reads the version of the package that runs', () => {
+            const codex = JSON.parse(fs.readFileSync(createRequire(__filename).resolve('@openai/codex/package.json'), 'utf-8'));
+            expect(providerToolVersion('codex')).toBe(codex.version);
+            expect(providerToolVersion('claude')).toBe(CLAUDE_AGENT_SDK_VERSION);
+        });
+
+        it('has none for a tool CoC does not install', () => {
+            expect(providerToolVersion('copilot')).toBe('');
+            expect(providerToolVersion('freehand')).toBe('');
+        });
+    });
+
     describe('an install in coc-server', () => {
         it('gets what to install, where, and how it stands', () => {
-            expect(providerInstallPlan('codex', dataDir)).toEqual({ spec: '@openai/codex-sdk', folder: dataDir, status: 'installed' });
+            expect(providerInstallPlan('codex', dataDir)).toEqual({ spec: `@openai/codex-sdk@${CODEX_SDK_VERSION}`, folder: dataDir, status: 'installed' });
             expect(providerInstallPlan('unknown', dataDir)).toEqual({ known: ['codex', 'claude'] });
             expect(providerInstallPlan('codex', undefined)).toEqual({ available: false });
         });

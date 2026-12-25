@@ -543,8 +543,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
      * the chats it made and what the CLI was sent (of the methods in `about`)
      * must match.
      */
-    async function same<T>(play: (host: Host) => Promise<T>, about = /./, racy = false, pair = hosts): Promise<T> {
-        const [node, server] = await Promise.all(pair.map(async host => {
+    async function same<T>(play: (host: Host) => Promise<T>, about = /./, racy = false): Promise<T> {
+        const [node, server] = await Promise.all(hosts.map(async host => {
             const [copilot, claude, codex] = [host.sent().length, host.claude().length, host.codex()];
             const known = new Set(host.chats());
             const seen = await play(host);
@@ -556,7 +556,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         // A look at the plan's usage may still be on its way after the turn.
         await vi.waitFor(() => expect(server.sent()).toEqual(node.sent()), { timeout: 5_000, interval: 100 });
         // Tasks are compared in the order of their times, which a clock that is set back would change.
-        const times = () => JSON.stringify(pair.map(host => host.query('SELECT id, created_at, started_at, completed_at FROM queue_tasks ORDER BY rowid DESC LIMIT 6')));
+        const times = () => JSON.stringify(hosts.map(host => host.query('SELECT id, created_at, started_at, completed_at FROM queue_tasks ORDER BY rowid DESC LIMIT 6')));
         expect(server.seen, `the last tasks of both: ${times()}`).toEqual(node.seen);
         expect(server.stored).toEqual(node.stored);
         return node.seen;
@@ -828,11 +828,6 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     });
 
     describe('Ralph runs', () => {
-        // With its own queue too, which decides what follows each step of a run.
-        const alone = new Host('node', { COC_STORE_OWNER_QUEUE: 'node', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node' });
-        beforeAll(() => alone.start(), 180_000);
-        afterAll(() => alone.close());
-
         describe.each(['copilot', 'claude', 'codex'])('in %s chats', provider => {
             const about = provider === 'copilot' ? /^session\./ : /./;
             const start = async (host: Host, goalSpec: string) => {
@@ -859,16 +854,12 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 const seen = await play(host);
                 return {
                     seen,
-                    // The payload's fields may come in another order, and with what coc-server's own delivery knows a message again by.
-                    tasks: tasks().filter(({ id }) => !known.has(id)).map(task => {
-                        const { deferredMessage: _message, relayRequestId, ...payload } = JSON.parse(String(task.payload)) as Record<string, unknown>;
-                        return { ...task, payload: String(relayRequestId).startsWith('pending:') ? payload : { ...payload, relayRequestId } };
-                    }),
+                    tasks: tasks().filter(({ id }) => !known.has(id)),
                     groups: groups().filter(({ group_id }) => !known.has(group_id)).map(group => ({
                         group, members: host.query(`SELECT role, task_id, process_id, item_key, member_index FROM task_group_members WHERE group_id = '${String(group.group_id)}' ORDER BY id`),
                     })),
                 };
-            }, sent, false, [alone, hosts[1]]);
+            }, sent);
             const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
 
             it.each([
@@ -2152,31 +2143,4 @@ describe.skipIf(why !== undefined)(`later messages of a chat without a Node serv
         expect(metadata.stoppedChatResume).toBeUndefined();
         expect(withNode[5]).toMatchObject({ role: 'user', turn_source: { source: 'cron', cronId: 'c1' } });
     }, 90_000);
-});
-
-describe.skipIf(why !== undefined)('the chat queue goes to Node and back', () => {
-    /** What everyone has who set no switch; the turns are Node's. */
-    const defaults = { COC_STORE_OWNER_QUEUE: '', COC_STORE_OWNER_AGENT_TOOLS: '' };
-    const switches: Record<string, string> = { ...defaults };
-    const host = new Host('node', switches);
-
-    beforeAll(() => host.start(), 180_000);
-    afterAll(() => host.close());
-
-    const pause = (paused: boolean) => host.client(ChatService).updateQueue({ controls: { paused }, updateMask: { paths: ['paused'] } });
-    const waiting = async () => (await host.client(ChatService).getQueue({ repoId: REPO })).queue!.stats!.queued;
-
-    it('with chats waiting, none lost and none run twice', async () => {
-        for (const next of ['node', '']) {
-            await pause(true);
-            const ids = [await host.create('hello'), await host.create('hello')];
-            expect(await waiting()).toBe(2);
-            switches.COC_STORE_OWNER_QUEUE = next;
-            await host.restart();
-            expect(await waiting()).toBe(2);
-            await pause(false);
-            for (const id of ids) {await host.settled(id, 'completed', 2);}
-            expect(await waiting()).toBe(0);
-        }
-    }, 180_000);
 });

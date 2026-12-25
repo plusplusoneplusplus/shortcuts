@@ -13,9 +13,8 @@
 //!
 //! `schedules` holds user schedule YAML, `.github/schedules/` files and
 //! `repo-schedule-overrides.json`; core's `schedules/store_service.rs` does one
-//! read-modify-write step per change and Node's `ScheduleManager` applies the
-//! answer to its timers, or names it to `schedule_runs.rs`, which reads the files. Run history, chat crons and wake-ups are in
-//! `processes.db`. The one exception to the single writer: the admin storage
+//! read-modify-write step per change, and `schedule_runs.rs` reads the files.
+//! Run history, chat crons and wake-ups are in `processes.db`. The one exception to the single writer: the admin storage
 //! import and wipe still change schedule files in Node, whole files at a time;
 //! nothing here is kept in memory, so the next call reads what they left.
 

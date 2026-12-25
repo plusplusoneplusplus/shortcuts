@@ -3,7 +3,7 @@ import { DEFAULT_TASK_CONFIG, toQueueProcessId, type QueuedTask } from '@plusplu
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTeamsReactionExecution } from '../../../src/server/messaging/teams-reaction-execution';
 import { TeamsReactionLaunchError } from '../../../src/server/messaging/teams-reaction-launch';
-import type { ScheduleQueueEventBus } from '../../../src/server/schedule/schedule-queue-await';
+import type { QueueEventBus } from '../../../src/server/queue/queue-event-bus';
 
 describe('Teams reaction same-source execution', () => {
     const source = {
@@ -14,7 +14,7 @@ describe('Teams reaction same-source execution', () => {
     };
     let events: EventEmitter;
     let tasks: Map<string, QueuedTask>;
-    let queue: ScheduleQueueEventBus;
+    let queue: QueueEventBus;
     let execution: ReturnType<typeof createTeamsReactionExecution>;
     let launch: ReturnType<typeof vi.fn<(id: string, context: string, signal: AbortSignal) => Promise<{
         workspaceId: string; processId: string;

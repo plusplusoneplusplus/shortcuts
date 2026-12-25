@@ -52,7 +52,6 @@ export async function createTrigger(
     workspaceId: string,
     body: Record<string, unknown>,
     reuseCiMonitor = false,
-    watch = true,
 ): Promise<Trigger> {
     const validation = validateCreateTriggerBody(body);
     if (!validation.valid) {
@@ -84,7 +83,7 @@ export async function createTrigger(
     // No awaits between lookup and insertion: concurrent retries cannot insert duplicates.
     if (reuseCiMonitor) {
         const triggers = ctx.store.getByWorkspace(workspaceId);
-        const reuse = planTriggerMonitorReuse(candidate, triggers, now(), watch);
+        const reuse = planTriggerMonitorReuse(candidate, triggers, now(), true);
         if (reuse) {
             const existing = triggers[reuse.index];
             if (reuse.error) throw new CreateTriggerError(409, reuse.error);
@@ -102,10 +101,6 @@ export async function createTrigger(
             }
             return existing;
         }
-    }
-    if (!watch) {
-        candidate.status = 'paused';
-        candidate.nextTickAt = null;
     }
     try { ctx.store.insert(candidate); } catch (err) {
         throw new CreateTriggerError(409, err instanceof Error ? err.message : String(err));

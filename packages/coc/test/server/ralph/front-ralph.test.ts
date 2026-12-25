@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ralphFrontRegistration } from '../../../src/server/ralph/front-ralph';
 import type { QueueLink } from '../../../src/server/queue/queue-link';
-import { createRalphInputOps } from '../../../src/server/routes/ralph-input-ops';
+import { createRalphSessionOps } from '../../../src/server/ralph/ralph-session-ops';
 
 describe('what coc-server asks for a Ralph session', () => {
     const steps: string[] = [];
@@ -67,7 +67,7 @@ describe('what coc-server asks for a Ralph session', () => {
 
         const publishRalphSessionComplete = vi.fn();
         const broadcastProcessEvent = vi.fn();
-        createRalphInputOps({ dataDir: '', store: {}, bridge: { publishRalphSessionComplete }, getWsServer: () => ({ broadcastProcessEvent }) } as never).publishEnded(ended);
+        createRalphSessionOps({ bridge: { publishRalphSessionComplete }, getWsServer: () => ({ broadcastProcessEvent }) } as never).publishEnded(ended);
         expect(publishRalphSessionComplete).toHaveBeenCalledWith({ type: 'ralphSessionComplete', ...ended });
         expect(broadcastProcessEvent).toHaveBeenCalledWith({ type: 'ralph-session-complete', ...ended });
     });

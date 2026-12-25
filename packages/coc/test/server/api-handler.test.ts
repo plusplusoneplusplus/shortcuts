@@ -140,10 +140,10 @@ describe('API Handler', () => {
         it('should send error envelope with correct shape', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/workspaces/nope/schedules/nope/fire`, { method: 'POST', body: '{}' });
-            expect(res.status).toBe(401);
+            expect(res.status).toBe(503);
             const body = JSON.parse(res.body);
             expect(body).toHaveProperty('error');
-            expect(body.error).toBe('Invalid or missing API token');
+            expect(body.error).toBe('The schedules are not available');
         });
     });
 

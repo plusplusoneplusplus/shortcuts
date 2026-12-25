@@ -70,6 +70,8 @@ struct Provider {
     #[serde(default)]
     install_error: String,
     #[serde(default)]
+    tool_version: String,
+    #[serde(default)]
     sdk_available: bool,
     #[serde(default)]
     sdk_error: String,
@@ -86,6 +88,7 @@ impl Provider {
             locked: self.locked,
             install_status: self.install_status.clone(),
             install_error: self.install_error.clone(),
+            tool_version: self.tool_version.clone(),
             sdk_available: self.sdk_available,
             sdk_error: self.sdk_error.clone(),
             ..Default::default()

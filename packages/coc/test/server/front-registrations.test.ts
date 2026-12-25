@@ -1,17 +1,18 @@
+import { EventEmitter } from 'events';
 import { describe, expect, it } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createFrontEventHandler } from '../../src/server/front-events';
 import { frontRegistrations, type FrontRegistrationDeps } from '../../src/server/front-registrations';
 import { ServerChangeFeed } from '../../src/server/rpc/change-feed';
-import type { ScheduleManager } from '../../src/server/schedule/schedule-manager';
+import { FrontSchedules } from '../../src/server/schedule/front-schedules';
 
 describe('front registrations', () => {
     const store = { getWorkspaces: async () => [] } as unknown as ProcessStore;
     const deps: FrontRegistrationDeps = {
         admin: { broadcast: () => undefined, importSteps: {} as FrontRegistrationDeps['admin']['importSteps'] },
         dataDir: '/data', store,
-        scheduleManager: {} as ScheduleManager,
+        schedules: new FrontSchedules(new EventEmitter() as never, '/data', { configured: false } as never),
         repoTreeService: { resolveRepoRecord: async () => undefined },
         getWsServer: () => undefined,
         config: () => ({}) as ResolvedCLIConfig,
@@ -36,12 +37,12 @@ describe('front registrations', () => {
         expect(names('events')).toEqual(expect.arrayContaining(['accounts-changed', 'git-changed', 'page-comments-changed', 'repo-preferences-changed', 'schedule-changed']));
         expect(names('queries')).toEqual(expect.arrayContaining([
             'account-context', 'chat-context', 'data-dir', 'extension-context', 'github-repos', 'github-token-store',
-            'project-clone', 'project-clones', 'pull-request-scope', 'schedule-context',
+            'project-clone', 'project-clones', 'pull-request-scope', 'schedule-task',
         ]));
         const fields = Object.fromEntries(registrations.flatMap(r => Object.entries(r.events ?? {})).map(([name, e]) => [name, e.fields]));
         expect(fields).toMatchObject({
             'accounts-changed': [], 'git-changed': ['repoId', 'trigger'], 'page-comments-changed': ['workspaceId', 'processId'],
-            'repo-preferences-changed': ['workspaceId'], 'schedule-changed': ['workspaceId', 'scheduleId'],
+            'repo-preferences-changed': ['workspaceId'], 'schedule-changed': ['workspaceId'],
         });
     });
 

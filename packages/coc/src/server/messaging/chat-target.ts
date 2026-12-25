@@ -4,7 +4,7 @@
  */
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
+import type { QueueEventBus } from '../queue/queue-event-bus';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 
 const TERMINAL_TASK_EVENTS = ['taskCompleted', 'taskFailed', 'taskCancelled'] as const;
@@ -23,7 +23,7 @@ export function resolveChatWorkspace<W extends { id: string }>(
 
 /** Subscribes to every terminal queue event; returns the unsubscribe function. */
 export function onTaskTerminal(
-    queue: Pick<ScheduleQueueEventBus, 'on' | 'off'>,
+    queue: Pick<QueueEventBus, 'on' | 'off'>,
     listener: (task: QueuedTask) => void,
 ): () => void {
     for (const event of TERMINAL_TASK_EVENTS) queue.on(event, listener);

@@ -1,51 +1,37 @@
 /**
- * Every Ralph session read and action behind ChatService's Ralph RPCs
- * (AutomationService Get/List/Run/CreateAutomation `ralph`). Each op
- * throws a RalphOpError carrying the status the old REST route sent.
+ * What coc-server's Ralph sessions need of this server's queue and pages
+ * (`front-ralph.ts`): the sessions themselves are read and changed there.
  */
 
-import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
+import { getErrorMessage } from '../shared/fs-utils';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
-import { createRalphSessionReadOps } from '../routes/ralph-session-ops';
-import { createRalphContinueOps } from '../routes/ralph-continue-ops';
-import { createRalphNewLoopOps } from '../routes/ralph-new-loop-ops';
-import { createRalphResumeOps } from '../routes/ralph-resume-ops';
-import { createRalphInputOps } from '../routes/ralph-input-ops';
-import { createRalphSubmitOps } from '../routes/ralph-submit-ops';
-import { createRalphMaxIterationsOps } from '../routes/ralph-max-iterations-ops';
-import { createRalphLaunchOps } from '../routes/ralph-launch-ops';
-import { createRalphStartOps } from '../routes/ralph-start-ops';
-import { createRalphGrillingApprovalOps } from '../routes/ralph-grilling-approval-ops';
-import { createRalphPromoteOps } from '../routes/ralph-promote-ops';
 
 export interface RalphSessionOpsContext {
     bridge: MultiRepoQueueRouter;
-    store: ProcessStore;
-    /** Repo-scoped data root (`~/.coc` or override). */
-    dataDir: string;
     getWsServer?: () => ProcessWebSocketServer | undefined;
-    /** `ralph.enabled`: native interviews, approved Start and launches. */
+    /** `ralph.enabled`: native interviews and approved Start. */
     getRalphEnabled?: () => boolean;
-    /** Whether the opt-in Git worktree execution feature flag is on. */
-    getGitWorktreeExecutionEnabled?: () => boolean;
     /** Runs after a cross-target Start approval records its admitted execution. */
     onExecutionAdmitted?: (workspaceId: string, processId: string) => Promise<void>;
 }
 
 export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
+    const attempt = (what: string, publish: () => void) => {
+        try {
+            publish();
+        } catch (error) {
+            getLogger().debug(LogCategory.AI, `[Ralph] Failed to ${what}: ${getErrorMessage(error)}`);
+        }
+    };
     return {
-        ...createRalphSessionReadOps(ctx),
-        ...createRalphContinueOps(ctx),
-        ...createRalphNewLoopOps(ctx),
-        ...createRalphResumeOps(ctx),
-        ...createRalphInputOps(ctx),
-        ...createRalphSubmitOps(ctx),
-        ...createRalphMaxIterationsOps(ctx),
-        ...createRalphLaunchOps(ctx),
-        ...createRalphStartOps(ctx),
-        ...createRalphGrillingApprovalOps(ctx),
-        ...createRalphPromoteOps(ctx),
+        /** Whether native interviews and approved Start are available here. */
+        capabilities: () => {
+            const enabled = ctx.getRalphEnabled?.() === true;
+            return { grilling: enabled, version: 1, approvedStart: enabled };
+        },
         /** Queues a task of a session that coc-server built. */
         enqueueTask: (task: CreateTaskInput): Promise<string> => ctx.bridge.enqueue(task),
         /** Tells the pages that coc-server changed a session; it has grouped its chats already. */
@@ -55,6 +41,11 @@ export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
         /** Tells the pages that a session waits for the user's answers. */
         publishAwaitingInput: (asking: { workspaceId: string; sessionId: string; processId: string; iteration: number }): void => {
             ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-awaiting-input', ...asking });
+        },
+        /** Tell the pages and whatever waits for this session that it ended. */
+        publishEnded: (ended: { workspaceId: string; sessionId: string; processId: string; totalIterations: number; reason: string }): void => {
+            attempt('publish ralphSessionComplete', () => ctx.bridge.publishRalphSessionComplete({ type: 'ralphSessionComplete', ...ended }));
+            attempt('broadcast ralph-session-complete', () => ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-complete', ...ended }));
         },
         /** coc-server recorded where an approved Start runs. */
         executionAdmitted: async (workspaceId: string, processId: string): Promise<void> => { await ctx.onExecutionAdmitted?.(workspaceId, processId); },

@@ -8,7 +8,7 @@ function setup(enabled = true) {
         enabled: () => enabled,
         settings: () => ({ idleCheckIntervalMs: 60_000, minIdleMs: 5 }),
         repos: vi.fn(async () => ['w1']),
-        enqueueIdleRun: vi.fn(async (_workspaceId: string) => ({ id: 't1' })),
+        enqueueRun: vi.fn(async (_workspaceId: string, _trigger: 'idle' | 'manual') => ({ id: 't1' })),
         onRunChanged: vi.fn(),
         queueStored: vi.fn(async () => undefined),
     };
@@ -26,12 +26,21 @@ describe('dreamsFrontRegistration', () => {
     });
 
     it('queues a dream and hears how it goes', async () => {
-        const { queries, enqueueIdleRun, onRunChanged } = setup();
-        expect(await queries['dreams-enqueue']({ repo: 'w1' })).toEqual({});
-        expect(enqueueIdleRun).toHaveBeenCalledWith('w1');
+        const { queries, enqueueRun, onRunChanged } = setup();
+        expect(await queries['dreams-enqueue']({ repo: 'w1' })).toEqual({ id: 't1' });
+        expect(enqueueRun).toHaveBeenLastCalledWith('w1', 'idle');
+        expect(await queries['dreams-enqueue']({ repo: 'w1', manual: true })).toEqual({ id: 't1' });
+        expect(enqueueRun).toHaveBeenLastCalledWith('w1', 'manual');
         expect(await queries['dreams-enqueue']({})).toBeUndefined();
         const run = { id: 'dream-run-1', workspaceId: 'w1' } as DreamRunRecord;
         expect(await queries['dream-run-changed']({ run })).toEqual({});
         expect(onRunChanged).toHaveBeenCalledWith(run);
+    });
+
+    it('tells the person who asked why a dream was not queued, and fails for an idle one', async () => {
+        const { queries, enqueueRun } = setup();
+        enqueueRun.mockRejectedValue(new Error('Dreams are off'));
+        expect(await queries['dreams-enqueue']({ repo: 'w1', manual: true })).toEqual({ error: 'Dreams are off' });
+        await expect(queries['dreams-enqueue']({ repo: 'w1' })).rejects.toThrow('Dreams are off');
     });
 });
