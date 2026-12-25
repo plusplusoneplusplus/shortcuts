@@ -1,17 +1,10 @@
 //! `coc.v1.FileService` writes: `CreateFile`, `UpdateFile`, `DeleteFile` and
-//! `ReplaceText`, and `RevealFile`, answered for `file_service` (whose doc
-//! says what stays with Node and why). The work on repo roots is here, on notes roots in
+//! `ReplaceText`, and `RevealFile`, answered for `file_service`. The work on repo roots is here, on notes roots in
 //! `file_notes`, on a project's shared files in `file_projects` and on task
 //! folders in `file_tasks`.
 //!
-//! Node's handlers are `repoRoot`'s `create`, `write`, `move` and `remove` and
-//! the `updateFile` checks in coc's `server/rpc/file-service.ts`, and
-//! `replaceRepoText` and `revealRepoFile` in
-//! `server/repos/repo-file-actions.ts`. The file work is
-//! `coc_native_core::repo_files`, which Node's `RepoTreeService` runs through
-//! the addon, so both refuse the same paths with the same words. After a
-//! write Node re-walks the repo's file indexes before it answers; here
-//! `Files::changed` has this process and Node do that, and the answer waits.
+//! The file work is `coc_native_core::repo_files`. After a write
+//! `Files::changed` walks the repo's file indexes again, and the answer waits.
 //! A bad `ReplaceText` regular expression is refused in the words of
 //! this matcher, not of JavaScript's.
 
@@ -218,10 +211,6 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
     }
     if has("order") && !notes {
         return Err(invalid("order is for notes folders"));
-    }
-    if notes && has("path") {
-        // Declined before anything is written.
-        files.notes.moves()?;
     }
     let name = req.root.unwrap_or_default().name;
     let (notes, project_files) = (files.notes.clone(), files.project_files.clone());

@@ -7,37 +7,30 @@ import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { CanvasStore, isValidCanvasId } from './canvas-store';
 import { artifactRawResponse, artifactThumbnailResponse } from '../artifacts/artifact-raw';
 import { createCanvasUpdateNotifier } from './canvas-update-notifier';
-import { CanvasMutationService } from './canvas-mutation-service';
-import type { OwnerScriptRunner } from '../executors/owner-script-runner';
+import { CanvasSaves } from './canvas-saves';
 
 /**
- * Artifact and canvas records are read and written over FileService artifacts roots
- * (`rpc/artifact-files.ts`) through the mutation service built here; the
- * only HTTP read left serves an artifact's content as a file by URL
- * (`/api/raw?root=artifact`).
+ * Serves an artifact's content as a file by URL (`/api/raw?root=artifact`).
+ * coc-server's FileService reads and saves the records; what it needs of this
+ * server for a save is returned.
  */
 export function registerCanvasRoutes(
     routes: Route[],
     dataDir: string,
     getWsServer?: () => ProcessWebSocketServer | undefined,
     processStore?: ProcessStore,
-    /** Live gate for the Kusto feature (AC-08). While it returns false Kusto creates and runs are refused. */
+    /** Live gate for the Kusto feature: Kusto runs are refused while it returns false. */
     getKustoEnabled?: () => boolean,
-    /** Internal owner runner for built-in Kusto Run; independent of optional canvas script flags. */
-    getOwnerScriptRunner?: () => OwnerScriptRunner | undefined,
-): CanvasMutationService {
+): CanvasSaves {
     const store = new CanvasStore(dataDir);
 
-    // One notifier, one mutation service: every canvas write (FileService, AI
-    // tools) goes through `mutations`, and every success it returns has already announced
-    // itself on both realtime channels. No route emits an event on its own.
-    const mutations = new CanvasMutationService({
+    const saves = new CanvasSaves({
         store,
         notifier: createCanvasUpdateNotifier({
             ...(getWsServer ? { getWsServer } : {}),
             ...(processStore ? { processStore } : {}),
         }),
-        getOwnerScriptRunner, processStore, getKustoEnabled,
+        processStore, getKustoEnabled,
     });
 
     // The artifact's content as a file: images decoded, HTML and SVG sandboxed.
@@ -73,5 +66,5 @@ export function registerCanvasRoutes(
         res.end(raw.body);
     });
 
-    return mutations;
+    return saves;
 }

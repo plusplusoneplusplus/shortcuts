@@ -1,9 +1,8 @@
-//! `coc.v1.WorkItemService` answered by this front, over the My Work notes
+//! `coc.v1.WorkItemService`, which only this front has, over the My Work notes
 //! (`Action Items.md`, `Follow Ups.md`).
 //!
-//! The notes are read and changed by `coc_native_core::workspaces::my_work`, the
-//! code the Node server runs through the addon; the rest follows coc's
-//! `server/rpc/work-item-service.ts`. The files are read again on every call,
+//! The notes are read and changed by `coc_native_core::workspaces::my_work`.
+//! The files are read again on every call,
 //! since Node writes them too, for the note editor. The `data-dir` query's
 //! answer is the one thing kept between calls, because the data folder can't
 //! change while Node runs.
@@ -75,7 +74,7 @@ impl Service {
         let answer = query(&self.node, DATA_DIR_QUERY, &json!({})).await;
         let answer = answer.map_err(|error| node_query_failed("asking Node for the data folder", error))?;
         let data_dir = answer["dataDir"].as_str().filter(|dir| !dir.is_empty());
-        let data_dir = data_dir.ok_or(Answer::Decline)?;
+        let data_dir = data_dir.ok_or_else(|| failed("My Work", "Node named no data folder"))?;
         Ok(self.data_dir.get_or_init(|| data_dir.to_owned()).clone())
     }
 

@@ -8,11 +8,8 @@ import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge'
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createExecutionServer } from '../../src/server/index';
 import { workspaceRequest } from '../helpers/workspace-rpc-request';
-import { filePreviewRequest, isFilePreviewUrl } from '../helpers/file-preview-rpc-request';
 
 function request(url: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
-    // The HTML resolve route is gone: run the old wire over FileService.
-    if (isFilePreviewUrl(url)) {return filePreviewRequest(url).then(r => ({ headers: {}, ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -221,24 +218,6 @@ describe('GET /api/raw?root=repo&as=html', () => {
             }
         },
     );
-
-    it('resolves an approved HTML path to its canonical absolute path', async () => {
-        const srv = await startServer();
-        const providerRoot = path.join(os.homedir(), '.copilot');
-        fs.mkdirSync(providerRoot, { recursive: true });
-        const sessionDir = fs.mkdtempSync(path.join(providerRoot, 'files-html-resolve-'));
-        try {
-            const filePath = path.join(sessionDir, 'session-output.html');
-            fs.writeFileSync(filePath, '<html></html>', 'utf-8');
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html/resolve?path=${encodeURIComponent(filePath)}`);
-
-            expect(res.status).toBe(200);
-            expect(JSON.parse(res.body)).toEqual({ path: fs.realpathSync(filePath) });
-        } finally {
-            fs.rmSync(sessionDir, { recursive: true, force: true });
-        }
-    });
 
     it('returns 403 for existing absolute HTML files outside allowed roots', async () => {
         const srv = await startServer();

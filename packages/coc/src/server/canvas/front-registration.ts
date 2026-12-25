@@ -1,9 +1,9 @@
 /** What coc-server's calls on artifacts roots (`rust/server/src/services/file_artifacts.rs`) tell this server. */
 import type { FrontRegistration } from '../front-events';
-import type { CanvasMutationService } from './canvas-mutation-service';
+import type { CanvasSaves } from './canvas-saves';
 
 export function artifactsFrontRegistration({ canvases }: {
-    canvases: Pick<CanvasMutationService, 'announceSaved'>;
+    canvases: Pick<CanvasSaves, 'announceSaved'>;
 }): FrontRegistration {
     return {
         events: {

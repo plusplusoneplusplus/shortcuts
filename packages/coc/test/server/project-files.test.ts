@@ -1,7 +1,6 @@
 /**
  * Project files: the shared `files/` folder of a project and its pins.
  * - path guard (`resolveProjectFilePath`): no `..`, absolute paths or symlinks out
- * - FileService PROJECT_FILES root: list, upload, folder, move (pins follow), pin, delete (pins drop)
  * - REST: read/download raw bytes
  */
 
@@ -14,10 +13,8 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { registerRepoGroupRoutes } from '../../src/server/workspaces/repo-group-handler';
 import { createRequestHandler } from '../../src/server/router';
 import type { Route } from '../../src/server/types';
-import { createRepoGroup, readRepoGroup, projectFilesRoot } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, projectFilesRoot } from '../../src/server/workspaces/repo-group-workspace';
 import { ProjectFilePathError, projectFilesStorage, resolveProjectFilePath } from '@plusplusoneplusplus/coc-native';
-import { RootKind } from '@plusplusoneplusplus/coc-api';
-import { fileRpcClient, wire } from './helpers/file-rpc';
 
 function request(url: string, options: { method?: string; body?: unknown } = {}): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> {
     return new Promise((resolve, reject) => {
@@ -46,13 +43,6 @@ describe('project files', () => {
     const raw = (query: string, project = groupId) => request(`${origin}/api/raw?root=project-files&id=${project}&${query}`);
     let groupId: string;
     let root: string;
-    let events: Array<{ workspaceId: string; action: string }>;
-    let rpc: ReturnType<typeof fileRpcClient>;
-    const at = (project: string) => ({ kind: RootKind.PROJECT_FILES, id: project });
-    const list = (project: string, folder: string) => rpc.listFiles({ root: at(project), path: folder });
-    const pins = async () => (await rpc.listFiles({ root: at(groupId), recursive: true })).files.filter(f => f.pinned).map(f => f.path);
-    const pin = (p: string, pinned: boolean) => rpc.updateFile({ root: at(groupId), path: p, file: { pinned }, updateMask: { paths: ['pinned'] } });
-    const move = (from: string, to: string) => rpc.updateFile({ root: at(groupId), path: from, file: { path: to }, updateMask: { paths: ['path'] } });
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'project-files-test-'));
@@ -60,15 +50,11 @@ describe('project files', () => {
         const ws = await createRepoGroup(dataDir, store, { name: 'Files', members: [] });
         groupId = ws.id;
         root = projectFilesRoot(dataDir, groupId);
-        events = [];
         const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir, {
-            getWsServer: () => ({ broadcastProcessEvent: (event) => { events.push(event); } }),
-        });
+        registerRepoGroupRoutes(routes, store, dataDir, {});
         server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-        rpc = fileRpcClient({ dataDir, onPinsChanged: id => events.push({ workspaceId: id, action: 'updated' }) });
     });
 
     afterEach(async () => {
@@ -76,7 +62,10 @@ describe('project files', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    const upload = (filePath: string, text: string) => wire(rpc.createFile({ root: at(groupId), path: filePath, content: Buffer.from(text).toString('base64'), binary: true }));
+    const write = (filePath: string, text: string) => {
+        fs.mkdirSync(path.dirname(path.join(root, filePath)), { recursive: true });
+        fs.writeFileSync(path.join(root, filePath), text);
+    };
 
     describe('resolveProjectFilePath', () => {
         it('keeps plain relative paths and normalizes separators', () => {
@@ -103,20 +92,9 @@ describe('project files', () => {
         });
     });
 
-    it('lists an empty, not yet created folder', async () => {
-        expect(await list(groupId, '')).toMatchObject({ rootPath: root, files: [], storage: { usedBytes: 0n } });
-        expect(await pins()).toEqual([]);
-    });
-
-    it('uploads, lists folders first, reads and downloads a file', async () => {
-        expect((await upload('notes/plan.md', '# Plan')).status).toBe(200);
-        expect((await upload('b.txt', 'bee')).status).toBe(200);
-        const top = await list(groupId, '');
-        expect(top.files.map(e => [e.path, e.isDir])).toEqual([['notes', true], ['b.txt', false]]);
-        expect(top.storage?.usedBytes).toBe(BigInt('# Plan'.length + 'bee'.length));
-        const inner = await list(groupId, 'notes');
-        expect(inner.files).toMatchObject([{ path: 'notes/plan.md', name: 'plan.md', isDir: false, size: 6n }]);
-
+    it('reads and downloads a file', async () => {
+        write('notes/plan.md', '# Plan');
+        write('b.txt', 'bee');
         const read = await raw('path=notes%2Fplan.md');
         expect(read.status).toBe(200);
         expect(read.body).toBe('# Plan');
@@ -128,40 +106,9 @@ describe('project files', () => {
     });
 
     it('refuses paths outside the folder and missing files', async () => {
-        expect((await upload('../escape.txt', 'x')).status).toBe(400);
-        expect(fs.existsSync(path.join(dataDir, 'repos', groupId, 'escape.txt'))).toBe(false);
         expect((await raw('path=..%2Fgroup.json')).status).toBe(400);
         expect((await raw('path=nope.txt')).status).toBe(404);
-        expect((await wire(list('group-missing', ''))).status).toBe(404);
         expect((await raw('path=a.txt', 'group-missing')).status).toBe(404);
-    });
-
-    it('pins a file, follows it through a folder move, and drops it on delete', async () => {
-        await upload('specs/api.md', 'spec');
-        expect((await wire(pin('nope.md', true))).status).toBe(404);
-        await pin('specs/api.md', true);
-        expect(await pins()).toEqual(['specs/api.md']);
-        expect(readRepoGroup(dataDir, groupId)?.pinnedFiles).toEqual(['specs/api.md']);
-        expect(events.at(-1)).toMatchObject({ workspaceId: groupId, action: 'updated' });
-
-        await move('specs', 'docs/specs');
-        expect(await pins()).toEqual(['docs/specs/api.md']);
-        expect(fs.readFileSync(path.join(root, 'docs', 'specs', 'api.md'), 'utf-8')).toBe('spec');
-        expect((await wire(move('docs', 'docs/inner'))).status).toBe(400);
-
-        await rpc.deleteFile({ root: at(groupId), path: 'docs' });
-        expect(await pins()).toEqual([]);
-        expect(fs.existsSync(path.join(root, 'docs'))).toBe(false);
-        expect(readRepoGroup(dataDir, groupId)?.pinnedFiles).toBeUndefined();
-    });
-
-    it('creates folders and refuses to overwrite on move', async () => {
-        expect((await rpc.createFile({ root: at(groupId), path: 'out', isDir: true })).file).toMatchObject({ path: 'out', isDir: true });
-        await upload('a.txt', 'a');
-        await upload('b.txt', 'b');
-        expect((await wire(move('a.txt', 'b.txt'))).status).toBe(409);
-        expect((await wire(move('a.txt', 'out/a.txt'))).status).toBe(200);
-        expect(fs.readFileSync(path.join(root, 'out', 'a.txt'), 'utf-8')).toBe('a');
     });
 
     it('reports free disk space when the platform can tell', () => {

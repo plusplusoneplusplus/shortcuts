@@ -42,7 +42,6 @@ import { DASHBOARD_DIST_DIR } from './spa/dashboard-dist';
 import type { ExecutionServerOptions, ExecutionServer, ServerCloseOptions } from './types';
 import type { Route } from './types';
 import {
-    loadNativeNotesIndex,
     nativeRepoFilesStatus,
     nativeGitStatus,
     nativeNotesIndexStatus,
@@ -125,7 +124,6 @@ import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
-import { createNotesFileOps } from './notes/notes-file-ops';
 import { createNotesAutoCommits, type NotesAutoCommits } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { FrontRemoteServers } from './servers/front-remote-servers';
@@ -136,7 +134,6 @@ import { installRemoteProxy } from './servers/remote-proxy';
 import { FrontSyncEngine, SyncEngine, type NotesMirrorEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
-import { NotesSearchService } from './notes/notes-search-service';
 import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
@@ -157,7 +154,6 @@ function formatLocalBaseUrl(host: string, port: number): string {
 interface CloseHandlerDeps {
     adoDispose?: () => void;
     kustoDispose?: () => void;
-    canvasRunsDispose?: () => void;
     canvasExtensionsDispose?: () => Promise<void>;
     /** Writes the restart intent (runs this shutdown cuts off); first thing on close. */
     recordRestartIntent?: () => void;
@@ -166,9 +162,7 @@ interface CloseHandlerDeps {
     heapMonitor: { dispose(): void };
     taskWatcher: { closeAll(): void };
     notesWatcher: { closeAll(): void };
-    notesSearchService: { dispose(): void };
     watchService: NativeWatchServiceLike;
-    notesSearchPreferencesDispose: () => void;
     schedules: { dispose(): void };
     notesGitTimerManager: NotesAutoCommits;
     bridge: MultiRepoQueueRouter;
@@ -202,7 +196,6 @@ interface CloseHandlerDeps {
     autoPullManager?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
-    repoTreeService?: { dispose(): void };
     explorerWatcher?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
@@ -221,7 +214,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         // fail its turn while this closes. Startup resumes those runs.
         deps.recordRestartIntent?.();
 
-        deps.canvasRunsDispose?.();
         await deps.canvasExtensionsDispose?.();
         await deps.teamsReactions?.dispose();
         await deps.teamsIc3OwnCommands?.dispose();
@@ -233,8 +225,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.heapMonitor.dispose();
         taskWatcher.closeAll();
         notesWatcher.closeAll();
-        deps.notesSearchPreferencesDispose();
-        deps.notesSearchService.dispose();
         schedules.dispose();
         deps.watchService.dispose();
         deps.cronExecutor?.shutdownAll();
@@ -253,7 +243,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.autoPullManager?.dispose();
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.dreamIdleScheduler?.dispose();
-        deps.repoTreeService?.dispose();
         deps.explorerWatcher?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
@@ -340,19 +329,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // forge's `test/utils/shared-platform-exports.test.ts`.
     await warmWslDistroCache();
 
-    // Notes content search is native-only. Validate the complete capability at
-    // composition time, while each root's filesystem build remains lazy until
-    // the service receives its first search for that scope.
-    const notesAddon = loadNativeNotesIndex();
     const watchService = acquireNativeWatchService();
-    const notesSearchService = new NotesSearchService({ nativeAddon: notesAddon, watchService });
-    const notesSearchPreferencesDispose = onRepoPreferencesChanged(({ workspaceId, preferences }) => {
-        notesSearchService.reconcileConfiguredRoots(
-            workspaceId,
-            preferences.additionalNotesRoots ?? [],
-        );
-    });
-
     const runtimeConfigService = await openRuntimeConfig({ configPath: options.configPath, fileConfig: options.fileConfig });
 
     // Live read of the admin-edited chat-style prompt text. `buildChatStyleBlock`
@@ -988,7 +965,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel, prWatches: triggerInfra.frontWatches,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1033,7 +1010,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         setAskUserQuestionRelay: (relay) => { askUserQuestionRelay = relay; },
         setSendToConversationRuntime: (runtime) => { sendToConversationRuntime = runtime; },
     });
-    const unsubscribeCanvasRunsConfig = runtimeConfigService.onChange(() => canvasMutations.syncConfig());
     await startupReady;
     // Restore auto-commit timers for all workspaces that had it enabled
     notesGitTimerManager.startAll(store, dataDir).catch(() => { /* best-effort */ });
@@ -1088,7 +1064,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         ? new FrontAccountChats({ dataDir, slackApiUrl: options.slackApiUrl, telegramMockAddress: options.telegramMockAddress })
         : [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)].map(network => new AccountChatsRuntime({ dataDir, network }));
     const frontAccountChats = accountChats instanceof FrontAccountChats ? accountChats : undefined;
-    const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
     let tunnelPhonePort: TunnelPhonePort | undefined;
@@ -1139,9 +1114,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         store,
         server: serverDeps,
         devices,
-        canvases: canvasMutations,
         canvasExtensions,
-        notes: notesFileOps,
         teamsChats,
         teamsChannels,
         accountChats,
@@ -1174,7 +1147,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
         serverInfo: { server: serverDeps, methods: () => rpcMethods() },
-        canvases: canvasMutations,
+        canvases: canvasSaves,
         canvasExtensions,
         defaultAgent: rpcDeps.defaultAgent,
         mcpConfig,
@@ -1275,7 +1248,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         event => {
             canvasExtensionHosts.onProcessChange(event);
-            canvasMutations.onProcessChange(event);
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
         rpcWsServer,
@@ -1333,7 +1305,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         browserStream.syncEnabled();
     });
     const { taskWatcher, notesWatcher } =
-        await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
+        await createWatcherInfrastructure(store, dataDir, wsServer, bridge, watchService);
 
     try {
         await modelMetadataStore.initialize(resolvedAiService as unknown as { listModels(): Promise<ModelInfo[]> });
@@ -1444,15 +1416,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             skillInstalls,
             recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown', Date.now(), () => bridge.getLiveTurns()); },
             kustoDispose: () => { unsubscribeKustoConfig(); kustoRuntime.dispose(); },
-            canvasRunsDispose: () => { unsubscribeCanvasRunsConfig(); canvasMutations.dispose(); },
             canvasExtensionsDispose: () => {
                 unsubscribeCanvasExtensionsConfig();
                 return canvasExtensionHosts.dispose();
             },
             adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); stopGitRoots(); },
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
-            notesSearchService, watchService,
-            notesSearchPreferencesDispose,
+            watchService,
             schedules, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalWs,
             rpcWsServer,
@@ -1474,7 +1444,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             syncEngines,
             activeWorkspaceBackgroundRefresher,
             dreamIdleScheduler,
-            repoTreeService,
             explorerWatcher,
             agentProvidersQuotaCache,
             quotaPauseWatcher,
@@ -1610,8 +1579,6 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export type { StaleTaskDetectorOptions } from './processes/stale-task-detector';
 /** @internal */ export { TaskWatcher } from './tasks/task-watcher';
 /** @internal */ export type { TasksChangedCallback } from './tasks/task-watcher';
-/** @internal */ export { NotesSearchService } from './notes/notes-search-service';
-/** @internal */ export type { NotesSearchScope, NotesSearchServiceOptions } from './notes/notes-search-service';
 
 // ============================================================================
 // @internal — Route registration (called by registerAllRoutes only)

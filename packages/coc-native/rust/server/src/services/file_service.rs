@@ -1,5 +1,4 @@
-//! `coc.v1.FileService` answered by this front, behind
-//! `COC_SERVICE_OWNER_FILE_SERVICE=server`.
+//! `coc.v1.FileService`, which only this front has.
 //!
 //! Answered here:
 //! - `ListFiles` and `GetFile` on repo roots, and `ListFiles` on the server
@@ -7,40 +6,27 @@
 //! - `ListFiles` of a whole repo, `SearchFiles` on repo and project roots
 //!   (`file_search`);
 //! - `CreateFile`, `UpdateFile`, `DeleteFile` and `ReplaceText` on repo roots
-//!   (`file_writes`), which also have this process and Node walk the repo's
-//!   file indexes again (`repo-files-changed`), and `RevealFile`;
+//!   (`file_writes`), which also walk the repo's file indexes again, and
+//!   `RevealFile`;
 //! - repo reads and writes carry content revisions; a nonempty base revision
 //!   must match before an update can write;
 //! - every call on the files of notes roots (`file_notes`) and of a project's
 //!   shared files (`file_projects`) and on a repo's task folders
-//!   (`file_tasks`); what touches the chats bound to notes only
-//!   while this process owns the chat database;
-//! - every call on artifact and canvas records (`file_artifacts`, whose doc
-//!   says which few stay with Node);
+//!   (`file_tasks`);
+//! - every call on artifact and canvas records (`file_artifacts`);
 //! - `GetFile` on the server root and its views of a repo root: previews,
 //!   what a path names, an HTML check and a file's own spelling
 //!   (`file_previews`);
-//! - `ListRoots`, and `CreateRoot` and `DeleteRoot` while this process owns
-//!   the settings files (`file_roots`);
-//! - `GET /api/raw`, a file's bytes by address (`file_raw`), while this process
-//!   owns the chat database.
+//! - `ListRoots`, `CreateRoot` and `DeleteRoot` (`file_roots`);
+//! - `GET /api/raw`, a file's bytes by address (`file_raw`).
 //!
-//! The file work is `coc_native_core`'s, the code the Node server runs through
-//! the addon, so both processes refuse the same paths. A repo's folder comes
-//! from the Node server on every call (`rpc::registered_repo_root`, not
-//! `rpc::repo_root`: Node's file reads refuse sandbox checkout ids, which
-//! `repo_root` answers): this process opens no CoC store but the settings
-//! files. The Node implementation is coc's `server/rpc/file-service.ts`. A
-//! failed question to Node is an error (`node_query_failed`), never Node's turn.
+//! `RunCanvas` is Node's while Node runs the canvas extensions; it has that
+//! one method too.
 //!
-//! Declined, so Node answers:
-//! - previews in a sandbox's own workspace while Node owns the chat database,
-//!   which holds the sandboxes;
-//! - `SearchFiles` with `tracked_only` on a WSL checkout: Node runs its
-//!   `git ls-files` through its WSL adapter;
-//! - `ReplaceText` with a regular expression the matcher refuses: Node words
-//!   the error with its JavaScript engine;
-//! - `RunCanvas` of an extension's canvas, while Node runs the extensions.
+//! The file work is `coc_native_core`'s. A repo's folder comes from the Node
+//! server on every call (`rpc::registered_repo_root`, not `rpc::repo_root`:
+//! file reads refuse sandbox checkout ids, which `repo_root` answers). A
+//! failed question to Node is an error (`node_query_failed`).
 
 use std::net::SocketAddr;
 
@@ -50,14 +36,14 @@ use coc_api::v1::{
     ListFilesRequest, ListFilesResponse, Root, RootKind, SearchFilesRequest, SearchFilesResponse,
     TextRange,
 };
-use coc_base::workspace::{ExecutionContext, Host};
+use coc_base::store_owner::StoreId;
 use coc_native_core::content_search::{ContentMatch, ContentSearchOptions};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_files::{
     list_directory, list_files, read_blob, search_content, RepoFilesError, TreeEntry,
 };
+use coc_native_core::sqlite::Database;
 use coc_native_core::workspaces::server_fs;
-use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::file_artifacts::{unsupported, Artifacts};
@@ -67,24 +53,25 @@ use super::file_projects::ProjectFiles;
 use super::file_roots::Roots;
 use super::file_search::RepoSearch;
 use super::file_tasks::{no_search, Tasks};
-use super::{node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "FileService";
+/// The repos, sandboxes and chats that files are of are in the chat database,
+/// and a repo's added notes folders in its settings.
+pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::Settings];
 pub const LIST_FILES: &str = "coc.v1.FileService/ListFiles";
 pub const GET_FILE: &str = "coc.v1.FileService/GetFile";
 pub const SEARCH_FILES: &str = "coc.v1.FileService/SearchFiles";
 pub const RUN_CANVAS: &str = "coc.v1.FileService/RunCanvas";
 
-/// Node's `RepoTreeService` cap: entries per folder, or per recursive listing.
+/// Entries per folder, or per recursive listing.
 const MAX_ENTRIES: usize = 5000;
 const MAX_DEPTH: i32 = 5;
 /// coc's `CONTENT_SEARCH_MAX_RESULTS`: text search's default and cap.
 pub(super) const CONTENT_SEARCH_MAX_RESULTS: i32 = 500;
-/// The event that has Node re-walk a repo's file indexes (coc's
-/// `server/front-events.ts`), as its own writes do before they answer.
-const FILES_CHANGED: &str = "repo-files-changed";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let roots = Roots::new(context.node.clone());
@@ -102,6 +89,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             chats: context.stores.chats.clone(),
             kusto: context.stores.kusto.clone(),
             extensions: context.stores.canvas_extensions.clone(),
+            others: context.stores.remote_servers.clone().zip(context.stores.peer_channel.clone()),
         },
         repos: RepoSearch::new(roots.clone()),
         previews: Previews { roots: roots.clone(), chats: context.stores.chats.clone() },
@@ -132,13 +120,11 @@ pub struct Files {
 }
 
 impl Files {
-    /// Files of repo `id` changed here: returns once the file indexes of this
-    /// process and of Node are walked again, as Node's own writes do before
-    /// they answer. Run it on a task of its own with the write, so a client
+    /// Files of repo `id` changed here: returns once its file indexes are
+    /// walked again. Run it on a task of its own with the write, so a client
     /// that goes away doesn't leave a search behind.
     pub async fn changed(&self, id: &str) {
-        let repo = json!({ "repoId": id });
-        tokio::join!(rpc::send_event(&self.node, FILES_CHANGED, &repo), self.repos.changed(id),);
+        self.repos.changed(id).await;
     }
 }
 
@@ -280,9 +266,15 @@ async fn repo_folder(node: SocketAddr, id: &str, path: &str) -> Result<String, A
     repo_root(node, id).await?.ok_or_else(|| unknown_repo(id))
 }
 
-/// Node's refusal of a root that has no files of its own: a project, or none.
+/// The refusal of a root that has no files of its own: a project, or none.
 fn no_files_root(root: &Root) -> Answer {
-    root_of(Some(root)).map_or_else(|refusal| refusal, |_| Answer::Decline)
+    root_of(Some(root)).err().unwrap_or_else(|| invalid("root.kind is required"))
+}
+
+/// The chat database, which has the repos, sandboxes and chats that files are of.
+pub(super) fn chat_database(chats: Option<&ChatDatabase>) -> Result<Database, Answer> {
+    let open = chats.and_then(ChatDatabase::get);
+    open.ok_or_else(|| failed("reading the chats", "the chat database is not open"))
 }
 
 /// Node's refusal of a path with a `..` segment.
@@ -365,8 +357,7 @@ pub(crate) fn note_path(path: &str) -> &str {
     }
 }
 
-/// `SearchFiles`. A Git-tracked text search of a WSL checkout is declined:
-/// Node runs its `git ls-files` through its WSL adapter.
+/// `SearchFiles`.
 async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResponse, Answer> {
     let node = files.node.addr;
     if of_tasks(req.root.as_ref()) {
@@ -396,9 +387,6 @@ async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResp
     if !req.content {
         return files.repos.names(folder, &id, req).await;
     }
-    if req.tracked_only && in_wsl(&folder) {
-        return Err(Answer::Decline);
-    }
     let limit = if req.limit > 0 { req.limit } else { CONTENT_SEARCH_MAX_RESULTS };
     let limit = limit.min(CONTENT_SEARCH_MAX_RESULTS);
     let (tracked, untracked) = (req.tracked_only, req.include_untracked);
@@ -409,7 +397,7 @@ async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResp
         ..content_options(req, limit)
     };
     let found = blocking(move || {
-        search_content(folder.as_ref(), &query, options, tracked, untracked, None)
+        search_content(folder.as_ref(), &query, options, tracked, untracked)
             .map_err(repo_error)
     })
     .await?;
@@ -431,11 +419,6 @@ pub(super) fn content_options(req: SearchFilesRequest, limit: i32) -> ContentSea
         max_results: limit.max(1) as usize,
         ..ContentSearchOptions::default()
     }
-}
-
-/// Whether the repo at `folder` is a WSL checkout of this Windows host.
-pub(super) fn in_wsl(folder: &str) -> bool {
-    matches!(Host::current().resolve_context(Some(folder)), ExecutionContext::Wsl { .. })
 }
 
 /// One result per line with every hit on it; a piece of a multi-line match
@@ -485,13 +468,13 @@ pub(super) fn code_point_range(text: &str, start: u32, end: u32) -> TextRange {
 async fn browse(path: String, show_hidden: bool) -> Result<ListFilesResponse, Answer> {
     let home =
         coc_base::paths::home_dir().and_then(|home| home.into_os_string().into_string().ok());
-    let home = home.ok_or_else(|| super::failed("browsing folders", "there is no home folder"))?;
+    let home = home.ok_or_else(|| failed("browsing folders", "there is no home folder"))?;
     let wsl = server_fs::default_wsl_home().await;
     let listed = blocking(move || {
         server_fs::browse_for_picker(&server_fs::resolve_path(&path, &home), show_hidden, wsl)
             .map_err(|error| match error.status {
                 Some(404) => ConnectError::new(Code::NotFound, error.message).into(),
-                _ => super::failed("browsing folders", error.message),
+                _ => failed("browsing folders", error.message),
             })
     })
     .await?;

@@ -6,7 +6,6 @@ import tsPlugin from '@typescript-eslint/eslint-plugin';
 const NON_BLOCKING_REQUEST_IO_FILES = [
     'packages/coc/src/server/repos/tree-service.ts',
     'packages/coc/src/server/core/api-handler.ts',
-    'packages/coc/src/server/workspaces/server-fs.ts',
 ];
 
 // The dashboard shows its text through src/i18n/locales.

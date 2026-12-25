@@ -20,6 +20,7 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, toQueueProcessId, type AIProcess, type ConversationTurn, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import { FrontRuntimeConfigService } from '../../src/config/front-runtime-config';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { setChatStylePromptOverridesProvider } from '../../src/server/executors/chat-style-prompt';
 import { buildAskUserResumeMessage } from '../../src/server/llm-tools/ask-user-resume';
@@ -303,6 +304,7 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
         configureInternalChannel(channel);
         setFrontSecret(channel.secret);
         await internalChannel().call('sqlite', 'open', { dataDir });
+        await FrontRuntimeConfigService.open(path.join(dataDir, 'config.yaml'));
     }, 120_000);
     afterAll(async () => {
         setChatStylePromptOverridesProvider(undefined);
