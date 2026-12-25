@@ -27,6 +27,11 @@ function turnProviders(): string[] {
     return [...source.matchAll(/TurnProvider::\w+ => "(\w+)"/g)].map(match => match[1].toUpperCase());
 }
 
+/** Every provider's chat turns at Node, where a test reaches its mock AI. */
+export function turnsInNode(): Record<string, string> {
+    return Object.fromEntries(turnProviders().map(provider => [`COC_TURN_OWNER_${provider}`, 'node']));
+}
+
 /** All stores and services at coc-server, and with `turns` the chat turns of every provider too. */
 export function everythingInRust(turns = true): Record<string, string> {
     return Object.fromEntries([
@@ -42,7 +47,8 @@ export function defaultsInRust(): Record<string, string> {
     const named = (list: string, name: RegExp) => [...new RegExp(`^const ${list}: [^=]*= &\\[([^\\]]*)\\]`, 'm').exec(source)![1].matchAll(name)].map(match => snake(match[1]));
     const stores = named('STORES', /\bStoreId::(\w+)/g).map(id => `STORE_OWNER_${id}`);
     const services = named('SERVICES', /"(\w+)"/g).map(service => `SERVICE_OWNER_${service}`);
-    return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'server']));
+    const turns = named('TURNS', /\bTurnProvider::(\w+)/g).map(provider => `TURN_OWNER_${provider}`);
+    return Object.fromEntries([...stores, ...services, ...turns].map(name => [`COC_${name}`, 'server']));
 }
 
 /** What the parts need that only coc-server has: it refuses to start with one of these at Node. */

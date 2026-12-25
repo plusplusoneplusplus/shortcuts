@@ -202,6 +202,8 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         await same('UpdateReviewer', { ...on, reviewerId: 'bob', required: true }, 501);
         await same('SetAutoMerge', { ...on, enabled: true, mergeMethod: 'squash' }, 400);
         await same('SetAutoMerge', { ...on, enabled: false });
+        const waiting = await same('SetAutoMerge', { ...on, number: 3, enabled: true, mergeMethod: 'squash' });
+        expect(waiting.github.join('\n')).toContain('enablePullRequestAutoMerge');
         await same('MergePullRequest', { ...on, number: 2 }, 400);
         await same('MergePullRequest', { ...on, number: 3 }, 400);
         await same('MergePullRequest', { ...on, expectedHeadSha: 'a'.repeat(40) }, 400);

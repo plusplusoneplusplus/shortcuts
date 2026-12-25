@@ -6,7 +6,7 @@
  * The switches are the whole process's, so a second server gets a process of
  * its own (`secondary-server.ts`).
  */
-import { defaultsInRust, everythingInRust } from '../../helpers/rust-switches';
+import { defaultsInRust, everythingInRust, turnsInNode } from '../../helpers/rust-switches';
 import { findCocServerBinary, spawnFrontBesideStandIn, type FrontProcess } from '../../helpers/stand-in-front';
 
 const { prepareChatDatabase } = require('../../../dist/server/front');
@@ -18,7 +18,7 @@ const { prepareChatDatabase } = require('../../../dist/server/front');
 export async function spawnE2EFront(): Promise<{ front: FrontProcess; env: Record<string, string> }> {
     const binary = findCocServerBinary();
     if (!binary) {throw new Error('The browser tests need coc-server: npm run build:native:core -w packages/coc-native');}
-    const owners = process.env.COC_E2E_OWNERS === 'all' ? everythingInRust(false) : defaultsInRust();
+    const owners = { ...(process.env.COC_E2E_OWNERS === 'all' ? everythingInRust(false) : defaultsInRust()), ...turnsInNode() };
     const front = await spawnFrontBesideStandIn(binary, owners);
     const { hostname, port } = new URL(front.url);
     return { front, env: {
