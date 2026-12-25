@@ -346,6 +346,7 @@ impl OwnAnswers {
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
+            "agent-launch" => Ok(self.providers.agent_launch(body)),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
             "message-prepare" => {

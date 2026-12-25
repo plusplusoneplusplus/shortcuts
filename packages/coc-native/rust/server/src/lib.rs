@@ -117,6 +117,7 @@ pub mod queue_place;
 pub mod remote_servers;
 pub mod repo_events;
 mod restart_recovery;
+mod review_tests;
 pub mod rpc;
 pub mod running_work;
 mod sandbox_checks;

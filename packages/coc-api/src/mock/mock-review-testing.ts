@@ -1,13 +1,15 @@
 /**
- * Mock past bugs: every repo has the same three. Error codes follow the real
+ * Mock past bugs: every repo has the same three. A review test finishes one
+ * review each time it is read. Error codes follow the real
  * server (`coc-native/rust/server/src/services/review_testing.rs`).
  */
-import { create } from '@bufbuild/protobuf';
+import { clone, create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    MergedPullRequestSchema, PastBugSchema, ReviewTestCasesSchema,
-    type ReviewTestCases, type ReviewTestingService,
+    MergedPullRequestSchema, PastBugSchema, ReviewFindingSchema, ReviewTestCasesSchema, ReviewTestSchema, ReviewTestState,
+    ReviewerScoreSchema, TestReviewSchema, TestReviewState,
+    type ReviewTest, type ReviewTestCases, type ReviewTestingService,
 } from '../gen/coc/v1/review_testing_pb';
 
 const merged = (number: number, title: string) => create(MergedPullRequestSchema, {
@@ -27,8 +29,26 @@ const wantRepo = (repoId: string) => {
     if (!repoId) {throw new ConnectError('repo_id is required', Code.InvalidArgument);}
 };
 
+/** Finishes the next review: every reviewer finds the first bug, and only the first one the others. */
+function finishNext(test: ReviewTest) {
+    const review = test.reviews.find(one => one.state === TestReviewState.PENDING);
+    if (test.state !== ReviewTestState.RUNNING || !review) {return;}
+    const bugs = test.cases!.bugs.filter(bug => bug.cause!.commitSha === review.commitSha);
+    const caught = bugs.filter(bug => review.reviewer === 0 || bug === test.cases!.bugs[0]);
+    review.state = TestReviewState.DONE;
+    review.findings = caught.map(bug => create(ReviewFindingSchema, { path: 'src/app.ts', line: 12, isSerious: true, text: `Causes: ${bug.fix!.title}` }));
+    review.caughtFixShas = caught.map(bug => bug.fix!.commitSha);
+    const score = test.scores[review.reviewer];
+    score.seconds = 90;
+    score.bugs += bugs.length;
+    score.caughtBugs += caught.length;
+    score.cleanPullRequests += bugs.length ? 0 : 1;
+    if (test.reviews.every(one => one.state === TestReviewState.DONE)) {test.state = ReviewTestState.DONE;}
+}
+
 export function createMockReviewTestingService(): ServiceImpl<typeof ReviewTestingService> {
     const stored = new Map<string, ReviewTestCases>();
+    const tests = new Map<string, ReviewTest>();
     return {
         listPastBugs: req => {
             wantRepo(req.repoId);
@@ -53,6 +73,34 @@ export function createMockReviewTestingService(): ServiceImpl<typeof ReviewTesti
             const cases = create(ReviewTestCasesSchema, { bugs, clean: CLEAN.slice(0, bugs.length) });
             stored.set(req.repoId, cases);
             return { cases };
+        },
+        startReviewTest: req => {
+            wantRepo(req.repoId);
+            if (!req.reviewers.length) {throw new ConnectError('Pick 1 to 6 reviewers', Code.InvalidArgument);}
+            const cases = stored.get(req.repoId);
+            if (!cases?.bugs.length) {throw new ConnectError('Pick the past bugs to test on first.', Code.FailedPrecondition);}
+            if (tests.get(req.repoId)?.state === ReviewTestState.RUNNING) {throw new ConnectError('A review test of this repo is running.', Code.FailedPrecondition);}
+            const commits = [...cases.bugs.map(bug => bug.cause!), ...cases.clean].map(one => one.commitSha);
+            const test = create(ReviewTestSchema, {
+                state: ReviewTestState.RUNNING, startedAt: timestampFromDate(new Date()), cases: clone(ReviewTestCasesSchema, cases),
+                scores: req.reviewers.map(reviewer => create(ReviewerScoreSchema, { reviewer })),
+                reviews: commits.flatMap(commitSha => req.reviewers.map((_, reviewer) =>
+                    create(TestReviewSchema, { commitSha, reviewer, state: TestReviewState.PENDING }))),
+            });
+            tests.set(req.repoId, test);
+            return { test };
+        },
+        getReviewTest: req => {
+            wantRepo(req.repoId);
+            const test = tests.get(req.repoId);
+            if (test) {finishNext(test);}
+            return { test };
+        },
+        stopReviewTest: req => {
+            wantRepo(req.repoId);
+            const test = tests.get(req.repoId);
+            if (test?.state === ReviewTestState.RUNNING) {test.state = ReviewTestState.STOPPED;}
+            return { test };
         },
     };
 }

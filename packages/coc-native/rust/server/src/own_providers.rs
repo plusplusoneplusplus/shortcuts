@@ -139,6 +139,16 @@ impl OwnProviders {
         Ok(json!({ "unavailable": why }))
     }
 
+    /// `agent-launch`: how `provider`'s tool starts, or the `error` why not.
+    pub fn agent_launch(&self, body: &Value) -> Value {
+        let provider = text(&body["provider"]);
+        let launch = self.check_enabled(provider).and_then(|()| self.launch(provider)?);
+        match launch {
+            Ok(launch) => json!(launch),
+            Err(error) => json!({ "error": error }),
+        }
+    }
+
     /// `copilot-transform`: over Copilot's own endpoint, or with its CLI, which
     /// a question with `cli` always needs.
     pub fn copilot_transform(&self, body: &Value) -> Result<Value, String> {
