@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "coc/v1/common.proto";
+import "coc/v1/project.proto";
+
+// ProjectConfig is the content of a project settings file (ProtoJSON):
+// ProjectService.ExportProject writes one and ImportProject reads one, on this
+// computer or another. It never holds sign-ins, secret values, chats or
+// absolute paths. Unset fields mean the default.
+//
+// schema/project-config.v1.json is this message as a JSON Schema.
+message ProjectConfig {
+  // Where editors find the JSON Schema of this file.
+  string schema = 1 [json_name = "$schema"];
+  // 1. A server refuses a version it doesn't know. It grows only when an older
+  // server would read the file wrongly.
+  int32 version = 2;
+  string name = 3;
+  // Icon and color keys, as Project.icon and Project.color.
+  string icon = 4;
+  string color = 5;
+  string instructions = 6;
+  ModelChoice project_chat_model = 7;
+  ModelChoice thread_model = 8;
+  optional bool usage_limit_auto_retry = 9;
+  bool member_chats_in_repos = 10;
+  ProjectNotificationSettings notifications = 11;
+  repeated ProjectConfigRepo repos = 12;
+  ProjectConfigEnvironment environment = 13;
+  // Where new chats run. Unset = in the project's own folders.
+  ProjectConfigRunPlace run_place = 14;
+  // The account the project uses, for the hosts where it chose one.
+  repeated ProjectConfigAccount accounts = 15;
+  // Plugins turned on or off for the project, by plugin id.
+  map<string, bool> plugins = 16;
+}
+
+// A repo by its URL, or a folder by its name.
+message ProjectConfigRepo {
+  // Without a user name or password. Empty for a folder.
+  string url = 1;
+  // A folder's name, unique in the file. Empty for a repo.
+  string name = 2;
+  // Empty = the default branch.
+  string branch = 3;
+  string note = 4;
+  bool read_only = 5;
+  // Relative to the repo or folder.
+  repeated string pinned_files = 6;
+  RepoSandboxSetup sandbox_setup = 7;
+}
+
+message ProjectConfigEnvironment {
+  string name = 1;
+  repeated RepoSetup repos = 2;
+  map<string, string> variables = 3;
+  // Their values are entered on each computer.
+  repeated string secret_names = 4;
+}
+
+message ProjectConfigRunPlace {
+  oneof place {
+    // A fresh sandbox on the project's own server; always true.
+    bool local_sandbox = 1;
+    ProjectConfigServer server = 2;
+  }
+}
+
+message ProjectConfigServer {
+  string name = 1;
+  // RemoteServer.server_identity, the same on every computer.
+  string identity = 2;
+}
+
+message ProjectConfigAccount {
+  string host = 1;
+  string login = 2;
+}
