@@ -215,20 +215,22 @@ impl Server {
     }
 }
 
-/// A time of day that starts half a second before 10:00 UTC, so that a clock
-/// that follows every minute comes due.
-fn before_ten() -> f64 {
-    static START: OnceLock<Instant> = OnceLock::new();
-    1_767_261_600_000.0 - 500.0 + START.get_or_init(Instant::now).elapsed().as_millis() as f64
+/// Half a second before 10:00 UTC. The time only passes from `start` on, which
+/// a test sets once its schedule is there, however long that took.
+fn before_ten(start: &OnceLock<Instant>) -> f64 {
+    let passed = start.get().map_or(0, |start| start.elapsed().as_millis());
+    1_767_261_600_000.0 - 500.0 + passed as f64
 }
 
 #[tokio::test]
 async fn a_clock_starts_a_run_once_and_follows_it_to_its_end() {
-    let server = start(answers(), before_ten).await;
+    static START: OnceLock<Instant> = OnceLock::new();
+    let server = start(answers(), || before_ten(&START)).await;
     let once = json!({ "cron": "0 10 * * *", "provider": "claude", "model": "opus" });
     let id = server.schedule(once).await;
     let paused = json!({ "cron": "0 10 * * *", "status": "paused" });
     server.schedule(paused).await;
+    START.set(Instant::now()).unwrap();
     server.until("a task", || !server.tasks().is_empty()).await;
     let task = server.tasks().remove(0);
     assert_eq!(task["displayName"], "[Schedule] Daily");
@@ -253,17 +255,19 @@ async fn a_clock_starts_a_run_once_and_follows_it_to_its_end() {
     assert_eq!(server.tasks().len(), 1);
 }
 
+static MINUTES_START: OnceLock<Instant> = OnceLock::new();
+
 /// The seconds that `minutes_passing` skipped.
 static SKIPPED: AtomicU32 = AtomicU32::new(0);
 
 /// `before_ten`, with the time that was skipped.
 fn minutes_passing() -> f64 {
-    before_ten() + f64::from(SKIPPED.load(Ordering::SeqCst)) * 1000.0
+    before_ten(&MINUTES_START) + f64::from(SKIPPED.load(Ordering::SeqCst)) * 1000.0
 }
 
-/// Go to 300 ms before the next minute.
+/// Go to a second or two before the next minute.
 fn skip_to_next_minute() {
-    let ahead = 60_000.0 - minutes_passing().rem_euclid(60_000.0) - 300.0;
+    let ahead = 60_000.0 - minutes_passing().rem_euclid(60_000.0) - 1000.0;
     SKIPPED.fetch_add((ahead / 1000.0).max(0.0) as u32, Ordering::SeqCst);
 }
 
@@ -271,6 +275,7 @@ fn skip_to_next_minute() {
 async fn a_clock_that_comes_due_during_a_run_is_missed() {
     let server = start(answers(), minutes_passing).await;
     let id = server.schedule(json!({ "cron": "* * * * *" })).await;
+    MINUTES_START.set(Instant::now()).unwrap();
     server.until("a run", || !server.tasks().is_empty()).await;
     // Any change sets the clock again, as in Node.
     skip_to_next_minute();
