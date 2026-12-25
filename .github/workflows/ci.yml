@@ -1487,9 +1487,8 @@ jobs:
           mkdir -p packages/coc-native/artifacts
           mv packages/coc-native/*.$triple* packages/coc-native/artifacts/
           node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
-          # Newer than any release: on macOS the app waits for an answer to
-          # "An update is available", and does nothing else until then.
-          (cd packages/coc-desktop && npx electron-builder --dir -c.npmRebuild=false -c.extraMetadata.version=999.0.0)
+          # Its old version makes it ask about an update meanwhile, which must not stop it.
+          (cd packages/coc-desktop && npx electron-builder --dir -c.npmRebuild=false)
           node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release "$triple"
           $display node scripts/smoke-packaged-desktop.mjs packages/coc-desktop/release "$triple"
 
