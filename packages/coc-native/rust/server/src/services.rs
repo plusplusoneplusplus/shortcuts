@@ -47,7 +47,6 @@ use coc_base::store_owner::{StoreId, StoreOwner};
 use coc_native_core::transcripts::json::write_js_string;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
-use hyper::uri::Authority;
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::mpsc;
 
@@ -839,11 +838,11 @@ fn listed_origin(headers: &HeaderMap, allowed: &[String]) -> bool {
     if !listed {
         return false;
     }
-    let Ok(authority) = host.parse::<Authority>() else { return false };
-    if authority.as_str().contains('@') || authority.as_str().ends_with(':') {
+    let odd = |c: char| c.is_whitespace() || matches!(c, '/' | '\\' | '?' | '#' | '@');
+    if host.is_empty() || host.contains(odd) || host.ends_with(':') {
         return false;
     }
-    let Ok(host_url) = url::Url::parse(&format!("{}://{authority}", origin_url.scheme())) else {
+    let Ok(host_url) = url::Url::parse(&format!("{}://{host}", origin_url.scheme())) else {
         return false;
     };
     if !host_url.username().is_empty() || host_url.password().is_some() {
