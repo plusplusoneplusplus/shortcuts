@@ -1,0 +1,11 @@
+name: scratch
+on: push
+permissions: { contents: read }
+jobs:
+  pids:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustc -O main.rs -o pids.exe
+      - run: ./pids.exe
