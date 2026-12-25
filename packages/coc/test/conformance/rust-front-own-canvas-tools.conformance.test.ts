@@ -37,7 +37,7 @@ describe.skipIf(why !== undefined)(`Canvas extensions, tool scripts and chat too
             database.close();
         }
     };
-    const replies = () => query("SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'assistant' ORDER BY turn_index", chat).map(turn => String(turn.content));
+    const replies = () => query("SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'assistant' AND streaming = 0 ORDER BY turn_index", chat).map(turn => String(turn.content));
 
     /** What the chat's agent gets from a call of `tool`. */
     async function call(tool: string, args: object = {}): Promise<string> {
