@@ -563,14 +563,15 @@ jobs:
 
   # The macOS leg of coc-native, as its own job so the Linux and Windows
   # consumers never wait on the macOS runner queue. Only the
-  # macOS consumers below wait on it; the ci gate still requires it.
+  # macOS consumers below wait on it; the ci gate still requires it. It waits
+  # for macos-go, so a pull request builds it only once Linux passed.
   coc-native-macos:
     name: coc-native-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
       group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-macos', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-macos', matrix.os) }}
       cancel-in-progress: false
-    needs: [changes]
+    needs: [changes, macos-go]
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'
     env: *coc-native-env
     strategy:
@@ -614,13 +615,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
             container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
             postgres: ghcr.io/plusplusoneplusplus/shortcuts/ci-postgres:16-alpine
-    steps:
+    steps: &rust-checks-steps
       - uses: actions/checkout@v5
         with:
           # sdks/addon/ (formatting-checked here) sits beside the SDK submodules.
@@ -643,6 +644,45 @@ jobs:
         env:
           COC_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres@postgres/postgres?sslmode=disable' || '' }}
         run: bash scripts/ci/native-rust-checks.sh
+
+  # The macOS leg of native-rust-checks, as its own job so that on a pull
+  # request it can wait for macos-go.
+  native-rust-checks-macos:
+    name: native-rust-checks-macos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [changes, macos-go]
+    if: github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.macos == 'true'
+    env: *rust-checks-env
+    strategy:
+      matrix:
+        os: [macos-15]
+        # No Postgres service on macOS; the steps read matrix.postgres.
+        postgres: ['']
+    steps: *rust-checks-steps
+
+  # macOS runners are few (5) and slow to get. A pull request's macOS jobs
+  # wait here until every Linux job (and the Rust checks) passed: a run whose
+  # Linux fails, or that a newer push cancels first, takes no macOS runner.
+  # This job fails when a Linux job failed, so re-running the failed jobs
+  # re-runs it and, once Linux is green, starts the macOS jobs that need it.
+  # Other events (main, manual and nightly runs) start macOS once Linux has
+  # finished, whatever its result.
+  macos-go:
+    runs-on: ubuntu-latest
+    needs: [changes, dependency-security, lint, native-rust-checks, forge-test, coc-native-linux, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke]
+    if: ${{ !cancelled() && needs.changes.outputs.macos == 'true' }}
+    steps:
+      - name: Check that Linux passed
+        env:
+          EVENT: ${{ github.event_name }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          [ "$EVENT" = pull_request ] || exit 0
+          if jq -e 'any(.[]; .result != "success" and .result != "skipped")' <<<"$NEEDS" >/dev/null; then
+            echo "::error::A Linux job did not pass, so the macOS jobs wait. Re-running the failed jobs starts them once Linux is green."
+            exit 1
+          fi
 
   # Saves native-rust-checks' compiled dependencies from main. That job skips
   # pushes, so only the nightly run could save them, and pull requests found
@@ -1389,7 +1429,7 @@ jobs:
   ci:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos && 'ci-without-macos' || 'ci' }}
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, forge-test-windows, forge-test-macos, coc-native-linux, coc-native, coc-native-macos, build-shared, build-server, coc-test, coc-test-windows, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-serve-smoke-windows, coc-desktop-test, coc-desktop-test-windows, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
+    needs: [changes, dependency-security, native-rust-checks, native-rust-checks-macos, macos-go, lint, forge-test, forge-test-windows, forge-test-macos, coc-native-linux, coc-native, coc-native-macos, build-shared, build-server, coc-test, coc-test-windows, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-serve-smoke-windows, coc-desktop-test, coc-desktop-test-windows, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
     if: always()
     permissions:
       actions: read

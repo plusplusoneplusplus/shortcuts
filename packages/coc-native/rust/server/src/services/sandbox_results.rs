@@ -241,6 +241,23 @@ impl Reads {
         link.await.map_err(|error| failed("reading the thread", error))
     }
 
+    /// The project's thread with this id, or whose chat has it, as agents name
+    /// threads both ways; `Undef` when there is none.
+    pub async fn named_thread(&self, project: &str, id: &str) -> Result<Js, Answer> {
+        let link = self.thread(project, id).await?;
+        if link != Js::Undef {
+            return Ok(link);
+        }
+        let (database, project) = (self.store()?.database, project.to_owned());
+        let links = blocking(move || {
+            let threads = Documents::new(database, THREADS);
+            threads.and_then(|threads| threads.list(&project)).map_err(|error| error.to_string())
+        });
+        let links = links.await.map_err(|error| failed("reading the threads", error))?;
+        let mut links = links.iter().filter_map(|(_, link)| Js::parse(link));
+        Ok(links.find(|link| link.prop("processId") == Js::str(id)).unwrap_or(Js::Undef))
+    }
+
     /// `[repo name, { name, path }]` for each of `repos` the project has a folder of.
     async fn folders(&self, project: &str, repos: Js) -> Result<Js, Answer> {
         let (database, project) = (self.store()?.database, project.to_owned());
