@@ -169,7 +169,13 @@ describe.skipIf(why !== undefined)(`Messages into running turns without Node${wh
         expect(words(id).filter(([role]) => role === 'user')).toHaveLength(1);
         const long = { ...message, createdAt: new Date(Date.now() - 200_000).toISOString() };
         change(id, { __pendingMessages: [long] });
-        await until(() => expect(words(id).map(([, content]) => content)).toContain('when you are done'), 40_000);
+        try {
+            await until(() => expect(words(id).map(([, content]) => content)).toContain('when you are done'), 40_000);
+        } catch (error) {
+            const chat = sql('SELECT status, error, metadata FROM processes WHERE id = ?', id);
+            const found = JSON.stringify({ chat, turns: words(id), agent: log('claude').split('\n').slice(-15).map(line => line.slice(0, 600)) }, null, 1);
+            throw new Error(`${(error as Error).message}\nThe message did not join: ${found}\nIts server: ${front.log().slice(-4000)}`, { cause: error });
+        }
         await ended(id);
         expect(waits(id)).toEqual([]);
     }, 80_000);
