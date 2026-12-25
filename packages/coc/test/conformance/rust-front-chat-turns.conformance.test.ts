@@ -894,6 +894,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                         const made = host.chats().slice(before);
                         expect(made).toHaveLength(chats);
                         expect(told()).toContain(prompt);
+                        // Until Claude Code speaks, its session has an id that the server made up.
+                        if (provider === 'claude') {expect(host.chat(made.at(-1)!).sdk_session_id).toBe('sess-fake-1');}
                         return made.at(-1)!;
                     });
                     await host.client(ChatService).stopChat({ id });
@@ -1062,7 +1064,10 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('ends with what it started when it is stopped', async () => {
             await same(async host => {
-                const id = await host.script('(while :; do date +%s%N > beat; sleep 0.05; done) & wait');
+                // One program that goes on. A shell stopped while it starts another, as in
+                // a loop with `sleep`, says so on Windows, and then only one server's chat has that.
+                fs.writeFileSync(path.join(host.dir, 'repo/beat.cjs'), "let beat = 0; setInterval(() => require('fs').writeFileSync('beat', String(++beat)), 50);");
+                const id = await host.script(`"${process.execPath.replaceAll('\\', '/')}" beat.cjs & wait`);
                 await until(() => expect(host.read('beat')).not.toBe(''));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
