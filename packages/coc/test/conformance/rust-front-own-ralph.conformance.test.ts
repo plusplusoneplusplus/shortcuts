@@ -65,7 +65,7 @@ describe.skipIf(why !== undefined)(`Ralph without Node${why ? ` [skipped: ${why}
         // The repo's number, for each of the two loops.
         expect(maxIterations).toBe(14);
         expect(record).toMatchObject({ loops: [{ loopIndex: 1 }, { loopIndex: 2 }], finalChecks: [{ hasGaps: true }, { hasGaps: false }] });
-        expect(told).toContain(sessionId);
+        await until(() => expect(told).toContain(sessionId));
         expect((await client(ChatService).getChat({ id: chatId })).chat?.repoId).toBe(REPO);
     }, 120_000);
 
@@ -93,7 +93,7 @@ describe.skipIf(why !== undefined)(`Ralph without Node${why ? ` [skipped: ${why}
         expect(await run('halves', 'Do both halves')).toMatchObject({ status: AutomationRunStatus.SUCCEEDED });
         const [done] = (await sessions()).filter(({ originalGoal }) => originalGoal.includes('Do both halves'));
         expect(done).toMatchObject({ phase: 'complete', terminalReason: 'RALPH_COMPLETE', maxIterations: 7 });
-        expect(told).toContain(done.id);
+        await until(() => expect(told).toContain(done.id));
         expect((await run('broken', 'Something broken')).status).toBe(AutomationRunStatus.FAILED);
     }, 180_000);
 });
