@@ -8,16 +8,17 @@
 //! queue, when this process owns that; its id is chosen first, so that an add
 //! whose answer got lost is not made twice.
 //!
-//! Left to Node (`agent-tool-op`): a message with images to a chat here; the
-//! running turn a cancel stops; sandboxes and Ralph here. Chats on other
-//! servers are started and followed up by the workspace directory when this
-//! process keeps the servers and the channel, and by Node otherwise.
+//! Left to Node (`agent-tool-op`): a message with images to a chat whose turns
+//! Node runs; the running turn a cancel stops; sandboxes and Ralph here. Chats
+//! on other servers are started and followed up by the workspace directory when
+//! this process keeps the servers and the channel, and by Node otherwise.
 
 use std::sync::Arc;
 
+use coc_native_core::attachments::remove_temp;
 use coc_native_core::processes::relay_sender::{facts, is_orchestrator, sender};
 use coc_native_core::processes::waiting_message::{Kind, Note};
-use coc_native_core::queue_ops::create::{chat_mode, EFFORTS};
+use coc_native_core::queue_ops::create::{chat_mode, save_attachments, EFFORTS};
 use coc_native_core::queue_ops::message::mode_refusal;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::is_group_id;
@@ -80,7 +81,12 @@ impl BoundHost<'_> {
             "workspaces.registered" => self.is_registered(first).await,
             "chats.images" => self.find_images(first).await,
             "chats.post" => match messages.and_then(|messages| messages.delivery.as_ref()) {
-                Some(delivery) if !self.has_images() => self.post(delivery, &first).await,
+                Some(delivery)
+                    if !self.has_images()
+                        || delivery.runs(&first.prop("processId").js_string()) =>
+                {
+                    self.post(delivery, &first).await
+                }
                 _ => self.host.node(op, vec![first, self.images()]).await,
             },
             "chats.start" => {
@@ -153,6 +159,19 @@ impl BoundHost<'_> {
             of.set("attachments", Js::Arr(found));
         }
         of
+    }
+
+    /// Save them for a message, which then names them (`add_files`); `Undef`
+    /// without any.
+    async fn save_images(&self) -> ToolResult {
+        if !self.has_images() {
+            return Ok(Js::Undef);
+        }
+        let mut files = self.with_images(Js::obj(vec![("kind", Js::str("chat"))]));
+        let saved = tokio::task::spawn_blocking(move || {
+            save_attachments(&mut files, &std::env::temp_dir()).map(|()| files)
+        });
+        saved.await.map_err(|error| error.to_string()).flatten().map_err(ToolError::new)
     }
 
     /// The chat's record without its turns, if it is in `workspace`.
@@ -231,6 +250,9 @@ impl BoundHost<'_> {
         let receipt =
             text(input, "relayRequestId").unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let (content, from) = (input.prop("content").js_string(), input.prop("relayFrom"));
+        let known = delivery.knows(&id, &receipt).await.map_err(ToolError::new)?;
+        // The first one has files of its own.
+        let files = if known { Js::Undef } else { self.save_images().await? };
         let sent = |index: i64, delivery: &str| {
             Js::obj(vec![("turnIndex", Js::Num(index as f64)), ("delivery", Js::str(delivery))])
         };
@@ -243,7 +265,7 @@ impl BoundHost<'_> {
                 from: from.clone(),
             };
             // If Node went away the message is stored below, unless its turn took it.
-            if delivery.join(node, &joining).await == Ok(true) {
+            if delivery.join_with(node, &joining, &files).await == Ok(true) {
                 let index = move |database: &_| relay_turn_index(database, &id, &receipt);
                 // It is in the chat, wherever that is.
                 let index = self.host.tools.database(index).await.ok().flatten();
@@ -260,8 +282,15 @@ impl BoundHost<'_> {
             source: from,
             kind: Kind::Chat { mode, effort },
         };
-        let accepted = delivery.accept(node, &Message { chat: &id, note, name: None }).await;
-        accepted.and_then(|accepted| accepted).map_err(ToolError::new)?;
+        let dir = files.prop("imageTempDir");
+        let message = Message { chat: &id, note, name: None };
+        let accepted = delivery.accept_with(node, &message, files).await;
+        if let Err(error) = accepted.and_then(|accepted| accepted) {
+            if let Js::Str(dir) = dir {
+                let _ = tokio::task::spawn_blocking(move || remove_temp(&dir)).await;
+            }
+            return Err(ToolError::new(error));
+        }
         // Its turn gets an index once it starts.
         Ok(sent(-1, "queued"))
     }

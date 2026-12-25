@@ -1634,6 +1634,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     }
                 },
                 onRepoChanged: (workspaceId, action) => {
+                    if (action !== 'removed') {
+                        // Its folder's schedules are kept up to date from here on.
+                        void store.getWorkspaces().then(all => {
+                            const repo = all.find(w => w.id === workspaceId);
+                            return repo && scheduleManager.registerWorkspacePath(repo.id, repo.rootPath);
+                        }).catch(error => getServerLogger().warn({ error, workspaceId }, 'Could not read the schedules of a repo'));
+                    }
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                 },
                 onProjectsReordered: () => {

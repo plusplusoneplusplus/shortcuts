@@ -4,6 +4,7 @@
  * comes before the reply it joined; what waits joins an idle agent at once and a long turn later.
  * The CLIs are the fake ones of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -17,6 +18,7 @@ import { startWithoutNode } from './without-node';
 
 const why = rustFrontUnavailable();
 const REPO = 'ws-running';
+const PNG = 'iVBORw0KGgo=';
 const until = <T>(check: () => T | Promise<T>, timeout = 20_000) => vi.waitFor(check, { timeout, interval: 50 });
 
 describe.skipIf(why !== undefined)(`Messages into running turns without Node${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -37,7 +39,7 @@ describe.skipIf(why !== undefined)(`Messages into running turns without Node${wh
     const metadata = (id: string) => JSON.parse(String(sql('SELECT metadata FROM processes WHERE id = ?', id)[0].metadata)) as Record<string, unknown>;
     const change = (id: string, fields: object) => sql('UPDATE processes SET metadata = ? WHERE id = ?', JSON.stringify({ ...metadata(id), ...fields }), id);
     const waits = (id: string) => (metadata(id).__pendingMessages ?? []) as { content: string; createdAt: string }[];
-    const ended = (id: string) => until(() => expect(sql('SELECT status FROM processes WHERE id = ?', id)[0]?.status).toBe('completed'));
+    const ended = (id: string) => until(() => expect(sql('SELECT status, error FROM processes WHERE id = ?', id)).toEqual([{ status: 'completed', error: null }]));
     /** What the agent got, without the requests for a chat's title, which quote it. */
     const log = (provider: string) => {
         const file = path.join(dir, provider === 'claude' ? 'claude.log' : 'cli.log');
@@ -48,9 +50,9 @@ describe.skipIf(why !== undefined)(`Messages into running turns without Node${wh
         client(ChatService).sendMessage({ chatId, workspaceId: REPO, text, delivery, idempotencyKey });
 
     /** A chat whose agent has its first message `text`. */
-    async function running(provider: string, text = 'please wait') {
+    async function running(provider: string, text = 'please wait', model = '') {
         const before = log(provider).length;
-        const { chat } = await client(ChatService).createChat({ repoId: REPO, text, mode: ChatMode.ASK, title: 'Runs', model: { provider } });
+        const { chat } = await client(ChatService).createChat({ repoId: REPO, text, mode: ChatMode.ASK, title: 'Runs', model: { provider, model } });
         await until(() => expect(log(provider).slice(before)).toContain(text));
         return chat!.id;
     }
@@ -104,6 +106,46 @@ describe.skipIf(why !== undefined)(`Messages into running turns without Node${wh
         expect(String(words(chat!.id)[1][1])).toContain('steered');
         await ended(id);
         expect(words(id).map(([, content]) => content)).toEqual([expect.stringMatching(/please wait$/), 'from a friend', expect.stringContaining('steered: from a friend')]);
+    }, 60_000);
+
+    it('images that an agent sends along reach a turn that runs and one that starts', async () => {
+        const image = `data:image/png;base64,${PNG}`;
+        const attachments = [`img_${createHash('sha256').update(image).digest('hex').slice(0, 10)}`];
+        const { chat } = await client(ChatService).createChat({
+            repoId: REPO, mode: ChatMode.AUTOPILOT, title: 'Shows', model: { provider: 'copilot', model: 'fake-large' }, text: 'look at this',
+            attachments: [{ name: 'dot.png', mimeType: 'image/png', data: Buffer.from(PNG, 'base64') }],
+        });
+        const sender = chat!.id;
+        await ended(sender);
+        const show = async (processId: string, content: string, ids: string[]) => {
+            const before = words(sender).length;
+            await send(sender, `call tool send_message ${JSON.stringify({ processId, content, attachments: ids })}`);
+            await until(() => expect(words(sender)).toHaveLength(before + 2));
+            await ended(sender);
+            return String(words(sender).at(-1)![1]);
+        };
+        /** The files the agent got with `text`. */
+        const files = (text: string) => {
+            const line = log('copilot').split('\n').find(sent => sent.includes('session.send') && sent.includes(text) && !sent.includes('call tool'));
+            return [...line!.matchAll(/"path":"((?:[^"\\]|\\.)*coc-attach-(?:[^"\\]|\\.)*)"/g)].map(([, file]) => JSON.parse(`"${file}"`) as string);
+        };
+        const shown = (id: string, text: string) => sql("SELECT images FROM conversation_turns WHERE process_id = ? AND role = 'user' AND content = ?", id, text);
+
+        const id = await running('copilot', 'please wait', 'fake-large');
+        expect(await show(id, 'see one', ['img_0000000000'])).toContain('img_0000000000');
+        expect(await show(id, 'see one', attachments)).toContain('steered');
+        await ended(id);
+        expect(words(id).at(-1)![1]).toContain('steered: see one');
+        expect(files('see one')).toHaveLength(1);
+        expect(shown(id, 'see one')).toEqual([{ images: JSON.stringify([image]) }]);
+
+        expect(await show(id, 'see two', attachments)).toContain('queued');
+        await until(() => expect(words(id).filter(([role]) => role === 'assistant')).toHaveLength(2));
+        await ended(id);
+        const [file, ...more] = files('see two');
+        expect(more).toEqual([]);
+        expect(shown(id, 'see two')).toEqual([{ images: JSON.stringify([image]) }]);
+        await until(() => expect(fs.existsSync(path.dirname(file))).toBe(false));
     }, 60_000);
 
     it('a message for later joins an agent that only waits for background work', async () => {
