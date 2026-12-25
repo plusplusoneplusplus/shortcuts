@@ -186,6 +186,18 @@ impl Plans {
         self.0.list_workspace_ids().map_err(|error| error.to_string())
     }
 
+    /// Whether `thread` works on a part of an open plan.
+    pub fn has_thread(&self, thread: &str) -> Result<bool, String> {
+        for project in self.projects()? {
+            let plans = self.list(&project)?;
+            let mut parts = plans.iter().flat_map(|plan| &plan.parts);
+            if parts.any(|part| part.thread.as_deref() == Some(thread)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Changes one part, last read as `was`. An error when the user has let it
     /// go on or stopped the plan since: what was found out is then outdated.
     pub fn change_part(

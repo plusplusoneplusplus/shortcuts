@@ -130,6 +130,7 @@ test('automatic Git view changes keep the narrow list visible', async ({ page })
     await expect(file).toBeVisible();
     await expect(back).toBeHidden();
     await page.getByTestId('working-tree-discard-all').click();
+    await page.getByTestId('git-discard-confirm-btn').click();
     await expect(navigator.getByText('b.txt')).toHaveCount(0);
     await expect(navigator).toBeVisible();
     await expect(back).toBeHidden();

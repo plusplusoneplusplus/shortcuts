@@ -496,7 +496,8 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         }
     }, [workspaceId, cloneClient, fetchChanges, onRefresh]);
 
-    // Discarding and deleting can't be undone and a finger easily hits the wrong button, so touch screens ask first.
+    // Discarding and deleting can't be undone. Discard All always asks first; for a single file only touch screens do,
+    // because a finger easily hits the wrong button.
     const confirmLossOnTouch = (question: string, confirmLabel: string, run: () => void) => {
         if (isTouchOnly()) setPendingLoss({ question, confirmLabel, run });
         else run();
@@ -718,7 +719,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                                     className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-[#d32f2f] text-[#d32f2f] hover:bg-[#d32f2f] hover:text-white dark:border-[#f48771] dark:text-[#f48771] dark:hover:bg-[#f48771] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 flex-shrink-0"
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        confirmLossOnTouch(tr('git.discardAllQuestion'), tr('git.discard'), () => { void handleDiscardAll(); });
+                                        setPendingLoss({ question: tr('git.discardAllQuestion'), confirmLabel: tr('git.discard'), run: () => { void handleDiscardAll(); } });
                                     }}
                                     disabled={discardingAll || stagingAll}
                                     title={tr('git.discardAllChangesStagedUnstagedAnd')}

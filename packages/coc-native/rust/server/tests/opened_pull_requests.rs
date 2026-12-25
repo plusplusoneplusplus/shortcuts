@@ -5,6 +5,7 @@
 
 mod common;
 
+use coc_native_core::linked_prs::plans::{Plan, PlanPart, Plans};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::store::documents::Documents;
@@ -79,6 +80,19 @@ impl Server {
             "timeline": timeline,
         });
         insert_process_json(&self.database, &chat.to_string(), &json!([turn]).to_string()).unwrap();
+    }
+
+    /// The sandbox `box`, which may change `app` only.
+    fn sandbox(&self) {
+        let record = json!({
+            "id": "box", "workspaceId": "sandbox-box", "status": "ready",
+            "repos": [
+                { "name": "app", "url": "https://github.com/acme/app", "path": "/box/app" },
+                { "name": "lib", "url": "https://github.com/acme/lib", "path": "/box/lib", "readOnly": true },
+            ],
+        });
+        let records = Documents::new(self.database.clone(), COLLECTION).unwrap();
+        records.put(RECORDS_KEY, "box", &record.to_string(), 0).unwrap();
     }
 
     async fn turn_ended(&self, chat: &str, auto_fix: bool) -> Value {
@@ -180,15 +194,7 @@ async fn only_a_projects_threads_get_a_watch_and_only_while_the_setting_is_on() 
 #[tokio::test]
 async fn a_sandboxs_pull_request_keeps_its_first_chat() {
     let server = start().await;
-    let record = json!({
-        "id": "box", "workspaceId": "sandbox-box", "status": "ready",
-        "repos": [
-            { "name": "app", "url": "https://github.com/acme/app", "path": "/box/app" },
-            { "name": "lib", "url": "https://github.com/acme/lib", "path": "/box/lib", "readOnly": true },
-        ],
-    });
-    let records = Documents::new(server.database.clone(), COLLECTION).unwrap();
-    records.put(RECORDS_KEY, "box", &record.to_string(), 0).unwrap();
+    server.sandbox();
     let ran = [
         (CREATE, "https://github.com/acme/app/pull/7"),
         (CREATE, "https://github.com/acme/lib/pull/8"),
@@ -200,6 +206,40 @@ async fn a_sandboxs_pull_request_keeps_its_first_chat() {
         assert_eq!(server.watched(), [row("first", APP, "7")]);
     }
     assert_eq!((server.owner(APP, "7"), server.owner(LIB, "8")), (Some("first".into()), None));
+}
+
+#[tokio::test]
+async fn a_linked_plans_thread_gets_no_watch_until_the_plan_is_stopped() {
+    let server = start().await;
+    server.sandbox();
+    let plans = Plans::new(server.database.clone()).unwrap();
+    let part = |id: &str, thread: Option<&str>| PlanPart {
+        id: id.into(),
+        title: id.into(),
+        thread: thread.map(Into::into),
+        ..PlanPart::default()
+    };
+    let plan = Plan {
+        id: "plan".into(),
+        title: "Big".into(),
+        repo_url: "https://github.com/acme/app".into(),
+        main_branch: "main".into(),
+        parts: vec![part("one", Some("box")), part("two", None)],
+        chat: None,
+        told: None,
+        times_told: 0,
+    };
+    plans.add("group-p", &plan, 0).unwrap();
+    let ran = [(CREATE, "https://github.com/acme/app/pull/7")];
+    server.chat("thread", "sandbox-box", json!({}), &ran);
+
+    let ended = server.turn_ended("thread", true).await;
+    assert!(ended.get("error").is_none(), "{ended}");
+    assert_eq!((server.owner(APP, "7"), server.watched()), (Some("thread".into()), vec![]));
+
+    plans.remove("group-p", "plan").unwrap();
+    server.turn_ended("thread", true).await;
+    assert_eq!(server.watched(), [row("thread", APP, "7")]);
 }
 
 #[tokio::test]
