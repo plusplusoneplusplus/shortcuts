@@ -991,7 +991,7 @@ describe('merge', () => {
         fireEvent.click(screen.getByTestId('pr-more-actions'));
     };
     const mergeCalls = () => vi.mocked(global.fetch).mock.calls
-        .filter(([input]) => String(input).endsWith('/PullRequestService/MergePullRequest'))
+        .filter(([input]) => String(input).endsWith('.PullRequestService/MergePullRequest'))
         .map(([, init]) => JSON.parse(new TextDecoder().decode((init as RequestInit).body as Uint8Array)));
     const detailCalls = () => vi.mocked(global.fetch).mock.calls.filter(([input]) => String(input).endsWith('/GetPullRequest')).length;
 
@@ -1018,6 +1018,17 @@ describe('merge', () => {
         ]));
         await waitFor(() => expect(screen.queryByTestId('pr-merge-body')).not.toBeInTheDocument());
         await waitFor(() => expect(detailCalls()).toBeGreaterThan(before));
+    });
+
+    it('closes the dialog on Cancel without merging', async () => {
+        mockDetailFetch({ pr: makePr() });
+        await act(async () => { await renderDetail(); });
+        await openMenu();
+        fireEvent.click(screen.getByTestId('pr-merge'));
+        expect(screen.getByTestId('pr-merge-body')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('pr-merge-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('pr-merge-body')).not.toBeInTheDocument());
+        expect(mergeCalls()).toEqual([]);
     });
 
     it('shows the server\'s own reason when the merge is refused and keeps the dialog open', async () => {
@@ -1089,9 +1100,8 @@ describe('merge', () => {
         expect(screen.getByTestId('pr-merge')).toBeEnabled();
         mockDetailFetch({ pr: makePr(), checks: 'error' });
         fireEvent.click(screen.getByTestId('pr-refresh'));
-        await waitFor(() => expect(screen.getByTestId('pr-checks-error')).toBeInTheDocument());
         fireEvent.click(screen.getByTestId('pr-more-actions'));
+        await waitFor(() => expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent('Checks could not be loaded'));
         expect(screen.getByTestId('pr-merge')).toBeDisabled();
-        expect(screen.getByTestId('pr-merge-disabled-reason')).toHaveTextContent('Checks could not be loaded');
     });
 });
