@@ -71,6 +71,19 @@ const MOVED: &str = "PR repair owner workspace is missing or changed";
 
 const SANDBOX_PREFIX: &str = "sandbox-";
 
+/// Why a watch ended and what its status says when its sandbox is gone.
+const SANDBOX_DELETED: &str = "Its sandbox was deleted";
+
+/// What the status of a watch starts with when its pull request could not be
+/// read; the reason follows.
+const NOT_READ: &str = "Could not read the pull request: ";
+
+/// The longest a watch waits between two looks after failed ones.
+const MAX_BACKOFF_MS: f64 = 3_600_000.0;
+
+/// The most of a reason the status of a watch holds.
+const MAX_REASON_CHARS: usize = 300;
+
 #[derive(Clone)]
 pub struct PrWatches(Arc<Shared>);
 
@@ -324,6 +337,33 @@ impl PrWatches {
         if self.0.node.get().is_some() {
             self.arm_by_row(id, false).await;
         }
+    }
+
+    /// End the active and paused watches of the workspace of a deleted
+    /// sandbox: nothing is left for them to fix.
+    pub async fn end_workspace(&self, workspace: String) -> Result<(), String> {
+        let ended = self.0.chats.transaction(move |database| {
+            let mut ended = Vec::new();
+            for row in trigger::get_by_workspace(database, &workspace)? {
+                let Some(mut watch) = Watch::read(database, &row.id)? else { continue };
+                let view = watch.view()?;
+                let live = view.status == "active" || view.status == "paused";
+                if !live || view.binding.is_some() {
+                    continue;
+                }
+                let (patch, event) = lifecycle::terminate(&view, "disarmed", SANDBOX_DELETED, None);
+                watch.apply(patch);
+                watch.set(&["event", "repairStatus"], Js::str(SANDBOX_DELETED));
+                watch.save(database)?;
+                ended.push((row.id, event));
+            }
+            Ok(ended)
+        });
+        for (id, event) in ended.await? {
+            self.changed(id.clone()).await;
+            self.tell(event, &id).await;
+        }
+        Ok(())
     }
 
     /// Change a watch from outside a look at its pull request.
@@ -645,11 +685,12 @@ impl PrWatches {
         let mut outcome = match judged {
             Ok(outcome) => outcome,
             Err(error) => {
-                self.unreadable(id).await?;
+                self.unreadable(id, &error).await?;
                 eprintln!("[coc-server] pull request watch {id} could not read its PR: {error}");
                 return if manual { Err(error) } else { Ok(()) };
             }
         };
+        forget_read_failures(&mut outcome);
         if let Some(heads_up) = self.wanted_heads_up(id, &outcome, &before, manual).await? {
             if self.steer(node, id, &heads_up).await? {
                 set(&mut outcome, &["event", "conflictSteerKey"], Js::str(heads_up.key));
@@ -706,19 +747,33 @@ impl PrWatches {
             let view = watch.view()?;
             Ok(match lifecycle::tick_gate(&view, manual, now) {
                 TickGate::Skip => None,
+                TickGate::Evaluate if sandbox_gone(database, &view.workspace_id)? => {
+                    let (patch, event) =
+                        lifecycle::terminate(&view, "disarmed", SANDBOX_DELETED, None);
+                    watch.apply(patch);
+                    watch.set(&["event", "repairStatus"], Js::str(SANDBOX_DELETED));
+                    watch.save(database)?;
+                    Some(Err((event, true)))
+                }
                 TickGate::Evaluate => Some(Ok((watch, view))),
                 TickGate::Expire => {
                     let (patch, event) =
                         lifecycle::terminate(&view, "expired", "TTL exceeded", None);
                     watch.apply(patch);
                     watch.save(database)?;
-                    Some(Err(event))
+                    Some(Err((event, false)))
                 }
             })
         });
         match begun.await? {
-            Some(Err(event)) => {
+            Some(Err((event, gone))) => {
                 self.tell(event, id).await;
+                if gone {
+                    eprintln!("[coc-server] pull request watch {id} ended: {SANDBOX_DELETED}");
+                    if manual {
+                        return Err(SANDBOX_DELETED.to_owned());
+                    }
+                }
                 Ok(None)
             }
             Some(Ok(begun)) => Ok(Some(begun)),
@@ -726,15 +781,19 @@ impl PrWatches {
         }
     }
 
-    /// Record that the provider did not answer.
-    async fn unreadable(&self, id: &str) -> Result<(), String> {
+    /// Record why the pull request could not be read; the next look is later
+    /// each time it fails again.
+    async fn unreadable(&self, id: &str, reason: &str) -> Result<(), String> {
         let (now, watch_id) = ((self.0.now)(), id.to_owned());
+        let status =
+            format!("{NOT_READ}{}", reason.chars().take(MAX_REASON_CHARS).collect::<String>());
         let recorded = self.0.chats.transaction(move |database| {
             let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(false) };
-            let status =
-                "Provider read failed; check authentication, permissions or provider availability";
+            let failures = watch.0.prop("event").prop("readFailures");
+            let failures = if let Js::Num(count) = failures { count.max(0.0) + 1.0 } else { 1.0 };
             watch.set(&["event", "repairStatus"], Js::str(status));
-            watch.poll_later(now)?;
+            watch.set(&["event", "readFailures"], Js::Num(failures));
+            watch.poll_later(now, failures)?;
             watch.save(database)?;
             Ok(true)
         });
@@ -1013,6 +1072,26 @@ fn check_owner(
     Ok(Err(why.to_owned()))
 }
 
+/// Whether the sandbox of a watch's workspace is deleted, or unknown here.
+fn sandbox_gone(database: &Database, workspace: &str) -> Result<bool, Error> {
+    let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
+    let record = sandbox_record(database, sandbox).map_err(Error::InvalidArgument)?;
+    Ok(record.is_nullish() || record.prop("status") == Js::str("removed"))
+}
+
+/// A look that read the pull request ends a run of failed ones.
+fn forget_read_failures(outcome: &mut Js) {
+    let mut event = outcome.prop("event");
+    if !matches!(event, Js::Obj(_)) {
+        return;
+    }
+    event.remove("readFailures");
+    if event.prop("repairStatus").js_string().starts_with(NOT_READ) {
+        event.remove("repairStatus");
+    }
+    outcome.set("event", event);
+}
+
 fn sandbox_has_repo(database: &Database, workspace: &str, origin: &str) -> Result<bool, Error> {
     let Some(sandbox) = workspace.strip_prefix(SANDBOX_PREFIX) else { return Ok(false) };
     let record = sandbox_record(database, sandbox).map_err(Error::InvalidArgument)?;
@@ -1037,7 +1116,7 @@ fn decide(
     match lifecycle::evaluated_gate(Some(&view), before.revision, manual) {
         EvaluatedGate::Skip => return Ok(next),
         EvaluatedGate::Stale => {
-            stored.poll_later(now)?;
+            stored.poll_later(now, 0.0)?;
             stored.save(database)?;
             return Ok(next);
         }
@@ -1075,7 +1154,7 @@ fn decide(
                 let sending = begin_delivery(&mut current, &mut next, now)?;
                 // A retry that is not due yet is no look at the watch.
                 let mut row = if sending { current } else { stored };
-                row.poll_later(now)?;
+                row.poll_later(now, 0.0)?;
                 row.save(database)?;
             }
         }
@@ -1085,11 +1164,11 @@ fn decide(
                 stored.apply(patch);
                 next.tell.push("trigger-updated");
             }
-            stored.poll_later(now)?;
+            stored.poll_later(now, 0.0)?;
             stored.save(database)?;
         }
         TickRoute::Wait | TickRoute::Suppress => {
-            current.poll_later(now)?;
+            current.poll_later(now, 0.0)?;
             current.save(database)?;
         }
         TickRoute::Fire => {
@@ -1097,7 +1176,7 @@ fn decide(
         }
         TickRoute::Observe => {
             current.set(&["event"], outcome.prop("event"));
-            current.poll_later(now)?;
+            current.poll_later(now, 0.0)?;
             current.save(database)?;
             if outcome.prop("retryLimitReached").truthy() || outcome.prop("changed").truthy() {
                 next.tell.push("trigger-updated");
@@ -1154,7 +1233,7 @@ fn fire_fix(
         Err(blocker) => {
             let known = latest.event.repair_status.as_deref() == Some(blocker);
             stored.set(&["event", "repairStatus"], Js::str(blocker));
-            stored.poll_later(now)?;
+            stored.poll_later(now, 0.0)?;
             stored.save(database)?;
             if !known {
                 next.tell.push("trigger-updated");
@@ -1167,7 +1246,7 @@ fn fire_fix(
             current.set(&["inFlight"], Js::Bool(true));
             next.tell.push("trigger-fired");
             begin_delivery(&mut current, next, now)?;
-            current.poll_later(now)?;
+            current.poll_later(now, 0.0)?;
             current.save(database)?;
         }
     }
@@ -1310,12 +1389,15 @@ impl Watch {
         }
     }
 
-    /// Set the next look one interval after `now`, for a watch that goes on.
-    fn poll_later(&mut self, now: f64) -> Result<(), Error> {
+    /// Set the next look one interval after `now`, for a watch that goes on;
+    /// the interval doubles with each of `failures` in a row, up to an hour.
+    fn poll_later(&mut self, now: f64, failures: f64) -> Result<(), Error> {
         let view = self.view()?;
         if view.status == "active" || lifecycle::has_pending_repair(&view) {
             let interval = lifecycle::poll_interval(&view.event).unwrap_or(f64::NAN);
-            self.set(&["nextTickAt"], Js::str(iso(now + interval)?));
+            let wait = interval * 2f64.powf((failures - 1.0).clamp(0.0, 30.0));
+            let wait = if wait > MAX_BACKOFF_MS { interval.max(MAX_BACKOFF_MS) } else { wait };
+            self.set(&["nextTickAt"], Js::str(iso(now + wait)?));
         }
         Ok(())
     }
