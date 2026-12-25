@@ -157,6 +157,8 @@ fn a_command_with_the_pid_of_an_ended_parent_is_told_apart_from_it() {
     let started = |pid: u32| match pid {
         // Not to be read.
         4 | 732 => None,
+        // Ended, and nobody has it open.
+        111 => None,
         720 => Some(90),
         740 => Some(91),
         pid if pid == coc => Some(20),
@@ -173,6 +175,8 @@ fn a_command_with_the_pid_of_an_ended_parent_is_told_apart_from_it() {
         row(740, 720, None, "child.exe"),
         row(950, 4, None, "smss.exe"),
         row(960, 111, None, "explorer.exe"),
+        // Its parent has ended too, but is held.
+        row(970, 112, None, "shell.exe"),
     ];
     // As Windows lists them, the command is an ancestor of CoC and started Windows' processes.
     assert!(protected_pids(&rows, coc).contains(&720));
@@ -180,7 +184,7 @@ fn a_command_with_the_pid_of_an_ended_parent_is_told_apart_from_it() {
 
     forget_ended_parents(&mut rows, started);
     let parents: Vec<_> = rows.iter().map(|row| row.ppid).collect();
-    assert_eq!(parents, [0, 0, 0, 856, 900, coc, 720, 4, 0]);
+    assert_eq!(parents, [0, 0, 0, 856, 900, coc, 720, 4, 0, 112]);
     assert!(!protected_pids(&rows, coc).contains(&720));
     assert_eq!(descendants(&rows, [720]), HashSet::from([720, 740]));
 }

@@ -101,4 +101,13 @@ describe.skipIf(why !== undefined)(`Schedules without Node${why ? ` [skipped: ${
         fs.rmSync(file('edited.yml'));
         expect(await names({ repoId: REPO })).toEqual(['Nightly', 'by hand']);
     }, 180_000);
+
+    it('lists them after a restart', async () => {
+        await front.kill();
+        front = await startWithoutNode(dir, REPO);
+        const listed = await list({ projectId: project });
+        expect(listed.map(({ name, running, lastRun }) => [name, running, lastRun?.status]).sort()).toEqual([
+            ['Nightly', false, undefined], ['by hand', false, AutomationRunStatus.SUCCEEDED],
+        ]);
+    }, 60_000);
 });

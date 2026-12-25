@@ -29,7 +29,7 @@ use tokio::net::TcpListener;
 use crate::internal;
 use crate::own_answers::OwnAnswers;
 use crate::own_chat_activity;
-use crate::services::{Answer, Code, Codec, ConnectError, SERVED};
+use crate::services::{event_service, Answer, Code, Codec, ConnectError, SERVED};
 use crate::streams;
 
 /// The switches that leave to Node what this process then misses, for its log.
@@ -44,6 +44,11 @@ pub fn missing(stores: &StoreOwners, services: &ServiceOwners, turns: &TurnOwner
     missing.extend(turns.iter().filter(|(_, owner)| *owner == node).map(|(t, _)| t.env_var()));
     missing
 }
+
+const MESSAGING: &str = "coc.v1.MessagingService/";
+/// What is said of the chat apps while they are off (`owner_defaults.rs`).
+pub const NO_CHAT_APPS: &str =
+    "messages in Slack, Telegram, Teams and WhatsApp aren't available yet on a CoC server without Node";
 
 /// Take the Node server's place on a loopback port, until the runtime ends.
 pub async fn stand_in(answers: Arc<OwnAnswers>) -> io::Result<SocketAddr> {
@@ -95,6 +100,13 @@ fn refuse(
     let news = asked.lock().unwrap_or_else(PoisonError::into_inner).insert(what.clone());
     if news {
         eprintln!("[coc-server] missing without Node: {what}");
+    }
+    let method = req.uri().path().strip_prefix("/rpc/").unwrap_or_default();
+    // Of the events, only those messages are not here.
+    if answers.stores.teams_chats.is_none()
+        && (method == event_service::WATCH || method.starts_with(MESSAGING))
+    {
+        return refusal(req, NO_CHAT_APPS);
     }
     refusal(req, &format!("this CoC server runs without Node, which {what} still needs"))
 }

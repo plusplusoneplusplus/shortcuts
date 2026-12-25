@@ -482,10 +482,40 @@ impl Ended {
     }
 }
 
+/// Without this every program started here has this process's own streams open
+/// too, as Windows gives them out, and what an agent leaves running then keeps
+/// whoever reads this server's log waiting for its end.
+#[cfg(windows)]
+fn keep_streams() {
+    use std::os::windows::io::{AsRawHandle, RawHandle};
+
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetHandleInformation(handle: RawHandle, mask: u32, flags: u32) -> i32;
+    }
+    let streams = [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ];
+    for stream in streams {
+        // SAFETY: one that is missing or closed only makes the call fail.
+        unsafe { SetHandleInformation(stream, HANDLE_FLAG_INHERIT, 0) };
+    }
+}
+
+#[cfg(not(windows))]
+fn keep_streams() {}
+
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
+    keep_streams();
     serve_loop::take();
-    owner_defaults::take();
+    if let Err(error) = owner_defaults::take(options.without_node) {
+        eprintln!("{CANNOT_START}{error}");
+        return Ok(Ended::before_ready(CANNOT_START_EXIT));
+    }
     let entry = cli::entry(options.entry.clone()).ok_or(
         "cannot find packages/coc/dist/index.js; build packages/coc or pass --entry (or COC_SERVER_ENTRY)",
     )?;
@@ -915,6 +945,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node");
+                        if stores.teams_chats.is_none() {
+                            eprintln!("[coc-server] {}", without_node::NO_CHAT_APPS);
+                        }
                         let missing = missing();
                         if !missing.is_empty() {
                             eprintln!(
