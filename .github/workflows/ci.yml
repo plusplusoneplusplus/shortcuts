@@ -393,6 +393,33 @@ jobs:
           shared-key: coc-native-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # CoC's own crates, which rust-cache drops: coc-native-core and
+      # coc-server compiled from scratch on every Rust pull request (10 to 22
+      # minutes). sccache keeps each compiled crate in the Actions cache by its
+      # sources, so a pull request that changes only coc-server reuses
+      # coc-native-core (trial on Dec 24: Linux 1,394 s -> 653 s, Windows
+      # 1,061 s -> 692 s). Only main writes, as with rust-cache: a pull
+      # request's entries no other branch could read, and they would push
+      # main's out of the 10 GB cache.
+      - name: Cache compiled CoC crates
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
+        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Compile through sccache
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        run: |
+          {
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_GHA_RW_MODE=$RW_MODE"
+            echo "RUSTC_WRAPPER=sccache"
+            # The server stops after 10 idle minutes by default, and one
+            # release link of coc-server can take longer than that on Windows
+            # (Dec 25: it stopped mid-build and the rest compiled uncached).
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+          } >> "$GITHUB_ENV"
+
       # The N-API suite spawns this debug build; the Rust lint and crate suites
       # run beside this job in native-rust-checks, off the path every test job
       # waits on.
