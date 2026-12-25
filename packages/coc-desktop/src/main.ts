@@ -15,7 +15,8 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, shell, clipboard, ipcMain, globalShortcut, powerMonitor } from 'electron';
+import { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, shell, ipcMain, globalShortcut, powerMonitor } from 'electron';
+import { copyText } from './desktop-clipboard';
 import { attachOrStart, buildServerEnv, defaultDataDir, restartOnRequest, type AttachOrStartOptions, type ServerHandle } from './server-controller';
 import { rustFrontBinary } from './server-front';
 import {
@@ -803,7 +804,7 @@ function setupApplicationMenu(currentChannel?: UpdateChannel): void {
             enabled: mcpServerEnabled,
             handlers: {
                 onSetEnabled: (enabled) => void setMcpServerEnabledFromMenu(enabled),
-                onCopy: (text) => clipboard.writeText(text),
+                onCopy: copyText,
             },
         },
         // Disabled "Elevation: …" row under About, so an admin launch is visible.
@@ -870,7 +871,7 @@ function submitIssueReport(title: string, description: string): void {
         environment: currentReportIssueEnvironment(),
     });
     if (result.overflow) {
-        clipboard.writeText(result.body);
+        copyText(result.body);
     }
     void shell.openExternal(result.url).catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
@@ -1016,7 +1017,7 @@ function getDevTunnelGlue(): DevTunnelGlue {
                 showNotification: (title, body) => new Notification({ title, body }).show(),
                 isNotificationSupported: () => Notification.isSupported(),
                 ipcMainOn: (channel, listener) => ipcMain.on(channel, listener),
-                clipboard: { writeText: (text) => clipboard.writeText(text) },
+                clipboard: { writeText: copyText },
                 createBrowserWindow: (options) => new BrowserWindow(options),
                 onSystemWake: (listener) => {
                     powerMonitor.on('resume', () => listener('resume'));

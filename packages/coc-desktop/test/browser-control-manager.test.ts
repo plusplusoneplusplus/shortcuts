@@ -214,7 +214,7 @@ describe('main browser control scope and selection', () => {
         }
     });
     it('routes rich paste through native focus and the clipboard without clicking or selecting all', async () => {
-        const clipboard = { availableFormats: () => [], write: vi.fn() };
+        const clipboard = { isEmpty: async () => true, write: vi.fn(async () => {}) };
         const h = harness(undefined, clipboard);
         const configure = vi.spyOn(BrowserControlPage.prototype, 'configureFrames').mockResolvedValue();
         const paste = vi.spyOn(BrowserControlPage.prototype, 'pasteHtml').mockImplementation(async (_ref, write) => {
@@ -462,7 +462,7 @@ describe('main browser control scope and selection', () => {
     });
 
     it('drives a background tab without focus, using hidden layout and CDP focus emulation until a foreground command', async () => {
-        const clipboard = { availableFormats: () => [], write: vi.fn() };
+        const clipboard = { isEmpty: async () => true, write: vi.fn(async () => {}) };
         const h = harness(undefined, clipboard);
         const configure = vi.spyOn(BrowserControlPage.prototype, 'configureFrames').mockResolvedValue();
         const exec = (command: BrowserCommand, routingRef: string | undefined, selectedTab: string, extra = {}) =>
@@ -512,7 +512,7 @@ describe('main browser control scope and selection', () => {
     describe('hidden targets in the foreground scope', () => {
         const rect = { x: 0, y: 0, width: 800, height: 600 };
         const setup = () => {
-            const clipboard = { availableFormats: () => [], write: vi.fn() };
+            const clipboard = { isEmpty: async () => true, write: vi.fn(async () => {}) };
             const h = harness(undefined, clipboard);
             const exec = (command: BrowserCommand, selectedTab: string | undefined, placement?: BrowserControlPlacement, extra = {}) =>
                 h.manager.executeControl(1, { id: 'r', workspaceId: 'w', processId: 'p', command, selectedTab, ...extra }, undefined, undefined, undefined, placement);

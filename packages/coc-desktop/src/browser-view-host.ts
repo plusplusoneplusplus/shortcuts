@@ -1,5 +1,6 @@
-import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell, type WebContents } from 'electron';
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell, type WebContents } from 'electron';
 import * as path from 'node:path';
+import { osRichClipboard } from './desktop-clipboard';
 import { defaultDataDir } from './server-controller';
 import { browserProfilePath, readBrowserEngine, writeBrowserEngine, readBrowserPageZoom, writeBrowserPageZoom, readBrowserClickOnce, writeBrowserClickOnce } from './browser-preferences';
 import { activateClickOnce, ClickOnceError } from './browser-clickonce';
@@ -178,7 +179,7 @@ export function registerBrowserViewIpc(dataDir = defaultDataDir()): void {
                 }).catch(() => console.error('[coc-desktop] ClickOnce notification failed.'));
             },
         },
-        richClipboard: clipboard,
+        richClipboard: osRichClipboard,
         history,
         hosts: {
             electron: new ElectronBrowserHost(browserProfilePath(dataDir, 'electron'), downloads),

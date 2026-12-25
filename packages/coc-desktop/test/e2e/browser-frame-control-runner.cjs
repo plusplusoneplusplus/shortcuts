@@ -4,8 +4,9 @@
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, clipboard } = require('electron');
+const { app, BrowserWindow, Menu } = require('electron');
 const { withRichClipboard } = require('../../dist/browser-rich-clipboard.js');
+const { osRichClipboard } = require('../../dist/desktop-clipboard.js');
 const { BrowserControlQueue } = require('@plusplusoneplusplus/coc/browser-control');
 const { createCdpBrowserControl } = require('@plusplusoneplusplus/coc/browser-control');
 const { registerBrowserEmbedder } = require('../../dist/browser-webview-guard.js');
@@ -594,7 +595,7 @@ async function cleanup() {
         })()`, editor.frame);
         const html = '<table><tbody><tr><td><b>Rich synthetic</b></td><td>Unicode \u03a9</td></tr></tbody></table>';
         const text = 'Rich synthetic\tUnicode \u03a9';
-        await run((page, signal) => withRichClipboard(clipboard, html, text, true, signal, async write => {
+        await run((page, signal) => withRichClipboard(osRichClipboard, html, text, true, signal, async write => {
             await view.focus();
             await page.pasteHtml(editor.ref, write, signal);
         }));
