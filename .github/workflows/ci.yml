@@ -1228,6 +1228,18 @@ jobs:
         working-directory: packages/coc-desktop
         run: npm run test:run
 
+      # Two coc-servers without Node, one starting threads on the other.
+      # coc-serve-smoke runs it on Linux and Windows.
+      - name: Run projects on two servers without Node
+        if: runner.os == 'macOS'
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          COC_SERVER_BIN=$(ls "$PWD"/../coc-native/coc-server.darwin-*)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance/rust-front-own-project-care.conformance.test.ts
+
       # macOS runs these on main only, where its scarce runners are spent once
       # per day rather than once per pull request push.
       - name: Run live browser engine contracts
