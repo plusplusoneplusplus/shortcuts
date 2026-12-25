@@ -1,0 +1,57 @@
+# Scratch trial, never merged: how long do coc-native-core and coc-server take
+# to compile on Windows at each optimisation level (CI's LTO-off, 16-unit
+# release profile otherwise)?
+name: cache trial
+on:
+  push:
+    branches: ['claude/exp-cache-trial*']
+permissions:
+  contents: read
+jobs:
+  opt:
+    name: windows opt-level ${{ matrix.opt }}
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    strategy:
+      fail-fast: false
+      matrix:
+        opt: ['3', '2', '1']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
+          shared-key: coc-native-release
+          save-if: false
+      - name: Dependencies (not timed)
+        shell: bash
+        run: |
+          cd packages/coc-native/rust
+          cargo build --release --locked -p coc-server --config 'profile.release.package.coc-native-core.opt-level=0' --config 'profile.release.package.coc-server.opt-level=0' 2>&1 | tail -3
+      - name: CoC crates at opt-level ${{ matrix.opt }}
+        shell: bash
+        run: |
+          cd packages/coc-native/rust
+          start=$(date +%s)
+          cargo build --release --locked -p coc-server --timings \
+            --config 'profile.release.package.coc-native-core.opt-level=${{ matrix.opt }}' \
+            --config 'profile.release.package.coc-server.opt-level=${{ matrix.opt }}' \
+            --config 'profile.release.package.coc-base.opt-level=${{ matrix.opt }}' \
+            --config 'profile.release.package.coc-api.opt-level=${{ matrix.opt }}' \
+            --config 'profile.release.package.coc-api-core.opt-level=${{ matrix.opt }}' 2>&1 | tail -3
+          echo "::notice::opt-level ${{ matrix.opt }}: $(( $(date +%s) - start )) s total"
+          node -e '
+            const html = require("fs").readFileSync("target/cargo-timings/cargo-timing.html", "utf8");
+            const data = JSON.parse(html.match(/const UNIT_DATA = (\[.*?\]);/s)[1]);
+            for (const u of data.filter(u => /^coc-/.test(u.name)).sort((a, b) => b.duration - a.duration))
+              console.log(`::notice::opt ${{ matrix.opt }} ${u.name} ${u.target.trim()} ${u.duration.toFixed(0)} s`);'
+          ls -la target/release/coc-server.exe
