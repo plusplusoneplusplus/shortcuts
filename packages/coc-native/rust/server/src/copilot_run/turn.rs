@@ -182,6 +182,8 @@ impl Run {
                 () = tokio::time::sleep(wait) => self.timers_due(),
             }
         }?;
+        // A stopped turn leaves no shells: Stop ends them.
+        self.check_cancelled()?;
         if streaming && self.flag("wantsBackgroundTasks") {
             self.report_leftover_shells().await;
         }

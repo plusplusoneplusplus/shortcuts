@@ -198,6 +198,8 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "diff-comment-changed" => of(&["comments"], None),
         "page-comments-changed" => of(&["comments"], one("processId")),
         "artifact-saved" | "canvas-extension-saved" => of(&["canvases"], one("artifactId")),
+        // Of a chat it doesn't name.
+        "chat-timer-changed" => of(&["crons"], None),
         "config-saved" => of(&["config"], None),
         "queue-changed" => of(&["queue"], None),
         "ralph-session-changed" => of(&["ralph"], one("sessionId")),
@@ -323,6 +325,10 @@ mod tests {
         assert_eq!(
             told("chat-deleted", json!({ "chat": "{\"id\":\"c\"}" })).await[0],
             row("chats", None, Some(&["c"]))
+        );
+        assert_eq!(
+            told("chat-timer-changed", json!({ "type": "cron-created", "id": "t" })).await,
+            [row("crons", None, None)]
         );
         assert_eq!(
             told("repo-changed", json!({ "repoId": "r", "action": "added" })).await.len(),

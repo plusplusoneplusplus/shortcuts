@@ -265,6 +265,7 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
             return { prompt: 'start a shell', signal: controller.signal };
         }, () => { const controller = controllers.shift(); setTimeout(() => controller?.abort(), 200); }, false);
         expect(result.result).toMatchObject({ success: false });
+        expect(of(result, 'background')).toEqual([]);
         // Each fake started one shell; Stop ended both (after the CLI's grace window).
         const shells = [...logLines(nodeLog).slice(from[0]), ...logLines(serverLog).slice(from[1])]
             .map(line => JSON.parse(line) as { shell?: { pid: number } })

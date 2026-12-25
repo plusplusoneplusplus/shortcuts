@@ -17,7 +17,7 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, AutomationState, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, AutomationState, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, ServerService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
@@ -1334,6 +1334,67 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             });
         }, 60_000);
     });
+});
+
+describe.skipIf(why).each([
+    ['a Node server behind it', {}],
+    ['no Node server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1' }],
+] as [string, Record<string, string>][])(`coc-server with %s, ended during replies${why ? ` [skipped: ${why}]` : ''}`, (_, env) => {
+    const host = new Host('server', env);
+    const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    beforeAll(() => host.start(), 60_000);
+    afterAll(() => host.close());
+
+    /**
+     * A Copilot, a Claude and a Codex chat in the middle of a reply, what the first two
+     * started for it, and a command that an earlier reply of the first left running.
+     */
+    async function busy() {
+        const shells = () => (host.sent() as { shell?: { pid: number } }[]).flatMap(({ shell }) => shell?.pid ?? []);
+        const server = await host.create('leave a real server running', ChatMode.ASK, 'copilot');
+        await host.settled(server, 'completed', 2);
+        const { backgroundCommands: [left] } = (await host.client(ChatService).getChat({ id: server })).chat!;
+        const children = () => (host.log('claude.log') as { child?: number }[]).flatMap(({ child }) => child ?? []);
+        const before = [shells().length, children().length];
+        const heard = host.listen('codex');
+        await host.send(server, 'start a shell');
+        const chats = [
+            server,
+            await host.create('start a child', ChatMode.ASK, 'claude'),
+            await host.create('please wait', ChatMode.ASK, 'codex'),
+        ];
+        const pids = await until(() => {
+            expect([shells().length, children().length]).toEqual(before.map(count => count + 1));
+            expect(heard()).toContain('please wait');
+            return [shells().at(-1)!, children().at(-1)!, host.claudeTurnPids().at(-1)!];
+        });
+        expect(pids.map(alive)).toEqual([true, true, true]);
+        return { chats, pids, left: left.pid };
+    }
+
+    it.each(['stopped', 'restarted', 'killed'])('ends its agents and what they started when it is %s, and the chats go on later', async how => {
+        const { chats, pids, left } = await busy();
+        // The stand-ins exit as soon as the server is gone: let the watcher have seen their commands.
+        if (how === 'killed') {await new Promise(resolve => setTimeout(resolve, 3_000));}
+        const stop = async () => {
+            // Windows can only kill.
+            if (how === 'stopped') {process.kill(host.front.pid, 'SIGTERM');} else {await host.client(ServerService).restartServer({});}
+        };
+        await (how === 'killed' ? host.front.kill() : host.front.endedBy(stop));
+        if (how === 'restarted' || (how === 'stopped' && process.platform !== 'win32')) {expect(pids.map(alive)).toEqual([false, false, false]);}
+        await until(() => expect(pids.map(alive)).toEqual([false, false, false]));
+        expect(alive(left)).toBe(true);
+        process.kill(left, 'SIGKILL');
+        expect(chats.map(id => host.chat(id).status)).toEqual(['running', 'running', 'running']);
+        await host.serve();
+        for (const id of chats) {
+            // What the agent had said stays before the restart's own message.
+            await until(() => {
+                expect(host.chat(id).status).toBe('completed');
+                expect(host.turns(id).at(-2)?.content).toContain('Continue where you left off');
+            });
+        }
+    }, 90_000);
 });
 
 describe.skipIf(why !== undefined).each([

@@ -40,6 +40,7 @@ use super::turn::{app_server_input, CodexTurn, TurnEnd};
 use super::wire::{self, COMMAND_APPROVAL, FILE_CHANGE_APPROVAL, MCP_ELICITATION};
 use super::wire::{Outcome, Params};
 use super::{CodexAppServerEvent, CodexAppServerSpawnOptions};
+use crate::agent_work::{at_work, AtWork};
 use crate::transcripts::json::{write_js_string, Json};
 
 /// How long a request may wait for its answer.
@@ -336,6 +337,7 @@ struct Turn {
     out: Vec<TurnOutput>,
     /// Command approvals asked of the caller, by approval id: the request's id.
     approvals: HashMap<u64, String>,
+    at_work: Option<AtWork>,
 }
 
 struct Actor {
@@ -919,6 +921,7 @@ impl Actor {
                 turn_id: None,
                 out: Vec::new(),
                 approvals: HashMap::new(),
+                at_work: None,
             },
         );
         self.ensure_connection(&spawn);
@@ -949,6 +952,7 @@ impl Actor {
     /// Load the turn's thread on the ready process, then start the turn.
     fn load_thread(&mut self, id: TurnId) {
         let generation = self.live.as_ref().map_or(0, |live| live.generation);
+        let pid = self.live.as_ref().map(|live| live.connection.pid());
         if !self.turns.contains_key(&id) {
             return;
         }
@@ -958,6 +962,8 @@ impl Actor {
         };
         turn.generation = generation;
         turn.phase = Phase::Loading;
+        // Stopping it on Windows ends all it ever started.
+        turn.at_work = pid.map(|pid| at_work(pid, cfg!(unix)));
         let thread_id = turn.thread_id.clone();
         let options = turn.options.clone();
         match thread_id {
