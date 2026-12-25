@@ -755,6 +755,10 @@ impl ThreadMoves {
         });
         let node = &self.reads().map_err(for_now)?.node;
         for chat in chats.await? {
+            // Stopped, but its AI process has not ended yet.
+            if self.0.parts.running_work.works_for(&chat) {
+                return Err(for_now(WORKING));
+            }
             let close = json!({ "chatId": chat, "action": "close" });
             let closed = query_and_wait(node, "project-chat", &close).await.map_err(for_now)?;
             if let Some(why) = closed["failed"].as_str() {

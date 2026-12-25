@@ -326,6 +326,11 @@ impl RunningWork {
         self.stop(chat).await.map(drop)
     }
 
+    /// Whether a turn of `chat` still runs, also one that was marked failed.
+    pub(crate) fn works_for(&self, chat: &str) -> bool {
+        self.0.queues.works_for(chat)
+    }
+
     /// Take the tasks of `chat` that wait out of the queue.
     pub(crate) async fn drop_waiting(&self, chat: &str) -> Result<(), String> {
         let node = self.0.node.get().ok_or("the Node server is not connected yet")?;
