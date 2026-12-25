@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use coc_native_core::codex::client::INTERRUPT_GRACE;
 use coc_native_core::codex::options::{
-    read_only_config, turn_input, APPROVAL_POLICY, SANDBOX_MODE,
+    read_only_config, text_only_config, turn_input, APPROVAL_POLICY, SANDBOX_MODE,
 };
 use coc_native_core::codex::service::normalize_model;
 use coc_native_core::codex::CodexAppServerSpawnOptions;
@@ -31,6 +31,7 @@ use crate::copilot_cli::CopilotCli;
 use crate::copilot_request::configured_servers;
 use crate::copilot_run::{Run, Shared};
 use crate::copilot_turns::Conn;
+use crate::own_answers::temp_dir;
 use crate::proxy_check;
 
 /// How long a Copilot turn that should have ended may take to say so.
@@ -43,6 +44,10 @@ const IDLE: Duration = Duration::from_secs(60 * 60);
 /// The limit of a Copilot question whose caller has a deadline of its own,
 /// which comes first. A longer one makes the turn stream.
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
+
+/// The system prompt of a [`Question::text_only`] (`TEXT_ONLY_SYSTEM_PROMPT`).
+pub(crate) const TEXT_ONLY_INSTRUCTIONS: &str =
+    "Reply with exactly the text the request asks for, and nothing else.";
 
 /// Copilot's tools that only read files.
 const COPILOT_READS: [&str; 4] = ["view", "grep", "rg", "glob"];
@@ -64,6 +69,11 @@ pub struct Question {
     /// It may use every tool, as nobody is there to allow one. `false` for one
     /// that only answers.
     pub work: bool,
+    /// One text answer, with nothing to run, load or save: what coc's agent
+    /// services call `textOnly`. It runs in the temp folder. Claude has no
+    /// tools then and Codex cannot change anything; Copilot is refused every
+    /// tool anyway.
+    pub text_only: bool,
     /// It may only read files, in its `folder`, without the user's MCP servers,
     /// hooks and the web. Codex can read other files too.
     pub only_reads: bool,
@@ -248,13 +258,21 @@ impl OneShots {
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
         let run = uuid::Uuid::new_v4().to_string();
         let input = turn_input(&question.prompt, question.instructions.as_deref(), &[]);
-        let config = match question.only_reads {
-            true => Value::String(tokio::task::spawn_blocking(codex_reads).await.unwrap()?),
-            false => Value::Null,
+        // The threads of a client have one config.
+        let client = match question {
+            Question { text_only: true, .. } => "text-only",
+            Question { only_reads: true, .. } => "reads",
+            _ => "questions",
         };
-        let turn = json!({
-            // Their threads have another config.
-            "client": if question.only_reads { "reads" } else { "questions" },
+        let limited = client != "questions";
+        let mut config = Value::Null;
+        if limited {
+            let own = tokio::task::spawn_blocking(codex_toml).await.unwrap()?;
+            let limits = if question.text_only { text_only_config } else { read_only_config };
+            config = limits(&own).to_json().into();
+        }
+        let mut turn = json!({
+            "client": client,
             "threadConfig": config,
             "idleClose": true,
             "run": run,
@@ -262,12 +280,18 @@ impl OneShots {
             "options": {
                 "model": normalize_model(question.model.as_deref()),
                 "modelReasoningEffort": question.effort,
-                "sandboxMode": if question.only_reads { "read-only" } else { SANDBOX_MODE },
+                "sandboxMode": if limited { "read-only" } else { SANDBOX_MODE },
                 "approvalPolicy": APPROVAL_POLICY,
                 "workingDirectory": question.folder,
             },
             "inputJson": json!(input.text).to_string(),
         });
+        if question.text_only {
+            let options = &mut turn["options"];
+            options["workingDirectory"] = temp_dir().into();
+            options["baseInstructions"] = TEXT_ONLY_INSTRUCTIONS.into();
+            options["ephemeral"] = true.into();
+        }
         // Starting it only hands it to the client. Dropping the lines cancels
         // the turn too, but without waiting for it.
         let mut lines = match self.codex.run(turn).await {
@@ -317,18 +341,17 @@ fn reads(asked: &str, folder: &str) -> bool {
     asked["kind"] == "read" && inside.is_some_and(|(path, folder)| path.starts_with(folder))
 }
 
-/// The config of a Codex thread that only reads: over the user's own, whose MCP
-/// servers have to be named to turn them off.
-fn codex_reads() -> Result<String, String> {
+/// The user's `config.toml`, empty without one: a thread's config goes over it,
+/// and its MCP servers have to be named to turn them off.
+fn codex_toml() -> Result<String, String> {
     let home = std::env::var_os("CODEX_HOME").filter(|home| !home.is_empty()).map(PathBuf::from);
     let home = home.or_else(|| Some(Path::new(&coc_base::paths::home_dir()?).join(".codex")));
     let file = home.ok_or("the home folder is not known")?.join("config.toml");
-    let own = match std::fs::read_to_string(&file) {
-        Ok(own) => own,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("{}: {error}", file.display())),
-    };
-    Ok(read_only_config(&own).to_json())
+    match std::fs::read_to_string(&file) {
+        Ok(own) => Ok(own),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(format!("{}: {error}", file.display())),
+    }
 }
 
 /// The MCP servers of a session in `folder`, if there are any.

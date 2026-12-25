@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatService, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind, type Message } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, ChatState, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind, type Message } from '@plusplusoneplusplus/coc-api';
 import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -214,6 +214,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             const waiting = await until(() => { const sent = got.find(message => message.request?.command.action === 'wait'); expect(sent).toBeDefined(); return sent!; });
             await client(ChatService).stopChat({ id: chat, workspaceId: project });
             await until(() => expect(got).toContainEqual({ type: 'browser-command-cancel', id: waiting.request!.id }));
+            // Until the turn has ended, what it said so far may still go.
+            await until(async () => expect((await client(ChatService).getChat({ id: chat, workspaceId: project })).chat!.state).not.toBe(ChatState.WORKING));
             turns = (await replies()).length;
         } finally {
             window.close();

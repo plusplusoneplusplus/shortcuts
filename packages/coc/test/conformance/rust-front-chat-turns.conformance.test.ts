@@ -285,6 +285,19 @@ require(${JSON.stringify(COC_ENTRY)});
         return new Map(logs.filter(([, sent]) => sent.some(tools) || JSON.stringify(sent).includes(GOAL_CHECK)));
     }
 
+    /** What the processes of `provider` that were asked for a chat's title were sent. */
+    titleRequests(provider: string): unknown[] {
+        const asks = (line: unknown) => JSON.stringify(line).includes('as a short title');
+        const params = (sent: Sent[]) => sent.map(({ method, params }) => ({ method, params }));
+        if (provider === 'codex') {
+            const dir = path.join(this.dir, 'codex');
+            return fs.readdirSync(dir).sort().map(name => fs.readFileSync(path.join(dir, name), 'utf8').trim().split('\n')).filter(asks);
+        }
+        const lines = this.log('claude.log');
+        const pids = new Set(lines.filter(asks).map(({ pid }) => pid));
+        return [...pids].map(pid => params(lines.filter(line => line.pid === pid)));
+    }
+
     private log(name: string, read = (line: string) => JSON.parse(line) as Sent): Sent[] {
         const log = path.join(this.dir, name);
         return fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(read) : [];
@@ -1632,6 +1645,16 @@ describe.skipIf(why !== undefined)(`what follows a turn${why ? ` [skipped: ${why
             return [asked, worked, later].map(id => metadata(host, id).planFilePath ?? null);
         });
         expect(seen).toEqual(['/notes/fix.plan.md', null, null]);
+    }, 60_000);
+
+    it.each(['claude', 'codex'])('asks %s for a title as text only', async provider => {
+        const seen = await same(async host => {
+            const before = host.titleRequests(provider).length;
+            await host.settled(await host.create('hello', ChatMode.UNSPECIFIED, provider), 'completed', 2);
+            await until(() => expect(host.titleRequests(provider).length).toBeGreaterThan(before));
+            return host.titleRequests(provider).slice(before);
+        });
+        expect(JSON.stringify(seen)).toContain(provider === 'claude' ? '"--tools",""' : String.raw`\"sandbox\":\"read-only\"`);
     }, 60_000);
 
     it.each(['first', 'later'])('compacts a full chat after its %s turn, before the message that waits', async turn => {

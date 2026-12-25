@@ -1241,7 +1241,7 @@ impl Build {
 }
 
 /// `os.tmpdir()`.
-fn temp_dir() -> String {
+pub(crate) fn temp_dir() -> String {
     let dir = if cfg!(windows) {
         std::env::temp_dir().to_string_lossy().into_owned()
     } else {
