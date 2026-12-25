@@ -131,12 +131,6 @@ jobs:
           bash scripts/ci-npm-audit.sh --omit=dev
           bash scripts/ci-npm-audit.sh
 
-      - name: Audit the SkillOpt dependency graph
-        working-directory: scripts/skillopt
-        run: |
-          npm ci
-          bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
-
       # The Rust capabilities ship in the release binaries too.
       - uses: dtolnay/rust-toolchain@master
         with:

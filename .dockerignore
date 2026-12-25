@@ -17,7 +17,6 @@ coverage
 **/.DS_Store
 docs
 media
-scripts/skillopt
 test-results
 playwright-report
 notes

@@ -19,8 +19,7 @@
 # still fails.
 #
 # Usage: ci-npm-audit.sh [extra npm-audit args...]   (e.g. --omit=dev)
-# The --audit-level is fixed at "high". Runs in the current working directory,
-# so callers set `working-directory:` for sub-package audits (e.g. SkillOpt).
+# The --audit-level is fixed at "high". Runs in the current working directory.
 #
 # Tunables (env): CI_AUDIT_ATTEMPTS (default 4), CI_AUDIT_DELAY seconds (default 10).
 
