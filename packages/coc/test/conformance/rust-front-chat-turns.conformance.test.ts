@@ -1231,7 +1231,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
     }, 60_000);
 
-    describe('Claude', () => {
+    describe.each(Array.from({ length: 25 }, (_, i) => i))('Claude round %i', () => {
         /** A chat whose turn waits, its message with the CLI. */
         const waiting = async (host: Host) => {
             const before = host.claude().length;
@@ -1293,7 +1293,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, 60_000);
     });
 
-    describe('Codex', () => {
+    describe.each(Array.from({ length: 25 }, (_, i) => i))('Codex round %i', () => {
         /** How many turns the app-servers were asked to start. */
         const starts = (host: Host) => [...host.codex().values()].flat().filter(({ method }) => method === 'turn/start').length;
         /** A chat whose turn waits, started on the app-server. */
