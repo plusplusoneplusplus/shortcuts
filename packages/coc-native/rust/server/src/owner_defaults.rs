@@ -70,7 +70,7 @@ const SERVICES: &[&str] = &[
     "PullRequestService",
 ];
 /// The agents whose chat turns run here.
-const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot];
+const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot, TurnProvider::Claude];
 
 /// What stays off without a Node server too, until it was tried with real
 /// accounts and phones: the chat apps, the ways in for phones, and Freehand.
