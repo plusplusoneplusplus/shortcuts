@@ -215,12 +215,18 @@ describe('provider rows', () => {
         mocks.api.getProviderInstallStatus.mockResolvedValue({ status: 'installed' });
         await show({ ...ALL_ON, codex: { enabled: false } });
         expect(screen.queryByTestId('toggle-codex-enabled')).toBeNull();
+        expect(screen.getByTestId('install-note-codex')).toHaveTextContent('Installs the version this CoC ships with.');
+        expect(screen.queryByTestId('provider-version-codex')).toBeNull();
+        mocks.api.list.mockResolvedValue({ providers: [{ id: 'codex', installStatus: 'installed', toolVersion: '0.179.0' }] });
         vi.useFakeTimers();
         await click('btn-install-codex');
         expect(screen.getByTestId('provider-status-codex')).toHaveTextContent('Installing…');
         await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
         expect(mocks.api.installProvider).toHaveBeenCalledWith('codex');
         expect(saves()).toEqual([{ 'codex.enabled': true }]);
+        // The version that now runs.
+        expect(screen.getByTestId('provider-version-codex')).toHaveTextContent('Version 0.179.0');
+        expect(screen.queryByTestId('install-note-codex')).toBeNull();
     });
 
     it('shows why an install failed and offers another try', async () => {

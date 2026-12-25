@@ -44,6 +44,9 @@ const USAGE_AGE: TimeDelta = TimeDelta::minutes(5);
 /// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
 pub(crate) const CLAUDE_VERSION: &str = "0.3.327";
 
+/// `CODEX_SDK_VERSION` of coc's `server/providers/provider-install.ts`.
+pub(crate) const CODEX_VERSION: &str = "0.179.0";
+
 /// The providers' tools on this computer.
 pub struct OwnProviders {
     settings: Option<LiveConfig>,
@@ -248,6 +251,7 @@ impl OwnProviders {
                 "locked": locked,
                 "installStatus": text(&install["status"]),
                 "installError": text(&install["error"]),
+                "toolVersion": self.tool_version(id),
                 "sdkAvailable": check && there,
                 "sdkError": if check { &*error } else { "" },
                 "launch": launch,
@@ -265,7 +269,7 @@ impl OwnProviders {
     /// the providers that can be installed.
     pub fn install_plan(&self, provider: &str) -> Value {
         let spec = match provider {
-            "codex" => Ok("@openai/codex-sdk".to_owned()),
+            "codex" => Ok(format!("@openai/codex-sdk@{CODEX_VERSION}")),
             "claude" => claude_packages().map(|all| format!("{}@{CLAUDE_VERSION}", all[0])),
             _ => return json!({ "known": ["codex", "claude"] }),
         };
@@ -433,13 +437,21 @@ impl OwnProviders {
             _ => return Err(format!("{provider} does not run in WSL")),
         };
         let file = installed(&self.dist, &format!("{package}/package.json"));
-        let file = file.ok_or_else(|| format!("{package} is not installed"))?;
-        let about = std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
-        let about: Value = serde_json::from_slice(&about).unwrap_or_default();
-        about["version"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(|| format!("{} has no version", file.display()))
+        package_version(&file.ok_or_else(|| format!("{package} is not installed"))?)
+    }
+
+    /// The version of the tool that runs, for Settings: that of the package
+    /// it is found in, so after an update it is the bundled one again. Empty
+    /// when it is not there or CoC does not install it.
+    fn tool_version(&self, provider: &str) -> String {
+        let about = match provider {
+            "codex" => installed(&self.dist, "@openai/codex/package.json"),
+            "claude" => {
+                self.claude().ok().map(|program| Path::new(&program).with_file_name("package.json"))
+            }
+            _ => None,
+        };
+        about.and_then(|about| package_version(&about).ok()).unwrap_or_default()
     }
 
     /// Whether `folder` belongs to a sandbox in a WSL distribution.
@@ -452,6 +464,16 @@ impl OwnProviders {
         let asked = Js::obj(vec![("dir", Js::str(folder)), ("roots", Js::Arr(roots))]);
         Ok(agent_rules::run("wsl.agentFolder", &asked)?.truthy())
     }
+}
+
+/// The `version` of the package.json `file`.
+fn package_version(file: &Path) -> Result<String, String> {
+    let about = std::fs::read(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let about: Value = serde_json::from_slice(&about).unwrap_or_default();
+    about["version"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{} has no version", file.display()))
 }
 
 const FREEHAND: &str = "this CoC server runs without Node, which Freehand still needs";
@@ -568,6 +590,33 @@ mod tests {
             .join("../../../coc/src/agents/claude-cli/query.ts");
         let text = std::fs::read_to_string(file).unwrap();
         assert!(text.contains(&format!("CLAUDE_AGENT_SDK_VERSION = '{CLAUDE_VERSION}';")));
+    }
+
+    #[test]
+    fn the_codex_version_is_the_one_coc_ships() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../coc");
+        let ts = std::fs::read_to_string(dir.join("src/server/providers/provider-install.ts"));
+        assert!(ts.unwrap().contains(&format!("CODEX_SDK_VERSION = '{CODEX_VERSION}';")));
+        let shipped: Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("package.json")).unwrap())
+                .unwrap();
+        assert_eq!(shipped["dependencies"]["@openai/codex-sdk"], CODEX_VERSION);
+    }
+
+    #[test]
+    fn settings_show_the_version_of_the_tool_that_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let providers = providers(dir.path(), "{}\n");
+        for provider in ["codex", "claude", "copilot", "freehand"] {
+            assert_eq!(providers.tool_version(provider), "", "{provider}");
+        }
+        install(dir.path(), "@openai/codex/package.json", r#"{"version":"1.2.3"}"#);
+        assert_eq!(providers.tool_version("codex"), "1.2.3");
+        let package = &claude_packages().unwrap()[0];
+        let program = if cfg!(windows) { "claude.exe" } else { "claude" };
+        install(dir.path(), &format!("{package}/{program}"), "");
+        install(dir.path(), &format!("{package}/package.json"), r#"{"version":"0.3.300"}"#);
+        assert_eq!(providers.tool_version("claude"), "0.3.300");
     }
 
     #[test]

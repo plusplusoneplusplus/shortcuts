@@ -46,6 +46,8 @@
     "alwaysOn": "Always on",
     "tryAgain": "Try again",
     "install": "Install",
+    "toolVersion": "Version {{version}}",
+    "installsShippedVersion": "Installs the version this CoC ships with.",
     "useName": "Use {{name}}",
     "usage": "Usage",
     "models": "Models",

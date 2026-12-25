@@ -53,6 +53,7 @@ export function toProviderStatus(x: Extension): AgentProviderStatus {
         ...(p?.locked ? { locked: true } : {}),
         ...(!available && p?.unavailableReason ? { reason: p.unavailableReason } : {}),
         ...(p && INSTALL_STATUSES.has(p.installStatus) ? { installStatus: p.installStatus as ProviderInstallStatus } : {}),
+        ...(p?.toolVersion ? { toolVersion: p.toolVersion } : {}),
     };
 }
 

@@ -34,7 +34,7 @@ import { agentProvidersFrontRegistration, readServerQuota } from '../../src/serv
 import { AgentProvidersQuotaCache } from '../../src/server/agent-providers/quota-cache';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler } from '../../src/server/front-events';
-import { clearInstallStates, getInstallState, noteProviderInstall, providerInstallSpec } from '../../src/server/providers/provider-install';
+import { clearInstallStates, getInstallState, noteProviderInstall, providerInstallSpec, CODEX_SDK_VERSION } from '../../src/server/providers/provider-install';
 import { registerExtensionService } from '../../src/server/rpc/extension-service';
 import type { ProviderExtensionDeps } from '../../src/server/rpc/provider-extensions';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -156,11 +156,10 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
                     res.end('{}');
                     return;
                 }
-                const exact = version === 'latest' ? '1.0.0' : version;
                 const { port } = registry!.address() as AddressInfo;
-                const dist = { tarball: `http://127.0.0.1:${port}/tarball/${exact}`, integrity: `sha512-${createHash('sha512').update(tarball(exact)).digest('base64')}` };
+                const dist = { tarball: `http://127.0.0.1:${port}/tarball/${version}`, integrity: `sha512-${createHash('sha512').update(tarball(version)).digest('base64')}` };
                 res.writeHead(200, { 'content-type': 'application/json' });
-                res.end(JSON.stringify({ name, version: exact, dist }));
+                res.end(JSON.stringify({ name, version, dist }));
             };
             void answer();
         });
@@ -495,8 +494,8 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             for (const node of [true, false]) {expect((await provider('codex', node)).installStatus).toBe('installing');}
             flag('npm-waits', false);
             await expect.poll(async () => (await provider('codex', false)).installStatus, { timeout: 20_000 }).toBe('installed');
-            expect(npm()).toBe('@openai/codex-sdk@latest\n');
-            expect(JSON.parse(fs.readFileSync(path.join(coc(), 'node_modules', '@openai', 'codex-sdk', 'package.json'), 'utf8'))).toEqual({ version: '1.0.0' });
+            expect(npm()).toBe(`@openai/codex-sdk@${CODEX_SDK_VERSION}\n`);
+            expect(JSON.parse(fs.readFileSync(path.join(coc(), 'node_modules', '@openai', 'codex-sdk', 'package.json'), 'utf8'))).toEqual({ version: CODEX_SDK_VERSION });
         }, 60_000);
 
         it('a failed one says why, and can be tried again', async () => {

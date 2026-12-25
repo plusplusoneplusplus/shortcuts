@@ -23,6 +23,9 @@ import {
 // Provider → package name mapping
 // ============================================================================
 
+/** The Codex SDK CoC ships with (its dependency in package.json), which Settings installs too. */
+export const CODEX_SDK_VERSION = '0.179.0';
+
 // Claude installs this machine's Claude Code CLI package, pinned like the
 // optional dependency CoC ships with.
 const claudeCodePackage = claudeCodeBinaryPackages()[0]!;
@@ -34,6 +37,7 @@ const PROVIDER_PACKAGES: Record<string, string> = {
 
 /** What `npm install` is given, when it is not the bare package name. */
 const PROVIDER_INSTALL_SPECS: Record<string, string> = {
+    codex: `@openai/codex-sdk@${CODEX_SDK_VERSION}`,
     claude: `${claudeCodePackage}@${CLAUDE_AGENT_SDK_VERSION}`,
 };
 
@@ -124,6 +128,29 @@ function packageJsonExists(pkg: string): boolean {
         }
     }
     return false;
+}
+
+/**
+ * The version of the provider's tool that runs: that of the package its
+ * probe finds, so after a CoC update it is the bundled one again. Empty when
+ * it is not installed or CoC does not install it.
+ */
+export function providerToolVersion(provider: string): string {
+    for (const specifier of PROVIDER_INSTALL_PROBES[provider] ?? []) {
+        let file: string;
+        try {
+            file = runtimeRequire.resolve(specifier);
+        } catch {
+            continue;
+        }
+        for (let dir = path.dirname(file); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+            const about = path.join(dir, 'package.json');
+            if (!fs.existsSync(about)) {continue;}
+            const version: unknown = JSON.parse(fs.readFileSync(about, 'utf-8')).version;
+            return typeof version === 'string' ? version : '';
+        }
+    }
+    return '';
 }
 
 // ============================================================================
