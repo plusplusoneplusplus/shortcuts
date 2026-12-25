@@ -400,7 +400,10 @@ impl ThreadMoves {
         if !self.0.parts.settings.feature(SWITCH) {
             return Err("Moving threads is turned off on this server".into());
         }
-        let link = self.reads()?.thread(project, thread).await.map_err(reason)?;
+        let link = self.reads()?.named_thread(project, thread).await.map_err(reason)?;
+        if link == Js::Undef {
+            return Err(format!("This project has no thread {thread} in a sandbox"));
+        }
         let sandbox = text(&link.prop("sandboxId"));
         if link.prop("state") != Js::str("started") || sandbox.is_empty() {
             return Err("The thread has not started yet".into());
