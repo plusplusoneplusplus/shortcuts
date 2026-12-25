@@ -33,7 +33,8 @@ test.beforeAll(async () => {
                     {host && createPortal(<WorkingTreeAllFilesDiff workspaceId="ws" onFileSelect={() => {}} />, host)}</>;
             }
             openPanelWorkspaceResource('git', { workspaceId: 'ws', routingRef: null, chatId: null });
-            createRoot(document.getElementById('fixture')).render(<UnifiedRightPanel workspaceId="ws" dock={dock} gitNavigator={<Navigator />} />);
+            const hostTabs = location.search ? [{ id: 'threads', label: 'Threads', content: <div>Thread list</div> }] : undefined;
+            createRoot(document.getElementById('fixture')).render(<UnifiedRightPanel workspaceId="ws" dock={dock} gitNavigator={<Navigator />} hostTabs={hostTabs} />);
         ` },
         bundle: true, write: false, outfile: '/tmp/git-panel-fixture.js',
         jsx: 'automatic', format: 'iife', platform: 'browser',
@@ -81,3 +82,19 @@ for (const viewport of [1100, 1440, 1920]) {
         expect(errors).toEqual([]);
     });
 }
+
+test('Explorer opens from the menu when Threads covers Git', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route('http://git-panel.test/**', route => route.fulfill({ contentType: 'text/html', body: '<html><body></body></html>' }));
+    await page.goto('http://git-panel.test/?threads=1');
+    await page.setContent('<html><body><div id="fixture" style="position:absolute;right:0;top:0;width:548px;height:900px"></div></body></html>');
+    await page.addStyleTag({ content: '*{box-sizing:border-box}body{margin:0}button,input,select{background:transparent;color:inherit;border:0}' + css });
+    await page.addScriptTag({ content: script });
+    await page.getByRole('tab', { name: 'Git' }).click();
+    await page.getByRole('tab', { name: 'Threads' }).click();
+    await page.getByTestId('unified-panel-open-menu').click();
+    await page.getByTestId('unified-panel-open-explorer').click();
+    await expect(page.getByTestId('unified-panel-tree')).toBeVisible();
+    await expect(page.getByText('Explorer fixture')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('git-explorer-1440.png') });
+});

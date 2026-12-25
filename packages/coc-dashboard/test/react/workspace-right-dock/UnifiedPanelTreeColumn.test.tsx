@@ -88,6 +88,7 @@ import type { WorkspaceDockController } from '../../../src/react/features/repo-d
 import { recordsClient } from '../../helpers/canvas-rpc';
 import { GitNavigatorOpenDetailContext } from '../../../src/react/features/repo-detail/unified-right-panel/gitNavigatorContext';
 import { openPanelWorkspaceResource } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
+import { OPEN_PANEL_DIRECTORY_EVENT } from '../../../src/react/features/repo-detail/unified-right-panel/resolveChatFileLink';
 
 const WS = 'ws-1';
 
@@ -344,6 +345,32 @@ describe('unified panel file-tree column', () => {
         fireEvent.click(screen.getByRole('tab', { name: /Git/ }));
         expect(screen.getByTestId('unified-panel-mode-column').style.display).toBe('none');
         expect(readUnifiedTreeState(WS)).toEqual({ open: true, width: 220 });
+    });
+
+    it.each([[300, false], [300, true], [900, false], [900, true]])(
+        'opens Explorer from Threads over Git at %ipx (saved open: %s)', async (width, savedOpen) => {
+            writeUnifiedTreeState(WS, { open: savedOpen, width: 220 });
+            renderPanel({
+                dock: dockStub({ width }),
+                gitNavigator: <GitNavigatorStub />,
+                hostTabs: [{ id: 'threads', label: 'Threads', content: <div>Thread list</div> }],
+            });
+            act(() => { openPanelWorkspaceResource('git', { workspaceId: WS, routingRef: null, chatId: null }); });
+            fireEvent.click(screen.getByRole('tab', { name: 'Threads' }));
+            await openViaMenu('unified-panel-open-explorer');
+            expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
+            expect(readUnifiedTreeState(WS).open).toBe(savedOpen);
+        },
+    );
+
+    it('opens Explorer for a folder link while Git is active', () => {
+        act(() => { openPanelWorkspaceResource('git', { workspaceId: WS, routingRef: null, chatId: null }); });
+        renderPanel({ dock: dockStub({ setTarget: vi.fn().mockReturnValue(true) }) });
+        const detail = { scopeWorkspaceId: WS, chatId: null, ownerWorkspaceId: WS, path: 'src', handled: false };
+        act(() => { window.dispatchEvent(new CustomEvent(OPEN_PANEL_DIRECTORY_EVENT, { detail })); });
+        expect(detail.handled).toBe(true);
+        expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
+        expect(readUnifiedTreeState(WS).open).toBe(false);
     });
 
     it('uses the full Git tab for detail below 660px and restores both panes above it', () => {

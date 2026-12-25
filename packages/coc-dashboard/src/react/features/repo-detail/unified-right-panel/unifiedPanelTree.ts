@@ -133,6 +133,37 @@ const listeners = new Map<string, Set<() => void>>();
 
 /** Last (raw string → parsed state) per key, for referential stability. */
 const snapshotCache = new Map<string, { raw: string; value: UnifiedPanelTreeState }>();
+const inactiveGitExplorer = { active: false, open: false };
+const gitExplorerStates = new Map<string, { active: boolean; open: boolean }>();
+const gitExplorerListeners = new Map<string, Set<() => void>>();
+
+/** Git's temporary Explorer visibility, shared with the chat header but never persisted. */
+export function setGitExplorerState(workspaceId: string, active: boolean, open: boolean): void {
+    const current = gitExplorerStates.get(workspaceId) ?? inactiveGitExplorer;
+    if (current.active === active && current.open === open) return;
+    if (active) gitExplorerStates.set(workspaceId, { active, open });
+    else gitExplorerStates.delete(workspaceId);
+    gitExplorerListeners.get(workspaceId)?.forEach(listener => listener());
+}
+
+export function useGitExplorerState(workspaceId: string): { active: boolean; open: boolean } {
+    return useSyncExternalStore(
+        useCallback(listener => {
+            let set = gitExplorerListeners.get(workspaceId);
+            if (!set) {
+                set = new Set();
+                gitExplorerListeners.set(workspaceId, set);
+            }
+            set.add(listener);
+            return () => {
+                set.delete(listener);
+                if (!set.size) gitExplorerListeners.delete(workspaceId);
+            };
+        }, [workspaceId]),
+        useCallback(() => gitExplorerStates.get(workspaceId) ?? inactiveGitExplorer, [workspaceId]),
+        () => inactiveGitExplorer,
+    );
+}
 
 function subscribe(storageKey: string, listener: () => void): () => void {
     let set = listeners.get(storageKey);
