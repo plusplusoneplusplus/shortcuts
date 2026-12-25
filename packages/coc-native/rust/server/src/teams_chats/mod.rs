@@ -271,6 +271,16 @@ impl TeamsChats {
         WatchedTeams { chats: self.clone(), events }
     }
 
+    /// Ends every request and the watch until the region or the switch changes.
+    pub fn close(&self) {
+        let mut state = self.state();
+        state.generation += 1;
+        state.sync_ticket += 1;
+        if let Some(client) = state.client.take() {
+            client.close();
+        }
+    }
+
     pub(crate) fn configure_from(&self, body: &Value) -> Result<Value, ChannelError> {
         let invalid = |message: &str| ChannelError::new(ErrorCode::InvalidArgument, message);
         let data_dir = body["dataDir"].as_str().filter(|dir| !dir.is_empty());
