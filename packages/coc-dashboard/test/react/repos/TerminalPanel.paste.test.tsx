@@ -15,7 +15,7 @@ vi.mock('@xterm/xterm', async (importOriginal) => {
 });
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { activate() {} fit() {} dispose() {} } }));
 vi.mock('../../../src/react/features/terminal/hooks/useTerminalWebSocket', () => ({
-    useTerminalWebSocket: () => ({ connect: vi.fn(), disconnect: vi.fn(), sendResize: vi.fn(), sendInput: fixture.sendInput }),
+    useTerminalWebSocket: () => ({ hasConnected: false, connect: vi.fn(), disconnect: vi.fn(), sendResize: vi.fn(), sendInput: fixture.sendInput }),
 }));
 import { TerminalPanel } from '../../../src/react/features/terminal/TerminalPanel';
 

@@ -49,6 +49,7 @@ vi.mock('../../../src/react/features/terminal/hooks/useTerminalWebSocket', funct
         mocks.onMessage = options.onMessage;
         return {
             status: 'open',
+            hasConnected: true,
             connect: vi.fn(),
             disconnect: vi.fn(),
             killSession: vi.fn(),

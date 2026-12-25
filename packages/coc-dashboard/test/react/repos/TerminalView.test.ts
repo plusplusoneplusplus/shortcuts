@@ -17,6 +17,7 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
             isActive: boolean;
             readOnly?: boolean;
             onRestart?: () => void;
+            onConnected?: () => void;
             onServerSessionCreated?: (session: typeof runningSession) => void;
         }) => React.createElement('div', {
             'data-testid': `mock-terminal-panel-${props.sessionId}`,
@@ -25,6 +26,7 @@ vi.mock('../../../src/react/features/terminal/TerminalPanel', async () => {
             'data-active': String(props.isActive),
             'data-read-only': String(props.readOnly ?? false),
             onKeyDown: () => props.onRestart?.(),
+            onClick: () => props.onConnected?.(),
         }),
     };
 });
@@ -111,6 +113,18 @@ describe('TerminalView', () => {
             expect(screen.queryByTestId('terminal-tab-exited-badge-server-sess-running')).toBeNull();
             expect(screen.getByTestId('terminal-tab-restart-server-sess-exited')).toBeTruthy();
             expect(screen.queryByTestId('terminal-tab-restart-server-sess-running')).toBeNull();
+        });
+
+        it('shows a running-terminal dot only after its WebSocket has connected', async () => {
+            mockFetchSessions([runningSession]);
+
+            render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
+            const panel = await screen.findByTestId('mock-terminal-panel-server-sess-running');
+            const indicator = screen.getByTestId('terminal-tab-indicator-server-sess-running');
+            expect(indicator.className).toContain('bg-gray-400');
+
+            fireEvent.click(panel);
+            expect(indicator.className).toContain('bg-green-500');
         });
 
         it('preserves the empty state when the workspace has no sessions', async () => {

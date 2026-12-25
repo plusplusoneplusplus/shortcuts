@@ -139,12 +139,18 @@ describe('useTerminalWebSocket', () => {
             useTerminalWebSocket({ onMessage: vi.fn() }),
         );
         expect(result.current.status).toBe('closed');
+        expect(result.current.hasConnected).toBe(false);
 
         act(() => { result.current.connect('ws-123', 80, 24); });
         expect(result.current.status).toBe('connecting');
 
         act(() => { MockWebSocket.last._open(); });
         expect(result.current.status).toBe('open');
+        expect(result.current.hasConnected).toBe(true);
+
+        act(() => { MockWebSocket.last.onclose?.(); });
+        expect(result.current.status).toBe('closed');
+        expect(result.current.hasConnected).toBe(true);
     });
 
     it('sends terminal-create message on open', () => {

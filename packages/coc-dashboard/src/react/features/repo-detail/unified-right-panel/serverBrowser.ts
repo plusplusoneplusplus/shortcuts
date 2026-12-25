@@ -9,7 +9,7 @@ import { cloneWsUrl } from '../../../api/wsUrl';
 import { resolveCloneRoute, subscribeCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getWsPath } from '../../../utils/config';
 import { getRemoteServers } from '../../../utils/serverRegistry';
-import { isLoopbackUrl } from './unifiedBrowserTabs';
+import { isLoopbackUrl } from '../../../utils/isLoopbackUrl';
 import { tr } from '../../../../i18n';
 
 export interface ServerBrowserChat {

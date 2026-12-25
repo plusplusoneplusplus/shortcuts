@@ -136,6 +136,22 @@ describe('BrowserTab with a server browser', () => {
         expect(screen.queryByTestId('local-tab')).toBeNull();
     });
 
+    it('shows an address notice for a silent initial failure, then keeps reconnecting after a reply', async () => {
+        vi.stubGlobal('location', { origin: 'https://ubuntu-arm.example.ts.net' });
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+
+        expect(screen.getByTestId('server-browser-unavailable-at-address')).toHaveTextContent(
+            "The browser isn't available at this address. Open CoC on the computer it runs on, at localhost.",
+        );
+        ws.receive({ type: 'tabs', tabs: [] });
+        expect(screen.queryByTestId('server-browser-unavailable-at-address')).toBeNull();
+
+        ws.drop(1006);
+        expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+        expect(screen.queryByTestId('server-browser-unavailable-at-address')).toBeNull();
+    });
+
     it('moves between this computer and the server as the address changes', async () => {
         const { rerender } = render(ui(<Tab viewId={viewId} />));
         const ws = await socket();
