@@ -57,7 +57,7 @@ async fn setup(config: Value) -> Setup {
     let own = Arc::new(own);
     let addr = stand_in(Arc::clone(&own)).await.unwrap();
     let node = Upstream { addr, secret: HeaderValue::from_static("s") };
-    own.start_extensions("a-node".as_ref()).await;
+    own.start_extensions("a-node".as_ref(), false).await;
     stores.language_servers.as_ref().unwrap().connect(&node);
     let owners = ["EXTENSION_SERVICE", "GIT_SERVICE"]
         .map(|name| (format!("COC_SERVICE_OWNER_{name}"), "server".to_owned()));

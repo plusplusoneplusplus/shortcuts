@@ -70,6 +70,7 @@ const STEPS = [
     { op: 'hasUncommittedChanges', repo: 'plain' },
     { op: 'getRepoState', repo: 'plain' },
     { op: 'switchBranch', repo: 'plain', input: { branchName: 'main' } },
+    // Decided in Rust on purpose: the Node text here said "HEAD is detached"; golden.json says "<plain> is not a Git repository".
     { op: 'fetchCurrentBranch', repo: 'plain' },
     { op: 'amendCommitMessage', repo: 'plain', input: { title: '' } },
 

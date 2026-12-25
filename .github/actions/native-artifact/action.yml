@@ -1,7 +1,7 @@
 name: coc-native binaries
 description: >-
-  Downloads the binaries the coc-native job built for one platform. The addon
-  is mandatory: the server refuses to compose without it. Artifact downloads
+  Downloads the binaries the coc-native and coc-server jobs built for one
+  platform. The addon is mandatory: the server refuses to compose without it. Artifact downloads
   drop the executable bit; a job that spawns the symbols language server or
   the skiff browser helper names them in `executables`, or they fail at exec
   and report themselves unavailable.
@@ -23,6 +23,13 @@ runs:
     - uses: actions/download-artifact@v4
       with:
         name: coc-native-${{ inputs.os }}
+        path: ${{ inputs.path }}
+
+    # coc-server and the symbols language server, from the coc-server job of
+    # the same OS, which builds them beside the addon.
+    - uses: actions/download-artifact@v4
+      with:
+        name: coc-server-${{ inputs.os }}
         path: ${{ inputs.path }}
 
     - if: inputs.executables != '' && runner.os != 'Windows'

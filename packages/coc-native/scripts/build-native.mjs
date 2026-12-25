@@ -178,16 +178,26 @@ export function buildNative(options = {}) {
     // `target/<triple>/<profile>`. Building the other two crates for the same
     // explicit triple shares that directory; a bare `cargo build` would use
     // `target/<profile>` and compile every dependency a second time. The
-    // language server and coc-server share one cargo command (BINARY_CRATES in
-    // build-symbols-lsp.mjs), so the second of the two finds its build fresh.
+    // language server's cargo command builds coc-server too (BINARY_CRATES in
+    // build-symbols-lsp.mjs), so coc-server's step only copies its file. A
+    // second cargo command is not always a no-op: waproto 0.7.0's build script
+    // writes a file it also tells cargo to watch, so after a cold compile the
+    // next command rebuilds it and everything above it (Dec 25 CI: coc-server
+    // again, 13 minutes on Windows).
+    //
+    // `addonOnly` leaves both binaries out: CI builds them in a job of their
+    // own (`npm run build:coc-server`), beside the addon.
     const sharedTarget = target ?? (options.hostTriple ?? hostTriple)();
-    const helpers = [
-        ['symbols-lsp', options.buildSymbolsLsp ?? buildSymbolsLsp],
-        ['coc-server', options.buildCocServer ?? buildCocServer],
-        ['webview2', options.buildWebView2 ?? buildWebView2],
-        ['wkwebview', options.buildWkWebView ?? buildWkWebView],
+    const binaries = options.addonOnly ? [] : [
+        ['symbols-lsp', options.buildSymbolsLsp ?? buildSymbolsLsp, {}],
+        ['coc-server', options.buildCocServer ?? buildCocServer, { run: () => undefined }],
     ];
-    for (const [name, build] of helpers) buildStep(name, () => build({ profile, target: sharedTarget }));
+    const helpers = [
+        ...binaries,
+        ['webview2', options.buildWebView2 ?? buildWebView2, {}],
+        ['wkwebview', options.buildWkWebView ?? buildWkWebView, {}],
+    ];
+    for (const [name, build, extra] of helpers) buildStep(name, () => build({ profile, target: sharedTarget, ...extra }));
 }
 
 /** Run one build step; a failure names the step so a log reader knows what to fix. */
@@ -310,8 +320,8 @@ export function napiCli() {
  * a stage leaves alone, and they must not change the tree beside a live server.
  * CI regenerates them in place and fails on a diff.
  */
-export function runBuildNative({ env = process.env, root = packageRoot, build = buildNative, generators } = {}) {
-    build();
+export function runBuildNative({ env = process.env, root = packageRoot, build = buildNative, generators, argv = process.argv.slice(2) } = {}) {
+    build({ addonOnly: argv.includes('--addon-only') });
     if (env.COC_NATIVE_STAGE_DIR) return;
     const name = nativeBinaryName();
     for (const generate of generators ?? [

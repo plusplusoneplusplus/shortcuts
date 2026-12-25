@@ -1,10 +1,10 @@
 //! Runs the scripts of `run_tool_script`: JavaScript a model wrote, which
 //! calls CoC's tools as async functions and gives back only what it returns.
 //!
-//! Each script runs in a small Node process of its own (`child.js`, with the
-//! script in the worker `worker.js`), so there is no JavaScript engine here
-//! and a host without Node cannot run scripts. The process only runs the
-//! script. The limits, the calls and the records of a run are kept here, and
+//! Each script runs in a small process of its own: Node (`child.js`, with the
+//! script in the worker `worker.js`), or where there is no Node a program that
+//! speaks the same lines ([`Engine::Own`], coc-server's `script_engine`). The
+//! process only runs the script. The limits, the calls and the records of a run are kept here, and
 //! the tools themselves belong to the caller ([`ToolHost`]), which offers only
 //! those the turn may use.
 //!
@@ -18,6 +18,7 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::io;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -64,7 +65,18 @@ pub trait ToolHost: Send + Sync + 'static {
     fn event(&self, event: Json);
 }
 
-/// The Node that runs scripts.
+/// The word that starts an [`Engine::Own`] as one.
+pub const OWN_ENGINE: &str = "tool-script";
+
+/// What runs scripts.
+#[derive(Clone, Debug)]
+pub enum Engine {
+    Node(Node),
+    /// A program with an engine of its own.
+    Own(PathBuf),
+}
+
+/// A Node that runs scripts.
 #[derive(Clone, Debug)]
 pub struct Node {
     pub command: String,
@@ -75,7 +87,7 @@ pub struct Node {
 #[derive(Clone, Debug)]
 pub struct Script {
     pub code: String,
-    pub node: Node,
+    pub engine: Engine,
     pub tools: Vec<String>,
     /// The script's own call, which its calls are shown under.
     pub call_id: String,
@@ -157,8 +169,7 @@ impl Protocol for Lines {
     }
 
     fn spawn_failure(command: &str, error: &io::Error) -> String {
-        let reason = spawn_error_message(command, error);
-        format!("run_tool_script needs Node.js to run scripts, and it could not be started ({reason}). Install Node.js and try again.")
+        spawn_error_message(command, error)
     }
 
     fn exit_reason(code: Option<i32>, signal: Option<&str>, stderr: &str) -> String {
@@ -207,19 +218,22 @@ pub async fn run(script: Script, host: Arc<dyn ToolHost>, cancel: &CancellationT
         return outcome(aborted());
     }
     let (messages, mut inbox) = mpsc::unbounded_channel();
+    let (command, args, extra) = match &script.engine {
+        Engine::Node(node) => {
+            (node.command.clone(), vec!["-e".to_owned(), CHILD_SOURCE.to_owned()], &node.env[..])
+        }
+        Engine::Own(program) => {
+            (program.to_string_lossy().into_owned(), vec![OWN_ENGINE.to_owned()], &[][..])
+        }
+    };
     let mut env = inherited_env();
     env.retain(|(key, _)| {
         // Such as `--inspect`, meant for the server's own Node.
-        key != "NODE_OPTIONS" && !script.node.env.iter().any(|(name, _)| name == key)
+        key != "NODE_OPTIONS" && !extra.iter().any(|(name, _)| name == key)
     });
-    env.extend(script.node.env.iter().cloned());
+    env.extend(extra.iter().cloned());
     let spawned = Connection::<Lines>::spawn(
-        &SpawnOptions {
-            command: script.node.command.clone(),
-            args: vec!["-e".to_owned(), CHILD_SOURCE.to_owned()],
-            cwd: None,
-            env: Some(env),
-        },
+        &SpawnOptions { command, args, cwd: None, env: Some(env) },
         move |events| {
             for event in events {
                 let _ = match event {
@@ -232,7 +246,12 @@ pub async fn run(script: Script, host: Arc<dyn ToolHost>, cancel: &CancellationT
     );
     let child = match spawned {
         Ok(child) => child,
-        Err(error) => return outcome(plain_error(error)),
+        Err(reason) => {
+            return outcome(plain_error(match script.engine {
+                Engine::Node(_) => format!("run_tool_script needs Node.js to run scripts, and it could not be started ({reason}). Install Node.js and try again."),
+                Engine::Own(_) => format!("The script process could not be started ({reason})"),
+            }))
+        }
     };
     child.write_line(start_line(&script));
     let mut run = Run {
@@ -485,7 +504,7 @@ mod tests {
     async fn a_missing_node_is_named() {
         let script = Script {
             code: "return 1;".into(),
-            node: Node { command: "coc-no-such-node".into(), env: Vec::new() },
+            engine: Engine::Node(Node { command: "coc-no-such-node".into(), env: Vec::new() }),
             tools: Vec::new(),
             call_id: String::new(),
             depth: 1,

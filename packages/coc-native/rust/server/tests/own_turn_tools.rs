@@ -97,8 +97,8 @@ async fn setup(case: &Value) -> Setup {
         let addr = stand_in(Arc::clone(&own)).await.unwrap();
         let node = Upstream { addr, secret: HeaderValue::from_static("s") };
         stores.canvas_extensions.as_ref().unwrap().connect(&node);
-        own.start_extensions("node".as_ref()).await;
     }
+    own.start_extensions("node".as_ref(), case["archive"] == true).await;
     Setup { own, dir, stores }
 }
 
@@ -222,6 +222,20 @@ async fn offers_what_node_offers() {
         assert_eq!(browser, &case["answer"]["browserGuidance"], "{name}");
         let extensions = &answer["told"]["canvasExtensions"];
         assert_eq!(extensions, &case["answer"]["canvasExtensions"], "{name}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scripts_run_without_a_node_only_in_a_server_archive() {
+    for archive in [false, true] {
+        let server = setup(&json!({ "config": {}, "archive": archive })).await;
+        let answer = server.open("t", &request(json!({}))).await;
+        let mut tools = answer["tools"].as_array().unwrap().iter();
+        let script = tools.find(|tool| tool["name"] == "run_tool_script").unwrap();
+        assert_eq!(script["scripts"]["node"].is_null(), archive, "{script}");
+        let description = script["description"].as_str().unwrap();
+        assert_eq!(description.contains("Intl"), archive, "{description}");
+        assert!(!description.contains('{') || description.contains("{ server }"), "{description}");
     }
 }
 

@@ -307,7 +307,7 @@
    "expected": {
     "ok": {
      "success": false,
-     "error": "Cannot fetch or pull while HEAD is detached"
+     "error": "<plain> is not a Git repository"
     }
    }
   },

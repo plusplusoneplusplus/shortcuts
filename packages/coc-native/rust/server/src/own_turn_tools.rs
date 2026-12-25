@@ -27,7 +27,7 @@ pub(crate) mod extensions;
 mod scripts;
 
 use std::collections::HashMap;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -96,8 +96,8 @@ pub struct OwnTurnTools {
     /// Tells this process's browsers from those of earlier ones.
     browsers: String,
     turns: Mutex<HashMap<String, Turn>>,
-    /// What runs the tool scripts.
-    node: OnceLock<OsString>,
+    /// The Node that runs the tool scripts; none where `script_engine` does.
+    node: OnceLock<Option<String>>,
     pub(crate) cards: Cards,
     pub(crate) projects: Projects,
     pull_requests: PullRequests,
@@ -203,9 +203,9 @@ impl OwnTurnTools {
         }
     }
 
-    /// `node` runs the tool scripts.
-    pub fn runs_with(&self, node: &OsStr) {
-        let _ = self.node.set(node.to_owned());
+    /// `node` runs the tool scripts, `script_engine` when there is none.
+    pub fn runs_with(&self, node: Option<&OsStr>) {
+        let _ = self.node.set(node.map(|node| node.to_string_lossy().into_owned()));
     }
 
     /// `turn-tools`: the turn's tools, or the `error` that stops it.

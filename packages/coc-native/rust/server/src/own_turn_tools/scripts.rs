@@ -71,19 +71,22 @@ impl OwnTurnTools {
                 }),
             );
         }
+        // Until the server says what runs scripts, none can.
+        let node = self.node.get().cloned().unwrap_or(Some(String::new()));
         let limits = json!({ "calls": MAX_CALLS, "inFlight": MAX_IN_FLIGHT, "depth": MAX_DEPTH });
         let may = callable.iter().map(|tool| Js::from_value(&tool["name"])).collect();
         let options = Js::obj(vec![
             ("toolNames", Js::Arr(may)),
             ("mcpServers", Js::Arr(names)),
             ("limits", Js::from_value(&limits)),
+            ("withoutIntl", Js::Bool(node.is_none())),
         ]);
         let known = definition(TOOL_NAME, &options).ok_or("a tool has no definition")?;
         let script = &mut tools[at];
         script["description"] = json!(known.prop("description").js_string());
         script["scripts"] = json!({
             "chat": turn.chat,
-            "node": self.node.get().map(|node| node.to_string_lossy()).unwrap_or_default(),
+            "node": node,
             // The desktop app's own program is Node.js then.
             "env": { "ELECTRON_RUN_AS_NODE": "1" },
             "tools": callable,

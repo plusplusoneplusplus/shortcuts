@@ -1627,7 +1627,7 @@
     }
   },
   "run_tool_script": {
-    "description": "Run a JavaScript script that calls CoC tools as async functions and returns only what you `return`. Use it for loops, filtering, or fan-out across many tool calls. Each call resolves to the tool's result, parsed as JSON when possible, otherwise a string. Callable: {callable}. {mcp}Limits: {calls} tool calls per script, {inFlight} in flight, nested run_tool_script up to depth {depth}. A tool error throws ToolCallError (fields: toolName, message, code); catch it to continue. console.log output is returned in `logs`. No require, fetch, fs, process or timers.",
+    "description": "Run a JavaScript script that calls CoC tools as async functions and returns only what you `return`. Use it for loops, filtering, or fan-out across many tool calls. Each call resolves to the tool's result, parsed as JSON when possible, otherwise a string. Callable: {callable}. {mcp}Limits: {calls} tool calls per script, {inFlight} in flight, nested run_tool_script up to depth {depth}. A tool error throws ToolCallError (fields: toolName, message, code); catch it to continue. console.log output is returned in `logs`. No require, fetch, fs, {missing}.",
     "parameters": {
       "type": "object",
       "properties": {
