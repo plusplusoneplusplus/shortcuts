@@ -186,16 +186,14 @@ impl Plans {
         self.0.list_workspace_ids().map_err(|error| error.to_string())
     }
 
-    /// Whether `thread` works on a part of an open plan.
-    pub fn has_thread(&self, thread: &str) -> Result<bool, String> {
+    /// The threads that work on parts of plans, each with its project.
+    pub fn threads(&self) -> Result<Vec<(String, String)>, String> {
+        let mut threads = Vec::new();
         for project in self.projects()? {
-            let plans = self.list(&project)?;
-            let mut parts = plans.iter().flat_map(|plan| &plan.parts);
-            if parts.any(|part| part.thread.as_deref() == Some(thread)) {
-                return Ok(true);
-            }
+            let parts = self.list(&project)?.into_iter().flat_map(|plan| plan.parts);
+            threads.extend(parts.filter_map(|part| Some((project.clone(), part.thread?))));
         }
-        Ok(false)
+        Ok(threads)
     }
 
     /// Changes one part, last read as `was`. An error when the user has let it
