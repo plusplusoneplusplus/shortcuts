@@ -1216,7 +1216,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                     globalEnabled, globalDisabledSkills: [], globalSkills: [],
                     plugins: [
                         boxed('boxed@far', { '.claude-plugin/plugin.json': '{"name":"boxed","version":"2.1.0","description":"Came along"}', 'skills/one/SKILL.md': '# One', 'commands/go.md': 'go' }),
-                        boxed('plain', { 'skills/two/SKILL.md': '# Two' }),
+                        boxed('plain@far', { 'skills/two/SKILL.md': '# Two' }),
                     ],
                 });
             }
@@ -1231,7 +1231,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const on = { projectId: 'sandbox-on', chatId: 'c-box' };
         const off = { projectId: 'sandbox-off', chatId: 'c-box' };
         const listed = (await both('ListExtensions', { kinds, available: true, ...on })).extensions!;
-        expect(listed.map(e => e.id)).toEqual(['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain']);
+        expect(listed.map(e => e.id)).toEqual(['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain@far']);
         expect(listed[1]).toMatchObject({ version: '2.1.0', description: 'Came along', skills: ['one'], commands: ['go'], enabled: true });
         await both('ListExtensions', { kinds, projectId: 'sandbox-none' });
 
@@ -1241,10 +1241,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         expect(await update('plugin:boxed@far', 'chatSetting', 'ON', on)).toMatchObject({ extension: { enabled: true } });
         expect(await update('plugin:global@coc', 'projectSetting', 'OFF', off)).toHaveProperty('extension');
         expect(await update('plugin:global@coc', 'projectSetting', 'ON', off)).toMatchObject({ message: 'Global skills were disabled by the origin' });
-        expect(await update('plugin:plain', 'globalSetting', 'OFF', on)).toMatchObject({ message: 'A remote sandbox cannot change the origin global setting' });
+        expect(await update('plugin:plain@far', 'globalSetting', 'OFF', on)).toMatchObject({ message: 'A remote sandbox cannot change the origin global setting' });
         expect(await update('plugin:gone@far', 'projectSetting', 'OFF', on)).toMatchObject({ code: 'not_found' });
         for (const context of [on, off, { projectId: 'sandbox-on' }]) {
-            for (const id of ['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain', 'plugin:gone@far']) {await both('GetExtension', { id, ...context });}
+            for (const id of ['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain@far', 'plugin:gone@far']) {await both('GetExtension', { id, ...context });}
         }
         expect((await both('GetExtension', { id: 'plugin:global@coc', ...off })).extension).not.toHaveProperty('enabled');
     }, 60_000);
