@@ -53,11 +53,18 @@ struct Agents {
     program: Option<PathBuf>,
     watcher: Option<Child>,
     at_work: BTreeMap<u64, Began>,
+    /// The agents by PID as they began their first replies.
+    first: BTreeMap<u32, Began>,
     ids: u64,
 }
 
-static AGENTS: Mutex<Agents> =
-    Mutex::new(Agents { program: None, watcher: None, at_work: BTreeMap::new(), ids: 0 });
+static AGENTS: Mutex<Agents> = Mutex::new(Agents {
+    program: None,
+    watcher: None,
+    at_work: BTreeMap::new(),
+    first: BTreeMap::new(),
+    ids: 0,
+});
 
 fn agents() -> MutexGuard<'static, Agents> {
     AGENTS.lock().unwrap_or_else(PoisonError::into_inner)
@@ -105,8 +112,15 @@ pub fn at_work(pid: u32, keeps_earlier: bool) -> AtWork {
     if agents().program.is_none() {
         return AtWork(None);
     }
-    let began = begin(pid, keeps_earlier, &SystemHost);
+    let mut began = begin(pid, keeps_earlier, &SystemHost);
     let mut agents = agents();
+    agents.first.retain(|pid, _| SystemHost.is_running(*pid));
+    if agents.first.get(&pid).and_then(Began::birth) != began.birth() {
+        agents.first.insert(pid, began.clone());
+    }
+    if let Some(first) = agents.first.get(&pid) {
+        began.without_parts(first);
+    }
     agents.ids += 1;
     let id = agents.ids;
     agents.at_work.insert(id, began.clone());
@@ -159,8 +173,8 @@ pub fn is_agent_watch(first: Option<&OsStr>) -> bool {
 /// Their stdin closes at the same moment. One that exits before it was looked
 /// at leaves its children without a parent, so nobody could tell whose they
 /// are: the agents are held meanwhile, and [looked at](LOOK) all the time. On
-/// Windows, where they can't be held, their PIDs are, and children go on
-/// naming those ([`Watched::held`]).
+/// Windows, where they can't be held, the PIDs of all their processes are, and
+/// children go on naming those ([`Known`]).
 pub fn run_agent_watch(input: impl BufRead + Send + 'static) {
     let (lines, heard) = mpsc::channel();
     thread::spawn(move || {
@@ -180,7 +194,11 @@ pub fn run_agent_watch(input: impl BufRead + Send + 'static) {
         };
         match line.map(|line| serde_json::from_str(&line)) {
             Ok(Ok(Line { id, began: Some(began) })) => {
-                drop(at_work.insert(id, Watched::new(began)))
+                at_work.insert(id, Watched { began, seen: None, held: Vec::new() });
+                // Before it can end with what it starts.
+                if cfg!(windows) {
+                    look(&mut at_work);
+                }
             }
             Ok(Ok(Line { id, began: None })) => drop(at_work.remove(&id)),
             Ok(Err(_)) => {}
@@ -209,40 +227,51 @@ struct Watched {
     began: Began,
     /// What it had started when it was last looked at.
     seen: Option<Tree>,
-    /// Until the reply is over; not when another program has the PID.
-    #[cfg(windows)]
-    held: Option<crate::process_tree::Held>,
+    /// Until the reply is over; none on other systems than Windows.
+    held: Vec<Known>,
 }
 
-impl Watched {
-    fn new(began: Began) -> Self {
-        #[cfg(windows)]
-        let held = crate::process_tree::Held::new(began.pid)
-            .filter(|held| began.birth() == Some(&held.started.to_string()));
-        Self {
-            began,
-            seen: None,
-            #[cfg(windows)]
-            held,
-        }
+/// A process of an agent whose PID stays its own, also once it has ended.
+struct Known {
+    row: ProcessRow,
+    birth: String,
+    #[cfg(windows)]
+    _held: crate::process_tree::Held,
+}
+
+impl Known {
+    #[cfg(windows)]
+    fn new(row: &ProcessRow, birth: &String) -> Option<Self> {
+        let held = crate::process_tree::Held::new(row.pid)?;
+        // Else another program has the PID.
+        (held.started.to_string() == *birth).then(|| Self {
+            row: row.clone(),
+            birth: birth.clone(),
+            _held: held,
+        })
     }
 
-    /// The agent's birth while its PID can't be another program's.
-    fn held(&self) -> Option<(u32, String)> {
-        #[cfg(windows)]
-        let held = self.held.is_some();
-        #[cfg(not(windows))]
-        let held = false;
-        held.then(|| self.began.birth().map(|birth| (self.began.pid, birth.clone()))).flatten()
+    #[cfg(not(windows))]
+    fn new(_row: &ProcessRow, _birth: &String) -> Option<Self> {
+        None
     }
 }
 
 /// Add what the agents have started by now to what was seen of them.
 fn look(at_work: &mut BTreeMap<u64, Watched>) {
-    let held = at_work.values().filter_map(Watched::held).collect();
-    let host = ListedOnce { rows: OnceCell::new(), held };
-    for Watched { began, seen, .. } in at_work.values_mut() {
-        *seen = match (since(began, &host), seen.take()) {
+    let known = at_work.values().flat_map(|agent| &agent.held);
+    let held = known.map(|known| (known.row.pid, (known.row.clone(), known.birth.clone())));
+    let host = ListedOnce { rows: OnceCell::new(), held: held.collect() };
+    for Watched { began, seen, held } in at_work.values_mut() {
+        let now = since(began, &host);
+        let unknown: Vec<_> = now
+            .iter()
+            .flat_map(Tree::processes)
+            .filter(|(row, _)| held.iter().all(|known| known.row.pid != row.pid))
+            .filter_map(|(row, birth)| Known::new(row, birth))
+            .collect();
+        held.extend(unknown);
+        *seen = match (now, seen.take()) {
             (Some(now), Some(earlier)) => Some(now.with(earlier)),
             (now, earlier) => now.or(earlier),
         };
@@ -254,8 +283,8 @@ fn look(at_work: &mut BTreeMap<u64, Watched>) {
 #[derive(Default)]
 struct ListedOnce {
     rows: OnceCell<Vec<ProcessRow>>,
-    /// Agents with their births that are listed also once they have ended.
-    held: HashMap<u32, String>,
+    /// [`Known`] ones with their births: listed also once they have ended.
+    held: HashMap<u32, (ProcessRow, String)>,
 }
 
 impl ProcessHost for ListedOnce {
@@ -267,14 +296,8 @@ impl ProcessHost for ListedOnce {
         if self.rows.get().is_none() {
             let mut rows = SystemHost.list()?;
             let listed: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
-            let ended = self.held.keys().filter(|pid| !listed.contains(pid));
-            let name = String::from("an agent that has ended");
-            rows.extend(ended.map(|&pid| ProcessRow {
-                pid,
-                ppid: 0,
-                pgid: None,
-                name: name.clone(),
-            }));
+            let known = self.held.values().map(|(row, _)| row);
+            rows.extend(known.filter(|row| !listed.contains(&row.pid)).cloned());
             let _ = self.rows.set(rows);
         }
         Ok(self.rows.get().cloned().unwrap_or_default())
@@ -304,7 +327,7 @@ impl CommandHost for ListedOnce {
 
     fn births(&self, pids: &[u32]) -> io::Result<HashMap<u32, String>> {
         let mut births = SystemHost.births(pids)?;
-        let held = pids.iter().filter_map(|pid| Some((*pid, self.held.get(pid)?.clone())));
+        let held = pids.iter().filter_map(|pid| Some((*pid, self.held.get(pid)?.1.clone())));
         births.extend(held);
         Ok(births)
     }
@@ -338,14 +361,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_agent_that_has_ended_is_listed_while_its_pid_is_held() {
+    fn a_process_that_has_ended_is_listed_while_its_pid_is_held() {
         const GONE: u32 = 2_147_483_646;
         let me = std::process::id();
-        let held = HashMap::from([(GONE, "a".to_owned())]);
+        let row = ProcessRow { pid: GONE, ppid: me, pgid: None, name: "agent".into() };
+        let held = HashMap::from([(GONE, (row.clone(), "a".to_owned()))]);
         let host = ListedOnce { rows: OnceCell::new(), held };
         let rows = host.list().unwrap();
         assert!(rows.iter().any(|row| row.pid == me));
-        assert_eq!(rows.iter().filter(|row| row.pid == GONE).count(), 1);
+        assert_eq!(rows.iter().filter(|listed| **listed == row).count(), 1);
         let births = host.births(&[me, GONE]).unwrap();
         assert_eq!((births.len(), &births[&GONE][..]), (2, "a"));
         assert!(!host.is_running(GONE));

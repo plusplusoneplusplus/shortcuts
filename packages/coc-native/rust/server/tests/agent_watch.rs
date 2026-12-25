@@ -20,7 +20,8 @@ fn agent() -> Child {
     child_process::command(program, &args.map(str::to_owned), Stdio::piped()).spawn().unwrap()
 }
 
-/// An agent exits as soon as its server is gone, before anybody looked at it.
+/// An agent and its launcher exit as soon as their server is gone, before
+/// anybody looked at what it just started.
 #[cfg(windows)]
 #[test]
 fn the_command_of_an_agent_that_ended_first_ends_too() {
@@ -30,22 +31,41 @@ fn the_command_of_an_agent_that_ended_first_ends_too() {
         .spawn()
         .unwrap();
     let mut told = watcher.stdin.take().unwrap();
-    let mut agent = agent();
-    let began = begin(agent.id(), true, &SystemHost);
+    let args = ["/c", "cmd", "/v:on", "/c", "set /p x= & ping -n 300 127.0.0.1"];
+    let mut launcher =
+        child_process::command("cmd", &args.map(str::to_owned), Stdio::piped()).spawn().unwrap();
+    let pid = launcher.id();
+    let named = |name: &str| -> Vec<u32> {
+        let members = capture(pid, &SystemHost).members;
+        members
+            .iter()
+            .filter(|row| row.name.eq_ignore_ascii_case(name))
+            .map(|row| row.pid)
+            .collect()
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while named("cmd.exe").len() < 2 {
+        assert!(Instant::now() < deadline, "the launcher started no agent");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mut began = begin(pid, true, &SystemHost);
+    began.without_parts(&began.clone());
     writeln!(told, "{}", json!({ "id": 0, "began": began })).unwrap();
-    // The watcher holds it from the first line on.
+    // The watcher holds them from the first line on.
     std::thread::sleep(Duration::from_millis(500));
-    agent.stdin.as_mut().unwrap().write_all(b"go\r\n").unwrap();
-    BufReader::new(agent.stdout.as_mut().unwrap()).read_line(&mut String::new()).unwrap();
-    let pids: Vec<_> = capture(agent.id(), &SystemHost).members.iter().map(|row| row.pid).collect();
-    assert!(pids.len() > 1, "{pids:?}");
-    agent.kill().unwrap();
-    agent.wait().unwrap();
-    assert_eq!(running(&pids), pids.len() - 1);
+    let mut stdin = launcher.stdin.take().unwrap();
+    stdin.write_all(b"go\r\n").unwrap();
+    let mut stdout = BufReader::new(launcher.stdout.take().unwrap());
+    stdout.read_line(&mut String::new()).unwrap();
+    let (agents, commands) = (named("cmd.exe"), named("ping.exe"));
+    assert_eq!((agents.len(), commands.len()), (2, 1));
+    agents.iter().for_each(|pid| SystemHost.taskkill(*pid, false));
+    launcher.wait().unwrap();
+    assert_eq!((running(&agents), running(&commands)), (0, 1));
 
     drop(told);
     assert!(watcher.wait().unwrap().success());
-    assert_eq!(running(&pids), 0);
+    assert_eq!(running(&commands), 0);
 }
 
 /// How many of these run. The list leaves out those that ended with nobody to
