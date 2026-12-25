@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use coc_native_core::agent_rules::copilot::session_params;
 use coc_native_core::mcp_oauth::{
     now_ms, read_mcp_server_auth, AuthStatus, PendingMcpOAuthStatus as Status,
     RegisterMcpOAuthInput,
@@ -18,6 +17,7 @@ use coc_native_core::ralph::json::Js;
 use serde_json::Value;
 use tokio::time::{sleep, timeout, Instant};
 
+use super::session::McpSession;
 use super::McpSignIns;
 use crate::agent_catalog::Launch;
 use crate::copilot_cli::CopilotCli;
@@ -26,7 +26,7 @@ use crate::copilot_cli::CopilotCli;
 const GIVE_UP_AFTER: Duration = Duration::from_secs(10 * 60);
 const LOOK_EVERY: Duration = Duration::from_millis(1_500);
 /// How long the server gets to connect or to say that it wants a sign-in.
-const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
 const NEEDS: &str = "mcp.oauth_required";
 
@@ -71,19 +71,20 @@ impl Login {
                 *hear.lock().unwrap_or_else(PoisonError::into_inner) = Some(id);
             }
         });
-        let session =
-            Session { cli: cli.await?, id: uuid::Uuid::new_v4().to_string(), login: self };
+        let server = (&*self.server, &self.config);
+        let session = McpSession::open(cli.await?, server, self.folder.as_deref(), None).await?;
+        let session = Session { session, login: self };
         let page = match session.open().await {
             Ok(page) => page,
             Err(error) => {
-                session.end().await;
+                session.session.end().await;
                 return Err(error);
             }
         };
         match session.is_done(page.as_deref(), &asked).await {
             Ok(false) => {}
             done => {
-                session.end().await;
+                session.session.end().await;
                 return done.map(|_| Started::SignedIn);
             }
         }
@@ -116,38 +117,14 @@ fn wants_sign_in(event: &str, server: &str) -> Option<String> {
 }
 
 struct Session {
-    cli: CopilotCli,
-    id: String,
+    session: McpSession,
     login: Login,
 }
 
 impl Session {
-    async fn call(&self, method: &str, more: Vec<(&str, Js)>) -> Result<Js, String> {
-        let mut params = vec![("sessionId", Js::str(&self.id))];
-        params.extend(more);
-        self.cli.call(method, &Js::obj(params).stringify().unwrap_or_default()).await
-    }
-
-    /// Open the session and ask for the sign-in; answers the page to open.
+    /// Ask for the sign-in; answers the page to open.
     async fn open(&self) -> Result<Option<String>, String> {
         let login = &self.login;
-        let mut server = login.config.clone();
-        if server.prop("tools").is_nullish() {
-            // The CLI only connects to a server whose tools it may use.
-            server.set("tools", Js::Arr(vec![Js::str("*")]));
-        }
-        let folder = Js::opt_str(login.folder.as_deref());
-        let config = Js::obj(vec![
-            ("mcpServers", Js::Obj(vec![(login.server.clone(), server)])),
-            ("workingDirectory", folder),
-        ]);
-        let session = session_params(&Js::obj(vec![
-            ("sessionId", Js::str(&self.id)),
-            ("config", config),
-            ("requestPermission", Js::Bool(true)),
-            ("requestUserInput", Js::Bool(false)),
-        ]));
-        self.cli.call("session.create", &session.stringify().unwrap_or_default()).await?;
         self.loaded().await?;
         let mut params = vec![("serverName", Js::str(&login.server))];
         if login.force {
@@ -156,7 +133,7 @@ impl Session {
         let answer = within(
             LOGIN_TIMEOUT,
             "timed out waiting for the SDK OAuth login response",
-            self.call("session.mcp.oauth.login", params),
+            self.session.call("session.mcp.oauth.login", params),
         );
         let answer =
             answer.await.map_err(|error| format!("OAuth login request failed: {error}"))?;
@@ -170,7 +147,7 @@ impl Session {
     async fn loaded(&self) -> Result<(), String> {
         let (name, until) = (&self.login.server, Instant::now() + LOAD_TIMEOUT);
         loop {
-            match self.status().await?.as_deref() {
+            match self.session.status().await?.as_deref() {
                 Some("connected" | "needs-auth") => return Ok(()),
                 None | Some("pending") => {}
                 Some(state) => {
@@ -188,18 +165,10 @@ impl Session {
         }
     }
 
-    async fn status(&self) -> Result<Option<String>, String> {
-        let answer = self.call("session.mcp.list", Vec::new()).await?;
-        let Js::Arr(servers) = answer.prop("servers") else { return Ok(None) };
-        let name = Js::str(&self.login.server);
-        let own = servers.iter().find(|server| server.prop("name") == name);
-        Ok(own.map(|own| own.prop("status").js_string()))
-    }
-
     async fn connected(&self) -> Result<bool, String> {
         let name = &self.login.server;
         let slow = format!("MCP OAuth status check timed out for \"{name}\"");
-        let status = within(LOAD_TIMEOUT, &slow, self.status()).await?;
+        let status = within(LOAD_TIMEOUT, &slow, self.session.status()).await?;
         Ok(status.as_deref() == Some("connected"))
     }
 
@@ -242,7 +211,7 @@ impl Session {
                 }
                 Ok(_) => {}
                 // Nobody listens for the browser's answer any more.
-                Err(error) if !self.cli.is_running() => {
+                Err(error) if !self.session.is_running() => {
                     eprintln!("[coc-server] a sign-in to an MCP server ended early: {error}");
                     let error = "The Copilot CLI stopped before the sign-in was finished";
                     all.resolve(id, Status::Failed, Some(error.into()));
@@ -252,14 +221,7 @@ impl Session {
                 }
             }
         }
-        self.end().await;
-    }
-
-    async fn end(self) {
-        if self.cli.is_running() {
-            let _ = within(LOAD_TIMEOUT, "", self.call("session.detach", Vec::new())).await;
-        }
-        self.cli.stop().await;
+        self.session.end().await;
     }
 }
 
