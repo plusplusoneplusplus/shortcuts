@@ -1,10 +1,10 @@
 /**
- * Signing in to an MCP server must be the same whoever answers the calls: Node's
- * ops (`mcp-oauth-ops.ts`) or coc-server, which keeps the sign-ins. Both read
- * the same config files and ask the scripted Copilot tool; what the tool was
- * told must match too. This test process stands in for the Node server.
- * Nothing leaves this machine, so no sign-in to Teams starts here: coc-server's
- * is tested with a made-up Microsoft in `rust/server/tests/mcp_sign_ins.rs`.
+ * Signing in to an MCP server: coc-server answers the calls and keeps the
+ * sign-ins, over real config files and a scripted Copilot tool. What it
+ * answers, tells the tool and asks of Node is in the snapshots. This test
+ * process stands in for the Node server.
+ * Nothing leaves this machine, so no sign-in to Teams starts here: that is
+ * tested with a made-up Microsoft in `rust/server/tests/mcp_sign_ins.rs`.
  */
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
@@ -12,21 +12,19 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { createClient, ConnectError, createRouterTransport, type Client } from '@connectrpc/connect';
+import { ConnectError, type Client } from '@connectrpc/connect';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
-import { createSignIns } from '../helpers/sign-ins';
 import { createCocClient, createCocTransport, ExtensionService, McpAuthStatus, type McpAuthRequest } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CopilotCliClient } from '../../src/agents/copilot-cli/client';
 import { agentLaunch } from '../../src/agents/server-agent-catalog';
-import { loadDefaultMcpConfig, loadWorkspaceMcpConfig, type ISDKService } from '../../src/agents';
+import type { ISDKService } from '../../src/agents';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler } from '../../src/server/front-events';
 import { mcpSignInFrontRegistration } from '../../src/server/mcp-oauth/front-mcp-sign-ins';
-import { createMcpOauthOps, type McpOauthOpsContext } from '../../src/server/mcp-oauth/mcp-oauth-ops';
+import type { McpOauthOpsContext } from '../../src/server/mcp-oauth/mcp-oauth-ops';
 import { pendingSignIn, type PendingSignIns } from '../../src/server/mcp-oauth/pending-sign-ins';
-import { createMcpAuthRpcs } from '../../src/server/rpc/mcp-auth';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
 const why = rustFrontUnavailable();
@@ -37,7 +35,6 @@ const TEAMS_URL = 'https://teams.example/tenants/11111111-1111-4111-8111-1111111
 const url = (name: string) => `https://${name}.example/mcp`;
 const { COMPLETED, FAILED, PENDING } = McpAuthStatus;
 
-type Owner = 'node' | 'server';
 type Rpc = Client<typeof ExtensionService>;
 
 describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -47,10 +44,12 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
     let server: http.Server;
     let store: SqliteProcessStore;
     let channel: InternalChannelClient;
-    const clients = {} as Record<Owner, Rpc>;
-    const signIns = {} as Record<Owner, PendingSignIns>;
-    /** What each side asked of the rest of the Node server. */
-    const did: Record<Owner, unknown[]> = { node: [], server: [] };
+    let client: Rpc;
+    let signIns: PendingSignIns;
+    /** What coc-server asked of the rest of the Node server. */
+    const did: unknown[] = [];
+    /** The answers of one test, for its snapshot. */
+    const log: string[] = [];
     /** The Teams messaging sign-ins that still run. */
     const messaging = new Set<string>();
     let up = false;
@@ -59,59 +58,49 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
     const signedInFile = () => path.join(dir, 'signed-in');
     const tokens = () => path.join(home, '.copilot', 'mcp-oauth-config');
 
-    const log = (owner: Owner) => path.join(dir, `${owner}.log`);
-    const lines = (owner: Owner) => fs.existsSync(log(owner)) ? fs.readFileSync(log(owner), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line.replace(UUID, '<id>')) as { method?: string; params?: Record<string, unknown> }) : [];
+    const toolLog = () => path.join(dir, 'tool.log');
+    const lines = () => fs.existsSync(toolLog()) ? fs.readFileSync(toolLog(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line.replace(UUID, '<id>')) as { method?: string; params?: Record<string, unknown> }) : [];
     /** What a tool was told, but how often its servers were looked at. */
-    const told = (owner: Owner) => {
-        const said = lines(owner).filter(line => !['connect', 'session.mcp.list', 'runtime.shutdown'].includes(line.method ?? ''));
-        // Node starts the tool in the repo's folder; coc-server names the folder to the session.
-        for (const { params } of said) {delete params?.workingDirectory;}
-        return said;
-    };
+    const told = () => lines().filter(line => !['connect', 'session.mcp.list', 'runtime.shutdown'].includes(line.method ?? ''));
 
-    const env = (owner: Owner) => ({ ...process.env, FAKE_COPILOT_LOG: log(owner), FAKE_COPILOT_SIGNED_IN: signedInFile() }) as Record<string, string>;
+    const env = () => ({ ...process.env, FAKE_COPILOT_LOG: toolLog(), FAKE_COPILOT_SIGNED_IN: signedInFile() }) as Record<string, string>;
     const copilot = {
         isAvailable: async () => ({ available: true }),
-        createClient: async () => new CopilotCliClient({ command: process.execPath, args: [COPILOT], env: env('node') }),
-        catalogLaunch: async () => agentLaunch(process.execPath, [COPILOT], env('server')),
+        createClient: async () => new CopilotCliClient({ command: process.execPath, args: [COPILOT], env: env() }),
+        catalogLaunch: async () => agentLaunch(process.execPath, [COPILOT], env()),
     } as unknown as ISDKService;
 
-    /** What the ops of `owner` are wired to. */
-    const context = (owner: Owner): McpOauthOpsContext => ({
-        dataDir: path.join(dir, 'data'), manager: signIns[owner], aiService: copilot,
-        cancelTeamsOAuth: id => { if (messaging.delete(id)) {did[owner].push(['cancel', id]);} },
+    const context: McpOauthOpsContext = {
+        aiService: copilot,
+        cancelTeamsOAuth: id => { if (messaging.delete(id)) {did.push(['cancel', id]);} },
         isTeamsOAuthPending: id => messaging.has(id),
-        store: { emitProcessEvent: (id: string, event: unknown) => { did[owner].push([id, event]); } } as unknown as McpOauthOpsContext['store'],
+        store: { emitProcessEvent: (id: string, event: unknown) => { did.push([id, event]); } } as unknown as McpOauthOpsContext['store'],
         executeFollowUp: async (id, message) => {
-            did[owner].push(['send', id, message]);
+            did.push(['send', id, message]);
             if (message === 'cannot be sent') {throw new Error('no');}
         },
-        resolveWorkspaceRoot: async id => (await store.getWorkspaces()).find(w => w.id === id)?.rootPath,
-        resolveWorkspaceServer: async (id, name) => {
-            const root = (await store.getWorkspaces()).find(w => w.id === id)!.rootPath;
-            return loadWorkspaceMcpConfig(root).mcpServers[name] ?? loadDefaultMcpConfig().mcpServers[name];
-        },
-    });
+    };
 
     const shape = (request: McpAuthRequest | undefined) => request && {
         ...request, id: request.id.replace(/^(oauth-.*-)\d+$/, '$1<now>'), createdAt: request.createdAt > 0n, updatedAt: request.updatedAt >= request.createdAt,
     };
-    /** The same answer or error from both. */
-    async function both<T>(call: (client: Rpc, owner: Owner) => Promise<T>, compare: (answer: T) => unknown = answer => answer): Promise<Record<Owner, T | string>> {
+    /** coc-server's answer, or its error's message. */
+    async function ask<T>(call: (client: Rpc) => Promise<T>, shown: (answer: T) => unknown = answer => answer): Promise<T | string> {
         const before = declined;
-        const run = async (owner: Owner) => call(clients[owner], owner).catch((error: unknown) => ConnectError.from(error).message);
-        const answers = { server: await run('server'), node: await run('node') };
+        const answer = await call(client).catch((error: unknown) => ConnectError.from(error).message);
         expect(declined, 'answered by coc-server').toBe(before);
-        const seen = (answer: T | string) => typeof answer === 'string' ? answer : compare(answer);
-        expect(seen(answers.server)).toEqual(seen(answers.node));
-        expect(did.server).toEqual(did.node);
-        return answers;
+        const seen = typeof answer === 'string' ? answer : shown(answer);
+        log.push(`answer ${JSON.stringify(seen, (key, value: unknown) => key === '$typeName' ? undefined : value)}`);
+        return answer;
     }
-    const add = async (entry: Parameters<PendingSignIns['addPending']>[0]) => {
-        for (const all of Object.values(signIns)) {await all.addPending(entry);}
+    /** What this test's calls answered, asked of Node and told the tool; when a tool is let go is seen after each test. */
+    const expectSnapshot = () => {
+        const folders = (text: string) => text.replaceAll(JSON.stringify(dir).slice(1, -1), 'DIR');
+        expect([...log, ...did.map(one => folders(JSON.stringify(one))), ...told().filter(one => one.method !== 'session.detach').map(one => folders(JSON.stringify(one)))]).toMatchSnapshot();
     };
+    const add = (entry: Parameters<PendingSignIns['addPending']>[0]) => signIns.addPending(entry);
     const create = (serverName: string, repoId = 'repo', force = false) =>
-        both(client => client.createMcpAuthRequest({ serverName, repoId, force }), answer => [answer.alreadyAuthenticated, shape(answer.request)]);
+        ask(client => client.createMcpAuthRequest({ serverName, repoId, force }), answer => [answer.alreadyAuthenticated, shape(answer.request)]);
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-mcp-sign-ins-')));
@@ -128,11 +117,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
             local: { command: 'true' }, ...Object.fromEntries(['mine', 'broken', 'refuses', 'silent', 'broker', 'asks'].map(name => [name, http1(name)])),
         } }));
 
-        const answer = createFrontEventHandler([{ queries: {
-            'mcp-sign-in': body => mcpSignInFrontRegistration({ mcpSignIns: context('server') }).queries!['mcp-sign-in'](body),
-            'mcp-teams-messaging-sign-in': body => mcpSignInFrontRegistration({ mcpSignIns: context('server') }).queries!['mcp-teams-messaging-sign-in'](body),
-            'mcp-sign-in-completed': body => mcpSignInFrontRegistration({ mcpSignIns: context('server') }).queries!['mcp-sign-in-completed'](body),
-        } }]);
+        const answer = createFrontEventHandler([mcpSignInFrontRegistration({ mcpSignIns: context })]);
         server = http.createServer((req, res) => {
             if (answer(req, res)) {return;}
             if (req.url?.includes('McpAuthRequest')) {declined++;}
@@ -144,7 +129,6 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
             env: {
                 ...process.env, FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
-                COC_STORE_OWNER_MCP_SIGN_INS: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server',
             },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
@@ -167,8 +151,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
         await store.registerWorkspace({ id: 'repo', name: 'repo', rootPath: repo });
         const call = <T>(op: string, body: object) => channel.call<T>('mcp_sign_ins', op, body);
         const one = async (entry: Promise<object | null>) => { const known = await entry; return known ? pendingSignIn(known) : undefined; };
-        signIns.node = createSignIns();
-        signIns.server = {
+        signIns = {
             addPending: async input => pendingSignIn(await call<object>('add', input)),
             getPending: id => one(call('get', { id })),
             listPending: async filter => (await call<object[]>('list', filter ?? {})).map(pendingSignIn),
@@ -176,22 +159,17 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
             remove: id => call('remove', { id }),
             clear: () => { void call('clear', {}); },
         };
-        clients.server = createCocClient(ExtensionService, createCocTransport({ baseUrl: /\[coc-server\] listening on (http:\/\/\S+)/.exec(stderr)![1] }));
-        clients.node = createClient(ExtensionService, createRouterTransport(router => {
-            router.service(ExtensionService, createMcpAuthRpcs(createMcpOauthOps(context('node'))));
-        }));
+        client = createCocClient(ExtensionService, createCocTransport({ baseUrl: /\[coc-server\] listening on (http:\/\/\S+)/.exec(stderr)![1] }));
     }, 120_000);
 
     afterEach(async () => {
         fs.writeFileSync(signedInFile(), '');
         // Every tool that was started for a sign-in is stopped once it is over.
-        for (const owner of ['node', 'server'] as const) {
-            const started = lines(owner).filter(line => line.method === 'session.create').length;
-            await vi.waitFor(() => expect(lines(owner).filter(line => line.method === 'session.detach')).toHaveLength(started), { timeout: 15_000, interval: 100 });
-            for (const { id } of await signIns[owner].listPending()) {await signIns[owner].remove(id);}
-            fs.rmSync(log(owner), { force: true });
-            did[owner].length = 0;
-        }
+        const started = lines().filter(line => line.method === 'session.create').length;
+        await vi.waitFor(() => expect(lines().filter(line => line.method === 'session.detach')).toHaveLength(started), { timeout: 15_000, interval: 100 });
+        for (const { id } of await signIns.listPending()) {await signIns.remove(id);}
+        fs.rmSync(toolLog(), { force: true });
+        did.length = log.length = 0;
         fs.rmSync(signedInFile());
         messaging.clear();
     }, 40_000);
@@ -213,61 +191,63 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
     it('lists and reads the requests, a chat\'s only for that chat', async () => {
         await add({ requestId: 'one', serverName: 's', serverUrl: url('s'), workspaceId: 'w', processId: 'c', authorizationUrl: 'https://login.example' });
         await add({ requestId: 'two', serverName: 's', serverUrl: url('s'), workspaceId: 'w' });
-        for (const all of Object.values(signIns)) {await all.resolve('two', 'failed', 'denied');}
+        await signIns.resolve('two', 'failed', 'denied');
         const list = (filter: { status?: McpAuthStatus; repoId?: string; chatId?: string }) =>
-            both(client => client.listMcpAuthRequests(filter), answer => answer.requests.map(shape));
-        const ids = async (filter: Parameters<typeof list>[0]) => ((await list(filter)).server as { requests: McpAuthRequest[] }).requests.map(r => r.id).sort();
+            ask(client => client.listMcpAuthRequests(filter), answer => answer.requests.map(shape));
+        const ids = async (filter: Parameters<typeof list>[0]) => ((await list(filter)) as { requests: McpAuthRequest[] }).requests.map(r => r.id).sort();
         expect(await ids({})).toEqual(['one', 'two']);
         expect(await ids({ status: PENDING })).toEqual(['one']);
         expect(await ids({ status: FAILED, repoId: 'w' })).toEqual(['two']);
         expect(await ids({ chatId: 'c' })).toEqual(['one']);
         expect(await ids({ repoId: 'x' })).toEqual([]);
-        const get = (id: string, repoId = '', chatId = '') => both(client => client.getMcpAuthRequest({ id, repoId, chatId }), answer => shape(answer.request));
-        expect((await get('one', 'w', 'c')).server).toMatchObject({ request: { chatId: 'c', authorizationUrl: 'https://login.example' } });
+        const get = (id: string, repoId = '', chatId = '') => ask(client => client.getMcpAuthRequest({ id, repoId, chatId }), answer => shape(answer.request));
+        expect((await get('one', 'w', 'c'))).toMatchObject({ request: { chatId: 'c', authorizationUrl: 'https://login.example' } });
         await get('two');
         for (const [id, repoId, chatId] of [['one', 'w', ''], ['one', '', 'c'], ['one', 'w', 'x'], ['none', '', '']]) {
-            expect((await get(id, repoId, chatId)).server).toBe('[not_found] Pending OAuth request not found');
+            expect((await get(id, repoId, chatId))).toBe('[not_found] Pending OAuth request not found');
         }
+        expectSnapshot();
     });
 
     it('finishes a request, tells its chat and sends the message again', async () => {
         const update = (request: { id: string; status?: McpAuthStatus; error?: string; retry?: boolean; repoId?: string; chatId?: string }) =>
-            both(client => client.updateMcpAuthRequest(request), answer => [answer.retryEnqueued, shape(answer.request)]);
+            ask(client => client.updateMcpAuthRequest(request), answer => [answer.retryEnqueued, shape(answer.request)]);
         for (const [requestId, originalMessage] of [['a', 'hello'], ['b', 'cannot be sent'], ['c', undefined]] as const) {
             await add({ requestId, serverName: 's', serverUrl: url('s'), workspaceId: 'w', processId: 'chat', originalMessage });
         }
-        expect((await update({ id: 'a', retry: true, repoId: 'w', chatId: 'other' })).server).toContain('not_found');
-        expect((await update({ id: 'a', retry: true, repoId: 'w', chatId: 'chat' })).server).toMatchObject({ retryEnqueued: true, request: { status: COMPLETED } });
-        expect(did.server).toContainEqual(['send', 'chat', 'hello']);
-        expect((await update({ id: 'b', retry: true })).server).toMatchObject({ retryEnqueued: false, request: { status: COMPLETED } });
-        expect((await update({ id: 'c', retry: true })).server).toMatchObject({ retryEnqueued: false });
-        expect((await update({ id: 'c', status: FAILED, error: 'denied' })).server).toMatchObject({ request: { status: FAILED, error: 'denied' } });
+        expect((await update({ id: 'a', retry: true, repoId: 'w', chatId: 'other' }))).toContain('not_found');
+        expect((await update({ id: 'a', retry: true, repoId: 'w', chatId: 'chat' }))).toMatchObject({ retryEnqueued: true, request: { status: COMPLETED } });
+        expect(did).toContainEqual(['send', 'chat', 'hello']);
+        expect((await update({ id: 'b', retry: true }))).toMatchObject({ retryEnqueued: false, request: { status: COMPLETED } });
+        expect((await update({ id: 'c', retry: true }))).toMatchObject({ retryEnqueued: false });
+        expect((await update({ id: 'c', status: FAILED, error: 'denied' }))).toMatchObject({ request: { status: FAILED, error: 'denied' } });
         await update({ id: 'c', status: COMPLETED, error: 'ignored' });
-        expect((await update({ id: 'c' })).server).toBe('[invalid_argument] status must be COMPLETED or FAILED');
-        expect((await update({ id: 'c', status: PENDING })).server).toContain('invalid_argument');
-        expect((await update({ id: 'none', status: COMPLETED })).server).toContain('not_found');
-        const remove = (id: string, repoId = '', chatId = '') => both(client => client.deleteMcpAuthRequest({ id, repoId, chatId }));
-        expect((await remove('a', 'w', 'other')).server).toContain('not_found');
-        expect((await remove('a', 'w', 'chat')).server).toEqual(expect.not.stringContaining('not_found'));
-        expect((await remove('a')).server).toContain('not_found');
+        expect((await update({ id: 'c' }))).toBe('[invalid_argument] status must be COMPLETED or FAILED');
+        expect((await update({ id: 'c', status: PENDING }))).toContain('invalid_argument');
+        expect((await update({ id: 'none', status: COMPLETED }))).toContain('not_found');
+        const remove = (id: string, repoId = '', chatId = '') => ask(client => client.deleteMcpAuthRequest({ id, repoId, chatId }));
+        expect((await remove('a', 'w', 'other'))).toContain('not_found');
+        expect((await remove('a', 'w', 'chat'))).toEqual(expect.not.stringContaining('not_found'));
+        expect((await remove('a'))).toContain('not_found');
+        expectSnapshot();
     });
 
     it('starts a sign-in through Copilot and notices when it is done', async () => {
-        const { server: started } = await create('mine');
+        const started = await create('mine');
         expect(started).toMatchObject({ alreadyAuthenticated: false, request: { serverName: 'mine', repoId: 'repo', authorizationUrl: 'https://sign-in.example/mine', status: PENDING } });
-        expect(told('server')).toEqual(told('node'));
-        expect(told('server').map(line => line.method)).toEqual(['session.create', 'session.mcp.oauth.login']);
-        expect(lines('server').find(line => line.method === 'session.create')!.params!.workingDirectory).toBe(path.join(dir, 'repo'));
-        const statuses = async () => Promise.all((['node', 'server'] as const).map(async owner => (await signIns[owner].listPending()).map(entry => [entry.serverUrl, entry.status])));
-        expect(await statuses()).toEqual([[[url('mine'), 'pending']], [[url('mine'), 'pending']]]);
+        expect(told().map(line => line.method)).toEqual(['session.create', 'session.mcp.oauth.login']);
+        expect(lines().find(line => line.method === 'session.create')!.params!.workingDirectory).toBe(path.join(dir, 'repo'));
+        const statuses = async () => (await signIns.listPending()).map(entry => [entry.serverUrl, entry.status]);
+        expect(await statuses()).toEqual([[url('mine'), 'pending']]);
         fs.writeFileSync(signedInFile(), '');
-        await vi.waitFor(async () => expect(await statuses()).toEqual([[[url('mine'), 'completed']], [[url('mine'), 'completed']]]), { timeout: 10_000, interval: 100 });
+        await vi.waitFor(async () => expect(await statuses()).toEqual([[url('mine'), 'completed']]), { timeout: 10_000, interval: 100 });
+        expectSnapshot();
     }, 40_000);
 
     it('takes a server of the global config, and asks for a new sign-in', async () => {
-        expect((await create('everywhere', '', true)).server).toMatchObject({ request: { authorizationUrl: 'https://sign-in.example/everywhere' } });
-        expect(told('server')).toEqual(told('node'));
-        expect(told('server')[1].params).toMatchObject({ serverName: 'everywhere', forceReauth: true });
+        expect((await create('everywhere', '', true))).toMatchObject({ request: { authorizationUrl: 'https://sign-in.example/everywhere' } });
+        expect(told()[1].params).toMatchObject({ serverName: 'everywhere', forceReauth: true });
+        expectSnapshot();
     }, 40_000);
 
     it('needs no sign-in with a saved token, or when Copilot signed in by itself', async () => {
@@ -276,19 +256,19 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
             fs.writeFileSync(path.join(tokens(), 'h.tokens.json'), JSON.stringify({ accessToken: 'fixture', expiresAt: Math.floor(Date.now() / 1000) + 3600 }));
         };
         save();
-        expect((await create('cached')).server).toMatchObject({ alreadyAuthenticated: true });
-        expect(told('server')).toEqual([]);
-        // Each forgets the saved token first when a new sign-in is asked for.
-        for (const owner of ['server', 'node'] as const) {
-            save();
-            expect((await clients[owner].createMcpAuthRequest({ serverName: 'cached', force: true })).request?.status).toBe(PENDING);
-            expect(fs.readdirSync(tokens())).toEqual([]);
-        }
-        expect((await create('broker')).server).toMatchObject({ alreadyAuthenticated: true });
+        expect((await create('cached'))).toMatchObject({ alreadyAuthenticated: true });
+        expect(told()).toEqual([]);
+        // The saved token is forgotten first when a new sign-in is asked for.
+        save();
+        expect((await client.createMcpAuthRequest({ serverName: 'cached', force: true })).request?.status).toBe(PENDING);
+        expect(fs.readdirSync(tokens())).toEqual([]);
+        expect((await create('broker'))).toMatchObject({ alreadyAuthenticated: true });
+        expectSnapshot();
     }, 40_000);
 
     it('waits for one that only says that it needs a sign-in', async () => {
-        expect((await create('asks')).server).toMatchObject({ request: { id: 'asked-1', authorizationUrl: '' } });
+        expect((await create('asks'))).toMatchObject({ request: { id: 'asked-1', authorizationUrl: '' } });
+        expectSnapshot();
     }, 40_000);
 
     it('says why a sign-in cannot start', async () => {
@@ -298,34 +278,33 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
             ['broken', 'repo', 'cannot start OAuth in state "failed"'], ['refuses', 'repo', 'OAuth login request failed: no sign-in here'],
             ['silent', 'repo', 'no valid token is cached'],
         ];
-        for (const [name, repoId, error] of errors) {expect((await create(name, repoId)).server).toContain(error);}
-        expect(await signIns.server.listPending()).toEqual([]);
+        for (const [name, repoId, error] of errors) {expect((await create(name, repoId))).toContain(error);}
+        expect(await signIns.listPending()).toEqual([]);
+        expectSnapshot();
     }, 40_000);
 
     it('takes a Teams sign-in as done only once its account works', async () => {
-        const finish = (id: string, status: McpAuthStatus, retry = false) => both(client => client.updateMcpAuthRequest({ id, status, retry }), answer => shape(answer.request));
+        const finish = (id: string, status: McpAuthStatus, retry = false) => ask(client => client.updateMcpAuthRequest({ id, status, retry }), answer => shape(answer.request));
         const waits = '[failed_precondition] Teams native sign-in has not completed';
         await add({ requestId: 'teams', serverName: 'Microsoft Teams', serverUrl: TEAMS_URL });
         // No account is signed in.
-        expect((await finish('teams', COMPLETED)).server).toBe(waits);
-        expect((await finish('teams', COMPLETED, true)).server).toBe(waits);
-        expect((await finish('teams', FAILED)).server).toMatchObject({ request: { status: FAILED } });
-        await both(client => client.deleteMcpAuthRequest({ id: 'teams' }));
+        expect((await finish('teams', COMPLETED))).toBe(waits);
+        expect((await finish('teams', COMPLETED, true))).toBe(waits);
+        expect((await finish('teams', FAILED))).toMatchObject({ request: { status: FAILED } });
+        await ask(client => client.deleteMcpAuthRequest({ id: 'teams' }));
 
         await add({ requestId: 'messaging', serverName: 'Teams messaging', serverUrl: 'teams-messaging' });
-        expect((await finish('messaging', COMPLETED)).server).toBe(waits);
-        for (const all of Object.values(signIns)) {await all.resolve('messaging', 'completed');}
+        expect((await finish('messaging', COMPLETED))).toBe(waits);
+        await signIns.resolve('messaging', 'completed');
         // Its account is not saved yet.
         messaging.add('messaging');
-        expect((await finish('messaging', COMPLETED, true)).server).toBe(waits);
+        expect((await finish('messaging', COMPLETED, true))).toBe(waits);
         messaging.clear();
-        expect((await finish('messaging', COMPLETED, true)).server).toMatchObject({ request: { status: COMPLETED } });
-        for (const owner of ['server', 'node'] as const) {
-            messaging.add('messaging');
-            await clients[owner].updateMcpAuthRequest({ id: 'messaging', status: FAILED });
-        }
-        expect(did.server).toEqual([['cancel', 'messaging']]);
-        expect(did.node).toEqual(did.server);
-        expect(told('server')).toEqual([]);
+        expect((await finish('messaging', COMPLETED, true))).toMatchObject({ request: { status: COMPLETED } });
+        messaging.add('messaging');
+        await client.updateMcpAuthRequest({ id: 'messaging', status: FAILED });
+        expect(did).toEqual([['cancel', 'messaging']]);
+        expect(told()).toEqual([]);
+        expectSnapshot();
     }, 40_000);
 });

@@ -2,7 +2,7 @@
  * SettingService account checks and ExtensionService MCP sign-in checks that
  * change nothing on the host: adding a GitHub token or signing in needs
  * GitHub, so the happy paths stay in test/server/accounts/rpc-accounts.test.ts
- * and test/server/mcp-oauth/rpc-mcp-auth.test.ts.
+ * and rust-front-mcp-sign-ins.conformance.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
@@ -10,7 +10,7 @@ import { fromJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { ExtensionService, McpAuthStatus, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
-import { expectCode } from './helpers';
+import { expectCode, itUnlessGap } from './helpers';
 
 describe.each(conformanceTargets())('Accounts and MCP sign-ins ($name)', (factory) => {
     let t: ConformanceTarget;
@@ -42,8 +42,7 @@ describe.each(conformanceTargets())('Accounts and MCP sign-ins ($name)', (factor
         await expectCode(settings.deleteAccountSignIn({ id: 'sign-in-unknown' }), Code.NotFound);
     });
 
-    // Only coc-server has these; the refusal of a Node server without it is in mcp-oauth-feature-gate-startup.test.ts.
-    it.skipIf(factory.name === 'node server')('lists MCP sign-ins and refuses bad ones', async () => {
+    itUnlessGap(factory, 'extensions')('lists MCP sign-ins and refuses bad ones', async () => {
         const ext = t.client(ExtensionService);
         const { requests } = await ext.listMcpAuthRequests({ status: McpAuthStatus.PENDING });
         if (t.isolated) {expect(requests).toEqual([]);}

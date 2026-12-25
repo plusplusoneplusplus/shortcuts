@@ -1,17 +1,19 @@
 /**
  * Listing, reading, installing, turning off and deleting skills and the folders
- * they are read from must give the same answers and the same files whoever does
- * it: coc-server (COC_SERVICE_OWNER_EXTENSION_SERVICE=server) and a Node server
- * start from the same folders and get the same requests. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * they are read from must give the same answers and the same files whichever
+ * way a call comes: straight to coc-server, or through its Node server
+ * (`?node`), as from a phone. Two fronts start from the same folders and get
+ * the same requests; the snapshot keeps the answers. Slash commands are Node's
+ * on the first. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { getBundledSkillsPath, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { ChatService, ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { expectLogged } from './answer-log';
 import { addChat } from './front-chats';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -24,6 +26,9 @@ interface Answer { extensions?: Listed[]; results?: { name: string; action: stri
 interface Side { base: string; front: RustFront; store: SqliteProcessStore; byFront: boolean }
 
 const SKILLS = '.github/skills';
+const COMES_WITH_COC = fs.readdirSync(getBundledSkillsPath());
+/** This checkout, where the bundled skills are: another folder on every machine. */
+const CHECKOUT = path.resolve(__dirname, '../../../..');
 const skillText = (name: string, more = '') => `---\nname: ${name}\ndescription: "Does ${name} é"\nversion: 1.2.0\nvariables: [a, b]\n${more}---\n\n# ${name}\n\nThe body.\n`;
 
 describe.skipIf(why !== undefined)(`Rust front skills${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -77,7 +82,7 @@ esac
 `);
         fs.chmodSync(at('bin', 'gh'), 0o755);
         const front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_EXTENSION_SERVICE: owner, COC_SERVICE_OWNER_CHAT_SERVICE: owner, COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server',
+            COC_SERVICE_OWNER_CHAT_SERVICE: owner, COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server',
             HOME: home, USERPROFILE: home, PATH: `${at('bin')}${path.delimiter}${process.env.PATH}`,
         }, false, undefined, ['  globalExtraFolders: []', 'mine: kept']);
         write(path.join(front.dataDir, 'skills', 'mine', 'SKILL.md'), skillText('mine'));
@@ -106,12 +111,18 @@ esac
         return { files, off: repo.disabledSkills, folders: repo.extraSkillFolders?.map(f => plain(side, f)) };
     }
 
+    /** Not one of the skills that come with CoC, which change with it. */
+    const own = (extension?: Listed) => !COMES_WITH_COC.includes(extension?.name ?? '');
+    let log: string[] = [];
+    beforeEach(() => { log = []; });
+    // Paths and errors read differently on Windows.
+    afterEach(() => expectLogged(log));
     const filled = (side: Side, body: Body) => JSON.parse(JSON.stringify(body).replaceAll('<base>', JSON.stringify(side.base).slice(1, -1)).replaceAll('<data>', JSON.stringify(side.front.dataDir).slice(1, -1))) as Body;
     /** Asks both servers, which must answer alike and leave the same files. */
     async function same(method: string, body: Body, code?: string, service: typeof ExtensionService | typeof ChatService = ExtensionService): Promise<Answer> {
         const asked = `${method} ${JSON.stringify(body)}`;
         const ask = async (side: Side) => {
-            const answer = await oneServiceAnswer(side.front.url, service, method, filled(side, body));
+            const answer = await oneServiceAnswer(side.front.url, service, method, filled(side, body), !side.byFront);
             expect(answer.byFront, asked).toBe(side.byFront);
             return { status: answer.status, body: plain(side, JSON.stringify(answer.body)) };
         };
@@ -121,6 +132,8 @@ esac
         expect(await kept(rust), asked).toEqual(await kept(node));
         const answer = JSON.parse(fromNode.body) as Answer;
         expect(answer.code, asked).toBe(code);
+        const shown = JSON.stringify({ ...answer, extensions: answer.extensions?.filter(own), extension: own(answer.extension) ? answer.extension : undefined });
+        log.push(`${asked}\n${shown.replaceAll(CHECKOUT, '<checkout>')}`);
         return answer;
     }
     const list = async (repoId = '', more: Body = {}) => (await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId, ...more })).extensions ?? [];

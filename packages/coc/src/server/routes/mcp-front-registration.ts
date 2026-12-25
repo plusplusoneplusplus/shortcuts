@@ -1,10 +1,10 @@
 /** What coc-server's MCP server settings (`rust/server/src/services/mcp_servers.rs`) ask and tell this process. */
 import { invalidateCachedConfig } from '../../agents';
 import type { FrontRegistration } from '../front-events';
-import type { McpConfigOps } from './mcp-config-ops';
+import type { McpConfigOps, McpServerState } from './mcp-config-ops';
 import type { McpServerToolsResult } from './mcp-tools-discovery';
 
-export function mcpFrontRegistration({ mcpConfig }: { mcpConfig: Pick<McpConfigOps, 'config' | 'discoverTools'> }): FrontRegistration {
+export function mcpFrontRegistration({ mcpConfig }: { mcpConfig: McpConfigOps }): FrontRegistration {
     return {
         events: {
             /** The front changed an MCP config file. */
@@ -18,12 +18,12 @@ export function mcpFrontRegistration({ mcpConfig }: { mcpConfig: Pick<McpConfigO
              */
             'mcp-server-state': async ({ repoId, discoverTools }) => {
                 if (typeof repoId !== 'string' || !repoId) {return undefined;}
-                const [{ availableServers }, tools]: [Awaited<ReturnType<McpConfigOps['config']>>, Record<string, McpServerToolsResult>] = await Promise.all([
-                    mcpConfig.config(repoId, true),
+                const [servers, tools]: [Record<string, McpServerState>, Record<string, McpServerToolsResult>] = await Promise.all([
+                    mcpConfig.states(repoId),
                     discoverTools === true ? mcpConfig.discoverTools(repoId, true) : {},
                 ]);
                 return {
-                    servers: Object.fromEntries(availableServers.map(({ name, status, authStatus, authExpiresAt }) => [name, { status, authStatus, authExpiresAt }])),
+                    servers,
                     // A schema goes as text, which keeps the order of its fields.
                     tools: Object.fromEntries(Object.entries(tools).map(([name, result]) => [name, {
                         ...result, tools: result.tools.map(tool => ({ ...tool, inputSchema: tool.inputSchema === undefined ? undefined : JSON.stringify(tool.inputSchema) })),

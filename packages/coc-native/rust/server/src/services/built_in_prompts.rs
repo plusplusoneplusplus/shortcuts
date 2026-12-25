@@ -1,5 +1,4 @@
 //! ExtensionService's built-in prompts (`prompt:<id>`), which are read-only.
-//! Node maps them the same way in coc's `server/rpc/prompt-extensions.ts`.
 
 use coc_api::v1::{Extension, ExtensionKind, ListExtensionsResponse, Prompt};
 use coc_native_core::executors::prompt_catalog::{built_in_prompts, BuiltInPrompt};

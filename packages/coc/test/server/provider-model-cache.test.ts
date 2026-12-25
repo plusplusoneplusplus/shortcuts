@@ -3,6 +3,7 @@ import { modelMetadataStore } from '../../src/agents';
 import {
     clearProviderModelCache,
     listProviderModels,
+    warmProviders,
     PROVIDER_MODELS_RETRY_MS,
     PROVIDER_MODELS_TTL_MS,
     type AgentProvidersRouteContext,
@@ -39,6 +40,27 @@ describe('provider SDK model list cache', () => {
         expect(b).toEqual(models);
         await listProviderModels(ctx, 'copilot');
         expect(listModels).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no models of its own for a provider that cannot be asked', async () => {
+        vi.spyOn(modelMetadataStore, 'getAll').mockReturnValue([{ id: 'known' }] as never);
+        const ctx = {} as AgentProvidersRouteContext;
+        expect(await listProviderModels(ctx, 'codex')).toEqual([]);
+        expect(await listProviderModels(ctx, 'copilot')).toEqual([{ id: 'known' }]);
+    });
+
+    it('is filled at the start for the providers that are on', async () => {
+        const asked: string[] = [];
+        const service = (id: string) => () => ({ listModels: async () => { asked.push(id); return [{ id }]; } });
+        const ctx = {
+            runtimeConfigService: { config: { claude: { enabled: true }, codex: { enabled: false } } },
+            getCodexAvailability: async () => ({ available: true }), getClaudeAvailability: async () => ({ available: true }),
+            getCopilotSdkService: service('copilot'), getClaudeSdkService: service('claude'), getCodexSdkService: service('codex'),
+        } as unknown as AgentProvidersRouteContext;
+        warmProviders(ctx);
+        await vi.waitFor(() => expect(asked.sort()).toEqual(['claude', 'copilot']));
+        expect(await listProviderModels(ctx, 'claude')).toEqual([{ id: 'claude' }]);
+        expect(asked).toHaveLength(2);
     });
 
     it('retries Copilot discovery after startup failed without serving static models', async () => {

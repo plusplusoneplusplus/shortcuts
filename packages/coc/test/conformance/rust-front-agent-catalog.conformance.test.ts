@@ -1,10 +1,9 @@
 /**
- * The agent providers must read the same whoever asks their command line
- * tools: this process (default), or coc-server with
- * COC_STORE_OWNER_AGENT_CATALOG=server. Scripted Copilot, Codex and Claude
- * tools list models and plan usage for both, and ExtensionService's provider
- * calls must answer alike, saved model settings, one-off questions and
- * installs (from a scripted npm registry) included. This test process
+ * The agent providers as coc-server reads them, over scripted Copilot, Codex
+ * and Claude tools: their models and plan usage as this process reads them,
+ * and ExtensionService's provider calls (saved model settings, one-off
+ * questions and installs from a scripted npm registry included) the same
+ * whichever way they come, as the snapshots have them. This test process
  * stands in for the Node server, with the real provider code.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -27,18 +26,18 @@ import { CodexSDKService } from '../../src/agents/codex-sdk-service';
 import { CopilotCliClient } from '../../src/agents/copilot-cli/client';
 import { CopilotSDKService } from '../../src/agents/copilot-sdk-service';
 import { agentLaunch, forgetServerAgentModels, serverAgentModels, type AgentLaunch } from '../../src/agents/server-agent-catalog';
-import { getConfigFilePath, loadConfigFile, updateConfigFile } from '../../src/config';
+import { getConfigFilePath } from '../../src/config';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { clearProviderModelCache, type AgentProvidersRouteContext } from '../../src/server/agent-providers/agent-providers-routes';
-import { agentProvidersFrontRegistration, readServerQuota } from '../../src/server/agent-providers/front-agent-providers';
+import { agentProvidersFrontRegistration, readServerQuota, type AgentProvidersFrontDeps } from '../../src/server/agent-providers/front-agent-providers';
 import { AgentProvidersQuotaCache } from '../../src/server/agent-providers/quota-cache';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler } from '../../src/server/front-events';
 import { clearInstallStates, getInstallState, noteProviderInstall, providerInstallSpec, CODEX_SDK_VERSION } from '../../src/server/providers/provider-install';
-import { registerExtensionService } from '../../src/server/rpc/extension-service';
-import type { ProviderExtensionDeps } from '../../src/server/rpc/provider-extensions';
+import { registerInCocServer } from '../../src/server/rpc/in-coc-server';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { fixDictationWithAI } from '../../src/server/voice/dictation-ai-fixes';
+import { loggedAnswer } from './answer-log';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
@@ -176,11 +175,11 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             getCopilotSdkService: () => tools.copilot,
             getCodexSdkService: () => tools.codex,
             getClaudeSdkService: () => tools.claude,
-            configPath: configPath(), loadConfigFile, updateConfigFile, getConfigFilePath,
+            configPath: configPath(), getConfigFilePath,
         };
         quotaCache = ctx.quotaCache = new AgentProvidersQuotaCache(ctx);
-        const providers: ProviderExtensionDeps = {
-            agentProviders: ctx, getDefaultProvider: () => 'codex', providersFreshMs: 0, cocInstallDir: coc(),
+        const providers: AgentProvidersFrontDeps = {
+            agentProviders: ctx, getDefaultProvider: () => 'codex', cocInstallDir: coc(),
             checkSdks: async () => ({ copilot: { available: true }, claude: { available: false, error: 'no Claude' } }),
         };
         const { events, queries } = agentProvidersFrontRegistration({ agentProviders: providers });
@@ -189,7 +188,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             if (!missing || !plan.status) {return plan;}
             return { ...plan, status: getInstallState(String(body.provider)).status === 'installing' ? 'installing' : 'not-installed' };
         } } }]);
-        const rpc = createRpcHandler(router => registerExtensionService(router, { dataDir: dir, isEnabled: () => false, skills: {} as never, providers }));
+        const rpc = createRpcHandler(router => registerInCocServer(router, ExtensionService, 'Extensions need'));
         server = http.createServer((req, res) => {
             if (answer(req, res) || rpc(req, res)) {return;}
             res.writeHead(req.url === '/api/health' ? 200 : 404, { 'content-type': 'application/json' });
@@ -201,8 +200,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
             env: {
                 ...process.env, FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
-                COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server',
-                COC_STORE_OWNER_VOICE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server',
+                COC_SERVICE_OWNER_SERVER_SERVICE: 'server',
             },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
@@ -344,6 +342,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             });
             return { status: res.status, body: await res.json(), file: fs.readFileSync(configPath(), 'utf8') };
         };
+        const log: string[] = [];
         const cases: Array<[string, object, string[], boolean]> = [
             ['copilot', { enabledModels: ['fake-large', 'gone'] }, ['agent_provider.enabled_models'], true],
             ['copilot', { modelEfforts: { a: 'high', b: 'low', c: '' } }, ['agent_provider.model_efforts'], true],
@@ -360,10 +359,14 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         for (const [id, provider, paths, saves] of cases) {
             const [node, rust] = [await update(true, id, provider, paths), await update(false, id, provider, paths)];
             const what = `${id} ${JSON.stringify(provider)}`;
+            // Without the versions of the CLIs this machine has.
+            const answer = JSON.stringify(rust.body, (key, value: unknown) => key === 'toolVersion' ? undefined : value);
+            log.push(loggedAnswer(what, rust.status, `${answer}\n${rust.file}`));
             expect(rust, what).toEqual(node);
             expect(rust.status === 200, what).toBe(saves);
         }
         expect(await post('deleteExtension', { id: 'provider:copilot' })).toMatchObject({ code: 'invalid_argument' });
+        expect(log).toMatchSnapshot();
     }, 60_000);
 
     describe('one question to a model', () => {
@@ -436,8 +439,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
                 const { answer } = await both({ provider, prompt: 'please wait', timeoutMs: 1 }, provider === 'codex' ? 'turn/interrupt' : undefined);
                 expect(answer).toEqual({ code: 'unknown', message: expect.stringContaining('after 1000ms') });
             }
-            // Node waits for Claude as long as it takes.
-            expect((await one({ provider: 'claude', prompt: 'please wait', timeoutMs: 1500 }, false)).answer.message).toBe('Request timed out after 1500ms');
+            expect((await both({ provider: 'claude', prompt: 'please wait', timeoutMs: 1500 })).answer.message).toBe('Request timed out after 1500ms');
         }, 60_000);
 
         it('Copilot fixes dictated words, asked the same', async () => {
@@ -450,6 +452,22 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             expect(text).toBe('sync it');
             expect(told()).toEqual(node);
             expect(node.join('\n')).toContain('gpt-6-luna');
+        }, 60_000);
+
+        it('Freehand is asked by Node, which runs it', async () => {
+            const asked: unknown[] = [];
+            let result: object = { success: true, response: 'hi there', sessionId: 'fh-1' };
+            ctx.getFreehandSdkService = () => ({ sendMessage: async (options: unknown) => { asked.push(options); await new Promise(resolve => setTimeout(resolve, 5)); return result; } }) as never;
+            try {
+                const answer = async (request: object) => (await both({ provider: 'freehand', ...request })).answer;
+                expect(await answer({ prompt: ' hi ', model: ' m ', timeoutMs: 5000 })).toEqual({ response: 'hi there', model: 'm', sessionId: 'fh-1' });
+                expect(asked).toEqual(Array(2).fill({ prompt: 'hi', model: 'm', timeoutMs: 5000, mode: 'interactive' }));
+                result = { success: false, error: 'freehand said no' };
+                expect(await answer({ prompt: 'hi' })).toEqual({ code: 'unknown', message: 'freehand said no' });
+            } finally {
+                ctx.getFreehandSdkService = undefined;
+            }
+            expect(await one({ provider: 'freehand', prompt: 'hi' }, false)).toMatchObject({ status: 500, answer: { message: 'freehand AI service is not available' } });
         }, 60_000);
 
         it('refuses the same questions', async () => {
@@ -487,7 +505,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             expect(npm()).toBe('');
         }, 60_000);
 
-        it('one that is missing, once at a time, and both servers say how it goes', async () => {
+        it('one that is missing, once at a time, and says how it goes', async () => {
             flag('npm-waits', true);
             expect(await install('codex')).toMatchObject({ byFront: true, status: 200, body: { extension: { id: 'provider:codex', agentProvider: { installStatus: 'installing' } } } });
             expect(await install('codex')).toMatchObject({ status: 409, body: { code: 'already_exists', message: 'Install already in progress' } });
@@ -511,7 +529,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             expect(fs.existsSync(path.join(coc(), 'node_modules', ...name.split('/'), 'package.json'))).toBe(true);
         }, 60_000);
 
-        it('one that Node installs', async () => {
+        it('one that is being installed already', async () => {
             noteProviderInstall('codex', { status: 'installing' });
             expect(await install('codex')).toMatchObject({ status: 409 });
         }, 60_000);

@@ -7,7 +7,6 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CanvasRecord } from '../canvas/canvas-store';
-import { discoverCanvasExtensions } from './discovery';
 import { FrontCanvasExtensions } from './front-canvas-extensions';
 import { resolveOwnerCanvasExtensions } from './generated-packages';
 import {
@@ -21,8 +20,6 @@ export class CanvasExtensionOpError extends Error {
     }
 }
 
-export interface CanvasExtensionSummary { extensionKey: string; name: string; description?: string }
-
 export interface OpenedCanvasExtension {
     canvas: CanvasRecord;
     instanceId: string;
@@ -33,8 +30,6 @@ export interface OpenedCanvasExtension {
 }
 
 export interface CanvasExtensionOps {
-    /** Discovered extensions; empty while canvas extensions are off. Never starts extension code. */
-    list(workspaceId: string): Promise<CanvasExtensionSummary[]>;
     /** Reopens a saved extension canvas (restarting the extension when `reload`). */
     reopen(workspaceId: string, canvasId: string, options: { reload: boolean; signal?: AbortSignal }): Promise<OpenedCanvasExtension>;
     /** Opens an extension's first canvas in the chat, reusing the chat's saved instance. */
@@ -60,15 +55,6 @@ export function createCanvasExtensionOps(deps: {
     };
 
     return {
-        async list(workspaceId) {
-            const runtime = enabled();
-            if (!runtime) return [];
-            const extensions = await discoverCanvasExtensions({
-                config: runtime.config(), store: deps.processStore, dataDir: deps.dataDir, workspaceId,
-            });
-            return extensions.map(({ extensionKey, name, description }) => ({ extensionKey, name, ...(description ? { description } : {}) }));
-        },
-
         async reopen(workspaceId, canvasId, options) {
             const runtime = enabled();
             if (!runtime) throw new CanvasExtensionOpError('off', 'Canvas extensions are turned off');

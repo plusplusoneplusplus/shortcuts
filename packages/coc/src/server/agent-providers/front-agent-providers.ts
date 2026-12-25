@@ -4,13 +4,23 @@
  * asks this process for (`rust/server/src/services/agent_providers.rs`), and
  * the usage that this process's quota cache reads from it.
  */
+import { ConnectError } from '@connectrpc/connect';
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentLaunch } from '../../agents/server-agent-catalog';
 import { launchOrError, serverAgentQuota, type QuotaAsk } from '../../agents/server-agent-catalog';
 import type { FrontRegistration } from '../front-events';
 import { getResolvedInstallState, noteProviderInstall, providerInstallPlan, providerToolVersion, type ProviderInstallState } from '../providers/provider-install';
-import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
-import { buildAgentProvidersResponse, clearProviderModelCache, listProviderModels, type AgentProvidersRouteContext } from './agent-providers-routes';
+import { buildAgentProvidersResponse, clearProviderModelCache, listProviderModels, queryProviderModel, type AgentProvidersRouteContext } from './agent-providers-routes';
+
+export interface AgentProvidersFrontDeps {
+    agentProviders: AgentProvidersRouteContext;
+    /** The provider a new chat uses when none is picked. */
+    getDefaultProvider: () => string;
+    /** Where coc-server runs `npm install` for a provider (the coc package root). */
+    cocInstallDir?: string;
+    /** Every registered SDK's own availability check, by provider id. */
+    checkSdks?: () => Promise<Record<string, { available: boolean; error?: string }>>;
+}
 
 type LaunchContext = Pick<AgentProvidersRouteContext, 'runtimeConfigService' | 'getCopilotSdkService' | 'getCodexSdkService' | 'getClaudeSdkService'>;
 
@@ -35,7 +45,7 @@ export async function readServerQuota(ctx: LaunchContext): Promise<AgentProvider
     return serverAgentQuota<AgentProvidersQuotaResponse>(await launches(ctx));
 }
 
-export function agentProvidersFrontRegistration({ agentProviders: deps }: { agentProviders: ProviderExtensionDeps | undefined }): FrontRegistration {
+export function agentProvidersFrontRegistration({ agentProviders: deps }: { agentProviders: AgentProvidersFrontDeps | undefined }): FrontRegistration {
     if (!deps) {return {};}
     const ctx = deps.agentProviders;
     return {
@@ -83,6 +93,14 @@ export function agentProvidersFrontRegistration({ agentProviders: deps }: { agen
             },
             /** Freehand's models, as JSON text: this process still runs it. */
             'freehand-models': async () => JSON.stringify(await listProviderModels(ctx, 'freehand')),
+            /** One prompt to a Freehand model, outside any chat: its answer, or the provider's `error`. */
+            'freehand-ask': async ({ prompt, model, timeoutMs }) => {
+                try {
+                    return await queryProviderModel(ctx, 'freehand', { prompt: String(prompt), model: String(model), timeoutMs: Number(timeoutMs) || undefined });
+                } catch (error) {
+                    return { error: error instanceof ConnectError ? error.rawMessage : String(error) };
+                }
+            },
         },
     };
 }

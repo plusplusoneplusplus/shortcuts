@@ -1,5 +1,5 @@
-//! ExtensionService's MCP servers with a fake Node server. That the answers
-//! and the saved files equal Node's is checked by coc's
+//! ExtensionService's MCP servers with a fake Node server. Real ones are
+//! asked by coc's
 //! `test/conformance/rust-front-mcp-servers.conformance.test.ts`.
 
 mod common;
@@ -55,9 +55,9 @@ async fn keeps_the_definitions_here_and_asks_node_for_their_state() {
     let told: Vec<Value> = told.map(|(_, body)| serde_json::from_str(body).unwrap()).collect();
     assert_eq!(told, [json!({ "path": global }), json!({ "path": config })]);
 
-    // The tools a repo leaves on are in the settings files, which Node owns here.
-    let policy = json!({ "kind": KIND, "mcpPolicy": {} });
+    let policy = json!({ "kind": KIND, "mcpPolicy": { "toolsRestricted": true, "enabledTools": { "docs": { "names": ["a"] } } } });
     let tools =
         json!({ "repoId": "r", "updateMask": "mcpPolicy.enabledTools", "extension": policy });
-    assert_eq!(front.rpc(UPDATE, tools).await, "node");
+    let saved = front.rpc(UPDATE, tools).await["extension"].take();
+    assert_eq!(saved["mcpPolicy"], policy["mcpPolicy"]);
 }
