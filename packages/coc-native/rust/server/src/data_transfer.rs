@@ -18,7 +18,7 @@
 //! (`wipe-begin`); Node tells the pages (`wipe-end`), or
 //! `own_changes` does when no Node server runs. A wipe leaves Node's queue
 //! as it is, so tasks that Node still has in memory stay there, as when Node
-//! wipes.
+//! wipes; without Node the queues are emptied too.
 //!
 //! Imports and wipes run one after the other, and to the end when the client
 //! leaves. A failed import or export is answered with status 500 and what

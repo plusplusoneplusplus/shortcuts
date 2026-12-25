@@ -488,8 +488,13 @@ impl OwnAnswers {
             }
             "import-end" => self.import_ends(body).await,
             "wipe-end" => {
+                // A task that ends after its chat is gone is not stored again.
+                let emptied = match &self.queues {
+                    Some(queues) if body["wiped"] == true => queues.empty().await,
+                    _ => Ok(()),
+                };
                 self.hear(name, body).await;
-                Ok(json!({}))
+                emptied.map(|()| json!({}))
             }
             "turn-context" => {
                 let answer = self.turns.as_ref()?.answer(name, body).await?.transpose();
