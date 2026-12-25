@@ -77,7 +77,7 @@ describe('Projects look — direct PR links', () => {
             useProjectPageLinks(vi.fn(), { selectionId: project.selectionId, ready: true });
             return <ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]} />;
         }
-        render(<AppProvider><LinkedProject /></AppProvider>);
+        const view = render(<AppProvider><LinkedProject /></AppProvider>);
         await waitFor(() => expect(screen.getByTestId('mock-pr-detail')).toBeVisible());
         expect(screen.getByTestId('mock-pr-detail')).toHaveTextContent('42/overview');
         expect(screen.getByTestId('projects-side-panel')).toBeVisible();
@@ -86,6 +86,11 @@ describe('Projects look — direct PR links', () => {
         expect(readUnifiedPanelState(project.workspaceId).workspaceTabs).toEqual([
             expect.objectContaining({ kind: 'pull-requests', ownerWorkspaceId: 'ws1', workPath: '42/overview' }),
         ]);
+        view.unmount();
+        render(<AppProvider><LinkedProject /></AppProvider>);
+        await waitFor(() => expect(screen.getByTestId('mock-pr-detail')).toBeVisible());
+        expect(screen.getByTestId('mock-pr-detail')).toHaveTextContent('42/overview');
+        expect(screen.getByTestId('projects-side-panel')).toBeVisible();
     });
 });
 

@@ -8,7 +8,7 @@
  * project or server the open chat belongs to.
  */
 
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
     parseProjectPageLink,
     type ProjectPageLink,
@@ -19,7 +19,7 @@ import { explorerFileTabInput } from '../repo-detail/unified-right-panel/unified
 import { WORKSPACE_SCOPE_KEY } from '../repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { useUnifiedPanelState } from '../repo-detail/unified-right-panel/unifiedPanelStore';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
-import { openWorkResourceRoute } from '../repo-detail/unified-right-panel/workResourceNavigation';
+import { openWorkResourceRoute, rememberWorkResourceHistory, type WorkResourceHistoryEntry } from '../repo-detail/unified-right-panel/workResourceNavigation';
 import { openPanelWorkspaceResource, panelOwnerForSelection } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { encodeSegment } from '../../layout/routePath';
 import {
@@ -189,33 +189,56 @@ export function useProjectPageLinks(
 ): void {
     const last = useRef<{ hash: string; route: ShellRoute } | null>(null);
     const pending = useRef<{ link: ProjectPageLink; plan: ProjectPageLinkPlan } | null>(null);
+    const handledHistory = useRef<WorkResourceHistoryEntry | null>(null);
+    const [restored, setRestored] = useState<{ link: ProjectPageLink; plan: ProjectPageLinkPlan } | null>(null);
     const dispatchRef = useRef(dispatch);
     dispatchRef.current = dispatch;
     const nameForRef = useRef(shown.nameFor);
     nameForRef.current = shown.nameFor;
 
     useEffect(() => {
+        const rememberPr = (linkHash: string, plan: ProjectPageLinkPlan) => {
+            handledHistory.current = rememberWorkResourceHistory(linkHash, plan);
+        };
         const handle = () => {
             const hash = window.location.hash;
             if (isAdminShellHash(hash)) return;
             const link = parseProjectPageLink(hash);
             if (!link) {
                 last.current = { hash, route: parseShellRoute(hash) };
+                const saved = window.history.state?.workResource as WorkResourceHistoryEntry | undefined;
+                if (saved && saved.plan?.hash === hash && typeof saved.linkHash === 'string') {
+                    if (handledHistory.current === saved) return;
+                    handledHistory.current = saved;
+                    const restoredLink = parseProjectPageLink(saved.linkHash);
+                    if (restoredLink?.target.type === 'work-resource') setRestored({ link: restoredLink, plan: saved.plan });
+                } else {
+                    handledHistory.current = null;
+                    setRestored(null);
+                }
                 return;
             }
+            setRestored(null);
             const plan = planProjectPageLink(link, last.current);
             if (!plan.navigates) {
                 openProjectPageLink(link, plan, dispatchRef.current, nameForRef.current?.(link.selectionId));
-                window.history.replaceState(null, '', plan.hash);
+                if (link.target.type === 'work-resource' && !plan.newTab) rememberPr(hash, plan);
+                else window.history.replaceState(null, '', plan.hash);
                 return;
             }
             // The link replaces itself in the history, as the classic look's redirect does.
             pending.current = link.target.type === 'schedules' ? null : { link, plan };
             window.location.replace(plan.hash);
+            if (link.target.type === 'work-resource') rememberPr(hash, plan);
         };
         handle();
         window.addEventListener('hashchange', handle);
-        return () => window.removeEventListener('hashchange', handle);
+        // PR history entries can share one page hash, so traversing them need not emit hashchange.
+        window.addEventListener('popstate', handle);
+        return () => {
+            window.removeEventListener('hashchange', handle);
+            window.removeEventListener('popstate', handle);
+        };
     }, []);
 
     // A link opened on its own waits for its project page: the panel's reveal is heard only once the page is mounted.
@@ -230,4 +253,13 @@ export function useProjectPageLinks(
         pending.current = null;
         openProjectPageLink(next.link, next.plan, dispatchRef.current, nameForRef.current?.(next.link.selectionId));
     }, [shown.selectionId, shown.ready]);
+
+    // Reload and Back/Forward restore the entry's PR after its hosting panel can hear the reveal.
+    useEffect(() => {
+        if (!restored || !shown.ready || window.location.hash !== restored.plan.hash) return;
+        const route = parseShellRoute(restored.plan.hash);
+        if (!('selectionId' in route) || shown.selectionId !== route.selectionId) return;
+        setRestored(null);
+        openProjectPageLink(restored.link, restored.plan, dispatchRef.current, nameForRef.current?.(restored.link.selectionId));
+    }, [restored, shown.selectionId, shown.ready]);
 }
