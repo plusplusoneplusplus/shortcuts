@@ -13,7 +13,7 @@
 //!
 //! Node puts the task into its queue (`schedule-task`), starts a Ralph run
 //! (`schedule-ralph`) and says when its session ended
-//! (`schedule_runs/ralph_ended`). It tells the open pages of each run (the
+//! (`schedule_runs/ralph_ended`; without Node, `own_ralph.rs` does both). It tells the open pages of each run (the
 //! `schedule-run` event), and hears when a fire it named has run or never
 //! will (`schedule-settled`). What happens in the repos comes from
 //! [`crate::repo_events`].
@@ -294,13 +294,7 @@ impl ScheduleRuns {
         let runs = self.clone();
         registry.register(store, "ralph_ended", move |body| {
             let ended = argument(body).map(|RalphEnded { session_id, reason }| {
-                let waits = runs.state().sessions.remove(&session_id);
-                let outcome = if ralph_reason_failed(&reason) {
-                    Outcome::Failed(reason)
-                } else {
-                    Outcome::Completed
-                };
-                let _ = waits.map(|waits| waits.send(outcome));
+                runs.ralph_ended(&session_id, reason);
                 Value::Null
             });
             std::future::ready(ended)
@@ -310,6 +304,17 @@ impl ScheduleRuns {
             runs.0.clocks.stop();
             async { Ok(Value::Null) }
         });
+    }
+
+    /// The Ralph session `session` ended for `reason`, and with it the run that
+    /// started it.
+    pub(crate) fn ralph_ended(&self, session: &str, reason: String) {
+        let waits = self.state().sessions.remove(session);
+        let outcome = match ralph_reason_failed(&reason) {
+            true => Outcome::Failed(reason),
+            false => Outcome::Completed,
+        };
+        let _ = waits.map(|waits| waits.send(outcome));
     }
 
     /// Set the clocks of every workspace Node named, and follow the queue.

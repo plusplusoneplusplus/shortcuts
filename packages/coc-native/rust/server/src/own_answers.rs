@@ -118,7 +118,7 @@ pub struct OwnAnswers {
     sandboxes: Option<OwnSandboxes>,
     schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
-    places: TurnPlaces,
+    pub(crate) places: TurnPlaces,
     /// Held while [`Self::hear_of_clones`] works.
     clones_heard: tokio::sync::Mutex<()>,
     recovery: Option<RestartRecovery>,
@@ -345,6 +345,7 @@ impl OwnAnswers {
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "schedule-context" => self.schedule_context(body).await?,
+            "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
@@ -442,6 +443,7 @@ impl OwnAnswers {
             _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
                 return self.chat_apps.answer(name, body).await;
             }
+            _ if name.starts_with("ralph-") => return self.ralph(name, body).await,
             _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);

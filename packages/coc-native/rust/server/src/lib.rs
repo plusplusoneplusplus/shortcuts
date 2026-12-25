@@ -91,6 +91,7 @@ mod own_providers;
 mod own_pull_requests;
 mod own_questions;
 mod own_queues;
+mod own_ralph;
 mod own_sandboxes;
 mod own_schedules;
 mod own_skills;
