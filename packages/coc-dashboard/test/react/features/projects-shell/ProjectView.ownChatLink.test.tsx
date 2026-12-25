@@ -23,6 +23,9 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
         return <div data-testid={`mock-chat-detail-${props.taskId}`} />;
     },
 }));
+vi.mock('../../../../src/react/features/chat/NewChatArea', () => ({
+    NewChatArea: () => <div data-testid="mock-new-chat-area" />,
+}));
 const getRepoGroup = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
