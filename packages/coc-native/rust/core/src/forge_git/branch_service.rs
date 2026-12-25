@@ -426,7 +426,13 @@ impl<'a> BranchService<'a> {
         let invocation =
             git_invocation(&self.route, &self.repo_root, &args, LONG_OPERATION_TIMEOUT_MS, extra)
                 .map_err(|error| error.to_string())?;
-        self.spawner.run_continue(&invocation)
+        self.spawner.run(&invocation).map_err(|error| {
+            if error.stderr.trim().is_empty() && !error.stdout.trim().is_empty() {
+                format!("{}{}", error, error.stdout.trim())
+            } else {
+                error.to_string()
+            }
+        })
     }
 
     /// `runNetworkGit`: adds the registered network credentials.

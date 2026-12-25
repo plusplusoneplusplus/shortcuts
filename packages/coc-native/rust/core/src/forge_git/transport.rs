@@ -76,11 +76,6 @@ pub struct Invocation {
 pub trait Spawner: Send + Sync {
     fn run(&self, invocation: &Invocation) -> Result<String, GitError>;
 
-    /// Continue operations can report failure details on stdout.
-    fn run_continue(&self, invocation: &Invocation) -> Result<String, String> {
-        self.run(invocation).map_err(|error| error.to_string())
-    }
-
     /// Patch text retains the CR in a final content line.
     fn run_patch(&self, invocation: &Invocation) -> Result<String, GitError> {
         self.run(invocation)
@@ -107,53 +102,6 @@ impl Spawner for ProcessSpawner {
                 &invocation.options,
             ),
         }
-    }
-
-    fn run_continue(&self, invocation: &Invocation) -> Result<String, String> {
-        let mut args = Vec::new();
-        if let Some(root) = &invocation.repo_root {
-            args.extend(["-C".to_owned(), root.to_string_lossy().into_owned()]);
-        }
-        args.extend(invocation.argv.iter().cloned());
-        let options = coc_base::exec::ExecOptions {
-            timeout: std::time::Duration::from_millis(invocation.options.timeout_ms),
-            max_buffer: invocation.options.max_buffer_bytes,
-            cwd: invocation.options.cwd.as_ref().map(|path| path.to_string_lossy().into_owned()),
-            env: invocation.options.env.iter().cloned().collect(),
-        };
-        let command = format!("git {} failed: ", invocation.error_args.join(" "));
-        std::thread::scope(|scope| {
-            scope
-                .spawn(|| {
-                    let runtime = tokio::runtime::Builder::new_current_thread()
-                        .enable_all()
-                        .build()
-                        .map_err(|error| format!("{command}{error}"))?;
-                    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-                    match runtime.block_on(coc_base::exec::exec_file(
-                        &invocation.program,
-                        &args,
-                        &options,
-                    )) {
-                        Ok(output) => {
-                            let text = output.stdout.strip_suffix('\n').unwrap_or(&output.stdout);
-                            Ok(text.strip_suffix('\r').unwrap_or(text).to_owned())
-                        }
-                        Err(error) => {
-                            let detail = if !error.stderr.trim().is_empty() {
-                                error.stderr.trim()
-                            } else if error.exit_code.is_some() {
-                                error.stdout.trim()
-                            } else {
-                                &error.message
-                            };
-                            Err(format!("{command}{detail}"))
-                        }
-                    }
-                })
-                .join()
-                .map_err(|_| format!("{command}Git process worker failed"))?
-        })
     }
 
     fn run_patch(&self, invocation: &Invocation) -> Result<String, GitError> {

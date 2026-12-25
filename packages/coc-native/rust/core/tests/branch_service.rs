@@ -49,14 +49,17 @@ fn stdout_failure_details_are_only_used_for_continue_operations() {
         git_invocation(&Route::Host, dir.path().to_str().unwrap(), &args, 30_000, vec![]).unwrap();
     let ordinary = ProcessSpawner.run(&invocation).unwrap_err().to_string();
     assert_eq!(ordinary.trim_end(), "git diff --no-index -- one two failed:");
-    let continued = ProcessSpawner.run_continue(&invocation).unwrap_err();
-    assert!(continued.contains("diff --git"), "{continued}");
+    let error = ProcessSpawner.run(&invocation).unwrap_err();
+    assert!(error.stderr.is_empty());
+    assert!(error.stdout.contains("diff --git"), "{}", error.stdout);
+    assert_eq!(error.to_string().trim_end(), "git diff --no-index -- one two failed:");
 
     let args = ["rev-parse", "--verify", "invalid-revision"].map(str::to_owned);
     let invocation =
         git_invocation(&Route::Host, dir.path().to_str().unwrap(), &args, 30_000, vec![]).unwrap();
-    let error = ProcessSpawner.run_continue(&invocation).unwrap_err();
-    assert!(error.contains("fatal:"), "{error}");
+    let error = ProcessSpawner.run(&invocation).unwrap_err();
+    assert!(!error.stderr.is_empty());
+    assert!(error.stdout.is_empty());
 }
 
 fn replace_all(text: &str, open: &str, f: impl Fn(&str) -> String) -> String {
