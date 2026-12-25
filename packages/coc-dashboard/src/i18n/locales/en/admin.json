@@ -118,8 +118,6 @@
     "installOrEnableADispatcherSkill": "Install or enable a dispatcher skill in this workspace first.",
     "refreshLabelList": "Refresh {{label}} list",
     "refreshSkills": "Refresh skills",
-    "scrollTabsLeft": "Scroll tabs left",
-    "scrollTabsRight": "Scroll tabs right",
     "unableToLoadWorkspacesFromThe": "Unable to load workspaces from the configured machine. Retry before selecting a target.",
     "loadingWorkspaces": "Loading workspaces...",
     "selectALocalWorkspaceOrProject": "Select a local workspace or project",

@@ -117,8 +117,6 @@
     "installOrEnableADispatcherSkill": "请先在此工作区安装或启用调度技能。",
     "refreshLabelList": "刷新{{label}}列表",
     "refreshSkills": "刷新技能",
-    "scrollTabsLeft": "向左滚动标签页",
-    "scrollTabsRight": "向右滚动标签页",
     "unableToLoadWorkspacesFromThe": "无法从所配置的机器加载工作区。选择目标前请重试。",
     "loadingWorkspaces": "正在加载工作区...",
     "selectALocalWorkspaceOrProject": "选择本地工作区或项目",

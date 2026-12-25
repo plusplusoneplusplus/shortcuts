@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serializeBrowserAnnotations, type BrowserAnnotationComment } from '../src/browser-annotation-payload';
+import { serializeBrowserAnnotations, type BrowserAnnotationComment } from '@plusplusoneplusplus/coc-native';
 
 function annotation(number = 1): BrowserAnnotationComment {
     return {

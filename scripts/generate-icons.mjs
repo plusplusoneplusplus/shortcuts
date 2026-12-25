@@ -49,7 +49,7 @@ mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'coc-icon.svg'), svg);
 console.log('Wrote coc-icon.svg');
 
-const sizes = [16, 32, 48, 128, 256, 512];
+const sizes = [256, 512];
 const svgBuf = Buffer.from(svg);
 
 for (const size of sizes) {

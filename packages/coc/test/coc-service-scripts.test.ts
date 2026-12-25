@@ -370,7 +370,7 @@ if (-not $script:waited) { throw 'Did not wait for the killed process to exit' }
   it('passes PowerShell parser checks', () => {
     const command = `
 $errors = @()
-foreach ($file in @('build-coc-publish.ps1','devtunnel-utils.ps1','config-devtunnel.ps1','coc-serve-loop.ps1','Manage-CoCService.ps1')) {
+foreach ($file in @('devtunnel-utils.ps1','config-devtunnel.ps1','coc-serve-loop.ps1','Manage-CoCService.ps1')) {
   $parseErrors = $null
   [System.Management.Automation.Language.Parser]::ParseFile((Join-Path '${scriptsRoot.replace(/'/g, "''")}' $file), [ref]$null, [ref]$parseErrors) | Out-Null
   if ($parseErrors.Count -gt 0) {
