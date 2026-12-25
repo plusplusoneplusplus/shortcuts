@@ -95,6 +95,7 @@
     "expandLabel": "Expand {{label}}",
     "collapseLabel": "Collapse {{label}}",
     "backToGitLabelList": "Back to {{gitLabel}} list",
+    "backToChanges": "Back to changes",
     "back": "← Back",
     "workspacePane": "Workspace pane",
     "keepSidebarOpen": "Keep sidebar open",

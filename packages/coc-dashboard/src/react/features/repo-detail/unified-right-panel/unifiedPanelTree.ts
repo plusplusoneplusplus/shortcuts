@@ -1,8 +1,8 @@
 /**
  * unifiedPanelTree — the file-tree column's own state: one open bit and one width per panel scope.
  *
- * The tree is a *panel-level* affordance, not a tab and not a per-tab setting. It stays put across tab switches, chat
- * switches, collapse/reopen, and reload, and it renders for every tab kind — including no tabs at all. That is
+ * The tree is a *panel-level* affordance, not a tab. Its preference stays put across tab switches, chat switches,
+ * collapse/reopen, and reload; Git temporarily starts with Explorer hidden. It can render with no tabs at all. That is
  * exactly the lifetime `unifiedPanelStore` already gives the tab set, so this module copies its shape: one
  * localStorage entry per panel workspace, read through `useSyncExternalStore`, snapshots cached by raw string so an
  * unchanged store hands back a referentially stable value.
