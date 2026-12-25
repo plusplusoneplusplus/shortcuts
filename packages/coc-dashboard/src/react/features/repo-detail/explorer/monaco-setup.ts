@@ -5,9 +5,9 @@
  * the language-server pieces. Must be imported before any Monaco editor components mount.
  */
 import * as monaco from 'monaco-editor';
-import 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js';
-import { conf as tsConf, language as tsLanguage } from 'monaco-editor/esm/vs/basic-languages/typescript/typescript.js';
-import { conf as jsConf, language as jsLanguage } from 'monaco-editor/esm/vs/basic-languages/javascript/javascript.js';
+import 'monaco-editor/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js';
+import { conf as tsConf, language as tsLanguage } from 'monaco-editor/languages/definitions/typescript/typescript.js';
+import { conf as jsConf, language as jsLanguage } from 'monaco-editor/languages/definitions/javascript/javascript.js';
 import { registerShadowLanguages, type ShadowMonaco } from '../../language-servers/shadowLanguage';
 import { installLanguageEditorOpener, type NavigationMonaco } from '../../language-servers/editorNavigation';
 import { installSemanticTokenThemes, type SemanticThemeMonaco } from '../../language-servers/semanticTokens';

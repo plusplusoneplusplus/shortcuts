@@ -987,7 +987,7 @@ jobs:
     if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
     needs: [coc-native-linux, changes, build-server]
     container:
-      image: mcr.microsoft.com/playwright:v1.61.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
     timeout-minutes: 15
     strategy:
@@ -1059,7 +1059,7 @@ jobs:
     if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     needs: [coc-native-linux, build-server]
     container:
-      image: mcr.microsoft.com/playwright:v1.61.1-noble
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
       options: --ipc=host
     timeout-minutes: 15
     env:
