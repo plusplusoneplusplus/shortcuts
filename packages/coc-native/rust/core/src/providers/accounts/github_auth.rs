@@ -67,7 +67,7 @@ pub fn direct_fetch() -> AccountsFetch {
 
 fn fetch_with(client: reqwest::ClientBuilder) -> AccountsFetch {
     // GitHub refuses requests that name no user agent.
-    let client = client.user_agent(crate::github::request::default_user_agent()).build().ok();
+    let client = client.user_agent("coc").build().ok();
     Arc::new(move |request: FetchRequest| {
         let client = client.clone();
         Box::pin(async move {
