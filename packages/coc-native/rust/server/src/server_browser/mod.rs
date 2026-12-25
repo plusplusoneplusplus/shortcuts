@@ -241,10 +241,7 @@ impl ServerBrowser {
                 Ok(update) => update,
                 Err(error) => return error,
             };
-            let on = |key: &str| update.prop(key) == Js::Bool(true);
-            let enabled = on("enabled");
-            let settings =
-                Settings { enabled, sharing: on("sharing"), apps: enabled && on("apps") };
+            let settings = Settings::of(&update);
             self.apps.turn(settings.apps);
             self.viewers.apply(settings);
             if !settings.enabled {
@@ -280,7 +277,11 @@ impl ServerBrowser {
     /// Runs the agent's `app_preview` tool on its chat's app.
     pub async fn app(&self, context: &Js, args: &Js) -> Result<Js, String> {
         let field = |key: &str| text(context, key).unwrap_or_default();
-        self.apps.tool(&chat_key(field("workspaceId"), field("processId")), args).await
+        let (workspace, process) = (field("workspaceId"), field("processId"));
+        if !self.apps.is_on() {
+            self.viewers.latest(workspace, process).await?;
+        }
+        self.apps.tool(&chat_key(workspace, process), args).await
     }
 
     /// Closes a deleted chat's tabs, stops its app and forgets what its pages stored.

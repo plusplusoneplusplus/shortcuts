@@ -105,26 +105,29 @@ impl OwnBrowser {
         Some(lines)
     }
 
-    /// `browser-chat`: whether a chat is of a workspace, and the folder its app
-    /// runs in until the chat is done.
+    /// `browser-chat`: whether a chat is of a workspace, the folder its app runs
+    /// in until the chat is done, and the browser's settings now.
     pub async fn chat(&self, body: &Value, root: Option<String>) -> Result<Value, String> {
         let [workspace, chat] = ["workspaceId", "processId"].map(|key| body[key].as_str());
         let (Some(workspace), Some(chat)) = (workspace, chat) else {
             return Err("workspaceId and processId are required".into());
         };
         let chats = self.chats.as_ref().ok_or("the chats are in the chat database")?;
-        let Some(record) = record(chats, chat.to_owned()).await? else {
-            return Ok(json!({ "known": false }));
-        };
+        let settings = self.settings.as_ref().and_then(LiveConfig::snapshot);
+        let settings = settings.map(|settings| browser_settings(&settings.config));
+        let unknown = json!({ "known": false, "settings": settings });
+        let Some(record) = record(chats, chat.to_owned()).await? else { return Ok(unknown) };
         let metadata = record.prop("metadata");
         if metadata.prop("workspaceId") != Js::str(workspace) {
-            return Ok(json!({ "known": false }));
+            return Ok(unknown);
         }
         let resolved = metadata.prop("threadResolution").prop("resolved") == Js::Bool(true);
         let done = resolved || record.prop("archived") == Js::Bool(true);
         let own = record.prop("workingDirectory");
         let folder = if own.is_nullish() { root } else { Some(own.js_string()) };
-        let mut answer = json!({ "known": true, "done": done, "dataDir": self.data_dir });
+        let mut answer = json!({
+            "known": true, "done": done, "dataDir": self.data_dir, "settings": settings,
+        });
         if let Some(folder) = folder {
             answer["folder"] = json!(folder);
         }

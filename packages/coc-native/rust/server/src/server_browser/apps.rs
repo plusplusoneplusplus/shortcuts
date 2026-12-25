@@ -292,7 +292,7 @@ impl Apps {
         }
     }
 
-    fn is_on(&self) -> bool {
+    pub fn is_on(&self) -> bool {
         self.on.load(Ordering::SeqCst)
     }
 
