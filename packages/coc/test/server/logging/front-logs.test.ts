@@ -2,12 +2,12 @@ import { create } from '@bufbuild/protobuf';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogLevel, WatchLogsRequestSchema } from '@plusplusoneplusplus/coc-api';
 import { handOverLogs, watchFrontLogs } from '../../../src/server/logging/front-logs';
-import { captureEntry, clearLogBuffer, getLogHistory, setLogKeeper, type LogEntry } from '../../../src/server/logging/server-log-capture';
+import { captureEntry, setLogKeeper, type LogEntry } from '../../../src/server/logging/server-log-capture';
 
 const entry = (msg: string): LogEntry => ({ ts: '2026-01-02T03:04:05.000Z', level: 'warn', msg, component: 'http', status: 404 });
 
 describe('the log lines coc-server keeps', () => {
-    beforeEach(() => { vi.useFakeTimers(); clearLogBuffer(); });
+    beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { setLogKeeper(undefined); vi.useRealTimers(); vi.restoreAllMocks(); });
 
     it('hands over the lines from before the start and every later one, in order', async () => {
@@ -26,7 +26,6 @@ describe('the log lines coc-server keeps', () => {
             [expect.objectContaining({ message: 'early', level: 'LOG_LEVEL_WARN', component: 'http', fields: { status: 404 } }), expect.objectContaining({ message: 'next' })],
             [expect.objectContaining({ message: 'while sending' })],
         ]);
-        expect(getLogHistory()).toEqual([]);
     });
 
     it('says once that lines were lost, and goes on', async () => {

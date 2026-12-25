@@ -42,7 +42,8 @@ describe.each(conformanceTargets())('Accounts and MCP sign-ins ($name)', (factor
         await expectCode(settings.deleteAccountSignIn({ id: 'sign-in-unknown' }), Code.NotFound);
     });
 
-    it('lists MCP sign-ins and refuses bad ones', async () => {
+    // Only coc-server has these; the refusal of a Node server without it is in mcp-oauth-feature-gate-startup.test.ts.
+    it.skipIf(factory.name === 'node server')('lists MCP sign-ins and refuses bad ones', async () => {
         const ext = t.client(ExtensionService);
         const { requests } = await ext.listMcpAuthRequests({ status: McpAuthStatus.PENDING });
         if (t.isolated) {expect(requests).toEqual([]);}

@@ -1,8 +1,8 @@
-//! The sign-ins to MCP servers that somebody still has to finish, in memory
-//! (`COC_STORE_OWNER_MCP_SIGN_INS=server`); for `node` they are in coc's
-//! `server/mcp-oauth`. ExtensionService's sign-in calls (`services/mcp_auth.rs`)
+//! The sign-ins to MCP servers that somebody still has to finish, in memory.
+//! Only this process keeps them. ExtensionService's sign-in calls (`services/mcp_auth.rs`)
 //! work on them. [`login`] starts one through Copilot's CLI, and [`teams`] one
 //! to the Microsoft Teams server with CoC's own account.
+//! [`refresh`] keeps Copilot's sign-ins alive.
 //!
 //! Node works on them too (`mcp_sign_ins/add`, `get`, `list`, `resolve`,
 //! `remove`, `clear`): a chat turn it runs reports that a server wants a
@@ -24,6 +24,7 @@ use serde_json::{json, Value};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 
 pub mod login;
+pub(crate) mod refresh;
 pub(crate) mod session;
 pub mod teams;
 

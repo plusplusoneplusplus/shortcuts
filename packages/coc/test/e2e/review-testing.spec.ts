@@ -64,7 +64,21 @@ test('finds the past bugs of a repo and shows how the reviewers did on them', as
             } };
         };
         await page.route('**/rpc/coc.v1.ReviewTestingService/StartReviewTest', route => route.fulfill({ json: answer(false) }));
-        await page.route('**/rpc/coc.v1.ReviewTestingService/GetReviewTest', route => (cases ? route.fulfill({ json: answer(++reads > 0) }) : route.fallback()));
+        let ruleTest: any;
+        await page.route('**/rpc/coc.v1.ReviewTestingService/GetReviewTest', route => (cases ? route.fulfill({ json: { ...answer(++reads > 0), ruleTest } }) : route.fallback()));
+        await page.route('**/rpc/coc.v1.ReviewTestingService/StartReviewRuleTest', route => {
+            const score = { reviewer: { provider: 'codex' }, bugs: 9, cleanPullRequests: 9, seconds: 95 };
+            ruleTest = {
+                state: 'REVIEW_TEST_STATE_DONE', doneReviews: 18, totalReviews: 18, learnedFrom: [cases.bugs[1]],
+                rules: ['When data is cached, check what makes it old; otherwise users keep seeing names that are gone.', 'When a request is retried, check that the server can tell the second one from the first.'],
+                before: { ...score, caughtBugs: 1 }, after: { ...score, caughtBugs: 8, falseAlarms: 2, isClearlyBest: true },
+            };
+            return route.fulfill({ json: { ruleTest } });
+        });
+        await page.route('**/rpc/coc.v1.ReviewTestingService/CreateReviewRulesPullRequest', route => {
+            ruleTest = { ...ruleTest, pullRequestUrl: 'https://github.com/acme/app/pull/7' };
+            return route.fulfill({ json: { ruleTest } });
+        });
 
         await gotoWorkspace(page, serverUrl, repoId);
         await openPrPanel(page);
@@ -86,10 +100,18 @@ test('finds the past bugs of a repo and shows how the reviewers did on them', as
         await page.getByTestId('review-testing-change').first().locator('summary').click();
         await expect(page.getByText('A slow upload is sent a second time.')).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('results.png') });
+        await page.getByTestId('review-testing-change').first().locator('summary').click();
+        await page.getByTestId('review-testing-suggest').click();
+        await expect(page.getByTestId('review-testing-rules-verdict')).toHaveText('The rules clearly help.');
+        await expect(page.getByTestId('review-testing-rule')).toHaveCount(2);
+        await page.getByTestId('review-testing-rules').screenshot({ path: testInfo.outputPath('rules.png') });
+        await page.getByTestId('review-testing-open-rules').click();
+        await expect(page.getByRole('link', { name: 'View pull request' })).toBeVisible();
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
         await expect(page.getByTestId('review-testing-verdict')).toBeVisible();
         await page.screenshot({ path: testInfo.outputPath('phone.png') });
+        await page.getByTestId('review-testing-rules').screenshot({ path: testInfo.outputPath('phone-rules.png') });
     } finally {
         safeRmSync(dir);
     }

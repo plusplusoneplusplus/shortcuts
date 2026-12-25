@@ -165,10 +165,13 @@ async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
     let asked = std::mem::take(&mut *seen.lock().unwrap());
     assert_eq!(asked, ["/rpc/coc.v1.GitService/GetStatus"; 8]);
 
-    // Notes, patch export and unknown repos are Node's to answer.
-    for body in [r#"{"repoId":"r","notes":true}"#, r#"{"repoId":"r","formatPatch":{}}"#] {
-        assert_eq!(call(&registry, "Diff", body).await, Answer::Decline);
-    }
+    let no_commits = call(&registry, "Diff", r#"{"repoId":"r","formatPatch":{}}"#).await;
+    let Answer::Error(error) = no_commits else { panic!("not refused: {no_commits:?}") };
+    assert_eq!(error.message, "format_patch.shas is required");
+
+    // Notes and unknown repos are Node's to answer.
+    let notes = r#"{"repoId":"r","notes":true}"#;
+    assert_eq!(call(&registry, "Diff", notes).await, Answer::Decline);
     for part in ["notes", "notesMirror"] {
         let body = format!(r#"{{"repoId":"r","{part}":true}}"#);
         assert_eq!(call(&registry, "GetStatus", &body).await, Answer::Decline);

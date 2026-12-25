@@ -15,11 +15,11 @@ import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { useToast } from '../../../ui/Toast';
 import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../../repo-detail/WorkspaceDockToggle';
 import { chatCommitPanelTarget, openPanelGitCommit } from '../../repo-detail/unified-right-panel/panelGitCommit';
-import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, resolveChatFileLink } from '../../repo-detail/unified-right-panel/resolveChatFileLink';
+import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, resolveChatFileLink, type ShowPanelExplorerDetail } from '../../repo-detail/unified-right-panel/resolveChatFileLink';
 import { whisperDiffTabInput } from '../../repo-detail/unified-right-panel/unifiedDiffSources';
 import { useUnifiedPanelHostForChat } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openUnifiedPanelTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';
-import { useUnifiedPanelTree } from '../../repo-detail/unified-right-panel/unifiedPanelTree';
+import { useGitExplorerState, useUnifiedPanelTree } from '../../repo-detail/unified-right-panel/unifiedPanelTree';
 import type { ChatCommitOpener } from '../conversation/chatCommitOpener';
 import type { WhisperDiffOpenContext } from '../conversation/tool-calls/WhisperCollapsedGroup';
 import { deriveOpenCanvasMemory, type OpenCanvasMemory } from '../openCanvasMemory';
@@ -344,19 +344,19 @@ export function useChatSidePanels({ taskId, workspaceId, sourceSelectionId, canv
     // Outside that host, keep the source-canvas tree for mobile and embedded chats.
     const explorerDock = useWorkspaceDockToggle(unifiedPanelHost?.workspaceId ?? '');
     const explorerTree = useUnifiedPanelTree(unifiedPanelHost?.workspaceId ?? '');
+    const gitExplorer = useGitExplorerState(unifiedPanelHost?.workspaceId ?? '');
     const sourceExplorerOpen = sourceCanvas.isOpen && sourceCanvasFileRef?.kind === 'dir';
     const panelCoversChat = isMobile || !!unifiedPanelHost?.covers;
     const explorerOpen = unifiedPanelHost
-        ? !panelCoversChat && explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
+        ? !panelCoversChat && explorerDock.isOpen && explorerDock.mode === 'explorer'
+            && (gitExplorer.active ? gitExplorer.open : explorerTree.state.open)
         : sourceExplorerOpen;
     const canOpenExplorer = !!workspaceId;
     const handleToggleExplorer = useCallback(() => {
         if (unifiedPanelHost) {
-            // A panel that covers the chat is closed whenever this button is on screen.
-            if (panelCoversChat) {
-                window.dispatchEvent(new CustomEvent(SHOW_PANEL_EXPLORER_EVENT, { detail: { workspaceId: unifiedPanelHost.workspaceId } }));
-                return;
-            }
+            const detail: ShowPanelExplorerDetail = { workspaceId: unifiedPanelHost.workspaceId, toggle: !panelCoversChat };
+            window.dispatchEvent(new CustomEvent(SHOW_PANEL_EXPLORER_EVENT, { detail }));
+            if (detail.handled) return;
             if (explorerOpen) {
                 explorerTree.setOpen(false);
             } else {

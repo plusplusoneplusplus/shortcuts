@@ -11,7 +11,7 @@ import { damagedFrames, invalidAddresses, rawRequest, resetUpgrade, sendDamagedF
 import { rustFrontUnavailable, startRustFront } from './targets';
 
 async function startNodeServer(dataDir: string): Promise<{ url: string; close(): Promise<void> }> {
-    // Use built Node code: Vitest cannot load the terminal's dynamic require.
+    // A process of its own, so that a crash shows.
     const child = spawn(process.execPath, ['-e', `
         const { createExecutionServer } = require(process.argv[1]);
         createExecutionServer({
@@ -154,7 +154,6 @@ describe('malformed addresses on real servers', () => {
             server = await startNodeServer(dir);
             await checkAddresses(server.url);
             await checkFrames(server.url);
-            await checkTerminalMessages(server.url, dir);
         } finally {
             await server?.close();
             fs.rmSync(dir, { recursive: true, force: true });

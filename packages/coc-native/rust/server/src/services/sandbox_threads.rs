@@ -215,8 +215,8 @@ fn made_for(
 }
 
 /// The project's threads when no Node server runs, newest first, and whether
-/// one of them moved on. Nobody is notified of a chat on another server, and
-/// the state of a pull request that a sandbox no longer tracks is not read.
+/// one of them moved on. Nobody is notified of what is listed here, and the
+/// state of a pull request that a sandbox no longer tracks is not read.
 pub async fn own_threads(
     chats: &ChatDatabase,
     starts: &ThreadStarts,

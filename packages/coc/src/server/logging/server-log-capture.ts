@@ -1,10 +1,7 @@
 /**
- * In-process ring buffer + EventEmitter for live server log streaming.
- * All coc-server log calls are captured here so ServerService.WatchLogs
- * can serve live entries and history without requiring a log file.
+ * Every log call of this server passes here on its way to coc-server, which
+ * keeps the recent lines and answers ServerService.WatchLogs (`front-logs.ts`).
  */
-
-import { EventEmitter } from 'events';
 
 // ============================================================================
 // Types
@@ -26,33 +23,9 @@ export interface LogEntry {
     [key: string]: unknown;
 }
 
-export interface LogHistoryOptions {
-    /** Minimum level to include (default: 'trace' = all) */
-    level?: LogLevel;
-    /** Only include entries from this component */
-    component?: string;
-    /** Only include entries from this AI session */
-    sessionId?: string;
-    /** Return at most this many entries newest-first (default: 200, max: 1000) */
-    limit?: number;
-    /** Return only entries with ts < this ISO timestamp */
-    before?: string;
-    /** Free-text search (case-insensitive match on msg + component + sessionId) */
-    search?: string;
-}
-
 // ============================================================================
 // Level utilities
 // ============================================================================
-
-const LEVEL_NUM: Record<LogLevel, number> = {
-    trace: 10,
-    debug: 20,
-    info: 30,
-    warn: 40,
-    error: 50,
-    fatal: 60,
-};
 
 const NUM_LEVEL: Record<number, LogLevel> = {
     10: 'trace',
@@ -63,99 +36,33 @@ const NUM_LEVEL: Record<number, LogLevel> = {
     60: 'fatal',
 };
 
-export function levelToNum(level: LogLevel): number {
-    return LEVEL_NUM[level] ?? 30;
-}
-
 export function numToLevel(num: number): LogLevel {
     return NUM_LEVEL[num] ?? 'info';
 }
 
 // ============================================================================
-// Ring Buffer
+// Capture
 // ============================================================================
 
-const MAX_BUFFER = 1000;
-const buffer: LogEntry[] = [];
-
-// ============================================================================
-// EventEmitter
-// ============================================================================
-
-const emitter = new EventEmitter();
-emitter.setMaxListeners(200);
-
-// ============================================================================
-// Public API
-// ============================================================================
-
+/** Most lines kept from before the hand-over; the oldest go first. */
+const MAX_EARLY = 1000;
+const early: LogEntry[] = [];
 let keeper: ((entry: LogEntry) => void) | undefined;
 
-/**
- * From now on `keep` gets every entry instead of this buffer, starting with
- * those already here. `undefined` goes back to the buffer.
- */
+/** From now on `keep` gets every entry, starting with those from before; `undefined` ends that. */
 export function setLogKeeper(keep: ((entry: LogEntry) => void) | undefined): void {
     keeper = keep;
-    if (keep) {buffer.splice(0).forEach(keep);}
+    if (keep) {early.splice(0).forEach(keep);}
 }
 
-/**
- * Append a structured log entry to the ring buffer and emit it to live SSE clients.
- * Called by the server-logger proxy wrapper.
- */
+/** Pass on one log entry. Called by the server-logger proxy wrapper. */
 export function captureEntry(entry: LogEntry): void {
     if (keeper) {
         keeper(entry);
         return;
     }
-    buffer.push(entry);
-    if (buffer.length > MAX_BUFFER) {
-        buffer.shift();
-    }
-    emitter.emit('log-entry', entry);
-}
-
-/**
- * Return buffered log entries (newest-last order) with optional filtering.
- * The returned array is always a shallow copy.
- */
-export function getLogHistory(opts: LogHistoryOptions = {}): LogEntry[] {
-    const minLevel = opts.level ? levelToNum(opts.level) : 0;
-    const limit = Math.min(opts.limit ?? 200, 1000);
-    const beforeMs = opts.before ? Date.parse(opts.before) : Infinity;
-    const search = opts.search?.toLowerCase();
-
-    // Filter newest-first
-    const results: LogEntry[] = [];
-    for (let i = buffer.length - 1; i >= 0 && results.length < limit; i--) {
-        const e = buffer[i];
-        if (levelToNum(e.level) < minLevel) continue;
-        if (opts.component && e.component !== opts.component) continue;
-        if (opts.sessionId && e.sessionId !== opts.sessionId) continue;
-        const entryMs = Date.parse(e.ts);
-        if (entryMs >= beforeMs) continue;
-        if (search) {
-            const hay = (e.msg + ' ' + (e.component ?? '') + ' ' + (e.sessionId ?? '')).toLowerCase();
-            if (!hay.includes(search)) continue;
-        }
-        results.push(e);
-    }
-    return results;
-}
-
-/**
- * Subscribers listen for 'log-entry' events with LogEntry payloads.
- */
-export function getLogEmitter(): EventEmitter {
-    return emitter;
-}
-
-/**
- * Clear the in-memory ring buffer (does not delete any log files).
- */
-export function clearLogBuffer(): void {
-    buffer.splice(0, buffer.length);
+    early.push(entry);
+    if (early.length > MAX_EARLY) {early.shift();}
 }
 
 /**

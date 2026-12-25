@@ -221,6 +221,7 @@ async fn pulls_the_repos_that_want_it_and_follows_their_preferences() {
         prefer(id, true, 30);
         write(&state(id), json!({"lastRunAt": "2026-01-01T00:00:00.000Z", "outcome": "success"}));
     }
+
     prefer("off", false, 30);
     prefer("new", true, 45);
     let listed = ["clean", "dirty", "off", "new"]
@@ -297,4 +298,119 @@ async fn pulls_the_repos_that_want_it_and_follows_their_preferences() {
     *repos.lock().unwrap() = json!([]);
     changed("new").await;
     assert_eq!(next("new").await, Value::Null);
+}
+
+#[tokio::test]
+async fn auto_pull_updates_an_initialized_submodule() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let data = root.join("data");
+    let sub_remote = root.join("sub-remote");
+    let sub_source = root.join("sub-source");
+    let source = root.join("source");
+    let work = root.join("work");
+    let offline = root.join("offline");
+    let name = "libs/sdk";
+    git(root, &["init", "-q", "--bare", "-b", "main", "sub-remote"]);
+    git(root, &["clone", "-q", "sub-remote", "sub-source"]);
+    std::fs::write(sub_source.join("tracked.txt"), "one").unwrap();
+    git(&sub_source, &["add", "tracked.txt"]);
+    git(&sub_source, &["-c", "commit.gpgsign=false", "commit", "-qm", "first"]);
+    git(&sub_source, &["push", "-q", "-u", "origin", "main"]);
+
+    git(root, &["init", "-q", "--bare", "-b", "main", "remote"]);
+    git(root, &["clone", "-q", "remote", "source"]);
+    git(
+        &source,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            sub_remote.to_str().unwrap(),
+            name,
+        ],
+    );
+    git(&source, &["-c", "commit.gpgsign=false", "commit", "-qm", "add submodule"]);
+    git(&source, &["push", "-q", "-u", "origin", "main"]);
+    git(root, &["clone", "-q", "remote", "work"]);
+    git(&work, &["-c", "protocol.file.allow=always", "submodule", "update", "--init", "--", name]);
+    git(root, &["clone", "-q", "remote", "offline"]);
+    git(
+        &offline,
+        &["-c", "protocol.file.allow=always", "submodule", "update", "--init", "--", name],
+    );
+    git(
+        &offline.join(name),
+        &["remote", "set-url", "origin", root.join("missing").to_str().unwrap()],
+    );
+
+    std::fs::write(sub_source.join("tracked.txt"), "two").unwrap();
+    git(&sub_source, &["-c", "commit.gpgsign=false", "commit", "-qam", "second"]);
+    git(&sub_source, &["push", "-q"]);
+    let source_sub = source.join(name);
+    git(&source_sub, &["fetch", "-q", "origin"]);
+    git(&source_sub, &["merge", "--ff-only", "origin/main"]);
+    git(&source, &["add", name]);
+    git(&source, &["-c", "commit.gpgsign=false", "commit", "-qm", "move submodule"]);
+    git(&source, &["push", "-q"]);
+    git(&work.join(name), &["fetch", "-q", "origin"]);
+
+    let state = data.join("repos/work/auto-pull-state.json");
+    write(
+        &data.join("repos/work/preferences.json"),
+        json!({"autoPull": {"enabled": true, "intervalMinutes": 30}}),
+    );
+    write(&state, json!({"lastRunAt": "2026-01-01T00:00:00.000Z", "outcome": "success"}));
+    let offline_state = data.join("repos/offline/auto-pull-state.json");
+    write(
+        &data.join("repos/offline/preferences.json"),
+        json!({"autoPull": {"enabled": true, "intervalMinutes": 30}}),
+    );
+    write(&offline_state, json!({"lastRunAt": "2026-01-01T00:00:00.000Z", "outcome": "success"}));
+    let repos = Arc::new(Mutex::new(json!([
+        {"id": "work", "rootPath": work.to_string_lossy()},
+        {"id": "offline", "rootPath": offline.to_string_lossy()}
+    ])));
+    let (node, _) = fake_node(&data, repos).await;
+    let owner = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owner).unwrap());
+    call(
+        &stores,
+        "mark_stale_running_jobs",
+        json!({"dataDir": data.to_string_lossy(), "maxJobs": 10, "input": r#"{"now":""}"#}),
+    )
+    .await;
+    stores
+        .auto_pull
+        .as_ref()
+        .unwrap()
+        .start(node, tokio_util::sync::CancellationToken::new())
+        .await;
+    for _ in 0..600 {
+        if read(&state)["lastRunAt"] != "2026-01-01T00:00:00.000Z"
+            && read(&offline_state)["lastRunAt"] != "2026-01-01T00:00:00.000Z"
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let result = read(&state);
+    assert_eq!(result["outcome"], "success", "{result}");
+    assert_ne!(result["lastRunAt"], "2026-01-01T00:00:00.000Z", "{result}");
+    assert_eq!(
+        git(&work.join(name), &["rev-parse", "HEAD"]),
+        git(&sub_source, &["rev-parse", "HEAD"])
+    );
+    assert!(git(&work, &["status", "--porcelain"]).is_empty());
+    let offline_result = read(&offline_state);
+    assert_eq!(offline_result["outcome"], "success", "{offline_result}");
+    assert_ne!(offline_result["lastRunAt"], "2026-01-01T00:00:00.000Z", "{offline_result}");
+    assert!(offline_result["message"].as_str().unwrap().contains(name), "{offline_result}");
+    let store = stores.git_ops.as_ref().unwrap().store().unwrap();
+    let job = store.call("get_latest", r#"{"workspaceId":"offline"}"#).unwrap();
+    let job: Value = serde_json::from_str(&job).unwrap();
+    assert_eq!(job["result"]["status"], "success", "{job}");
+    assert!(job["result"]["output"].as_str().unwrap().contains(name), "{job}");
 }

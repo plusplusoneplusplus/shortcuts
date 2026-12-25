@@ -10,7 +10,7 @@
 //! and could not tell this process what to forget.
 //!
 //! `Run` is in [`git_run`], and a repo's notes, while this front owns their
-//! commits and sync, in [`super::git_notes`]. Left to Node: patch export.
+//! commits and sync, in [`super::git_notes`].
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,7 +40,7 @@ use super::sandbox_reads::sandbox_record;
 use super::{failed, git_run, git_worktrees, page_offset, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::json::json_struct;
-use crate::rpc::{repo_root, repo_status};
+use crate::rpc::{repo_root, repo_status, Upstream};
 use crate::stores::GitOps;
 
 pub const SERVICE: &str = "GitService";
@@ -63,8 +63,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         });
     }
     registry.register_unary("coc.v1.GitService/Diff", {
-        let notes = notes.clone();
-        move |req| diff(node, notes.clone(), req)
+        let (node, notes) = (upstream.clone(), notes.clone());
+        move |req| diff(node.clone(), notes.clone(), req)
     });
     registry.register_unary("coc.v1.GitService/ListCommits", {
         let notes = notes.clone();
@@ -249,17 +249,17 @@ fn base_mode(base: i32) -> Json {
 }
 
 async fn diff(
-    node: SocketAddr,
+    node: Upstream,
     notes: Option<Notes>,
     req: DiffRequest,
 ) -> Result<DiffResponse, Answer> {
     if req.notes {
         return notes.ok_or(Answer::Decline)?.diff(req).await;
     }
-    if matches!(req.source, Some(Source::FormatPatch(_))) {
-        return Err(Answer::Decline);
+    if let Some(Source::FormatPatch(shas)) = req.source {
+        return git_run::patches::export(&node, req.repo_id, shas).await;
     }
-    let repo = Repo::find(node, req.repo_id).await?;
+    let repo = Repo::find(node.addr, req.repo_id).await?;
     let stage = match req.source {
         Some(Source::Stage(stage)) => match ChangeStage::try_from(stage) {
             Ok(ChangeStage::Staged) => "staged",

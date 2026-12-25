@@ -19,8 +19,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use tokio::time::Instant;
 
+use chrono::{DateTime, TimeDelta, Utc};
 use coc_native_core::agent_rules;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::shared_helpers;
 use serde_json::{json, Value};
 
 use crate::agent_catalog::{AgentCatalog, Asked, Launch, Models, Quota};
@@ -33,6 +35,11 @@ use crate::one_shot::{OneShots, Question, Reply, STUCK};
 use crate::own_pages::installed;
 use crate::services::sandbox_service::{blocking, read_records};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
+
+/// How long plan usage that was read is good for choosing an agent (coc's
+/// `AGENT_PROVIDERS_QUOTA_REFRESH_INTERVAL_MS`).
+const USAGE_AGE: TimeDelta = TimeDelta::minutes(5);
 
 /// `CLAUDE_AGENT_SDK_VERSION` of coc's `agents/claude-cli/query.ts`.
 const CLAUDE_VERSION: &str = "0.3.327";
@@ -100,6 +107,46 @@ impl OwnProviders {
             }
         }
         self.catalog.fresh_quota(asked).await
+    }
+
+    /// The agent of new chats and terminals by the rules of the settings (coc's
+    /// `resolveDefaultProvider` in `server/routes/index.ts`): `provider` and why
+    /// that one. The error is why there is none.
+    pub async fn pick(&self) -> Result<Value, String> {
+        let config = self.config()?;
+        if config.prop("features").prop("autoAgentProviderRouting") != Js::Bool(true) {
+            return Err(
+                "Auto provider routing requires features.autoAgentProviderRouting: true".into()
+            );
+        }
+        let usage = match self.catalog.known_quota().filter(is_recent) {
+            Some(usage) => usage,
+            None => self.usage().await?,
+        };
+        let mut available = json!({});
+        for id in ["copilot", "codex", "claude", "freehand"] {
+            let why = match self.enabled(id)? {
+                // Why Copilot does not start is the turn's to report.
+                true if id == "copilot" => None,
+                true => self.launch(id).and_then(|launch| launch).err(),
+                false => Some(format!("{} provider is disabled.", label(id)?)),
+            };
+            available[id] = json!({ "enabled": self.enabled(id)?, "available": why.is_none() });
+            if let Some(why) = why {
+                available[id]["reason"] = json!(why);
+            }
+        }
+        let rules = value(&config.prop("agentProviderRouting").prop("auto"));
+        let known =
+            json!({ "providerAvailability": available, "quotaData": usage, "quotaStale": false });
+        let picked = shared_helpers::pick_provider(&rules, &known);
+        if picked["provider"].is_string() {
+            return Ok(picked);
+        }
+        Err(match text(&picked["error"]) {
+            "" => "Auto provider routing did not select a provider.".to_owned(),
+            error => error.to_owned(),
+        })
     }
 
     /// `claude-cli`: the Claude Code to start, or the `error` that stops the turn.
@@ -263,6 +310,21 @@ impl OwnProviders {
         let launch = self.launch("copilot")?;
         let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
         Ok(json!({ "transport": "sdk", "launch": launch }))
+    }
+
+    /// `prompt-completion`: the default agent, and with `launch` how its tool
+    /// starts. No agent for Freehand, which only Node can ask.
+    pub fn completes_prompts(&self, launch: bool) -> Result<Value, String> {
+        let provider = known_provider(&self.config()?.prop("defaultProvider")).unwrap_or("copilot");
+        if provider == "freehand" {
+            return Ok(json!({}));
+        }
+        if !launch {
+            return Ok(json!({ "provider": provider }));
+        }
+        let launch = self.launch(provider)?;
+        let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+        Ok(json!({ "provider": provider, "launch": launch }))
     }
 
     /// The answer of `provider`'s model, outside any chat and with no tools of
@@ -438,6 +500,11 @@ fn arch() -> &'static str {
         "aarch64" => "arm64",
         other => other,
     }
+}
+
+fn is_recent(usage: &Quota) -> bool {
+    DateTime::parse_from_rfc3339(&usage.last_updated)
+        .is_ok_and(|read| Utc::now().signed_duration_since(read) < USAGE_AGE)
 }
 
 fn text(value: &Value) -> &str {

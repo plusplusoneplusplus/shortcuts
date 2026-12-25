@@ -35,6 +35,7 @@ export interface GitOperationRunnerDeps {
 export interface GitOperationOutcome {
     success: boolean;
     error?: string;
+    output?: string;
 }
 
 export interface StartGitOperationOptions {
@@ -126,8 +127,8 @@ export class GitOperationRunner {
         const reason = options.broadcastReason ?? op;
         void options.run()
             .then(
-                (result): { status: Exclude<GitOpStatus, 'running'>; error?: string } =>
-                    ({ status: result.success ? 'success' : 'failed', error: result.error }),
+                (result): { status: Exclude<GitOpStatus, 'running'>; error?: string; output?: string } =>
+                    ({ status: result.success ? 'success' : 'failed', error: result.error, output: result.output }),
                 (err): { status: Exclude<GitOpStatus, 'running'>; error?: string } =>
                     ({ status: 'failed', error: err instanceof Error ? err.message : 'Unknown error' }),
             )
@@ -153,6 +154,7 @@ export class GitOperationRunner {
         options: {
             status: Exclude<GitOpStatus, 'running'>;
             error?: string;
+            output?: string;
             invalidateCache?: boolean;
             broadcastReason: string;
         },
@@ -162,6 +164,7 @@ export class GitOperationRunner {
                 status: options.status,
                 finishedAt: new Date().toISOString(),
                 error: options.error,
+                output: options.output,
             });
         } finally {
             if (options.invalidateCache) this.invalidateCache(workspaceId);

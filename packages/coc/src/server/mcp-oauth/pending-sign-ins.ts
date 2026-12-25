@@ -1,14 +1,15 @@
 /**
- * Where the MCP sign-ins that wait for somebody are kept: this process's
- * {@link McpOauthManager}, or `coc-server` with
- * `COC_STORE_OWNER_MCP_SIGN_INS=server` (`rust/server/src/mcp_sign_ins.rs` in
- * coc-native). Callers await every answer, since `coc-server`'s come later.
+ * The MCP sign-ins that wait for somebody. `coc-server` keeps them
+ * (`rust/server/src/mcp_sign_ins.rs` in coc-native); a Node server without one
+ * refuses each call. Callers await every answer.
  */
+import type { ConnectError } from '@connectrpc/connect';
 import {
-    internalChannel, McpOauthManager, storeOwner,
-    type McpOauthManagerOptions, type PendingMcpOAuth, type PendingMcpOAuthStatus, type RegisterMcpOAuthInput,
+    internalChannel, storeOwner,
+    type PendingMcpOAuth, type PendingMcpOAuthStatus, type RegisterMcpOAuthInput,
 } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
+import { needsRustServer } from '../shared/needs-rust-server';
 
 type Later<T> = T | Promise<T>;
 
@@ -25,6 +26,8 @@ export interface PendingSignIns {
     resolve(id: string, status: 'completed' | 'failed', error?: string): Later<PendingMcpOAuth | undefined>;
     remove(id: string): Later<boolean>;
     clear(): void;
+    /** Why no sign-in can start here, asked before anything is done for one. */
+    readonly refusal?: ConnectError;
 }
 
 /** An entry as `coc-server` answers it: null for what is not set. */
@@ -49,8 +52,11 @@ const frontSignIns: PendingSignIns = {
     },
 };
 
-export const frontKeepsSignIns = (): boolean => storeOwner('mcp_sign_ins') === 'server';
-
-export function pendingSignIns(options: McpOauthManagerOptions = {}): PendingSignIns {
-    return frontKeepsSignIns() ? frontSignIns : new McpOauthManager(options);
+/** The sign-ins of a Node server without coc-server. */
+export function missingSignIns(): PendingSignIns {
+    const refusal = needsRustServer('MCP sign-ins need');
+    const refuse = async (): Promise<never> => { throw refusal; };
+    return { refusal, addPending: refuse, getPending: refuse, listPending: refuse, resolve: refuse, remove: refuse, clear() {} };
 }
+
+export const pendingSignIns = (): PendingSignIns => storeOwner('mcp_sign_ins') === 'server' ? frontSignIns : missingSignIns();

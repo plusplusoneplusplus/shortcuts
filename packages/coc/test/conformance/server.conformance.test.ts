@@ -32,7 +32,10 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
 
     const codeOf = (work: Promise<unknown>) => work.then(() => undefined, (err: unknown) => ConnectError.from(err).code);
 
-    it('describes voice dictation and rejects unknown models', async () => {
+    // Only coc-server has these; the refusals of a Node server without it are in voice-rpc.test.ts and terminal-rpc.test.ts.
+    const inCocServer = it.skipIf(factory.name === 'node server');
+
+    inCocServer('describes voice dictation and rejects unknown models', async () => {
         const client = t.client(ServerService);
         const voice = (await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice;
         expect(['whisper-cpp', 'foundry-local']).toContain(voice!.engine);
@@ -41,7 +44,7 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
         expect(await codeOf(client.deleteVoiceModel({ model: 'no-such-model' }))).toBe(Code.InvalidArgument);
     });
 
-    it('answers NOT_FOUND for a terminal session that does not exist', async () => {
+    inCocServer('answers NOT_FOUND for a terminal session that does not exist', async () => {
         const client = t.client(ServerService);
         expect(await codeOf(client.deleteTerminal({ repoId: 'no-such-repo', id: 'no-such-session' }))).toBe(Code.NotFound);
         expect(await codeOf(client.restartTerminal({ repoId: 'no-such-repo', id: 'no-such-session' }))).toBe(Code.NotFound);

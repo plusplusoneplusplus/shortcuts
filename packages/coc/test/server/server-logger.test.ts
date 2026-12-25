@@ -1,12 +1,12 @@
 /**
- * Covers: set/get logger injection and child loggers feeding the ring buffer.
+ * Covers: set/get logger injection and child loggers feeding the capture.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import pino from 'pino';
 import { Writable } from 'stream';
 import { setServerLogger, getServerLogger } from '../../src/server/logging/server-logger';
-import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
+import { capturedLogs, clearCapturedLogs } from '../helpers/captured-logs';
 import { setLogger, getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/coc-core';
 import { pinoAdapterForPipelineCore } from '../../src/pino-setup';
 
@@ -63,12 +63,12 @@ describe('setServerLogger / getServerLogger — injection', () => {
     });
 });
 
-describe('wrapped logger child → ring buffer (session log regression)', () => {
+describe('wrapped logger child → captured lines (session log regression)', () => {
     beforeEach(() => {
-        clearLogBuffer();
+        clearCapturedLogs();
     });
 
-    it('ring buffer entries are filterable by sessionId', () => {
+    it('captured entries are filterable by sessionId', () => {
         const { stream } = createCaptureStream();
         setServerLogger(pino({ level: 'debug' }, stream));
 
@@ -80,12 +80,12 @@ describe('wrapped logger child → ring buffer (session log regression)', () => 
         sess1.info('message from session 1');
         sess2.info('message from session 2');
 
-        const filtered = getLogHistory({ sessionId: 'sess-1' });
+        const filtered = capturedLogs({ sessionId: 'sess-1' });
         expect(filtered).toHaveLength(1);
         expect(filtered[0].msg).toBe('message from session 1');
     });
 
-    it('deeply nested child preserves sessionId through ring buffer', () => {
+    it('deeply nested child preserves sessionId through the capture', () => {
         const { stream } = createCaptureStream();
         setServerLogger(pino({ level: 'debug' }, stream));
 
@@ -96,7 +96,7 @@ describe('wrapped logger child → ring buffer (session log regression)', () => 
 
         deep.warn('nested warning');
 
-        const history = getLogHistory({ sessionId: 'deep-sess' });
+        const history = capturedLogs({ sessionId: 'deep-sess' });
         expect(history).toHaveLength(1);
         expect(history[0].level).toBe('warn');
         expect(history[0].sessionId).toBe('deep-sess');
@@ -104,21 +104,21 @@ describe('wrapped logger child → ring buffer (session log regression)', () => 
     });
 });
 
-// ── Regression: forge getLogger() must flow through the capture ring buffer ──
+// ── Regression: forge getLogger() must flow through the capture ──
 // When serve.ts wires setLogger(pinoAdapterForPipelineCore(getServerLogger().child(...))),
-// calls to getLogger().debug/info/warn/error must appear in the ring buffer so
+// calls to getLogger().debug/info/warn/error must appear in the capture so
 // that MCP OAuth logs (LogCategory.MCP) are visible in the dashboard.
 
-describe('forge getLogger() → ring buffer (MCP OAuth dashboard regression)', () => {
+describe('forge getLogger() → captured lines (MCP OAuth dashboard regression)', () => {
     beforeEach(() => {
-        clearLogBuffer();
+        clearCapturedLogs();
     });
 
     afterEach(() => {
         resetLogger();
     });
 
-    it('routes getLogger() calls through the ring buffer when wired via getServerLogger()', () => {
+    it('routes getLogger() calls through the capture when wired via getServerLogger()', () => {
         const { stream } = createCaptureStream();
         setServerLogger(pino({ level: 'debug' }, stream));
 
@@ -129,7 +129,7 @@ describe('forge getLogger() → ring buffer (MCP OAuth dashboard regression)', (
         getLogger().info(LogCategory.MCP, '[McpOauthManager] resolved id=req-1 status=completed');
         getLogger().warn(LogCategory.MCP, '[McpOauthManager] some warning');
 
-        const history = getLogHistory({});
+        const history = capturedLogs();
         expect(history.length).toBeGreaterThanOrEqual(3);
         const msgs = history.map(e => e.msg);
         expect(msgs.some(m => m.includes('[McpOauthManager] addPending id=req-1'))).toBe(true);

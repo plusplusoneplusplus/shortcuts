@@ -8,7 +8,7 @@
 import { changeTriggerStatus, removeTrigger } from '@plusplusoneplusplus/coc-native';
 import { logAutomationScopeMismatch } from '../shared/automation-scope';
 import type { TriggerStore } from './trigger-store';
-import type { TriggerEventEmit } from './trigger-manager';
+import type { TriggerEventEmit } from './trigger-watches';
 import type { Trigger, TriggerChangeEvent } from './trigger-types';
 import { createTrigger, type CreateTriggerContext } from './create-trigger-service';
 export { CreateTriggerError } from './create-trigger-service';
@@ -74,10 +74,16 @@ export function setTriggerStatus(
     target: 'active' | 'paused' | 'disarmed',
 ): string | undefined {
     const now = ctx.now ?? Date.now;
+    const before = structuredClone(trigger);
     const change = changeTriggerStatus(trigger, target, now());
     if (!change.arm) ctx.manager.disarm(trigger.id);
     ctx.store.update(trigger);
-    if (change.arm) ctx.manager.arm(trigger);
+    if (change.arm) {
+        try { ctx.manager.arm(trigger); } catch (err) {
+            ctx.store.update(before);
+            throw err;
+        }
+    }
     safeEmit(ctx.emit, { type: change.emit, trigger });
     return change.error;
 }

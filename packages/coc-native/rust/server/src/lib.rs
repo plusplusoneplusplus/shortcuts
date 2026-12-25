@@ -81,12 +81,15 @@ pub mod own_chat_apps;
 mod own_chat_edits;
 mod own_chat_ends;
 mod own_chat_histories;
+mod own_comments;
+mod own_dreams;
 mod own_mcp;
 mod own_mcp_servers;
 mod own_messages;
 mod own_pages;
 mod own_peers;
 mod own_phones;
+mod own_project_care;
 mod own_project_pauses;
 mod own_projects;
 mod own_providers;
@@ -474,7 +477,7 @@ impl Ended {
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
-    owner_defaults::take(options.without_node);
+    owner_defaults::take();
     let found = || {
         let exe = std::env::current_exe().ok();
         let cwd = std::env::current_dir().ok();
@@ -717,6 +720,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 health_done = true;
                 if let Ok(Some((upstream, own_answers))) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
+                    if let Some(own) = &own_answers {
+                        let _ = own.here.set(node.clone());
+                    }
                     if let (Some(own), Some(here)) = (&own_answers, &turns_here) {
                         own.runs_turns(&here.turns);
                     }

@@ -291,7 +291,7 @@ impl Calls {
         }
         if let ExecutionContext::Wsl { .. } = Host::current().resolve_context(folder.as_deref()) {
             // Its CLI would keep the token in Windows, where no chat of the repo looks.
-            let message = "coc-server cannot sign in to the MCP servers of a repo in WSL yet (COC_STORE_OWNER_MCP_SIGN_INS=server)";
+            let message = "coc-server cannot sign in to the MCP servers of a repo in WSL yet";
             return Err(refused(Code::Unavailable, message));
         }
         let tokens = PathBuf::from(&setup.home).join(".copilot").join("mcp-oauth-config");

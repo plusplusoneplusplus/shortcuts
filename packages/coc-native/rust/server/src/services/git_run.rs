@@ -21,9 +21,18 @@
 //! Switching a branch asks the chat database whether a chat runs in the repo;
 //! without that database or the jobs here it is Node's.
 //!
-//! Left to Node: notes, and what needs the queue, an AI call or
-//! workspaces. A request goes to Node only before anything ran: once an
-//! operation started, its failure is answered here, so it never runs twice.
+//! Commits as patches are in [`patches`], what a model or a chat does in
+//! [`by_agents`], and a project's pull in [`pull_all`]. Each stays Node's while
+//! that has the jobs, the agents' tools or the queue it needs. A request goes to
+//! Node only before anything ran: once an operation started, its failure is
+//! answered here, so it never runs twice.
+
+#[path = "git_run/by_agents.rs"]
+mod by_agents;
+#[path = "git_run/patches.rs"]
+pub(super) mod patches;
+#[path = "git_run/pull_all.rs"]
+mod pull_all;
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -52,11 +61,15 @@ use coc_native_core::transcripts::json::Json;
 
 use super::git_notes::Notes;
 use super::git_service::{count, flag, invalid, required, s, string, text};
-use super::{commit_chats, failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry};
+use super::{
+    commit_chats, failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry,
+};
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{with_no_other_sign_in, Credentials};
 use crate::rpc::{repo_root, send_event, Upstream};
 use crate::stores::{GitOps, Stores};
+use crate::task_queues::TaskQueues;
+use crate::transforms::Transforms;
 
 /// `execGitArgsAsync`'s limit, which `reset` runs under.
 const RESET_TIMEOUT_MS: u64 = 5000;
@@ -65,27 +78,33 @@ const RESET_TIMEOUT_MS: u64 = 5000;
 const NETWORK_OPS: [&str; 6] =
     ["push", "pushUpTo", "pull", "pullCurrentBranch", "fetch", "fetchCurrentBranch"];
 
-pub fn register(
-    registry: &mut Registry,
-    stores: &Stores,
-    node: &Upstream,
-    notes: Option<Notes>,
-) {
-    let (node, git_ops, chats) = (node.clone(), stores.git_ops.clone(), stores.chats.clone());
-    let credentials = Credentials::default();
-    registry.register_unary("coc.v1.GitService/Run", move |req| {
-        run(node.clone(), notes.clone(), git_ops.clone(), chats.clone(), credentials.clone(), req)
-    });
+pub fn register(registry: &mut Registry, stores: &Stores, node: &Upstream, notes: Option<Notes>) {
+    let runs = Runs {
+        node: node.clone(),
+        notes,
+        git_ops: stores.git_ops.clone(),
+        chats: stores.chats.clone(),
+        credentials: Credentials::default(),
+        transforms: stores.transforms.clone(),
+        queues: stores.queue.clone(),
+    };
+    registry.register_unary("coc.v1.GitService/Run", move |req| run(runs.clone(), req));
 }
 
-async fn run(
+/// What the operations work with; `None` for what is Node's.
+#[derive(Clone)]
+struct Runs {
     node: Upstream,
     notes: Option<Notes>,
     git_ops: Option<Arc<GitOps>>,
     chats: Option<ChatDatabase>,
     credentials: Credentials,
-    req: RunRequest,
-) -> Result<RunResponse, Answer> {
+    transforms: Option<Transforms>,
+    queues: Option<TaskQueues>,
+}
+
+async fn run(runs: Runs, req: RunRequest) -> Result<RunResponse, Answer> {
+    let Runs { node, notes, git_ops, chats, credentials, transforms, queues } = runs;
     let of_mirror = matches!(req.op, Some(Op::SyncNotesMirror(_)));
     if req.notes || of_mirror {
         let notes = notes.ok_or(Answer::Decline)?;
@@ -105,9 +124,6 @@ async fn run(
     if is_of_notes(&op) {
         return Err(invalid(&format!("{} is only for notes", op_name(&op))));
     }
-    if !runs_here(&op) {
-        return Err(Answer::Decline);
-    }
     if let Op::Clone(op) = op {
         return tokio::spawn(clone(op)).await.map_err(|error| failed_to("the clone", error))?;
     }
@@ -124,6 +140,15 @@ async fn run(
     if jobs.is_none() && in_background(&op) {
         return Err(Answer::Decline);
     }
+    let data_dir = chats.as_ref().and_then(|chats| chats.data_dir());
+    let data_dir = data_dir.map(|data_dir| data_dir.to_string_lossy().into_owned());
+    if matches!(op, Op::PullAll(_)) {
+        let (jobs, data_dir) = jobs.zip(data_dir).ok_or(Answer::Decline)?;
+        let pull = async move {
+            pull_all::pull_all(&node, jobs, credentials, &data_dir, &req.repo_id).await
+        };
+        return tokio::spawn(pull).await.map_err(|_| failed())?;
+    }
     let database = chats.and_then(|chats| chats.get());
     // Its answer depends on the jobs and the chats that run.
     if matches!(op, Op::BranchSwitch(_)) && (jobs.is_none() || database.is_none()) {
@@ -132,6 +157,18 @@ async fn run(
     let root = repo_root(node.addr, &req.repo_id).await?;
     let safe_directory = safe_directory::entry_for(&root).await;
     let repo = Repo { id: req.repo_id, root, safe_directory, node, jobs, credentials };
+    match op {
+        Op::GenerateMessage(op) => {
+            let (transforms, data_dir) = transforms.zip(data_dir).ok_or(Answer::Decline)?;
+            return repo.generate_message(op, &transforms, &data_dir).await;
+        }
+        Op::RebaseReorder(shas) => {
+            let queues = queues.ok_or(Answer::Decline)?;
+            let reorder = async move { repo.reorder(shas.shas, &queues).await };
+            return tokio::spawn(reorder).await.map_err(|_| failed())?;
+        }
+        _ => {}
+    }
     if let (Op::BranchSwitch(name), Some(database)) = (&op, database) {
         let name = name.clone();
         let switch = async move { repo.switch_branch(&name, database).await };
@@ -157,7 +194,13 @@ pub(super) async fn pull_unattended(
     if repo.is_running("pull").await? {
         return Ok(in_flight());
     }
-    if let Some(skipped) = repo.safe_pull(Vec::new(), None, safe_pull::check).await? {
+    let (env, no_credentials) = match repo.network_env().await {
+        Ok(env) => (env, None),
+        Err(error) => (Vec::new(), Some(error)),
+    };
+    if let Some(skipped) =
+        repo.safe_pull(env.clone(), no_credentials.clone(), safe_pull::check).await?
+    {
         return Ok(skipped);
     }
     // Someone may have pulled while the tree was checked.
@@ -165,13 +208,9 @@ pub(super) async fn pull_unattended(
         return Ok(in_flight());
     }
     let job = repo.record("pull").await?;
-    let (env, no_credentials) = match repo.network_env().await {
-        Ok(env) => (env, None),
-        Err(error) => (Vec::new(), Some(error)),
-    };
     let pulled = repo.safe_pull(env, no_credentials, safe_pull::pull).await;
     let settled = match &pulled {
-        Ok((_, job)) if job.success => Ok(()),
+        Ok((_, job)) if job.success => Ok(job.output.as_ref().map(s)),
         Ok((_, job)) => Err(job.error.as_ref().map(s)),
         Err(_) => Err(Some(s("Unknown error"))),
     };
@@ -201,35 +240,6 @@ async fn clone(op: CloneOp) -> Result<RunResponse, Answer> {
     done.map_err(|error| ConnectError::new(Code::Internal, error.to_string()).into())
 }
 
-fn runs_here(op: &Op) -> bool {
-    in_background(op)
-        || commit_chats::is_of_chat(op)
-        || matches!(
-            op,
-            Op::Stage(_)
-                | Op::Unstage(_)
-                | Op::Discard(_)
-                | Op::DeleteUntracked(_)
-                | Op::DiscardAll(_)
-                | Op::Revert(_)
-                | Op::Commit(_)
-                | Op::Amend(_)
-                | Op::BranchCreate(_)
-                | Op::BranchSwitch(_)
-                | Op::BranchRename(_)
-                | Op::BranchDelete(_)
-                | Op::Merge(_)
-                | Op::Stash(_)
-                | Op::StashPop(_)
-                | Op::Reset(_)
-                | Op::CherryPick(_)
-                | Op::Fetch(_)
-                | Op::Push(_)
-                | Op::Clone(_)
-                | Op::RemoveWorktree(_)
-        )
-}
-
 fn is_of_notes(op: &Op) -> bool {
     matches!(
         op,
@@ -255,6 +265,9 @@ fn in_background(op: &Op) -> bool {
             | Op::DropCommit(_)
             | Op::ContinueOperation(_)
             | Op::AbortOperation(_)
+            | Op::ApplyPatch(_)
+            | Op::PullAll(_)
+            | Op::RebaseReorder(_)
     )
 }
 
@@ -631,8 +644,9 @@ impl Repo {
                 self.changed(trigger).await;
                 Ok(RunResponse { success: true, ..Default::default() })
             }
-            // `runs_here` let nothing else in, and nothing has run.
-            _ => Err(Answer::Decline),
+            Op::ApplyPatch(op) => self.apply_patch(op).await,
+            // `run` answers the others itself.
+            _ => Err(failed()),
         }
     }
 
@@ -853,7 +867,7 @@ impl Repo {
         let (repo, job_id) = (self.clone(), id.clone());
         tokio::spawn(async move {
             let result = match repo.branch(job.op, job.input).await {
-                Ok(result) if succeeded(&result) => Ok(()),
+                Ok(result) if succeeded(&result) => Ok(result.get("output").cloned()),
                 Ok(result) => Err(result.get("error").cloned()),
                 Err(_) => Err(Some(s("Unknown error"))),
             };
@@ -883,17 +897,59 @@ impl Repo {
         Ok(id)
     }
 
+    /// Record a job that is over; answers its id.
+    async fn record_done(
+        &self,
+        kind: &'static str,
+        started: String,
+        metadata: Json,
+    ) -> Result<String, Answer> {
+        let id = job_id(kind);
+        let record = input(vec![
+            ("pid", Json::Num(std::process::id().into())),
+            ("id", s(&id)),
+            ("workspaceId", s(&self.id)),
+            ("op", s(kind)),
+            ("status", s("success")),
+            ("startedAt", s(started)),
+            ("finishedAt", s(iso_from_millis(now_ms()))),
+            ("metadata", metadata),
+        ]);
+        self.job_store(move |store, warnings| store.create(record, warnings)).await?;
+        Ok(id)
+    }
+
     /// Record how a job ended, with the error of one that failed, and report
     /// the change.
-    async fn settle(&self, kind: &'static str, id: String, result: Result<(), Option<Json>>) {
+    async fn settle(
+        &self,
+        kind: &'static str,
+        id: String,
+        result: Result<Option<Json>, Option<Json>>,
+    ) {
+        let (status, error, output) = match result {
+            Ok(output) => ("success", None, output),
+            Err(error) => ("failed", error, None),
+        };
+        self.settle_as(kind, id, status, error, output).await;
+    }
+
+    async fn settle_as(
+        &self,
+        kind: &'static str,
+        id: String,
+        status: &'static str,
+        error: Option<Json>,
+        output: Option<Json>,
+    ) {
         let repo_id = self.id.clone();
         let update = self.job_store(move |store, warnings| {
-            let status = if result.is_ok() { "success" } else { "failed" };
             let mut set = vec![
                 ("status".to_owned(), s(status)),
                 ("finishedAt".to_owned(), s(iso_from_millis(now_ms()))),
             ];
-            set.extend(result.err().flatten().map(|error| ("error".to_owned(), error)));
+            set.extend(error.map(|error| ("error".to_owned(), error)));
+            set.extend(output.map(|output| ("output".to_owned(), output)));
             store.update(&repo_id, &id, &set, &[], warnings)
         });
         // Already logged; the pages still have to hear of the change.

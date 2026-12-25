@@ -587,8 +587,8 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
             onKeyDownCapture={handleDefinitionBackKey}>
             {/* Header bar */}
             <div className="px-4 py-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]" data-testid="working-tree-file-diff-header">
-                <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1 min-w-0 flex-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-1">
                         <TruncatedPath path={filePath} className="text-sm font-semibold text-[#1e1e1e] dark:text-[#ccc]" />
                         {copyPath.button(filePath, 'working-tree-file-diff-copy-path')}
                     </div>

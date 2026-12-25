@@ -185,6 +185,19 @@ async fn refuses_what_node_refuses() {
     assert_eq!(page.json().await, refused);
     page.send(json!({ "type": "terminal-attach", "sessionId": "none" })).await;
     assert_eq!(page.json().await["message"], "Terminal session not found");
+    for invalid in [
+        Value::Null,
+        json!({ "type": "terminal-attach" }),
+        json!({ "type": "terminal-close", "sessionId": {} }),
+        json!({ "type": "terminal-input", "sessionId": "none" }),
+        json!({ "type": "terminal-resize", "sessionId": "none", "cols": 0, "rows": 5 }),
+        json!({ "type": "terminal-other", "sessionId": "none" }),
+    ] {
+        page.send(invalid).await;
+        let message = "Invalid terminal message";
+        let refused = json!({ "type": "terminal-error", "sessionId": null, "message": message });
+        assert_eq!(page.json().await, refused);
+    }
 
     let mut page = Page::open_path(&front, false, "/ws/terminal", &[]).await.unwrap();
     assert_eq!(page.json().await["message"], "Missing workspaceId parameter");

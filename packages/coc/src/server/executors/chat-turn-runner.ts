@@ -76,7 +76,7 @@ export function buildMcpOAuthHandler(
     if (!manager) {
         getLogger().debug(
             LogCategory.AI,
-            `${logLabel} No McpOauthManager wired — MCP OAuth events will not be tracked for process ${processId}`,
+            `${logLabel} No MCP sign-ins wired — MCP OAuth events will not be tracked for process ${processId}`,
         );
         return undefined;
     }

@@ -26,5 +26,19 @@
     "noKnownBug": "没有已知缺陷",
     "caughtBy": "{{names}} 已找到：{{fix}}",
     "missed": "没有评审者找到：{{fix}}",
-    "noFindings": "没有发现问题"
+    "noFindings": "没有发现问题",
+    "rules": "建议的规则",
+    "rulesIntro": "评审者根据一半漏掉的缺陷为 REVIEW.md 编写规则，再用这些规则重新评审其他拉取请求。",
+    "suggestRules": "建议规则",
+    "suggestAgain": "重新建议",
+    "writingRules": "正在编写规则…",
+    "editRule": "编辑规则",
+    "withoutRules": "不用规则",
+    "withRules": "使用规则",
+    "rulesHelp": "规则明显有帮助。",
+    "rulesHurt": "规则明显让结果变差。",
+    "rulesUnclear": "差距太小，无法判断规则是否有帮助。",
+    "addRules": "创建拉取请求",
+    "viewPullRequest": "查看拉取请求",
+    "caughtNote": "{{caught}}/{{bugs}} 个缺陷"
 }

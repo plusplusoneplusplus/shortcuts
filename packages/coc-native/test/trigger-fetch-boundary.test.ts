@@ -1,12 +1,10 @@
 /**
- * N-API boundary tests for coc's PR trigger fetchers.
+ * N-API boundary tests for coc's pull request reads.
  *
  * `rust/core/tests/trigger_fetch.rs` pins the Rust core against the
- * TypeScript it replaced (`ci-log-fetcher`, `pr-settled-wake`,
- * `pr-status-fetcher`). This replays the same golden through the wrapper
- * with a mock `fetch`, so the host transport, the requests (order, method,
- * headers) and the shapes callers see (optional fields and their key order)
- * are checked as callers see them.
+ * TypeScript it replaced (`pr-settled-wake`, `pr-status-fetcher`). This
+ * replays its part of the golden through the wrapper, so the shapes callers
+ * see (optional fields and their key order) are checked as callers see them.
  */
 
 import { readFileSync } from 'node:fs';
@@ -16,81 +14,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
     branchMergedTarget,
-    collectFailingRuns,
-    fetchCiFailureLogs,
     pickPrSettledWake,
     prRepoName,
     prServicePlan,
     prStatusSnapshot,
-    rerunCiFailedJobs,
-    type AccountsFetch,
 } from '../src/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const golden: any = JSON.parse(
     readFileSync(join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', 'trigger_fetch', 'golden.json'), 'utf8'),
 );
-
-/** Answers from the recorded responses (404 otherwise) and records each call as the golden did. */
-function mockFetch(responses: Record<string, { status?: number; body?: string; error?: string }>) {
-    const calls: Array<{ method: string; url: string; headers: Record<string, string> }> = [];
-    const fetch: AccountsFetch = async (url, init = {}) => {
-        calls.push({ method: init.method ?? 'GET', url, headers: { ...(init.headers ?? {}) } });
-        const entry = responses[url] ?? { status: 404, body: 'Not Found' };
-        if (entry.error) throw new Error(entry.error);
-        return {
-            ok: entry.status! >= 200 && entry.status! < 300,
-            status: entry.status!,
-            headers: { get: () => null },
-            text: async () => entry.body!,
-            json: async () => JSON.parse(entry.body!),
-        };
-    };
-    return { fetch, calls };
-}
-
-/** The token coc resolves for a run; `THROW`, null, empty and missing skip it. */
-function tokenFor(tokens: Record<string, string | null>, run: { host: string; owner: string; repo: string }): string | undefined {
-    const token = tokens[`https://${run.host}/${run.owner}/${run.repo}`];
-    return token && token !== 'THROW' ? token : undefined;
-}
-
-describe('fetchCiFailureLogs', () => {
-    it.each(golden.logs.map((c: { name: string }) => [c.name, c]))('%s', async (_name, c: any) => {
-        const { fetch, calls } = mockFetch(c.responses);
-        const runs = collectFailingRuns(c.checks).flatMap(run => {
-            const token = tokenFor(c.tokens, run);
-            return token ? [{ run, token }] : [];
-        });
-        const { logs } = await fetchCiFailureLogs(runs, {
-            fetch,
-            ...(c.maxLines !== undefined ? { maxLines: c.maxLines } : {}),
-            ...(c.maxJobLines !== undefined ? { maxJobLines: c.maxJobLines } : {}),
-        });
-        expect(calls).toEqual(c.calls);
-        // JSON text: the key order callers see is the old one.
-        expect(JSON.stringify(logs ?? null)).toBe(JSON.stringify(c.result));
-    });
-
-    it('resolves undefined without runs and reports a failing run for the debug log', async () => {
-        await expect(fetchCiFailureLogs([])).resolves.toEqual({ debug: [] });
-        const { fetch } = mockFetch({});
-        const found = await fetchCiFailureLogs([{ run: { host: 'github.com', owner: 'o', repo: 'r', runId: '9' }, token: 't' }], { fetch });
-        expect(found).toEqual({
-            debug: ['[CiLogFetcher] run 9 logs failed: GET https://api.github.com/repos/o/r/actions/runs/9/jobs?filter=latest&per_page=100 returned 404'],
-        });
-    });
-});
-
-describe('rerunCiFailedJobs', () => {
-    it.each(golden.reruns.map((c: { name: string }) => [c.name, c]))('%s', async (_name, c: any) => {
-        const { fetch, calls } = mockFetch(c.responses);
-        const token = tokenFor(c.tokens, c.run);
-        const ok = token ? (await rerunCiFailedJobs(c.run, token, { fetch })) === undefined : false;
-        expect(calls).toEqual(c.calls);
-        expect(ok).toBe(c.result);
-    });
-});
 
 describe('pickPrSettledWake', () => {
     it.each(golden.wakes.map((c: { name: string }) => [c.name, c]))('%s', (_name, c: any) => {

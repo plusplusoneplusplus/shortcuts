@@ -1,4 +1,5 @@
 mod follow_up;
+mod plan_gate;
 
 use coc_native_core::store::process_ops::register_workspace_json;
 use coc_native_core::store::tool_inventory::read_inventory;
@@ -40,8 +41,10 @@ impl Server {
         };
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
         let places = TurnPlaces::new(&stores, &data_dir, changes);
+        let providers = OwnProviders::new(&stores, data_dir.clone(), directory.path());
+        let providers = Arc::new(providers);
         Self {
-            turns: TurnStarts::new(&stores, &data_dir, places).unwrap(),
+            turns: TurnStarts::new(&stores, &data_dir, places, providers).unwrap(),
             queues: OwnQueues::new(&stores, &data_dir, QueueOptions::default()).unwrap(),
             _directory: directory,
         }
@@ -149,19 +152,6 @@ async fn a_failed_turn_fails_its_chat() {
     assert_eq!(running.line().await, json!({ "outcome": "failed", "message": "no answer" }));
     let chat = server.chat(&task);
     assert_eq!((&chat["status"], &chat["error"]), (&json!("failed"), &json!("no answer")));
-}
-
-#[tokio::test]
-async fn what_it_cannot_do_fails_and_keeps_the_message() {
-    let server = Server::new("{}");
-    let gate = json!({ "prGate": { "url": "https://example.com/pull/1" } });
-    let task = server.start(json!({ "prompt": "the plan" }), gate).await;
-    let line = server.run(&task).line().await;
-    assert_eq!(line["outcome"], "failed");
-    assert!(line["message"].as_str().unwrap().contains("without Node"), "{line}");
-    let chat = server.chat(&task);
-    assert_eq!((&chat["status"], &chat["error"]), (&json!("failed"), &line["message"]));
-    assert_eq!(chat["conversationTurns"][0]["content"], "the plan");
 }
 
 #[tokio::test]

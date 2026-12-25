@@ -158,8 +158,6 @@ async fn an_extension_may_ask_about_its_chat_while_it_runs() {
     let listed = setup.call("listMcpServers", json!({})).await.unwrap();
     let files = json!({ "name": "files", "status": "pending", "source": "workspace" });
     assert!(listed["servers"].as_array().unwrap().contains(&files), "{listed}");
-    let refused = setup.call("runScript", json!({ "code": "1" })).await.unwrap_err();
-    assert!(refused.contains("runs without Node"), "{refused}");
     let empty = setup.call("ephemeralQuery", json!({ "question": " " })).await.unwrap_err();
     assert!(empty.contains("non-empty prompt"), "{empty}");
 
@@ -173,6 +171,35 @@ async fn an_extension_may_ask_about_its_chat_while_it_runs() {
         }
     };
     tokio::time::timeout(Duration::from_secs(10), stopped).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_extension_may_use_the_tools_of_its_chat_that_only_read() {
+    let setup = setup().await;
+    let _lines = setup.host().await;
+    let listed = setup.call("getToolMetadata", json!({})).await.unwrap();
+    let names: Vec<_> = listed["tools"].as_array().unwrap().iter().map(|t| &t["name"]).collect();
+    assert!(names.contains(&&json!("get_conversation")), "{names:?}");
+    assert!(!names.contains(&&json!("write_artifact")), "{names:?}");
+
+    let read = json!({ "name": "get_conversation", "arguments": { "processId": "c1" } });
+    let result = setup.call("executeTool", read.clone()).await.unwrap();
+    assert_eq!(result["resultType"], "success", "{result}");
+    assert!(result["textResultForLlm"].as_str().unwrap().contains("Long ago"), "{result}");
+    let write = json!({ "name": "write_artifact", "arguments": {} });
+    let refused = setup.call("executeTool", write).await.unwrap_err();
+    assert_eq!(refused, "Extension tool is unavailable: write_artifact");
+    let script = json!({ "code": "1", "tools": ["write_artifact"] });
+    let refused = setup.call("runScript", script).await.unwrap();
+    assert_eq!([&refused["ok"], &refused["code"]], [&json!(false), &json!("tool-not-allowed")]);
+
+    // Nobody is there to say yes.
+    let settings = setup.dir.path().join("repos").join("ws");
+    std::fs::create_dir_all(&settings).unwrap();
+    let asks = json!({ "approvalRequiredLlmTools": ["get_conversation"] });
+    std::fs::write(settings.join("preferences.json"), asks.to_string()).unwrap();
+    let denied = setup.call("executeTool", read).await.unwrap();
+    assert_eq!(denied["resultType"], "denied", "{denied}");
 }
 
 #[tokio::test]

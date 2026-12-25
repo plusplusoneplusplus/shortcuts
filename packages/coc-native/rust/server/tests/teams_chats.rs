@@ -433,7 +433,7 @@ async fn keeps_settings_and_refuses_what_node_must_not_ask() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn other_networks_and_the_shared_policy_are_nodes() {
+async fn accounts_and_the_shared_policy_are_nodes() {
     let setup = Setup::ready(IMMEDIATE).await;
     let chat = setup.teams.create_chat(MockChatKind::OneOnOne, None, &[ANN]);
     let about = |id: &str| json!({ "conversationId": id, "messageId": "1", "text": "hi" });
@@ -442,13 +442,11 @@ async fn other_networks_and_the_shared_policy_are_nodes() {
         "notifyPolicy": { "doNotDisturb": true },
     });
     let nodes = [
-        // A network this version doesn't know is not Teams either.
         ("GetMessagingStatus", json!({ "provider": "MESSAGING_PROVIDER_SLACK" })),
-        ("ListConversations", json!({ "provider": 99 })),
         ("SearchMessages", json!({ "provider": "MESSAGING_PROVIDER_SLACK", "query": "hi" })),
         ("SearchMessages", json!({ "conversationId": "slack/T1/D1", "query": "hi" })),
         ("ListChatMessages", about("slack/T1/D1")),
-        ("SendChatMessage", about("matrix/x/!room")),
+        ("SendChatMessage", about("slack/T1/D1")),
         ("EditChatMessage", about("slack/T1/D1")),
         ("DeleteChatMessage", about("slack/T1/D1")),
         ("UpdateConversation", policy),
@@ -460,6 +458,25 @@ async fn other_networks_and_the_shared_policy_are_nodes() {
     assert!(!setup.dir.path().join("messaging").join("teams-chats.json").exists());
     let teams = json!({ "provider": "MESSAGING_PROVIDER_TEAMS" });
     assert_eq!(setup.rpc("GetMessagingStatus", teams).await["state"], "MESSAGING_STATE_READY");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn networks_without_chats_here_are_not_answered_by_teams() {
+    let setup = Setup::ready(IMMEDIATE).await;
+    let whatsapp = json!({ "provider": "MESSAGING_PROVIDER_WHATSAPP", "query": "hi" });
+    let elsewhere = json!({ "conversationId": "matrix/x/!room", "messageId": "1", "text": "hi" });
+    for (method, request) in [
+        ("GetMessagingStatus", json!({ "provider": 99 })),
+        ("ListConversations", json!({ "provider": 99 })),
+        ("ListTeams", json!({ "provider": 99 })),
+        ("SearchMessages", whatsapp),
+        ("ListChatMessages", elsewhere.clone()),
+        ("SendChatMessage", elsewhere.clone()),
+        ("UpdateConversation", elsewhere),
+    ] {
+        let answer = setup.rpc(method, request).await;
+        assert_eq!(answer["code"], "invalid_argument", "{method}: {answer}");
+    }
 }
 
 /// A stream made here, without Node: the connection runs for as long as

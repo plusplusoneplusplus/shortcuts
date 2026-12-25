@@ -1,20 +1,15 @@
 /**
  * Terminal session management, served over ServerService (ListTerminals,
- * DeleteTerminal, RestartTerminal in rpc/server-service.ts). Terminal input
- * and output stay on the /ws WebSocket (terminal-ws-server.ts).
- *
- * The `getTerminalSessionManager` getter is used (instead of a direct
- * reference) because terminal infrastructure is created after the routes,
- * following the same forward-declaration pattern as `getWsServer`.
+ * DeleteTerminal, RestartTerminal in rpc/server-service.ts). coc-server runs
+ * the terminals (front-terminals.ts); a Node server without one has none.
  */
 
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import {
-    toSessionInfo,
-    TerminalSessionRunningError,
-    type TerminalSessionInfo,
-    type TerminalSessionManager,
-} from '@plusplusoneplusplus/coc-native';
+import type * as http from 'http';
+import type { Duplex } from 'stream';
+import { WebSocketServer } from 'ws';
+import { getServerLogger } from '../logging/server-logger';
+import { needsRustServer } from '../shared/needs-rust-server';
+import type { TerminalServerMessage, TerminalSessionInfo } from './types';
 
 export class TerminalOpError extends Error {
     constructor(readonly kind: 'not-found' | 'running', message: string) {
@@ -37,51 +32,29 @@ export interface TerminalOps {
     hasAny(repoId: string): Promise<boolean>;
 }
 
-export function createTerminalOps(
-    store: ProcessStore,
-    getTerminalSessionManager: () => TerminalSessionManager | undefined,
-): TerminalOps {
-    const manager = (): TerminalSessionManager => {
-        const mgr = getTerminalSessionManager();
-        if (!mgr) throw new TerminalOpError('not-found', 'Terminal session not found');
-        return mgr;
-    };
-    const workspace = async (repoId: string) => {
-        const ws = (await store.getWorkspaces()).find(w => w.id === repoId);
-        if (!ws) throw new TerminalOpError('not-found', `Repo ${repoId} not found`);
-        return ws;
-    };
+const refusal = () => needsRustServer('Terminals need');
+
+/** The operations of a Node server without coc-server: each says what is missing. */
+export function createMissingTerminalOps(): TerminalOps {
+    const refuse = async () => { throw refusal(); };
+    return { list: refuse, delete: refuse, restart: refuse, hasAny: async () => false };
+}
+
+/** `/ws/terminal` of a Node server without coc-server: says what is missing, then closes. */
+export function createMissingTerminalSockets() {
+    const sockets = new WebSocketServer({ noServer: true });
     return {
-        async list(repoId) {
-            const mgr = getTerminalSessionManager();
-            if (!mgr) return [];
-            const ws = await workspace(repoId);
-            return mgr.getSessionsByWorkspace(ws.id).map(s => toSessionInfo(s));
+        handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+            sockets.handleUpgrade(req, socket, head, ws => {
+                ws.on('error', err => {
+                    getServerLogger().warn({ err }, 'Terminal WebSocket error');
+                    ws.terminate();
+                });
+                const message: TerminalServerMessage = { type: 'terminal-error', sessionId: null, message: refusal().rawMessage };
+                ws.send(JSON.stringify(message));
+                ws.close(4001, 'Terminals need coc-server');
+            });
         },
-        async delete(repoId, sessionId) {
-            const mgr = manager();
-            await workspace(repoId);
-            if (!mgr.destroySession(sessionId)) throw new TerminalOpError('not-found', 'Terminal session not found');
-        },
-        async restart(repoId, sessionId) {
-            const mgr = manager();
-            const ws = await workspace(repoId);
-            mgr.hydrateWorkspace(ws.id);
-            const existing = mgr.getSession(sessionId);
-            if (!existing || existing.workspaceId !== ws.id) throw new TerminalOpError('not-found', 'Terminal session not found');
-            try {
-                const { session, cwdFallback } = mgr.restartSession(sessionId, ws.rootPath);
-                return {
-                    session: toSessionInfo(session),
-                    ...(cwdFallback ? { notice: `Previous directory is gone; started in ${ws.rootPath} instead.` } : {}),
-                };
-            } catch (err) {
-                if (err instanceof TerminalSessionRunningError) throw new TerminalOpError('running', err.message);
-                throw err;
-            }
-        },
-        async hasAny(repoId) {
-            return (getTerminalSessionManager()?.getSessionsByWorkspace(repoId).length ?? 0) > 0;
-        },
+        closeAll(): void { sockets.close(); },
     };
 }

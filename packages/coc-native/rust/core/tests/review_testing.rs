@@ -173,7 +173,7 @@ fn a_reviewer_sees_the_code_of_then_and_nothing_later() {
     let parent = tempfile::tempdir().unwrap();
     let parent = parent.path().join("reviews");
 
-    let made = folder::for_review(&git, &bug.cause, &parent).unwrap();
+    let made = folder::for_review(&git, &bug.cause, &[], &parent).unwrap();
     let names = |folder: &Path| {
         let entries = std::fs::read_dir(folder).unwrap();
         let mut names: Vec<_> =
@@ -193,4 +193,38 @@ fn a_reviewer_sees_the_code_of_then_and_nothing_later() {
 
     let check = folder::for_check(&git, &bug.cause, &bug.fix, "[]", &parent).unwrap();
     assert_eq!(names(check.path()), ["change.diff", "findings.json", "fix.diff"]);
+}
+
+#[test]
+fn rules_are_learned_tested_and_committed_without_touching_the_checkout() {
+    let repo = Repo::new();
+    repo.commit("One (#1)", &[("a.ts", "bad();\n")]);
+    repo.commit("Fix one (#2)", &[("a.ts", "good();\n"), ("REVIEW.md", "# Rules\n\n- Old\n")]);
+    std::fs::write(repo.path().join("a.ts"), "not committed").unwrap();
+    let git = repo.open();
+    let history = History::read(&git).unwrap();
+    let bug = history.trace(history.fixes()[0]).unwrap().unwrap();
+    let parent = tempfile::tempdir().unwrap();
+    let rules = ["Look at a.".to_owned()];
+
+    let learn = folder::for_rules(&git, std::slice::from_ref(&bug), parent.path()).unwrap();
+    let read = |name: &str| std::fs::read_to_string(learn.path().join(name)).unwrap();
+    assert!(read("1/change.diff").contains("+bad();") && read("1/fix.diff").contains("-bad();"));
+    assert!(read("REVIEW.md").contains("- Old"));
+
+    let made = folder::for_review(&git, &bug.cause, &rules, parent.path()).unwrap();
+    let given = std::fs::read_to_string(made.path().join("REVIEW.md")).unwrap();
+    assert_eq!(given, "# Review rules\n\n- Look at a.\n", "the old code had no rules");
+
+    // The committer is whoever the repo's Git says.
+    repo.git(&["config", "user.name", "T"]);
+    repo.git(&["config", "user.email", "t@example.com"]);
+    let commit = folder::commit_rules(&git, &rules, "Add review rules", parent.path()).unwrap();
+    assert_eq!(
+        repo.git(&["show", &format!("{commit}:REVIEW.md")]),
+        "# Rules\n\n- Old\n- Look at a."
+    );
+    assert_eq!(repo.git(&["diff", "--name-only", "main", &commit]), "REVIEW.md");
+    assert_eq!(repo.git(&["log", "-1", "--format=%s %P", &commit]).split(' ').next(), Some("Add"));
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M a.ts");
 }

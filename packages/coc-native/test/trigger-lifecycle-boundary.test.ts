@@ -1,10 +1,10 @@
 /**
- * N-API boundary tests for coc's trigger lifecycle decisions.
+ * N-API boundary tests for coc's half of the pull request watches.
  *
  * `rust/core/tests/trigger_lifecycle.rs` pins the Rust core against the
- * TypeScript it replaced. This replays the same golden through the wrapper
- * on plain JavaScript objects, the way the trigger manager, the PR watch
- * operations and trigger creation call it, and compares every persisted
+ * TypeScript it replaced. This replays its part of the golden through the
+ * wrapper on plain JavaScript objects, the way the PR watch operations and
+ * trigger creation call it, and compares every persisted
  * trigger as JSON text, so the key order the patches leave is pinned too.
  */
 
@@ -15,23 +15,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { NativeDatabase } from '../src/sqlite';
 import {
-    admitTriggerDelivery,
     applyTriggerPatch,
-    beginTriggerDelivery,
     buildTriggerFromCreateRequest,
     changeTriggerStatus,
-    claimTriggerWriter,
-    completeTriggerAction,
-    failTriggerDelivery,
-    isTriggerExpired,
     NativePrAutoRepairLedger,
     planTriggerMonitorReuse,
-    releaseStaleTriggerRepair,
     removeTrigger,
-    terminateTrigger,
     triggerActionRoute,
-    triggerReceiptId,
-    triggerSettledRechecks,
     triggerStaleRepairCheck,
     validateCreateTriggerBody,
 } from '../src/trigger-lifecycle';
@@ -77,10 +67,6 @@ const emitted = (type: string, trigger: unknown) => ['emit', `${type} ${JSON.str
 const updated = (trigger: unknown) => ['update', JSON.stringify(trigger)];
 
 describe('trigger lifecycle boundary (golden replay)', () => {
-    it('expiry', () => {
-        for (const c of golden.expired) expect(isTriggerExpired({ expiresAt: c.expiresAt }, c.now), JSON.stringify(c)).toBe(c.expired);
-    });
-
     it('validates and builds create requests', () => {
         for (const c of golden.validate) {
             const result = validateCreateTriggerBody(decode(c.body));
@@ -99,20 +85,6 @@ describe('trigger lifecycle boundary (golden replay)', () => {
         }
     });
 
-    it('completes actions and releases stale requests', () => {
-        for (const c of golden.complete) {
-            const t = stored(c.trigger);
-            const expected = c.id === 'trigger_1' && completeTriggerAction(t, c.success, c.deliveryId ?? undefined)
-                ? [updated(t), emitted('trigger-updated', t)] : [];
-            expect(ops(c.log), JSON.stringify(c)).toEqual(expected);
-        }
-        for (const c of golden.release) {
-            const t = stored(c.trigger);
-            const expected = releaseStaleTriggerRepair(t, c.deliveryId, c.reason) ? [updated(t), emitted('trigger-updated', t)] : [];
-            expect(ops(c.log), JSON.stringify(c)).toEqual(expected);
-        }
-    });
-
     it('checks stale requests', () => {
         for (const c of golden.stale) {
             const t = c.id === 'trigger_1' ? stored(c.trigger) : null;
@@ -124,60 +96,6 @@ describe('trigger lifecycle boundary (golden replay)', () => {
             }
             expect(check.kind === 'stale' ? check.reason : null, JSON.stringify(c)).toBe(c.reason);
             expect(asked).toBe(c.asked);
-        }
-    });
-
-    it('delivers repair receipts', () => {
-        for (const c of golden.deliver) {
-            const t = JSON.parse(c.trigger);
-            const expected: string[][] = [];
-            let error: string | null = null;
-            const kind = beginTriggerDelivery(t, c.now);
-            if (kind === 'exhausted') expected.push(updated(t), emitted('trigger-updated', t));
-            if (kind === 'attempt') {
-                expected.push(updated(t), ['execute', JSON.stringify(t)]);
-                const current = JSON.parse(JSON.stringify(t));
-                const receipt = current.event.repairDelivery;
-                if (c.execute === 'throw') {
-                    if (failTriggerDelivery(current, receipt.id, receipt.attempts, c.now)) {
-                        expected.push(updated(current), emitted('trigger-updated', current));
-                    }
-                    if (c.manual) error = 'No permission';
-                } else {
-                    const admitted = admitTriggerDelivery(current, receipt.id);
-                    if (admitted) {
-                        if (admitted.disarm) expected.push(['cancel', 'trigger:trigger_1']);
-                        expected.push(updated(current));
-                    }
-                }
-            }
-            expect(ops(c.log), JSON.stringify(c)).toEqual(expected);
-            expect(c.error).toBe(error);
-        }
-    });
-
-    it('stops triggers and re-checks siblings after a merge', () => {
-        for (const c of golden.terminate) {
-            const t = JSON.parse(c.trigger);
-            const emit = terminateTrigger(t, c.status, c.reason, c.outcome ?? undefined);
-            expect(ops(c.log), JSON.stringify(c)).toEqual([['cancel', 'trigger:trigger_1'], updated(t), emitted(emit, t)]);
-        }
-        for (const c of golden.settled) {
-            const all = c.all.map((text: string) => JSON.parse(text));
-            const rechecks = triggerSettledRechecks(JSON.parse(c.trigger), c.settled.status === 'merged', all, c.now);
-            const expected = rechecks.map(({ id, nextTickAt }) => {
-                const sibling = all.find((t: any) => t.id === id);
-                sibling.nextTickAt = nextTickAt;
-                return updated(sibling);
-            });
-            expect(ops(c.log).filter(([op]) => op === 'update'), JSON.stringify(c)).toEqual(expected);
-        }
-    });
-
-    it('receipt ids', () => {
-        for (const c of golden.receipts) {
-            expect(triggerReceiptId('pr-repair-notice', c.triggerId, c.key)).toBe(c.notice);
-            expect(triggerReceiptId('pr-conflict-steer', c.triggerId, c.key)).toBe(c.steer);
         }
     });
 
@@ -220,20 +138,6 @@ describe('trigger lifecycle boundary (golden replay)', () => {
                 expect(log, JSON.stringify(c)).toEqual(plan.update
                     ? [updated(found), ['managerArm', found.id], emitted('trigger-updated', found)] : []);
             }
-        }
-    });
-
-    it('admits one PR writer', () => {
-        for (const c of golden.claims) {
-            const blocker = claimTriggerWriter({
-                id: c.id,
-                latest: c.latest ? JSON.parse(c.latest) : null,
-                expected: { status: c.expected.status ?? '', revision: c.expected.revision ?? 0, lastTickAt: c.expected.lastTickAt },
-                event: JSON.parse(c.outcomeEvent),
-                repairKind: c.repairKind ?? undefined,
-                all: c.all.map((text: string) => JSON.parse(text)),
-            });
-            expect(blocker ?? null, JSON.stringify(c)).toBe(c.claimed ? null : c.blocker);
         }
     });
 

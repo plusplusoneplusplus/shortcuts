@@ -1,6 +1,6 @@
 /**
- * The recent log lines when `coc-server` keeps them (`COC_STORE_OWNER_LOGS=server`,
- * `rust/server/src/server_logs.rs` in coc-native): every line captured here is
+ * The recent log lines, which only `coc-server` keeps
+ * (`rust/server/src/server_logs.rs` in coc-native): every line captured here is
  * handed over, and `WatchLogs` for the callers this server still answers reads
  * them back. The log files are not affected.
  */
