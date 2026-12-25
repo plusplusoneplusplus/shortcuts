@@ -279,7 +279,7 @@ test("node_modules is saved from main only, and every push warms it", () => {
     assert.equal(save.with.key, "${{ steps.cache.outputs.cache-primary-key }}");
     assert.equal(save.with.path, restore.with.path);
     const warm = jobOf("node-modules-warm");
-    assert.equal(warm.if, "github.event_name == 'push'");
+    assert.equal(warm.if, "inputs.warm == true");
     assert.deepEqual(warm.strategy.matrix.os, ["ubuntu-latest", "macos-15", "windows-latest"]);
     assert.ok(jobOf("node-modules-warm").steps.some((step) => step.uses === "./.github/actions/node-deps"));
 });
@@ -1074,7 +1074,7 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const native = jobBlock(ci, 'coc-native');
     // Pull requests build the addon alone (coc-server builds beside it); a push to main builds all.
     assert.equal(pkg.scripts['build:native:addon'], 'node scripts/build-native.mjs --addon-only');
-    assert.match(native, /run: npm run build:native:\$\{\{ github\.event_name == 'push' && 'core' \|\| 'addon' \}\} -w packages\/coc-native/);
+    assert.match(native, /run: npm run build:native:\$\{\{ inputs\.warm == true && 'core' \|\| 'addon' \}\} -w packages\/coc-native/);
     assert.match(native, /if: steps\.sdks-cache\.outputs\.cache-hit != 'true'\n\s+run: npm run build:native:sdks -w packages\/coc-native/);
     const caches = stepsOf('coc-native').filter((step) => String(step.uses).startsWith('actions/cache@'));
     const main = caches.find((step) => step.id === 'native-cache');
@@ -1314,7 +1314,7 @@ test("main saves the Rust suites' dependency cache that pull requests restore", 
     const checks = jobOf("native-rust-checks").steps.find((step) => step.uses === "Swatinem/rust-cache@v2");
     const warmJob = jobOf("native-rust-warm");
     const warm = warmJob.steps.find((step) => step.uses === "Swatinem/rust-cache@v2");
-    assert.equal(warmJob.if, "github.event_name == 'push'");
+    assert.equal(warmJob.if, "inputs.warm == true");
     assert.deepEqual(warmJob.strategy.matrix.os.toSorted(), [...jobOf("native-rust-checks").strategy.matrix.os, ...jobOf("native-rust-checks-macos").strategy.matrix.os].sort(), "every OS the suites run on");
     assert.equal(warm.with["shared-key"], checks.with["shared-key"], "the same entry the suites restore");
     assert.equal(warm.with.workspaces, checks.with.workspaces);
@@ -1346,7 +1346,7 @@ test("the Rust lint and crate suites run beside coc-native, not ahead of it", ()
     assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh"));
     const waiting = Object.keys(ciWorkflow.jobs).filter((name) => needsOf(name).includes("native-rust-checks"));
     assert.deepEqual(waiting, ["macos-go", "ci"], "only the gates may wait on the Rust suites");
-    assert.equal(jobOf("native-rust-checks").if, "github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true'");
+    assert.equal(jobOf("native-rust-checks").if, "inputs.warm != true && needs.changes.outputs.rust_changed == 'true'");
     const rustChecks = jobOf("native-rust-checks").strategy.matrix;
     const macos = jobOf("native-rust-checks-macos");
     assert.deepEqual([...rustChecks.os, ...macos.strategy.matrix.os].sort(), ["coc-native-linux", "coc-native", "coc-native-macos"].flatMap((leg) => jobOf(leg).strategy.matrix.os).sort(), "the suites run on every platform the addon builds on");
@@ -1392,7 +1392,7 @@ test("docs-only pull requests skip the build and test suites", () => {
     const { env } = gateResults();
     assert.equal(jobOf("ci").if, "always()");
     assert.equal(env.NEEDS, "${{ toJSON(needs) }}");
-    assert.equal(env.SKIPS_ALLOWED, "${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}");
+    assert.equal(env.SKIPS_ALLOWED, "${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || inputs.warm == true }}");
     assert.equal(env.SKIPPABLE, "${{ needs.changes.outputs.skippable || '[]' }}");
 });
 
@@ -1425,7 +1425,7 @@ test("the gate fails anything but success, except the skips it was told to allow
     // On a push to main, a waiting job a newer push replaced is cancelled; the newer run does its work.
     assert.ok(gatePasses({ "coc-native": "success", "coc-native-macos": "cancelled" }, { skipsAllowed: true, replacedAllowed: true }));
     assert.ok(!gatePasses({ "coc-native": "failure", "coc-native-macos": "cancelled" }, { skipsAllowed: true, replacedAllowed: true }), "a replaced job never excuses a failure");
-    assert.equal(gateResults().env.REPLACED_ALLOWED, "${{ github.event_name == 'push' }}", "only pushes to main replace jobs");
+    assert.equal(gateResults().env.REPLACED_ALLOWED, "${{ inputs.warm == true }}", "only pushes to main replace jobs");
 });
 
 /** Runs macos-go's check against job results; true when it lets macOS start. */
@@ -1518,12 +1518,12 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
     for (const name of FULL_TIER) {
         const gate = addonOf(name);
         const server = gate.replace("coc-native", "coc-server");
-        assert.equal(jobOf(name).if, `\${{ !cancelled() && needs.${gate}.result == 'success' && needs.${server}.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}`, name);
+        assert.equal(jobOf(name).if, `\${{ !cancelled() && needs.${gate}.result == 'success' && needs.${server}.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}`, name);
         assert.ok(needsOf(name).includes("changes"), `${name} must wait for the tier choice`);
     }
     // build-server only feeds the full tier, so it skips drafts with it; it does
     // not wait for coc-native, so it builds beside the Rust addon.
-    assert.equal(jobOf("build-server").if, "${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}");
+    assert.equal(jobOf("build-server").if, "${{ !cancelled() && inputs.warm != true && needs.changes.outputs.full == 'true' }}");
     assert.deepEqual(needsOf("build-server"), ["changes"]);
     for (const name of Object.keys(ciWorkflow.jobs).filter((name) => !FULL_TIER.includes(name) && name !== "build-server")) {
         assert.doesNotMatch(jobOf(name).if ?? "", /outputs\.full/, `${name} belongs to the fast tier`);
@@ -1533,7 +1533,7 @@ test("draft pull requests skip the full-tier jobs, and marking one ready runs th
 
 test("a new push to a pull request cancels its superseded run without waiting for it; a rerun of the same commit replaces it; a push to main queues each job on its own, never cancelling a started one", () => {
     assert.deepEqual(ciWorkflow.concurrency, {
-        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}",
+        group: "ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (inputs.warm == true && format('{0}-warm', github.sha)) || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}",
         "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
     });
     // Every job a push to main runs, but the gates (ci, macos-go) and the change list, queues
@@ -1541,13 +1541,13 @@ test("a new push to a pull request cancels its superseded run without waiting fo
     // in a group of its own per job and OS, so Linux and Windows no longer wait
     // for the macOS queue; a started job is never cancelled and always saves.
     const pushJobs = Object.entries(ciWorkflow.jobs).filter(([name, job]) =>
-        !["changes", "ci", "coc-coverage", "macos-go"].includes(name) && !/github\.event_name != 'push'|github\.event_name == 'schedule'/.test(job.if ?? ""));
+        !["changes", "ci", "coc-coverage", "macos-go", "redispatch"].includes(name) && !/inputs\.warm != true|github\.event_name == 'schedule'/.test(job.if ?? ""));
     assert.deepEqual(pushJobs.map(([name]) => name).sort(), ["coc-native", "coc-native-linux", "coc-native-macos", "native-rust-warm", "node-modules-warm"]);
     for (const [name, job] of pushJobs) {
         assert.deepEqual(job.concurrency, {
             // The job's id is written out: github.job is empty in a job's concurrency
             // (Dec 25: every warm job on one OS shared ci-main--<os> and cancelled the others).
-            group: `\${{ github.event_name == 'push' && format('ci-main-{0}-{1}', '${name}', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, '${name}', matrix.os) }}`,
+            group: `\${{ inputs.warm == true && format('ci-main-{0}-{1}', '${name}', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, '${name}', matrix.os) }}`,
             "cancel-in-progress": false,
         }, `${name} queues per job and OS on main, and only within its own run elsewhere`);
         assert.ok(job.strategy?.matrix?.os, `${name} names its OS in the group`);
@@ -1571,14 +1571,19 @@ test("a new push to a pull request cancels its superseded run without waiting fo
 // main, runs nightly and on demand.
 test("main runs the full suite nightly, and a push only refreshes the native cache", () => {
     const on = ciWorkflow.on;
-    assert.deepEqual(on.push, { branches: ["main"] });
+    // A push to main starts no run of its own: warm-main.yml starts a warm run
+    // (inputs.warm) when none is going.
+    assert.equal(on.push, undefined);
+    assert.deepEqual(on.workflow_dispatch.inputs.warm, {
+        description: "Only warm main's caches (warm-main.yml starts these)", type: "boolean", default: false,
+    });
     assert.deepEqual(on.pull_request.branches, ["main"]);
     assert.ok(on.schedule?.[0]?.cron, "main needs a nightly run");
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
-        const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "macos-go", "node-modules-warm", "native-rust-warm", "ci"].includes(name)) {
-            assert.ok(!pushSkipped, `${name} must run on a push to main`);
+        const pushSkipped = /(^|\$\{\{ .*&& )inputs\.warm != true( && | \}\}|$)/.test(job.if ?? "");
+        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "macos-go", "node-modules-warm", "native-rust-warm", "ci", "redispatch"].includes(name)) {
+            assert.ok(!pushSkipped, `${name} must run on a warm run on main`);
         } else if (name !== "coc-coverage") {
             const nightlyOnly = / && (github\.event_name == 'schedule'|\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)) \}\}$/.test(job.if ?? "");
             assert.ok(pushSkipped || nightlyOnly, `${name} must skip a push to main and run nightly instead`);
@@ -1650,7 +1655,8 @@ test("a manual run without macOS names its gate apart from the required ci check
     }
     // The macOS jobs it skips are the ones changes.sh lists as skippable then
     // (scripts/ci/changes.test.mjs); nothing else may skip on a manual run.
-    assert.doesNotMatch(gateResults().env.SKIPS_ALLOWED, /workflow_dispatch|inputs/);
+    // A warm run (inputs.warm) is the old push to main, which skips suites on purpose.
+    assert.doesNotMatch(gateResults().env.SKIPS_ALLOWED, /workflow_dispatch|inputs\.macos/);
 });
 
 // npm installs the glibc and musl builds of the agent CLIs side by side on
@@ -1683,12 +1689,12 @@ test("coc-server builds beside coc-native on every OS, and every server-booting 
     assert.deepEqual(jobOf("coc-server-linux").strategy.matrix, jobOf("coc-native-linux").strategy.matrix);
     assert.deepEqual(needsOf("coc-server-macos"), needsOf("coc-native-macos"));
     for (const name of ["coc-server", "coc-server-linux", "coc-server-macos"]) {
-        assert.match(jobOf(name).if, /github\.event_name != 'push'/, `${name} leaves a push to coc-native`);
+        assert.match(jobOf(name).if, /inputs\.warm != true/, `${name} leaves a push to coc-native`);
         assert.ok(!needsOf(name).some((n) => n.startsWith("coc-native")), `${name} runs beside the addon, not after it`);
     }
     const native = stepsOf("coc-native");
     const save = native.find((step) => step.name === "Save coc-server for pull requests");
-    assert.equal(save.if, "steps.native-cache.outputs.cache-hit != 'true' && github.event_name == 'push'");
+    assert.equal(save.if, "steps.native-cache.outputs.cache-hit != 'true' && inputs.warm == true");
     const steps = stepsOf("coc-server");
     const restore = steps.find((step) => step.id === "server-cache");
     assert.equal(restore.with.key, save.with.key, "pull requests restore what main's push saved");
@@ -1711,4 +1717,24 @@ test("coc-server builds beside coc-native on every OS, and every server-booting 
         assert.ok(needsOf(name).includes(server), `${name} must wait for ${server}`);
         assert.ok(jobOf(name).if.includes(`needs.${server}.result == 'success'`), `${name} must run only once ${server} succeeded`);
     }
+});
+
+// A push to main used to start a run whose waiting jobs a newer push replaced,
+// which GitHub shows as a cancelled run: a red mark on a commit nothing was
+// wrong with. Now one warm run goes at a time and starts the next itself.
+test("a push to main starts a warm run only when none is going, and a warm run starts the next one when main moved on", () => {
+    const warm = loadWorkflow("warm-main.yml");
+    assert.deepEqual(warm.on, { push: { branches: ["main"] } });
+    assert.equal(warm.concurrency, undefined, "a replaced waiting run would show as cancelled again");
+    assert.equal(warm.permissions.actions, "write");
+    assert.ok(warm.jobs.start.steps.some((step) => step.run === "node scripts/ci/warm-main.mjs start"));
+    assert.equal(ciWorkflow["run-name"], "${{ inputs.warm == true && format('Warm main caches ({0})', github.sha) || '' }}",
+        "warm-main.mjs finds warm runs by this title; other runs keep GitHub's own");
+    const redispatch = jobOf("redispatch");
+    assert.deepEqual(redispatch.needs, ["ci"]);
+    assert.equal(redispatch.if, "${{ always() && inputs.warm == true }}", "also after a failed or cancelled warm run");
+    assert.equal(redispatch.permissions.actions, "write");
+    assert.ok(redispatch.steps.some((step) => step.run === 'node scripts/ci/warm-main.mjs next "$GITHUB_SHA"'));
+    // The gate still fails a warm run that failed: only replaced waiting jobs pass.
+    assert.equal(gateResults().env.REPLACED_ALLOWED, "${{ inputs.warm == true }}");
 });

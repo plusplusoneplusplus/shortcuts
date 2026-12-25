@@ -2,13 +2,16 @@ name: CI
 
 # Two tiers. A draft pull request runs the fast Linux checks on every push;
 # marking it ready runs the full matrix, which every later push repeats. Drafts
-# cannot merge, so the gate passes on the fast tier alone. A push to main only
-# refreshes the native binary cache pull requests restore from (a cache saved on
-# a pull request is private to it); the full suite runs on main nightly and on
-# demand.
+# cannot merge, so the gate passes on the fast tier alone. A warm run on main
+# (inputs.warm) only refreshes the native binary cache pull requests restore
+# from (a cache saved on a pull request is private to it); the full suite runs
+# on main nightly and on demand. A push to main does not start this workflow:
+# warm-main.yml starts a warm run when none is running, and a warm run starts
+# the next one when main moved on meanwhile (redispatch). Commits in between
+# get no run, where a run whose waiting jobs a newer push replaced used to show
+# as cancelled, a red mark on a commit nothing was wrong with.
+run-name: ${{ inputs.warm == true && format('Warm main caches ({0})', github.sha) || '' }}
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -24,6 +27,11 @@ on:
         description: Run the macOS legs
         type: boolean
         default: true
+      # On: what a push to main used to run, started by warm-main.yml.
+      warm:
+        description: Only warm main's caches (warm-main.yml starts these)
+        type: boolean
+        default: false
 
 # Each pull request commit has a group of its own, and the changes job cancels
 # the pull request's runs for older commits (scripts/ci/cancel-runs.mjs). A
@@ -34,7 +42,7 @@ on:
 # ci-cancel-closed-pr.yml joins the group of a closed pull request's last
 # commit with cancel-in-progress, so GitHub cancels that run the moment the
 # pull request closes, without waiting for a runner when the queue is full.
-# A push to main only refreshes caches, and each of its jobs queues in a group
+# A warm run on main only refreshes caches, and each of its jobs queues in a group
 # of its own (MAIN_JOB_GROUP below): one runs per job and OS while only the
 # newest waits, so a burst of merges builds a new Rust key once (concurrent
 # runs each rebuilt it and raced to save it) and the next run restores it. A
@@ -44,7 +52,7 @@ on:
 # start, so their caches refreshed only every 2 h 15 min. Nightly and manual
 # runs are grouped by commit, a manual run without macOS in a group of its own.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (inputs.warm == true && format('{0}-warm', github.sha)) || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -106,7 +114,7 @@ jobs:
   dependency-security:
     runs-on: ubuntu-latest
     needs: [changes]
-    if: github.event_name != 'push' && needs.changes.outputs.deps_changed == 'true'
+    if: inputs.warm != true && needs.changes.outputs.deps_changed == 'true'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -142,7 +150,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
+    if: inputs.warm != true
     steps:
       - uses: actions/checkout@v5
         with:
@@ -166,7 +174,7 @@ jobs:
       - name: ESLint config and package boundary guard tests
         run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs scripts/merge-native-bindings.test.mjs
       - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/rust-toolchain-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs scripts/ci/cancel-runs.test.mjs
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/rust-toolchain-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs scripts/ci/cancel-runs.test.mjs scripts/ci/warm-main.test.mjs
 
   # Each OS's consumers of coc-native wait only for that OS's addon: the Linux
   # jobs for coc-native-linux, the -windows twins for coc-native, the -macos
@@ -174,7 +182,7 @@ jobs:
   # addon no longer hides every Linux result. The ci gate still needs them all.
   forge-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' }}
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && inputs.warm != true }}
     needs: [coc-native-linux, coc-server-linux, changes]
     strategy:
       fail-fast: false
@@ -242,7 +250,7 @@ jobs:
   forge-test-windows:
     name: forge-test-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && inputs.warm != true }}
     needs: [coc-native, coc-server, changes]
     strategy:
       fail-fast: false
@@ -253,7 +261,7 @@ jobs:
   forge-test-macos:
     name: forge-test-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && github.event_name != 'push' }}
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && inputs.warm != true }}
     needs: [coc-native-macos, coc-server-macos, changes]
     strategy:
       fail-fast: false
@@ -266,15 +274,15 @@ jobs:
   # private copies crowded main's native binaries out of the 10 GB cache.
   node-modules-warm:
     runs-on: ${{ matrix.os }}
-    # MAIN_JOB_GROUP: on a push to main, one group per job and OS (see the
+    # MAIN_JOB_GROUP: on a warm run on main, one group per job and OS (see the
     # workflow's concurrency); elsewhere a group of this run's own, which
     # holds nothing back.
     # Each job writes its own id: github.job is empty in a job's concurrency,
     # so the warm jobs of one OS would share a group and cancel each other.
     concurrency:
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'node-modules-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'node-modules-warm', matrix.os) }}
+      group: ${{ inputs.warm == true && format('ci-main-{0}-{1}', 'node-modules-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'node-modules-warm', matrix.os) }}
       cancel-in-progress: false
-    if: github.event_name == 'push'
+    if: inputs.warm == true
     strategy:
       fail-fast: false
       matrix:
@@ -307,7 +315,7 @@ jobs:
   coc-native:
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native', matrix.os) }}
+      group: ${{ inputs.warm == true && format('ci-main-{0}-{1}', 'coc-native', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native', matrix.os) }}
       cancel-in-progress: false
     needs: [changes]
     # Everything that boots the server waits on this job, so a docs-only pull
@@ -456,15 +464,15 @@ jobs:
       # coc-server and the symbols language server compile in the coc-server
       # jobs beside this one: one 172k-line crate, 17 minutes on Windows after
       # the addon's 4 to 12 (Dec 25), so every test job waited for the sum.
-      # A push to main builds them here too: nobody waits for it, and it warms
+      # A warm run on main builds them here too: nobody waits for it, and it warms
       # rust-cache and sccache with every crate both jobs compile, and saves
       # coc-server's binary for pull requests (below).
       - name: Build the addon
         if: steps.native-cache.outputs.cache-hit != 'true'
-        run: npm run build:native:${{ github.event_name == 'push' && 'core' || 'addon' }} -w packages/coc-native
+        run: npm run build:native:${{ inputs.warm == true && 'core' || 'addon' }} -w packages/coc-native
 
       - name: Save coc-server for pull requests
-        if: steps.native-cache.outputs.cache-hit != 'true' && github.event_name == 'push'
+        if: steps.native-cache.outputs.cache-hit != 'true' && inputs.warm == true
         uses: actions/cache/save@v5
         with:
           path: |
@@ -554,7 +562,7 @@ jobs:
     name: coc-native (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-linux', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-linux', matrix.os) }}
+      group: ${{ inputs.warm == true && format('ci-main-{0}-{1}', 'coc-native-linux', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-linux', matrix.os) }}
       cancel-in-progress: false
     # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
     # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
@@ -583,7 +591,7 @@ jobs:
     name: coc-native-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'coc-native-macos', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-macos', matrix.os) }}
+      group: ${{ inputs.warm == true && format('ci-main-{0}-{1}', 'coc-native-macos', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'coc-native-macos', matrix.os) }}
       cancel-in-progress: false
     needs: [changes, macos-go]
     if: ${{ !cancelled() && needs.macos-go.result == 'success' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}
@@ -602,7 +610,7 @@ jobs:
     name: coc-server (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: [changes]
-    if: github.event_name != 'push' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.windows == 'true'
+    if: inputs.warm != true && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.windows == 'true'
     env: *coc-native-env
     strategy:
       fail-fast: false
@@ -744,7 +752,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
     needs: [changes]
-    if: github.event_name != 'push' && needs.changes.outputs.docs_only != 'true'
+    if: inputs.warm != true && needs.changes.outputs.docs_only != 'true'
     env: *coc-native-env
     strategy:
       matrix:
@@ -757,7 +765,7 @@ jobs:
     name: coc-server-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: [changes, macos-go]
-    if: ${{ !cancelled() && needs.macos-go.result == 'success' && github.event_name != 'push' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}
+    if: ${{ !cancelled() && needs.macos-go.result == 'success' && inputs.warm != true && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true' }}
     env: *coc-native-env
     strategy:
       matrix:
@@ -778,7 +786,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
     needs: [changes]
-    if: github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true'
+    if: inputs.warm != true && needs.changes.outputs.rust_changed == 'true'
     # No debug info in the test builds: the suites ran 24-47% faster without it
     # (Dec 23 trial: Windows warm 969 -> 637 s, Linux warm 579 -> 307 s), and
     # the cache saves less. Panics keep function names, not line numbers.
@@ -836,7 +844,7 @@ jobs:
     name: native-rust-checks-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     needs: [changes, macos-go]
-    if: ${{ !cancelled() && needs.macos-go.result == 'success' && github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.macos == 'true' }}
+    if: ${{ !cancelled() && needs.macos-go.result == 'success' && inputs.warm != true && needs.changes.outputs.rust_changed == 'true' && needs.changes.outputs.macos == 'true' }}
     env: *rust-checks-env
     strategy:
       matrix:
@@ -878,7 +886,7 @@ jobs:
   native-rust-warm:
     runs-on: ${{ matrix.os }}
     concurrency:  # MAIN_JOB_GROUP
-      group: ${{ github.event_name == 'push' && format('ci-main-{0}-{1}', 'native-rust-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'native-rust-warm', matrix.os) }}
+      group: ${{ inputs.warm == true && format('ci-main-{0}-{1}', 'native-rust-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'native-rust-warm', matrix.os) }}
       cancel-in-progress: false
     # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
     # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
@@ -887,7 +895,7 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
-    if: github.event_name == 'push'
+    if: inputs.warm == true
     env: *rust-checks-env
     strategy:
       fail-fast: false
@@ -921,7 +929,7 @@ jobs:
   # the committed bindings, and coc-test downloads the binary separately.
   build-shared:
     runs-on: ubuntu-latest
-    if: github.event_name != 'push'
+    if: inputs.warm != true
     steps:
       - uses: actions/checkout@v5
         with:
@@ -963,7 +971,7 @@ jobs:
   # Not gated on coc-native for the same reason as build-shared.
   build-server:
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [changes]
     steps:
       - uses: actions/checkout@v5
@@ -990,7 +998,7 @@ jobs:
 
   coc-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' }}
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && needs.build-shared.result == 'success' && inputs.warm != true }}
     needs: [coc-native-linux, coc-server-linux, build-shared, changes]
     timeout-minutes: 60
     strategy:
@@ -1083,7 +1091,7 @@ jobs:
   coc-test-windows:
     name: coc-test-windows (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_windows == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && needs.build-shared.result == 'success' && inputs.warm != true && needs.changes.outputs.coc_test_windows == 'true' }}
     needs: [coc-native, coc-server, build-shared, changes]
     timeout-minutes: 60
     strategy:
@@ -1096,7 +1104,7 @@ jobs:
   coc-test-macos:
     name: coc-test-macos (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_macos == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && needs.build-shared.result == 'success' && inputs.warm != true && needs.changes.outputs.coc_test_macos == 'true' }}
     needs: [coc-native-macos, coc-server-macos, build-shared, changes]
     timeout-minutes: 60
     strategy:
@@ -1166,7 +1174,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     # Linux only, so it waits for the Linux addon alone.
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [coc-native-linux, coc-server-linux, changes, build-server]
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble
@@ -1288,7 +1296,7 @@ jobs:
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [coc-native-linux, coc-server-linux, changes, build-server]
     timeout-minutes: 20
     strategy:
@@ -1356,7 +1364,7 @@ jobs:
   coc-serve-smoke-windows:
     name: coc-serve-smoke-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [coc-native, coc-server, changes, build-server]
     timeout-minutes: 20
     strategy:
@@ -1367,7 +1375,7 @@ jobs:
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [coc-native-linux, coc-server-linux, changes, build-server]
     strategy:
       fail-fast: false
@@ -1499,7 +1507,7 @@ jobs:
   coc-desktop-test-windows:
     name: coc-desktop-test-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [coc-native, coc-server, changes, build-server]
     strategy:
       fail-fast: false
@@ -1510,7 +1518,7 @@ jobs:
   coc-desktop-test-macos:
     name: coc-desktop-test-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.coc-server-macos.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [coc-native-macos, coc-server-macos, changes, build-server]
     strategy:
       fail-fast: false
@@ -1521,7 +1529,7 @@ jobs:
   docker-build-smoke:
     runs-on: ubuntu-latest
     # Linux only, so it waits for the Linux addon alone.
-    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && inputs.warm != true && needs.changes.outputs.full == 'true' }}
     needs: [coc-native-linux, coc-server-linux, changes]
     timeout-minutes: 40
     steps:
@@ -1601,7 +1609,7 @@ jobs:
   # The suites skip themselves where COC_WSL_DISTRO is not set.
   wsl-sandbox-test:
     runs-on: windows-latest
-    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && inputs.warm != true && needs.changes.outputs.wsl == 'true' }}
     needs: [coc-native, coc-server, changes]
     timeout-minutes: 30
     env:
@@ -1673,13 +1681,13 @@ jobs:
       - name: Verify all required jobs succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
-          # Docs-only and draft pull requests and pushes to main skip suites on
+          # Docs-only and draft pull requests and warm runs on main skip suites on
           # purpose. SKIPPABLE names the jobs this pull request's changes leave
           # out (see scripts/ci/changes.sh), such as the audit.
-          SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || github.event_name == 'push' }}
-          # On a push to main a waiting job that a newer push replaced is
+          SKIPS_ALLOWED: ${{ needs.changes.outputs.docs_only == 'true' || needs.changes.outputs.full != 'true' || inputs.warm == true }}
+          # On a warm run on main a waiting job that a newer warm run replaced is
           # cancelled (MAIN_JOB_GROUP); the newer run does its work.
-          REPLACED_ALLOWED: ${{ github.event_name == 'push' }}
+          REPLACED_ALLOWED: ${{ inputs.warm == true }}
           SKIPPABLE: ${{ needs.changes.outputs.skippable || '[]' }}
           STRANDED: ${{ steps.stranded.outputs.jobs || '[]' }}
         run: |
@@ -1696,3 +1704,22 @@ jobs:
             echo "::warning::GitHub found no macOS runner for: $STRANDED. Merging past it; nightly main still runs macOS."
           fi
           echo "All required CI jobs succeeded."
+
+  # A warm run starts the next one when main moved on while it ran, also after
+  # a failure or a cancel, so main's newest commit always gets warmed; for its
+  # own commit it starts nothing, so it cannot loop (scripts/ci/warm-main.mjs).
+  redispatch:
+    runs-on: ubuntu-latest
+    needs: [ci]
+    if: ${{ always() && inputs.warm == true }}
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci
+      - name: Warm main's newest commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/warm-main.mjs next "$GITHUB_SHA"
