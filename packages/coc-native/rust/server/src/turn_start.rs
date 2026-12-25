@@ -298,6 +298,11 @@ impl Inner {
             () = lines.closed() => None,
         };
         let end = end.unwrap_or(End::Failed { message: None });
+        // The chat is idle now: its line names what the turn left running, as
+        // Node's end of a turn does.
+        if let Some(work) = &self.running_work {
+            work.turn_ended(&started.chat).await;
+        }
         if later {
             return self.end_later(started, end).await;
         }

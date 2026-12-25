@@ -56,7 +56,7 @@ use crate::own_schedules::OwnSchedules;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
-use crate::running_work::head;
+use crate::running_work::{head, RunningWork};
 use crate::services::automation_service::own_context;
 use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
@@ -626,6 +626,10 @@ impl OwnAnswers {
         if self.chat_apps.hear(name, body).await.is_some() {
             return true;
         }
+        // The status line of the chat is written and the commands counted here.
+        if name == "background-commands" {
+            return true;
+        }
         if name == "turn-tools-ended" {
             self.turn_tools.ended(body).await;
             return true;
@@ -924,6 +928,7 @@ impl OwnAnswers {
             "dashboardBuild": self.dashboard_build().await?,
             "bindAddress": self.host,
             "timeZone": time_zone(),
+            "runningBackgroundCommands": self.stores.running_work.as_ref().map_or(0, RunningWork::total),
         }))
     }
 }
