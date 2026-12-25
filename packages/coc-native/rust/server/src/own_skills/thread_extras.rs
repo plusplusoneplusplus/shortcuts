@@ -500,10 +500,6 @@ mod tests {
         fs::write(file, text).unwrap();
     }
 
-    fn names(list: &Js, key: &str) -> Vec<String> {
-        items(list).iter().map(|one| one.prop(key).js_string()).collect()
-    }
-
     #[test]
     fn a_marketplace_plugin_goes_as_its_installed_commit() {
         let root = tempfile::tempdir().unwrap();
@@ -568,7 +564,9 @@ mod tests {
         write(root.path(), &format!("{found}/away/not-a-folder"), "x");
         symlink("not-a-folder/SKILL.md", root.path().join(found).join("away/SKILL.md")).unwrap();
         let sent = sources(root.path()).snapshot("group-p").unwrap();
-        assert_eq!(names(&sent.prop("snapshot").prop("globalSkills"), "name"), ["here"]);
+        let skills = sent.prop("snapshot").prop("globalSkills");
+        let names: Vec<_> = items(&skills).iter().map(|one| one.prop("name").js_string()).collect();
+        assert_eq!(names, ["here"]);
         let skipped = sent.prop("skipped");
         assert_eq!(items(&skipped).len(), 1);
         assert!(items(&skipped)[0].js_string().contains("ENOTDIR"));
