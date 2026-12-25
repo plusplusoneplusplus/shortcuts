@@ -331,8 +331,6 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
     });
 
     it('copies a resolve prompt for only the clicked card with the source refs', async () => {
-        const writeText = vi.fn().mockResolvedValue(undefined);
-        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
         const source = makeSource(kind);
         stored = [
             comment(source, 'c1'),
@@ -343,7 +341,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
         ];
         await mount(source);
         await act(async () => { fireEvent.click(within(cardOf('c1')).getByRole('button', { name: 'Copy resolve prompt' })); });
-        const prompt: string = writeText.mock.calls[0][0];
+        const prompt: string = transport.copyText.mock.lastCall![0];
         expect(prompt).toContain(`file: ${PATH}\nDiff range: ${REFS[kind][0]} → ${REFS[kind][1]}`);
         expect(prompt).toContain('id: c1, status: open');
         expect(prompt).toContain('Comment: note c1');
@@ -384,8 +382,6 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
 
     it.each(['unified', 'split'] as const)('copies and drafts from original- and modified-side cards in the %s layout', async viewMode => {
         localStorage.setItem('coc-diff-view-mode', viewMode);
-        const writeText = vi.fn().mockResolvedValue(undefined);
-        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
         const source = makeSource(kind);
         stored = [
             comment(source, 'c1'),
@@ -404,7 +400,7 @@ describe.each<SourceKind>(['commit', 'branch-range', 'pull-request'])('%s Monaco
         for (const [i, id] of [[0, 'c1'], [1, 'c2']] as const) {
             await act(async () => { fireEvent.click(within(cardOf(id)).getByRole('button', { name: 'Copy resolve prompt' })); });
             fireEvent.click(within(cardOf(id)).getByRole('button', { name: 'Send to current chat' }));
-            expect(writeText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(stored[i]));
+            expect(transport.copyText).toHaveBeenLastCalledWith(formatDiffCommentPrompt(stored[i]));
             expect(draft).toHaveBeenLastCalledWith(formatDiffCommentPrompt(stored[i]));
         }
         expect(draft.mock.calls[1][0]).toContain('Lines 6–6 (removed)');
