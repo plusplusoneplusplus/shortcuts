@@ -411,9 +411,12 @@ impl Tally {
 pub const ONLY_HERE: &[&str] = &[
     "coc.v1.ProjectService/ExportProject",
     "coc.v1.ProjectService/ImportProject",
+    "coc.v1.ReviewTestingService/GetReviewTest",
     "coc.v1.ReviewTestingService/GetReviewTestCases",
     "coc.v1.ReviewTestingService/ListPastBugs",
     "coc.v1.ReviewTestingService/SetReviewTestCases",
+    "coc.v1.ReviewTestingService/StartReviewTest",
+    "coc.v1.ReviewTestingService/StopReviewTest",
     "coc.v1.ShareService/AnswerStorageSignIn",
     "coc.v1.ShareService/CreateShare",
     "coc.v1.ShareService/CreateStorageAccount",

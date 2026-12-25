@@ -210,16 +210,11 @@ fn a_server_owned_service_is_answered_by_the_front() {
     );
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
-    let (own, switched): (Vec<&str>, Vec<&str>) =
-        line.split(", ").partition(|method| ONLY_HERE.contains(method));
+    let switched: Vec<_> = line.split(", ").filter(|method| !ONLY_HERE.contains(method)).collect();
     assert_eq!(
         switched,
         ["coc.v1.SettingService/CheckClaudeProxy", "coc.v1.SettingService/GetSettings"]
     );
-    // Review testing needs the chat database, which this server doesn't own.
-    let mut expected = ONLY_HERE.to_vec();
-    expected.retain(|method| !method.starts_with("coc.v1.ReviewTestingService/"));
-    assert_eq!(own, expected);
     front.line("[coc-server] ready");
     let loopback = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");

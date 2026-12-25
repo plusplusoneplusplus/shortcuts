@@ -147,6 +147,14 @@ fn turn(id: &str, over: impl FnOnce(&mut TurnPerformanceRecord)) -> TurnPerforma
     record
 }
 
+#[test]
+fn its_own_methods_need_stores_but_no_switch() {
+    let stores = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_SETTINGS"];
+    let owned = |key: &str| stores.contains(&key).then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    assert_eq!(registry(&stores, "node").methods(), services::ONLY_HERE);
+}
+
 #[tokio::test]
 async fn left_to_node_without_the_switch_the_store_or_an_open_database() {
     let stores = chat_stores();
