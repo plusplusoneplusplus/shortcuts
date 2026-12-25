@@ -203,6 +203,8 @@ message SandboxFirstChat {
   string attachments_json = 7;
   // Initial per-thread auto-compaction settings.
   SandboxAutoCompactSettings auto_compact = 8;
+  // As SendMessageRequest.time_zone.
+  string time_zone = 9;
 }
 
 // Initial auto-compaction settings for a sandbox chat.
@@ -680,6 +682,8 @@ message CreateSandboxThreadRequest {
   string effort_tier = 7;
   string title = 8;
   repeated Attachment attachments = 9;
+  // As SendMessageRequest.time_zone.
+  string time_zone = 10;
 }
 
 message RestartSandboxThreadRequest {

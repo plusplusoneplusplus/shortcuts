@@ -95,7 +95,12 @@ export function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addR
 
 const nodeServer: TargetFactory = {
     name: 'node server',
-    gaps: { diverges: { files: 'coc-server answers FileService, and the Node server alone has none in front of it' } },
+    gaps: {
+        diverges: {
+            extensions: 'coc-server answers ExtensionService, and the Node server alone has none in front of it',
+            files: 'coc-server answers FileService, and the Node server alone has none in front of it',
+        },
+    },
     async start() {
         const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-'));
         const server = await createExecutionServer({

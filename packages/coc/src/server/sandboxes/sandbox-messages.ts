@@ -295,6 +295,7 @@ export function createSandboxRequestMessage(body: CreateSandboxRequest): Omit<Cr
         firstChat: body.firstChat ? create(SandboxFirstChatSchema, {
             content: body.firstChat.content, mode: body.firstChat.mode ?? '', provider: body.firstChat.provider ?? '',
             model: body.firstChat.model ?? '', reasoningEffort: body.firstChat.reasoningEffort ?? '', effortTier: body.firstChat.effortTier ?? '',
+            timeZone: body.firstChat.timeZone ?? '',
             autoCompact: body.firstChat.autoCompact ? create(SandboxAutoCompactSettingsSchema, { enabled: body.firstChat.autoCompact.enabled, thresholdTokens: BigInt(body.firstChat.autoCompact.thresholdTokens) }) : undefined,
             attachmentsJson: body.firstChat.attachments?.length ? JSON.stringify(body.firstChat.attachments) : '',
         }) : undefined,
@@ -359,7 +360,7 @@ export function createSandboxRequestJson(req: CreateSandboxRequestMessage): Crea
         ...(fc ? { firstChat: {
             ...(fc.autoCompact ? { autoCompact: { enabled: fc.autoCompact.enabled, thresholdTokens: Number(fc.autoCompact.thresholdTokens) } } : {}),
             content: fc.content, ...opt('mode', fc.mode as 'ask' | 'autopilot' | ''), ...opt('provider', fc.provider), ...opt('model', fc.model),
-            ...opt('reasoningEffort', fc.reasoningEffort), ...opt('effortTier', fc.effortTier), ...(attachments ? { attachments } : {}),
+            ...opt('reasoningEffort', fc.reasoningEffort), ...opt('effortTier', fc.effortTier), ...opt('timeZone', fc.timeZone), ...(attachments ? { attachments } : {}),
         } } : {}),
         ...opt('environmentId', req.environmentId),
         ...(req.projectExtensions ? { projectExtensions: projectExtensionsJson(req.projectExtensions) } : {}),

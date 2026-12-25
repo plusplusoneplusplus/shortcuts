@@ -237,7 +237,11 @@ fn status_replies_match_the_typescript() {
                 windows: list(p, "windows").iter().map(window).collect(),
             })
             .collect();
-        assert_eq!(status::quota_reply(&providers), string(&case["reply"]), "{case}");
+        assert_eq!(
+            status::quota_reply(&providers, golden["now"].as_f64().unwrap()),
+            string(&case["reply"]),
+            "{case}"
+        );
     }
     for case in list(&golden, "git") {
         let count = |index: usize| case["counts"][index].as_u64().unwrap() as u32;

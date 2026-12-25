@@ -74,10 +74,10 @@ export interface MessagingCommandContext {
 
 const plain = (text: string) => text;
 
-export async function readQuotaReply(getQuota: MessagingQuotaSource | undefined): Promise<string> {
+export async function readQuotaReply(getQuota: MessagingQuotaSource | undefined, now = Date.now()): Promise<string> {
     if (!getQuota) return 'Quota data is unavailable.';
     try {
-        return formatQuotaReply(await getQuota());
+        return formatQuotaReply(await getQuota(), now);
     } catch {
         return 'Quota data is unavailable.';
     }
@@ -132,7 +132,7 @@ export async function compactChatReply(
 export async function handleMessagingCommand(command: MessagingControlCommand, ctx: MessagingCommandContext): Promise<string> {
     const strong = ctx.strong ?? plain;
     if (command.type === 'help') return formatMessagingHelp(ctx.helpFormat);
-    if (command.type === 'quota') return readQuotaReply(ctx.getQuota);
+    if (command.type === 'quota') return readQuotaReply(ctx.getQuota, ctx.now?.());
     // Remote browsing is read-only and independent of the selected repo.
     const format = { strong, code: ctx.code ?? plain, escape: ctx.escape ?? plain };
     if (command.type === 'list-remotes') return listRemotesReply(ctx.remotes, ctx.remoteRefs, format);

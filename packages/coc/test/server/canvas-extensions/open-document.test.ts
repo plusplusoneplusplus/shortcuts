@@ -16,9 +16,7 @@ import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas
 import { parseDocumentId, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { openExtensionCanvas } from '../../../src/server/rpc/open-extension-canvas';
 import { FileService } from '@plusplusoneplusplus/coc-api';
-import { registerExtensionService } from '../../../src/server/rpc/extension-service';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import type { SkillOps } from '../../../src/server/skills/skill-ops';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 
 vi.mock('os', async importOriginal => {
@@ -107,7 +105,6 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         const handler = createRpcHandler(router => {
             const runCanvas = openExtensionCanvas({ store: processStore, canvasExtensions });
             router.service(FileService, { runCanvas: async (req, context) => (await runCanvas(req, context))! });
-            registerExtensionService(router, { dataDir: root, isEnabled: () => false, skills: {} as SkillOps, canvasExtensions });
         });
         server = createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
         server.listen(0, '127.0.0.1');
@@ -422,18 +419,7 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
         expect(emit).not.toHaveBeenCalled();
     });
 
-    describe('"+" menu list (ExtensionService) and open-by-key (RunCanvas)', () => {
-        const list = async (workspaceId = owner.workspaceId) => {
-            const response = await rpc(`${baseUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, {
-                kinds: ['EXTENSION_KIND_CANVAS_EXTENSION'], repoId: workspaceId,
-            });
-            return { status: response.status, json: async () => {
-                const { extensions = [] } = await response.json() as { extensions?: Array<Record<string, string>> };
-                return { extensions: extensions.map(e => ({
-                    extensionKey: e.id.replace(/^canvas-extension:/, ''), name: e.name, ...(e.description ? { description: e.description } : {}),
-                })) };
-            } };
-        };
+    describe('open-by-key (RunCanvas)', () => {
         const openByKey = async (body: { processId?: string; extensionKey?: string }) => {
             const response = await rpc(`${baseUrl}/rpc/coc.v1.FileService/RunCanvas`, {
                 root: { kind: 'ROOT_KIND_ARTIFACTS', ...(body.processId ? { name: body.processId } : {}) },
@@ -441,21 +427,6 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
             });
             return { status: response.status, json: async () => opened(await response.json()) };
         };
-
-        it('lists discovered extensions from discovery alone, and nothing while disabled', async () => {
-            fs.writeFileSync(path.join(repo, '.github', 'extensions', 'counter', 'package.json'),
-                JSON.stringify({ description: 'A counter' }));
-            const response = await list();
-            expect(response.status).toBe(200);
-            expect(await response.json()).toEqual({ extensions: [
-                { extensionKey: 'repo-a:counter', name: 'counter', description: 'A counter' },
-            ] });
-            expect(startHost).not.toHaveBeenCalled();
-            enabled = false;
-            const discover = vi.spyOn(processStore, 'getWorkspaces');
-            expect(await (await list()).json()).toEqual({ extensions: [] });
-            expect(discover).not.toHaveBeenCalled();
-        });
 
         it('opens the first declared canvas in the chat and reuses its instance on the next pick', async () => {
             const response = await openByKey({ processId: owner.processId, extensionKey: 'repo-a:counter' });

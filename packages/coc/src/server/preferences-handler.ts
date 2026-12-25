@@ -176,14 +176,3 @@ export function readApprovalRequiredLlmTools(dataDir: string, workspaceId: strin
     const defaults = DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS.filter(name => !optOuts.includes(name));
     return Array.from(new Set([...(prefs.approvalRequiredLlmTools ?? []), ...defaults]));
 }
-
-/**
- * Split a requested effective approval list into stored fields: default-gated
- * tools missing from it become opt-outs, and are not stored as explicit marks.
- */
-export function toApprovalPreferences(requested: readonly string[]): Pick<PerRepoPreferences, 'approvalRequiredLlmTools' | 'approvalOptOutLlmTools'> {
-    return {
-        approvalRequiredLlmTools: requested.filter(name => !DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS.includes(name)),
-        approvalOptOutLlmTools: DEFAULT_APPROVAL_REQUIRED_LLM_TOOLS.filter(name => !requested.includes(name)),
-    };
-}

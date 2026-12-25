@@ -114,7 +114,10 @@ impl BoundHost<'_> {
                                 let payload = body.prop("payload");
                                 if payload.truthy() {
                                     body.set("payload", self.with_images(payload));
-                                    request.set("body", body);
+                                    match self.with_time_zone(body).await {
+                                        Ok(body) => request.set("body", body),
+                                        Err(error) => return Some(Err(error)),
+                                    }
                                 }
                                 remotes.start_chat(&request).await
                             }
@@ -159,6 +162,19 @@ impl BoundHost<'_> {
             of.set("attachments", Js::Arr(found));
         }
         of
+    }
+
+    /// The task of a chat that this one starts, whose user is in the same time zone.
+    async fn with_time_zone(&self, mut spec: Js) -> ToolResult {
+        if let Some(chat) = text(self.context, "parentProcessId") {
+            let chat = self.record(chat, None).await?.unwrap_or(Js::Undef);
+            if let Some(zone) = text(&chat.prop("metadata"), "timeZone") {
+                let mut payload = spec.prop("payload");
+                payload.set("timeZone", Js::Str(zone));
+                spec.set("payload", payload);
+            }
+        }
+        Ok(spec)
     }
 
     /// Save them for a message, which then names them (`add_files`); `Undef`
@@ -297,6 +313,7 @@ impl BoundHost<'_> {
 
     /// Queue a new chat; `id` is the id its task gets, if the tool chose one.
     async fn start(&self, queues: &TaskQueues, spec: Js, id: &Js) -> ToolResult {
+        let spec = self.with_time_zone(spec).await?;
         let tools = self.host.tools;
         let node = tools.node()?.clone();
         let reads = ChatReads::new(tools.0.chats.clone(), node, tools.0.transforms.clone());

@@ -3,7 +3,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { setHomeDirectoryOverride } from '../../../src/agents';
-import { createMcpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
 import { createMcpOauthInfrastructure, nativeTeamsMcpServerUrls } from '../../../src/server/mcp-oauth/mcp-oauth-infrastructure';
 
 describe('createMcpOauthInfrastructure', () => {
@@ -13,8 +12,6 @@ describe('createMcpOauthInfrastructure', () => {
         const refusal = 'MCP sign-ins need CoC\'s Rust server';
         await expect(infra.manager.addPending({ requestId: '1', serverName: 's', serverUrl: 'u' })).rejects.toThrow(refusal);
         await expect(infra.manager.listPending()).rejects.toThrow(refusal);
-        // Asked before the server's config is read and before a stored sign-in is cleared.
-        await expect(createMcpOauthOps({ manager: infra.manager, aiService: { createClient: async () => { throw new Error('not asked'); } } as never }).start!({ serverName: 's', force: true })).rejects.toThrow(refusal);
         infra.dispose();
     });
 

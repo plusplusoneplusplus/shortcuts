@@ -711,6 +711,7 @@ impl Writer<'_> {
             "askUserAvailable": self.tools.has("ask_user"),
             "decisionToolsAvailable": decisions,
             "notePath": note,
+            "timeZone": get(get(Some(&self.ask.chat), "metadata"), "timeZone"),
         }))))
     }
 

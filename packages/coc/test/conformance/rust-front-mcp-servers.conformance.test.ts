@@ -1,7 +1,7 @@
 /**
- * A repo's MCP servers must be the same whoever answers: coc-server's and
- * Node's answers must match, and so must the files they save. The state of a
- * server comes from the Node server for both. Runs with
+ * A repo's MCP servers must be the same whichever way a call comes: straight to
+ * coc-server, or through its Node server (`?node`), as from a phone. The files
+ * that are saved must match too; the snapshot keeps the answers. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -11,8 +11,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ExtensionService, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -39,10 +40,21 @@ describe.skipIf(why !== undefined)(`Rust front MCP servers${why ? ` [skipped: ${
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
     };
-    /** Without `refresh` Node answers from the files as it last read them; coc-server always reads them. */
-    const list = (repoId: string, more: object = {}) => sameServiceAnswer<Listed>(front.url, ExtensionService, 'listExtensions', { kinds: [KIND], repoId, refresh: true, ...more });
-    const get = (repoId: string, name: string) => sameServiceAnswer<{ extension?: Server; code?: string }>(front.url, ExtensionService, 'getExtension', { id: `mcp:${name}`, repoId });
-    /** Runs a change in Node, then in coc-server from the same start; the answers and every file must match. */
+    let log: string[] = [];
+    const keep = (method: string, request: object, status: number, body: unknown) => log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, status, JSON.stringify(body), {
+        [remoteUrl]: 'REMOTE', [process.execPath]: 'NODE', [front.dataDir]: 'DATA', [dir]: 'DIR', [project]: 'PROJECT', [repo]: 'REPO', [member]: 'MEMBER',
+    }));
+    beforeEach(() => { log = []; });
+    // Paths and errors read differently on Windows.
+    afterEach(() => expectLogged(log));
+    async function same<T>(method: string, request: object): Promise<T> {
+        const answer = await sameServiceAnswer<T>(front.url, ExtensionService, method, request);
+        keep(method, request, 200, answer);
+        return answer;
+    }
+    const list = (repoId: string, more: object = {}) => same<Listed>('listExtensions', { kinds: [KIND], repoId, refresh: true, ...more });
+    const get = (repoId: string, name: string) => same<{ extension?: Server; code?: string }>('getExtension', { id: `mcp:${name}`, repoId });
+    /** Runs a change through Node, then straight from the same start; the answers and every file must match. */
     async function change(method: string, request: object): Promise<{ code?: string; message?: string; extension?: { mcpPolicy?: object } }> {
         const files = [global, own('repo'), own('member'), path.join(front.dataDir, 'repos', repo, 'preferences.json')];
         const before = files.map(read);
@@ -56,6 +68,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP servers${why ? ` [skipped: ${
             if (before[i] === undefined) {fs.rmSync(file, { force: true });} else if (read(file) !== before[i]) {fs.writeFileSync(file, before[i]!);}
         });
         expect(await run(false), `${method} ${JSON.stringify(request)}`).toEqual(fromNode);
+        keep(method, request, fromNode.status, fromNode.body);
         return fromNode.body as object;
     }
     const install = (name: string, mcp: object, more: object = {}, repoId = repo) => change('installExtension', { kind: KIND, repoId, extension: { name, mcp, ...more } });
@@ -166,9 +179,12 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
         // Defined by a member: only its own repo's settings change it.
         expect(await update('docs', 'description', {}, project)).toMatchObject({ code: 'failed_precondition' });
         expect(await change('deleteExtension', { id: 'mcp:docs', repoId: project })).toMatchObject({ code: 'failed_precondition' });
+        expect(await update('github', 'description', { description: 'Everywhere' }, project)).toHaveProperty('extension');
+        expect(JSON.parse(read(global)!).mcpServers.github.description).toBe('Everywhere');
+        await update('github', 'description', { description: '' }, project);
         for (const name of ['docs', 'web', 'gone']) {await change('deleteExtension', { id: `mcp:${name}`, repoId: repo });}
         await change('deleteExtension', { id: 'mcp:lint' });
-        expect(JSON.parse(read(global)!)).toEqual({ other: [1, { b: 1, a: 2 }], mcpServers: { github: { type: 'http', url: remoteUrl } } });
+        expect(JSON.parse(read(global)!)).toEqual({ other: [1, { b: 1, a: 2 }], mcpServers: { github: { type: 'http', url: remoteUrl, description: '' } } });
     }, 60_000);
 
     it('never save over a config file that cannot be read', async () => {
@@ -187,6 +203,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
         const listed = await list(repo);
         expect(listed.extensions!.find(s => s.name === 'lint')!.mcp).toMatchObject({ status: 'off' });
         expect((await list(project)).extensions!.map(s => s.name)).not.toContain('lint');
+        expect((await list(member)).mcpPolicy).toEqual({});
         await policy(tools, { toolsRestricted: true, enabledTools: { docs: { names: ['read', ''] } } });
         expect((await list(repo)).mcpPolicy).toEqual({ serversRestricted: true, enabledServers: ['docs'], toolsRestricted: true, enabledTools: { docs: { names: ['read'] } } });
         await policy(servers, { serversRestricted: true });

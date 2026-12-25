@@ -17,7 +17,6 @@ import {
     validatePerRepoPreferences,
     validateGlobalPreferences,
     readApprovalRequiredLlmTools,
-    toApprovalPreferences,
     applyGlobalPreferencesPatch,
     PREFERENCES_FILE_NAME,
 } from '../../src/server/preferences-handler';
@@ -382,18 +381,9 @@ describe('readApprovalRequiredLlmTools', () => {
     });
 
     it.each([[[]], [['mcp_call']]])('round-trips explicit approval %j without changing other tools', (approval) => {
-        writeRepoPreferences(tmpDir, 'ws-1', toApprovalPreferences(['get_conversation', ...approval]));
+        writeRepoPreferences(tmpDir, 'ws-1', { approvalRequiredLlmTools: ['get_conversation', ...approval], approvalOptOutLlmTools: [] });
         expect(readApprovalRequiredLlmTools(tmpDir, 'ws-1')).toEqual(['get_conversation', ...approval]);
         expect(readApprovalRequiredLlmTools(tmpDir, 'ws-2')).toEqual([]);
-    });
-
-    it('toApprovalPreferences stores mcp_call approval as an explicit choice', () => {
-        expect(toApprovalPreferences(['get_conversation'])).toEqual({
-            approvalRequiredLlmTools: ['get_conversation'], approvalOptOutLlmTools: [],
-        });
-        expect(toApprovalPreferences(['get_conversation', 'mcp_call'])).toEqual({
-            approvalRequiredLlmTools: ['get_conversation', 'mcp_call'], approvalOptOutLlmTools: [],
-        });
     });
 
     it('validation drops non-gateable, removed, duplicate, and non-string entries', () => {

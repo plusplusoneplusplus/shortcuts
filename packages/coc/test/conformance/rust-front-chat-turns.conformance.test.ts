@@ -448,6 +448,8 @@ require(${JSON.stringify(COC_ENTRY)});
         const folders = [...new Set([...escaped, forward, forward.replace(/^([A-Z]):/, (_, drive: string) => `/${drive.toLowerCase()}`)])];
         return JSON.parse(folders.reduce((text, folder) => text.replaceAll(folder, '<dir>'), JSON.stringify(value))
             .replace(UUID, '<id>')
+            // Its name is made of the folder's too, and can end in the digits of a task's id.
+            .replace(/(skills-effective[\\/]+)[0-9a-f]+/g, '$1<hash>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
             .replace(/coc-attach-\w+/g, 'coc-attach-<x>')
             // Each server has its parser's words.
@@ -457,8 +459,6 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(/restart-resume_[0-9a-f]+/g, '<wakeup>')
             // The live reply may be stored by then or not.
             .replace(/"throughTurnIndex":\d+/g, '"throughTurnIndex":0')
-            // Its name is made of the folder's too.
-            .replace(/(skills-effective[\\/]+)[0-9a-f]+/g, '$1<hash>')
             .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
             .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')

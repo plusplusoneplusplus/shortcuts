@@ -109,7 +109,7 @@ describe('useQueueTaskGeneration (ChatService.CreateChat task)', () => {
             priority: 'high',
         };
         await act(async () => { await result.current.enqueue(params); });
-        expect(bodyOf()).toEqual({ task: {
+        expect(bodyOf()).toEqual({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, task: {
             type: 'chat',
             priority: 'high',
             repoId: 'ws/special chars',

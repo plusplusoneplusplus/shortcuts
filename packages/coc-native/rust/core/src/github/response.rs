@@ -107,7 +107,9 @@ impl RateLimit {
     }
 }
 
-/// A safe, shared explanation for GitHub limits.
+/// A safe, shared explanation for GitHub limits. Apps find the time by the
+/// words before it and show it in the user's time zone (coc-shared's
+/// `localLimitTimes`, and the same in the phone apps).
 pub fn rate_limit_message(retry_at_ms: Option<u64>) -> String {
     let prefix = "GitHub's request limit for this account is used up";
     let rounded = retry_at_ms.and_then(|ms| ms.checked_add(59_999)).map(|ms| ms / 60_000 * 60_000);
@@ -115,7 +117,7 @@ pub fn rate_limit_message(retry_at_ms: Option<u64>) -> String {
         .and_then(|ms| i64::try_from(ms).ok())
         .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok());
     match time {
-        Some(time) => format!("{prefix} until {} UTC.", time.strftime("%Y-%m-%d %H:%M")),
+        Some(time) => format!("{prefix} until {}.", time.strftime("%Y-%m-%dT%H:%M:%SZ")),
         None => format!("{prefix}. Try again later."),
     }
 }

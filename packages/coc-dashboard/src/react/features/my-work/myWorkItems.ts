@@ -6,7 +6,6 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { FileService, RootKind, WorkItemService, WorkItemStatus, type WorkItem } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
-import { toLocalISODate } from '../../utils/format';
 import { parseTimeline, TIMELINE_NOTE_PATH, type ParsedTimeline } from './timeline';
 
 /** The My Work virtual workspace, as a WorkItemService repo id and notes root id. */
@@ -23,9 +22,9 @@ export function isDone(item: WorkItem): boolean {
     return item.status === WorkItemStatus.DONE;
 }
 
-/** The local day a task was added (`YYYY-MM-DD`), from the work item's creation time. */
+/** The day a task was added (`YYYY-MM-DD`). The server sends the date it has as midnight UTC. */
 export function addedDay(item: WorkItem): string | undefined {
-    return item.createdAt ? toLocalISODate(timestampDate(item.createdAt)) : undefined;
+    return item.createdAt ? timestampDate(item.createdAt).toISOString().slice(0, 10) : undefined;
 }
 
 /** Every My Work task, split into action items and follow-ups (those with a person). */

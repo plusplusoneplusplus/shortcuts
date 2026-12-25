@@ -26,6 +26,12 @@ export function isOrchestratorMetadata(process: Pick<AIProcess, 'metadata'> | un
  * orchestrator", "From <thread>"). Display-only; undefined when the caller is
  * not a stored chat. Never throws.
  */
+/** The time zone of a chat's user, which the threads it starts have too. */
+export async function chatTimeZone(store: ProcessStore, chatId: string | undefined): Promise<string | undefined> {
+    const chat = chatId ? await store.getProcess(chatId) : undefined;
+    return typeof chat?.metadata?.timeZone === 'string' ? chat.metadata.timeZone : undefined;
+}
+
 export async function resolveRelaySender(store: ProcessStore, parentProcessId: string | undefined,
     workspaceId?: string): Promise<ChatRelaySource | undefined> {
     if (!parentProcessId) return undefined;

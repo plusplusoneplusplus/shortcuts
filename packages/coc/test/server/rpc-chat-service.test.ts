@@ -978,9 +978,9 @@ describe('Connect RPC: ChatService', () => {
 
     it('passes composer options through SendMessage and answers delivery only when asked', async () => {
         restReplies['POST /api/processes/g1/message?workspaceId=ws-x'] = () => ({ status: 202, body: { processId: 'g1', turnIndex: 4, delivery: 'steered' } });
-        const res = await chats().sendMessage({ chatId: 'g1', text: 'Now', workspaceId: 'ws-x', deliveryOnly: true,
+        const res = await chats().sendMessage({ chatId: 'g1', text: 'Now', workspaceId: 'ws-x', deliveryOnly: true, timeZone: 'America/Phoenix',
             options: { deliveryMode: 'immediate', chatStyle: 'concise', optimisticId: 'o1' } });
-        expect(rest.at(-1)).toMatchObject({ url: '/api/processes/g1/message?workspaceId=ws-x', body: { content: 'Now', deliveryMode: 'immediate', chatStyle: 'concise', optimisticId: 'o1' } });
+        expect(rest.at(-1)).toMatchObject({ url: '/api/processes/g1/message?workspaceId=ws-x', body: { content: 'Now', deliveryMode: 'immediate', chatStyle: 'concise', optimisticId: 'o1', timeZone: 'America/Phoenix' } });
         expect(res.delivery).toEqual({ processId: 'g1', turnIndex: 4, delivery: 'steered' });
         expect(res.message).toBeUndefined();
     });

@@ -172,8 +172,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         // Both servers' commits get the same shas.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -1162,21 +1162,30 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    it('answers LLM tool settings and plugin reads like the Node server', async () => {
+    /** How a call to a service that only coc-server has comes to the first front: through its Node server, as from a phone. */
+    const through = (front: RustFront) => front === node ? '?node' : '';
+
+    it('answers LLM tool settings and plugin reads the same whichever way a call comes', async () => {
+        const repoIds: string[] = [];
+        const log: string[] = [];
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ext-')));
         const { root } = makeRepo(dir);
         const sides = await Promise.all([node, rust].map(async front => {
-            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-ext' });
+            const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+            const { repo } = await projects.createRepo({ rootPath: root, name: 'front-ext' });
+            const { project } = await projects.createProject({ name: 'front-ext-project', repoIds: [repo!.id] });
             fs.mkdirSync(path.join(front.dataDir, 'plugins'), { recursive: true });
             fs.writeFileSync(path.join(front.dataDir, 'plugins', 'state.json'), JSON.stringify(pluginState));
-            return (service: string, method: string, request: JsonObject) => post(front.url, `/rpc/coc.v1.${service}/${method}`, json,
-                JSON.stringify(request).replaceAll('$REPO', repo!.id));
+            repoIds.push(repo!.id, project!.id);
+            return (service: string, method: string, request: JsonObject) => post(front.url, `/rpc/coc.v1.${service}/${method}${service === 'ExtensionService' ? through(front) : ''}`, json,
+                JSON.stringify(request).replaceAll('$REPO', repo!.id).replaceAll('$PROJECT', project!.id));
         }));
         const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
             const [fromNode, fromRust] = (await Promise.all(sides.map(call => call(service, method, request))))
                 // Parsed: Rust keeps no order in the settings' maps.
                 .map(answer => ({ request, ...answer, body: JSON.parse(Buffer.from(answer.body, 'base64').toString()) as object }));
             expect(fromRust).toEqual(fromNode);
+            if (service === 'ExtensionService') {log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, JSON.stringify(fromRust.body), { [dir]: 'DIR', [rust.dataDir]: 'DATA', [repoIds[2]]: 'REPO' }));}
             return fromRust.body as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
         };
         const flags = (values: JsonObject) => both('UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }, 'SettingService');
@@ -1194,7 +1203,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             await both('ListExtensions', tools);
             await update('llmToolPolicy.disabled,llmToolPolicy.approvalRequired', { disabled: ['web_search', 'nope', 'create_bug'], approvalRequired: ['ask_user', 'react', 'web_search', 'web_search'] });
             expect((await both('ListExtensions', tools)).llmToolPolicy).toMatchObject({ approvalRequired: ['web_search'] });
-            await update('llmToolPolicy.approvalRequired', {});
+            for (const approvalRequired of [['mcp_call', 'web_search'], ['web_search'], []]) {
+                await update('llmToolPolicy.approvalRequired', { approvalRequired });
+                await both('GetSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '$REPO' } }, 'SettingService');
+            }
             await update('llmToolPolicy.disabled', { disabled: [] });
             await both('ListExtensions', tools);
             await both('GetSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '$REPO' } }, 'SettingService');
@@ -1210,6 +1222,18 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 await both('GetExtension', { id, repoId });
             }
 
+            // A project's tools are its own, and those of canvas extensions come and go with their switch.
+            const project = { ...tools, repoId: '$PROJECT' };
+            const canvas = ['tool:invoke_canvas_action', 'tool:list_canvas_capabilities', 'tool:manage_canvas'];
+            const listed = async (request: JsonObject) => (await both('ListExtensions', request)).extensions!.map(e => e.id as string);
+            for (const on of [true, false]) {
+                await flags({ 'canvasExtensions.enabled': on });
+                for (const request of [tools, project]) {expect((await listed(request)).filter(id => canvas.includes(id)).sort()).toEqual(on ? canvas : []);}
+                await update('llmToolPolicy.disabled', { disabled: on ? ['manage_canvas', 'ask_user'] : [] }, '$PROJECT');
+                expect((await both('ListExtensions', project)).llmToolPolicy?.disabled).toEqual(on ? ['manage_canvas', 'ask_user'] : undefined);
+                expect((await both('ListExtensions', tools)).llmToolPolicy?.disabled).toBeUndefined();
+            }
+
             const contexts = [{}, { projectId: 'p1' }, { projectId: 'p1', chatId: 'c1' }, { chatId: 'c1' }, { projectId: 'sandbox-1' }];
             for (const context of contexts) {
                 for (const request of [{}, { available: true }, { kinds: ['EXTENSION_KIND_MARKETPLACE'] }, { kinds: ['EXTENSION_KIND_PLUGIN'] }, { kinds: ['EXTENSION_KIND_SKILL', 'EXTENSION_KIND_PLUGIN'] }]) {
@@ -1223,12 +1247,14 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 'plugin:global@coc', 'plugin:git@market', 'plugin:folder@direct', 'plugin:in-market@market',
                 'plugin:hosted@market', 'plugin:odd@market', 'plugin:near@local', 'marketplace:market', 'marketplace:local',
             ]);
+            expectLogged(log);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 60_000);
 
-    it('shows and changes the plugins that a sandbox came with like the Node server', async () => {
+    it('shows and changes the plugins that a sandbox came with the same whichever way a call comes', async () => {
+        const log: string[] = [];
         const content = (text: string) => Buffer.from(text).toString('base64');
         const boxed = (id: string, files: Record<string, string>) => ({ id, source: { kind: 'files' as const, files: Object.entries(files).map(([path, text]) => ({ path, content: content(text) })) } });
         for (const front of [node, rust]) {
@@ -1243,9 +1269,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
         }
         const both = async (method: string, request: JsonObject) => {
-            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.ExtensionService/${method}`, json, JSON.stringify(request)))))
+            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.ExtensionService/${method}${through(front)}`, json, JSON.stringify(request)))))
                 .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString() }));
             expect(fromRust).toEqual(fromNode);
+            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, fromRust.body, { [rust.dataDir]: 'DATA' }));
             return JSON.parse(fromRust.body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
         };
         const kinds = ['EXTENSION_KIND_PLUGIN'];
@@ -1268,9 +1295,11 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             for (const id of ['plugin:global@coc', 'plugin:boxed@far', 'plugin:plain@far', 'plugin:gone@far']) {await both('GetExtension', { id, ...context });}
         }
         expect((await both('GetExtension', { id: 'plugin:global@coc', ...off })).extension).not.toHaveProperty('enabled');
+        expectLogged(log);
     }, 60_000);
 
-    it('installs, updates and deletes plugins like the Node server, and refuses an account that is not signed in', async () => {
+    it('installs, updates and deletes plugins the same whichever way a call comes, and refuses an account that is not signed in', async () => {
+        const log: string[] = [];
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-plugins-')));
         const plugin = (folder: string, manifest: JsonObject) => {
             fs.mkdirSync(path.join(folder, 'commands'), { recursive: true });
@@ -1287,10 +1316,11 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }));
         const stateOf = (front: RustFront) => fs.readFileSync(path.join(front.dataDir, 'plugins', 'state.json'), 'utf-8').replace(/"\d{4}-\d\d-\d\dT[^"]+"/g, '"<TIME>"');
         const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
-            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.${service}/${method}`, json, JSON.stringify(request)))))
+            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.${service}/${method}${through(front)}`, json, JSON.stringify(request)))))
                 .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString().replace(/"updatedAt":"[^"]+"/g, '"updatedAt":"<TIME>"') }));
             expect(fromRust).toEqual(fromNode);
             expect(stateOf(rust)).toBe(stateOf(node));
+            log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, fromRust.status, fromRust.body, { [dir]: 'DIR', [rust.dataDir]: 'DATA' }));
             return JSON.parse(fromRust.body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
         };
         const flag = (enabled: boolean) => Promise.all([node, rust].map(front => post(front.url, '/rpc/coc.v1.SettingService/UpdateSettings', json,
@@ -1348,6 +1378,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const refused = await install('PLUGIN', 'acme/private');
             expect(refused).toMatchObject({ code: 'failed_precondition' });
             expect(refused.message).toContain('"octo" (default), which is not signed in');
+            expectLogged(log);
         } finally {
             for (const front of [node, rust]) {fs.rmSync(path.join(front.dataDir, 'accounts.json'), { force: true });}
             fs.rmSync(dir, { recursive: true, force: true });

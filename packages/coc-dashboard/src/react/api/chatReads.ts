@@ -9,6 +9,7 @@ import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/prot
 import { ChatService, ChatView, MessageView, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, CocRequestOptions } from './coc-client';
 import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
+import { localLimitTimes } from '@plusplusoneplusplus/coc-shared/coc';
 import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 import { HISTORY_READ_LIMITS } from './toolOutputLimit';
 import { processFromChat, summaryFromChat } from './chatRecords';
@@ -41,7 +42,9 @@ const iso = (value: Timestamp | undefined): string | undefined => (value ? times
 
 /** A page's turns as process turn JSON. */
 function turnsOf(messages: Message[], exclude: string[]): TurnJson[] {
-    const turns = messages.filter(m => m.turn).map(m => turnFromProto(m.turn!));
+    const turns = messages.filter(m => m.turn).map(m => turnFromProto(m.turn!))
+        // A notice that a thread hit its limit.
+        .map(turn => (turn.displayOnly ? { ...turn, content: localLimitTimes(turn.content) } : turn));
     return exclude.includes('toolCalls') ? turns.map(({ toolCalls: _drop, ...rest }) => rest as TurnJson) : turns;
 }
 

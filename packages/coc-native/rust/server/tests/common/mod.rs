@@ -328,6 +328,11 @@ impl Front {
         let schedules = stores.schedules.clone().unwrap_or_else(FileStore::schedules);
         let stores = match env {
             "AUTOMATION_SERVICE" => with_automation_parts(stores, &chats, &schedules),
+            "EXTENSION_SERVICE" => Stores {
+                mcp_sign_ins: Some(stores.mcp_sign_ins.unwrap_or_default()),
+                agent_catalog: Some(stores.agent_catalog.unwrap_or_default()),
+                ..stores
+            },
             _ => stores,
         };
         let stores = Stores {

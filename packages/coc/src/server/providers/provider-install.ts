@@ -7,10 +7,8 @@
  */
 
 import * as path from 'path';
-import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import { createRequire } from 'module';
-import { Code, ConnectError } from '@connectrpc/connect';
 import {
     registerCodexSDKService,
     registerClaudeSDKService,
@@ -170,65 +168,6 @@ function reRegisterProvider(provider: string): void {
 }
 
 // ============================================================================
-// Install runner
-// ============================================================================
-
-/**
- * Runs `npm install <pkg>` in the given directory and updates the in-memory
- * status. On success, re-registers the provider in the SDK service registry.
- */
-function runInstall(
-    provider: string,
-    pkg: string,
-    installDir: string,
-): void {
-    installStates.set(provider, {
-        status: 'installing',
-        startedAt: new Date().toISOString(),
-    });
-
-    // Use 'npm' on the PATH; on Windows 'npm' resolves to npm.cmd via PATH lookup.
-    const isWindows = process.platform === 'win32';
-    const npmCmd = isWindows ? 'npm.cmd' : 'npm';
-
-    const child = childProcess.spawn(npmCmd, ['install', pkg], {
-        cwd: installDir,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        shell: false,
-    });
-
-    const stderrChunks: Buffer[] = [];
-    child.stderr?.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
-
-    child.on('error', (err) => {
-        installStates.set(provider, {
-            status: 'install-failed',
-            error: `Failed to start npm: ${err.message}`,
-            startedAt: installStates.get(provider)?.startedAt,
-            completedAt: new Date().toISOString(),
-        });
-    });
-
-    child.on('close', (code) => {
-        if (code === 0) {
-            noteProviderInstall(provider, {
-                status: 'installed',
-                startedAt: installStates.get(provider)?.startedAt,
-                completedAt: new Date().toISOString(),
-            });
-        } else {
-            const stderr = Buffer.concat(stderrChunks).toString('utf-8').trim();
-            installStates.set(provider, {
-                status: 'install-failed',
-                error: stderr || `npm install exited with code ${code}`,
-                startedAt: installStates.get(provider)?.startedAt,
-                completedAt: new Date().toISOString(),
-            });
-        }
-    });
-}
-
-// ============================================================================
 // Installs that coc-server runs (rust/server/src/services/agent_providers.rs)
 // ============================================================================
 
@@ -250,43 +189,4 @@ export function noteProviderInstall(provider: string, state: ProviderInstallStat
     } catch {
         // Re-registration failure is non-fatal; the package is present.
     }
-}
-
-// ============================================================================
-// Install entry point (ExtensionService.InstallExtension, providers)
-// ============================================================================
-
-export interface ProviderInstallResult {
-    status: 'installing' | 'installed';
-    message: string;
-}
-
-/**
- * Starts `npm install` of the provider's optional SDK package in `cocInstallDir`
- * (the coc package root, so it lands in coc's node_modules). Answers at once:
- * the install runs in the background; poll {@link getResolvedInstallState}.
- * An already-installed package is re-registered and reported as installed.
- */
-export function installProviderSdk(provider: string, cocInstallDir: string): ProviderInstallResult {
-    const pkg = PROVIDER_PACKAGES[provider];
-    if (!pkg) {
-        throw new ConnectError(`Unknown provider: ${provider}. Known providers: ${Object.keys(PROVIDER_PACKAGES).join(', ')}`, Code.InvalidArgument);
-    }
-    try {
-        if (!fs.statSync(cocInstallDir).isDirectory()) {
-            throw new ConnectError(`cocInstallDir is not a directory: ${cocInstallDir}`, Code.Internal);
-        }
-    } catch (err) {
-        if (err instanceof ConnectError) {throw err;}
-        throw new ConnectError(`cocInstallDir does not exist: ${cocInstallDir}`, Code.Internal);
-    }
-    if (isPackageInstalled(provider)) {
-        noteProviderInstall(provider, { status: 'installed' });
-        return { status: 'installed', message: `${pkg} is already installed` };
-    }
-    if (installStates.get(provider)?.status === 'installing') {
-        throw new ConnectError('Install already in progress', Code.AlreadyExists);
-    }
-    runInstall(provider, providerInstallSpec(provider)!, cocInstallDir);
-    return { status: 'installing', message: `Installing ${pkg} in ${path.basename(cocInstallDir)}` };
 }

@@ -16,7 +16,7 @@ import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { resolveActiveSessionId } from '../processes/active-provider-session';
 import type { ConversationCancellationResult } from '../processes/cancel-conversation';
 import { resolveChatImages } from '../processes/chat-image-ids';
-import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
+import { chatTimeZone, isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { validateAndParseTask } from '../routes/queue-shared';
 import {
@@ -457,7 +457,8 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
                     if (!valid || !input) return { error: error ?? 'Failed to build the new conversation task.' };
                     if (requestId) input.id = requestId;
                     // Decoded into the new chat's own uploads when it is enqueued.
-                    Object.assign(input.payload as object, await withImages(ids));
+                    const timeZone = await chatTimeZone(store, parentProcessId);
+                    Object.assign(input.payload as object, await withImages(ids), timeZone ? { timeZone } : {});
                     return { taskId: await enqueueChat(input) };
                 },
                 'directory.postChat': (input, ids) => orFailed(async () => directory.postRemoteChat!({ ...input, ...await withImages(ids) })),
@@ -488,6 +489,7 @@ export function buildChatTaskSpec(params: {
     spawnedFromProcessId?: string;
     autoCompact?: AutoCompactSettingsRequest;
     messagingOrigin?: MessagingJobOrigin;
+    timeZone?: string;
 }): Record<string, unknown> {
     return callNativeToolSync('chats.taskSpec', params);
 }

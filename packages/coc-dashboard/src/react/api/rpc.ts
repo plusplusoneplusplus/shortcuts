@@ -6,8 +6,10 @@
  */
 
 import type { DescService } from '@bufbuild/protobuf';
-import type { Client } from '@connectrpc/connect';
+import { ConnectError, type Client, type Interceptor } from '@connectrpc/connect';
+import { localLimitTimes } from '@plusplusoneplusplus/coc-shared/coc';
 import { createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { browserTimeZone } from '../features/schedules/scheduleClock';
 import { getApiBase } from '../utils/config';
 import { getCocClientFor } from './cocClient';
 import { batchRpcReads } from './rpcReadBatch';
@@ -18,6 +20,24 @@ export function rpcBaseFromApiBase(apiBase: string): string {
     const trimmed = apiBase.replace(/\/+$/, '');
     return trimmed.endsWith('/api') ? trimmed.slice(0, -'/api'.length) : trimmed;
 }
+
+/** The requests that carry what the user writes to an agent, which is told the user's time zone. */
+const WRITES = new Set(['SendMessage', 'CreateChat', 'CreateSandboxThread']);
+
+/** Sends the browser's time zone with the user's messages, and shows the times of limit errors in it. */
+const inBrowserZone: Interceptor = next => async req => {
+    if (!req.stream && WRITES.has(req.method.name)) {Object.assign(req.message, { timeZone: browserTimeZone() ?? '' });}
+    try {
+        return await next(req);
+    } catch (error) {
+        if (!(error instanceof ConnectError)) {throw error;}
+        const shown = localLimitTimes(error.rawMessage);
+        if (shown === error.rawMessage) {throw error;}
+        const local = new ConnectError(shown, error.code, error.metadata, undefined, error.cause);
+        local.details = error.details;
+        throw local;
+    }
+};
 
 /** A typed client that reaches the server behind `apiBase` through `fetch`. */
 export function createRpcClient<T extends DescService>(
@@ -32,6 +52,7 @@ export function createRpcClient<T extends DescService>(
         baseUrl: rpcBaseFromApiBase(target.apiBase),
         // Connect passes a URL string; bind so the scoped admin fetch keeps its selection.
         fetch: ((input, init) => reads(String(input), init)) as typeof fetch,
+        interceptors: [inBrowserZone],
     }));
 }
 

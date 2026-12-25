@@ -142,6 +142,7 @@ fn body(req: &SendMessageRequest) -> Read<Js> {
         ("reasoningEffort", &model.effort),
         ("mode", mode),
         ("deliveryMode", delivery),
+        ("timeZone", &req.time_zone),
     ] {
         if !value.is_empty() {
             body.set(key, Js::str(value));
@@ -392,12 +393,13 @@ mod tests {
             text: "Hi".into(),
             options: options.as_ref().map(json_struct),
             model: Some(ModelChoice { model: "new".into(), ..Default::default() }),
+            time_zone: "America/Phoenix".into(),
             ..Default::default()
         };
         let sent = body(&req).unwrap();
         assert_eq!(
             sent.to_json(),
-            r#"{"deliveryMode":"steer","model":"new","chatStyle":"terse","content":"Hi"}"#
+            r#"{"deliveryMode":"steer","model":"new","chatStyle":"terse","content":"Hi","timeZone":"America/Phoenix"}"#
         );
         req.set_delivery(DeliveryMode::Queue);
         assert_eq!(body(&req).unwrap().prop("deliveryMode"), Js::str("enqueue"));

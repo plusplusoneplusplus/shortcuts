@@ -1,0 +1,91 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front MCP servers > add, change, move and remove a server 1`] = `
+[
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"lint","mcp":{"transport":"stdio","command":" lint ","args":["a"],"env":{"K":"é"},"toolScope":"allowlist"},"description":"Lint"}} | 200 {"extension":{"id":"mcp:lint","kind":"EXTENSION_KIND_MCP_SERVER","name":"lint","installed":true,"supported":true,"mcp":{"source":"workspace"}}}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":" web ","mcp":{"transport":"http","url":"https://example.com","source":"global","toolScope":"all","args":["no"]}}} | 200 {"extension":{"id":"mcp:web","kind":"EXTENSION_KIND_MCP_SERVER","name":"web","installed":true,"supported":true,"mcp":{"source":"global"}}}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"docs","mcp":{"transport":"stdio","command":"x"}}} | 409 {"code":"already_exists","message":"Server \\"docs\\" already exists in workspace config"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"github","mcp":{"transport":"stdio","command":"x"}}} | 409 {"code":"already_exists","message":"Server \\"github\\" already exists in global config"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"","mcp":{"transport":"stdio","command":"x"}}} | 400 {"code":"invalid_argument","message":"name is required"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"a","mcp":{"transport":"ws"}}} | 400 {"code":"invalid_argument","message":"transport must be \\"stdio\\", \\"http\\", or \\"sse\\""}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"a","mcp":{"transport":"stdio","command":" "}}} | 400 {"code":"invalid_argument","message":"command is required for stdio transport"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"a","mcp":{"transport":"sse"}}} | 400 {"code":"invalid_argument","message":"url is required for http/sse transport"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"a","mcp":{"transport":"stdio","command":"x","source":"member"}}} | 400 {"code":"invalid_argument","message":"source must be \\"global\\" or \\"workspace\\""}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"a","mcp":{"toolScope":"x"}}} | 400 {"code":"invalid_argument","message":"tool_scope must be one of all, readonly, allowlist"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO"} | 400 {"code":"invalid_argument","message":"extension with mcp is required"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"unknown","extension":{"name":"a","mcp":{"transport":"stdio","command":"x"}}} | 404 {"code":"not_found","message":"Workspace not found"}",
+  "updateExtension {"repoId":"REPO","updateMask":"description,mcp.args,mcp.env","extension":{"id":"mcp:docs","description":"Docs","mcp":{"args":["--y"],"env":{"B":"2","C":"3"}}}} | 200 {"extension":{"id":"mcp:docs","kind":"EXTENSION_KIND_MCP_SERVER","name":"docs","installed":true,"supported":true}}",
+  "updateExtension {"repoId":"REPO","updateMask":"enabled","extension":{"id":"mcp:docs","enabled":false}} | 200 {"extension":{"id":"mcp:docs","kind":"EXTENSION_KIND_MCP_SERVER","name":"docs","installed":true,"supported":true}}",
+  "updateExtension {"repoId":"REPO","updateMask":"enabled,mcp.toolScope","extension":{"id":"mcp:docs","enabled":true,"mcp":{"toolScope":"readonly"}}} | 200 {"extension":{"id":"mcp:docs","kind":"EXTENSION_KIND_MCP_SERVER","name":"docs","installed":true,"supported":true}}",
+  "updateExtension {"repoId":"REPO","updateMask":"mcp.source","extension":{"id":"mcp:docs","mcp":{"source":"global"}}} | 200 {"extension":{"id":"mcp:docs","kind":"EXTENSION_KIND_MCP_SERVER","name":"docs","installed":true,"supported":true}}",
+  "updateExtension {"repoId":"REPO","updateMask":"mcp.source,description","extension":{"id":"mcp:docs","description":"","mcp":{"source":"global"}}} | 200 {"extension":{"id":"mcp:docs","kind":"EXTENSION_KIND_MCP_SERVER","name":"docs","installed":true,"supported":true}}",
+  "updateExtension {"repoId":"REPO","updateMask":"mcp.source","extension":{"id":"mcp:docs","mcp":{"source":"workspace"}}} | 200 {"extension":{"id":"mcp:docs","kind":"EXTENSION_KIND_MCP_SERVER","name":"docs","installed":true,"supported":true}}",
+  "updateExtension {"repoId":"REPO","updateMask":"mcp.source","extension":{"id":"mcp:docs","mcp":{"source":"elsewhere"}}} | 400 {"code":"invalid_argument","message":"source must be \\"global\\" or \\"workspace\\""}",
+  "updateExtension {"repoId":"REPO","updateMask":"mcp.url","extension":{"id":"mcp:docs","mcp":{"url":"x"}}} | 400 {"code":"invalid_argument","message":"cannot update mcp.url of an MCP server"}",
+  "updateExtension {"repoId":"REPO","updateMask":"mcp.toolScope","extension":{"id":"mcp:docs"}} | 400 {"code":"invalid_argument","message":"tool_scope must be one of all, readonly, allowlist"}",
+  "updateExtension {"repoId":"REPO","updateMask":"","extension":{"id":"mcp:docs"}} | 400 {"code":"invalid_argument","message":"update_mask is required"}",
+  "updateExtension {"repoId":"REPO","updateMask":"description","extension":{"id":"mcp:gone"}} | 404 {"code":"not_found","message":"MCP server not found"}",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true} | 200 2152 characters, 931b5dd4a9eae331b556ff67f34ac2edcf379966642b68c692c6633d295c75e6",
+  "updateExtension {"repoId":"PROJECT","updateMask":"description","extension":{"id":"mcp:docs"}} | 400 {"code":"failed_precondition","message":"MCP server \\"docs\\" is defined by member repo \\"repo\\"; edit it in that repo's settings"}",
+  "deleteExtension {"id":"mcp:docs","repoId":"PROJECT"} | 400 {"code":"failed_precondition","message":"MCP server \\"docs\\" is defined by member repo \\"repo\\"; edit it in that repo's settings"}",
+  "updateExtension {"repoId":"PROJECT","updateMask":"description","extension":{"id":"mcp:github","description":"Everywhere"}} | 200 {"extension":{"id":"mcp:github","kind":"EXTENSION_KIND_MCP_SERVER","name":"github","installed":true,"supported":true}}",
+  "updateExtension {"repoId":"PROJECT","updateMask":"description","extension":{"id":"mcp:github","description":""}} | 200 {"extension":{"id":"mcp:github","kind":"EXTENSION_KIND_MCP_SERVER","name":"github","installed":true,"supported":true}}",
+  "deleteExtension {"id":"mcp:docs","repoId":"REPO"} | 200 {}",
+  "deleteExtension {"id":"mcp:web","repoId":"REPO"} | 200 {}",
+  "deleteExtension {"id":"mcp:gone","repoId":"REPO"} | 404 {"code":"not_found","message":"MCP server not found"}",
+  "deleteExtension {"id":"mcp:lint"} | 400 {"code":"invalid_argument","message":"repo_id is required for MCP servers"}",
+]
+`;
+
+exports[`Rust front MCP servers > change which servers and tools are on 1`] = `
+[
+  "updateExtension {"repoId":"REPO","updateMask":"mcpPolicy.enabledServers","extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{"serversRestricted":true,"enabledServers":["docs"]}}} | 200 {"extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{"serversRestricted":true,"enabledServers":["docs"]}}}",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true} | 200 1675 characters, a1324281512dff28933392893a57cc65c00b30b56cf166377d44fe8934e7cd8a",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"PROJECT","refresh":true} | 200 3260 characters, ce1756d286c03fcff213eb84dcd23ec2c7cb47fa8678355fe55177aaa8017659",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"MEMBER","refresh":true} | 200 2127 characters, b3e550b0578eaa868a7d290346668226f742d29eaeb3134b8df884717d47801e",
+  "updateExtension {"repoId":"REPO","updateMask":"mcpPolicy.enabledTools","extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{"toolsRestricted":true,"enabledTools":{"docs":{"names":["read",""]}}}}} | 200 {"extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{"serversRestricted":true,"enabledServers":["docs"],"toolsRestricted":true,"enabledTools":{"docs":{"names":["read"]}}}}}",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true} | 200 1741 characters, 40e3ea2aea9d605727626b55887da223ab6eb93f12c1281f417f1ee27ceebc24",
+  "updateExtension {"repoId":"REPO","updateMask":"mcpPolicy.enabledServers","extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{"serversRestricted":true}}} | 200 {"extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{"serversRestricted":true,"toolsRestricted":true,"enabledTools":{"docs":{"names":["read"]}}}}}",
+  "updateExtension {"repoId":"REPO","updateMask":"mcpPolicy.enabledServers,mcpPolicy.enabledTools","extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{}}} | 200 {"extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{}}}",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true} | 200 1658 characters, 5d1605724861b63b320c9de603055309c79864a8993b3408419c31e95695cb94",
+  "updateExtension {"repoId":"REPO","updateMask":"description","extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{}}} | 400 {"code":"invalid_argument","message":"without an id only mcp_policy.enabled_servers and mcp_policy.enabled_tools can be set for MCP servers"}",
+  "updateExtension {"repoId":"REPO","updateMask":"","extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{}}} | 400 {"code":"invalid_argument","message":"update_mask is required"}",
+  "updateExtension {"repoId":"unknown","updateMask":"mcpPolicy.enabledServers","extension":{"kind":"EXTENSION_KIND_MCP_SERVER","mcpPolicy":{}}} | 404 {"code":"not_found","message":"Workspace not found"}",
+]
+`;
+
+exports[`Rust front MCP servers > list the servers of a repo and of a project, and read one 1`] = `
+[
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true} | 200 {"mcpPolicy":{},"mcpSources":[{"scope":"global","configPath":"DIR/home/.copilot/mcp-config.json","success":true},{"scope":"workspace","configPath":"DIR/repo/.vscode/mcp.json","success":true}]}",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true} | 200 2813 characters, 7c8c1a5f76fa54361210fd18be01c39ac41cbf164617abd4aa5dc95485d44533",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"PROJECT","refresh":true} | 200 4224 characters, 77b6a288e77a706bc9033067bb442e356f7ffcc6c643542a9d7880e647efe023",
+  "getExtension {"id":"mcp:shared","repoId":"REPO"} | 200 {"extension":{"id":"mcp:shared","kind":"EXTENSION_KIND_MCP_SERVER","name":"shared","description":"Mine","installed":true,"supported":true,"mcp":{"command":"./run","args":["--x","y"],"toolScope":"readonly","source":"workspace","envKeys":["TOKEN","B"],"rawJson":{"command":"./run","args":["--x","y"],"env":{"TOKEN":"secret","B":""},"description":"Mine","toolScope":"readonly"}}}}",
+  "getExtension {"id":"mcp:github","repoId":"REPO"} | 200 {"extension":{"id":"mcp:github","kind":"EXTENSION_KIND_MCP_SERVER","name":"github","description":"GitHub","installed":true,"supported":true,"mcp":{"transport":"http","url":"REMOTE","toolScope":"all","source":"global","rawJson":{"type":"http","url":"REMOTE","headers":{"A":"secret"},"description":"GitHub"}}}}",
+  "getExtension {"id":"mcp:7","repoId":"REPO"} | 200 {"extension":{"id":"mcp:7","kind":"EXTENSION_KIND_MCP_SERVER","name":"7","installed":true,"supported":true,"mcp":{"command":"seven","toolScope":"all","source":"global","rawJson":{"command":"seven"}}}}",
+  "getExtension {"id":"mcp:off","repoId":"REPO"} | 200 {"extension":{"id":"mcp:off","kind":"EXTENSION_KIND_MCP_SERVER","name":"off","installed":true,"supported":true,"mcp":{"command":"x","toolScope":"all","source":"workspace","rawJson":{"command":"x","enabled":false}}}}",
+  "getExtension {"id":"mcp:odd","repoId":"REPO"} | 200 {"extension":{"id":"mcp:odd","kind":"EXTENSION_KIND_MCP_SERVER","name":"odd","installed":true,"supported":true,"mcp":{"transport":"ws","url":"x","toolScope":"all","source":"workspace","rawJson":{"type":"ws","url":"x"}}}}",
+  "getExtension {"id":"mcp:broken","repoId":"REPO"} | 200 {"code":"not_found","message":"MCP server not found"}",
+  "getExtension {"id":"mcp:gone","repoId":"REPO"} | 200 {"code":"not_found","message":"MCP server not found"}",
+  "getExtension {"id":"mcp:shared","repoId":"REPO"} | 200 {"extension":{"id":"mcp:shared","kind":"EXTENSION_KIND_MCP_SERVER","name":"shared","description":"Mine","installed":true,"supported":true,"mcp":{"command":"./run","args":["--x","y"],"toolScope":"readonly","source":"workspace","envKeys":["TOKEN","B"],"rawJson":{"command":"./run","args":["--x","y"],"env":{"TOKEN":"secret","B":""},"description":"Mine","toolScope":"readonly"}}}}",
+  "getExtension {"id":"mcp:only","repoId":"PROJECT"} | 200 {"extension":{"id":"mcp:only","kind":"EXTENSION_KIND_MCP_SERVER","name":"only","installed":true,"supported":true,"mcp":{"transport":"sse","url":"REMOTE","toolScope":"all","source":"member","member":{"workspaceId":"MEMBER","name":"member"},"rawJson":{"type":"sse","url":"REMOTE"}}}}",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"","refresh":true} | 200 {"code":"invalid_argument","message":"repo_id is required for MCP servers"}",
+  "getExtension {"id":"mcp:shared","repoId":""} | 200 {"code":"invalid_argument","message":"repo_id is required for MCP servers"}",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"unknown","refresh":true} | 200 {"code":"not_found","message":"Workspace not found"}",
+  "getExtension {"id":"mcp:shared","repoId":"unknown"} | 200 {"code":"not_found","message":"Workspace not found"}",
+]
+`;
+
+exports[`Rust front MCP servers > list what connecting to the servers gives 1`] = `
+[
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true,"discoverTools":true} | 200 2122 characters, 6441ef62e3420a17e3f71263601d3e1ed855a353afa4a0fb9b04f036fde1b3d3",
+  "listExtensions {"kinds":["EXTENSION_KIND_MCP_SERVER"],"repoId":"REPO","refresh":true,"discoverTools":true} | 200 2122 characters, 6441ef62e3420a17e3f71263601d3e1ed855a353afa4a0fb9b04f036fde1b3d3",
+]
+`;
+
+exports[`Rust front MCP servers > never save over a config file that cannot be read 1`] = `
+[
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"new","mcp":{"transport":"stdio","command":"x"}}} | 400 {"code":"failed_precondition","message":"DIR/repo/.vscode/mcp.json is not a valid MCP config file; fix it first"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"new","mcp":{"transport":"stdio","command":"x"}}} | 400 {"code":"failed_precondition","message":"DIR/repo/.vscode/mcp.json is not a valid MCP config file; fix it first"}",
+  "installExtension {"kind":"EXTENSION_KIND_MCP_SERVER","repoId":"REPO","extension":{"name":"new","mcp":{"transport":"stdio","command":"x"}}} | 400 {"code":"failed_precondition","message":"DIR/repo/.vscode/mcp.json is not a valid MCP config file; fix it first"}",
+]
+`;

@@ -64,11 +64,10 @@ describe('myWorkItems', () => {
         });
 
         it.each([
-            ['America/Los_Angeles', '2026-12-24T07:30:00Z'],
-            ['Asia/Shanghai', '2026-12-23T15:30:00Z'],
-        ])('names the local day an item created at 23:30 Dec 23 in %s', (tz, createdAt) => {
+            'America/Los_Angeles', 'UTC', 'Asia/Shanghai',
+        ])('keeps the day the server sends as midnight UTC in %s', tz => {
             process.env.TZ = tz;
-            expect(addedDay({ createdAt: timestampFromDate(new Date(createdAt)) } as any)).toBe('2026-12-23');
+            expect(addedDay({ createdAt: timestampFromDate(new Date('2026-12-23T00:00:00Z')) } as any)).toBe('2026-12-23');
         });
     });
 });

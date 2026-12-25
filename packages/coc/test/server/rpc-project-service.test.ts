@@ -6,15 +6,10 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import { EventService, ExtensionKind, ExtensionService, ProjectService, createCocClient, createCocTransport, createEventService, type Project } from '@plusplusoneplusplus/coc-api';
-import { CopilotSDKService } from '../../src/agents';
+import { EventService, ProjectService, createCocClient, createCocTransport, createEventService, type Project } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService, type ProjectServiceDeps } from '../../src/server/rpc/project-service';
-import { createProviderExtensions } from '../../src/server/rpc/provider-extensions';
-import { clearProviderModelCache } from '../../src/server/agent-providers/agent-providers-routes';
-import type { ServiceImpl } from '@connectrpc/connect';
 import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { watchOne } from '../helpers/rpc-watch';
 
@@ -35,14 +30,12 @@ function memoryStore(): ProcessStore {
     } as unknown as ProcessStore;
 }
 
-describe('Connect RPC: ProjectService and ExtensionService providers', () => {
+describe('Connect RPC: ProjectService', () => {
     let tmpDir: string;
     let store: ProcessStore;
     let server: http.Server;
     let baseUrl: string;
     let deps: ProjectServiceDeps;
-    let copilotService: CopilotSDKService;
-    let codexChecks = 0;
 
     async function addRepo(id: string, name: string, remoteUrl?: string) {
         const rootPath = path.join(tmpDir, 'src', name);
@@ -80,28 +73,9 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
                 { id: 'srv-down', label: '', status: 'failed' },
             ] as unknown as ReturnType<NonNullable<ProjectServiceDeps['remoteServers']>['list']> },
         };
-        codexChecks = 0;
-        copilotService = new CopilotSDKService();
-        vi.spyOn(copilotService, 'listModels').mockResolvedValue([{
-            id: 'test-model', name: 'Test model',
-            capabilities: { supports: { vision: false, reasoningEffort: false }, limits: {} },
-        }]);
-        const runtimeConfigService = new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: false } } });
         const handleRpc = createRpcHandler(router => {
             const projectRpc = registerProjectService(router, deps);
             router.service(EventService, createEventService({ watchProjects: projectRpc.watchProjects, heartbeatMs: deps.heartbeatMs }));
-            const providerExtensions = createProviderExtensions({
-                agentProviders: {
-                    runtimeConfigService,
-                    getCodexAvailability: async () => { codexChecks++; return { available: false, error: 'Codex SDK is not installed.' }; },
-                    getClaudeAvailability: async () => ({ available: false }),
-                    getCopilotSdkService: () => copilotService,
-                    loadConfigFile: () => undefined, updateConfigFile: async () => undefined, getConfigFilePath: () => '',
-                },
-                getDefaultProvider: () => 'copilot',
-                checkSdks: async () => ({ copilot: { available: true }, claude: { available: false, error: 'Claude SDK is not installed.' } }),
-            });
-            router.service(ExtensionService, { listExtensions: req => providerExtensions.list(req) } as Partial<ServiceImpl<typeof ExtensionService>>);
         });
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -109,8 +83,6 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
     });
 
     afterEach(async () => {
-        clearProviderModelCache();
-        copilotService.dispose();
         server.closeAllConnections();
         await new Promise<void>(resolve => server.close(() => resolve()));
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -318,37 +290,5 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
         await projects.deleteProject({ id: a.id });
         await reading;
         expect(events).toEqual(['project:Alpha', 'synced', 'project:Alpha 2', 'removedProjectId', 'heartbeat']);
-    });
-
-    const listProviders = (flags: { providerModels?: boolean; checkSdk?: boolean } = {}) =>
-        client(ExtensionService).listExtensions({ kinds: [ExtensionKind.PROVIDER], ...flags });
-    const idOf = (id: string) => id.replace(/^provider:/, '');
-
-    it('answers provider lists with models from the last build instead of re-reading every provider', async () => {
-        const first = await listProviders({ providerModels: true });
-        const checks = codexChecks;
-        const again = await listProviders({ providerModels: true });
-        expect(codexChecks).toBe(checks);
-        expect(again.extensions.map(p => p.id)).toEqual(first.extensions.map(p => p.id));
-    });
-
-    it('lists providers with their models and enabled flag, and the default provider', async () => {
-        const { extensions, defaultProvider } = await listProviders({ providerModels: true });
-        expect(defaultProvider).toBe('copilot');
-        expect(extensions.filter(p => p.enabled).map(p => idOf(p.id))).toEqual(['copilot', 'codex']);
-        const copilot = extensions[0].agentProvider!;
-        expect(copilot.available).toBe(true);
-        expect(copilot.models.map(m => [m.id, m.name])).toEqual([['test-model', 'Test model']]);
-        expect(extensions[1].agentProvider).toMatchObject({ available: false, unavailableReason: 'Codex SDK is not installed.', models: [] });
-    });
-
-    it('checks every SDK, turned-off providers too, only when asked', async () => {
-        const plain = await listProviders();
-        expect(plain.extensions.every(p => !p.agentProvider?.sdkAvailable && !p.agentProvider?.sdkError)).toBe(true);
-        const { extensions } = await listProviders({ checkSdk: true });
-        const byId = Object.fromEntries(extensions.map(p => [idOf(p.id), p]));
-        expect(byId.copilot.agentProvider).toMatchObject({ sdkAvailable: true, sdkError: '' });
-        expect(byId.claude).toMatchObject({ enabled: false, agentProvider: { sdkAvailable: false, sdkError: 'Claude SDK is not installed.' } });
-        expect(byId.codex.agentProvider).toMatchObject({ sdkAvailable: false, sdkError: '' });
     });
 });

@@ -147,9 +147,9 @@ describe('Connect RPC: project context', () => {
     });
 
     it.each([
-        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '9999999999' }, 'UTC'],
-        [429, { 'retry-after': '120' }, 'UTC'],
-    ])('reports and pauses after a GitHub %i limit response', async (status, headers, expectedTime) => {
+        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '9999999999' }],
+        [429, { 'retry-after': '120' }],
+    ])('reports and pauses after a GitHub %i limit response', async (status, headers) => {
         const { store } = getAccountsService(dataDir);
         await store.tokens.save('github:github.com:octo', 'github.com', 'gh-token');
         await store.change('save', { account: { id: 'github:github.com:octo', provider: 'github', host: 'github.com', login: 'octo', source: 'device', addedAt: '2026-01-01T00:00:00Z' } });
@@ -161,7 +161,7 @@ describe('Connect RPC: project context', () => {
             .then(() => { throw new Error('Expected a rate-limit error'); }, (error: ConnectError) => error);
         const error = await getError();
         expect(error.code).toBe(Code.ResourceExhausted);
-        expect(error.rawMessage).toContain(expectedTime);
+        expect(error.rawMessage).toMatch(/until \d{4}-\d\d-\d\dT\d\d:\d\d:00Z\.$/);
         expect(error.rawMessage).not.toContain('12345');
         expect(await getError()).toMatchObject({ code: Code.ResourceExhausted, rawMessage: error.rawMessage });
         expect(fetchMock).toHaveBeenCalledOnce();

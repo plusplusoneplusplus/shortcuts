@@ -46,6 +46,14 @@ export function formatUsageLimitRetryTime(firesAt: number, now: number): string 
         : date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+/** The words before the time in the server's limit messages (Rust: `limit_notice` and `rate_limit_message`). */
+const LIMIT_TIME = /(usage limit and retries at |request limit for this account is used up until )(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)/g;
+
+/** A server's limit message with its UTC time shown in the viewer's time zone. */
+export function localLimitTimes(text: string, now: number = Date.now()): string {
+    return text.replace(LIMIT_TIME, (_, before: string, at: string) => before + formatUsageLimitRetryTime(Date.parse(at), now));
+}
+
 const USAGE_LIMIT_PATTERNS: readonly RegExp[] = [
     // Codex: "You've hit your usage limit. Upgrade to Pro … or try again in 2 days."
     /hit your usage limit/i,

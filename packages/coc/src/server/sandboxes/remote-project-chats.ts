@@ -38,7 +38,7 @@
  */
 
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
-import { resolveRelaySender } from '../processes/relay-sender';
+import { chatTimeZone, resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { ChatService, ChatView, MessageView, turnFromProto } from '@plusplusoneplusplus/coc-api';
@@ -94,6 +94,7 @@ interface PendingStart {
     model?: string;
     reasoningEffort?: string;
     effortTier?: string;
+    timeZone?: string;
     /**
      * This server's upload files the message names by path (`<tmpdir>/coc-attach-*`),
      * sent along as attachments because a remote server can't read them.
@@ -511,6 +512,8 @@ export class RemoteProjectChats {
      * answer leaves the thread `preparing`, and is asked again.
      */
     async start(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
+        const timeZone = request.timeZone ?? await chatTimeZone(this.options.store, request.parentProcessId);
+        if (timeZone) request = { ...request, timeZone };
         const group = readRepoGroup(this.options.dataDir, projectId);
         const { content, mode, serverId, environmentId } = ruleOrRefusal<{ content: string; mode: 'ask' | 'autopilot'; serverId: string; environmentId?: string }>(
             'startPlace', { request, group });
@@ -1325,6 +1328,7 @@ export class RemoteProjectChats {
                 ...(pending.provider ? { provider: pending.provider as ChatProvider } : {}),
                 ...(pending.model ? { model: pending.model } : {}),
                 ...(pending.reasoningEffort ? { reasoningEffort: pending.reasoningEffort } : {}),
+                ...(pending.timeZone ? { timeZone: pending.timeZone } : {}),
                 ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
             });
             if (prepared.attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = prepared.attachments;

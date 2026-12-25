@@ -88,7 +88,7 @@ async fn start() -> Server {
         let chat = json!({
             "id": id, "type": "chat", "status": "running", "promptPreview": "Hi", "title": id,
             "startTime": "2026-01-01T00:00:00.000Z", "workingDirectory": folder,
-            "metadata": { "type": "chat", "workspaceId": workspace, "orchestrator": leads },
+            "metadata": { "type": "chat", "workspaceId": workspace, "orchestrator": leads, "timeZone": "America/Phoenix" },
         });
         let turn = json!([{
             "role": "user", "content": "Look", "timestamp": "2026-01-01T00:00:00.000Z",
@@ -313,6 +313,7 @@ async fn a_thread_starts_on_another_server_with_the_chats_images() {
         "{started}"
     );
     let (_, asked) = server.there.event("thread.start").await;
+    assert_eq!(asked["firstChat"]["timeZone"], "America/Phoenix", "{asked}");
     let files = &asked["firstChat"]["attachments"];
     assert_eq!(files[0]["dataUrl"], IMAGE, "{asked}");
     assert_eq!(files.as_array().unwrap().len(), 1);

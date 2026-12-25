@@ -23,8 +23,8 @@ describe('messaging quota replies', () => {
         const quotaTypes = quotaResultToProviderQuotaTypes({ quotaSnapshots: { five_hour: fiveHour, seven_day: sevenDay } });
         const response = { ...data(quotaTypes), providers: [{ id, quotaTypes }] };
         const before = JSON.stringify(response);
-        expect(formatQuotaReply(response)).toBe(
-            `${id}: 72% left (5h, resets 2026-10-06); 19% left (7d, resets 2026-10-12)`);
+        expect(formatQuotaReply(response, Date.parse('2026-10-06T13:20:00Z'))).toBe(
+            `${id}: 72% left (5h, resets in 5h); 19% left (7d, resets in 5d)`);
         expect(JSON.stringify(response)).toBe(before);
     });
 
@@ -34,9 +34,9 @@ describe('messaging quota replies', () => {
     });
 
     it('preserves unavailable replies without exposing errors', async () => {
-        expect(formatQuotaReply(undefined)).toBe('Quota data is unavailable.');
-        expect(formatQuotaReply(null)).toBe('Quota data is unavailable.');
-        expect(formatQuotaReply({ lastUpdated: null, providers: [] })).toBe('Quota data is unavailable.');
+        expect(formatQuotaReply(undefined, 0)).toBe('Quota data is unavailable.');
+        expect(formatQuotaReply(null, 0)).toBe('Quota data is unavailable.');
+        expect(formatQuotaReply({ lastUpdated: null, providers: [] }, 0)).toBe('Quota data is unavailable.');
         expect(await readQuotaReply(undefined)).toBe('Quota data is unavailable.');
         expect(await readQuotaReply(async () => null)).toBe('Quota data is unavailable.');
         expect(await readQuotaReply(async () => { throw new Error('private'); })).toBe('Quota data is unavailable.');

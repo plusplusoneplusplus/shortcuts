@@ -1,7 +1,6 @@
 /**
- * Agent provider status, model settings, effort tiers and model queries.
- * ExtensionService (rpc/provider-extensions.ts, EXTENSION_KIND_PROVIDER) serves these, and account quota
- * (ListProviders `quota`, from quota-cache.ts); there are no REST routes.
+ * Agent provider status and model queries, for Node's chats and for what
+ * coc-server's ExtensionService asks Node (front-agent-providers.ts).
  *
  * Provider status covers Copilot, Codex, Claude and Freehand.
  *
@@ -18,8 +17,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { AgentProviderStatus, AgentProvidersResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    checkAgentProvider, checkEffortTiers, checkEffortTiersOffered, cleanModelEfforts, modelQueryError, modelQueryTimeout,
-    providerModelSettings, updateProviderModelSettings, type EffortTiersMap, type SavedProviderModels,
+    checkAgentProvider, modelQueryError, modelQueryTimeout,
 } from '@plusplusoneplusplus/coc-native';
 import type {
     CopilotSDKService,
@@ -29,10 +27,9 @@ import type {
     ISDKService,
 } from '../../agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
-import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '../../agents';
+import { getSDKLogger, modelMetadataStore, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND } from '../../agents';
 import { agentCatalogInServer, forgetServerAgentModels } from '../../agents/server-agent-catalog';
 import { getResolvedInstallState } from '../providers/provider-install';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
 
 export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
@@ -52,8 +49,6 @@ export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     /** Optional: getter for the Freehand ACP service. Used for model queries. Freehand has no quota API. */
     getFreehandSdkService?: () => ISDKService | undefined;
     configPath?: string;
-    loadConfigFile: (p?: string) => CLIConfig | undefined;
-    updateConfigFile: (p: string, change: (current: CLIConfig | undefined) => CLIConfig) => Promise<void>;
     getConfigFilePath: () => string;
     quotaCache?: AgentProvidersQuotaCache;
 }
@@ -159,14 +154,6 @@ const PROVIDER_SDK_KEYS: Record<string, string> = {
     freehand: SDK_PROVIDER_FREEHAND,
 };
 
-export function getProviderModelSettings(cfg: CLIConfig | undefined, provider: string): SavedProviderModels {
-    return providerModelSettings(cfg?.models, provider);
-}
-
-async function saveProviderModelSettings(ctx: AgentProvidersRouteContext, provider: string, update: Partial<SavedProviderModels>): Promise<void> {
-    await ctx.updateConfigFile(ctx.configPath ?? ctx.getConfigFilePath(), cfg => ({ ...cfg, models: updateProviderModelSettings(cfg?.models, provider, update) }));
-}
-
 function getProviderSdkService(ctx: AgentProvidersRouteContext, provider: string): ISDKService | undefined {
     const sdkKey = PROVIDER_SDK_KEYS[provider];
     if (!sdkKey) return undefined;
@@ -266,20 +253,6 @@ export async function listProviderModels(ctx: AgentProvidersRouteContext, provid
     return loadProviderModels(entry, sdkService, provider);
 }
 
-/** Resolve the model catalog for a provider for write-time validation. Returns [] when unavailable — callers must skip validation when empty. */
-async function getProviderCatalog(ctx: AgentProvidersRouteContext, provider: string): Promise<ModelInfo[]> {
-    if (provider === 'copilot') {
-        return listProviderModels(ctx, provider);
-    }
-    const sdkService = getProviderSdkService(ctx, provider);
-    if (!sdkService) return [];
-    try {
-        return await sdkService.listModels() as unknown as ModelInfo[];
-    } catch {
-        return [];
-    }
-}
-
 // ── Provider model settings (ExtensionService providers) ───────────────────────────────
 
 /** Runs a check whose refusal the client reads. */
@@ -295,59 +268,11 @@ function checkProvider(provider: string): void {
     checked(() => checkAgentProvider(provider));
 }
 
-/** Every model the provider offers, each marked with whether the model pickers offer it. */
-export async function listProviderModelsWithEnabled(ctx: AgentProvidersRouteContext, provider: string): Promise<Array<ModelInfo & { enabled: boolean }>> {
-    checkProvider(provider);
-    const models = await listProviderModels(ctx, provider);
-    const enabledSet = new Set(getProviderModelSettings(ctx.loadConfigFile(ctx.configPath), provider).enabled);
-    return models.map(m => ({ ...m, enabled: enabledSet.has(m.id) }));
-}
-
-export async function setProviderEnabledModels(ctx: AgentProvidersRouteContext, provider: string, enabledModels: string[]): Promise<string[]> {
-    checkProvider(provider);
-    await saveProviderModelSettings(ctx, provider, { enabled: enabledModels });
-    return [...enabledModels];
-}
-
-export function getProviderModelEfforts(ctx: AgentProvidersRouteContext, provider: string): Record<string, string> {
-    checkProvider(provider);
-    return getProviderModelSettings(ctx.loadConfigFile(ctx.configPath), provider).reasoningEfforts;
-}
-
-/** The models the model pickers offer. */
-export function getProviderEnabledModels(ctx: AgentProvidersRouteContext, provider: string): string[] {
-    checkProvider(provider);
-    return [...getProviderModelSettings(ctx.loadConfigFile(ctx.configPath), provider).enabled];
-}
-
-/** Replaces the saved default efforts (model id -> effort); empty efforts are dropped. */
-export async function replaceProviderModelEfforts(ctx: AgentProvidersRouteContext, provider: string, efforts: Record<string, string>): Promise<Record<string, string>> {
-    checkProvider(provider);
-    const next = cleanModelEfforts(efforts);
-    await saveProviderModelSettings(ctx, provider, { reasoningEfforts: next });
-    return next;
-}
-
-export interface ProviderEffortTiers {
-    effortTiers: MergedEffortTiersMap;
-    defaults: EffortTierDefaultsMap | Record<string, never>;
-}
-
-/** The saved effort tiers merged over the provider defaults. */
-export function getProviderEffortTiers(ctx: AgentProvidersRouteContext, provider: string): ProviderEffortTiers {
-    checkProvider(provider);
-    const settings = getProviderModelSettings(ctx.loadConfigFile(ctx.configPath), provider);
-    return { effortTiers: mergeEffortTiersWithDefaults(provider, settings.effortTiers), defaults: getDefaultEffortTiers(provider) ?? {} };
-}
-
-/** Replaces the saved effort tiers (tiers left out fall back to the defaults), checking models and efforts against the catalog. */
-export async function replaceProviderEffortTiers(ctx: AgentProvidersRouteContext, provider: string, tiers: EffortTiersMap): Promise<ProviderEffortTiers> {
-    checkProvider(provider);
-    const validated = checked(() => checkEffortTiers(tiers));
-    const catalog = await getProviderCatalog(ctx, provider);
-    checked(() => checkEffortTiersOffered(provider, validated, catalog));
-    await saveProviderModelSettings(ctx, provider, { effortTiers: validated });
-    return { effortTiers: mergeEffortTiersWithDefaults(provider, validated), defaults: getDefaultEffortTiers(provider) ?? {} };
+/** Finds the providers and reads their models in the background, so the first page does not wait for their tools to start. */
+export function warmProviders(ctx: AgentProvidersRouteContext): void {
+    buildAgentProvidersResponse(ctx)
+        .then(({ providers }) => Promise.all(providers.filter(p => p.available).map(p => listProviderModels(ctx, p.id))))
+        .catch(() => { /* the first call asks again */ });
 }
 
 export interface ModelQueryResult {
