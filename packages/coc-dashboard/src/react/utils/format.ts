@@ -69,6 +69,7 @@ function copyWithHiddenField(text: string): boolean {
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     try {
+        ta.focus({ preventScroll: true });
         ta.select();
         ta.setSelectionRange(0, text.length);
         return document.execCommand('copy');
@@ -76,7 +77,7 @@ function copyWithHiddenField(text: string): boolean {
         return false;
     } finally {
         document.body.removeChild(ta);
-        previous?.focus?.();
+        previous?.focus?.({ preventScroll: true });
     }
 }
 
