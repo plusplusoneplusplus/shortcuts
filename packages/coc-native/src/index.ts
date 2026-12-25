@@ -51,7 +51,6 @@ export * from './codex-items';
 export * from './codex-remote-client';
 export * from './codex-rollout';
 export * from './codex-service';
-export * from './comment-resolution';
 export * from './comments';
 export * from './connector';
 export type { InboundMessage, SendOptions } from './connector-view';

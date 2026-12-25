@@ -12,7 +12,7 @@
 import type { ChangeFeed } from './change-feed';
 import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { createEventService, EventService, watchChanges, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
+import { CommentService, createEventService, EventService, watchChanges, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
 import { changedFeedTopics, createChangeScopes } from '@plusplusoneplusplus/coc-native';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
@@ -20,11 +20,11 @@ import { registerAutomationService, type AutomationServiceDeps } from './automat
 import { createChatAutomations } from './chat-automations';
 import { createChatPullRequests } from './chat-pull-requests';
 import { registerChatService, type ChatServiceDeps } from './chat-service';
-import { registerCommentService } from './comment-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
+import { registerInCocServer } from './in-coc-server';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
@@ -116,7 +116,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         turnActions: deps.turnActions,
     });
 
-    registerCommentService(router, deps.comments);
+    registerInCocServer(router, CommentService, 'Comments need');
 
     registerExtensionService(router, {
         ...deps.extensions,

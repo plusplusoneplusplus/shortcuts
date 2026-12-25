@@ -1,15 +1,12 @@
-//! N-API bindings for `coc_native_core::notes_files` (comment sidecars,
-//! attachments, note paths, search scopes) and `store::note_chat`.
+//! N-API bindings for `coc_native_core::notes_files` (attachments,
+//! note paths, search scopes) and `store::note_chat`.
 //!
-//! Comments cross as JSON text. A request coc answers with an HTTP status
+//! A request coc answers with an HTTP status
 //! comes back as `error` and `statusCode`; a file system failure rejects with
 //! the message Node's `fs` would have thrown.
 
-use coc_native_core::comments::ops::{mutate, Mutation};
-use coc_native_core::notes_files::comments::{self, CommentsText};
 use coc_native_core::notes_files::search_scopes::{self, Refresh, SearchScopes};
 use coc_native_core::notes_files::{attachments, paths, Failure, Refusal, RootRequest};
-use coc_native_core::storage_snapshot::json::{JsJson, ObjectBuilder};
 use coc_native_core::store::note_chat;
 use napi::bindgen_prelude::Buffer;
 use napi::{Error, Result};
@@ -52,132 +49,6 @@ fn split<T>(result: std::result::Result<T, Failure>) -> Result<std::result::Resu
         Err(Failure::Refused(refusal)) => Ok(Err(refusal)),
         Err(Failure::Io(message)) => Err(Error::from_reason(message)),
     }
-}
-
-// ── Comments ────────────────────────────────────────────────────────────────
-
-/// A note's comments (`commentsJson`), the text of a file that is not JSON
-/// (`invalidText`), or a refusal.
-#[napi(object)]
-#[derive(Default)]
-pub struct NoteCommentsRead {
-    pub comments_json: Option<String>,
-    pub invalid_text: Option<String>,
-    pub error: Option<String>,
-    pub status_code: Option<u32>,
-}
-
-impl From<Refusal> for NoteCommentsRead {
-    fn from(r: Refusal) -> Self {
-        NoteCommentsRead {
-            error: Some(r.error),
-            status_code: Some(u32::from(r.status_code)),
-            ..Default::default()
-        }
-    }
-}
-
-fn parse(json: &str) -> Result<JsJson> {
-    JsJson::parse(json).map_err(|_| Error::from_reason("notes: invalid JSON from the wrapper"))
-}
-
-/// Read a note's comments file, either version, as version 2 comments.
-/// `notePath` is relative to the root, or absolute on the default root.
-#[napi]
-pub async fn read_note_comments_json(
-    request: NoteRootRequest,
-    home: String,
-    note_path: String,
-) -> Result<NoteCommentsRead> {
-    let request = RootRequest::from(request);
-    let read = blocking(move || comments::read_note_comments(&request, &home, &note_path)).await?;
-    Ok(match split(read)? {
-        Ok(CommentsText::Comments(list)) => NoteCommentsRead {
-            comments_json: Some(JsJson::Arr(list).stringify()),
-            ..Default::default()
-        },
-        Ok(CommentsText::Invalid(text)) => {
-            NoteCommentsRead { invalid_text: Some(text), ..Default::default() }
-        }
-        Err(r) => r.into(),
-    })
-}
-
-/// Change a note's comments in one step; `commentsJson` is what `change`
-/// answers.
-async fn change_comments(
-    request: NoteRootRequest,
-    home: String,
-    note_path: String,
-    change: impl FnOnce(Vec<JsJson>) -> (Option<Vec<JsJson>>, String) + Send + 'static,
-) -> Result<NoteCommentsRead> {
-    let request = RootRequest::from(request);
-    let changed =
-        blocking(move || comments::change_note_comments(&request, &home, &note_path, change))
-            .await?;
-    Ok(match split(changed)? {
-        Ok(Ok(answer)) => NoteCommentsRead { comments_json: Some(answer), ..Default::default() },
-        Ok(Err(text)) => NoteCommentsRead { invalid_text: Some(text), ..Default::default() },
-        Err(r) => r.into(),
-    })
-}
-
-/// Add a comment to a note's comments file, in one step. `commentsJson` is
-/// the comment.
-#[napi]
-pub async fn add_note_comment_json(
-    request: NoteRootRequest,
-    home: String,
-    note_path: String,
-    comment_json: String,
-) -> Result<NoteCommentsRead> {
-    let comment = parse(&comment_json)?;
-    change_comments(request, home, note_path, move |mut comments| {
-        comments.push(comment);
-        (Some(comments), comment_json)
-    })
-    .await
-}
-
-/// Apply one edit to one comment of a note, in one step. `mutationJson` is
-/// what `mutateCommentsJson` takes; `commentsJson` is `{ comment?, reply? }`
-/// or `{ error, status }`.
-#[napi]
-pub async fn mutate_note_comment_json(
-    request: NoteRootRequest,
-    home: String,
-    note_path: String,
-    comment_id: String,
-    mutation_json: String,
-    now: String,
-) -> Result<NoteCommentsRead> {
-    let mutation = Mutation::from_json(&parse(&mutation_json)?).map_err(Error::from_reason)?;
-    change_comments(request, home, note_path, move |comments| {
-        match mutate(&comments, &comment_id, &mutation, &now) {
-            Ok(done) => {
-                let answer =
-                    ObjectBuilder::new().set("comment", done.comment).set("reply", done.reply);
-                (Some(done.comments), answer.build().stringify())
-            }
-            Err(refused) => {
-                let answer = ObjectBuilder::new()
-                    .set("error", Some(JsJson::string(refused.message)))
-                    .set("status", Some(JsJson::Num(f64::from(refused.status))));
-                (None, answer.build().stringify())
-            }
-        }
-    })
-    .await
-}
-
-/// A new comment from a request body, or `{ error }`.
-#[napi]
-pub fn new_note_comment_json(body_json: String, id: String, now: String) -> Result<String> {
-    let body = parse(&body_json)?;
-    Ok(match comments::new_comment(&body, &id, &now) {
-        Ok(comment) => comment.stringify(),
-        Err(e) => ObjectBuilder::new().set("error", Some(JsJson::string(e))).build().stringify(),
-    })
 }
 
 // ── Attachments ─────────────────────────────────────────────────────────────

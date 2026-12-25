@@ -5,14 +5,10 @@
 //!   database, so only while this process owns it too
 //!   (`COC_STORE_OWNER_SQLITE=server`);
 //! - note comments (`kind=note`), in the note's `.comments.json`, and artifact
-//!   comments (`kind=artifact`), in the record's folder: files that Node
-//!   changes too, each change under a lock both processes take.
+//!   comments (`kind=artifact`), in the record's folder: files that Node's
+//!   agent tools change too, each change under a lock both processes take.
 //!
-//! The Node implementation is coc's `server/rpc/comment-service.ts` over
-//! `server/comments/{comment-ops,page-comments}.ts`, `server/tasks/comments/`,
-//! `server/notes/notes-comments-handler.ts` and
-//! `server/canvas/canvas-comments-handler.ts`; checks run in its order and with its texts. After
-//! a change to a page or diff comment Node is told (`page-comments-changed`,
+//! After a change to a page or diff comment Node is told (`page-comments-changed`,
 //! `diff-comment-changed`), which updates the open pages. Ask AI and
 //! `ResolveComments` are in `comment_actions.rs`.
 
@@ -132,6 +128,10 @@ pub(super) fn unread(error: impl std::fmt::Display) -> Answer {
 
 pub(super) fn unsaved(error: impl std::fmt::Display) -> Answer {
     failed("saving the comment", error)
+}
+
+fn not_open() -> Answer {
+    refused(503, "the comments are not open yet")
 }
 
 const NOT_JSON: &str = "the comments file is not JSON";
@@ -318,8 +318,7 @@ pub(super) struct Service {
 
 impl Service {
     /// Run `work` on the comments of the kind, workspace and root of `place`,
-    /// off the async threads. Declines while Node owns them, and until it has
-    /// opened them here.
+    /// off the async threads.
     pub(super) async fn with_store<T: Send + 'static>(
         &self,
         place: &Place,
@@ -345,7 +344,7 @@ impl Service {
     /// The notes root `place` names, but for the workspace's added roots, and
     /// the home folder.
     async fn notes(&self, place: &Place) -> Read<(RootRequest, String)> {
-        let data_dir = self.pages.data_dir().ok_or(Answer::Decline)?.to_owned();
+        let data_dir = self.data_dir()?.to_owned();
         let workspace = registered_repo(self.node.addr, &place.ws, false)
             .await
             .map_err(|error| node_query_failed("asking Node for the workspace", error))?
@@ -362,19 +361,25 @@ impl Service {
         Ok((root, home.ok_or_else(|| unread("there is no home folder"))?))
     }
 
+    fn data_dir(&self) -> Read<&str> {
+        self.pages.data_dir().ok_or_else(not_open)
+    }
+
     fn open(&self, kind: Kind) -> Read<Store> {
-        let data_dir = || self.pages.data_dir().ok_or(Answer::Decline);
         let stored = match kind {
-            Kind::Page => return Ok(Store::Page(PageCommentStore::new(data_dir()?))),
+            Kind::Page => return Ok(Store::Page(PageCommentStore::new(self.data_dir()?))),
             // One for each call: a store does not lock out its own threads.
-            Kind::Artifact => return Ok(Store::Artifacts(CanvasStore::new(data_dir()?))),
+            Kind::Artifact => return Ok(Store::Artifacts(CanvasStore::new(self.data_dir()?))),
             Kind::Note => return Err(internal()),
             Kind::File => StoredKind::Task,
             Kind::Diff => StoredKind::Diff,
         };
-        let chats = self.chats.as_ref().ok_or(Answer::Decline)?;
+        let chats = self.chats.as_ref().ok_or_else(|| {
+            let why = "these comments need the chat database in coc-server: remove COC_STORE_OWNER_SQLITE=node";
+            Answer::from(ConnectError::new(Code::FailedPrecondition, why))
+        })?;
         let (Some(database), Some(data_dir)) = (chats.get(), chats.data_dir()) else {
-            return Err(Answer::Decline);
+            return Err(not_open());
         };
         let store = StoredComments::new(database.clone(), stored).map_err(unread)?;
         Ok(Store::Stored(store, database, data_dir.to_string_lossy().into_owned()))
@@ -486,11 +491,11 @@ impl Service {
             if at.reply_id.is_some() {
                 return Err(invalid("a reply cannot have replies"));
             }
-            // Node stores any author and flag as they come.
-            if !matches!(data.get("author"), None | Some(JsJson::Str(_)))
-                || !matches!(data.get("isAI"), None | Some(JsJson::Bool(_)))
-            {
-                return Err(Answer::Decline);
+            if !matches!(data.get("author"), None | Some(JsJson::Str(_))) {
+                return Err(invalid("author must be text"));
+            }
+            if !matches!(data.get("isAI"), None | Some(JsJson::Bool(_))) {
+                return Err(invalid("isAI must be true or false"));
             }
             let reply_id = Some(id.clone());
             let parent = self.mutate(&at, Mutation::AddReply { reply_id: id, body: data }).await?;
@@ -595,8 +600,7 @@ impl Service {
         let target = at.clone();
         let answer = self
             .with_store(&at.place, move |store| {
-                // A record this front cannot answer goes to Node before it
-                // changes: declining later would apply the edit twice.
+                // One that cannot be shown is refused before it changes.
                 if let Some(record) = find(&store.read(&target.place)?, &target.comment_id) {
                     WireComment::of(&target.place, record)?;
                 }

@@ -1,15 +1,15 @@
 /** What coc-server's CommentService tells and asks this server (`rust/server/src/services/comment_{service,actions}.rs`). */
-import type { CommentResolutionRun, PreparedPageCommentSend } from '@plusplusoneplusplus/coc-native';
+import type { CommentResolutionRun, PageCommentMessage } from '@plusplusoneplusplus/coc-native';
 import { invokeOneShotAI } from '../core/one-shot-ai';
 import type { FrontRegistration } from '../front-events';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import { notifyPageCommentsChanged, type PageCommentKindDeps, sendPageComments } from './page-comments';
+import { notifyPageCommentsChanged, sendPageComments, type SendPageCommentMessage } from './page-comments';
 import { startCommentResolution } from './resolve-chat';
 
 export interface CommentFrontDeps {
     dataDir: string;
     queues: MultiRepoQueueRouter;
-    sendMessage: PageCommentKindDeps['sendMessage'];
+    sendMessage: SendPageCommentMessage;
 }
 
 export function commentsFrontRegistration({ dataDir, queues, sendMessage }: CommentFrontDeps): FrontRegistration {
@@ -30,7 +30,7 @@ export function commentsFrontRegistration({ dataDir, queues, sendMessage }: Comm
                 : undefined,
             /** Send web page comments to their chat: `{}`, or `{ error, status }` when it refuses them. */
             'page-comments-send': async ({ workspaceId, processId, message }) => typeof workspaceId === 'string' && typeof processId === 'string'
-                ? await sendPageComments(sendMessage, workspaceId, processId, message as Pick<PreparedPageCommentSend, 'content' | 'attachments'>) ?? {}
+                ? await sendPageComments(sendMessage, workspaceId, processId, message as PageCommentMessage) ?? {}
                 : undefined,
             /** Ask the one-shot model: `{ response }`, or `{ error, status }`. */
             'comments-ask-ai': async ({ prompt }) => {

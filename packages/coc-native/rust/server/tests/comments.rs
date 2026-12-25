@@ -25,6 +25,11 @@ fn draft(comment: &str) -> Value {
     })
 }
 
+/// What a call answers before Node says where the comments are.
+fn not_open() -> Value {
+    json!({ "code": "unavailable", "message": "the comments are not open yet" })
+}
+
 fn target() -> Value {
     json!({ "repoId": "ws", "kind": "page", "key": "chat" })
 }
@@ -64,9 +69,7 @@ async fn node_uses_the_store_over_the_internal_channel() {
 async fn page_comments_are_answered_here_once_the_store_is_open() {
     let front = Front::start("COMMENT_SERVICE").await;
     let list = json!({ "target": target() });
-    // Until Node says where the store is, Node answers.
-    assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, "node");
-    front.node_got();
+    assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, not_open());
 
     let dir = tempfile::tempdir().unwrap();
     front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
@@ -117,7 +120,7 @@ async fn task_and_diff_comments_are_answered_here_once_the_database_is_open() {
     let diff = json!({ "repoId": "ws", "kind": "diff" });
     for target in [&file, &diff] {
         let list = json!({ "target": target });
-        assert_eq!(front.rpc("CommentService/ListComments", list).await, "node");
+        assert_eq!(front.rpc("CommentService/ListComments", list).await, not_open());
     }
     let data = tempfile::tempdir().unwrap();
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
@@ -169,7 +172,7 @@ async fn note_comments_need_the_workspace_node_knows() {
     let dir = tempfile::tempdir().unwrap();
     let front = Front::start("COMMENT_SERVICE").await;
     let list = json!({ "target": { "repoId": "ws", "kind": "note", "key": "a.md" } });
-    assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, "node");
+    assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, not_open());
     front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
     front.set_node_down(true);
     let answer = front.rpc("CommentService/ListComments", list).await;
@@ -184,7 +187,7 @@ async fn note_comments_need_the_workspace_node_knows() {
 }
 
 #[tokio::test]
-async fn what_node_owns_still_reaches_node() {
+async fn a_target_or_id_without_comments_is_refused_here() {
     let dir = tempfile::tempdir().unwrap();
     let front = Front::start("COMMENT_SERVICE").await;
     front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
@@ -209,26 +212,17 @@ async fn what_node_owns_still_reaches_node() {
         ("ResolveComments", json!({ "target": { "repoId": "ws", "kind": "other" } })),
     ];
     for (method, body) in cases {
-        assert_eq!(front.rpc(method, body.clone()).await, "node", "{method} {body}");
-        assert_eq!(front.node_got()[0].1, body.to_string());
+        let answer = front.rpc(&format!("CommentService/{method}"), body.clone()).await;
+        assert_eq!(answer["code"], "invalid_argument", "{method} {body}: {answer}");
     }
+    assert!(front.node_got().is_empty());
 
-    // A record Node reads in its own way is left alone, and to Node.
+    // A date that is none is left out.
     let file = dir.path().join("repos/ws/page-comments/chat.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let stored = r#"[{"id":"a","createdAt":"yesterday"}]"#;
-    std::fs::write(&file, stored).unwrap();
-    assert_eq!(front.rpc("CommentService/GetComment", json!({ "id": page })).await, "node");
-    assert_eq!(
-        front
-            .rpc(
-                "CommentService/CreateComment",
-                json!({ "parentId": page, "data": { "text": "x" } })
-            )
-            .await,
-        "node"
-    );
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), stored);
+    std::fs::write(&file, r#"[{"id":"a","createdAt":"yesterday"}]"#).unwrap();
+    let got = front.rpc("CommentService/GetComment", json!({ "id": page })).await;
+    assert_eq!(got, json!({ "comment": { "id": page, "target": target(), "data": {} } }));
 }
 
 #[tokio::test]

@@ -32,7 +32,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { asarUnpackedPath, getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
+import { asarUnpackedPath, getOrCreateServerIdentity, internalChannel, PageCommentStore, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -143,7 +143,6 @@ import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
-import { PageCommentStore } from './comments/page-comments';
 
 // ============================================================================
 // Close Handler Builder
@@ -1590,10 +1589,9 @@ export type { CronInfrastructure, CronInfrastructureOptions } from './infrastruc
 // Tasks
 export type { ChatPayload } from './tasks/task-types';
 export { isChatPayload, hasTaskGenerationContext } from './tasks/task-types';
-export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
-export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
-export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
-export { createCommentOps } from './comments/comment-ops';
+export { TaskCommentsManager } from './tasks/comments/task-comments-manager';
+export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-manager';
+export { DiffCommentsManager } from './tasks/comments/diff-comments-manager';
 
 // Preferences
 export { readPreferences, writePreferences, validatePreferences } from './preferences-handler';

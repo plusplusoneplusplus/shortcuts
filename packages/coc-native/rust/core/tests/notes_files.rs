@@ -351,6 +351,38 @@ mod on_disk {
     }
 
     #[test]
+    fn comments_added_at_once_are_all_kept() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().to_str().unwrap();
+        let request = RootRequest {
+            data_dir: temp.path().join("data").to_str().unwrap().to_owned(),
+            workspace_id: "ws".into(),
+            workspace_root: Some(temp.path().join("repo").to_str().unwrap().to_owned()),
+            root: None,
+            additional_roots: None,
+        };
+        fs::create_dir_all(temp.path().join("data/repos/ws/notes")).unwrap();
+        std::thread::scope(|scope| {
+            for n in 0..20 {
+                let request = &request;
+                scope.spawn(move || {
+                    let comment = js(&serde_json::json!({ "id": format!("c{n}") }));
+                    let added = change_note_comments(request, home, "busy.md", |mut comments| {
+                        comments.push(comment);
+                        (Some(comments), ())
+                    });
+                    assert!(matches!(added, Ok(Ok(()))));
+                });
+            }
+        });
+        let Ok(CommentsText::Comments(comments)) = read_note_comments(&request, home, "busy.md")
+        else {
+            panic!("the comments file is not readable");
+        };
+        assert_eq!(comments.len(), 20);
+    }
+
+    #[test]
     fn comments_and_attachments_land_where_they_did() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();

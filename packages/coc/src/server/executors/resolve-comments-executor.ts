@@ -93,7 +93,7 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
         // Server-side resolution: persist comment status and broadcast WS events
         if (this.dataDir && rc?.wsId && commentIds.length > 0) {
             try {
-                const { TaskCommentsManager } = await import('../tasks/comments/task-comments-handler');
+                const { TaskCommentsManager } = await import('../tasks/comments/task-comments-manager');
                 const mgr = new TaskCommentsManager(this.store.getDatabase());
                 const wsServer = this.getWsServer?.();
                 await Promise.all(
