@@ -9,8 +9,7 @@
 //! The runner is a faithful port of what `execGitAsync` did in TypeScript:
 //! `git -C <repo_root> <args>` with no shell, the same 30 s timeout and 50 MiB
 //! output cap, one trailing newline stripped, and failures rendered as
-//! `git <args> failed: <detail>` — stderr, or stdout when stderr is empty.
-//! Routes and the UI show that string to users
+//! `git <args> failed: <stderr>` — routes and the UI show that string to users
 //! verbatim, so the shape is part of the contract rather than an implementation
 //! detail.
 //!
@@ -121,8 +120,8 @@ pub struct GitError {
     /// the error text has always shown what the caller asked for, not how the
     /// repository was addressed.
     pub args: Vec<String>,
-    /// Trimmed stderr, or stdout when an exiting command wrote no stderr.
-    /// Empty for a spawn failure.
+    /// Trimmed stderr. Empty for a spawn failure, matching what Node's
+    /// `execFile` left on an `ENOENT` error object.
     pub stderr: String,
 }
 
@@ -473,14 +472,7 @@ fn run_command_bytes(
         {
             Ok(stdout.bytes)
         }
-        Ok(status) => {
-            let detail = if stderr_text.trim().is_empty() {
-                String::from_utf8_lossy(&stdout.bytes).into_owned()
-            } else {
-                stderr_text
-            };
-            Err(GitError::new(GitErrorKind::Exit(status.code()), args, detail))
-        }
+        Ok(status) => Err(GitError::new(GitErrorKind::Exit(status.code()), args, stderr_text)),
         Err(_) => Err(GitError::new(GitErrorKind::Spawn, args, stderr_text)),
     }
 }
