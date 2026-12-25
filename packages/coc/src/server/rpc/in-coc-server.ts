@@ -5,7 +5,7 @@
  * passed on over the internal channel (`rust/server/src/relayed_calls.rs`).
  */
 import { fromJsonString, toJsonString, type DescMethodUnary, type DescService, type JsonValue } from '@bufbuild/protobuf';
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { Code, ConnectError, type ConnectRouter, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import { errorFromJson } from '@connectrpc/connect/protocol-connect';
 import { internalChannel, InternalChannelError } from '@plusplusoneplusplus/coc-native';
 import { needsRustServer } from '../shared/needs-rust-server';
@@ -34,11 +34,16 @@ async function call(method: DescMethodUnary, request: Parameters<typeof toJsonSt
     return fromJsonString(method.output, answer.message);
 }
 
+/** Methods this server still answers itself, by local name; a call one answers `undefined` to is passed on. */
+export type KeptHere = Record<string, (request: never, context: HandlerContext) => Promise<unknown>>;
+
 /** Pass every method of `service` on; without coc-server each says that `part` needs it (`Comments need`). */
-export function registerInCocServer(router: ConnectRouter, service: DescService, part: string): void {
+export function registerInCocServer(router: ConnectRouter, service: DescService, part: string, keptHere: KeptHere = {}): void {
     const methods = service.methods.map(method => {
         if (method.methodKind !== 'unary') {throw new Error(`${service.typeName}/${method.name} is a stream, which cannot be passed on`);}
-        return [method.localName, async (request: Parameters<typeof toJsonString>[1]) => {
+        return [method.localName, async (request: Parameters<typeof toJsonString>[1], context: HandlerContext) => {
+            const answer = await keptHere[method.localName]?.(request as never, context);
+            if (answer !== undefined) {return answer;}
             if (!internalChannel().configured) {throw needsRustServer(part);}
             return call(method as DescMethodUnary, request);
         }];

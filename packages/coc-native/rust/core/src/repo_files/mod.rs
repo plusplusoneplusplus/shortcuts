@@ -20,9 +20,7 @@ use std::path::{Path, PathBuf};
 use crate::notes_fs::{contained_path, resolve_lexically};
 
 pub use blob::{mime_type, read_blob, write_blob, Blob, MAX_BLOB_SIZE, MAX_TEXT_BLOB_SIZE};
-pub use candidates::{
-    prepare_content_candidates, tracked_content_candidates, ContentCandidateCommand,
-};
+pub use candidates::tracked_content_candidates;
 pub use delete::{delete_entry, DeleteEntryError};
 pub use indexes::RepoIndexes;
 pub use listing::{

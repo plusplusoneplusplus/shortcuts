@@ -14,8 +14,7 @@ import { loadCanvasExtensionInstances, readCanvasExtensionInstance } from '@plus
 import { createCanvasExtensionOps } from '../../../src/server/canvas-extensions/canvas-extension-ops';
 import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
 import { parseDocumentId, recordDocumentId } from '@plusplusoneplusplus/coc-api';
-import type { CanvasMutationService } from '../../../src/server/canvas/canvas-mutation-service';
-import { createArtifactFiles } from '../../../src/server/rpc/artifact-files';
+import { openExtensionCanvas } from '../../../src/server/rpc/open-extension-canvas';
 import { FileService } from '@plusplusoneplusplus/coc-api';
 import { registerExtensionService } from '../../../src/server/rpc/extension-service';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
@@ -106,8 +105,8 @@ describe('persisted canvas extension reopening over FileService.RunCanvas', () =
             dataDir: root, processStore, runtime: { ...runtime(), get hosts() { return hosts; } },
         });
         const handler = createRpcHandler(router => {
-            const artifacts = createArtifactFiles({ store: processStore, canvases: {} as CanvasMutationService, canvasExtensions });
-            router.service(FileService, { runCanvas: artifacts.runCanvas });
+            const runCanvas = openExtensionCanvas({ store: processStore, canvasExtensions });
+            router.service(FileService, { runCanvas: async (req, context) => (await runCanvas(req, context))! });
             registerExtensionService(router, { dataDir: root, isEnabled: () => false, skills: {} as SkillOps, canvasExtensions });
         });
         server = createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });

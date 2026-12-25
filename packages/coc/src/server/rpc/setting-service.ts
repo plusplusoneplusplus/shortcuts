@@ -2,7 +2,7 @@ import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { SettingScopeKind, SettingService, SettingSource, type SettingScope } from '@plusplusoneplusplus/coc-api';
-import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, validateCustomSetting } from '@plusplusoneplusplus/coc-native';
+import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, TaskOpError, validateCustomSetting } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService, RuntimeConfigSnapshot } from '../../config/runtime-config-service';
 import { proxyProblem } from '../../agents/proxy-check';
 import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from '../preferences/live-effects';
@@ -17,7 +17,6 @@ import {
     type GlobalPreferences,
     type PerRepoPreferences,
 } from '../preferences-handler';
-import { tasksCall } from './task-files';
 import { createAccountRpcs } from './account-settings';
 import { createSettingKeys } from './setting-keys';
 import type { AccountsService } from '../accounts/accounts-service';
@@ -56,6 +55,23 @@ const value = (v: unknown): Value => fromJson(ValueSchema, v === undefined ? nul
 
 const toValues = (entries: [string, unknown][]): Record<string, Value> =>
     Object.fromEntries(entries.filter(([, v]) => v !== undefined).map(([k, v]) => [k, value(v)]));
+
+const TASK_CODE: Record<number, Code> = {
+    400: Code.InvalidArgument,
+    403: Code.PermissionDenied,
+    404: Code.NotFound,
+    409: Code.AlreadyExists,
+};
+
+/** Runs a task operation, turning its HTTP-style status into a Connect code. */
+async function tasksCall<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof TaskOpError) {throw new ConnectError(err.message, TASK_CODE[err.statusCode] ?? Code.Internal);}
+        throw err;
+    }
+}
 
 type PrefsScope = { kind: 'user' } | { kind: 'repo'; id: string };
 
@@ -175,7 +191,8 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
                 // Removed keys are dropped from the file, not written as null, which most settings refuse.
                 result = await deps.runtimeConfig.updateConfig(patch, req.removeKeys);
             } catch (err) {
-                throw new ConnectError((err as Error).message, Code.InvalidArgument);
+                // The check is coc-server's when it keeps the settings, and its errors say so.
+                throw new ConnectError((err as Error).message.replace(/^coc-server: /, ''), Code.InvalidArgument);
             }
             return { ...serverAnswer(result, []), restartRequired: result.effects.some(e => e.requiresRestart) };
         }

@@ -12,17 +12,18 @@ describe.each(conformanceTargets())('FileService notes roots ($name)', (factory)
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    const withRepo = itUnlessGap(factory, 'realGit');
+    const onServer = itUnlessGap(factory, 'files');
+    const withRepo = itUnlessGap(factory, 'files', 'realGit');
 
-    it('answers NOT_FOUND for a repo it does not know', async () => {
+    onServer('answers NOT_FOUND for a repo it does not know', async () => {
         await expectCode(t.client(FileService).listRoots({ kind: RootKind.NOTES, id: uniqueLabel('no-such-repo') }), Code.NotFound);
     });
 
-    it('names only notes roots', async () => {
+    onServer('names only notes roots', async () => {
         await expectCode(t.client(FileService).listRoots({ kind: RootKind.REPO, id: 'any' }), Code.InvalidArgument);
     });
 
-    it('refuses to delete the default root', async () => {
+    onServer('refuses to delete the default root', async () => {
         await expectCode(t.client(FileService).deleteRoot({ root: { kind: RootKind.NOTES, id: 'any', name: '' } }), Code.InvalidArgument);
     });
 
@@ -55,9 +56,10 @@ describe.each(conformanceTargets())('FileService previews ($name)', (factory) =>
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    const withRepo = itUnlessGap(factory, 'realGit');
+    const onServer = itUnlessGap(factory, 'files');
+    const withRepo = itUnlessGap(factory, 'files', 'realGit');
 
-    it('answers NOT_FOUND for a repo it does not know', async () => {
+    onServer('answers NOT_FOUND for a repo it does not know', async () => {
         await expectCode(t.client(FileService).getFile({ root: { kind: RootKind.REPO, id: uniqueLabel('no-such-repo') }, path: 'a.md', view: FileView.PREVIEW }), Code.NotFound);
         await expectCode(t.client(FileService).getFile({ root: { kind: RootKind.REPO, id: uniqueLabel('no-such-repo') }, path: 'a.md', view: FileView.STAT }), Code.NotFound);
     });
@@ -102,30 +104,31 @@ describe.each(conformanceTargets())('FileService server root and repo actions ($
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
+    const onServer = itUnlessGap(factory, 'files');
     const server = { kind: RootKind.SERVER, id: '', name: '' };
     const repoRoot = (id: string) => ({ kind: RootKind.REPO, id, name: '' });
 
-    it('lists the home folder of the server root as folders only', async () => {
+    onServer('lists the home folder of the server root as folders only', async () => {
         const res = await t.client(FileService).listFiles({ root: server, path: '' });
         expect(res.rootPath).not.toBe('');
         expect(res.files.every(f => f.isDir)).toBe(true);
     });
 
-    it('answers NOT_FOUND for a server folder that does not exist', async () => {
+    onServer('answers NOT_FOUND for a server folder that does not exist', async () => {
         await expectCode(t.client(FileService).listFiles({ root: server, path: path.join(os.tmpdir(), uniqueLabel('no-such-folder')) }), Code.NotFound);
     });
 
-    it('reads server files only under trusted folders', async () => {
+    onServer('reads server files only under trusted folders', async () => {
         const files = t.client(FileService);
         await expectCode(files.getFile({ root: server, path: '' }), Code.InvalidArgument);
         await expectCode(files.getFile({ root: server, path: path.join(os.homedir(), uniqueLabel('untrusted'), 'secret.txt') }), Code.PermissionDenied);
     });
 
-    it('keeps the server root read-only', async () => {
+    onServer('keeps the server root read-only', async () => {
         await expectCode(t.client(FileService).deleteFile({ root: server, path: path.join(os.tmpdir(), uniqueLabel('w')) }), Code.InvalidArgument);
     });
 
-    it('replaces text and reveals files only in repo roots, checking the request before the repo', async () => {
+    onServer('replaces text and reveals files only in repo roots, checking the request before the repo', async () => {
         const files = t.client(FileService);
         const target = { line: 1, text: 'a', startColumn: 0, endColumn: 1 };
         await expectCode(files.replaceText({ root: server, query: 'a', files: [{ path: 'a.txt', targets: [target] }] }), Code.InvalidArgument);

@@ -50,7 +50,6 @@ import { createLanguageServerOps } from '../language-servers';
 import { createFrontVoiceOps } from '../voice/front-voice';
 import { createMissingVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
-import { createNoteChatOps, type NoteChatOps } from '../notes/note-chat-binding-ops';
 import { setPageCommentListener } from '../comments/page-comments';
 import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
@@ -61,15 +60,11 @@ import { createMcpExtensions } from '../rpc/mcp-extensions';
 import type { ChangeFeed } from '../rpc/change-feed';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
-import type { FileServiceDeps } from '../rpc/file-service';
-import { createProjectFileOps, type ProjectFileOps } from '@plusplusoneplusplus/coc-native';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
 import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { registerNotesImageRoutes } from '../notes/notes-handler';
-import { createNotesRootOps, type NotesRootOps } from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences, updateRepoPreferences } from '../preferences-handler';
-import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
@@ -282,9 +277,7 @@ export interface RpcRouteDeps {
     chatUpdates: ChatUpdates;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ChatProvider>;
-    noteChats: NoteChatOps;
     extensions: ExtensionServiceDeps;
-    filePreviews: FilePreviewOps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Compacts a chat for somebody in a chat app. */
     compactFromMessaging: MessagingCompactor;
@@ -293,10 +286,8 @@ export interface RpcRouteDeps {
     /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
     messagingConnections: MessagingConnectionOps;
     notesMirror: NotesMirrorOps;
-    notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectActivity: ProjectActivityOps;
-    projectFiles: ProjectFileOps;
     projects: ProjectServiceDeps & ProjectFrontDeps;
     promptSuggestions: PromptSuggestionOps;
     providers?: ProviderExtensionDeps;
@@ -305,7 +296,6 @@ export interface RpcRouteDeps {
     ralphSessions: RalphSessionOps;
     remoteServers: RemoteServers;
     repoChatHistory: RepoChatHistoryOps;
-    repoFiles: FileServiceDeps['repos'];
     sandboxes: SandboxServiceDeps;
     sideNotes: SideNoteOps;
     stats: StatsOps;
@@ -332,7 +322,7 @@ export interface RegisteredRoutes {
     startupReady: Promise<void>;
     teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
     teamsReactions?: { dispose(): Promise<void> };
-    canvasMutations: ReturnType<typeof registerCanvasRoutes>;
+    canvasSaves: ReturnType<typeof registerCanvasRoutes>;
     handOffs: HandOffs;
     mcpConfig: McpConfigOps;
     projectUpkeep: ProjectUpkeep;
@@ -617,8 +607,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
     // The follow-up message and note retarget ops ChatService calls.
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
-    const repoTreeService = new RepoTreeService(dataDir, undefined, store);
-    repoTreeService.trackWorkspaces(store);
+    const repoTreeService = new RepoTreeService(dataDir, store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const remoteServers = opts.frontRemoteServers ? frontOwnedRemoteServers(opts.frontRemoteServers, { getLocalBaseUrl: opts.getLocalBaseUrl }) : createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase()),
@@ -779,7 +768,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     setPageCommentListener(dataDir, (workspaceId, processId) =>
         getWsServer?.()?.broadcastProcessEvent({ type: 'page-comment-updated', workspaceId, processId }));
-    const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
+    const canvasSaves = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled);
     const adminDataOps = registerAdminRoutes(routes, {
         beforeDataWipe: () => opts.canvasExtensionRuntime?.hosts.prepareDataWipe() ?? Promise.resolve(),
         store,
@@ -1494,7 +1483,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
+        teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
@@ -1532,7 +1521,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             remoteServers,
             repoChatHistory,
             notesMirror,
-            notesRoots: createNotesRootOps(store, dataDir, { readRepoPreferences, updateRepoPreferences }),
             projectActivity: createProjectActivityOps({
                 store,
                 dataDir,
@@ -1544,20 +1532,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 getBotControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
                 safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
             }),
-            filePreviews: createFilePreviewOps(store, dataDir),
-            noteChats: createNoteChatOps(() => store.getDatabase()),
             tasks: taskOps,
             pullRequestActions,
             terminals: terminalOps,
             voice: voiceOps,
             queue: queueOps,
             chatGroups: taskGroupService,
-            repoFiles: { tree: repoTreeService },
             sandboxes: sandboxRpc,
-            projectFiles: createProjectFileOps({
-                dataDir,
-                onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
-            }),
             extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(mcpConfig), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,

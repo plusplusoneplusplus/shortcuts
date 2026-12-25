@@ -37,22 +37,20 @@ describe('sandbox file previews', () => {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
-    it('reads a repo-relative path from the checkout that has it', async () => {
+    it('finds a repo-relative path in the checkout that has it', async () => {
         const ops = createFilePreviewOps(store, path.join(tmp, 'data'));
-        const r = await ops.preview('sandbox-sb1', 'packages/a/Row.tsx', 0) as { type: string; path: string; resolvedWorkspaceId: string; content?: string };
-        expect(r.path).toBe(path.join(tmp, 'sb1', 'shortcuts', 'packages', 'a', 'Row.tsx'));
+        const r = await ops.target('sandbox-sb1', 'packages/a/Row.tsx');
+        expect(r.resolvedPath).toBe(path.join(tmp, 'sb1', 'shortcuts', 'packages', 'a', 'Row.tsx'));
         expect(r.resolvedWorkspaceId).toBe('sandbox-sb1');
-        expect(JSON.stringify(r)).toContain('export const Row = 1;');
     });
 
-    it('still reads a path relative to the sandbox root', async () => {
+    it('still finds a path relative to the sandbox root', async () => {
         const ops = createFilePreviewOps(store, path.join(tmp, 'data'));
-        const r = await ops.preview('sandbox-sb1', 'top.md', 0) as { path: string };
-        expect(r.path).toBe(path.join(tmp, 'sb1', 'top.md'));
+        expect((await ops.target('sandbox-sb1', 'top.md')).resolvedPath).toBe(path.join(tmp, 'sb1', 'top.md'));
     });
 
     it('does not escape a checkout through ..', async () => {
         const ops = createFilePreviewOps(store, path.join(tmp, 'data'));
-        await expect(ops.preview('sandbox-sb1', '../../../etc/passwd', 0)).rejects.toMatchObject({ status: 403 });
+        await expect(ops.target('sandbox-sb1', '../../../etc/passwd')).rejects.toMatchObject({ status: 403 });
     });
 });

@@ -1,12 +1,8 @@
 //! `coc.v1.FileService` on notes roots: every call on their files, answered
-//! for `file_service`. Was `notesRoot` and `updateNoteChat` of coc's
-//! `server/rpc/file-service.ts` over `server/notes/notes-file-ops.ts`. The
-//! file work is `coc_native_core::notes_fs`, which Node runs through the
-//! addon.
+//! for `file_service`. The file work is `coc_native_core::notes_fs`.
 //!
-//! The chats bound to notes are in the chat database, so what reads or changes
-//! them (`note_chats`, `note_chat`, a move and a delete) is declined unless
-//! this process owns that database (`COC_STORE_OWNER_SQLITE=server`).
+//! The chats bound to notes (`note_chats`, `note_chat`) are in the chat
+//! database; a move or a delete takes them along.
 //!
 //! Node needs no event after a write: its own notes index and the pages'
 //! notes view follow the files.
@@ -34,7 +30,7 @@ use coc_native_core::store::note_chat::{self, NoteChatBinding};
 use prost_types::Timestamp;
 
 use super::file_roots::Roots;
-use super::file_service::{blocking, file, invalid, Search};
+use super::file_service::{blocking, chat_database, file, invalid, Search};
 use super::notes_search::NotesSearch;
 use super::sandbox_messages::time;
 use super::{failed, Answer, Code, ConnectError};
@@ -101,9 +97,8 @@ impl Notes {
         .await
     }
 
-    /// The chat database, or Node's turn while this process has none.
     fn database(&self) -> Result<Database, Answer> {
-        self.chats.as_ref().and_then(ChatDatabase::get).ok_or(Answer::Decline)
+        chat_database(self.chats.as_ref())
     }
 
     pub async fn list(
@@ -242,12 +237,6 @@ impl Notes {
             }
         })
         .await
-    }
-
-    /// Whether a move or delete can be answered here: it takes the notes'
-    /// chats along.
-    pub fn moves(&self) -> Result<(), Answer> {
-        self.database().map(|_| ())
     }
 
     pub async fn rename(

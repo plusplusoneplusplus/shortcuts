@@ -229,7 +229,6 @@ describe('registerAllRoutes', () => {
             composition.autoPullManager.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
             composition.dreamIdleScheduler.dispose();
-            composition.repoTreeService.dispose();
             composition.agentProvidersQuotaCache?.dispose();
             composition.quotaPauseWatcher?.dispose();
         }
@@ -290,7 +289,6 @@ describe('registerAllRoutes', () => {
             composition.autoPullManager.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
             composition.dreamIdleScheduler.dispose();
-            composition.repoTreeService.dispose();
             composition.agentProvidersQuotaCache?.dispose();
             composition.quotaPauseWatcher?.dispose();
             composition = undefined;

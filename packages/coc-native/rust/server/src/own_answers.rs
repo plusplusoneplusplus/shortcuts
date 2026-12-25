@@ -93,9 +93,8 @@ const API_VERSION: i32 = 55;
 
 /// Notices for what only Node keeps in memory. Here it is read each time, or
 /// kept by the part that sends the notice.
-const IN_NODES_MEMORY: [&str; 7] = [
+const IN_NODES_MEMORY: [&str; 6] = [
     "open-repos-changed",
-    "repo-files-changed",
     "remote-servers-listed",
     "mcp-config-changed",
     "agent-quota-read",

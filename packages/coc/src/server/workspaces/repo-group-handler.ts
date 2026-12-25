@@ -1,7 +1,7 @@
 /**
  * Repo-group routes that are still HTTP: the project files bytes route. Group
- * file and content search are FileService on a project root
- * (`workspaces/project-search-ops.ts`); Pull all and the aggregated chat feed
+ * file and content search are FileService on a project root,
+ * answered by coc-server; Pull all and the aggregated chat feed
  * are GitService.Run `pull_all` and ChatService.ListChats `project_feed`
  * (`workspaces/project-activity-ops.ts`). Create, read, edit, delete, thread marks and the access snapshot
  * are ProjectService (`rpc/project-service.ts`); the {@link RepoGroupMembership}

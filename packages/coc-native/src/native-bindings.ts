@@ -2221,17 +2221,10 @@ export declare class RepoFiles {
    */
   deleteEntry(path: string): Promise<void>
   /**
-   * Git argv and limits for Node's WSL execution adapter. Checks disposal;
-   * validates the root on a worker before the adapter executes Git.
+   * Fresh content search with native Git eligibility. Tracked enumeration
+   * errors carry the prefix [repo-files:tracked-unavailable].
    */
-  prepareContentCandidates(includeUntracked: boolean): Promise<ContentCandidateCommand>
-  /**
-   * Fresh content search with native Git eligibility. For WSL, pass the
-   * prepared ls-files stdout (including an empty string); host Git is then
-   * suppressed. Tracked enumeration errors carry the internal prefix
-   * [repo-files:tracked-unavailable] for the REST adapter to map and strip.
-   */
-  searchContent(query: string, options?: SearchContentOptions | undefined | null, tracked?: boolean | undefined | null, includeUntracked?: boolean | undefined | null, wslOutput?: string | undefined | null): Promise<ContentSearchResult>
+  searchContent(query: string, options?: SearchContentOptions | undefined | null, tracked?: boolean | undefined | null, includeUntracked?: boolean | undefined | null): Promise<ContentSearchResult>
   /** List a directory: dirs first, locale order, per-directory cap. */
   listDirectory(path: string, options: RepoListOptions): Promise<RepoTreeListing>
   /** Every file under a subdirectory, depth-first in locale order. */
@@ -11444,13 +11437,6 @@ export interface ConnectorEffect {
   permanent?: boolean
   /** Server or tunnel id the effect belongs to. */
   id?: string
-}
-
-/** The command and resource limits the workspace execution adapter needs. */
-export interface ContentCandidateCommand {
-  args: Array<string>
-  timeoutMs: number
-  maxBuffer: number
 }
 
 /** One matching line, with its position inside the line and its neighbours. */

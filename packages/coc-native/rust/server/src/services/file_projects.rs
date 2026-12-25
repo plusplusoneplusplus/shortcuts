@@ -1,8 +1,6 @@
 //! `coc.v1.FileService` on a project's shared files, answered for
-//! `file_service`. Was `projectFilesRoot` of coc's `server/rpc/file-service.ts`
-//! over coc-native's `createProjectFileOps` (`src/project-files.ts`). The file
-//! work is `coc_native_core::workspaces::project_files`, which Node runs
-//! through the addon.
+//! `file_service`. The file work is
+//! `coc_native_core::workspaces::project_files`.
 //!
 //! Pins are in the project's `group.json` and follow moves and deletes. They
 //! are changed under the lock Node's changes take too (`repo_groups::lock`);

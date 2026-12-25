@@ -52,7 +52,7 @@ impl Front {
             service_owner::ONLY_IN_SERVER.iter().map(|name| service_owner::env_var(name));
         let ours: Vec<String> = stores.chain(services).collect();
         // What those need.
-        let needed = ["SQLITE", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
+        let needed = ["SQLITE", "SETTINGS", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
             .map(|store| format!("COC_STORE_OWNER_{store}"));
         kept.retain(|switch| {
             node != "no-such-node" && !needed.contains(switch) && !ours.contains(switch)

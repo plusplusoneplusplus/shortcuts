@@ -2,7 +2,7 @@
  * Provides an in-memory notes store and a Playwright `page.route` layer that
  * serves the notes read/write endpoints from mocked data — no real note files
  * on disk. This is the mock-data tier: it mirrors the request/response shapes of
- * FileService (packages/coc/src/server/rpc/file-service.ts, notes root) and
+ * FileService (notes root) and
  * the notes image routes.
  *
  * Create a FRESH store per test (see `createNotesStore`) so specs stay

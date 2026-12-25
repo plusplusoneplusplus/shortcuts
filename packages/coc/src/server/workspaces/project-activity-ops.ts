@@ -7,7 +7,7 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { mapBounded } from './repo-group-search';
+import { mapBounded } from './map-bounded';
 import { readRepoGroup, resolveRepoGroupMembers } from './repo-group-workspace';
 import type { SafePullResult } from '@plusplusoneplusplus/coc-native';
 import { startSafePull, type SafePullDepsFactory } from '../git/safe-pull';

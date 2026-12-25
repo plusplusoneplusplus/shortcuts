@@ -11,7 +11,7 @@ import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
 import { adminFrontRegistration, type AdminFrontDeps } from './admin/admin-front';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
-import type { CanvasMutationService } from './canvas/canvas-mutation-service';
+import type { CanvasSaves } from './canvas/canvas-saves';
 import { artifactsFrontRegistration } from './canvas/front-registration';
 import type { CanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import type { FrontCanvasExtensions } from './canvas-extensions/front-canvas-extensions';
@@ -83,7 +83,7 @@ export interface FrontRegistrationDeps {
     dataDir: string;
     store: ProcessStore;
     schedules: FrontSchedules;
-    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
+    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord'>;
     /** The page sockets; undefined until they are up. */
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastGitInfoRefreshed' | 'broadcastFileEvent' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
     /** The queue's hooks that chat events update. */
@@ -156,7 +156,7 @@ export interface FrontRegistrationDeps {
     /** The server's own browser when `coc-server` runs it. */
     serverBrowser: FrontServerBrowser | undefined;
     /** The artifact and canvas records. */
-    canvases: Pick<CanvasMutationService, 'announceSaved' | 'kustoOwnerRefusal'>;
+    canvases: Pick<CanvasSaves, 'announceSaved' | 'kustoOwnerRefusal'>;
     /** The canvas extensions of the chats. */
     canvasExtensions: Pick<CanvasExtensionOps, 'runCommand'>;
     /** The canvas extensions when `coc-server` runs them. */
@@ -219,7 +219,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         ralphFrontRegistration(deps),
         remoteServersFrontRegistration(deps),
-        repoFilesFrontRegistration(deps),
+        repoFilesFrontRegistration(),
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         deps.schedules.front(deps.getWsServer),

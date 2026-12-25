@@ -44,7 +44,7 @@ export interface NativeRepoFilesAddon {
 /** Every `RepoFiles` method the server calls; an older binary lacks some. */
 const METHODS = [
     'readBlob', 'writeBlob', 'deleteEntry', 'listDirectory', 'listFiles', 'replaceContent',
-    'indexFiles', 'searchFiles', 'searchFilesRanked', 'searchContent', 'prepareContentCandidates', 'invalidate', 'dispose',
+    'indexFiles', 'searchFiles', 'searchFilesRanked', 'searchContent', 'invalidate', 'dispose',
 ] as const;
 
 function isRepoFilesAddon(addon: unknown): addon is NativeRepoFilesAddon {

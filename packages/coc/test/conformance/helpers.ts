@@ -22,10 +22,10 @@ export function uniqueLabel(prefix: string): string {
 
 /**
  * `it` for a check that some targets can't meet: on a target whose gaps
- * name `check`, the test is skipped and its name carries the reason.
+ * name one of `checks`, the test is skipped and its name carries the reason.
  */
-export function itUnlessGap(factory: TargetFactory, check: string) {
-    const reason = gapReason(factory, check);
+export function itUnlessGap(factory: TargetFactory, ...checks: string[]) {
+    const reason = checks.map(check => gapReason(factory, check)).find(Boolean);
     return (name: string, fn: () => Promise<void> | void) => reason
         ? it.skip(`${name} [skipped on ${factory.name}: ${reason}]`, fn)
         : it(name, fn);

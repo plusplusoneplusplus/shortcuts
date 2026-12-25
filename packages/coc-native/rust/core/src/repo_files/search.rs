@@ -9,15 +9,12 @@ use crate::content_search::{
 };
 
 /// Search the working tree, optionally restricting eligibility to Git paths.
-/// WSL command output is supplied by Node's workspace execution adapter; even
-/// an empty supplied output suppresses host Git execution.
 pub fn search_content(
     root: &Path,
     query: &str,
     mut options: ContentSearchOptions,
     tracked: bool,
     include_untracked: bool,
-    wsl_output: Option<&str>,
 ) -> Result<ContentSearchResult, RepoFilesError> {
     validate_content_root(root)?;
     options.max_results = options.max_results.clamp(1, DEFAULT_MAX_RESULTS);
@@ -29,8 +26,7 @@ pub fn search_content(
         (!path.is_empty()).then(|| path.to_owned())
     });
     if tracked {
-        options.files =
-            Some(tracked_content_candidates(root, query, &options, include_untracked, wsl_output)?);
+        options.files = Some(tracked_content_candidates(root, query, &options, include_untracked)?);
     }
     content_search::search(root, query, &options).map_err(|error| match error {
         SearchError::Io(error) => RepoFilesError::Io(error),
@@ -38,7 +34,7 @@ pub fn search_content(
     })
 }
 
-/// Keep missing-root errors ahead of Git failures, including WSL preparation.
+/// Keep missing-root errors ahead of Git failures.
 pub fn validate_content_root(root: &Path) -> Result<(), RepoFilesError> {
     if !std::fs::metadata(root).is_ok_and(|metadata| metadata.is_dir()) {
         return Err(io::Error::other(format!("Repo not found on disk: {}", root.display())).into());

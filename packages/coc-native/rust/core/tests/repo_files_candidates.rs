@@ -5,9 +5,7 @@ use std::path::Path;
 
 use coc_native_core::content_search::{search, ContentSearchOptions};
 use coc_native_core::git::{run_git, GitCommandOptions};
-use coc_native_core::repo_files::{
-    prepare_content_candidates, tracked_content_candidates, RepoFilesError,
-};
+use coc_native_core::repo_files::{tracked_content_candidates, RepoFilesError};
 use tempfile::TempDir;
 
 fn git(root: &Path, args: &[&str]) -> String {
@@ -39,7 +37,7 @@ fn candidates(
     options: &ContentSearchOptions,
     untracked: bool,
 ) -> Vec<String> {
-    tracked_content_candidates(root, query, options, untracked, None).unwrap()
+    tracked_content_candidates(root, query, options, untracked).unwrap()
 }
 
 #[test]
@@ -190,64 +188,11 @@ fn simultaneous_candidate_searches_keep_their_query_and_options() {
 }
 
 #[test]
-fn wsl_uses_supplied_outputs_and_never_runs_host_git_or_narrows_them() {
-    let dir = tempfile::tempdir().unwrap(); // Intentionally not a Git repository.
-    let root = dir.path().join("nonexistent-wsl-share");
-    for (output, expected) in [
-        ("", vec![]),
-        (
-            "ignored/tracked.txt\0space name.txt\0é🎯.txt\0",
-            vec!["ignored/tracked.txt", "space name.txt", "é🎯.txt"],
-        ),
-    ] {
-        assert_eq!(
-            tracked_content_candidates(
-                &root,
-                "Needle",
-                &ContentSearchOptions::default(),
-                false,
-                Some(output)
-            )
-            .unwrap(),
-            expected
-        );
-    }
-    // POSIX backslashes are filename characters; only the host separator is
-    // normalized, matching Node's original split(path.sep).join('/') policy.
-    let files = tracked_content_candidates(
-        &root,
-        "a",
-        &ContentSearchOptions::default(),
-        false,
-        Some("dir\\file\0"),
-    )
-    .unwrap();
-    assert_eq!(files, [if cfg!(windows) { "dir/file" } else { "dir\\file" }]);
-}
-
-#[test]
-fn preparation_supplies_adapter_argv_and_identical_resource_limits() {
-    let tracked = prepare_content_candidates(false);
-    let untracked = prepare_content_candidates(true);
-    assert_eq!(tracked.args, ["ls-files", "-z", "--cached"]);
-    assert_eq!(untracked.args, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
-    for command in [tracked, untracked] {
-        assert_eq!(command.timeout_ms, 15_000);
-        assert_eq!(command.max_buffer, 64 * 1024 * 1024);
-    }
-}
-
-#[test]
 fn missing_git_repository_has_distinct_tracked_unavailable_contract() {
     let dir = tempfile::tempdir().unwrap();
-    let error = tracked_content_candidates(
-        dir.path(),
-        "needle",
-        &ContentSearchOptions::default(),
-        false,
-        None,
-    )
-    .unwrap_err();
+    let error =
+        tracked_content_candidates(dir.path(), "needle", &ContentSearchOptions::default(), false)
+            .unwrap_err();
     assert!(matches!(error, RepoFilesError::TrackedUnavailable(_)));
     assert!(error.to_string().starts_with("Git-tracked search is unavailable: "));
 }
@@ -256,14 +201,9 @@ fn missing_git_repository_has_distinct_tracked_unavailable_contract() {
 fn narrowing_failures_keep_the_ordinary_search_error_contract() {
     let dir = repo();
     git(dir.path(), &["config", "grep.threads", "-1"]);
-    let error = tracked_content_candidates(
-        dir.path(),
-        "Needle",
-        &ContentSearchOptions::default(),
-        false,
-        None,
-    )
-    .unwrap_err();
+    let error =
+        tracked_content_candidates(dir.path(), "Needle", &ContentSearchOptions::default(), false)
+            .unwrap_err();
     assert!(matches!(error, RepoFilesError::Io(_)));
     assert!(!error.to_string().contains("Git-tracked search is unavailable"));
 }

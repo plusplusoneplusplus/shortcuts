@@ -1,7 +1,5 @@
-//! With `COC_SERVICE_OWNER_FILE_SERVICE=server` the front writes and searches
-//! repo files and keeps the notes roots itself; Node only names the repo
-//! folder, the data folder, and hears what changed. That the answers equal
-//! Node's is checked by coc's
+//! The front reads, writes and searches files itself; Node only names the repo
+//! folder and the data folder. The whole server's answers are in coc's
 //! `test/conformance/rust-front-files.conformance.test.ts`.
 
 use std::convert::Infallible;
@@ -173,10 +171,6 @@ fn events(seen: &Seen) -> Vec<(String, Value)> {
     std::mem::take(&mut *seen.lock().unwrap())
 }
 
-fn changed() -> (String, Value) {
-    ("repo-files-changed".to_owned(), json!({ "repoId": "r" }))
-}
-
 const REPO: &str = "ROOT_KIND_REPO";
 
 struct Dirs {
@@ -221,7 +215,6 @@ async fn creates_updates_and_deletes_repo_files() {
         json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "2", "revision": "4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c" } })
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "é");
-    assert_eq!(events(&seen), [changed()]);
 
     let update =
         json!({ "root": root, "path": "new/c.md", "updateMask": "content", "content": "two" });
@@ -231,7 +224,6 @@ async fn creates_updates_and_deletes_repo_files() {
         json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "3", "revision": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3" } })
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
-    assert_eq!(events(&seen), [changed()]);
 
     // A move is refused after the content is written, as in Node.
     let both = json!({ "root": root, "path": "new/c.md", "updateMask": "content,path", "content": "3", "file": { "path": "d.md" } });
@@ -241,14 +233,12 @@ async fn creates_updates_and_deletes_repo_files() {
         (Code::InvalidArgument, "repo files can't be moved here; use GitService".into())
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "3");
-    assert_eq!(events(&seen), [changed()]);
 
     assert_eq!(
         call(&registry, "DeleteFile", json!({ "root": root, "path": "new" })).await.unwrap(),
         json!({})
     );
     assert!(!dirs.repo.path().join("new").exists());
-    assert_eq!(events(&seen), [changed()]);
     let missing = refused(&registry, "DeleteFile", json!({ "root": root, "path": "new" })).await;
     assert_eq!(missing.0, Code::NotFound);
     assert_eq!(events(&seen), []);
@@ -278,7 +268,6 @@ async fn refuses_stale_or_uncheckable_revisions_without_writing() {
     }
     let req = json!({ "root": root, "path": "a.txt", "content": "two", "baseRevision": newer["file"]["revision"], "updateMask": "content" });
     let second = call(&registry, "UpdateFile", req).await.unwrap();
-    assert_eq!(events(&seen), [changed()]);
     assert_eq!(
         second["file"]["revision"],
         call(&registry, "GetFile", read.clone()).await.unwrap()["file"]["revision"]
@@ -290,7 +279,6 @@ async fn refuses_stale_or_uncheckable_revisions_without_writing() {
         third["file"]["revision"],
         call(&registry, "GetFile", read).await.unwrap()["file"]["revision"]
     );
-    assert_eq!(events(&seen), [changed()]);
     let left = json!({ "root": root, "path": "a.txt", "content": "left", "baseRevision": third["file"]["revision"], "updateMask": "content" });
     let right = json!({ "root": root, "path": "a.txt", "content": "right", "baseRevision": third["file"]["revision"], "updateMask": "content" });
     let (left, right) =
@@ -300,7 +288,6 @@ async fn refuses_stale_or_uncheckable_revisions_without_writing() {
     assert!(results
         .iter()
         .any(|result| matches!(result, Err(Answer::Error(error)) if error.code == Code::Aborted)));
-    assert_eq!(events(&seen), [changed()]);
     std::fs::remove_file(&file).unwrap();
     let req = json!({ "root": root, "path": "a.txt", "content": "mine", "baseRevision": third["file"]["revision"], "updateMask": "content" });
     assert_eq!(refused(&registry, "UpdateFile", req).await.0, Code::Aborted);
@@ -309,7 +296,6 @@ async fn refuses_stale_or_uncheckable_revisions_without_writing() {
     let req = json!({ "root": root, "path": "a.txt", "content": "forced", "baseRevision": "", "updateMask": "content" });
     let forced = call(&registry, "UpdateFile", req).await.unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "forced");
-    assert_eq!(events(&seen), [changed()]);
     let req = json!({ "root": root, "path": "a.txt", "content": "with\0nul", "baseRevision": forced["file"]["revision"], "updateMask": "content" });
     let saved = call(&registry, "UpdateFile", req).await.unwrap();
     let read = call(&registry, "GetFile", json!({ "root": root, "path": "a.txt" })).await.unwrap();
@@ -320,7 +306,7 @@ async fn refuses_stale_or_uncheckable_revisions_without_writing() {
 #[tokio::test]
 async fn update_and_replace_text_cannot_overwrite_each_other() {
     let dirs = dirs();
-    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
     let root = json!({ "kind": REPO, "id": "r" });
     let path = dirs.repo.path().join("a.txt");
     std::fs::write(&path, "one\n").unwrap();
@@ -350,7 +336,6 @@ async fn update_and_replace_text_cannot_overwrite_each_other() {
     assert_ne!(updated, replaced, "exactly one write must win");
     let content = std::fs::read_to_string(path).unwrap();
     assert_eq!(content, if updated { "newer\n" } else { "mine\n" });
-    assert_eq!(events(&seen), [changed()]);
 }
 
 #[tokio::test]
@@ -482,19 +467,15 @@ async fn refuses_writes_in_nodes_words() {
 }
 
 #[tokio::test]
-async fn leaves_other_roots_and_shapes_to_node() {
+async fn what_is_in_the_chat_database_fails_without_it() {
     let dirs = dirs();
     let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
     let notes = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
     let chat = json!({ "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" });
     let artifacts = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
     for (method, body) in [
-        // So are the chats that wrote artifacts.
         ("ListFiles", json!({ "root": chat })),
         ("GetFile", json!({ "root": chat, "path": "note-1" })),
-        // Copilot extensions start in Node.
-        ("RunCanvas", json!({ "root": artifacts, "openExtension": {} })),
-        // The chats of notes are in the chat database, which Node owns here.
         ("ListFiles", json!({ "root": notes, "noteChats": true })),
         ("DeleteFile", json!({ "root": notes, "path": "x" })),
         ("UpdateFile", json!({ "root": notes, "path": "x", "updateMask": "noteChat" })),
@@ -502,18 +483,16 @@ async fn leaves_other_roots_and_shapes_to_node() {
             "UpdateFile",
             json!({ "root": notes, "path": "x.md", "updateMask": "content,path", "content": "x", "file": { "path": "y" } }),
         ),
-        // A sandbox's checkouts are in the chat database too.
         (
             "GetFile",
             json!({ "root": { "kind": REPO, "id": "sandbox-s1" }, "path": "x", "view": "FILE_VIEW_STAT" }),
         ),
     ] {
-        assert_eq!(
-            call(&registry, method, body.clone()).await,
-            Err(Answer::Decline),
-            "{method} {body}"
-        );
+        assert_eq!(refused(&registry, method, body.clone()).await.0, Code::Internal, "{body}");
     }
+    // Copilot extensions start in Node.
+    let open = json!({ "root": artifacts, "openExtension": {} });
+    assert_eq!(call(&registry, "RunCanvas", open).await, Err(Answer::Decline));
     let asked = ["data-dir", "settings-context"];
     let changes = events(&seen).into_iter().filter(|(name, _)| !asked.contains(&name.as_str()));
     assert_eq!(changes.collect::<Vec<_>>(), []);
@@ -592,7 +571,6 @@ async fn searches_and_replaces_text() {
         std::fs::read_to_string(dirs.repo.path().join("a.txt")).unwrap(),
         "one\nbaz bar baz\n"
     );
-    assert_eq!(events(&seen), [changed()]);
 
     // Nothing written, nothing to tell.
     let stale = json!({ "root": root, "query": "foo", "files": [{ "path": "a.txt", "targets": [target(2, "foo", 0)] }] });
@@ -660,7 +638,7 @@ async fn a_failed_question_to_node_is_an_error_not_a_fallback() {
 #[tokio::test]
 async fn finds_files_by_name_as_they_change() {
     let dirs = dirs();
-    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
     let root = json!({ "kind": REPO, "id": "r" });
     let find = |query: &str| json!({ "root": root, "query": query });
     let found = call(&registry, "SearchFiles", find("b.ts")).await.unwrap();
@@ -690,7 +668,6 @@ async fn finds_files_by_name_as_they_change() {
     assert_eq!(found["results"][0]["path"], "fresh.md");
     call(&registry, "DeleteFile", json!({ "root": root, "path": "fresh.md" })).await.unwrap();
     assert_eq!(call(&registry, "SearchFiles", find("fresh")).await.unwrap(), json!({}));
-    assert_eq!(events(&seen), [changed(), changed()]);
 }
 
 #[tokio::test]
@@ -1087,9 +1064,9 @@ async fn keeps_artifacts() {
     assert_eq!(events(&seen), [], "a refusal is not a change");
     let first = json!({ "root": root, "path": made["path"], "revision": "1" });
     assert_eq!(call(&registry, "GetFile", first).await.unwrap()["content"], "one");
-    // No chat has this record here, but the chat may be on another server.
+    // No workspace has this record.
     let bare = json!({ "root": { "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" }, "path": "note-1" });
-    assert_eq!(call(&registry, "GetFile", bare).await, Err(Answer::Decline));
+    assert_eq!(refused(&registry, "GetFile", bare).await.0, Code::NotFound);
 }
 
 #[tokio::test]
