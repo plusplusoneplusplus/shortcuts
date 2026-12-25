@@ -1458,7 +1458,9 @@ test("a new push to a pull request cancels its superseded run without waiting fo
     assert.deepEqual(pushJobs.map(([name]) => name).sort(), ["coc-native", "coc-native-linux", "coc-native-macos", "native-rust-warm", "node-modules-warm"]);
     for (const [name, job] of pushJobs) {
         assert.deepEqual(job.concurrency, {
-            group: "${{ github.event_name == 'push' && format('ci-main-{0}-{1}', github.job, matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, github.job, matrix.os) }}",
+            // The job's id is written out: github.job is empty in a job's concurrency
+            // (Dec 25: every warm job on one OS shared ci-main--<os> and cancelled the others).
+            group: `\${{ github.event_name == 'push' && format('ci-main-{0}-{1}', '${name}', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, '${name}', matrix.os) }}`,
             "cancel-in-progress": false,
         }, `${name} queues per job and OS on main, and only within its own run elsewhere`);
         assert.ok(job.strategy?.matrix?.os, `${name} names its OS in the group`);
