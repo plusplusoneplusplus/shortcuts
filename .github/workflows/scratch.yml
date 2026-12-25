@@ -24,6 +24,7 @@ jobs:
         working-directory: packages/coc
         env: { COC_CONFORMANCE_TARGET: rust-front }
         run: |
+          set +e
           COC_SERVER_BIN=$(cygpath -wa "$(ls ../coc-native/coc-server.*.exe)"); export COC_SERVER_BIN
           KILL_LOG=$(cygpath -wa kills.log); export KILL_LOG
           [ ${{ matrix.by }} = handle ] && export BY_HANDLE=1
