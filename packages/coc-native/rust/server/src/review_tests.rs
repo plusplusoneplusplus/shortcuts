@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_git::repo::RepoGit;
+use coc_native_core::review_testing::rules::{self, RuleTest};
 use coc_native_core::review_testing::test::{self, Outcome, Review, Reviewer, Test};
 use coc_native_core::review_testing::{folder, review};
 use coc_native_core::sqlite::Database;
@@ -38,6 +39,8 @@ pub(crate) struct ReviewTests {
 
 #[derive(Clone, Default)]
 struct Running {
+    /// A rule test, not one of the reviewers.
+    of_rules: bool,
     stop: CancellationToken,
     ended: CancellationToken,
 }
@@ -60,8 +63,9 @@ impl ReviewTests {
         Self { node: node.clone(), models: OneShots::default(), running: Arc::default() }
     }
 
-    pub fn is_running(&self, origin: &str) -> bool {
-        lock(&self.running).contains_key(origin)
+    /// Whether the repo's test runs, or its rule test.
+    pub fn is_running(&self, origin: &str, of_rules: bool) -> bool {
+        lock(&self.running).get(origin).is_some_and(|running| running.of_rules == of_rules)
     }
 
     /// Ends the running reviews of the repo; the records are written by then.
@@ -84,7 +88,21 @@ impl ReviewTests {
     /// Runs what `test` lacks in the background; `false` when a test of the repo
     /// runs already. `test` is stored first.
     pub async fn start(&self, place: Place, test: Test) -> Result<bool, String> {
-        let running = Running::default();
+        self.start_all(place, test, None).await
+    }
+
+    /// The same for a rule test, whose rules are written first.
+    pub async fn start_rules(&self, place: Place, rules: RuleTest) -> Result<bool, String> {
+        self.start_all(place, rules.test.clone(), Some(rules)).await
+    }
+
+    async fn start_all(
+        &self,
+        place: Place,
+        test: Test,
+        rules: Option<RuleTest>,
+    ) -> Result<bool, String> {
+        let running = Running { of_rules: rules.is_some(), ..Running::default() };
         {
             let mut all = lock(&self.running);
             if all.contains_key(&place.origin) {
@@ -100,6 +118,7 @@ impl ReviewTests {
             tests: self.clone(),
             taken: Mutex::new(vec![false; test.reviews.len()]),
             test: Mutex::new(test),
+            rules: rules.map(Mutex::new),
             place,
             stop: running.stop,
         });
@@ -117,6 +136,9 @@ impl ReviewTests {
         }
         tokio::spawn(async move {
             let all = tokio::spawn(async move {
+                if !run.has_rules().await {
+                    return;
+                }
                 let reviewers = 0..lock(&run.test).reviewers.len();
                 join_all(reviewers.map(|reviewer| run.reviewer(reviewer))).await;
             });
@@ -129,13 +151,15 @@ impl ReviewTests {
     }
 }
 
-fn folders(place: &Place) -> PathBuf {
+pub(crate) fn folders(place: &Place) -> PathBuf {
     place.data_dir.join("review-testing")
 }
 
 struct Run {
     tests: ReviewTests,
     test: Mutex<Test>,
+    /// Of a rule test; its `test` is the one above.
+    rules: Option<Mutex<RuleTest>>,
     /// The reviews that someone does or did.
     taken: Mutex<Vec<bool>>,
     place: Place,
@@ -143,6 +167,39 @@ struct Run {
 }
 
 impl Run {
+    /// Writes the rules of a rule test that lacks them; `false` when that failed
+    /// or was stopped.
+    async fn has_rules(&self) -> bool {
+        let Some(rules) = &self.rules else { return true };
+        if !lock(rules).rules.is_empty() {
+            return true;
+        }
+        let written = tokio::select! {
+            () = self.stop.cancelled() => return false,
+            written = self.write_rules(rules) => written,
+        };
+        let is_written = written.is_ok();
+        {
+            let mut rules = lock(rules);
+            match written {
+                Ok(written) => rules.rules = written,
+                Err(error) => rules.error = error,
+            }
+        }
+        if let Err(error) = self.store().await {
+            eprintln!("[coc-server] cannot store review rules: {error}");
+        }
+        is_written
+    }
+
+    async fn write_rules(&self, rules: &Mutex<RuleTest>) -> Result<Vec<String>, String> {
+        let bugs = lock(rules).learned_from.clone();
+        let reviewer = lock(&self.test).reviewers[rules::AFTER].clone();
+        let made = self.folder(move |git, parent| folder::for_rules(git, &bugs, parent)).await?;
+        let asked = self.ask(&reviewer, review::rules_prompt(), made.path(), REVIEW_LIMIT);
+        review::read_rules(&asked.await?)
+    }
+
     async fn reviewer(&self, reviewer: usize) {
         let failures = Mutex::new(0);
         join_all((0..AT_ONCE).map(|_| async {
@@ -178,7 +235,15 @@ impl Run {
 
     async fn store(&self) -> Result<(), String> {
         let (place, test) = (self.place.clone(), lock(&self.test).clone());
-        blocking(move || test::put(&place.database, &place.origin, &test, now_millis())).await
+        let rules = self.rules.as_ref().map(|rules| lock(rules).clone());
+        blocking(move || match rules {
+            Some(rules) => {
+                let rules = RuleTest { test, ..rules };
+                rules::put(&place.database, &place.origin, &rules, now_millis())
+            }
+            None => test::put(&place.database, &place.origin, &test, now_millis()),
+        })
+        .await
     }
 
     async fn review(&self, review: &Review) -> Result<Outcome, String> {
@@ -190,8 +255,13 @@ impl Run {
         };
         let change = change.ok_or("the pull request is not in the test")?;
         let reviewed = change.clone();
-        let made =
-            self.folder(move |git, parent| folder::for_review(git, &reviewed, parent)).await?;
+        let rules = match &self.rules {
+            Some(rules) if review.reviewer == rules::AFTER => lock(rules).rules.clone(),
+            _ => Vec::new(),
+        };
+        let made = self
+            .folder(move |git, parent| folder::for_review(git, &reviewed, &rules, parent))
+            .await?;
         let prompt = review::review_prompt(made.path().join(folder::RULES).exists());
         let started = Instant::now();
         let answer = self.ask(&reviewer, prompt, made.path(), REVIEW_LIMIT).await?;

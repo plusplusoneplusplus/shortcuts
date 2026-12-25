@@ -40,8 +40,10 @@ impl Server {
         };
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
         let places = TurnPlaces::new(&stores, &data_dir, changes);
+        let providers = OwnProviders::new(&stores, data_dir.clone(), directory.path());
+        let providers = Arc::new(providers);
         Self {
-            turns: TurnStarts::new(&stores, &data_dir, places).unwrap(),
+            turns: TurnStarts::new(&stores, &data_dir, places, providers).unwrap(),
             queues: OwnQueues::new(&stores, &data_dir, QueueOptions::default()).unwrap(),
             _directory: directory,
         }

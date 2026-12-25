@@ -92,7 +92,7 @@ impl Previews {
         };
         let is_project = is_group_id(&id);
         let members = if is_project {
-            let members = project_members(&self.roots, &context.data_dir, &id).await?;
+            let members = project_members(&self.roots.node, &context.data_dir, &id).await?;
             live_roots(&members.unwrap_or(Js::Undef))
         } else {
             Vec::new()

@@ -185,7 +185,7 @@ impl LanguageServers {
     }
 
     /// Ends a removed repo's language servers.
-    async fn dispose_workspace(&self, repo: &str) -> Result<(), String> {
+    pub(crate) async fn dispose_workspace(&self, repo: &str) -> Result<(), String> {
         self.call(HostCall::DisposeWorkspace(repo.to_owned())).await.map(drop)
     }
 

@@ -34,7 +34,7 @@ use super::file_service::{
 };
 use super::sandbox_messages::{items, text};
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
-use crate::rpc;
+use crate::rpc::{self, Upstream};
 
 /// How old an index gets before a read has it walked again.
 const FRESH: Duration = Duration::from_secs(10);
@@ -148,7 +148,7 @@ impl RepoSearch {
         required(&id, "root.id")?;
         required(&req.query, "query")?;
         let data_dir = self.roots.data_dir().await?;
-        let Some(members) = project_members(&self.roots, &data_dir, &id).await? else {
+        let Some(members) = project_members(&self.roots.node, &data_dir, &id).await? else {
             let message = format!("Project not found: {id}");
             return Err(ConnectError::new(Code::NotFound, message).into());
         };
@@ -251,7 +251,7 @@ fn ranges_of(text: &str, indices: &[u32]) -> Vec<TextRange> {
 /// Project `id`'s members as `resolveMembers` answers them; `None` without
 /// such a project.
 pub(super) async fn project_members(
-    roots: &Roots,
+    node: &Upstream,
     data_dir: &str,
     id: &str,
 ) -> Result<Option<Js>, Answer> {
@@ -260,7 +260,7 @@ pub(super) async fn project_members(
     let repos = if ids.is_empty() {
         Vec::new()
     } else {
-        rpc::registered_repos(roots.node.addr, ids, false)
+        rpc::registered_repos(node.addr, ids, false)
             .await
             .map_err(|error| node_query_failed("asking Node for the project's repos", error))?
     };

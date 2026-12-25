@@ -15,6 +15,7 @@ use coc_native_core::store::queue_persistence::RestartPolicy;
 use crate::command_line::{self, Parsed};
 use crate::live_config::Snapshot;
 use crate::log_lines::LogPlace;
+use crate::mcp_sign_ins::refresh::keep_fresh;
 use crate::own_answers::OwnAnswers;
 use crate::own_queues::QueueOptions;
 use crate::own_stop::DRAIN;
@@ -158,6 +159,9 @@ pub async fn open(
             tokio::task::spawn_blocking(move || start_chores::skills(&config, &folder, &dist));
         }
         tokio::spawn(start_chores::plugin_updates(live.clone(), folder.clone()));
+        if let Some(user) = coc_base::paths::home_dir() {
+            tokio::spawn(keep_fresh(live.clone(), user));
+        }
         tokio::spawn(start_chores::my_work_notes(live, folder));
     }
     opened.open_phones(port).await?;
