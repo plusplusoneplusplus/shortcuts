@@ -242,6 +242,70 @@ fn branch_service_matches_the_typescript() {
     assert_eq!(config.matches(entry).count(), 1, "{config}");
 }
 
+fn fetch_pull_errors(root: &Path) -> Vec<String> {
+    let service = BranchService::new(
+        root.to_str().unwrap(),
+        Route::Host,
+        &ProcessSpawner,
+        None,
+        Vec::new(),
+        1_700_000_000,
+    );
+    ["fetchCurrentBranch", "pullCurrentBranch"]
+        .into_iter()
+        .map(|op| {
+            let result = service.call(op, &Json::Obj(Vec::new())).unwrap();
+            assert_eq!(result.get("success"), Some(&Json::Bool(false)), "{op}");
+            result.get("error").and_then(Json::as_str).unwrap().to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn fetch_and_pull_name_a_deleted_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let gone = temp.path().join("shortcuts-2");
+    let expected = format!("The folder {} no longer exists", gone.display());
+    assert_eq!(fetch_pull_errors(&gone), [expected.clone(), expected]);
+}
+
+#[test]
+fn fetch_and_pull_name_a_folder_that_is_not_a_git_repo() {
+    let temp = tempfile::tempdir().unwrap();
+    let plain = temp.path().join("plain");
+    std::fs::create_dir(&plain).unwrap();
+    let expected = format!("{} is not a Git repository", plain.display());
+    assert_eq!(fetch_pull_errors(&plain), [expected.clone(), expected]);
+}
+
+#[test]
+fn fetch_and_pull_still_report_a_detached_head() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    let cwd = repo.to_str().unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "one",
+        ],
+        &["checkout", "-q", "--detach"],
+    ] {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        git(cwd, &args, false);
+    }
+    let expected = "Cannot fetch or pull while HEAD is detached";
+    assert_eq!(fetch_pull_errors(&repo), [expected, expected]);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // WSL routing, against a recording spawner (the distro does not exist here).
 // ─────────────────────────────────────────────────────────────────────────────

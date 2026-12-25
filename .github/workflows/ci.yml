@@ -1224,9 +1224,9 @@ jobs:
           os: ubuntu-latest
           executables: coc-symbols-lsp.* coc-server.*
 
-      - name: Run Playwright E2E tests (shard ${{ matrix.shard }}/4)
+      - name: Run Playwright E2E tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
         working-directory: packages/coc
-        run: npx playwright test --config test/e2e/playwright.config.ts --shard=${{ matrix.shard }}/4
+        run: npx playwright test --config test/e2e/playwright.config.ts --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -1249,7 +1249,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps: *e2e-steps
 
   # The same comparisons with every part that coc-server can own switched on.
@@ -1469,6 +1469,29 @@ jobs:
           path: ${{ runner.temp }}/coc-desktop-startup-smoke/
           if-no-files-found: ignore
           retention-days: 7
+
+      # The packaged app with a server that has no Node, on every system.
+      # Nightly or by hand, as packaging takes minutes. Last, because it moves
+      # the native binaries to where a release has them.
+      - name: Package the app and start it with a server without Node
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          case "$RUNNER_OS" in
+            Linux) triple=linux-x64-gnu; display='xvfb-run -a' ;;
+            macOS) triple=darwin-arm64; display= ;;
+            Windows) triple=win32-x64-msvc; display= ;;
+          esac
+          mkdir -p packages/coc-native/artifacts
+          mv packages/coc-native/*.$triple* packages/coc-native/artifacts/
+          node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
+          # Newer than any release: on macOS the app waits for an answer to
+          # "An update is available", and does nothing else until then.
+          (cd packages/coc-desktop && npx electron-builder --dir -c.npmRebuild=false -c.extraMetadata.version=999.0.0)
+          node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release "$triple"
+          $display node scripts/smoke-packaged-desktop.mjs packages/coc-desktop/release "$triple"
 
   # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
   # build (no push), then health, the loopback-only bind, graceful drain, the
