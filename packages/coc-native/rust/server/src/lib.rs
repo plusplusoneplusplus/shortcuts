@@ -21,6 +21,7 @@ pub mod acp_turns;
 pub mod agent_catalog;
 pub mod agent_git;
 pub mod agent_tools;
+mod agents_at_work;
 pub mod azure_cli;
 pub mod batch;
 pub mod calls;
@@ -193,7 +194,8 @@ use std::time::Duration;
 
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner, StoreOwners};
-use coc_base::turn_owner::{process_turn_owners, TurnProvider};
+use coc_base::turn_owner::{process_turn_owners, TurnOwners, TurnProvider};
+use coc_native_core::agent_work;
 use tokio::net::TcpListener;
 use tokio::process::Child;
 use tokio::sync::watch;
@@ -524,6 +526,13 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
+    if process_turn_owners().is_ok_and(|owners| *owners != TurnOwners::default()) {
+        let watched = std::env::current_exe().and_then(agent_work::enable);
+        if let Err(error) = watched {
+            eprintln!("[coc-server] cannot watch the agents: {error}");
+            return Ended::before_ready(2);
+        }
+    }
     let missing = || match (process_store_owners(), process_turn_owners()) {
         (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns),
         // A bad switch has stopped the start above.
@@ -983,8 +992,17 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         clients.stop().await;
     }
     stores.shell_scripts.close().await;
+    // Known before their agents stop: a child of one that has is nobody's.
+    let cut_off = tokio::task::spawn_blocking(agent_work::capture).await;
     if let Some(TurnsHere { turns, .. }) = &turns_here {
         turns.stop().await;
+    }
+    let ended = match cut_off {
+        Ok(agents) => tokio::task::spawn_blocking(move || agent_work::end(&agents)).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = ended {
+        eprintln!("[coc-server] running agents were not ended with the server: {error}");
     }
     Ended { code, ready, stopped }
 }

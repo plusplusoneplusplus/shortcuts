@@ -48,6 +48,7 @@ use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinSet;
 
+use crate::agents_at_work::at_work;
 use crate::copilot_turns::Conn;
 use crate::turn_writes::LiveTurn;
 use auth::AuthRouter;
@@ -337,6 +338,10 @@ impl Run {
     /// Run the turn, detach, and send its `done` line.
     pub(crate) async fn drive(self: Arc<Self>) {
         let mut effective_model = self.field("model");
+        let _at_work = match self.conn.upgrade().map(|conn| conn.pid()) {
+            Some(pid) => at_work(pid, true).await,
+            None => None,
+        };
         let ended = self.turn(&mut effective_model).await;
         let flushes = std::mem::take(&mut *lock(&self.flushes));
         flushes.join_all().await;

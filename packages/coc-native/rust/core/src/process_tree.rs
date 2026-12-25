@@ -69,8 +69,8 @@ pub trait ProcessHost {
     fn list(&self) -> io::Result<Vec<ProcessRow>>;
     /// Send `signal` to one PID.
     fn signal(&self, pid: u32, signal: Signal) -> io::Result<()>;
-    /// `taskkill /PID <pid> /T /F`. Best-effort.
-    fn taskkill(&self, pid: u32);
+    /// `taskkill /PID <pid> /F`, with `/T` for its whole `tree`. Best-effort.
+    fn taskkill(&self, pid: u32, tree: bool);
     fn self_pid(&self) -> u32;
     fn sleep(&self, duration: Duration);
 }
@@ -124,6 +124,15 @@ fn forget_ended_parents(rows: &mut [ProcessRow], started_at: impl Fn(u32) -> Opt
 
 /// `roots` and their descendants in `rows`.
 fn descendants(rows: &[ProcessRow], roots: impl IntoIterator<Item = u32>) -> HashSet<u32> {
+    descendants_except(rows, roots, &HashSet::new())
+}
+
+/// [`descendants`] without those in `except`, and without theirs.
+pub(crate) fn descendants_except(
+    rows: &[ProcessRow],
+    roots: impl IntoIterator<Item = u32>,
+    except: &HashSet<u32>,
+) -> HashSet<u32> {
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
     for row in rows.iter().filter(|row| row.pid != row.ppid) {
         children.entry(row.ppid).or_default().push(row.pid);
@@ -131,7 +140,7 @@ fn descendants(rows: &[ProcessRow], roots: impl IntoIterator<Item = u32>) -> Has
     let mut seen = HashSet::new();
     let mut stack: Vec<u32> = roots.into_iter().collect();
     while let Some(pid) = stack.pop() {
-        if seen.insert(pid) {
+        if !except.contains(&pid) && seen.insert(pid) {
             stack.extend(children.get(&pid).into_iter().flatten().copied());
         }
     }
@@ -175,8 +184,14 @@ pub fn capture(root_pid: u32, host: &dyn ProcessHost) -> Snapshot {
 
 /// Live processes that still belong to the snapshot: members whose name still
 /// matches, their current descendants, and members of process groups led by a
-/// member (catches children already reparented away from the tree).
-fn live_targets(snapshot: &Snapshot, rows: &[ProcessRow], self_pid: u32) -> Vec<ProcessRow> {
+/// member (catches children already reparented away from the tree). Never those
+/// in `keep`, nor what they started.
+fn live_targets(
+    snapshot: &Snapshot,
+    keep: &HashSet<u32>,
+    rows: &[ProcessRow],
+    self_pid: u32,
+) -> Vec<ProcessRow> {
     let guard = protected_pids(rows, self_pid);
     let self_group = rows.iter().find(|row| row.pid == self_pid).and_then(|row| row.pgid);
     let by_pid: HashMap<u32, &ProcessRow> = rows.iter().map(|row| (row.pid, row)).collect();
@@ -197,7 +212,7 @@ fn live_targets(snapshot: &Snapshot, rows: &[ProcessRow], self_pid: u32) -> Vec<
             .filter(|row| row.pgid.is_some_and(|pgid| groups.contains(&pgid)))
             .map(|row| row.pid),
     );
-    let tree = descendants(rows, seeds);
+    let tree = descendants_except(rows, seeds, keep);
     rows.iter()
         .filter(|row| tree.contains(&row.pid) && !guard.contains(&row.pid))
         .cloned()
@@ -211,6 +226,16 @@ const KILL_ROUNDS: usize = 3;
 /// whatever survived (Windows: `taskkill /T /F` per top-most remaining
 /// member). Safe to call when the root has already exited.
 pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -> TerminateResult {
+    terminate_except(snapshot, &HashSet::new(), grace, host)
+}
+
+/// [`terminate`], but the processes in `keep` and what they started go on.
+pub(crate) fn terminate_except(
+    snapshot: &Snapshot,
+    keep: &HashSet<u32>,
+    grace: Duration,
+    host: &dyn ProcessHost,
+) -> TerminateResult {
     if snapshot.members.is_empty() {
         return TerminateResult::default();
     }
@@ -222,9 +247,10 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
         let pids: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
         for row in rows {
             let done = if host.windows() {
-                let top = signal == Signal::Kill || !pids.contains(&row.ppid);
+                let tree = keep.is_empty();
+                let top = !tree || signal == Signal::Kill || !pids.contains(&row.ppid);
                 if top {
-                    host.taskkill(row.pid);
+                    host.taskkill(row.pid, tree);
                 }
                 top
             } else {
@@ -237,7 +263,7 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
     };
 
     let Ok(first) = host.list() else { return TerminateResult::default() };
-    let targets = live_targets(snapshot, &first, self_pid);
+    let targets = live_targets(snapshot, keep, &first, self_pid);
     if targets.is_empty() {
         return TerminateResult::default();
     }
@@ -258,7 +284,7 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
     // between a listing and its SIGKILL (a shell loop's next `sleep`), and the
     // orphan stays in the member's group, so kill again until a listing comes
     // back clean.
-    let mut remaining = live_targets(snapshot, &after, self_pid);
+    let mut remaining = live_targets(snapshot, keep, &after, self_pid);
     for _ in 0..KILL_ROUNDS {
         if remaining.is_empty() {
             break;
@@ -266,7 +292,7 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
         end(&remaining, Signal::Kill, &mut signalled);
         host.sleep(grace.min(Duration::from_millis(500)));
         remaining = match host.list() {
-            Ok(rows) => live_targets(snapshot, &rows, self_pid),
+            Ok(rows) => live_targets(snapshot, keep, &rows, self_pid),
             Err(_) => Vec::new(),
         };
     }
@@ -463,8 +489,11 @@ impl ProcessHost for SystemHost {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
-    fn taskkill(&self, pid: u32) {
-        let args = ["/PID".to_owned(), pid.to_string(), "/T".to_owned(), "/F".to_owned()];
+    fn taskkill(&self, pid: u32, tree: bool) {
+        let mut args = vec!["/PID".to_owned(), pid.to_string(), "/F".to_owned()];
+        if tree {
+            args.push("/T".to_owned());
+        }
         let _ = child_process::output_text("taskkill", &args, PS_TIMEOUT);
     }
 

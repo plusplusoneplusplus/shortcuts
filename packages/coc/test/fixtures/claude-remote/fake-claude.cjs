@@ -137,6 +137,7 @@ async function onUser(message) {
         result('started');
     } else if (text.includes('child')) {
         const child = require('child_process').spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); console.log("up"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'] });
+        log({ child: child.pid });
         child.stdout.once('data', () => assistant([{ type: 'text', text: String(child.pid) }], 'm-4'));
         waitingTurn = true;
     } else if (text.includes('last')) {

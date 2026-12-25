@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use coc_native_core::agent_work;
 use coc_server::cli::{self, Parsed};
 use coc_server::{command_line, wsl_agent};
 
@@ -14,6 +15,10 @@ fn main() -> ExitCode {
     }
     if wsl_agent::is_tool_bridge(args.peek().map(|arg| arg.as_os_str())) {
         return wsl_agent::run_tool_bridge();
+    }
+    if agent_work::is_agent_watch(args.peek().map(|arg| arg.as_os_str())) {
+        agent_work::run_agent_watch(std::io::BufReader::new(std::io::stdin()));
+        return ExitCode::SUCCESS;
     }
     // Last, because this process starts itself with the words above.
     if is_coc {

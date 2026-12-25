@@ -116,6 +116,7 @@ export async function startServerWithoutNode(dataDir: string, mockAI: E2EMockAIC
             ...everythingInRust(),
             COC_SERVER_WITHOUT_NODE: '1',
             GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL ?? path.join(os.homedir(), '.gitconfig'),
+            RUSTUP_HOME: process.env.RUSTUP_HOME ?? path.join(os.homedir(), '.rustup'),
             HOME: home,
             USERPROFILE: home,
             COPILOT_GITHUB_TOKEN: 'fake',
