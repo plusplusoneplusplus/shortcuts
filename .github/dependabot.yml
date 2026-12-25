@@ -9,6 +9,9 @@ updates:
     ignore:
       - dependency-name: "@github/copilot"
       - dependency-name: "@anthropic-ai/claude-agent-sdk-*"
+      # Tailwind 4 changes the build setup and default styles, so it needs its own migration.
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-and-patch:
         update-types:

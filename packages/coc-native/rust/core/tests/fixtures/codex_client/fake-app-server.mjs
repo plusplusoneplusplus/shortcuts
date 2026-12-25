@@ -12,6 +12,7 @@
 // a file change, "mcp": an MCP tool call) and finishes with its answer.
 // With FAKE_CODEX_LAST_LINE set, only a prompt's last line picks the script:
 // what the user wrote, below what CoC adds.
+// FAKE_TURN_START_MS is how long `turn/start` waits for its answer.
 // The loops CoC runs get loop-replies.cjs's answers.
 import readline from 'node:readline';
 import fs from 'node:fs';
@@ -74,7 +75,7 @@ function ask(threadId, turnId, text) {
     send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'", cwd: '/tmp' } });
 }
 
-readline.createInterface({ input: process.stdin }).on('line', (line) => {
+readline.createInterface({ input: process.stdin }).on('line', async (line) => {
     const msg = JSON.parse(line);
     if (!msg.method && asked.has(msg.id)) {
         const { threadId, turnId } = asked.get(msg.id);
@@ -125,6 +126,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         }
         case 'turn/start': {
             const { threadId, input } = msg.params;
+            if (process.env.FAKE_TURN_START_MS) await new Promise(resolve => setTimeout(resolve, Number(process.env.FAKE_TURN_START_MS)));
             if (!loaded.has(threadId)) return send({ id: msg.id, error: { code: -32600, message: 'thread not loaded' } });
             const turnId = `turn-${++turnSeq}`;
             send({ id: msg.id, result: { turn: { id: turnId, status: 'inProgress' } } });

@@ -20,7 +20,7 @@ use super::evaluator::{CiFailedJob, CiFailureLogs, CiRunRef};
 use super::infra::CiJobStep;
 use super::js_text::{number_text, trim};
 use super::logs::{build_failure_excerpt, classify_failed_job, FailedJobInput, GithubActionsRun};
-use crate::github::request::encode_uri_component;
+use crate::github::request::{default_user_agent, encode_uri_component};
 use crate::providers::accounts::{AccountsFetch, FetchRequest, FetchResponse};
 use crate::providers::factory::{test_api, TEST_GITHUB_API};
 use crate::providers::github::github_api_base;
@@ -34,15 +34,27 @@ const FAILED_CONCLUSIONS: [&str; 3] = ["failure", "timed_out", "startup_failure"
 /// The real transport: `reqwest` (rustls), 30 s per request, redirects
 /// followed (job logs redirect to blob storage).
 pub fn ci_fetch_transport() -> AccountsFetch {
-    let client = reqwest::Client::builder().timeout(LOG_REQUEST_TIMEOUT).build().ok();
+    transport(test_api(std::env::var(TEST_GITHUB_API).ok()))
+}
+
+/// GitHub answers a request without a user agent with 403. A redirect to
+/// another host (blob storage) loses the `Authorization` header: reqwest
+/// removes it when the host changes.
+fn transport(api: Option<String>) -> AccountsFetch {
+    let client = reqwest::Client::builder()
+        .user_agent(default_user_agent())
+        .timeout(LOG_REQUEST_TIMEOUT)
+        .build()
+        .ok();
     Arc::new(move |request: FetchRequest| {
         let client = client.clone();
+        let api = api.clone();
         Box::pin(async move {
             let client = client.ok_or_else(|| "HTTP client unavailable".to_string())?;
             let method = reqwest::Method::from_bytes(request.method.as_bytes())
                 .map_err(|e| e.to_string())?;
             let mut url = request.url;
-            if let Some(api) = test_api(std::env::var(TEST_GITHUB_API).ok()) {
+            if let Some(api) = api {
                 url = url.replacen(&github_api_base("github.com"), &api, 1);
             }
             let mut builder = client.request(method, &url);
@@ -370,4 +382,136 @@ pub async fn rerun_ci_failed_jobs(
         run.run_id
     );
     github_request(fetch, url, token, "POST").await.map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::Mutex;
+    use std::thread;
+
+    use super::*;
+
+    type Seen = Arc<Mutex<Vec<(String, Vec<(String, String)>)>>>;
+
+    /// Answers like GitHub: 403 when the request has no user agent, otherwise
+    /// what `route` says for the path (a full HTTP response).
+    fn serve(route: impl Fn(&str) -> String + Send + Sync + 'static) -> (u16, Seen) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let seen: Seen = Arc::default();
+        let log = Arc::clone(&seen);
+        let route = Arc::new(route);
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let (route, log) = (Arc::clone(&route), Arc::clone(&log));
+                thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().unwrap());
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    let path = line.split_whitespace().nth(1).unwrap().to_string();
+                    let mut headers = Vec::new();
+                    loop {
+                        let mut header = String::new();
+                        reader.read_line(&mut header).unwrap();
+                        let header = header.trim_end();
+                        if header.is_empty() {
+                            break;
+                        }
+                        let (name, value) = header.split_once(':').unwrap();
+                        headers.push((name.to_lowercase(), value.trim().to_string()));
+                    }
+                    let has_agent = headers.iter().any(|(name, _)| name == "user-agent");
+                    log.lock().unwrap().push((path.clone(), headers));
+                    let response = if has_agent {
+                        route(&path)
+                    } else {
+                        let body = "Request forbidden by administrative rules. Please make sure your request has a User-Agent header.";
+                        format!(
+                            "HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                            body.len()
+                        )
+                    };
+                    let mut stream = stream;
+                    stream.write_all(response.as_bytes()).unwrap();
+                });
+            }
+        });
+        (port, seen)
+    }
+
+    fn json(body: &str) -> String {
+        format!(
+            "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    fn run() -> GithubActionsRun {
+        GithubActionsRun {
+            host: "github.com".into(),
+            owner: "o".into(),
+            repo: "r".into(),
+            run_id: "7".into(),
+        }
+    }
+
+    fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+        headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    #[tokio::test]
+    async fn job_logs_are_read_with_the_coc_user_agent() {
+        // The log lives on another host; the token must not follow.
+        let (blob, blob_seen) = serve(|_| {
+            let body = "2024-01-01T00:00:00.0000000Z boom";
+            format!(
+                "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                body.len()
+            )
+        });
+        let (api, api_seen) = serve(move |path| {
+            if path.contains("/jobs?") {
+                json(
+                    r#"{"jobs":[{"id":9,"name":"build","status":"completed","conclusion":"failure","run_attempt":1}]}"#,
+                )
+            } else {
+                format!(
+                    "HTTP/1.1 302 Found\r\nconnection: close\r\ncontent-length: 0\r\nlocation: http://localhost:{blob}/log\r\n\r\n"
+                )
+            }
+        });
+        let fetch = transport(Some(format!("http://127.0.0.1:{api}")));
+        let runs = [CiRunWithToken { run: run(), token: "secret".into() }];
+        let found = fetch_ci_failure_logs(&fetch, &runs, 50.0, 50.0).await;
+        assert_eq!(found.debug, Vec::<String>::new());
+        let logs = found.logs.expect("logs");
+        assert_eq!(logs.jobs.len(), 1);
+        assert!(logs.excerpt.as_deref().unwrap_or_default().contains("boom"));
+
+        let agent = default_user_agent();
+        let api_seen = api_seen.lock().unwrap();
+        assert_eq!(api_seen.len(), 2);
+        for (_, headers) in api_seen.iter() {
+            assert_eq!(header(headers, "user-agent"), Some(agent.as_str()));
+            assert_eq!(header(headers, "authorization"), Some("Bearer secret"));
+        }
+        let blob_seen = blob_seen.lock().unwrap();
+        assert_eq!(blob_seen.len(), 1);
+        assert_eq!(header(&blob_seen[0].1, "authorization"), None);
+    }
+
+    #[tokio::test]
+    async fn rerun_of_failed_jobs_sends_a_user_agent() {
+        let (api, seen) = serve(|_| {
+            "HTTP/1.1 201 Created\r\nconnection: close\r\ncontent-length: 0\r\n\r\n".to_string()
+        });
+        let fetch = transport(Some(format!("http://127.0.0.1:{api}")));
+        rerun_ci_failed_jobs(&fetch, &run(), "secret").await.unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0].0, "/repos/o/r/actions/runs/7/rerun-failed-jobs");
+        assert_eq!(header(&seen[0].1, "user-agent"), Some(default_user_agent().as_str()));
+    }
 }

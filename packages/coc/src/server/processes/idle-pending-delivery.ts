@@ -37,6 +37,8 @@ export interface IdlePendingDeliveryDeps {
      * at the first younger one so the queue order is kept. Unset: no minimum.
      */
     minAgeMs?: number;
+    /** Steer only the messages with these ids. */
+    only?: ReadonlySet<string>;
     now?: () => Date;
 }
 
@@ -64,7 +66,7 @@ export async function steerPendingMessagesWhileIdle(deps: IdlePendingDeliveryDep
     let delivered = 0;
     for (;;) {
         const proc = await deps.store.getProcess(processId);
-        const message = proc?.pendingMessages?.[0];
+        const message = proc?.pendingMessages?.find(({ id }) => deps.only?.has(id) ?? true);
         if (!proc || !message) break;
         if (wasSteeredAlready(proc.conversationTurns, message)) {
             await deps.store.removePendingMessage(processId, message.id);

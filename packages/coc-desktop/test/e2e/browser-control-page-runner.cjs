@@ -42,8 +42,8 @@ async function until(check, label) {
     throw new Error('Timed out waiting for ' + label);
 }
 
-/** Pixels that differ between two same-size PNG screenshots, optionally inside a CSS-pixel box. */
-function pixelDiff(first, second, box) {
+/** Where two same-size PNG screenshots differ, optionally inside a CSS-pixel box. */
+function pixelChanges(first, second, box) {
     const [a, b] = [first, second].map(shot => nativeImage.createFromBuffer(Buffer.from(shot.data, 'base64')));
     const { width, height } = a.getSize();
     if (b.getSize().width !== width || b.getSize().height !== height) throw new Error('Screenshot sizes differ');
@@ -51,14 +51,15 @@ function pixelDiff(first, second, box) {
     const [left, top] = box ? [Math.floor(box.x * scale), Math.floor(box.y * scale)] : [0, 0];
     const [right, bottom] = box ? [Math.min(width, Math.ceil((box.x + box.size) * scale)), Math.min(height, Math.ceil((box.y + box.size) * scale))] : [width, height];
     const [pixelsA, pixelsB] = [a.toBitmap(), b.toBitmap()];
-    let changed = 0;
+    const changes = [];
     for (let y = Math.max(0, top); y < bottom; y++) {
         for (let x = Math.max(0, left); x < right; x++) {
             const offset = (y * width + x) * 4;
-            if (pixelsA.readUInt32LE(offset) !== pixelsB.readUInt32LE(offset)) changed++;
+            const [before, after] = [pixelsA.readUInt32LE(offset), pixelsB.readUInt32LE(offset)];
+            if (before !== after) changes.push(`${x},${y} ${before.toString(16)} ${after.toString(16)}`);
         }
     }
-    return changed;
+    return changes;
 }
 
 /** The agent's screenshots, snapshots and reads never contain the AI cursor drawn on screen. */
@@ -87,9 +88,9 @@ async function cursorEvidence(queue, ref, baseline) {
         snapshotHasOverlay: /coc-ai-cursor|typing…/i.test(serialized),
         readHasOverlay: /coc-ai-cursor|typing…/i.test(text),
         refsStable: snapshot.elements.map(e => e.ref).join() === baseline.elements.map(e => e.ref).join(),
-        visibleCursorPixels: pixelDiff(visible, clean, box),
-        agentCursorPixels: pixelDiff(agent, clean, box),
-        agentPagePixels: pixelDiff(agent, clean),
+        visibleCursorPixels: pixelChanges(visible, clean, box).length,
+        agentCursorPixels: pixelChanges(agent, clean, box).length,
+        agentPageChanges: pixelChanges(agent, clean).slice(0, 20),
     };
 }
 

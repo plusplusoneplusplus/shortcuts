@@ -15,7 +15,9 @@
 //! still waits once a task is over gets the next turn ([`take_up_left`]), as
 //! Node's `takeUpMessages` does.
 
-use std::time::Duration;
+use std::collections::HashSet;
+use std::sync::PoisonError;
+use std::time::{Duration, Instant};
 
 use coc_base::workspace::{ExecutionContext, Host};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
@@ -43,6 +45,9 @@ use crate::task_queues::Ended;
 const STEER_AFTER_MS: i64 = 3 * 60_000;
 /// How often the messages behind running turns are looked at.
 const LOOK_EVERY: Duration = Duration::from_secs(30);
+/// How long a message that was to join a turn asks one that is still starting.
+const EARLY_FOR: Duration = Duration::from_secs(60);
+const EARLY_LOOK: Duration = Duration::from_millis(100);
 /// How soon an idle agent is asked again when it did not take a message.
 const ASK_AGAIN_MS: [u64; 4] = [300, 1_000, 3_000, 8_000];
 
@@ -229,21 +234,23 @@ impl ChatDelivery {
     }
 
     /// Give the running turn of `chat` the messages that wait behind it, the
-    /// oldest first, up to one it can't take or that came less than `age` ago.
-    /// Whether one that it could take still waits.
+    /// oldest first, up to one it can't take or that came less than `age` ago;
+    /// with `only`, just the messages of these ids. Whether one that it could take
+    /// still waits.
     async fn join_waiting(
         &self,
         node: &Upstream,
         turns: &ChatTurns,
         chat: &str,
         age: i64,
+        only: Option<HashSet<String>>,
     ) -> Result<bool, String> {
         let _held = self.locks.hold(chat).await;
         loop {
             let Some(Joinable { provider, .. }) = turns.joinable(chat) else { return Ok(false) };
             let read = {
-                let chat = chat.to_owned();
-                self.chats.transaction(move |database| next_waiting(database, &chat))
+                let (chat, only) = (chat.to_owned(), only.clone());
+                self.chats.transaction(move |database| next_waiting(database, &chat, only.as_ref()))
             };
             let Some((chat_now, message)) = read.await? else { return Ok(false) };
             let came = match message.prop("createdAt") {
@@ -289,13 +296,43 @@ impl ChatDelivery {
                     for chat in turns.chats() {
                         let idle = turns.joinable(&chat).is_some_and(|turn| turn.idle);
                         let age = if idle { 0 } else { STEER_AFTER_MS };
-                        if let Err(error) = self.join_waiting(&node, &turns, &chat, age).await {
+                        if let Err(error) = self.join_waiting(&node, &turns, &chat, age, None).await {
                             not_joined(&chat, &error);
                         }
                     }
                 }
             }
         }
+    }
+
+    /// Give the message `id`, which was to join the turn of `chat`, to it once
+    /// its agent has started, after those that came before it for the same.
+    pub(super) async fn join_early(
+        self,
+        node: Upstream,
+        turns: ChatTurns,
+        chat: String,
+        id: String,
+    ) {
+        let early = || self.early.lock().unwrap_or_else(PoisonError::into_inner);
+        early().insert(id.clone());
+        let (since, mut wait) = (Instant::now(), EARLY_LOOK);
+        while since.elapsed() < EARLY_FOR && turns.runs(&chat) {
+            tokio::time::sleep(wait).await;
+            if turns.joinable(&chat).is_none() {
+                continue;
+            }
+            let only = early().clone();
+            match self.join_waiting(&node, &turns, &chat, 0, Some(only)).await {
+                Ok(true) => wait = (wait * 2).min(Duration::from_secs(1)),
+                Ok(false) => break,
+                Err(error) => {
+                    not_joined(&chat, &error);
+                    break;
+                }
+            }
+        }
+        early().remove(&id);
     }
 
     /// The agent of `chat` just became idle. It may not take a message for a
@@ -305,7 +342,7 @@ impl ChatDelivery {
             if !turns.joinable(chat).is_some_and(|turn| turn.idle) {
                 return;
             }
-            let left = self.join_waiting(node, turns, chat, 0).await;
+            let left = self.join_waiting(node, turns, chat, 0, None).await;
             if let Err(error) = &left {
                 not_joined(chat, error);
             }
@@ -336,11 +373,17 @@ fn not_joined(chat: &str, error: &str) {
     eprintln!("[coc-server] what waits in chat {chat} did not join its turn: {error}");
 }
 
-/// The chat and its first waiting message, without those that a turn took
-/// already.
-fn next_waiting(database: &Database, chat: &str) -> Result<Option<(Js, Js)>, Error> {
+/// The chat and its first waiting message, or the first of `only`, without
+/// those that a turn took already.
+fn next_waiting(
+    database: &Database,
+    chat: &str,
+    only: Option<&HashSet<String>>,
+) -> Result<Option<(Js, Js)>, Error> {
     let Some(chat_now) = head(database, chat)? else { return Ok(None) };
-    for message in waiting_messages(&chat_now) {
+    let asked =
+        |message: &Js| only.is_none_or(|only| only.contains(&message.prop("id").js_string()));
+    for message in waiting_messages(&chat_now).into_iter().filter(asked) {
         if relay_turn_index(database, chat, &turn_receipt(&message))?.is_none() {
             return Ok(Some((chat_now, message)));
         }

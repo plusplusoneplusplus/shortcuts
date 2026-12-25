@@ -114,7 +114,9 @@ describe('LanguageServerHost teardown', () => {
     // a server that traps the signal outlived the CoC process that started it.
     it('kills a server that ignores shutdown, a closed stdin and SIGTERM', async () => {
         const pidFile = pidPath();
-        const harness = createHarness({ killGraceMs: 100 });
+        // The host also gives up on a killed process after this long, and a busy
+        // machine can take over 100 ms to report that it is gone.
+        const harness = createHarness({ killGraceMs: 1_000 });
         await running(harness, echoDefinition(pidFile, {}, ['--stubborn']));
         const pid = await readPid(pidFile);
 

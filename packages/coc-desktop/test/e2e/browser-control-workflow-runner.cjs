@@ -480,7 +480,7 @@ app.whenReady().then(async () => {
     const visibleContext = await turn('workspace-a', 'conversation-visible', '/browser visibility', true);
     const visibleCall = driver(visibleContext);
     await visibleCall({ action: 'open', url: origin + '/page?visibility' });
-    await until(() => owner.js('document.querySelector("[data-testid=browser-control-badge]")'), 'owner controlling badge');
+    await until(() => owner.js('!!document.querySelector("[data-testid=browser-control-badge]")'), 'owner controlling badge');
     const routing = await windowFor('workspace-a');
     routing.win.focus();
     await pause(150);
@@ -489,7 +489,7 @@ app.whenReady().then(async () => {
     await owner.js('window.workflow.collapse()');
     await followCall({ action: 'read' });
     assert((await routing.js('window.workflow.messages')).includes('read'), 'Follow-up did not route through the other SPA');
-    await until(() => owner.js('window.workflow.panelOpen && document.querySelector("[data-testid=browser-control-badge]")'), 'cross-window remembered-tab reveal/badge');
+    await until(() => owner.js('window.workflow.panelOpen && !!document.querySelector("[data-testid=browser-control-badge]")'), 'cross-window remembered-tab reveal/badge');
     assert(await owner.js('window.workflow.activity?.processId === "conversation-visible"'), 'Follow-up badge lost conversation');
     const activeTurn = await owner.js('window.workflow.activity.turnId');
     ws.browserControl.finishProcess('workspace-a', 'conversation-a');
