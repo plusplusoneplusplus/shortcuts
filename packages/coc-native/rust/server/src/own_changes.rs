@@ -199,7 +199,7 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
         "page-comments-changed" => of(&["comments"], one("processId")),
         "artifact-saved" | "canvas-extension-saved" => of(&["canvases"], one("artifactId")),
         "config-saved" => of(&["config"], None),
-        "queue-changed" => vec![signal("queue", None, None)],
+        "queue-changed" => of(&["queue"], None),
         "ralph-session-changed" => of(&["ralph"], one("sessionId")),
         // Everything but the repos' Git, the sandboxes, servers and settings.
         "import-wiped" => of(&["chats", "projects"], None),

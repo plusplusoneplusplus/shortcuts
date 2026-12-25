@@ -991,7 +991,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    steps:
+    steps: &e2e-steps
       - uses: actions/checkout@v5
         with:
           submodules: recursive
@@ -1046,9 +1046,26 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-shard-${{ matrix.shard }}
+          name: playwright-report-${{ github.job }}-${{ matrix.shard }}
           path: packages/coc/playwright-report/
           retention-days: 7
+
+  # The same browser tests on a coc-server without a Node server. Nightly, or by hand.
+  e2e-without-node:
+    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    needs: [coc-native-linux, build-server]
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
+      options: --ipc=host
+    timeout-minutes: 15
+    env:
+      COC_E2E_WITHOUT_NODE: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps: *e2e-steps
 
   # The same comparisons with every part that coc-server can own switched on.
   # The other jobs turn on only what a test is about. Nightly, or by hand.

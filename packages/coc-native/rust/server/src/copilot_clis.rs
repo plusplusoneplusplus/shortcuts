@@ -26,7 +26,7 @@ use coc_base::workspace::node_path_resolve_from;
 use coc_native_core::copilot::stored_token::stored_token;
 use coc_native_core::copilot::trusted_folders::ensure_trusted;
 use coc_native_core::copilot::{CopilotSpawnOptions, HEADLESS_ARGS};
-use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, WarmScopes};
+use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, StatusChange, WarmScopes};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, OnceCell};
 use tokio::task::JoinHandle;
@@ -34,6 +34,7 @@ use tokio::time::{timeout, Instant};
 
 use crate::agent_catalog as catalog;
 use crate::copilot_turns::Conn;
+use crate::warmth::Warmth;
 use crate::wsl_agent::{host_folder, Launch, WslAgent};
 
 /// The protocol of `connect` this speaks.
@@ -256,6 +257,7 @@ struct Inner {
     /// One writer of the trusted folders at a time.
     trust: Mutex<()>,
     began: Instant,
+    warmth: Warmth,
 }
 
 /// The Copilot CLIs of this process's own turns.
@@ -289,7 +291,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl CopilotClis {
-    pub fn new(settings: CliSettings) -> Self {
+    pub fn new(settings: CliSettings, warmth: Warmth) -> Self {
         let ttl = settings.number("COC_WARM_CLIENT_TTL_MS", DEFAULT_TTL_MS);
         let pinned = settings.number("COC_PINNED_WARM_MAX", DEFAULT_PINNED_MAX);
         Self(Arc::new(Inner {
@@ -301,7 +303,13 @@ impl CopilotClis {
             }),
             trust: Mutex::new(()),
             began: Instant::now(),
+            warmth,
         }))
+    }
+
+    /// Under the lock, so that changes are told in their order.
+    fn tell(&self, changes: Vec<StatusChange>) {
+        self.0.warmth.tell("copilot", changes);
     }
 
     fn now(&self) -> f64 {
@@ -322,7 +330,8 @@ impl CopilotClis {
         }
         let (generation, path, start) = {
             let mut warm = lock(&self.0.warm);
-            let (generation, path, _) = warm.scopes.acquire(key, request.pin, self.now());
+            let (generation, path, changes) = warm.scopes.acquire(key, request.pin, self.now());
+            self.tell(changes);
             let entry = warm.starts.entry(key.to_owned()).or_default();
             if entry.0 != generation {
                 *entry = (generation, Start::default());
@@ -342,9 +351,9 @@ impl CopilotClis {
             }
             Err(message) => {
                 if path == AcquirePath::Cold {
-                    warm.scopes.cold_failed(key, generation);
+                    self.tell(warm.scopes.cold_failed(key, generation));
                 } else {
-                    warm.scopes.attach_failed(key, generation);
+                    self.tell(warm.scopes.attach_failed(key, generation));
                 }
                 if !warm.scopes.has(key) {
                     warm.starts.remove(key);
@@ -363,7 +372,7 @@ impl CopilotClis {
         let started = warm.starts.get(key).and_then(|(_, start)| start.get());
         let conn = started.and_then(|started| started.as_ref().ok());
         let conn = Arc::clone(conn.filter(|conn| !conn.is_closed())?);
-        warm.scopes.acquire(key, false, self.now());
+        self.tell(warm.scopes.acquire(key, false, self.now()).2);
         self.schedule(&mut warm);
         Some(CliLease { clis: self.clone(), key: Some(key.to_owned()), conn })
     }
@@ -384,7 +393,8 @@ impl CopilotClis {
     pub async fn evict(&self, key: &str) {
         let start = {
             let mut warm = lock(&self.0.warm);
-            let (generation, _) = warm.scopes.evict(key);
+            let (generation, changes) = warm.scopes.evict(key);
+            self.tell(changes);
             let start = generation.and_then(|_| warm.starts.remove(key));
             self.schedule(&mut warm);
             start
@@ -541,7 +551,8 @@ impl CliLease {
         let Some(key) = self.key else { return stop(self.conn).await };
         let action = {
             let mut warm = lock(&self.clis.0.warm);
-            let (action, _) = warm.scopes.release(&key, keep, self.clis.now());
+            let (action, changes) = warm.scopes.release(&key, keep, self.clis.now());
+            self.clis.tell(changes);
             self.clis.schedule(&mut warm);
             action
         };

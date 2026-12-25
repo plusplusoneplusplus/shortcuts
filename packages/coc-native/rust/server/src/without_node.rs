@@ -28,6 +28,7 @@ use tokio::net::TcpListener;
 
 use crate::internal;
 use crate::own_answers::OwnAnswers;
+use crate::own_chat_activity;
 use crate::services::{Answer, Code, Codec, ConnectError, SERVED};
 use crate::streams;
 
@@ -118,6 +119,8 @@ fn own_stream(req: &Request<()>) -> Option<&str> {
             | "browser-updates"
             | "chat-hold"
             | "project-chat-changes"
+            | "chat-activity"
+            | "chat-reply"
     ) || name.starts_with("canvas-");
     (own && !req.headers().contains_key("x-forwarded-for")).then_some(name)
 }
@@ -136,6 +139,8 @@ async fn answer_stream(
             "run-task" => answers.run_task(body)?,
             "chat-hold" => answers.hold_chat(&body)?,
             "project-chat-changes" => answers.care.follow()?,
+            "chat-activity" => own_chat_activity::activity(answers.stores.chats.as_ref()?, &body)?,
+            "chat-reply" => own_chat_activity::replies(),
             "page-updates" | "browser-updates" => answers.browser.follow(name)?,
             _ => answers.canvases.as_ref()?.follow(name, &body)?,
         };

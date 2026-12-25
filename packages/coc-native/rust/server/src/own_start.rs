@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::RestartPolicy;
+use coc_native_core::store::tool_inventory::ensure_tool_inventory_table;
+use coc_native_core::store::turn_performance::ensure_turn_performance_table;
 
 use crate::command_line::{self, Parsed};
 use crate::live_config::Snapshot;
@@ -196,6 +198,12 @@ fn open_all(
     }
     if let Some(chats) = &stores.chats {
         chats.open(folder).map_err(|error| error.message)?;
+        // Pages read these before the first turn writes one.
+        if let Some(database) = chats.get() {
+            let made = ensure_turn_performance_table(&database)
+                .and_then(|()| ensure_tool_inventory_table(&database));
+            made.map_err(|error| format!("cannot prepare the chat database: {error}"))?;
+        }
     }
     if let Some(git_ops) = &stores.git_ops {
         git_ops.open_in(folder).map_err(|error| error.message)?;
