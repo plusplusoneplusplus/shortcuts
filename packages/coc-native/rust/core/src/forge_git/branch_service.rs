@@ -885,6 +885,8 @@ impl<'a> BranchService<'a> {
             ("merge", None)
         } else if git_dir.join("CHERRY_PICK_HEAD").exists() {
             ("cherry-pick", None)
+        } else if git_dir.join("REVERT_HEAD").exists() {
+            ("revert", None)
         } else {
             ("none", None)
         };
@@ -1521,6 +1523,26 @@ impl<'a> BranchService<'a> {
             ),
             "mergeAbort" => {
                 self.simple(self.git(&["merge", "--abort"]), || "Failed to abort merge".to_owned())
+            }
+            "cherryPickContinue" => self.simple(
+                self.git_long(&["cherry-pick", "--continue"], &env(&[("GIT_EDITOR", "true")])),
+                || "Failed to continue cherry-pick".to_owned(),
+            ),
+            "cherryPickAbort" => self.simple(self.git(&["cherry-pick", "--abort"]), || {
+                "Failed to abort cherry-pick".to_owned()
+            }),
+            "revertContinue" => self.simple(
+                self.git_long(&["revert", "--continue"], &env(&[("GIT_EDITOR", "true")])),
+                || "Failed to continue revert".to_owned(),
+            ),
+            "revertAbort" => self
+                .simple(self.git(&["revert", "--abort"]), || "Failed to abort revert".to_owned()),
+            "amContinue" => self.simple(
+                self.git_long(&["am", "--continue"], &env(&[("GIT_EDITOR", "true")])),
+                || "Failed to continue am".to_owned(),
+            ),
+            "amAbort" => {
+                self.simple(self.git(&["am", "--abort"]), || "Failed to abort am".to_owned())
             }
             "rewordCommit" => self.reword_commit(text("hash").as_deref(), text("title").as_deref()),
             "dropCommit" => self.drop_commit(text("hash").as_deref()),

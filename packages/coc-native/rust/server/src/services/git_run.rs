@@ -629,6 +629,9 @@ impl Repo {
                 let (kind, op) = match self.in_progress().await? {
                     Stopped::Merge => ("merge-continue", "mergeContinue"),
                     Stopped::Rebase => ("rebase-continue", "rebaseContinue"),
+                    Stopped::CherryPick => ("cherry-pick-continue", "cherryPickContinue"),
+                    Stopped::Revert => ("revert-continue", "revertContinue"),
+                    Stopped::Am => ("am-continue", "amContinue"),
                 };
                 self.start(Job { kind, already_running: None, op, input: input(vec![]) }).await
             }
@@ -636,6 +639,11 @@ impl Repo {
                 let (op, trigger, fallback) = match self.in_progress().await? {
                     Stopped::Merge => ("mergeAbort", "merge-abort", "Failed to abort merge"),
                     Stopped::Rebase => ("rebaseAbort", "rebase-abort", "Failed to abort rebase"),
+                    Stopped::CherryPick => {
+                        ("cherryPickAbort", "cherry-pick-abort", "Failed to abort cherry-pick")
+                    }
+                    Stopped::Revert => ("revertAbort", "revert-abort", "Failed to abort revert"),
+                    Stopped::Am => ("amAbort", "am-abort", "Failed to abort am"),
                 };
                 let result = self.branch(op, input(vec![])).await?;
                 if !succeeded(&result) {
@@ -824,12 +832,15 @@ impl Repo {
         Ok(refused(format!("Cherry-pick failed: {message}")))
     }
 
-    /// The merge or rebase that stopped and waits for the user.
+    /// The operation that stopped and waits for the user.
     async fn in_progress(&self) -> Result<Stopped, Answer> {
         let state = self.branch("getRepoState", input(vec![])).await?;
         match text(&state, "operation") {
             "merge" => Ok(Stopped::Merge),
             "rebase" => Ok(Stopped::Rebase),
+            "cherry-pick" if text(&state, "gitOperation") == "am" => Ok(Stopped::Am),
+            "cherry-pick" => Ok(Stopped::CherryPick),
+            "revert" => Ok(Stopped::Revert),
             _ => {
                 let message = "No merge or rebase is in progress";
                 Err(ConnectError::new(Code::FailedPrecondition, message).into())
@@ -961,4 +972,7 @@ impl Repo {
 enum Stopped {
     Merge,
     Rebase,
+    CherryPick,
+    Revert,
+    Am,
 }
