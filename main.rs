@@ -65,13 +65,13 @@ fn main() {
             for l in &mut leaves { drop(l.stdin.take()); }
             for l in &mut leaves { let _ = l.wait(); }
             drop(leaves);
-            thread::sleep(Duration::from_secs(5)); return }
+            thread::sleep(Duration::from_secs(1)); return }
         _ => {}
     }
-    for mode in ["taskkill", "held", "taskkill", "held"] {
+    let mode: &str = std::env::args().nth(1).unwrap().leak(); for _ in 0..4 {
         let (tries, dead, trees) = (AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0));
-        let until = Instant::now() + Duration::from_secs(200);
-        thread::scope(|s| { for _ in 0..3 { s.spawn(|| while Instant::now() < until {
+        let until = Instant::now() + Duration::from_secs(75);
+        thread::scope(|s| { for _ in 0..2 { s.spawn(|| while Instant::now() < until {
             let mut old = run("root"); let pid = old.id();
             let born = Instant::now();
             while list().iter().filter(|r| r.1 == pid).count() < LEAVES && born.elapsed() < Duration::from_secs(10) { thread::sleep(Duration::from_millis(20)); }
@@ -84,7 +84,7 @@ fn main() {
                 } else { end_held(pid) }
                 let _ = old.kill(); let _ = old.wait(); said });
             let mut new = vec![];
-            while !killer.is_finished() || new.len() < 20 { new.push(run("new")); }
+            while new.len() < 60 && (!killer.is_finished() || new.len() < 20) { new.push(run("new")); thread::sleep(Duration::from_millis(3)); }
             let said = killer.join().unwrap(); thread::sleep(Duration::from_millis(50));
             trees.fetch_add(1, SeqCst);
             for c in &mut new {
