@@ -6,6 +6,8 @@ export interface FileBlob {
     content: string;
     encoding: 'utf-8' | 'base64';
     mimeType: string;
+    /** The file contains invalid UTF-8 bytes and is shown read-only. */
+    invalidUtf8?: boolean;
     revision?: string;
     /**
      * Optional language hint from the transport, when it reports one. Purely additive — hosts whose transport says

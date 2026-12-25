@@ -89,6 +89,7 @@ impl Tasks {
             Ok(GetFileResponse {
                 file: Some(written(&path, read.mtime, read.content.len())),
                 content: read.content,
+                invalid_utf8: read.invalid_utf8,
                 mime_type: "text/markdown".to_owned(),
                 ..Default::default()
             })

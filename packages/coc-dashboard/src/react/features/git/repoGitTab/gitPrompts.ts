@@ -115,10 +115,12 @@ export function buildSquashPrompt(
 export function conflictContinueCommand(operation: string): string {
     if (operation === 'cherry-pick') return 'git cherry-pick --continue';
     if (operation === 'rebase') return 'git rebase --continue';
+    if (operation === 'revert') return 'git revert --continue';
+    if (operation === 'am') return 'git am --continue';
     return 'git merge --continue';
 }
 
-/** Resolve-with-AI instructions for an in-progress merge/rebase/cherry-pick. */
+/** Resolve-with-AI instructions for an in-progress Git operation. */
 export function buildConflictResolutionPrompt(repoState: GitRepoStateInfo): string {
     const files = repoState.conflictFiles.map(f => `- ${f}`).join('\n');
     const continueCmd = conflictContinueCommand(repoState.operation);

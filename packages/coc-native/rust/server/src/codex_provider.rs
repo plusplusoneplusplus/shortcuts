@@ -501,7 +501,7 @@ impl CodexProvider {
         let pinned = launch.number("COC_PINNED_WARM_MAX", clients::DEFAULT_PINNED_MAX);
         Self {
             launch: Arc::new(launch),
-            clients: CodexClients::new(ttl, pinned),
+            clients: CodexClients::new(ttl, pinned, chats.warmth().clone()),
             chats,
             questions: OneShots::default(),
             wsl,

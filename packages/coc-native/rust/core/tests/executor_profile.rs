@@ -14,6 +14,16 @@ fn strings(value: &Value) -> Vec<&str> {
 }
 
 #[test]
+fn thread_questions_are_directed_to_the_project_list() {
+    let guidance = profile::guidance();
+    assert!(
+        guidance.contains("use `project_threads` to find its title, including on other servers")
+    );
+    assert!(guidance.contains("include resolved pages when needed"));
+    assert!(!guidance.contains("Search without `in_this_chat` for threads"));
+}
+
+#[test]
 fn orchestrator_profile_matches_the_typescript() {
     let golden = golden();
     let o = &golden["orchestrator"];

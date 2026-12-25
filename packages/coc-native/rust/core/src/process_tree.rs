@@ -28,6 +28,7 @@ use crate::child_process;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessRow {
     pub pid: u32,
+    /// 0 when the process that started it has ended (Windows).
     pub ppid: u32,
     /// Process group id (POSIX only).
     pub pgid: Option<u32>,
@@ -97,6 +98,28 @@ pub fn parse_ps_output(text: &str) -> Vec<ProcessRow> {
             Some(ProcessRow { pid, ppid, pgid: Some(pgid), name: name.to_owned() })
         })
         .collect()
+}
+
+/// Forget parents that are not the ones that started the process. Windows keeps
+/// naming a parent that has ended, and gives its PID to the next program: that
+/// one would seem to have started the process, or to be this server's ancestor.
+/// `started_at`: when a process started, `None` when that can't be read.
+#[cfg(any(windows, test))]
+fn forget_ended_parents(rows: &mut [ProcessRow], started_at: impl Fn(u32) -> Option<u64>) {
+    let pids: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
+    for row in rows.iter_mut().filter(|row| row.ppid != 0) {
+        let started_it = pids.contains(&row.ppid)
+            && match (started_at(row.ppid), started_at(row.pid)) {
+                (Some(parent), Some(child)) => parent <= child,
+                // Windows' own processes don't let themselves be read, but
+                // what a program of this user started does.
+                (_, None) => false,
+                (None, Some(_)) => true,
+            };
+        if !started_it {
+            row.ppid = 0;
+        }
+    }
 }
 
 /// `roots` and their descendants in `rows`.
@@ -408,7 +431,9 @@ impl ProcessHost for SystemHost {
 
     #[cfg(windows)]
     fn list(&self) -> io::Result<Vec<ProcessRow>> {
-        windows::list()
+        let mut rows = windows::list()?;
+        forget_ended_parents(&mut rows, started_at);
+        Ok(rows)
     }
 
     #[cfg(not(windows))]

@@ -182,7 +182,7 @@ export interface GitBranchStatus {
   hasUncommittedChanges: boolean;
 }
 
-export type GitRepoOperationType = 'none' | 'merge' | 'rebase' | 'cherry-pick' | string;
+export type GitRepoOperationType = 'none' | 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'am' | string;
 
 export interface GitRepoState {
   operation: GitRepoOperationType;
@@ -198,6 +198,9 @@ export type GitOpType =
   | 'rebase-abort'
   | 'merge-continue'
   | 'merge-abort'
+  | 'cherry-pick-continue'
+  | 'revert-continue'
+  | 'am-continue'
   | 'rebase-reorder'
   | 'reword'
   | 'drop-commit'

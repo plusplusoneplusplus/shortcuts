@@ -419,6 +419,22 @@ impl<'a> BranchService<'a> {
         self.git_with(args, LONG_OPERATION_TIMEOUT_MS, extra)
     }
 
+    fn git_continue(&self, operation: &str) -> Result<String, String> {
+        self.ensure_safe_directory()?;
+        let args = [operation.to_owned(), "--continue".to_owned()];
+        let extra = env(&[("GIT_TERMINAL_PROMPT", "0"), ("GIT_EDITOR", "true")]);
+        let invocation =
+            git_invocation(&self.route, &self.repo_root, &args, LONG_OPERATION_TIMEOUT_MS, extra)
+                .map_err(|error| error.to_string())?;
+        self.spawner.run(&invocation).map_err(|error| {
+            if error.stderr.trim().is_empty() && !error.stdout.trim().is_empty() {
+                format!("{}{}", error, error.stdout.trim())
+            } else {
+                error.to_string()
+            }
+        })
+    }
+
     /// `runNetworkGit`: adds the registered network credentials.
     fn network_git(&self, args: &[&str]) -> Result<String, String> {
         let extra = self.network_env.clone();
@@ -885,6 +901,8 @@ impl<'a> BranchService<'a> {
             ("merge", None)
         } else if git_dir.join("CHERRY_PICK_HEAD").exists() {
             ("cherry-pick", None)
+        } else if git_dir.join("REVERT_HEAD").exists() {
+            ("revert", None)
         } else {
             ("none", None)
         };
@@ -1311,10 +1329,39 @@ impl<'a> BranchService<'a> {
         let result = (|| -> Result<(), String> {
             let full_hash = js_trim(&self.git(&["rev-parse", hash])?).to_owned();
             let parent = js_trim(&self.git(&["rev-parse", &format!("{full_hash}~1")])?).to_owned();
+            self.ensure_safe_directory()?;
+            let args = ["cat-file", "commit", &full_hash].map(str::to_owned);
+            let invocation = git_invocation(
+                &self.route,
+                &self.repo_root,
+                &args,
+                DEFAULT_TIMEOUT_MS,
+                env(&[("GIT_TERMINAL_PROMPT", "0")]),
+            )
+            .map_err(|error| error.to_string())?;
+            let commit = self.spawner.run_bytes(&invocation).map_err(|error| error.to_string())?;
+            let start = commit
+                .windows(2)
+                .position(|pair| pair == b"\n\n")
+                .ok_or("Invalid commit object")?
+                + 2;
+            let message = &commit[start..];
+            let body = message
+                .windows(2)
+                .position(|pair| pair == b"\n\n")
+                .map(|index| &message[index + 2..]);
             let dir = mkdtemp(&self.path().join(".git"), "tmp-reword-")?;
             tmp_dir = Some(dir.clone());
             let msg_path = dir.join("message");
-            write_file(&msg_path, js_trim(title))?;
+            let mut new_message = js_trim(title).as_bytes().to_vec();
+            if let Some(body) = body {
+                new_message.extend_from_slice(b"\n\n");
+                new_message.extend_from_slice(body);
+            } else {
+                new_message.push(b'\n');
+            }
+            std::fs::write(&msg_path, new_message)
+                .map_err(|error| node_fs_error(&error, "open", &msg_path.display().to_string()))?;
             let short: String = full_hash.chars().take(7).collect();
             let seq_editor = write_git_editor_script(
                 &dir,
@@ -1327,7 +1374,7 @@ impl<'a> BranchService<'a> {
                 &format!("cp \"{}\" \"$1\"", forward(&msg_path)),
             )?;
             self.git_long(
-                &["rebase", "-i", &parent],
+                &["-c", "commit.cleanup=verbatim", "rebase", "-i", &parent],
                 &[
                     ("GIT_SEQUENCE_EDITOR".to_owned(), seq_editor),
                     ("GIT_EDITOR".to_owned(), msg_editor),
@@ -1509,18 +1556,33 @@ impl<'a> BranchService<'a> {
             }
             "hasUncommittedChanges" => Json::Bool(self.has_uncommitted_changes()),
             "getRepoState" => self.repo_state().json(),
-            "rebaseContinue" => self.simple(
-                self.git_long(&["rebase", "--continue"], &env(&[("GIT_EDITOR", "true")])),
-                || "Failed to continue rebase".to_owned(),
-            ),
+            "rebaseContinue" => {
+                self.simple(self.git_continue("rebase"), || "Failed to continue rebase".to_owned())
+            }
             "rebaseAbort" => self
                 .simple(self.git(&["rebase", "--abort"]), || "Failed to abort rebase".to_owned()),
-            "mergeContinue" => self.simple(
-                self.git_long(&["merge", "--continue"], &env(&[("GIT_EDITOR", "true")])),
-                || "Failed to continue merge".to_owned(),
-            ),
+            "mergeContinue" => {
+                self.simple(self.git_continue("merge"), || "Failed to continue merge".to_owned())
+            }
             "mergeAbort" => {
                 self.simple(self.git(&["merge", "--abort"]), || "Failed to abort merge".to_owned())
+            }
+            "cherryPickContinue" => self.simple(self.git_continue("cherry-pick"), || {
+                "Failed to continue cherry-pick".to_owned()
+            }),
+            "cherryPickAbort" => self.simple(self.git(&["cherry-pick", "--abort"]), || {
+                "Failed to abort cherry-pick".to_owned()
+            }),
+            "revertContinue" => {
+                self.simple(self.git_continue("revert"), || "Failed to continue revert".to_owned())
+            }
+            "revertAbort" => self
+                .simple(self.git(&["revert", "--abort"]), || "Failed to abort revert".to_owned()),
+            "amContinue" => {
+                self.simple(self.git_continue("am"), || "Failed to continue am".to_owned())
+            }
+            "amAbort" => {
+                self.simple(self.git(&["am", "--abort"]), || "Failed to abort am".to_owned())
             }
             "rewordCommit" => self.reword_commit(text("hash").as_deref(), text("title").as_deref()),
             "dropCommit" => self.drop_commit(text("hash").as_deref()),

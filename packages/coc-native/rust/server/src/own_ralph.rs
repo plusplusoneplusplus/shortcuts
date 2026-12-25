@@ -159,7 +159,6 @@ impl OwnAnswers {
             Ok(id) => {
                 let chat = json!({ "chatId": format!("{QUEUE_PREFIX}{id}") });
                 self.changes.tell("chat-changed", &chat);
-                self.changes.tell("queue-changed", &Value::Null);
                 json!({ "id": id })
             }
             Err(why) => json!({ refused: why }),
