@@ -20,10 +20,8 @@ const SRC = path.resolve(__dirname, '../../src');
 describe('usesServeLauncher', () => {
     const argv = ['node', 'coc.js', 'serve', '-p', '4000'];
 
-    it('is taken for `coc serve` unless COC_SERVE_RUST_FRONT is 0', () => {
+    it('is taken for `coc serve`', () => {
         expect(usesServeLauncher(argv, {})).toBe(true);
-        expect(usesServeLauncher(argv, { COC_SERVE_RUST_FRONT: '1' })).toBe(true);
-        expect(usesServeLauncher(argv, { COC_SERVE_RUST_FRONT: '0' })).toBe(false);
         expect(usesServeLauncher(['node', 'coc.js', 'queue', 'list'], {})).toBe(false);
         expect(usesServeLauncher(['node', 'coc.js', '--no-color', 'serve'], {})).toBe(false);
     });
@@ -119,14 +117,6 @@ describe('runServeLauncher', () => {
         await expect(pending).resolves.toBe(78);
         expect(String(stderr.mock.calls[0][0])).toMatch(/^coc serve: coc-server can't start: no coc-server binary was found/);
         stderr.mockRestore();
-    });
-
-    it('answers undefined (serve in this process) when serveStart says so', async () => {
-        const helper = fakeHelper();
-        const pending = runServeLauncher({ argv: ['node', 'coc.js', 'serve'], env: { COC_SERVE_RUST_FRONT: '0' }, spawnHelper: () => helper });
-        helper.emit('message', { kind: 'coc-serve-front-address', host: undefined, port: undefined });
-        helper.emit('close', 0, null);
-        await expect(pending).resolves.toBeUndefined();
     });
 });
 

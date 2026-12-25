@@ -8,10 +8,14 @@
 //! a command prints what the TypeScript one prints, on the same stream, and
 //! ends with the same exit code.
 //!
+//! Started as `coc`, or with nothing before `--`, there is no script and
+//! coc-server finds these by itself ([`alone`]).
+//!
 //! There is no way back to the TypeScript command. The script sends `coc serve`
-//! too, unless `COC_SERVE_RUST_FRONT=0` keeps servers in Node.
+//! too.
 
 mod admin;
+mod alone;
 mod api;
 mod console;
 mod git_credential;
@@ -30,10 +34,11 @@ use std::path::PathBuf;
 
 use coc_native_core::ralph::json::Js;
 
+pub use alone::is_coc;
 use parser::Outcome;
 pub use parser::Parsed;
 
-/// What the `coc` script knows about itself.
+/// What the `coc` script knows about itself, or coc-server found without it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Script {
     /// forge's `resources/bundled-skills`.
@@ -47,6 +52,8 @@ struct Script {
     entry: Option<String>,
     /// Made once `coc serve` answers, for the script.
     ready_file: Option<PathBuf>,
+    /// No script waits for this process: it is the `coc` command itself.
+    alone: bool,
 }
 
 /// Whether coc-server was started as the `coc` command line.
@@ -57,13 +64,28 @@ pub fn is_command_line(first: Option<&std::ffi::OsStr>) -> bool {
 /// Run the command line after `coc-server coc` and answer its exit code.
 pub fn run(args: impl Iterator<Item = std::ffi::OsString>) -> u8 {
     let args: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
-    let (script, words) = match script(&args) {
-        Ok(found) => found,
+    match script(&args) {
+        Ok((script, words)) if script == Script::default() => run_alone(words),
+        Ok((script, words)) => run_words(&script, words),
         Err(message) => {
             err(&format!("coc-server coc: {message}"));
-            return 2;
+            2
         }
-    };
+    }
+}
+
+/// Run `coc <words>` with no script around it, and answer its exit code.
+pub fn run_alone(words: &[String]) -> u8 {
+    match alone::script() {
+        Ok(script) => run_words(&script, words),
+        Err(message) => {
+            err(&format!("coc: {message}"));
+            2
+        }
+    }
+}
+
+fn run_words(script: &Script, words: &[String]) -> u8 {
     let program = program::program(&script.version);
     let widths = (script.stdout_columns, script.stderr_columns);
     match parser::parse(&program, words, widths) {
@@ -72,7 +94,7 @@ pub fn run(args: impl Iterator<Item = std::ffi::OsString>) -> u8 {
             write(&mut std::io::stderr(), &stderr);
             code
         }
-        Outcome::Run(parsed) => dispatch(&parsed, words, &script),
+        Outcome::Run(parsed) => dispatch(&parsed, words, script),
     }
 }
 

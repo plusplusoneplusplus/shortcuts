@@ -16,7 +16,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { gunzipSync } from 'zlib';
 import { attachOrStart, findFreePort, probeHealth, restartOnRequest, DEFAULT_HOST, type ServerHandle } from '../src/server-controller';
 import { shutdownServer } from '../src/lifecycle';
-import { oldServerEnv } from '../src/server-front';
 
 const pkgRoot = path.join(__dirname, '..');
 const entry = path.join(pkgRoot, 'dist', 'server-entry.js');
@@ -120,6 +119,8 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
 });
 
 describe.skipIf(why !== undefined)(`the chats of the last release that kept them in Node${why ? ` [skipped: ${why}]` : ''}`, () => {
+    const IN_NODE = { COC_STORE_OWNER_SQLITE: 'node' };
+
     /** Start on `chats`, read every chat, and quit: what was read, and what the servers printed. */
     async function read(chats: string, env: NodeJS.ProcessEnv): Promise<{ chats: Record<string, unknown>; log: string }> {
         const output: string[] = [];
@@ -149,14 +150,14 @@ describe.skipIf(why !== undefined)(`the chats of the last release that kept them
         return { chats: found, log: output.join('') };
     }
 
-    it('move by themselves, read the same, and open with the old server again', async () => {
+    it('move by themselves, read the same, and open in Node again', async () => {
         const chats = path.join(dataDir, 'release');
         fs.mkdirSync(chats);
         const packed = path.join(pkgRoot, '..', 'coc-native', 'rust', 'server', 'tests', 'fixtures', 'release-3.5.91.db.gz');
         fs.writeFileSync(path.join(chats, 'processes.db'), gunzipSync(fs.readFileSync(packed)));
         const backup = path.join(chats, 'processes.db.before-rust');
 
-        const before = await read(chats, oldServerEnv({}));
+        const before = await read(chats, IN_NODE);
         expect(before.log).not.toContain('moving the chat database');
         expect(fs.existsSync(backup)).toBe(false);
         expect(JSON.stringify(before.chats)).toContain('検索の並び順');
@@ -166,7 +167,7 @@ describe.skipIf(why !== undefined)(`the chats of the last release that kept them
         expect(fs.existsSync(backup)).toBe(true);
         expect(moved.chats).toEqual(before.chats);
 
-        expect((await read(chats, oldServerEnv({}))).chats).toEqual(before.chats);
+        expect((await read(chats, IN_NODE)).chats).toEqual(before.chats);
         const again = await read(chats, {});
         expect(again.log).not.toContain('moving the chat database');
         expect(again.chats).toEqual(before.chats);

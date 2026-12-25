@@ -1,29 +1,21 @@
 /**
- * CoC Desktop — forked server entry (AC-02).
+ * CoC Desktop — server entry (AC-02).
  *
- * Runs in a child process spawned by the Electron main process. Because the
- * child is forked with `ELECTRON_RUN_AS_NODE=1`, Electron's own binary executes
- * this file as a Node process and loads the server's native modules (AC-04).
+ * Runs in a child process of `coc-server`, which the Electron main process
+ * starts. Because it is run with `ELECTRON_RUN_AS_NODE=1`, Electron's own binary
+ * executes this file as a Node process and loads the server's native modules (AC-04).
  *
  * It boots the prebuilt CoC server verbatim:
  *   - `createExecutionServer({ port, host, dataDir, store, fileConfig })`
  *   - a real file/SQLite-backed store via `createProcessStore`, so the desktop
  *     app shares the same `~/.coc` data the CLI uses.
  *
- * Two ways to run:
- *   - Forked by the Electron main process. Communication with the parent is
- *     over the IPC channel:
- *       - child → parent: `{ type: 'listening', port }` once bound, or
- *         `{ type: 'error', message }` on boot failure.
- *       - parent → child: `{ type: 'shutdown', drain? }` to close gracefully
- *         (used by the quit/lifecycle handling in AC-05).
- *   - Behind `coc-server`, the Rust front, which the main process starts with
- *     this file as its `--entry` (see server-controller.ts). The front passes
- *     `serve -p <port> -H <host> --no-open` (its private loopback port), and
- *     with `COC_DESKTOP_STDIN_CONTROL=1` the parent's control channel is stdin
- *     (forwarded by `coc-server --forward-stdin`): one JSON message per line,
- *     the same `shutdown` message as over IPC. The end of stdin means the
- *     parent is gone, like the IPC channel's `disconnect`.
+ * coc-server gets this file as its `--entry` (see server-controller.ts) and
+ * passes `serve -p <port> -H <host> --no-open` (its private loopback port). With
+ * `COC_DESKTOP_STDIN_CONTROL=1` the app's control channel is stdin (forwarded by
+ * `coc-server --forward-stdin`): one JSON message per line,
+ * `{ type: 'shutdown', drain? }` to close gracefully (AC-05). The end of stdin
+ * means the app is gone.
  */
 
 import * as fs from 'fs';
@@ -55,23 +47,13 @@ type CreateProcessStore = (dataDir: string, backend?: 'file' | 'sqlite') => unkn
 type LoadConfigFile = () => { store?: { backend?: 'file' | 'sqlite' }; logging?: unknown } | undefined;
 // Shared logger wiring from the coc package. Feeds the in-process ring buffer
 // behind ServerService.WatchLogs and writes `<logDir>/*.ndjson`, so the in-app Logs
-// viewer works even when the desktop starts its OWN forked server (i.e. is not
+// viewer works even when the desktop starts its OWN server (i.e. is not
 // attached to an external `coc serve`).
 type SetupServerLogging = (opts: {
     logLevel?: string;
     logDir: string;
     fileConfig?: { logging?: unknown };
 }) => unknown;
-
-type ChildMessage =
-    | { type: 'listening'; port: number }
-    | { type: 'error'; message: string };
-
-function send(message: ChildMessage): void {
-    if (typeof process.send === 'function') {
-        process.send(message);
-    }
-}
 
 async function main(): Promise<void> {
     const { host, port } = listenAddress(process.argv.slice(2), process.env);
@@ -125,8 +107,6 @@ async function main(): Promise<void> {
 
     const server = await createExecutionServer({ port, host, dataDir, devTunnelProfile, store, fileConfig });
 
-    send({ type: 'listening', port: server.port });
-
     let closing = false;
     const shutdown = async (drain: boolean) => {
         if (closing) { return; }
@@ -151,13 +131,10 @@ async function main(): Promise<void> {
             void shutdown(Boolean((msg as { drain?: boolean }).drain));
         }
     };
-    process.on('message', onControl);
-    // If the parent dies or the IPC channel drops, don't linger as an orphan.
-    process.on('disconnect', () => { void shutdown(false); });
     if (process.env.COC_DESKTOP_STDIN_CONTROL === '1') {
         // The end of stdin: the app or the front is gone, or the app gave up
         // on a drain and killed the front. Close, but never linger past
-        // PARENT_GONE_EXIT_MS, as a killed forked server would not.
+        // PARENT_GONE_EXIT_MS.
         readControlLines(process.stdin, onControl, () => {
             setTimeout(() => process.exit(0), PARENT_GONE_EXIT_MS).unref();
             void shutdown(false);
@@ -168,6 +145,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-    send({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+    process.stderr.write(`[server-entry] ${err instanceof Error ? err.message : String(err)}\n`);
     process.exit(1);
 });

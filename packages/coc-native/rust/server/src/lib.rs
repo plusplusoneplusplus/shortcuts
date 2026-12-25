@@ -106,6 +106,7 @@ pub mod own_start;
 mod own_stop;
 pub mod own_turn_tools;
 pub mod owner_defaults;
+mod page;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
@@ -482,12 +483,7 @@ impl Ended {
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
     owner_defaults::take();
-    let found = || {
-        let exe = std::env::current_exe().ok();
-        let cwd = std::env::current_dir().ok();
-        cli::find_entry(exe.as_deref(), cwd.as_deref())
-    };
-    let entry = options.entry.clone().or_else(found).ok_or(
+    let entry = cli::entry(options.entry.clone()).ok_or(
         "cannot find packages/coc/dist/index.js; build packages/coc or pass --entry (or COC_SERVER_ENTRY)",
     )?;
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build();
@@ -903,6 +899,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Err(error) = std::fs::write(file, format!("{public}\n")) {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
+                    }
+                    if options.open_page {
+                        page::open(public);
                     }
                     if let Some(answers) = own_answers {
                         answers.start_extensions(&command.node).await;

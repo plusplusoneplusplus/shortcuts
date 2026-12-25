@@ -12,7 +12,6 @@ const server = vi.hoisted(() => vi.fn(async (options: { dataDir: string; store: 
     close: async () => { options.store.close(); return { drainOutcome: 'completed' }; },
 })));
 vi.mock('../../src/server/index', () => ({ createExecutionServer: server }));
-vi.mock('../../src/commands/serve-front', () => ({ serveStart: () => undefined, serveThroughFront: vi.fn() }));
 
 describe.each(['serve', 'admin wipe-data', 'admin compact-db'])('%s copied config safety', command => {
     let tmp: string;
@@ -32,7 +31,7 @@ describe.each(['serve', 'admin wipe-data', 'admin compact-db'])('%s copied confi
         vi.stubEnv('HOME', home);
         vi.stubEnv('USERPROFILE', home);
         vi.stubEnv('COC_DATA_DIR', envDir);
-        vi.stubEnv('COC_SERVE_RUST_FRONT', '0');
+        vi.stubEnv('COC_FRONT_SECRET', 'behind-the-front');
         fs.writeFileSync(path.join(envDir, 'config.yaml'), `serve:\n  dataDir: ${JSON.stringify(otherDir)}\n`);
         for (const dir of [envDir, otherDir]) {
             const store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });

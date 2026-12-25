@@ -4,10 +4,9 @@
  * Electron-free, unit-testable logic for the desktop lifecycle + UX:
  *
  *   - {@link shutdownServer}: the started-vs-attached drain guard. We only ever
- *     shut down a server WE forked; one we merely attached to (e.g. a CLI
- *     `coc serve`) is left running. For a started server we ask the forked child
- *     (or, behind the Rust front, the server through coc-server's stdin) to
- *     `close({ drain: true })` and wait for it to exit, force-killing
+ *     shut down a server WE started; one we merely attached to (e.g. a CLI
+ *     `coc serve`) is left running. For a started server we ask the server,
+ *     through coc-server's stdin, to `close({ drain: true })` and wait for it to exit, force-killing
  *     if the drain overruns so quit can never hang.
  *   - {@link shouldOpenExternally}: external-link routing — decide whether a
  *     navigation target should open in the system browser instead of the app
@@ -25,7 +24,7 @@ import { ServerHandle } from './server-controller';
  * Outcome of {@link shutdownServer}:
  *   - `noop`     — no server (or no live child) to act on.
  *   - `detached` — attached to an external/CLI server; left running untouched.
- *   - `drained`  — our forked child drained and exited gracefully.
+ *   - `drained`  — our server drained and exited gracefully.
  *   - `killed`   — the child had to be force-killed (drain overran / IPC gone).
  */
 export type ShutdownOutcome = 'noop' | 'detached' | 'drained' | 'killed';
@@ -41,9 +40,8 @@ export interface ShutdownDeps {
 /**
  * Wind down the embedded server on quit, honoring the started-vs-attached guard.
  *
- * Only a server we forked (`handle.started === true`) is shut down: we send the
- * forked child `{ type: 'shutdown', drain: true }`, which makes it call
- * `server.close({ drain: true })` and exit. A server we merely attached to is
+ * Only a server we started (`handle.started === true`) is shut down: we ask it to
+ * drain, which makes it call `server.close({ drain: true })` and exit. A server we merely attached to is
  * left alone (`detached`). Resolves once it is safe to quit.
  */
 export function shutdownServer(
@@ -97,12 +95,7 @@ export function shutdownServer(
         }, timeoutMs);
 
         try {
-            // Behind the Rust front the request goes over its stdin, else over IPC.
-            if (handle.requestShutdown) {
-                handle.requestShutdown(true);
-            } else {
-                child.send({ type: 'shutdown', drain: true });
-            }
+            handle.requestShutdown?.(true);
         } catch {
             // Channel already closed — kill so quit proceeds immediately.
             try {

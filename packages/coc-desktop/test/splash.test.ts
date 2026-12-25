@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { OLD_SERVER_URL, renderSplashHtml, splashDataUrl } from '../src/splash';
+import { renderSplashHtml, splashDataUrl } from '../src/splash';
 
 describe('renderSplashHtml', () => {
     it('shows a spinner and the loading message while booting', () => {
@@ -26,12 +26,6 @@ describe('renderSplashHtml', () => {
         expect(html).not.toContain('class="spinner"');
         expect(html).toContain('CoC failed to start');
         expect(html).toContain('port in use');
-    });
-
-    it('has a button for the old server only when that can help', () => {
-        expect(renderSplashHtml({ phase: 'error', message: 'disk full' })).not.toContain(OLD_SERVER_URL);
-        const html = renderSplashHtml({ phase: 'error', message: 'disk full', oldServer: true });
-        expect(html).toContain(`<a class="button" href="${OLD_SERVER_URL}">Open with the old server</a>`);
     });
 
     it('escapes HTML in injected messages to prevent markup injection', () => {
