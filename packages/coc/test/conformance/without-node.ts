@@ -23,7 +23,7 @@ export function startWithoutNode(dir: string, repo: string, preferences: object 
     writeFakeProgram(path.join(dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
     const entry = path.join(dir, 'entry.cjs');
     fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
-    fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + config);
+    fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + (config.includes('terminal:') ? '' : 'terminal:\n  enabled: false\n') + config);
     fs.writeFileSync(path.join(dir, `data/repos/${repo}/preferences.json`), JSON.stringify(preferences));
     return startRustFront('127.0.0.1', {
         ...everythingInRust(),

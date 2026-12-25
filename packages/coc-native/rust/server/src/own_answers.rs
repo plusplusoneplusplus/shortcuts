@@ -70,6 +70,7 @@ use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
 use crate::turn_context::TurnPlaces;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
@@ -113,7 +114,7 @@ pub struct OwnAnswers {
     build: Build,
     git_roots: Option<GitRoots>,
     pub(crate) queues: Option<OwnQueues>,
-    pub(crate) turn_tools: OwnTurnTools,
+    pub(crate) turn_tools: Arc<OwnTurnTools>,
     /// Usage, upkeep and notifications of the projects.
     pub(crate) care: ProjectCare,
     /// What Node knows of chats besides their records.
@@ -169,14 +170,14 @@ impl OwnAnswers {
             changes.clone(),
             (data_dir.clone(), identity.clone()),
         );
-        let turn_tools = OwnTurnTools::new(
+        let turn_tools = Arc::new(OwnTurnTools::new(
             stores.clone(),
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
             served.clone(),
             sandboxes.clone(),
-        );
+        ));
         let places = TurnPlaces::new(&stores, &data_dir, changes.clone());
         let queues = OwnQueues::new(&stores, &data_dir, queues);
         Ok(Self {
@@ -192,7 +193,6 @@ impl OwnAnswers {
             questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
             care: ProjectCare::new(turn_tools.projects.clone()),
-            turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
@@ -208,10 +208,17 @@ impl OwnAnswers {
             peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
             phones: OwnPhones::new(&stores, identity.clone()),
-            canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
+            canvases: OwnCanvases::new(
+                &stores,
+                providers.clone(),
+                turn_tools.clone(),
+                data_dir.clone(),
+                dist,
+            ),
             mcp_servers: OwnMcpServers::new(&stores, providers.clone(), served.clone(), &data_dir),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
+            turn_tools,
             providers,
             identity,
             restart: Notify::new(),
@@ -406,6 +413,8 @@ impl OwnAnswers {
             "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
+            "kusto-run" => self.turn_tools.kusto_run(body).await,
+            "terminal-launch" => self.default_agent(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
             "agent-launch" => Ok(self.providers.agent_launch(body)),
@@ -732,6 +741,19 @@ impl OwnAnswers {
             }
         }
         Some(answer)
+    }
+
+    /// `terminal-launch`: the agent of a new terminal, and this process's folder.
+    fn default_agent(&self) -> Result<Value, String> {
+        let config = self.stores.settings.as_ref().and_then(|live| live.snapshot());
+        let config = config.ok_or("the settings are not open here")?.config;
+        if config.prop("features").prop("autoAgentProviderRouting") == Js::Bool(true) {
+            let error = "this CoC server runs without Node, which picking an agent still needs";
+            return Ok(json!({ "error": error }));
+        }
+        let provider = known_provider(&config.prop("defaultProvider")).unwrap_or("copilot");
+        let folder = std::env::current_dir().map_err(|error| error.to_string())?;
+        Ok(json!({ "known": { "provider": provider, "folder": folder } }))
     }
 
     /// The models of a new chat's provider, or null when they aren't known or
