@@ -347,9 +347,11 @@ describe('Queue Handler — canonical enqueue image forwarding', () => {
         removeDirSafe(dataDir);
     });
 
+    // The queue stays paused, as in the suites above: a started queue can take
+    // the task out of `queued` before the list below reads it (Windows, Dec 25).
     async function startServer(): Promise<ExecutionServer> {
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
+        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, queue: { autoStart: false } });
         return server;
     }
 
