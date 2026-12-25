@@ -4,7 +4,8 @@
 //!
 //! It is `coc` when it is started under that name, by a link or as a copy, or
 //! as `coc-server coc -- <words>`. coc's files are those of the repository or
-//! the `node_modules` folder it is in, or what `COC_SERVER_ENTRY` names.
+//! the `node_modules` folder it is in, those of the server archive it is at the
+//! top of, or what `COC_SERVER_ENTRY` names.
 
 use std::ffi::OsStr;
 use std::path::Path;
