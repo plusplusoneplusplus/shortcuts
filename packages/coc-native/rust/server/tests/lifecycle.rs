@@ -418,22 +418,18 @@ fn takes_other_servers_events_without_node() {
     assert!(!body.contains("without Node"), "{body}");
 }
 
-/// What follows a turn is this process's when nobody else could do it, once
-/// the parts it needs are here.
+/// What follows a turn is this process's as soon as the parts it needs are.
 #[test]
 fn does_what_follows_a_turn_without_node() {
     let after = "COC_STORE_OWNER_TURN_AFTER";
-    let needs = ["QUEUE", "CHAT_DELIVERY", "CHAT_TIMERS", "PR_WATCHES"]
-        .map(|store| format!("COC_STORE_OWNER_{store}"));
     let left = |env: &[(&str, &str)]| {
         let front = Front::without_node(&[], env);
         front.line("[coc-server]   - what these leave to Node: ")
     };
-    let mut env: Vec<(&str, &str)> = needs.iter().map(|name| (name.as_str(), "server")).collect();
-    assert!(!left(&env).contains(after));
-    env.push((after, "node"));
-    assert!(left(&env).contains(after), "somebody keeps it off");
-    assert!(left(&[]).contains(after), "what it needs is not here");
+    assert!(!left(&[]).contains(after));
+    assert!(left(&[(after, "node")]).contains(after), "somebody keeps it off");
+    let delivery = "COC_STORE_OWNER_CHAT_DELIVERY";
+    assert!(left(&[(delivery, "node")]).contains(after), "what it needs is not here");
 }
 
 /// The settings say whether `/mcp` is on, and `--mcp` has it on whatever they say.
