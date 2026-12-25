@@ -384,7 +384,7 @@ fn runs_without_node_and_says_what_is_missing() {
     let port = front.port();
     front.line("[coc-server] ready, without Node");
     let left = front.line("[coc-server] missing is what these leave to Node: ");
-    assert!(left.contains("COC_STORE_OWNER_WHATSAPP"), "{left}");
+    assert!(left.contains("COC_STORE_OWNER_PAIRINGS"), "{left}");
     // Nobody set these either: they are coc-server's by default.
     for switch in coc_server::owner_defaults::switches(true) {
         assert!(!left.split(", ").any(|name| name == switch), "{switch}: {left}");
@@ -400,12 +400,11 @@ fn runs_without_node_and_says_what_is_missing() {
     assert!(body.contains("runs without Node, which POST /some/page still needs"), "{body}");
     assert_eq!(front.line("[coc-server] missing without Node: POST /some/page"), "");
 
-    let (status, body) =
-        post_json(localhost, port, "/rpc/coc.v1.MessagingService/ListConversations", "{}");
+    let method = "coc.v1.ServerService/ListDevices";
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), "{}");
     assert_eq!(status, 501);
     assert!(body.contains(r#""code":"unimplemented""#), "{body}");
-    let apps = "messages in Slack, Telegram, Teams and WhatsApp aren't available yet";
-    assert!(body.contains(apps), "{body}");
+    assert!(body.contains(&format!("runs without Node, which {method} still needs")), "{body}");
 }
 
 /// Other CoC servers reach this one without Node: the event channel opens at
@@ -537,9 +536,6 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
             ("COC_STORE_OWNER_SCHEDULES", "server"),
             ("COC_STORE_OWNER_CANVAS_EXTENSIONS", "server"),
-            // For the request below that still needs Node: Slack's chats are left out.
-            ("COC_STORE_OWNER_TEAMS_CHATS", "server"),
-            ("COC_SERVICE_OWNER_MESSAGING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
@@ -643,12 +639,11 @@ fn opens_its_data_folder_without_node() {
     assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &1.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 
-    // An answered call may still have requests that only Node reads.
-    let method = "coc.v1.MessagingService/ListConversations";
-    let of_slack = r#"{"provider":"MESSAGING_PROVIDER_SLACK"}"#;
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), of_slack);
+    // A call that only Node answers says so.
+    let method = "coc.v1.ServerService/ListDevices";
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), "{}");
     assert_eq!(status, 501, "{body}");
-    assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
+    assert!(body.contains(&format!("{method} still needs")), "{body}");
 
     // What this server asks itself is not for its clients.
     for path in ["query/data-dir", "stream/changes"] {

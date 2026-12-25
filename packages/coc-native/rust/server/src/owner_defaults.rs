@@ -53,6 +53,11 @@ const STORES: &[StoreId] = &[
     StoreId::McpClient,
     StoreId::PageSockets,
     StoreId::ServerBrowser,
+    StoreId::TeamsConnection,
+    StoreId::TeamsChats,
+    StoreId::Whatsapp,
+    StoreId::AccountChats,
+    StoreId::Messaging,
 ];
 const SERVICES: &[&str] = &[
     "SettingService",
@@ -68,23 +73,15 @@ const SERVICES: &[&str] = &[
     "EventService",
     "ExtensionService",
     "PullRequestService",
+    "MessagingService",
 ];
 /// The agents whose chat turns run here.
 const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot];
 
 /// What stays off without a Node server too, until it was tried with real
-/// accounts and phones: the chat apps, the ways in for phones, and Freehand.
-const LEFT_OUT: &[&str] = &[
-    "COC_STORE_OWNER_MESSAGING",
-    "COC_STORE_OWNER_WHATSAPP",
-    "COC_STORE_OWNER_TEAMS_CONNECTION",
-    "COC_STORE_OWNER_TEAMS_CHATS",
-    "COC_STORE_OWNER_ACCOUNT_CHATS",
-    "COC_STORE_OWNER_PAIRINGS",
-    "COC_STORE_OWNER_PHONE_PORTS",
-    "COC_SERVICE_OWNER_MESSAGING_SERVICE",
-    "COC_TURN_OWNER_ACP",
-];
+/// phones and agents: the ways in for phones, and Freehand.
+const LEFT_OUT: &[&str] =
+    &["COC_STORE_OWNER_PAIRINGS", "COC_STORE_OWNER_PHONE_PORTS", "COC_TURN_OWNER_ACP"];
 
 /// The switch of every default.
 pub fn switches(without_node: bool) -> Vec<String> {
