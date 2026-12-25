@@ -38,4 +38,4 @@ jobs:
         run: |
           COC_SERVER_BIN=$(cygpath -wa "$(ls ../coc-native/coc-server.*.exe)")
           export COC_SERVER_BIN
-          npx vitest run test/conformance/rust-front-own- --reporter=verbose
+          npx vitest run test/conformance/rust-front-own- --reporter=verbose; for i in 1 2 3; do npx vitest run test/conformance/rust-front-own-{import,questions,schedules}.conf --reporter=verbose || exit 1; done
