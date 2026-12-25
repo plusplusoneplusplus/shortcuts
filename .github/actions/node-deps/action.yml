@@ -32,7 +32,7 @@ runs:
         path: |
           node_modules
           packages/*/node_modules
-        key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-node-modules-${{ runner.os == 'Linux' && 'glibc-' || '' }}${{ hashFiles('package-lock.json') }}
 
     - if: steps.cache.outputs.cache-hit != 'true' && inputs.before-install != ''
       shell: bash
@@ -41,6 +41,22 @@ runs:
     - if: steps.cache.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci
+
+    # npm installs both the glibc and the musl builds of the agent CLIs on
+    # Linux (their packages don't name a libc): ~990 MB, ~280 MB of the cached
+    # copy once compressed. Every Linux job here runs on glibc (Ubuntu, Debian
+    # bookworm, Playwright's noble image), which loads the glibc build, so the
+    # musl ones only crowd main's Rust caches out of the 10 GB budget. The key
+    # says "glibc" so the copy saved before this step is never restored.
+    - if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+      name: Drop musl-only packages
+      shell: bash
+      run: |
+        if ls /lib/ld-musl-* >/dev/null 2>&1; then
+          echo "::error::This runner uses musl libc, and node-deps drops the musl builds of the npm packages. Keep them on musl runners."
+          exit 1
+        fi
+        find node_modules packages/*/node_modules -mindepth 1 -maxdepth 2 -type d \( -name '*linuxmusl-*' -o -name '*-linux-*-musl' \) -prune -print -exec rm -rf {} +
 
     - if: steps.cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
       uses: actions/cache/save@v5

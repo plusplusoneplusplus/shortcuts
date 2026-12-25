@@ -263,8 +263,12 @@ async fn copilots_cli_lists_the_tools_with_its_sign_in() {
         ..Launch::default()
     };
     let ask = async |name: &str| {
-        connect_with_copilot(Ok(launch.clone()), &defined(name, dir.path()), &["other".into()])
-            .await
+        connect_with_copilot(
+            Ok(Place::Here(launch.clone())),
+            &defined(name, dir.path()),
+            &["other".into()],
+        )
+        .await
     };
     for (name, kind) in [("mine", "auth"), ("off", "disabled"), ("broken", "connection")] {
         let (why, found) = ask(name).await.unwrap_err();
@@ -281,8 +285,79 @@ async fn copilots_cli_lists_the_tools_with_its_sign_in() {
     assert_eq!(log.matches("runtime.shutdown").count(), 4, "every CLI was ended: {log}");
 
     let gone = Launch { command: "/no/such/copilot".into(), ..Launch::default() };
-    let failed = connect_with_copilot(Ok(gone), &defined("mine", dir.path()), &[]).await;
+    let failed =
+        connect_with_copilot(Ok(Place::Here(gone)), &defined("mine", dir.path()), &[]).await;
     assert_eq!(failed, Err(unreachable_in_copilot()));
+}
+
+/// A sandbox in WSL, which a script plays: its own CLI is asked, with paths and
+/// servers as they are there.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn copilots_cli_in_wsl_lists_the_tools_of_a_sandbox_there() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let Some(node) = node() else { return eprintln!("skipped: node not found") };
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let program = |name: &str, text: String| {
+        std::fs::create_dir_all(dir.path().join(name).parent().unwrap()).unwrap();
+        std::fs::write(path(name), text).unwrap();
+        std::fs::set_permissions(path(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    program("wsl.exe", include_str!("../../tests/common/wsl.sh").replace("<root>", &path("")));
+    let cli =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/copilot/fake-cli.cjs");
+    program(
+        "home/.coc/agents/github-copilot-sdk-linux-x64@1.0.0/prebuilds/linux-x64/copilot-runtime",
+        format!(
+            "#!/bin/sh\nexport FAKE_COPILOT_LOG='{}' FAKE_LOG_PARAMS=1 FAKE_COPILOT_SIGNED_IN=/\n\
+             pwd > '{}'\nexec '{node}' '{}' \"$@\"\n",
+            path("log"),
+            path("cwd"),
+            cli.display()
+        ),
+    );
+    for folder in ["app", "windows"] {
+        std::fs::create_dir(path(folder)).unwrap();
+    }
+    let env = HashMap::from([
+        ("PATH".to_owned(), std::env::var("PATH").unwrap()),
+        ("GH_TOKEN".to_owned(), "made-up".to_owned()),
+        ("SystemRoot".to_owned(), r"C:\Windows".to_owned()),
+    ]);
+    let agents = WslAgents::new(crate::wsl_agent::WslSettings {
+        program: Some(path("wsl.exe")),
+        bridge: "/none".into(),
+        home: path("windows").into(),
+        env: env.clone(),
+    });
+    // As Windows names the folder.
+    let root = format!(r"\\wsl$\Test{}", path("app").replace('/', "\\"));
+    let ask = async |url: &str| {
+        let version = async { Ok(Some("1.0.0".to_owned())) };
+        let wsl = agents.find_with("copilot", &root, version).await.unwrap().unwrap();
+        let settings = CliSettings {
+            start_dir: "/none".into(),
+            program: None,
+            home: path("windows").into(),
+            env: env.clone(),
+        };
+        let mut server = defined("mine", Path::new(&root));
+        server.config.set("url", Js::str(url));
+        connect_with_copilot(Ok(Place::Wsl(settings, wsl)), &server, &[]).await
+    };
+
+    let found = ask("https://x.example/mcp").await.unwrap();
+    assert_eq!(found["tools"][0]["name"], "find");
+    assert_eq!(std::fs::read_to_string(path("cwd")).unwrap().trim(), path("app"));
+    let log = std::fs::read_to_string(path("log")).unwrap();
+    assert!(log.contains(&format!(r#""workingDirectory":"{}""#, path("app"))), "{log}");
+    assert_eq!(log.matches("runtime.shutdown").count(), 1, "the CLI was ended: {log}");
+
+    // Nothing listens there in WSL.
+    let (why, _) = ask("http://127.0.0.1:1/mcp").await.unwrap_err();
+    assert!(why.contains("without mirrored networking"), "{why}");
 }
 
 #[tokio::test]

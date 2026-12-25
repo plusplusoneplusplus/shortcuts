@@ -13,11 +13,12 @@ use std::time::Duration;
 
 use coc_native_core::codex::client::{CodexClient, CLIENT_CLOSED};
 use coc_native_core::codex::CodexAppServerSpawnOptions;
-use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, WarmScopes};
+use coc_native_core::warm_scopes::{AcquirePath, ReleaseAction, StatusChange, WarmScopes};
 use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use crate::warmth::Warmth;
 use crate::wsl_agent::WslAgent;
 
 /// Node's default idle lifetime of a warm client.
@@ -47,6 +48,7 @@ struct Warm {
 struct Inner {
     warm: Mutex<Warm>,
     began: Instant,
+    warmth: Warmth,
 }
 
 /// The Codex processes of this process's turns.
@@ -91,7 +93,7 @@ async fn connect(
 }
 
 impl CodexClients {
-    pub fn new(ttl_ms: f64, max_pinned: f64) -> Self {
+    pub fn new(ttl_ms: f64, max_pinned: f64, warmth: Warmth) -> Self {
         Self(Arc::new(Inner {
             warm: Mutex::new(Warm {
                 scopes: WarmScopes::new(ttl_ms, max_pinned),
@@ -99,7 +101,13 @@ impl CodexClients {
                 timer: None,
             }),
             began: Instant::now(),
+            warmth,
         }))
+    }
+
+    /// Under the lock, so that changes are told in their order.
+    fn tell(&self, changes: Vec<StatusChange>) {
+        self.0.warmth.tell("codex", changes);
     }
 
     fn now(&self) -> f64 {
@@ -131,7 +139,8 @@ impl CodexClients {
         }
         let (generation, path, start) = {
             let mut warm = lock(&self.0.warm);
-            let (generation, path, _) = warm.scopes.acquire(key, pin, self.now());
+            let (generation, path, changes) = warm.scopes.acquire(key, pin, self.now());
+            self.tell(changes);
             let entry = warm.starts.entry(key.to_owned()).or_default();
             if entry.0 != generation {
                 *entry = (generation, spawn.prefix_args.clone(), Start::default());
@@ -151,9 +160,9 @@ impl CodexClients {
             }
             Err(message) => {
                 if path == AcquirePath::Cold {
-                    warm.scopes.cold_failed(key, generation);
+                    self.tell(warm.scopes.cold_failed(key, generation));
                 } else {
-                    warm.scopes.attach_failed(key, generation);
+                    self.tell(warm.scopes.attach_failed(key, generation));
                 }
                 if !warm.scopes.has(key) {
                     warm.starts.remove(key);
@@ -177,7 +186,8 @@ impl CodexClients {
     pub async fn evict(&self, key: &str) {
         let start = {
             let mut warm = lock(&self.0.warm);
-            let (generation, _) = warm.scopes.evict(key);
+            let (generation, changes) = warm.scopes.evict(key);
+            self.tell(changes);
             let start = generation.and_then(|_| warm.starts.remove(key));
             self.schedule(&mut warm);
             start
@@ -243,7 +253,8 @@ impl Lease {
         let Some(key) = self.key else { return close(self.process).await };
         let action = {
             let mut warm = lock(&self.clients.0.warm);
-            let (action, _) = warm.scopes.release(&key, keep, self.clients.now());
+            let (action, changes) = warm.scopes.release(&key, keep, self.clients.now());
+            self.clients.tell(changes);
             self.clients.schedule(&mut warm);
             action
         };

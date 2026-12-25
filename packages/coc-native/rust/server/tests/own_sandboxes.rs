@@ -7,6 +7,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use coc_api::v1::peer_service_stream_response::Item;
+use coc_api::v1::PeerServiceStreamRequest;
 use coc_base::store_owner::StoreOwners;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
@@ -20,7 +22,7 @@ use serde_json::{json, Value};
 const AT: &str = "2026-01-01T00:00:00.000Z";
 
 struct Setup {
-    own: OwnAnswers,
+    own: Arc<OwnAnswers>,
     stores: Stores,
     dir: tempfile::TempDir,
 }
@@ -43,7 +45,7 @@ fn setup(config: Value) -> Setup {
         dir.path(),
         Default::default(),
     );
-    let server = Setup { own: own.unwrap(), stores, dir };
+    let server = Setup { own: Arc::new(own.unwrap()), stores, dir };
     server.put(&server.record("ready"));
     server
 }
@@ -217,6 +219,7 @@ async fn an_ended_turn_leaves_its_pull_request_on_the_sandbox() {
     server.stores.sandboxes.as_ref().unwrap().connect(node);
     let recovered = server.ask("sandbox-recovered", json!({})).await.unwrap();
     assert_eq!(recovered, json!({ "host": true }));
+    server.own.begin().await;
 
     let url = "https://github.com/acme/app/pull/7";
     let opened = json!([{ "type": "tool-complete", "timestamp": AT, "toolCall": {
@@ -243,6 +246,45 @@ async fn an_ended_turn_leaves_its_pull_request_on_the_sandbox() {
     };
     tokio::time::timeout(Duration::from_secs(20), noted).await.expect("noted");
     assert_eq!(stored()["url"], url);
+}
+
+#[tokio::test]
+async fn the_server_that_a_sandbox_was_made_for_hears_of_its_chats() {
+    let server = setup(json!({}));
+    let links = server.stores.peer_channel.clone().unwrap();
+    links.open_at("here", None, None).unwrap();
+    let mut record = server.record("ready");
+    record["origin"] = json!({ "server": "there", "project": "group-1" });
+    server.put(&record);
+    // A sandbox of a project here.
+    record["id"] = json!("sb2");
+    record["workspaceId"] = json!("sandbox-sb2");
+    record["local"] = json!(true);
+    server.records().put("_server", "sb2", &record.to_string(), 0).unwrap();
+    server.own.begin().await;
+
+    let (to, mut items) = tokio::sync::mpsc::channel(16);
+    let request = PeerServiceStreamRequest { peer: "there".into(), ..Default::default() };
+    tokio::spawn(async move { links.stream(request, to).await });
+    let mut told = async || loop {
+        let item = tokio::time::timeout(Duration::from_secs(3), items.recv()).await.ok()?;
+        if let Some(Item::Event(event)) = item?.item {
+            return Some(event.r#type);
+        }
+    };
+    server.chat("mine", "sandbox-sb2", "running", json!([]));
+    server.chat("elsewhere", "ws", "running", json!([]));
+    for chat in ["mine", "elsewhere"] {
+        server.own.hear("chat-changed", &json!({ "chatId": chat })).await;
+    }
+    assert_eq!(told().await, None);
+
+    server.chat("theirs", "sandbox-sb1", "running", json!([]));
+    for _ in 0..3 {
+        server.own.hear("chat-changed", &json!({ "chatId": "theirs" })).await;
+    }
+    assert_eq!(told().await.as_deref(), Some("sandboxes.changed"));
+    assert_eq!(told().await, None);
 }
 
 #[tokio::test]

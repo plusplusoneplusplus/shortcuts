@@ -288,12 +288,15 @@ message GetFileRequest {
 
 message GetFileResponse {
   File file = 1;
-  // UTF-8 text, or base64 when binary is set.
+  // UTF-8 text, or base64 when binary is set. When invalid_utf8 is set, this
+  // is a lossy display value and must not be written back.
   string content = 2;
   bool binary = 3;
   string mime_type = 4;
   // Views other than CONTENT.
   FilePreview preview = 5;
+  // The file is not valid UTF-8 text and must not be edited as text.
+  bool invalid_utf8 = 6;
 }
 
 message CreateFileRequest {

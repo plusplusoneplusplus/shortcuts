@@ -365,8 +365,9 @@ impl RemoteServers {
         servers.iter().map(|server| to_value(&self.decorate(server))).collect()
     }
 
-    /// The servers with their connections. Starts a probe of those not probed
-    /// lately, whose news follows as an event.
+    /// The servers with their connections. Checks those online that were not
+    /// checked lately, whose news follows as an event. It connects nothing: one
+    /// that was lost meanwhile waits for its connector's retry.
     pub(crate) fn list(&self) -> Vec<Js> {
         let servers = self.records().clone();
         let listed = servers.iter().map(|server| self.decorate(server)).collect();
@@ -379,7 +380,8 @@ impl RemoteServers {
             }
             let servers = self.clone();
             tokio::spawn(async move {
-                servers.probe(&server, true).await;
+                let probe = servers.runtime().begin_probe(&id);
+                servers.check(&server, probe, true).await;
                 servers.runtime().listed_probe_done(&id);
             });
         }
@@ -430,9 +432,14 @@ impl RemoteServers {
     /// Connects the server and asks it how it is. `announce` is for probes
     /// whose caller does not report the change itself.
     async fn probe(&self, server: &Js, announce: bool) -> Js {
-        let (id, kind) = (text(server, "id"), text(server, "kind"));
-        let probe = self.runtime().begin_probe(&id);
+        let probe = self.runtime().begin_probe(&text(server, "id"));
         self.connect_managed(server).await;
+        self.check(server, probe, announce).await
+    }
+
+    /// Asks the server how it is, over the connection it has.
+    async fn check(&self, server: &Js, probe: u64, announce: bool) -> Js {
+        let (id, kind) = (text(server, "id"), text(server, "kind"));
         let runtime = self.runtime_of(server);
         let adopted = self.adopted_ssh(&id);
         let base_url =

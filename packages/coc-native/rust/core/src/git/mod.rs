@@ -123,6 +123,9 @@ pub struct GitError {
     /// Trimmed stderr. Empty for a spawn failure, matching what Node's
     /// `execFile` left on an `ENOENT` error object.
     pub stderr: String,
+    /// What an exiting command printed, for callers that need it; not part
+    /// of the message.
+    pub stdout: String,
 }
 
 impl std::fmt::Display for GitError {
@@ -145,7 +148,12 @@ impl GitError {
     }
 
     fn new(kind: GitErrorKind, args: &[String], stderr: impl Into<String>) -> Self {
-        Self { kind, args: args.to_vec(), stderr: stderr.into().trim().to_string() }
+        Self {
+            kind,
+            args: args.to_vec(),
+            stderr: stderr.into().trim().to_string(),
+            stdout: String::new(),
+        }
     }
 }
 
@@ -472,7 +480,11 @@ fn run_command_bytes(
         {
             Ok(stdout.bytes)
         }
-        Ok(status) => Err(GitError::new(GitErrorKind::Exit(status.code()), args, stderr_text)),
+        Ok(status) => {
+            let mut error = GitError::new(GitErrorKind::Exit(status.code()), args, stderr_text);
+            error.stdout = String::from_utf8_lossy(&stdout.bytes).into_owned();
+            Err(error)
+        }
         Err(_) => Err(GitError::new(GitErrorKind::Spawn, args, stderr_text)),
     }
 }

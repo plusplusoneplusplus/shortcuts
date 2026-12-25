@@ -151,6 +151,11 @@ export async function patchProcess(baseURL: string, id: string, fields: Record<s
     await patchProcessRecord(storeFor(baseURL), id, fields);
 }
 
+/** The agent's own id of a chat's session. */
+export async function sessionOf(baseURL: string, id: string): Promise<string | undefined> {
+    return (await storeFor(baseURL).getProcess(id))?.sdkSessionId;
+}
+
 /** Seed multiple processes. Returns array of created processes. */
 export async function seedProcesses(
     baseURL: string,

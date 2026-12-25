@@ -22,6 +22,7 @@ import { E2E_SERVER_CONFIG_YAML } from './e2e-server-config';
 import { safeRmSync } from '../../helpers/safe-rm';
 import { registerSeedStore } from './seed';
 import { startE2EFront } from './rust-front';
+import { startServerWithoutNode, WITHOUT_NODE } from './without-node';
 export { safeRmSync } from '../../helpers/safe-rm';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
@@ -116,6 +117,40 @@ export async function patchApiResponses(page: Page): Promise<void> {
     });
 }
 
+/** `store`, which tells the server at `url` of a chat that a test writes past it. */
+function tellingStore(url: string, store: SqliteProcessStore): SqliteProcessStore {
+    // A chat with news is unread, and the pages hear of it.
+    const tell = (id: string) => fetch(`${url}/rpc/coc.v1.ChatService/UpdateChat`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat: { id, unread: true }, updateMask: 'unread' }),
+    });
+    const [add, update] = [store.addProcess.bind(store), store.updateProcess.bind(store)];
+    store.addProcess = async process => { await add(process); await tell(process.id); };
+    store.updateProcess = async (id, ...change) => { await update(id, ...change); await tell(id); };
+    return store;
+}
+
+/** The fixture's server for COC_E2E_WITHOUT_NODE: the tests seed its database file from here. */
+async function useServerWithoutNode(
+    tmpDir: string,
+    mocks: Pick<ServerFixture, 'slackApiUrl' | 'telegramMockAddress'>,
+    use: (context: ServerContext) => Promise<void>,
+): Promise<void> {
+    const mockAI = createE2EMockSDKService();
+    const running = await startServerWithoutNode(tmpDir, mockAI, {
+        ...mocks.slackApiUrl && { COC_TEST_SLACK_API: mocks.slackApiUrl },
+        ...mocks.telegramMockAddress && { COC_TEST_TELEGRAM: mocks.telegramMockAddress },
+    });
+    const store = tellingStore(running.url, new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') }));
+    let closed: Promise<void> | undefined;
+    const server = { url: running.url, store, close: () => closed ??= running.close() } as unknown as ExecutionServer;
+    const unregisterSeedStore = registerSeedStore(running.url, store);
+    await use({ server, mockAI, tmpDir });
+    unregisterSeedStore();
+    await server.close();
+    store.close();
+    safeRmSync(tmpDir);
+}
+
 export const test = base.extend<ServerFixture & { _context: ServerContext }>({
     slackApiUrl: [undefined, { option: true }],
     telegramMockAddress: [undefined, { option: true }],
@@ -141,6 +176,12 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
                 },
             }),
         );
+
+        if (WITHOUT_NODE) {
+            fs.writeFileSync(path.join(tmpDir, 'config.yaml'), E2E_SERVER_CONFIG_YAML);
+            await useServerWithoutNode(tmpDir, { slackApiUrl, telegramMockAddress }, use);
+            return;
+        }
 
         const front = await startE2EFront(tmpDir);
         const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
@@ -213,6 +254,9 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
         await page.addInitScript(() => { (globalThis as { __COC_RPC_WS__?: boolean }).__COC_RPC_WS__ = false; });
         await patchApiResponses(page);
         await use(page);
+        // The server closes next, before the page: a faked call that is still
+        // asking it would fail a test that has passed.
+        if (!page.isClosed()) {await page.unrouteAll({ behavior: 'ignoreErrors' });}
     },
 });
 

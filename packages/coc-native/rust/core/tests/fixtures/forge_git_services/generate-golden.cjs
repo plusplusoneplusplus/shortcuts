@@ -77,6 +77,7 @@ const STEPS = [
     { op: 'wt.getCommitContext', repo: 'plain', input: {} },
     { op: 'wt.commitChanges', repo: 'plain', input: { message: 'x' } },
     { op: 'wt.getFileDiff', repo: 'plain', input: { filePath: '{{path:plain}}/x', staged: false } },
+    // Rust deliberately reports this failed status read instead of the old success.
     { op: 'wt.discardAll', repo: 'plain', input: {} },
     { op: 'wt.stageFile', repo: 'plain', input: { filePath: '{{path:plain}}/x' } },
 
