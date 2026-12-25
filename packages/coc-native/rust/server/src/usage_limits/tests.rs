@@ -121,6 +121,28 @@ async fn a_chat_that_hit_a_limit_tries_again_when_it_resets() {
     assert_eq!(server.message(&third).status, "cancelled");
 }
 
+/// Asking the provider when its limit resets takes a while.
+#[tokio::test]
+async fn a_chat_that_goes_on_while_its_next_try_is_planned_gets_none() {
+    let server = Server::new(CRON);
+    server.failed_chat(LIMIT);
+    let limits = &server.limits.0;
+    for status in ["running", "completed", "failed"] {
+        server.fails("2026-01-01T00:01:00.000Z", LIMIT);
+        let failure = limits.follow("chat").await.unwrap().unwrap();
+        server.set(vec![
+            ("status", Js::str(status)),
+            ("endTime", Js::str("2026-01-01T00:02:00.000Z")),
+        ]);
+        limits.plan("chat", &failure).await.unwrap();
+        limits.planning().clear();
+        let head = limits.plans.head("chat").await.unwrap().unwrap();
+        assert_eq!(limits.plans.of(&head), None, "{status}");
+        let left = cron::wakeups_by_process(&server.database(), "chat").unwrap();
+        assert!(left.is_empty(), "{status}");
+    }
+}
+
 #[tokio::test]
 async fn another_failure_or_a_cancel_ends_the_tries() {
     let server = Server::new(CRON);

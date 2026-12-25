@@ -192,8 +192,7 @@ impl RestartRecovery {
             return Ok(false);
         }
         self.plans.cancel_message(&plan).await?;
-        self.plans.make(timers, chat, plan, 0.0).await?;
-        Ok(true)
+        self.plans.make(timers, chat, &head, plan, 0.0).await
     }
 
     /// Don't continue `chat`; false when it has no plan to.
@@ -255,8 +254,7 @@ impl RestartRecovery {
             ("interruptedAt", Js::str(iso_from_millis(now as i64))),
             ("attempt", Js::Num(attempt)),
         ]);
-        self.plans.make(timers, chat, plan, CONTINUE_AFTER_MS).await?;
-        Ok(true)
+        self.plans.make(timers, chat, &head, plan, CONTINUE_AFTER_MS).await
     }
 
     /// The plan of an earlier start, whose message must not go beside the new

@@ -285,15 +285,32 @@ impl ChatTimers {
     }
 
     /// Add a wake-up that is due in `delay_ms`.
-    pub async fn add_wakeup(&self, mut wakeup: WakeupRecord, delay_ms: f64) -> Result<(), String> {
+    pub async fn add_wakeup(&self, wakeup: WakeupRecord, delay_ms: f64) -> Result<(), String> {
+        self.add_wakeup_when(wakeup, delay_ms, |_| Ok(true)).await.map(drop)
+    }
+
+    /// Add it if `store`, in the same transaction, says so; whether it did.
+    pub async fn add_wakeup_when(
+        &self,
+        mut wakeup: WakeupRecord,
+        delay_ms: f64,
+        store: impl FnOnce(&Database) -> Result<bool, Error> + Send + 'static,
+    ) -> Result<bool, String> {
         (wakeup.created_at, wakeup.fires_at) = wakeup_times(now_ms(), delay_ms)?;
         let id = wakeup.id.clone();
         let add = move |database: &Database| {
             cron::ensure_wakeups_table(database)?;
-            cron::insert_wakeup(database, &wakeup)
+            let stored = store(database)?;
+            if stored {
+                cron::insert_wakeup(database, &wakeup)?;
+            }
+            Ok(stored)
         };
-        self.0.chats.transaction(add).await?;
-        self.changed(Timer::Wakeup(id)).await
+        let added = self.0.chats.transaction(add).await?;
+        if added {
+            self.changed(Timer::Wakeup(id)).await?;
+        }
+        Ok(added)
     }
 
     pub async fn cron(&self, id: String) -> Result<Option<CronRecord>, String> {
