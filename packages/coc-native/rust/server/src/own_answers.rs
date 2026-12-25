@@ -69,6 +69,7 @@ use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
 use crate::turn_context::TurnPlaces;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
@@ -395,6 +396,8 @@ impl OwnAnswers {
             "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
+            "kusto-run" => self.turn_tools.kusto_run(body).await,
+            "terminal-launch" => self.default_agent(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
             "agent-launch" => Ok(self.providers.agent_launch(body)),
@@ -718,6 +721,19 @@ impl OwnAnswers {
             }
         }
         Some(answer)
+    }
+
+    /// `terminal-launch`: the agent of a new terminal, and this process's folder.
+    fn default_agent(&self) -> Result<Value, String> {
+        let config = self.stores.settings.as_ref().and_then(|live| live.snapshot());
+        let config = config.ok_or("the settings are not open here")?.config;
+        if config.prop("features").prop("autoAgentProviderRouting") == Js::Bool(true) {
+            let error = "this CoC server runs without Node, which picking an agent still needs";
+            return Ok(json!({ "error": error }));
+        }
+        let provider = known_provider(&config.prop("defaultProvider")).unwrap_or("copilot");
+        let folder = std::env::current_dir().map_err(|error| error.to_string())?;
+        Ok(json!({ "known": { "provider": provider, "folder": folder } }))
     }
 
     /// The models of a new chat's provider, or null when they aren't known or
