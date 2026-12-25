@@ -64,10 +64,12 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`Rust front extensio
         expect(fromRust).toEqual(fromNode);
         expect(JSON.stringify(fromRust.body)).toBe(JSON.stringify(fromNode.body));
         expect(read()).toBe(saved);
-        const { status, body: { languageServers, ...error } } = fromRust;
+        const { status, body: { languageServers, details, ...error } } = fromRust;
+        // A detail's encoded bytes hold this machine's paths; what they say is in `debug`.
+        const said = (details as { debug: JsonObject }[] | undefined)?.map(detail => detail.debug);
         // Without what depends on the tools this machine has, and on CoC's presets.
         const { definitions, searchPaths, disabled, warnings } = languageServers ?? {};
-        saves.push(loggedAnswer(JSON.stringify(request), status, JSON.stringify({ ...error, definitions, searchPaths, disabled, warnings }), { [process.execPath]: 'NODE', [ECHO_SERVER]: 'ECHO' }));
+        saves.push(loggedAnswer(JSON.stringify(request), status, JSON.stringify({ ...error, details: said, definitions, searchPaths, disabled, warnings }), { [process.execPath]: 'NODE', [ECHO_SERVER]: 'ECHO' }));
         return fromRust.body;
     }
     async function sessions(check: (sessions: Session[]) => boolean): Promise<Session[]> {

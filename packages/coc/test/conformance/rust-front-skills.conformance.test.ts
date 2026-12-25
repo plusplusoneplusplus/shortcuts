@@ -27,6 +27,8 @@ interface Side { base: string; front: RustFront; store: SqliteProcessStore; byFr
 
 const SKILLS = '.github/skills';
 const COMES_WITH_COC = fs.readdirSync(getBundledSkillsPath());
+/** This checkout, where the bundled skills are: another folder on every machine. */
+const CHECKOUT = path.resolve(__dirname, '../../../..');
 const skillText = (name: string, more = '') => `---\nname: ${name}\ndescription: "Does ${name} é"\nversion: 1.2.0\nvariables: [a, b]\n${more}---\n\n# ${name}\n\nThe body.\n`;
 
 describe.skipIf(why !== undefined)(`Rust front skills${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -130,7 +132,8 @@ esac
         expect(await kept(rust), asked).toEqual(await kept(node));
         const answer = JSON.parse(fromNode.body) as Answer;
         expect(answer.code, asked).toBe(code);
-        log.push(`${asked}\n${JSON.stringify({ ...answer, extensions: answer.extensions?.filter(own), extension: own(answer.extension) ? answer.extension : undefined })}`);
+        const shown = JSON.stringify({ ...answer, extensions: answer.extensions?.filter(own), extension: own(answer.extension) ? answer.extension : undefined });
+        log.push(`${asked}\n${shown.replaceAll(CHECKOUT, '<checkout>')}`);
         return answer;
     }
     const list = async (repoId = '', more: Body = {}) => (await same('listExtensions', { kinds: ['EXTENSION_KIND_SKILL'], repoId, ...more })).extensions ?? [];
