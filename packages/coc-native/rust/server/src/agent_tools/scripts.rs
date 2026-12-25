@@ -130,7 +130,7 @@ struct Calls {
 }
 
 /// An MCP `CallToolResult` as a script gets it.
-fn answer(name: &str, result: &Value) -> Result<ToolAnswer, String> {
+pub(crate) fn answer(name: &str, result: &Value) -> Result<ToolAnswer, String> {
     let text = result["content"][0]["text"].as_str().unwrap_or_default().to_owned();
     if result["isError"] == true {
         return Err(if text.is_empty() { format!("{name} failed") } else { text });

@@ -28,6 +28,7 @@ use std::time::Duration;
 use coc_base::store_owner::StoreId;
 use coc_base::CancellationToken;
 use coc_native_core::mcp_client::{Endpoint, McpScope, ScopeOptions, Server};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -98,6 +99,27 @@ impl From<ServerConfig> for Server {
         };
         Server { name: config.name, endpoint, tools: config.tools }
     }
+}
+
+/// The servers of a chat's MCP settings that are on. One that can't be read is
+/// left out.
+pub(crate) fn servers_of(settings: &Js) -> Vec<Server> {
+    let servers = settings.js_entries().into_iter();
+    let on = servers.filter(|(_, server)| server.prop("enabled") != Js::Bool(false));
+    on.filter_map(|(name, server)| {
+        let kind = match server.prop("type") {
+            _ if server.get("command").is_some() => "stdio",
+            kind if kind == Js::str("sse") => "sse",
+            _ => "http",
+        };
+        let config = server.spread(vec![("name", Js::str(name)), ("type", Js::str(kind))]);
+        let config = serde_json::from_str::<ServerConfig>(&config.stringify()?);
+        config
+            .map(Server::from)
+            .map_err(|error| eprintln!("[coc-server] cannot use the MCP server {name}: {error}"))
+            .ok()
+    })
+    .collect()
 }
 
 #[derive(Deserialize)]
