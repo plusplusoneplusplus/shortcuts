@@ -48,7 +48,7 @@ pub enum Readiness {
 pub const READY_WAIT: Duration = Duration::from_secs(60);
 /// Below Node's default `keepAliveTimeout` (5 s), so a pooled upstream
 /// connection is never reused just as Node closes it.
-const POOL_IDLE: Duration = Duration::from_secs(4);
+pub(crate) const POOL_IDLE: Duration = Duration::from_secs(4);
 
 /// Hop-by-hop headers (RFC 9110 §7.6.1) a proxy never forwards.
 const HOP_BY_HOP: [&str; 8] = [
@@ -190,6 +190,10 @@ async fn handle(
         }
     }
     let caller = Caller { peer, gated: shared.gate.is_some() };
+    let relay = shared.local.get().and_then(|l| l.relay(req.uri(), req.headers(), caller));
+    if let Some(relay) = relay {
+        return relay.answer(req, upgrades).await;
+    }
     if upgrades {
         let local = shared.local.get();
         let here = local.and_then(|l| l.socket(req.uri(), req.headers(), caller).cloned());
@@ -339,7 +343,7 @@ fn full(bytes: Bytes) -> UpstreamBody {
 /// Read and drop the body of a request answered here without Node, up to
 /// 64 KiB. Closing a socket with unread bytes in it resets the connection on
 /// macOS, and the client then loses the answer.
-async fn drain_refused(req: Request<Incoming>) {
+pub(crate) async fn drain_refused(req: Request<Incoming>) {
     const LIMIT: usize = 64 * 1024;
     let declared = req
         .headers()
@@ -453,7 +457,7 @@ async fn wait_ready(mut ready: watch::Receiver<Readiness>) -> Readiness {
     }
 }
 
-fn is_upgrade(headers: &HeaderMap) -> bool {
+pub(crate) fn is_upgrade(headers: &HeaderMap) -> bool {
     headers.contains_key(header::UPGRADE)
         && headers.get_all(header::CONNECTION).iter().any(|value| {
             value.to_str().is_ok_and(|v| {
@@ -483,7 +487,7 @@ pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
     headers.remove(header::UPGRADE);
 }
 
-fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderValue>) {
+pub(crate) fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderValue>) {
     if let Some(protocol) = protocol {
         headers.insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
         headers.insert(header::UPGRADE, protocol);
@@ -546,7 +550,7 @@ pub fn text(body: &'static str) -> ProxyBody {
     full(Bytes::from_static(body.as_bytes()))
 }
 
-fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {
+pub(crate) fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {
     let body = format!("{{\"error\":\"{message}\"}}");
     let mut res = Response::new(Full::new(Bytes::from(body)).map_err(|n| match n {}).boxed());
     *res.status_mut() = status;
