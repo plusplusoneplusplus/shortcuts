@@ -301,6 +301,26 @@ export function withAccount(others: ServiceImpl<typeof MessagingService>, accoun
     };
 }
 
+/**
+ * `service` without the requests about a network that has no chats here:
+ * they are refused, or Teams would answer them with its own.
+ */
+export function refuseOtherNetworks(service: ServiceImpl<typeof MessagingService>): ServiceImpl<typeof MessagingService> {
+    const checked = Object.fromEntries(ACCOUNT_METHODS.map(name => [name,
+        async (req: Parameters<AccountChats['isAbout']>[0], context: HandlerContext) => {
+            const { provider = MessagingProvider.UNSPECIFIED } = req;
+            if (provider !== MessagingProvider.UNSPECIFIED && !Object.values(CHAT_NETWORKS).some(network => network.provider === provider)) {
+                throw new ConnectError('this messaging provider has no chats in CoC', Code.InvalidArgument);
+            }
+            const id = req.conversationId || req.teamId || '';
+            if (networkOf(id) === 'teams' && id.includes('/') && !id.startsWith('channel/')) {
+                throw new ConnectError('the id is of no messaging network that CoC knows', Code.InvalidArgument);
+            }
+            return service[name](req as never, context);
+        }])) as unknown as AccountMethods;
+    return { ...service, ...checked };
+}
+
 type WatchMessages = (req: WatchMessagesRequest, context: HandlerContext) => AsyncIterable<WatchMessagesResponse>;
 
 /** Live events a slow subscriber may fall behind by before it is told to read again instead. */

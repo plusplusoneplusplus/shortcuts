@@ -514,6 +514,8 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
             ("COC_STORE_OWNER_SCHEDULES", "server"),
             ("COC_STORE_OWNER_CANVAS_EXTENSIONS", "server"),
+            // For the request below that still needs Node.
+            ("COC_STORE_OWNER_NOTES_SYNC", "node"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
@@ -619,8 +621,8 @@ fn opens_its_data_folder_without_node() {
 
     // An answered call may still have requests that only Node reads.
     let method = "coc.v1.GitService/Diff";
-    let patch = r#"{"repoId":"ws","formatPatch":{}}"#;
-    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), patch);
+    let of_notes = r#"{"repoId":"ws","notes":true}"#;
+    let (status, body) = post_json(localhost, port, &format!("/rpc/{method}"), of_notes);
     assert_eq!(status, 501, "{body}");
     assert!(body.contains(&format!("some kind of request to {method} still needs")), "{body}");
 

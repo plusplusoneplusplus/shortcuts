@@ -15,7 +15,7 @@ import { liveQueue } from '../messaging/live-queue';
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
 import { imagesOf, imageType, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
-import { withAccount, type AccountChats } from './messaging-accounts';
+import { refuseOtherNetworks, withAccount, type AccountChats } from './messaging-accounts';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -368,7 +368,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         ...createMessagingConnectionRpcs(connections),
         ...(deps instanceof FrontTeamsChats ? deps.methods : { ...channelHandlers(options.channels), ...teamsChatMethods(deps) }),
     };
-    const impl = (options.accounts ?? []).reduce(withAccount, teams);
+    const impl = refuseOtherNetworks((options.accounts ?? []).reduce(withAccount, teams));
     router.service(MessagingService, impl);
     return impl;
 }
