@@ -290,22 +290,21 @@ impl Setup {
 
     /// The text of each message the chat's Codex thread got, in order.
     fn sent(&self) -> Vec<String> {
-        let started = self.log().lines().filter_map(|line| line.strip_prefix("turn/start ")).map(
-            |rest| -> Value {
-                let params = rest.strip_prefix("config ").unwrap_or(rest);
-                serde_json::from_str(params).unwrap()
-            },
-        );
-        let chat = started.filter(|params| {
-            params["threadId"].as_str().is_some_and(|thread| thread.starts_with("thread-"))
-        });
-        let text = |params: Value| -> String {
-            let parts = params["input"].as_array().cloned().unwrap_or_default();
-            let texts: Vec<String> =
-                parts.iter().filter_map(|part| part["text"].as_str()).map(str::to_owned).collect();
-            texts.join(" ")
-        };
-        chat.map(text).collect()
+        let log = self.log();
+        let mut sent = Vec::new();
+        for line in log.lines() {
+            let Some(rest) = line.strip_prefix("turn/start ") else { continue };
+            let params: Value =
+                serde_json::from_str(rest.strip_prefix("config ").unwrap_or(rest)).unwrap();
+            // Not a side thread, such as the one that names the chat.
+            if !params["threadId"].as_str().is_some_and(|thread| thread.starts_with("thread-")) {
+                continue;
+            }
+            let parts = params["input"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let texts: Vec<&str> = parts.iter().filter_map(|part| part["text"].as_str()).collect();
+            sent.push(texts.join(" "));
+        }
+        sent
     }
 
     /// Run the chat's turn and stop it as soon as Codex has it.
