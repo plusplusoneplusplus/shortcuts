@@ -10,6 +10,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use coc_base::store_owner::ONLY_IN_SERVER;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::process::insert_process;
 use coc_native_core::store::schema;
@@ -44,9 +45,12 @@ impl Front {
     }
 
     fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
-        // The fake child opens no part, so all but the chat database stay with it.
+        // The fake child opens no part, so all but the chat database stay with it, where they can.
         let mut kept = coc_server::owner_defaults::switches();
-        kept.retain(|switch| node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE");
+        let ours = |switch: &String| ONLY_IN_SERVER.iter().any(|store| store.env_var() == *switch);
+        kept.retain(|switch| {
+            node != "no-such-node" && switch != "COC_STORE_OWNER_SQLITE" && !ours(switch)
+        });
         let mut child = Command::new(BIN)
             .envs(kept.iter().map(|switch| (switch, "node")))
             .envs(env.iter().copied())

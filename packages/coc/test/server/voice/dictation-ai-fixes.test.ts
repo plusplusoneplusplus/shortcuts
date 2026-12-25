@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { buildDictationFixPrompt } from '@plusplusoneplusplus/coc-native';
 import { DICTATION_AI_TIMEOUT_MS, fixDictationWithAI } from '../../../src/server/voice/dictation-ai-fixes';
 
-// The prompt and edit rules are tested in coc-native (voice-rules.test.ts);
+// The prompt and edit rules are tested in coc-native;
 // this is the AI call around them.
 afterEach(() => { vi.useRealTimers(); });
 

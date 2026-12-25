@@ -1,8 +1,8 @@
 /**
- * Signing in to an MCP server must be the same whoever keeps the sign-ins: this
- * process (default), or coc-server (COC_STORE_OWNER_MCP_SIGN_INS=server). Both
- * read the same config files and ask the scripted Copilot tool; what the tool
- * was told must match too. This test process stands in for the Node server.
+ * Signing in to an MCP server must be the same whoever answers the calls: Node's
+ * ops (`mcp-oauth-ops.ts`) or coc-server, which keeps the sign-ins. Both read
+ * the same config files and ask the scripted Copilot tool; what the tool was
+ * told must match too. This test process stands in for the Node server.
  * Nothing leaves this machine, so no sign-in to Teams starts here: coc-server's
  * is tested with a made-up Microsoft in `rust/server/tests/mcp_sign_ins.rs`.
  */
@@ -14,7 +14,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { createClient, ConnectError, createRouterTransport, type Client } from '@connectrpc/connect';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { InternalChannelClient, McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { createSignIns } from '../helpers/sign-ins';
 import { createCocClient, createCocTransport, ExtensionService, McpAuthStatus, type McpAuthRequest } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CopilotCliClient } from '../../src/agents/copilot-cli/client';
@@ -166,7 +167,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
         await store.registerWorkspace({ id: 'repo', name: 'repo', rootPath: repo });
         const call = <T>(op: string, body: object) => channel.call<T>('mcp_sign_ins', op, body);
         const one = async (entry: Promise<object | null>) => { const known = await entry; return known ? pendingSignIn(known) : undefined; };
-        signIns.node = new McpOauthManager();
+        signIns.node = createSignIns();
         signIns.server = {
             addPending: async input => pendingSignIn(await call<object>('add', input)),
             getPending: id => one(call('get', { id })),

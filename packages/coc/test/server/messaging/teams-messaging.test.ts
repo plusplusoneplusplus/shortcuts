@@ -15,7 +15,8 @@ import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '@plusplusoneplu
 import { getRepoDataPath } from '../../../src/server/paths';
 import { ensureDocumentsTable } from '@plusplusoneplusplus/coc-native';
 import { GraphClient, McpClient, TeamsBot } from '@plusplusoneplusplus/coc-native';
-import { McpOauthManager, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
+import { createSignIns } from '../../helpers/sign-ins';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
 import { getTeamsOAuthCredential, getTeamsMessagingCredential } from '../../../src/server/messaging/teams-native-auth';
 
@@ -1020,7 +1021,7 @@ describe('Teams messaging ops (integration)', () => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-auth-routes-'));
         try {
             const manager = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
-            const oauthManager = new McpOauthManager();
+            const oauthManager = createSignIns();
             const { ops } = createTeamsMessaging({ dataDir: tmpDir, manager, oauthManager });
             expect(ops.startSignIn).toBeDefined();
             const fetch = messagingOpsFetch({ teams: ops });

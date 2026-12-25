@@ -21,7 +21,7 @@ import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
 import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { setServerLogger } from '../../src/server/logging/server-logger';
-import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
+import { capturedLogs, clearCapturedLogs } from '../helpers/captured-logs';
 import { processMessageAttachments } from '@plusplusoneplusplus/coc-native';
 import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
@@ -90,7 +90,7 @@ describe('POST /api/processes/:id/message', () => {
         store = new SqliteProcessStore({ dbPath: ':memory:' });
 
         mockBridge = createMockBridge();
-        clearLogBuffer();
+        clearCapturedLogs();
         setServerLogger(pino({ level: 'info' }, new Writable({ write: (_chunk, _encoding, callback) => callback() })));
 
         const routes: Route[] = [];
@@ -129,7 +129,7 @@ describe('POST /api/processes/:id/message', () => {
             });
             server = undefined;
         }
-        clearLogBuffer();
+        clearCapturedLogs();
         setServerLogger(pino({ level: 'silent' }));
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
@@ -1042,13 +1042,13 @@ describe('POST /api/processes/:id/message', () => {
                 provider: 'codex',
             });
             expect(res.status).toBe(202);
-            expect(getLogHistory({ component: 'provider-switch' })).toContainEqual(expect.objectContaining({
+            expect(capturedLogs({ component: 'provider-switch' })).toContainEqual(expect.objectContaining({
                 action: 'attempt',
                 sourceProvider: 'copilot',
                 targetProvider: 'codex',
                 processId: 'proc-prov-switch',
             }));
-            expect(JSON.stringify(getLogHistory({ component: 'provider-switch' }))).not.toContain('Hello');
+            expect(JSON.stringify(capturedLogs({ component: 'provider-switch' }))).not.toContain('Hello');
         });
 
         it('rejects auto with 400 INVALID_PROVIDER', async () => {
@@ -1079,7 +1079,7 @@ describe('POST /api/processes/:id/message', () => {
             });
             expect(res.status).toBe(409);
             expect(JSON.parse(res.body).code).toBe('PROVIDER_SWITCH_REQUIRES_IDLE');
-            expect(getLogHistory({ component: 'provider-switch' })).toContainEqual(expect.objectContaining({
+            expect(capturedLogs({ component: 'provider-switch' })).toContainEqual(expect.objectContaining({
                 action: 'failed',
                 failureReason: 'conversation-busy',
                 sourceProvider: 'copilot',
@@ -1238,7 +1238,7 @@ describe('POST /api/processes/:id/message', () => {
             // Status must be rolled back to 'failed' (the prior status)
             const updated = await store.getProcess('proc-enq-fail2');
             expect(updated?.status).toBe('failed');
-            expect(getLogHistory({ component: 'provider-switch' })).toContainEqual(expect.objectContaining({
+            expect(capturedLogs({ component: 'provider-switch' })).toContainEqual(expect.objectContaining({
                 action: 'failed',
                 failureReason: 'enqueue-failed',
                 sourceProvider: 'copilot',

@@ -44,7 +44,10 @@ export function defaultsInRust(): Record<string, string> {
     return Object.fromEntries([...stores, ...services].map(name => [`COC_${name}`, 'server']));
 }
 
-/** Those defaults, all at Node: for a coc-server that must own only what a test names. */
+/** Those defaults, all at Node where Node still has the code: for a coc-server that must own only what a test names. */
 export function defaultsInNode(): Record<string, string> {
-    return Object.fromEntries(Object.keys(defaultsInRust()).map(name => [name, 'node']));
+    const owners = fs.readFileSync(path.join(RUST, 'base/src/store_owner.rs'), 'utf-8');
+    const onlyInServer = [.../ONLY_IN_SERVER: &\[StoreId\] =\s*&\[([^\]]*)\]/.exec(owners)![1].matchAll(/\bStoreId::(\w+)/g)]
+        .map(match => `COC_STORE_OWNER_${snake(match[1])}`);
+    return Object.fromEntries(Object.keys(defaultsInRust()).filter(name => !onlyInServer.includes(name)).map(name => [name, 'node']));
 }

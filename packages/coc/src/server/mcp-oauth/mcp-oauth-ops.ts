@@ -167,6 +167,7 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
     //   5. Answer the authorization URL so the dashboard can open it.
     const oauthAiService = ctx.aiService && supportsMcpOauthStart(ctx.aiService) ? ctx.aiService : undefined;
     async function start(params: { serverName?: unknown; workspaceId?: unknown; force?: unknown }): Promise<McpOauthStartResult> {
+        if (manager.refusal) {throw manager.refusal;}
         const serverName = typeof params.serverName === 'string' ? params.serverName : undefined;
         const workspaceId = typeof params.workspaceId === 'string' ? params.workspaceId : undefined;
         const force = params.force === true;

@@ -83,7 +83,6 @@ import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
 import { createCiChecksFetcher, createCiRepoScope } from './triggers/ci-checks-fetcher';
-import { createCiInfraRerunner, createCiLogFetcher } from './triggers/ci-log-fetcher';
 import { createMcpOauthInfrastructure } from './mcp-oauth';
 import type { CronInfrastructure } from './infrastructure/cron-infrastructure';
 import type { TriggerInfrastructure } from './infrastructure/trigger-infrastructure';
@@ -92,7 +91,7 @@ import { createWebSocketInfrastructure } from './infrastructure/websocket-infras
 import { createWatcherInfrastructure } from './infrastructure/watcher-infrastructure';
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
 import { ExplorerWatcher } from './repos/explorer-watcher';
-import { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
+import { createMissingTerminalSockets } from './terminal/terminal-ops';
 import { createLanguageServerInfrastructure, type LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
@@ -183,7 +182,6 @@ interface CloseHandlerDeps {
     serverBrowser?: { stop(): Promise<void> };
     browserStream?: { closeAll(): void };
     rpcWsServer?: { close(): void };
-    terminalSessionManager?: { destroyAll(): void };
     languageServerInfra?: { dispose(): Promise<void> };
     remoteServerConnector: { dispose(): void };
     remoteServerSshConnector: { dispose(): void };
@@ -280,7 +278,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.kustoDispose?.();
         deps.adoDispose?.();
 
-        deps.terminalSessionManager?.destroyAll();
         deps.browserStream?.closeAll();
         await deps.serverBrowser?.stop();
         deps.terminalWsServer?.closeAll();
@@ -397,7 +394,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let wsServer!: ProcessWebSocketServer;
 
     // Forward declaration — terminal infra is created after the HTTP server
-    let terminalInfra: import('./infrastructure/terminal-infrastructure').TerminalInfrastructure | undefined;
 
     // Forward declaration — language-server infra is created after the HTTP server
     let languageServerInfra: ReturnType<typeof createFrontLanguageServers> | LanguageServerInfrastructure | undefined;
@@ -809,11 +805,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Trigger infrastructure — generic event → action framework (CI auto-fix
     // monitors). Always wired; individual
-    // triggers are armed only by explicit authorization. Mirrors the cron infra
-    // wiring; re-arms active triggers on startup.
+    // triggers are armed only by explicit authorization.
     triggerInfra = await createTriggerInfrastructure({
         dataDir,
-        scheduler: backgroundScheduler,
         queueFacade,
         deliveryBridge: bridge,
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
@@ -832,8 +826,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         ciChecksFetcher: createCiChecksFetcher({ dataDir, store }),
         ciRepoScope: createCiRepoScope({ dataDir, store }),
-        ciLogFetcher: createCiLogFetcher({ dataDir }),
-        ciInfraRerunner: createCiInfraRerunner({ dataDir }),
         // A thread waiting on its PR (a pending wake-up) continues as soon as it merges.
         onPrSettled: (trigger, settled) => {
             if (cronInfra) wakeOwnerOnPrSettled({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }, trigger.action.processId, settled);
@@ -1013,7 +1005,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         decisionService,
         queuePersistence,
         queueStored: queueLink && (() => queueLink.stored()),
-        getTerminalSessionManager: () => terminalInfra?.terminalSessionManager,
         resolvedConfig,
         runtimeConfigService,
         canvasExtensionRuntime,
@@ -1261,10 +1252,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
     server.once('close', stopWatchdog);
 
-    // Terminal infrastructure (optional — gated by config + native PTY availability)
-    const frontTerminals = storeOwner('terminals') === 'server';
-    if (!frontTerminals) {terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);}
-    const terminalWs = frontTerminals && resolvedConfig.terminal.enabled ? createFrontSockets('terminal') : terminalInfra?.terminalWsServer;
+    const terminalWs = !resolvedConfig.terminal.enabled ? undefined
+        : storeOwner('terminals') === 'server' ? createFrontSockets('terminal') : createMissingTerminalSockets();
 
     // Language-server infrastructure. Always composed: nothing spawns until a
     // browser attaches a document in a workspace that enabled language support.
@@ -1484,7 +1473,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             rpcWsServer,
             serverBrowser: serverBrowser instanceof ServerBrowser ? serverBrowser : undefined,
             browserStream,
-            terminalSessionManager: terminalInfra?.terminalSessionManager,
             languageServerInfra,
             remoteServerConnector,
             remoteServerSshConnector,
@@ -1540,15 +1528,9 @@ export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSo
 export type { WSClient, ProcessSummary, MarkdownCommentSummary, ServerMessage, ClientMessage } from './streaming/websocket';
 
 // Terminal
-export { TerminalWebSocketServer } from './terminal/index';
-export { TerminalSessionManager, toSessionInfo } from '@plusplusoneplusplus/coc-native';
-export type { TerminalSessionManagerOptions, IPty, TerminalSession, TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
-export type { TerminalClientMessage, TerminalServerMessage } from './terminal/index';
-export { createTerminalOps } from './terminal/terminal-ops';
-export { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
+export type { TerminalServerMessage, TerminalSessionInfo } from './terminal/types';
 export { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 export type { LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
-export type { TerminalInfrastructure } from './infrastructure/terminal-infrastructure';
 
 // SSE
 export { streamChatActivity } from './streaming/sse-handler';
@@ -1624,7 +1606,7 @@ export { discoverPromptFiles, readPromptFileContent } from './prompts/prompt-uti
 export type { PromptFileInfo } from './prompts/prompt-utils';
 
 // Logging
-export { captureEntry, clearLogBuffer } from './logging/server-log-capture';
+export { captureEntry } from './logging/server-log-capture';
 // Shared logger wiring, reused by both `coc serve` and the desktop-forked
 // server (which reaches it via `require('@plusplusoneplusplus/coc/server')`).
 export { setupServerLogging } from './logging/setup-server-logging';

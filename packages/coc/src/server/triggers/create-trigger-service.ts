@@ -12,7 +12,7 @@ import {
     validateCreateTriggerBody,
 } from '@plusplusoneplusplus/coc-native';
 import type { TriggerStore } from './trigger-store';
-import type { TriggerEventEmit, TriggerWatches } from './trigger-manager';
+import type { TriggerEventEmit, TriggerWatches } from './trigger-watches';
 import type { Trigger } from './trigger-types';
 
 export interface CreateTriggerContext {

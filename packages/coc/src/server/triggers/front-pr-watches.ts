@@ -1,6 +1,6 @@
 /**
- * Pull request watches when coc-server owns them
- * (`COC_STORE_OWNER_PR_WATCHES=server`, `rust/server/src/pr_watches.rs`).
+ * This server's half of the pull request watches, which coc-server runs
+ * (`rust/server/src/pr_watches.rs`).
  *
  * Here the rows are still added and changed, and each change is then named to
  * coc-server, which reads the row and sets the clock. When a watch is due it
@@ -14,13 +14,13 @@
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { FrontRegistration } from '../front-events';
-import { findStaleRepairReason, type TriggerManagerDeps, type TriggerWatches } from './trigger-manager';
+import { findStaleRepairReason, type TriggerWatches, type TriggerWatchesDeps } from './trigger-watches';
 import type { Trigger, TriggerChangeEvent } from './trigger-types';
 
 /** A repair by hand reads the pull request and its failed jobs' logs first. */
 const REPAIR_NOW_TIMEOUT_MS = 10 * 60_000;
 
-export interface FrontPrWatchesDeps extends Omit<TriggerManagerDeps, 'scheduler' | 'now' | 'resolveEvaluator'> {
+export interface FrontPrWatchesDeps extends TriggerWatchesDeps {
     /** The repo of a watch and the account to read it with, never a token. */
     repoScope?: (watch: { workspaceId: string; originId: string }) => Promise<{ repoId: string; scope: object }>;
 }
@@ -116,7 +116,7 @@ export class FrontPrWatches implements TriggerWatches {
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-/** What coc-server's watches tell and ask this process; `prWatches` is undefined while this process owns them. */
+/** What coc-server's watches tell and ask this process; `prWatches` is undefined without coc-server. */
 export function prWatchesFrontRegistration({ prWatches }: { prWatches: FrontPrWatches | undefined }): FrontRegistration {
     const watches = () => {
         if (!prWatches) {throw new Error('coc-server does not own the pull request watches');}

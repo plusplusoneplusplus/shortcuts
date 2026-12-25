@@ -1,30 +1,13 @@
-/**
- * Tests for server-log-capture: entry building, the ring buffer and history
- * filters (ServerService.WatchLogs reads the same buffer).
- */
+/** Every log call becomes one entry that is passed on to who keeps them. */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import {
     captureEntry,
-    clearLogBuffer,
-    getLogHistory,
     buildLogEntry,
     numToLevel,
+    setLogKeeper,
 } from '../../../src/server/logging/server-log-capture';
 import type { LogEntry } from '../../../src/server/logging/server-log-capture';
-
-function fakeEntry(overrides: Partial<LogEntry> = {}): LogEntry {
-    return {
-        ts: new Date().toISOString(),
-        level: 'info',
-        msg: 'test message',
-        component: 'http',
-        ...overrides,
-    };
-}
-
-beforeEach(() => { clearLogBuffer(); });
-afterEach(() => { clearLogBuffer(); });
 
 describe('server-log-capture: buildLogEntry', () => {
     it('handles string-only call form', () => {
@@ -60,78 +43,21 @@ describe('server-log-capture: buildLogEntry', () => {
     });
 });
 
-// ── captureEntry + getLogHistory integration ──────────────────────────────────
+describe('captureEntry', () => {
+    afterEach(() => setLogKeeper(undefined));
 
-describe('captureEntry + getLogHistory', () => {
-    beforeEach(() => clearLogBuffer());
-    afterEach(() => clearLogBuffer());
+    const entry = (msg: string): LogEntry => ({ ts: '2026-01-02T03:04:05.000Z', level: 'info', msg });
 
-    it('captured entries appear in history', () => {
-        captureEntry(fakeEntry({ msg: 'hello', level: 'info' }));
-        const history = getLogHistory();
-        expect(history.some((e: LogEntry) => e.msg === 'hello')).toBe(true);
-    });
-
-    it('history is newest-first', () => {
-        captureEntry(fakeEntry({ msg: 'a', ts: '2024-01-01T10:00:00.000Z' }));
-        captureEntry(fakeEntry({ msg: 'b', ts: '2024-01-01T10:00:01.000Z' }));
-        const history = getLogHistory();
-        expect(history[0].msg).toBe('b');
-        expect(history[1].msg).toBe('a');
-    });
-
-    it('limit controls max entries returned', () => {
-        for (let i = 0; i < 20; i++) captureEntry(fakeEntry({ msg: `m${i}` }));
-        const history = getLogHistory({ limit: 5 });
-        expect(history).toHaveLength(5);
-    });
-});
-
-// ── sessionId filtering ──────────────────────────────────────────────────────
-
-describe('getLogHistory: sessionId filter', () => {
-    beforeEach(() => clearLogBuffer());
-    afterEach(() => clearLogBuffer());
-
-    it('returns only entries matching sessionId', () => {
-        captureEntry(fakeEntry({ msg: 'a', sessionId: 'sess-1' }));
-        captureEntry(fakeEntry({ msg: 'b', sessionId: 'sess-2' }));
-        captureEntry(fakeEntry({ msg: 'c', sessionId: 'sess-1' }));
-        captureEntry(fakeEntry({ msg: 'd' })); // no sessionId
-
-        const history = getLogHistory({ sessionId: 'sess-1' });
-        expect(history).toHaveLength(2);
-        expect(history.every((e: LogEntry) => e.sessionId === 'sess-1')).toBe(true);
-    });
-
-    it('returns nothing when no entries match sessionId', () => {
-        captureEntry(fakeEntry({ msg: 'a', sessionId: 'sess-1' }));
-        const history = getLogHistory({ sessionId: 'sess-nonexistent' });
-        expect(history).toHaveLength(0);
-    });
-
-    it('combines sessionId with level filter', () => {
-        captureEntry(fakeEntry({ msg: 'debug', level: 'debug', sessionId: 'sess-1' }));
-        captureEntry(fakeEntry({ msg: 'info', level: 'info', sessionId: 'sess-1' }));
-        captureEntry(fakeEntry({ msg: 'warn', level: 'warn', sessionId: 'sess-2' }));
-
-        const history = getLogHistory({ sessionId: 'sess-1', level: 'info' });
-        expect(history).toHaveLength(1);
-        expect(history[0].msg).toBe('info');
-    });
-});
-
-describe('getLogHistory: search includes sessionId', () => {
-    beforeEach(() => clearLogBuffer());
-    afterEach(() => clearLogBuffer());
-
-    it('search matches sessionId field', () => {
-        captureEntry(fakeEntry({ msg: 'some log', sessionId: 'abc-123-def' }));
-        captureEntry(fakeEntry({ msg: 'other log' }));
-
-        const history = getLogHistory({ search: 'abc-123' });
-        expect(history).toHaveLength(1);
-        expect(history[0].sessionId).toBe('abc-123-def');
+    it('keeps the last thousand lines until someone takes them, and then passes each one on', () => {
+        setLogKeeper(() => {});
+        setLogKeeper(undefined);
+        for (let i = 0; i < 1002; i++) {captureEntry(entry(`m${i}`));}
+        const kept: string[] = [];
+        setLogKeeper(line => { kept.push(line.msg); });
+        expect(kept).toHaveLength(1000);
+        expect([kept[0], kept[999]]).toEqual(['m2', 'm1001']);
+        captureEntry(entry('later'));
+        expect(kept.at(-1)).toBe('later');
     });
 });
 

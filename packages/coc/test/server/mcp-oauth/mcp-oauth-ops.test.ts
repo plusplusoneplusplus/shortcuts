@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { createSignIns, type SignIns } from '../../helpers/sign-ins';
 import { createMcpOauthOps, type McpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
 import { callMcpOauthOp } from '../helpers/mcp-oauth-ops-request';
 
@@ -12,10 +12,10 @@ const dispatch = (ops: McpOauthOps, method: string, url: string, body?: Record<s
 
 describe('MCP OAuth ops', () => {
     let routes: McpOauthOps;
-    let manager: McpOauthManager;
+    let manager: SignIns;
 
     beforeEach(() => {
-        manager = new McpOauthManager();
+        manager = createSignIns();
         routes = createMcpOauthOps({ manager });
     });
 

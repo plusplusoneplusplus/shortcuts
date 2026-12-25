@@ -3,7 +3,7 @@
  *
  * Wires the Pino logger stack into the coc-server capture chain so that
  * request logs, AI-service logs, and Claude-SDK logs all flow into:
- *   - the in-process ring buffer that feeds ServerService.WatchLogs
+ *   - the live log that coc-server keeps (ServerService.WatchLogs)
  *     (via the `setServerLogger()` capture proxy), and
  *   - the optional `<logDir>/*.ndjson` files.
  *
@@ -53,7 +53,7 @@ export function setupServerLogging(
         ),
     );
     // Server logs (http, websocket, queue, …) go to the coc-service store;
-    // the capture proxy also feeds them to the WatchLogs ring buffer.
+    // the capture proxy also feeds them to the live log.
     setServerLogger(coc);
     // AI-domain logs go to the ai-service store, through the same capture
     // buffer. Derive them from `ai`, not from getServerLogger(): a child of the

@@ -13,7 +13,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { McpOauthManager } from '../../../src/server/mcp-oauth';
+import type { PendingSignIns } from '../../../src/server/mcp-oauth';
 import {
     buildChatTurnSendOptions,
     buildMcpOAuthHandler,
@@ -29,8 +29,8 @@ function fakeStore(emitProcessEvent = vi.fn()): ProcessStore & { emitProcessEven
     return { emitProcessEvent } as unknown as ProcessStore & { emitProcessEvent: ReturnType<typeof vi.fn> };
 }
 
-function fakeManager(addPending = vi.fn().mockReturnValue({ id: 'entry-1', status: 'pending' })): McpOauthManager {
-    return { addPending } as unknown as McpOauthManager;
+function fakeManager(addPending = vi.fn().mockReturnValue({ id: 'entry-1', status: 'pending' })): PendingSignIns {
+    return { addPending } as unknown as PendingSignIns;
 }
 
 const event: McpOAuthRequiredEvent = {

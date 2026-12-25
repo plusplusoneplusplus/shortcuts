@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { createMcpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { createSignIns } from '../../helpers/sign-ins';
 import { callMcpOauthOp } from '../helpers/mcp-oauth-ops-request';
 
 const fixture = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 async function setup() {
-    const manager = new McpOauthManager();
+    const manager = createSignIns();
     const startTeamsOAuth = vi.fn().mockResolvedValue({
         requestId: 'native-request', authorizationUrl: 'https://login.example/authorize',
     });

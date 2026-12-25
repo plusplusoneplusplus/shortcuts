@@ -1,31 +1,15 @@
 /**
- * coc's PR trigger fetchers, run natively (`rust/core/src/triggers/`
- * `fetch.rs`, `pr_status.rs`, `settled_wake.rs`): the `ci-failure`
- * monitor's failed-job log download and infra rerun requests (GitHub REST,
- * `reqwest`), the PR status fetcher's service plan and snapshot, and the
- * pick of the wake-up a settled PR runs early. Was the provider half of
- * coc's `server/triggers/ci-log-fetcher.ts` and the decisions of
- * `pr-status-fetcher.ts` and `pr-settled-wake.ts`.
- *
- * Tokens, credentials and the wake-up store stay in coc. Requests go out
- * natively unless the caller passes `fetch`, which then answers them.
+ * What coc's pull request reads need, decided natively
+ * (`rust/core/src/triggers/pr_status.rs`, `settled_wake.rs`): the PR status
+ * fetcher's service plan and snapshot, and the pick of the wake-up a settled
+ * PR runs early. Credentials and the wake-up store stay in coc.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import type { AccountsFetch } from './providers';
-import {
-    DEFAULT_MAX_JOB_LOG_LINES,
-    DEFAULT_MAX_LOG_LINES,
-    type CiFailedJob,
-    type CiFailureLogs,
-    type GithubActionsRun,
-} from './triggers';
 
 /** The slice of the addon this capability needs. */
 export interface NativeTriggerFetchAddon {
-    fetchCiFailureLogs: typeof Bindings.fetchCiFailureLogs;
-    rerunCiFailedJobs: typeof Bindings.rerunCiFailedJobs;
     prServicePlan: typeof Bindings.prServicePlan;
     prRepoName: typeof Bindings.prRepoName;
     branchMergedTarget: typeof Bindings.branchMergedTarget;
@@ -34,8 +18,7 @@ export interface NativeTriggerFetchAddon {
 }
 
 const REQUIRED: readonly (keyof NativeTriggerFetchAddon)[] = [
-    'fetchCiFailureLogs', 'rerunCiFailedJobs', 'prServicePlan', 'prRepoName',
-    'branchMergedTarget', 'prStatusSnapshot', 'prSettledWake',
+    'prServicePlan', 'prRepoName', 'branchMergedTarget', 'prStatusSnapshot', 'prSettledWake',
 ];
 
 let cached: NativeTriggerFetchAddon | undefined;
@@ -51,97 +34,6 @@ export function loadNativeTriggerFetch(): NativeTriggerFetchAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the PR trigger fetch capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-/** Per-request guard of the CI requests (a single job log can be large). */
-const CI_REQUEST_TIMEOUT_MS = 30_000;
-
-/** Answers the addon's requests with the caller's `fetch`. */
-function hostFetch(fetchImpl: AccountsFetch | undefined): ((request: string) => Promise<string>) | undefined {
-    if (!fetchImpl) return undefined;
-    return async (text: string) => {
-        const request = JSON.parse(text) as { url: string; method: string; headers: Array<[string, string]>; body?: string | null };
-        const response = await fetchImpl(request.url, {
-            ...(request.method !== 'GET' ? { method: request.method } : {}),
-            headers: Object.fromEntries(request.headers),
-            ...(request.body != null ? { body: request.body } : {}),
-            signal: AbortSignal.timeout(CI_REQUEST_TIMEOUT_MS),
-        });
-        const ok = response.status >= 200 && response.status < 300;
-        return JSON.stringify({ status: response.status, body: ok ? await response.text() : '' });
-    };
-}
-
-// ============================================================================
-// CI failure logs and reruns
-// ============================================================================
-
-/** A failing workflow run and the token CoC reads it with. */
-export interface CiRunWithToken {
-    run: GithubActionsRun;
-    token: string;
-}
-
-export interface FetchCiFailureLogsOptions {
-    /** Max lines kept across all jobs. Defaults to {@link DEFAULT_MAX_LOG_LINES}. */
-    maxLines?: number;
-    /** Max lines kept for one job. Defaults to {@link DEFAULT_MAX_JOB_LOG_LINES}. */
-    maxJobLines?: number;
-    /** Answers the requests instead of the native transport (tests). */
-    fetch?: AccountsFetch;
-}
-
-function failedJobOut(job: Bindings.NativeCiFailedJob): CiFailedJob {
-    const run = job.run;
-    return {
-        name: job.name,
-        ...(job.jobId != null ? { jobId: job.jobId } : {}),
-        run: {
-            host: run.host, owner: run.owner, repo: run.repo, runId: run.runId,
-            ...(run.attempt != null ? { attempt: run.attempt } : {}),
-            ...(run.completed != null ? { completed: run.completed } : {}),
-        },
-        ...(job.infraReason != null ? { infraReason: job.infraReason } : {}),
-    };
-}
-
-/**
- * Download the failed-job logs of each run (in order) through the GitHub
- * REST API, classify the failed jobs and cut one bounded excerpt section per
- * job. `logs` is undefined when no failed job was found; `excerpt` is absent
- * when no log could be read. Never rejects: a failing run is skipped and
- * named in `debug`.
- */
-export async function fetchCiFailureLogs(
-    runs: readonly CiRunWithToken[],
-    options: FetchCiFailureLogsOptions = {},
-): Promise<{ logs?: CiFailureLogs; debug: string[] }> {
-    const found = await loadNativeTriggerFetch().fetchCiFailureLogs(
-        runs.map(({ run, token }) => ({ run: { host: run.host, owner: run.owner, repo: run.repo, runId: run.runId }, token })),
-        options.maxLines ?? DEFAULT_MAX_LOG_LINES,
-        options.maxJobLines ?? DEFAULT_MAX_JOB_LOG_LINES,
-        hostFetch(options.fetch),
-    );
-    if (!found.logs) return { debug: found.debug };
-    const jobs = found.logs.jobs.map(failedJobOut);
-    const excerpt = found.logs.excerpt ?? undefined;
-    return { logs: excerpt === undefined ? { jobs } : { excerpt, jobs }, debug: found.debug };
-}
-
-/**
- * Re-run the failed jobs of a completed GitHub Actions run
- * (`POST .../actions/runs/<id>/rerun-failed-jobs`). Resolves undefined once
- * GitHub accepted it, else why not.
- */
-export async function rerunCiFailedJobs(
-    run: GithubActionsRun,
-    token: string,
-    options: { fetch?: AccountsFetch } = {},
-): Promise<string | undefined> {
-    const error = await loadNativeTriggerFetch().rerunCiFailedJobs(
-        { host: run.host, owner: run.owner, repo: run.repo, runId: run.runId }, token, hostFetch(options.fetch),
-    );
-    return error ?? undefined;
 }
 
 // ============================================================================

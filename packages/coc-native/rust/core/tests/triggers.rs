@@ -258,6 +258,141 @@ fn prompt_texts_match_golden() {
     }
 }
 
+/// Every known signature, and real failures that must stay unclassified: a wrong
+/// "infra" verdict re-runs the checks instead of fixing the pull request.
+#[test]
+fn infrastructure_signatures() {
+    let known = [
+        ("registry limit", "Error response from daemon: toomanyrequests: Data limit exceeded"),
+        ("registry limit", "ghcr.io: Data limit exceeded"),
+        ("registry limit", "You have reached your pull rate limit. You may increase the limit by authenticating"),
+        ("container pull", "##[error]Docker pull failed with exit code 1"),
+        ("container pull", "Error response from daemon: Get \"https://ghcr.io/v2/\": net/http: request canceled"),
+        ("runner lost", "##[error]The runner has received a shutdown signal. This can happen when the runner service is stopped"),
+        ("runner lost", "The self-hosted runner: r1 lost communication with the server."),
+        ("runner lost", "The hosted runner encountered an error while running your job. (Error Type: Disconnect)."),
+        ("runner lost", "The job was not acquired by Runner of type hosted even after multiple attempts"),
+        ("network timeout", "npm error code ECONNRESET"),
+        ("network timeout", "npm ERR! code ETIMEDOUT"),
+        ("network timeout", "npm error network request to https://registry.npmjs.org/x failed"),
+        ("network timeout", "warning: spurious network error (2 tries remaining): [28] Timeout was reached"),
+        ("network timeout", "error: failed to download from `https://static.crates.io/crates/serde/1.0.0/download`"),
+        ("network timeout", "curl: (28) Operation timed out after 300000 milliseconds"),
+        ("network timeout", "##[error]Unable to resolve action `actions/setup-node@v4`, unable to find version"),
+        ("network timeout", "Error: connect ETIMEDOUT 140.82.112.3:443 https://github.com/owner/tool/releases/download/v1/tool.tgz"),
+        ("network timeout", "request to https://nodejs.org/dist/v24.0.0/node.tar.gz failed, reason: socket hang up"),
+    ];
+    for (reason, text) in known {
+        assert_eq!(match_infra_signature(Some(text)), Some(reason), "{text}");
+    }
+    for text in [
+        "FAIL test/server/foo.test.ts > handles ECONNRESET from the mock server",
+        "error[E0308]: mismatched types",
+        "##[error]Process completed with exit code 1.",
+        "Error: rate limit exceeded in GitHub API test fixture",
+        "",
+    ] {
+        assert_eq!(match_infra_signature(Some(text)), None, "{text}");
+    }
+}
+
+fn job_steps(steps: &[(&str, &str)]) -> Vec<CiJobStep> {
+    let step = |(name, conclusion): &(&str, &str)| CiJobStep {
+        name: Some((*name).into()),
+        conclusion: Some((*conclusion).into()),
+    };
+    steps.iter().map(step).collect()
+}
+
+#[test]
+fn a_step_before_the_checkout_is_the_runners_failure_unless_it_is_a_script() {
+    let before = |steps: &[(&str, &str)]| failed_before_checkout(Some(&job_steps(steps)));
+    assert!(before(&[("Set up job", "failure")]));
+    assert!(before(&[("Set up job", "success"), ("Initialize containers", "failure")]));
+    assert!(before(&[
+        ("Set up job", "success"),
+        ("Run step-security/harden-runner@v2", "failure"),
+        ("Run actions/checkout@v4", "skipped"),
+    ]));
+    assert!(!before(&[("Check PR title", "failure"), ("Run actions/checkout@v4", "skipped")]));
+    assert!(!before(&[
+        ("Run actions/checkout@v4", "success"),
+        ("Run actions/setup-node@v4", "failure"),
+    ]));
+    assert!(!before(&[("Set up job", "success")]));
+    assert!(!failed_before_checkout(None));
+}
+
+#[test]
+fn a_log_signature_comes_before_annotations_and_steps() {
+    let classify = |steps: Option<&[(&str, &str)]>, log: Option<&str>, annotation: Option<&str>| {
+        classify_ci_infra_failure(&CiJobFailureEvidence {
+            steps: steps.map(job_steps),
+            log: log.map(str::to_owned),
+            annotations: annotation.map(|text| vec![text.to_owned()]),
+        })
+    };
+    let signature = Some("toomanyrequests: Data limit exceeded");
+    let setup: &[(&str, &str)] = &[("Set up job", "failure")];
+    assert_eq!(classify(Some(setup), signature, None), Some("registry limit"));
+    let shutdown = Some("The runner has received a shutdown signal.");
+    assert_eq!(classify(None, None, shutdown), Some("runner lost"));
+    assert_eq!(classify(Some(setup), None, None), Some("job setup"));
+    let tests: &[(&str, &str)] = &[("Run actions/checkout@v4", "success"), ("Test", "failure")];
+    let failed = Some("FAIL a.test.ts\n##[error]Process completed with exit code 1.");
+    assert_eq!(classify(Some(tests), failed, None), None);
+    assert_eq!(classify(None, None, None), None);
+}
+
+#[test]
+fn an_excerpt_ends_at_the_error_and_keeps_the_last_lines() {
+    let log = [
+        "2026-12-20T06:54:01.1234567Z FAIL test/docker/dockerfile-contract.test.ts",
+        "2026-12-20T06:54:02.0000000Z ##[error]Process completed with exit code 1.",
+        "2026-12-20T06:54:03.0000000Z Post job cleanup.",
+        "2026-12-20T06:54:04.0000000Z Cleaning up orphan processes",
+    ]
+    .join("\r\n");
+    assert_eq!(
+        job_failure_excerpt(&log, 10.0),
+        "FAIL test/docker/dockerfile-contract.test.ts\n##[error]Process completed with exit code 1."
+    );
+    let lines: Vec<String> = (1..=50).map(|line| format!("line {line}")).collect();
+    let cut = truncate_to_last_lines(&lines.join("\n"), 5.0);
+    let cut: Vec<&str> = cut.split('\n').collect();
+    assert!(cut[0].contains("truncated: showing last 5 of 50 lines; 45 omitted"), "{cut:?}");
+    assert_eq!(cut[1..], ["line 46", "line 47", "line 48", "line 49", "line 50"]);
+    assert_eq!(truncate_to_last_lines("a\nb\n\n  ", 10.0), "a\nb");
+    let budgets = [1.0, 5.0, 100.0, 0.0].map(|jobs| per_job_line_budget(jobs, 300.0, 80.0));
+    assert_eq!(budgets, [80.0, 60.0, 15.0, 80.0]);
+}
+
+#[test]
+fn infrastructure_texts_say_what_to_do() {
+    let job =
+        |name: &str, reason: &str| CiInfraFailedJob { name: name.into(), reason: reason.into() };
+    let jobs = [job("rust", "registry limit"), job("docker", "runner lost")];
+    assert_eq!(
+        build_infra_rerun_note(&jobs),
+        "Re-ran 2 jobs that failed on CI infrastructure (registry limit, runner lost)"
+    );
+    assert_eq!(
+        build_infra_rerun_note(&jobs[..1]),
+        "Re-ran 1 job that failed on CI infrastructure (registry limit)"
+    );
+    let section =
+        |mode: &str| build_ci_infra_section("7", CiInfraPromptMode::parse(mode).unwrap(), &jobs);
+    let mixed = section("mixed");
+    assert!(mixed.contains("- rust (registry limit)\n- docker (runner lost)"), "{mixed}");
+    assert!(mixed.contains("do not re-run them: your push starts a new CI run"), "{mixed}");
+    let again = section("already-rerun");
+    assert!(again.contains("Do not re-run them again"), "{again}");
+    assert!(again.contains("Post ONE comment on PR #7 that names the blocker"), "{again}");
+    let manual = section("rerun-unavailable");
+    assert!(manual.contains("once (`gh run rerun <run-id> --failed`"), "{manual}");
+    assert_eq!(with_ci_infra_section("Summary.\n\nRest.", "INFRA"), "Summary.\n\nINFRA\n\nRest.");
+}
+
 // ---------------------------------------------------------------------------
 // Evaluator
 // ---------------------------------------------------------------------------

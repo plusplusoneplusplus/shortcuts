@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { TeamsOAuthFlow } from '../../../src/server/messaging/teams-oauth-flow';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
+import { createSignIns } from '../../helpers/sign-ins';
 
 const serverUrl = 'https://resource.example/tenants/11111111-1111-4111-8111-111111111111/mcp';
 const authorizationUrl = 'https://login.microsoftonline.com/fixture/authorize';
@@ -15,7 +15,7 @@ function fixture() {
         wait: vi.fn(() => pending),
         cancelSignIn: vi.fn(),
     };
-    const manager = new McpOauthManager();
+    const manager = createSignIns();
     const resolveCredential = vi.fn(() => credential);
     return { credential, manager, complete, fail, resolveCredential,
         flow: new TeamsOAuthFlow(manager, resolveCredential) };

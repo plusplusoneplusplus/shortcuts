@@ -3,25 +3,19 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { setHomeDirectoryOverride } from '../../../src/agents';
+import { createMcpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
 import { createMcpOauthInfrastructure, nativeTeamsMcpServerUrls } from '../../../src/server/mcp-oauth/mcp-oauth-infrastructure';
 
 describe('createMcpOauthInfrastructure', () => {
-    it('returns a manager and a working dispose hook', () => {
+    it('without coc-server says why no sign-in can start', async () => {
         const infra = createMcpOauthInfrastructure();
-        expect(infra.manager).toBeDefined();
         expect(infra.refreshTimer).toBeUndefined();
-        infra.manager.addPending({ requestId: '1', serverName: 's', serverUrl: 'u' });
-        expect(infra.manager.listPending().length).toBe(1);
+        const refusal = 'MCP sign-ins need CoC\'s Rust server';
+        await expect(infra.manager.addPending({ requestId: '1', serverName: 's', serverUrl: 'u' })).rejects.toThrow(refusal);
+        await expect(infra.manager.listPending()).rejects.toThrow(refusal);
+        // Asked before the server's config is read and before a stored sign-in is cleared.
+        await expect(createMcpOauthOps({ manager: infra.manager, aiService: { createClient: async () => { throw new Error('not asked'); } } as never }).start!({ serverName: 's', force: true })).rejects.toThrow(refusal);
         infra.dispose();
-        expect(infra.manager.listPending().length).toBe(0);
-    });
-
-    it('passes ttlMs and now overrides through to the manager', () => {
-        let now = 0;
-        const infra = createMcpOauthInfrastructure({ ttlMs: 500, now: () => now });
-        infra.manager.addPending({ requestId: '1', serverName: 's', serverUrl: 'u' });
-        now = 2_000;
-        expect(infra.manager.listPending()).toEqual([]);
     });
 
     describe('with autoRefresh', () => {

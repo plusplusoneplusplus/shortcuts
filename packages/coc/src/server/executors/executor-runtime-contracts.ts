@@ -44,7 +44,7 @@ import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
 import type { FrontPrWatches } from '../triggers/front-pr-watches';
-import type { TriggerWatches } from '../triggers/trigger-manager';
+import type { TriggerWatches } from '../triggers/trigger-watches';
 import type { ServerTurns } from './server-turns';
 import type { TurnPerformanceRecorder } from './turn-performance-tracker';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
