@@ -43,7 +43,7 @@ describe.skipIf(why !== undefined)(`Pull requests of agents without Node${why ? 
     const call = (tool: string, args: object) => `call tool ${tool} ${JSON.stringify(args)}`;
     /** Reply number `turn` of a chat, once its task has ended too. */
     const reply = (id: string, turn = 0) => until(() => {
-        const replies = sql("SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'assistant' ORDER BY turn_index", id);
+        const replies = sql("SELECT content FROM conversation_turns WHERE process_id = ? AND role = 'assistant' AND streaming = 0 ORDER BY turn_index", id);
         const [chat] = sql('SELECT status, error FROM processes WHERE id = ?', id);
         const [task] = sql('SELECT status AS task FROM queue_tasks WHERE id = ?', id.replace('queue_', ''));
         expect({ ...chat, ...task, replies: replies.length }).toEqual({ status: 'completed', error: null, task: 'completed', replies: turn + 1 });
