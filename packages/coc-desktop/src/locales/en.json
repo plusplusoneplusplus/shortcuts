@@ -131,7 +131,6 @@
     "failedToStart": "CoC failed to start",
     "startingServer": "Starting the local server…",
     "movingChats": "Backing up and updating your chats. This can take a few minutes.",
-    "openWithOldServer": "Open with the old server",
     "unsavedPdf": "Unsaved PDF annotations",
     "unsavedPdfMessage": "This PDF has unsaved annotations.",
     "unsavedPdfDetail": "Discard the changes and close this window?",

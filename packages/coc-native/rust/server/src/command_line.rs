@@ -12,7 +12,7 @@
 //! coc-server finds these by itself ([`alone`]).
 //!
 //! There is no way back to the TypeScript command. The script sends `coc serve`
-//! too, unless `COC_SERVE_RUST_FRONT=0` keeps servers in Node.
+//! too.
 
 mod admin;
 mod alone;

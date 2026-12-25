@@ -72,10 +72,10 @@ export function createProgram(): Command {
             const helperExit = await answerFrontAddress({ host: options.host, port: options.port });
             if (helperExit !== undefined) process.exit(helperExit);
 
-            const { serveStart, serveThroughFront } = await import('./commands/serve-front');
-            const start = serveStart(process.env);
-            if (start && 'exitCode' in start) process.exit(start.exitCode);
-            if (start) {
+            const { BEHIND_FRONT_ENV, serveStart, serveThroughFront } = await import('./commands/serve-front');
+            if (!process.env[BEHIND_FRONT_ENV]) {
+                const start = serveStart(process.env);
+                if ('exitCode' in start) process.exit(start.exitCode);
                 process.exit(await serveThroughFront({ binary: start.binary, host: options.host ?? '127.0.0.1', port: options.port ?? 4000 }));
             }
 

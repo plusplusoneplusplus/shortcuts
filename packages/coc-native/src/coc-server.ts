@@ -5,7 +5,7 @@
  * `prebuilt/<triple>/`. Inside a packaged app the candidates point into
  * `app.asar.unpacked`, the only copy that can be executed.
  *
- * A missing binary is not an error: callers start the Node server directly.
+ * A missing binary is not an error here: each caller says what it means.
  */
 
 import * as fs from 'fs';

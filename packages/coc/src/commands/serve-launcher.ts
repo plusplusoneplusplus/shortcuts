@@ -1,5 +1,5 @@
 /**
- * The light `coc serve` launcher, unless `COC_SERVE_RUST_FRONT=0`.
+ * The light `coc serve` launcher.
  *
  * Through the front, `coc serve` only waits beside coc-server for the life of
  * the server (serve-front.ts). Loading the whole CLI for that (every command,
@@ -26,7 +26,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import { rustCliIsOn } from '../cli-owner';
 import { rustCliArgs, scriptPlace } from './rust-cli';
 import {
-    BEHIND_FRONT_ENV, serveStart, servesThroughFront, serveThroughFront, signalExitCode, waitForFront,
+    BEHIND_FRONT_ENV, serveStart, serveThroughFront, signalExitCode, waitForFront,
 } from './serve-front';
 
 /** Set on the helper: resolve `serve`'s address, send it to the launcher and exit. */
@@ -48,7 +48,6 @@ interface FrontAddressMessage extends FrontAddress {
  */
 export function usesServeLauncher(argv: readonly string[], env: NodeJS.ProcessEnv): boolean {
     return argv[2] === 'serve'
-        && servesThroughFront(env)
         && !env[BEHIND_FRONT_ENV]
         && env[SERVE_FRONT_RESOLVE_ENV] === undefined;
 }
@@ -139,11 +138,10 @@ export function resolveFrontAddress(options: ResolveFrontAddressOptions = {}): P
  * `coc serve` read and started by coc-server (`command_line/serve.rs`), which
  * says itself why it cannot start.
  */
-export async function serveWithRustCli(options: ServeLauncherOptions = {}): Promise<number | undefined> {
+export async function serveWithRustCli(options: ServeLauncherOptions = {}): Promise<number> {
     const argv = options.argv ?? process.argv;
     const env = options.env ?? process.env;
     const start = serveStart(env);
-    if (!start) {return undefined;}
     if ('exitCode' in start) {return start.exitCode;}
     return waitForFront({
         binary: start.binary,
@@ -162,17 +160,14 @@ export interface ServeLauncherOptions extends ResolveFrontAddressOptions {
 
 /**
  * `coc serve` through coc-server, on the light path: resolve the address in
- * the helper, then start the front and wait. Answers the exit code; undefined
- * when `serveStart` says to serve in this process after all (the caller then
- * runs the full CLI).
+ * the helper, then start the front and wait. Answers the exit code.
  */
-export async function runServeLauncher(options: ServeLauncherOptions = {}): Promise<number | undefined> {
+export async function runServeLauncher(options: ServeLauncherOptions = {}): Promise<number> {
     const env = options.env ?? process.env;
     if (rustCliIsOn(env)) {return serveWithRustCli(options);}
     const resolved = await resolveFrontAddress(options);
     if ('exitCode' in resolved) {return resolved.exitCode;}
     const start = serveStart(env);
-    if (!start) {return undefined;}
     if ('exitCode' in start) {return start.exitCode;}
     return serveThroughFront({
         binary: start.binary,

@@ -4,7 +4,7 @@
  * The drain guard and external-link routing are electron-free and take
  * injectable timer seams + a fake child process, so we can assert the
  * started-vs-attached behaviour and the open-in-browser decision without an
- * Electron runtime or a real forked server.
+ * Electron runtime or a real server.
  */
 
 import { EventEmitter } from 'events';
@@ -19,21 +19,14 @@ import {
 } from '../src/lifecycle';
 import type { ServerHandle } from '../src/server-controller';
 
-/** Minimal stand-in for the forked child: records sends/kills, emits `exit`. */
+/** Minimal stand-in for coc-server: records shutdown requests and kills, emits `exit`. */
 class FakeChild extends EventEmitter {
     killed = false;
-    sent: unknown[] = [];
+    asked: boolean[] = [];
     killSignals: Array<NodeJS.Signals | undefined> = [];
-    /** Optional hook to simulate a closed IPC channel (send throws). */
-    sendImpl?: (message: unknown) => void;
 
-    send(message: unknown): boolean {
-        if (this.sendImpl) {
-            this.sendImpl(message);
-        }
-        this.sent.push(message);
-        return true;
-    }
+    /** The handle's `requestShutdown`. */
+    ask = (drain: boolean): void => { this.asked.push(drain); };
 
     kill(signal?: NodeJS.Signals): boolean {
         this.killed = true;
@@ -79,12 +72,12 @@ describe('shutdownServer — started-vs-attached guard', () => {
 
     it('detaches (never touches the child) when we only attached to an external server', async () => {
         const child = new FakeChild();
-        const handle = handleWith({ started: false, child: child as unknown as ChildProcess });
+        const handle = handleWith({ started: false, child: child as unknown as ChildProcess, requestShutdown: child.ask });
 
         const outcome = await shutdownServer(handle);
 
         expect(outcome).toBe('detached');
-        expect(child.sent).toEqual([]); // external/CLI server is left running
+        expect(child.asked).toEqual([]); // external/CLI server is left running
         expect(child.killed).toBe(false);
     });
 
@@ -99,18 +92,17 @@ describe('shutdownServer — started-vs-attached guard', () => {
         expect(outcome).toBe('noop');
     });
 
-    it('drains the forked child: sends shutdown+drain, resolves on exit', async () => {
+    it('drains the server: asks it to shut down, resolves on exit', async () => {
         const child = new FakeChild();
         const timer = manualTimer();
-        const handle = handleWith({ started: true, child: child as unknown as ChildProcess });
+        const handle = handleWith({ started: true, child: child as unknown as ChildProcess, requestShutdown: child.ask });
 
         const promise = shutdownServer(handle, {
             setTimer: timer.setTimer,
             clearTimer: timer.clearTimer,
         });
 
-        // The child is asked to close({ drain: true }) over IPC.
-        expect(child.sent).toEqual([{ type: 'shutdown', drain: true }]);
+        expect(child.asked).toEqual([true]);
 
         // It drains and exits → outcome `drained`, and the kill timer is cleared.
         child.emit('exit', 0, null);
@@ -122,7 +114,7 @@ describe('shutdownServer — started-vs-attached guard', () => {
     it('force-kills the child when the drain overruns the timeout', async () => {
         const child = new FakeChild();
         const timer = manualTimer();
-        const handle = handleWith({ started: true, child: child as unknown as ChildProcess });
+        const handle = handleWith({ started: true, child: child as unknown as ChildProcess, requestShutdown: child.ask });
 
         const promise = shutdownServer(handle, {
             timeoutMs: 5_000,
@@ -138,13 +130,13 @@ describe('shutdownServer — started-vs-attached guard', () => {
         expect(child.killSignals).toContain('SIGKILL');
     });
 
-    it('kills the child when the IPC channel is already closed (send throws)', async () => {
+    it('kills the child when it can no longer be asked', async () => {
         const child = new FakeChild();
-        child.sendImpl = () => {
-            throw new Error('ERR_IPC_CHANNEL_CLOSED');
+        child.ask = () => {
+            throw new Error('EPIPE');
         };
         const timer = manualTimer();
-        const handle = handleWith({ started: true, child: child as unknown as ChildProcess });
+        const handle = handleWith({ started: true, child: child as unknown as ChildProcess, requestShutdown: child.ask });
 
         const outcome = await shutdownServer(handle, {
             setTimer: timer.setTimer,
