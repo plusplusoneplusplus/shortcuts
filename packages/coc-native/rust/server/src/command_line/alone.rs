@@ -28,8 +28,11 @@ pub fn script() -> Result<Script, String> {
         ..Script::default()
     };
     // Without coc's files only what needs them fails.
-    let dist = cli::entry(None).map(|entry| coc_dist(&coc_base::paths::real_entry(&entry)));
-    let Some(dist) = dist else { return Ok(Script { version: "dev".into(), ..script }) };
+    let Some(entry) = cli::entry(None) else {
+        return Ok(Script { version: "dev".into(), ..script });
+    };
+    script.archive = cli::is_without_script(&entry);
+    let dist = coc_dist(&coc_base::paths::real_entry(&entry));
     script.version = Build::read(&dist)?.version;
     if let Some(shipped) = start_chores::shipped(&dist) {
         script.bundled_skills = shipped.join("bundled-skills").to_string_lossy().into_owned();

@@ -28,6 +28,7 @@ mod program;
 mod queue;
 mod serve;
 mod skills;
+mod update;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -54,6 +55,8 @@ struct Script {
     ready_file: Option<PathBuf>,
     /// No script waits for this process: it is the `coc` command itself.
     alone: bool,
+    /// It is in a server archive (`cli::is_without_script`).
+    archive: bool,
 }
 
 /// Whether coc-server was started as the `coc` command line.
@@ -86,7 +89,7 @@ pub fn run_alone(words: &[String]) -> u8 {
 }
 
 fn run_words(script: &Script, words: &[String]) -> u8 {
-    let program = program::program(&script.version);
+    let program = program::program(&script.version, script.archive);
     let widths = (script.stdout_columns, script.stderr_columns);
     match parser::parse(&program, words, widths) {
         Outcome::Ended { stdout, stderr, code } => {
@@ -105,6 +108,7 @@ fn dispatch(parsed: &Parsed, words: &[String], script: &Script) -> u8 {
         ["plugin", command @ ..] => plugins::run(command, parsed),
         ["queue", command] => queue::run(command, parsed),
         ["admin", command] => admin::run(command, parsed),
+        ["update"] => update::run(parsed),
         ["git-credential"] => git_credential::run(parsed),
         path => {
             err(&format!("Error: coc {} is not in coc-server yet", path.join(" ")));
@@ -124,7 +128,7 @@ pub struct ServePlace {
 
 /// Read `words`, a `coc serve` command line.
 pub fn serve_place(words: &[String]) -> Result<ServePlace, String> {
-    let program = program::program("");
+    let program = program::program("", false);
     match parser::parse(&program, words, (None, None)) {
         Outcome::Run(parsed) => {
             let place::Place { data_dir, config_file, config } =

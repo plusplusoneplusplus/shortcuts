@@ -3,17 +3,20 @@
  * would: unpack it, put `coc` on the PATH and serve, with every folder that has
  * a `node` taken off the PATH and nothing of this computer's CoC in reach.
  *
- *   1. `coc --version` is the archive's version, and `coc skills` has the
+ *   1. `coc update` puts the archive beside an older version, here itself, and
+ *      switches to it; what follows runs from there (not on Windows).
+ *   2. `coc --version` is the archive's version, and `coc skills` has the
  *      bundled skills.
- *   2. The agents' programs start, and a canvas extension on this computer's Node
+ *   3. The agents' programs start, and a canvas extension on this computer's Node
  *      loads the Copilot SDK.
- *   3. `coc serve` answers `/api/health`, serves the dashboard, its script and
+ *   4. `coc serve` answers `/api/health`, serves the dashboard, its script and
  *      the chats, and ends with 0 when asked to stop (Unix; Windows has no such signal).
  *
  * Usage: node scripts/smoke-server-archive.mjs <archive>
  */
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,13 +80,18 @@ async function smoke(archive) {
         const name = path.basename(archive, '.tar.gz');
         const folder = path.join(root, name);
         let coc = path.join(folder, `coc${exe}`);
-        if (!windows) {
-            fs.symlinkSync(coc, path.join(root, 'bin/coc'));
-            coc = path.join(root, 'bin/coc');
-        }
         const env = cleanEnv(path.join(root, 'home'), path.join(root, 'bin'));
         const cwd = path.join(root, 'work');
         const run = (program, ...words) => execFileSync(program, words, { cwd, env, encoding: 'utf8', timeout: 60_000 }).trim();
+        if (!windows) {
+            coc = path.join(root, 'bin/coc');
+            fs.symlinkSync('../current/coc', coc);
+            fs.renameSync(folder, path.join(root, 'older'));
+            fs.symlinkSync('older', path.join(root, 'current'));
+            const hash = createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
+            execFileSync(coc, ['update', archive, '--sha256', hash], { cwd, env, timeout: 300_000, stdio: 'inherit' });
+            check(fs.readlinkSync(path.join(root, 'current')) === name && fs.existsSync(path.join(root, 'older/coc')), 'coc update switches to the archive');
+        }
 
         const version = run(coc, '--version');
         check(version !== '' && name.startsWith(`coc-server-${version}-`), `coc --version is ${version}`);
