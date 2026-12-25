@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { getUserTurnReaction } from './conversation/reactions';
+import { emptyReplyDisplay } from './conversation/emptyReply';
 import { latestChecklist } from './conversation/checklist';
 import { ChecklistCard } from './conversation/ChecklistCard';
 import { Spinner } from '../../ui';
@@ -582,6 +583,8 @@ export function ConversationArea({
                                 return indexes.map(index => [index, run] as const);
                             }));
                             return sections.map(({ turn, key, logicalTurn }, i) => {
+                                const emptyReply = emptyReplyDisplay(sortedTurns, i);
+                                if (emptyReply === 'hide') return null;
                                 const run = runs.get(i);
                                 if (run && !run.open && i !== run.first) return null;
                                 if (turn.turnIndex != null && awayHidden.has(turn.turnIndex)) return null;
@@ -685,7 +688,9 @@ export function ConversationArea({
                                                 </div>
                                             )}
                                             <div className="flex-1 min-w-0">
-                                                <ConversationTurnBubble
+                                                {emptyReply === 'note' ? (
+                                                    <div className="text-xs text-[#848484] dark:text-[#999]" data-testid="empty-reply-note">{tr('chat.finishedWithoutWrittenAnswer')}</div>
+                                                ) : <ConversationTurnBubble
                                                     steeredResults={steeredResults[i]}
                                                     sourceSelectionId={sourceSelectionId}
                                                     sourceBaseUrl={sourceBaseUrl}
@@ -721,7 +726,7 @@ export function ConversationArea({
                                                     onFollowUpSidenote={onFollowUpSidenote}
                                                     onRetrySidenoteTurn={onRetrySidenoteTurn}
                                                     reaction={getUserTurnReaction(sortedTurns, i)}
-                                                />
+                                                />}
                                             </div>
                                         </div>
                                         ))}
