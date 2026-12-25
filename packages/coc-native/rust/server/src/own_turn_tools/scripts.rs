@@ -71,7 +71,8 @@ impl OwnTurnTools {
                 }),
             );
         }
-        let node = self.node.get().ok_or("the server is still starting")?;
+        // Until the server says what runs scripts, none can.
+        let node = self.node.get().cloned().unwrap_or(Some(String::new()));
         let limits = json!({ "calls": MAX_CALLS, "inFlight": MAX_IN_FLIGHT, "depth": MAX_DEPTH });
         let may = callable.iter().map(|tool| Js::from_value(&tool["name"])).collect();
         let options = Js::obj(vec![
