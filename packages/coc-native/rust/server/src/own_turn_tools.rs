@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use coc_base::logging::hostname;
 use coc_native_core::executors::tool_approval::{
     card_args, gated_tools, label, DENIED_MESSAGE, KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
-    KUSTO_COMMAND_TOOL,
+    KUSTO_COMMAND_TOOL, UNATTENDED_DENIED_MESSAGE,
 };
 use coc_native_core::executors::tool_preferences::{self, web_search_guidance_suffix, Addon};
 use coc_native_core::executors::turn_context::{
@@ -360,6 +360,38 @@ impl OwnTurnTools {
         let kusto = self.config()?.prop("kusto");
         let azure_cli = to_value(&kusto.prop("azureCli"));
         Ok(json!({ "enabled": on(&kusto, &["enabled"]), "azureCli": azure_cli }))
+    }
+
+    /// `kusto-run`: the same, and whether a canvas of this chat may run.
+    pub async fn kusto_run(&self, body: &Value) -> Result<Value, String> {
+        const TOOL: &str = "execute_kusto_query";
+        let mut answer = self.kusto_settings()?;
+        let named = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
+        let (repo, chat) = (named("repoId"), named("chatId"));
+        if answer["enabled"] != true {
+            answer["refused"] = json!("Kusto is disabled on the server host.");
+        } else {
+            let chats = self.stores.chats.as_ref().ok_or("the chat database is not open")?;
+            let owner = chats
+                .transaction(move |database| get_process_head_json(database, &chat, false))
+                .await?;
+            let owner = owner.as_deref().and_then(Js::parse).unwrap_or(Js::Undef);
+            let live = owner.prop("type") == Js::str("chat")
+                && !owner.prop("archived").truthy()
+                && owner.prop("metadata").prop("workspaceId") == Js::str(&*repo);
+            if !live {
+                answer["refused"] = json!("Kusto canvas owner chat is unavailable; open a canvas linked to a live conversation.");
+            }
+        }
+        let policy = tool_policy(&repo_data_path(&self.data_dir, &repo, "preferences.json"));
+        let has = |names: &[String]| names.iter().any(|name| name == TOOL);
+        if has(&policy.disabled) {
+            answer["denied"] = json!(format!("The {TOOL} tool is turned off for this repo."));
+        } else if has(&policy.approval_required) {
+            // Nobody is there to approve a call, as in any unattended script.
+            answer["denied"] = json!(UNATTENDED_DENIED_MESSAGE);
+        }
+        Ok(answer)
     }
 
     fn turns(&self) -> MutexGuard<'_, HashMap<String, Turn>> {

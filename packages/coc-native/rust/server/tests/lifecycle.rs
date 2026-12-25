@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::process::insert_process;
 use coc_native_core::store::schema;
+use coc_server::services::ONLY_HERE;
 
 const BIN: &str = env!("CARGO_BIN_EXE_coc-server");
 const WAIT: Duration = Duration::from_secs(30);
@@ -209,15 +210,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     );
     let port = front.port();
     let line = front.line("[coc-server] answering here: ");
-    // These exist only in coc-server, so no switch turns them on.
-    let own = [
-        "coc.v1.ReviewTestingService/",
-        "coc.v1.ShareService/",
-        "ProjectService/ExportProject",
-        "ProjectService/ImportProject",
-    ];
-    let switched = line.split(", ").filter(|method| !own.iter().any(|own| method.contains(own)));
-    let switched: Vec<_> = switched.collect();
+    let switched: Vec<_> = line.split(", ").filter(|method| !ONLY_HERE.contains(method)).collect();
     assert_eq!(
         switched,
         ["coc.v1.SettingService/CheckClaudeProxy", "coc.v1.SettingService/GetSettings"]

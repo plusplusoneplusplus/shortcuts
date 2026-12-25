@@ -156,13 +156,17 @@ impl OwnProviders {
         }
     }
 
+    pub(crate) fn default_provider(&self) -> Result<String, String> {
+        Ok(match self.config()?.prop("defaultProvider") {
+            Js::Str(name) if label(&name).is_ok() => name,
+            _ => "copilot".to_owned(),
+        })
+    }
+
     /// `agent-providers`: every provider, whether it is on and its tool there;
     /// with `check` also the tools of those that are off.
     pub fn all(&self, config_file: &str, check: bool) -> Result<Value, String> {
-        let default = match self.config()?.prop("defaultProvider") {
-            Js::Str(name) if label(&name).is_ok() => name,
-            _ => "copilot".to_owned(),
-        };
+        let default = self.default_provider()?;
         let provider = |id: &str| {
             let on = self.enabled(id)?;
             let found = self.launch(id).and_then(|launch| launch);
@@ -306,7 +310,7 @@ impl OwnProviders {
 
     /// How the provider's tool starts, or why it can't. The outer error is for
     /// one that is never started here.
-    fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
+    pub(crate) fn launch(&self, provider: &str) -> Result<Result<Launch, String>, String> {
         Ok(match provider {
             "copilot" => CliSettings::in_folder(&self.dist)
                 .ok_or_else(|| "the home folder is not known".to_owned())
@@ -419,7 +423,7 @@ fn claude_packages() -> Result<Vec<String>, String> {
 }
 
 /// `process.platform`.
-fn platform() -> &'static str {
+pub(crate) fn platform() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",

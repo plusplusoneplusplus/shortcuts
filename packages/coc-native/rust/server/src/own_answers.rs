@@ -9,7 +9,8 @@
 //! [`crate::own_chat_ends`], what shortens its history in
 //! [`crate::own_chat_histories`], the user's answers to posted questions in
 //! [`crate::own_questions`], the other changes to a chat in
-//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
+//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`]. The
+//! MCP servers and signing in to them are in [`crate::own_mcp_servers`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -36,6 +37,7 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::agent_tools::Machines;
+use crate::canvas_extensions::WipeHold;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::AccountScope;
@@ -47,6 +49,7 @@ use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
 use crate::own_phones::OwnPhones;
@@ -66,6 +69,7 @@ use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::{Answer, Handler, Registry};
 use crate::stores::Stores;
+use crate::turn_after::known_provider;
 use crate::turn_context::TurnPlaces;
 use crate::turn_end::to_value;
 use crate::turn_start::TurnStarts;
@@ -115,6 +119,7 @@ pub struct OwnAnswers {
     providers: Arc<OwnProviders>,
     /// What the pages' services ask.
     pages: Option<OwnPages>,
+    mcp_servers: Option<OwnMcpServers>,
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
     schedules: Option<OwnSchedules>,
@@ -122,6 +127,8 @@ pub struct OwnAnswers {
     pub(crate) places: TurnPlaces,
     /// Held while [`Self::hear_of_clones`] works.
     clones_heard: tokio::sync::Mutex<()>,
+    /// Keeps the canvases closed while an import deletes all data.
+    importing: tokio::sync::Mutex<Option<WipeHold>>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     pub(crate) ends: Option<ChatEnds>,
@@ -190,6 +197,7 @@ impl OwnAnswers {
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
             clones_heard: Default::default(),
+            importing: Default::default(),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
@@ -203,6 +211,7 @@ impl OwnAnswers {
                 data_dir.clone(),
                 dist,
             ),
+            mcp_servers: OwnMcpServers::new(&stores, providers.clone(), served.clone(), &data_dir),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
             turn_tools,
@@ -393,6 +402,8 @@ impl OwnAnswers {
             "queue-stop-work" => Ok(json!({})),
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
+            "kusto-run" => self.turn_tools.kusto_run(body).await,
+            "terminal-launch" => self.default_agent(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
             "agent-launch" => Ok(self.providers.agent_launch(body)),
@@ -433,6 +444,13 @@ impl OwnAnswers {
                 let config = self.stores.settings.as_ref()?.snapshot()?.config;
                 Ok(json!(config.prop("cron").prop("enabled") == Js::Bool(true)))
             }
+            "import-begin" => self.import_begins().await,
+            "import-wiped" => {
+                self.importing.lock().await.take();
+                self.hear(name, body).await;
+                Ok(json!({}))
+            }
+            "import-end" => self.import_ends(body).await,
             "wipe-end" => {
                 self.hear(name, body).await;
                 Ok(json!({}))
@@ -464,6 +482,9 @@ impl OwnAnswers {
                 let stop = |chat| self.stop_chat(chat);
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
             }
+            _ if name.starts_with("mcp-s") => {
+                return self.mcp_servers.as_ref()?.answer(name, body).await;
+            }
             _ => {
                 if let Some(pages) = &self.pages {
                     if let Some(answer) = pages.answer(name, body).await {
@@ -482,6 +503,46 @@ impl OwnAnswers {
         if self.places.clones.took_new() {
             self.hear("repo-changed", &json!({})).await;
         }
+    }
+
+    /// Before an import deletes all data: close the canvases and empty the
+    /// queues, whose changes are stored by then.
+    async fn import_begins(&self) -> Result<Value, String> {
+        let closed = match &self.stores.canvas_extensions {
+            Some(canvases) => Some(canvases.hold_for_wipe().await?),
+            None => None,
+        };
+        if let Some(queues) = &self.queues {
+            queues.reset().await?;
+        }
+        *self.importing.lock().await = closed;
+        Ok(json!({}))
+    }
+
+    /// The data is back, or the import failed; `queueError` says why the queues
+    /// could not be read again.
+    async fn import_ends(&self, body: &Value) -> Result<Value, String> {
+        self.importing.lock().await.take();
+        let read = match &self.queues {
+            Some(queues) if body["mode"] == "replace" => queues.read_again().await,
+            _ => Ok(()),
+        };
+        let ids = |key: &str| {
+            let ids = body[key].as_array().into_iter().flatten();
+            ids.filter_map(|id| id.as_str().map(str::to_owned)).collect::<Vec<_>>()
+        };
+        for repo in ids("repoIds") {
+            let saved = json!({ "workspaceId": repo, "sync": "changed" });
+            self.hear("repo-settings-saved", &saved).await;
+        }
+        self.hear("import-end", body).await;
+        // A repo that was there before may have other schedules now.
+        if let (Some(schedules), Ok(repos)) = (&self.schedules, self.repos(Vec::new()).await) {
+            for repo in repos {
+                schedules.changed(&repo.id).await;
+            }
+        }
+        Ok(json!({ "queueError": read.err() }))
     }
 
     /// What follows from the answer to `turn-context`.
@@ -668,6 +729,19 @@ impl OwnAnswers {
         Some(answer)
     }
 
+    /// `terminal-launch`: the agent of a new terminal, and this process's folder.
+    fn default_agent(&self) -> Result<Value, String> {
+        let config = self.stores.settings.as_ref().and_then(|live| live.snapshot());
+        let config = config.ok_or("the settings are not open here")?.config;
+        if config.prop("features").prop("autoAgentProviderRouting") == Js::Bool(true) {
+            let error = "this CoC server runs without Node, which picking an agent still needs";
+            return Ok(json!({ "error": error }));
+        }
+        let provider = known_provider(&config.prop("defaultProvider")).unwrap_or("copilot");
+        let folder = std::env::current_dir().map_err(|error| error.to_string())?;
+        Ok(json!({ "known": { "provider": provider, "folder": folder } }))
+    }
+
     /// The models of a new chat's provider, or null when they aren't known or
     /// the provider is picked later: then the turn finds out what it has.
     async fn new_chat_models(&self, settings: &Value, body: &Value) -> Value {
@@ -722,7 +796,7 @@ impl OwnAnswers {
             }
         }
         let accounts = name == "accounts-changed";
-        let folders = ["repo-changed", "project-changed", "wipe-end"].contains(&name);
+        let folders = ["repo-changed", "project-changed", "import-end", "wipe-end"].contains(&name);
         if accounts || folders {
             self.refresh_git_roots().await;
         }

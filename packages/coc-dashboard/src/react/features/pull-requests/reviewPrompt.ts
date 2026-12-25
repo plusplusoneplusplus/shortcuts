@@ -1,3 +1,6 @@
+/** The providers that can review a pull request. */
+export const REVIEW_PROVIDERS = ['claude', 'codex', 'copilot'] as const;
+
 export interface PullRequestReviewTarget {
     /** PR number on GitHub, PR id on Azure DevOps. */
     number: string;
