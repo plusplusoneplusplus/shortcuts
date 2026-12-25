@@ -30,7 +30,6 @@ use std::process::{ExitCode, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_base::workspace::{translate_for_execution, ExecutionContext, Host};
 use coc_native_core::agent_rules;
 use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
@@ -38,16 +37,14 @@ use coc_native_core::image_file::{is_supported_codex_image_path, MAX_IMAGE_FILE_
 use coc_native_core::mcp_bridge::stdio;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha512};
 use tokio::process::Command;
 use tokio::sync::OnceCell;
 use tokio::time::timeout;
 
+use crate::npm_registry::{self, INSTALL_TIMEOUT};
 use crate::rpc::{self, Upstream};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
-const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-const NPM_REGISTRY: &str = "https://registry.npmjs.org";
 
 /// The first argument that starts this program as the bridge to CoC's tools.
 const TOOL_BRIDGE: &str = "tool-bridge";
@@ -447,30 +444,8 @@ impl WslAgents {
 
     /// A package's tarball, checked against the registry's hash.
     async fn download(&self, package: &str, version: &str) -> Result<Vec<u8>, String> {
-        let registry = self.0.settings.env.get("npm_config_registry").filter(|url| !url.is_empty());
-        let registry = registry.map_or(NPM_REGISTRY, |url| url.trim_end_matches('/'));
-        let text = |error: reqwest::Error| error.to_string();
-        let client = reqwest::Client::builder().timeout(INSTALL_TIMEOUT).build().map_err(text)?;
-        let fetch = async |url: &str| {
-            let answer = client.get(url).send().await.map_err(text)?;
-            let status = answer.status();
-            if !status.is_success() {
-                return Err(format!("{url} answered {}", status.as_u16()));
-            }
-            answer.bytes().await.map_err(text)
-        };
-        let about = fetch(&format!("{registry}/{}/{version}", package.replace('/', "%2f"))).await?;
-        let about: Value = serde_json::from_slice(&about).unwrap_or_default();
-        let hashes = about["dist"]["integrity"].as_str().unwrap_or_default();
-        let hash = hashes.split_whitespace().find_map(|hash| hash.strip_prefix("sha512-"));
-        let (Some(tarball), Some(hash)) = (about["dist"]["tarball"].as_str(), hash) else {
-            return Err("the registry gave no tarball or hash for it".into());
-        };
-        let tarball = fetch(tarball).await?;
-        if BASE64_STANDARD.encode(Sha512::digest(&tarball)) != hash {
-            return Err("the download does not match its published hash".into());
-        }
-        Ok(tarball.into())
+        let named = self.0.settings.env.get("npm_config_registry").map(String::as_str);
+        npm_registry::download(&npm_registry::registry(named), package, version).await
     }
 }
 

@@ -508,7 +508,7 @@ async fn a_missing_cli_is_downloaded_checked_and_installed_once() {
     let (url, asked) = registry(tarball.clone(), "wrong".into()).await;
     let distro = Distro::with_env(node.clone(), &[("npm_config_registry", &url)]).await;
     let error = distro.wsl.find("claude", &distro.folder()).await.unwrap_err();
-    assert!(error.ends_with("the download does not match its published hash"), "{error}");
+    assert!(error.ends_with("claude.tgz does not match its published sha512 hash"), "{error}");
     assert!(!distro.path("home/.coc").exists());
     drop(asked);
 

@@ -8,7 +8,9 @@ use serde::Deserialize;
 use super::HostFacts;
 use crate::language_servers::ordered::OrderedObject;
 use crate::language_servers::prime_document::PrimeDefinition;
-use crate::language_servers::runtimes::{prepare_runtime, resolve_definition_root, DefinitionView};
+use crate::language_servers::runtimes::{
+    explain_missing_node, prepare_runtime, resolve_definition_root, DefinitionView,
+};
 use crate::language_servers::selection::SelectionCandidate;
 use crate::transcripts::json::Json;
 
@@ -120,9 +122,11 @@ impl Definition {
             pull_diagnostics: false,
             env_add: Vec::new(),
         };
-        let Ok(Some(runtime)) = prepare_runtime(&self.view, root_path, &ctx, facts) else {
+        let Ok(Some(mut runtime)) = prepare_runtime(&self.view, root_path, &ctx, facts) else {
             return prepared;
         };
+        // A probe that fails explains nothing.
+        let _ = explain_missing_node(&self.view, &mut runtime, &ctx, facts);
         prepared.command = runtime.command;
         prepared.args = runtime.args;
         if let Some(options) = runtime.initialization_options {
@@ -136,10 +140,8 @@ impl Definition {
         prepared.primes = runtime.adapter == "typescript";
         prepared.pull_diagnostics = runtime.pull_diagnostics;
         prepared.env_add = runtime.env_add;
-        if runtime.adapter != "python" {
-            prepared.unavailable_detail = runtime.notes.map(|notes| notes.join(" "));
-            prepared.recovery_command = runtime.recovery_command;
-        }
+        prepared.unavailable_detail = runtime.notes.map(|notes| notes.join(" "));
+        prepared.recovery_command = runtime.recovery_command;
         prepared
     }
 }

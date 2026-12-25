@@ -163,6 +163,8 @@ export interface SandboxManagerOptions {
     onPrepared?: (sandbox: SandboxInfo) => Promise<void>;
     /** Runs after a sandbox's folder is deleted, before its record says `removed`. */
     onRemoved?: (sandbox: SandboxInfo) => Promise<void>;
+    /** Runs once a sandbox is deleted for good (not when it is parked). A throw is ignored. */
+    onDeleted?: (sandbox: SandboxInfo) => void;
     /** Whether a pull request from `branch` of `repo` was merged (a squash merge leaves the branch's commits out of main). Without it, only commits already in main count as merged. */
     branchMerged?: (repo: SandboxRepo, branch: string) => Promise<boolean>;
     now?: () => string;
@@ -708,6 +710,7 @@ export class SandboxManager {
         await removeAllSandboxLocalFiles(this.options.dataDir, record.id);
         const removed: SandboxInfo = { ...kept, status: 'removed', updatedAt: this.now() };
         this.save(removed);
+        try { this.options.onDeleted?.(removed); } catch { /* the sandbox is deleted either way */ }
         return removed;
     }
 

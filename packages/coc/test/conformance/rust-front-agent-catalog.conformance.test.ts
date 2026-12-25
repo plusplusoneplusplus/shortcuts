@@ -4,7 +4,7 @@
  * COC_STORE_OWNER_AGENT_CATALOG=server. Scripted Copilot, Codex and Claude
  * tools list models and plan usage for both, and ExtensionService's provider
  * calls must answer alike, saved model settings, one-off questions and
- * installs (with a scripted npm) included. This test process
+ * installs (from a scripted npm registry) included. This test process
  * stands in for the Node server, with the real provider code.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -14,6 +14,8 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
+import { createHash } from 'crypto';
+import { gzipSync } from 'zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
 import { ExtensionKind, ExtensionService, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
@@ -59,6 +61,26 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
     let quotaCache: AgentProvidersQuotaCache;
     /** Say that no provider is installed; this checkout has them. */
     let missing = false;
+    let registry: http.Server | undefined;
+    /** A package tarball holding only a package.json of `version`. */
+    const tarball = (version: string): Buffer => {
+        const body = Buffer.from(JSON.stringify({ version }));
+        const header = Buffer.alloc(512);
+        const put = (text: string, at: number) => header.write(text, at, 'latin1');
+        put('package/package.json', 0);
+        put('0000644\0', 100);
+        put('0000000\0', 108);
+        put('0000000\0', 116);
+        put(`${body.length.toString(8).padStart(11, '0')}\0`, 124);
+        put('00000000000\0', 136);
+        put('        ', 148);
+        put('0', 156);
+        put('ustar\0', 257);
+        put('00', 263);
+        put(`${header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0')}\0 `, 148);
+        const padded = Buffer.concat([body, Buffer.alloc((512 - body.length % 512) % 512)]);
+        return gzipSync(Buffer.concat([header, padded, Buffer.alloc(1024)]));
+    };
     /** Added to the tools' environment. */
     const extra: Record<string, string> = {};
     const saved = { ...process.env };
@@ -117,12 +139,33 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         fs.mkdirSync(path.join(dir, 'home', '.copilot'), { recursive: true });
         fs.writeFileSync(path.join(dir, 'home', '.copilot', 'mcp-config.json'), JSON.stringify({ mcpServers: { mine: { type: 'local', command: 'my-server', args: ['--x'], tools: ['*'] } } }));
         Object.assign(process.env, { FAKE_COPILOT_LOG: toolLog(), FAKE_CLAUDE_LOG: toolLog(), FAKE_CODEX_LOG: toolLog(), FAKE_LOG_PARAMS: '1' });
-        // A scripted npm, found first.
-        const bin = path.join(dir, 'bin');
-        fs.mkdirSync(bin);
+        // A scripted npm registry: every package is there, as one package.json.
         fs.mkdirSync(coc());
-        fs.writeFileSync(path.join(bin, 'npm'), `#!/bin/sh\nprintf '%s in %s\\n' "$*" "$PWD" >> '${path.join(dir, 'npm.log')}'\nwhile [ -f '${path.join(dir, 'npm-waits')}' ]; do sleep 0.05; done\nif [ -f '${path.join(dir, 'npm-fails')}' ]; then echo 'no such package' >&2; exit 1; fi\n`, { mode: 0o755 });
-        process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+        registry = http.createServer((req, res) => {
+            const [name, version] = decodeURIComponent((req.url ?? '').slice(1)).split(/\/(?=[^/]*$)/);
+            const answer = async () => {
+                while (fs.existsSync(path.join(dir, 'npm-waits'))) {await new Promise(resolve => setTimeout(resolve, 50));}
+                if (name === 'tarball') {
+                    res.writeHead(200, { 'content-type': 'application/octet-stream' });
+                    res.end(tarball(version));
+                    return;
+                }
+                fs.appendFileSync(path.join(dir, 'npm.log'), `${name}@${version}\n`);
+                if (fs.existsSync(path.join(dir, 'npm-fails'))) {
+                    res.writeHead(404, { 'content-type': 'application/json' });
+                    res.end('{}');
+                    return;
+                }
+                const exact = version === 'latest' ? '1.0.0' : version;
+                const { port } = registry!.address() as AddressInfo;
+                const dist = { tarball: `http://127.0.0.1:${port}/tarball/${exact}`, integrity: `sha512-${createHash('sha512').update(tarball(exact)).digest('base64')}` };
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify({ name, version: exact, dist }));
+            };
+            void answer();
+        });
+        await new Promise<void>(resolve => { registry!.listen(0, '127.0.0.1', resolve); });
+        process.env.npm_config_registry = `http://127.0.0.1:${(registry.address() as AddressInfo).port}`;
         config('');
         tools = services();
         await modelMetadataStore.initialize(tools.copilot as never);
@@ -186,6 +229,8 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             await exited;
         }
         server?.closeAllConnections();
+        registry?.closeAllConnections();
+        await new Promise(resolve => { registry ? registry.close(resolve) : resolve(undefined); });
         await new Promise(resolve => { server ? server.close(resolve) : resolve(undefined); });
         for (const service of Object.values(tools ?? {})) {service.dispose();}
         clearProviderModelCache();
@@ -450,18 +495,21 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             for (const node of [true, false]) {expect((await provider('codex', node)).installStatus).toBe('installing');}
             flag('npm-waits', false);
             await expect.poll(async () => (await provider('codex', false)).installStatus, { timeout: 20_000 }).toBe('installed');
-            expect(npm()).toBe(`install ${providerInstallSpec('codex')} in ${coc()}\n`);
+            expect(npm()).toBe('@openai/codex-sdk@latest\n');
+            expect(JSON.parse(fs.readFileSync(path.join(coc(), 'node_modules', '@openai', 'codex-sdk', 'package.json'), 'utf8'))).toEqual({ version: '1.0.0' });
         }, 60_000);
 
         it('a failed one says why, and can be tried again', async () => {
             flag('npm-fails', true);
             await install('claude');
             await expect.poll(async () => (await provider('claude', false)).installStatus, { timeout: 20_000 }).toBe('install-failed');
-            expect(await provider('claude', true)).toMatchObject({ installError: 'no such package' });
+            expect((await provider('claude', true)).installError).toMatch(new RegExp(`^Could not install ${providerInstallSpec('claude')}: http://\\S+ answered 404$`));
             flag('npm-fails', false);
             await install('claude');
             await expect.poll(async () => (await provider('claude', true)).installStatus, { timeout: 20_000 }).toBe('installed');
-            expect(npm()).toContain(`install ${providerInstallSpec('claude')} in ${coc()}\n`);
+            expect(npm()).toContain(`${providerInstallSpec('claude')}\n`);
+            const [name] = providerInstallSpec('claude')!.split(/@(?=[^@]*$)/);
+            expect(fs.existsSync(path.join(coc(), 'node_modules', ...name.split('/'), 'package.json'))).toBe(true);
         }, 60_000);
 
         it('one that Node installs', async () => {

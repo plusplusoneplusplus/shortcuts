@@ -5,7 +5,8 @@
  *
  *   1. `coc --version` is the archive's version, and `coc skills` has the
  *      bundled skills.
- *   2. The agents' programs start.
+ *   2. The agents' programs start, and a canvas extension on this computer's Node
+ *      loads the Copilot SDK.
  *   3. `coc serve` answers `/api/health`, serves the dashboard, its script and
  *      the chats, and ends with 0 when asked to stop (Unix; Windows has no such signal).
  *
@@ -16,6 +17,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const windows = process.platform === 'win32';
 const exe = windows ? '.exe' : '';
@@ -93,6 +95,10 @@ async function smoke(archive) {
             const ran = file && spawnSync(path.join(folder, file), ['--version'], { cwd, env, encoding: 'utf8', timeout: 60_000 });
             check(ran && says.test(ran.stdout + ran.stderr), `${agent} starts`);
         }
+        const extension = path.join(cwd, 'extension.mjs');
+        fs.writeFileSync(extension, "import { joinSession } from '@github/copilot-sdk/extension';\nimport '@coc/canvas-extension-tools';\nconsole.log(typeof joinSession);\n");
+        const resolver = path.join(folder, files.find(name => path.basename(name) === 'coc-sdk-resolver.mjs'));
+        check(run(process.execPath, '--import', pathToFileURL(resolver).href, extension) === 'function', 'a canvas extension loads the Copilot SDK');
         await serve(coc, env, cwd);
     } finally {
         fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });

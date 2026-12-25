@@ -21,6 +21,8 @@ use coc_native_core::canvas_extensions::session_workspace::{
 use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::child_process::inherited_env;
 use coc_native_core::jsonrpc_stdio::SpawnOptions;
+use coc_native_core::language_servers::host::HostFacts;
+use coc_native_core::language_servers::runtimes::needs_node;
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
@@ -77,6 +79,14 @@ pub struct Runtime {
     /// What the extension gets on top of this process's environment.
     pub env: Vec<(String, String)>,
     pub protocol_version: f64,
+}
+
+impl Runtime {
+    /// Fails when this machine has no Node.js to run an extension.
+    pub(super) fn check_node(&self) -> Done<()> {
+        let facts = HostFacts { node_path: self.command.clone(), ..HostFacts::default() };
+        facts.has_node().then_some(()).ok_or_else(|| needs_node("A canvas extension").into())
+    }
 }
 
 /// An extension as found on disk.
@@ -438,6 +448,7 @@ impl CanvasExtensions {
     async fn start(&self, entry: &Arc<Entry>, extension: &Extension) -> Done<Arc<Running>> {
         let (node, data_dir) = (self.node()?.clone(), self.data_dir()?);
         let runtime = self.state().runtime.clone();
+        runtime.check_node()?;
         let id = uuid::Uuid::new_v4().to_string();
         // Node knows the host by its stream, which also reports what the chat does.
         let opening = json!({

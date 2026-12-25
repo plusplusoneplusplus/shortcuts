@@ -72,6 +72,7 @@ pub mod messaging_admission;
 pub mod messaging_channel;
 pub mod messaging_commands;
 pub mod notes_sync;
+mod npm_registry;
 pub mod one_shot;
 pub mod own_answers;
 mod own_browser;

@@ -43,23 +43,26 @@ impl Kind {
 /// may change between them.
 const ROSLYN_VERSION: &str = "5.13.0-1.26514.10";
 
-/// Definitions CoC can install, in preset order.
-const INSTALLERS: [(&str, Kind, &str); 8] = [
-    ("go", Kind::Go, "golang.org/x/tools/gopls@latest"),
-    ("csharp", Kind::Dotnet, "roslyn-language-server"),
-    ("java", Kind::Download, java::ARCHIVE_URL),
-    ("ruby", Kind::Gem, "ruby-lsp"),
-    ("php", Kind::Npm, "intelephense"),
-    ("shell", Kind::Npm, "bash-language-server"),
-    ("yaml", Kind::Npm, "yaml-language-server"),
-    ("terraform", Kind::Binary, "terraform-ls"),
+/// Definitions CoC can install and their packages, in preset order.
+const INSTALLERS: [(&str, Kind, &[&str]); 10] = [
+    // TypeScript 7 has no `tsserver`, which the server drives.
+    ("typescript", Kind::Npm, &["typescript-language-server", "typescript@5"]),
+    ("python", Kind::Npm, &["pyright"]),
+    ("go", Kind::Go, &["golang.org/x/tools/gopls@latest"]),
+    ("csharp", Kind::Dotnet, &["roslyn-language-server"]),
+    ("java", Kind::Download, &[java::ARCHIVE_URL]),
+    ("ruby", Kind::Gem, &["ruby-lsp"]),
+    ("php", Kind::Npm, &["intelephense"]),
+    ("shell", Kind::Npm, &["bash-language-server"]),
+    ("yaml", Kind::Npm, &["yaml-language-server"]),
+    ("terraform", Kind::Binary, &["terraform-ls"]),
 ];
 
-fn spec(definition_id: &str) -> Option<(Kind, &'static str)> {
+fn spec(definition_id: &str) -> Option<(Kind, &'static [&'static str])> {
     INSTALLERS
         .iter()
         .find(|(id, _, _)| *id == definition_id)
-        .map(|(_, kind, target)| (*kind, *target))
+        .map(|(_, kind, packages)| (*kind, *packages))
 }
 
 /// The process that installs a server: `env_add` is layered over the
@@ -125,7 +128,7 @@ pub fn managed_server_dirs(
 
 /// The npm package installed for a definition, when it is npm-distributed.
 pub fn managed_npm_package(definition_id: &str) -> Option<&'static str> {
-    spec(definition_id).filter(|(kind, _)| *kind == Kind::Npm).map(|(_, target)| target)
+    spec(definition_id).filter(|(kind, _)| *kind == Kind::Npm).map(|(_, packages)| packages[0])
 }
 
 /// Ids CoC can install on this host right now.
@@ -155,7 +158,7 @@ pub fn build_install_command(
     ctx: &RuntimeContext,
     host: &dyn RuntimeHost,
 ) -> Probe<Option<InstallCommand>> {
-    let Some((kind, target)) = spec(definition_id) else {
+    let Some((kind, packages)) = spec(definition_id) else {
         return Ok(None);
     };
     let Some(tool) = kind.tool() else {
@@ -170,15 +173,9 @@ pub fn build_install_command(
     let shim = ctx.win32() && is_cmd_shim(&tool);
     Ok(match kind {
         Kind::Npm => {
-            let args = owned(&[
-                "install",
-                "--prefix",
-                root,
-                "--no-save",
-                "--no-audit",
-                "--no-fund",
-                target,
-            ]);
+            let mut args =
+                owned(&["install", "--prefix", root, "--no-save", "--no-audit", "--no-fund"]);
+            args.extend(owned(packages));
             if shim {
                 // npm.cmd cannot run without a shell; its own CLI script can.
                 let cli = path_api.join(&[
@@ -202,7 +199,7 @@ pub fn build_install_command(
         }
         Kind::Go => Some(InstallCommand {
             command: tool,
-            args: owned(&["install", target]),
+            args: owned(&["install", packages[0]]),
             env_add: vec![("GOBIN".to_owned(), bin)],
         }),
         Kind::Dotnet => Some(InstallCommand {
@@ -212,7 +209,7 @@ pub fn build_install_command(
                 "install",
                 "--tool-path",
                 &bin,
-                target,
+                packages[0],
                 "--version",
                 ROSLYN_VERSION,
             ]),
@@ -229,7 +226,7 @@ pub fn build_install_command(
                 "--bindir",
                 &bin,
                 "--no-document",
-                target,
+                packages[0],
             ]),
             env_add: gem_env(root),
         }),

@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 
 use super::connection::LspEvent;
-use super::runtimes::{EnvView, NativeHost, Probe, RuntimeContext, RuntimeHost};
+use super::runtimes::{has_node, EnvView, NativeHost, Probe, RuntimeContext, RuntimeHost};
 use super::search_paths::language_server_path_entry;
 use super::session_registry::SessionRegistry;
 use super::uri_mapping::PathFlavor;
@@ -120,6 +120,11 @@ impl HostFacts {
             data_dir: Some(data_dir.to_owned()),
             workspace_id: workspace_id.map(str::to_owned),
         }
+    }
+
+    /// This machine has the program `node_path`.
+    pub fn has_node(&self) -> bool {
+        has_node(&self.context("", None, None), self).unwrap_or(false)
     }
 
     /// The whole environment for discovery and servers when the workspace

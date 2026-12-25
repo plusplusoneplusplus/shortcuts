@@ -88,6 +88,20 @@ export function setTriggerStatus(
     return change.error;
 }
 
+/** The status of a watch whose sandbox was deleted. */
+export const SANDBOX_DELETED_STATUS = 'Its sandbox was deleted';
+
+/** End the active and paused watches of a workspace, for good: a deleted sandbox leaves nothing to fix. */
+export function endWorkspaceWatches(ctx: TriggerOpsContext, workspaceId: string): void {
+    for (const trigger of ctx.store.getByWorkspace(workspaceId)) {
+        if (trigger.status !== 'active' && trigger.status !== 'paused') {continue;}
+        if (trigger.event.type === 'condition-monitor' && trigger.event.monitor === 'ci-failure') {
+            trigger.event.repairStatus = SANDBOX_DELETED_STATUS;
+        }
+        setTriggerStatus(ctx, trigger, 'disarmed');
+    }
+}
+
 /** Disarm and delete a watch; one with a fix in flight is kept, disarmed, until it lands. */
 export function deleteTrigger(ctx: TriggerOpsContext, trigger: Trigger): void {
     ctx.manager.disarm(trigger.id);
