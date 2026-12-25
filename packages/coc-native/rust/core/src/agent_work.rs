@@ -326,9 +326,11 @@ impl CommandHost for ListedOnce {
     }
 
     fn births(&self, pids: &[u32]) -> io::Result<HashMap<u32, String>> {
-        let mut births = SystemHost.births(pids)?;
-        let held = pids.iter().filter_map(|pid| Some((*pid, self.held.get(pid)?.1.clone())));
-        births.extend(held);
+        let (known, others): (Vec<u32>, Vec<u32>) =
+            pids.iter().partition(|pid| self.held.contains_key(pid));
+        let mut births =
+            if others.is_empty() { HashMap::new() } else { SystemHost.births(&others)? };
+        births.extend(known.iter().map(|pid| (*pid, self.held[pid].1.clone())));
         Ok(births)
     }
 }
