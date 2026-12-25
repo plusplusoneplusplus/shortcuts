@@ -52,6 +52,11 @@ const SERVICES: &[&str] = &[
     "AutomationService",
     "WorkItemService",
     "GitService",
+    "ChatService",
+    "ProjectService",
+    "SandboxService",
+    "ServerService",
+    "EventService",
 ];
 
 /// The switch of every default.
