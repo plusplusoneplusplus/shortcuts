@@ -1,26 +1,18 @@
-//! `coc.v1.SandboxService` reads answered by this front
-//! (`COC_SERVICE_OWNER_SANDBOX_SERVICE=server`, which needs
-//! `COC_STORE_OWNER_SQLITE=server`: the sandbox records and their chats are in
-//! the chat database).
+//! `coc.v1.SandboxService`: the sandboxes of this machine and the project
+//! threads in them. Only coc-server has it (`COC_SERVICE_OWNER_SANDBOX_SERVICE`);
+//! the start refuses it without the stores in [`STORES`].
 //!
-//! Answered here:
 //! - `ListSandboxes` without `origin`: the Admin overview of every sandbox
 //!   on this machine. The records (`documents` collection `sandboxes`, written
 //!   through at once by whoever changes one), their chats and the projects'
 //!   names are read here; the rows are built by coc-native core's
-//!   `host.overview`, as in Node.
-//! - `ListSandboxes` with `origin` and `GetSandbox`: full sandboxes
-//!   (`sandbox_reads`).
-//! - `GetSandbox` with `close_check` and `GetSandboxCapacity`, when this
-//!   process also owns the sandboxes (`COC_STORE_OWNER_SANDBOXES=server`).
-//! - `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox`, on the same
-//!   condition (`sandbox_writes`).
-//! - `CreateSandboxPullRequests` and `ApplySandboxThread`, on the same
-//!   condition (`sandbox_results`).
-//! - `CreateSandboxThread` and `RestartSandboxThread`, on the same condition
-//!   (`sandbox_thread_starts`).
-//! - `ListSandboxThreads` and `DeleteSandboxThread`, on the same condition
-//!   (`sandbox_threads`). Without a project id a list is refused here in any case.
+//!   `host.overview`, as for Node's own tools.
+//! - `ListSandboxes` with `origin`, `GetSandbox` and `GetSandboxCapacity`:
+//!   `sandbox_reads`.
+//! - `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox`: `sandbox_writes`.
+//! - `CreateSandboxPullRequests` and `ApplySandboxThread`: `sandbox_results`.
+//! - `CreateSandboxThread` and `RestartSandboxThread`: `sandbox_thread_starts`.
+//! - `ListSandboxThreads` and `DeleteSandboxThread`: `sandbox_threads`.
 //!
 //! What only Node knows is asked for on every call, with the `sandbox-context`
 //! query (coc's `createSandboxContextQuery` in `server/rpc/sandbox-service.ts`):
@@ -28,23 +20,12 @@
 //! the servers that use them, the last disk scan and when each streaming chat
 //! last wrote.
 //!
-//! Left to Node, decided from the request and the switches before any work:
-//! - `GetSandbox` with `close_check`, `GetSandboxCapacity` and the writes above
-//!   while Node owns the sandboxes: they need its engine.
-//! - `CreateSandbox` with a first chat while Node owns the chat queues
-//!   (`COC_STORE_OWNER_QUEUE`), or with a plugin snapshot that is not JSON.
-//!
-//! Until Node has opened the chat database every call is left to Node. A
-//! failure here (the database, a damaged record, the query to Node) is an
-//! error, never a decline; Node itself reads a sandbox's chats as none when
-//! the database fails, this front answers the failure.
-//!
-//! The Node implementation is coc's `server/rpc/sandbox-service.ts` over
-//! `server/sandboxes/sandbox-service.ts`.
+//! Until the chat database is open, and Node has opened the sandboxes, a call
+//! that needs them is `unavailable`. Any other failure (the database, a damaged
+//! record, the query to Node) is an error too.
 
 use coc_base::store_owner::StoreId;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
 
 use coc_api::v1::{
     ApplySandboxThreadRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest,
@@ -67,12 +48,8 @@ use coc_native_core::thread_moves::halts::cut_off;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::chat_queue::ChatQueue;
-use super::chat_reads::ChatReads;
-use super::chat_send::Sends;
 use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, time};
 use super::sandbox_reads::Reads;
-use super::sandbox_thread_asks::ThreadStarts;
 use super::{
     failed, node_query_failed, thread_moves, Answer, Code, ConnectError, Registry, ServiceContext,
 };
@@ -81,8 +58,14 @@ use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
 pub const SERVICE: &str = "SandboxService";
 
-/// The start refuses this service unless this process owns the chat database.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite];
+/// The start refuses this service without them: threads are started here, also on other servers.
+pub const STORES: &[StoreId] = &[
+    StoreId::Sqlite,
+    StoreId::Sandboxes,
+    StoreId::Queue,
+    StoreId::RemoteServers,
+    StoreId::PeerChannel,
+];
 pub const LIST_SANDBOXES: &str = "coc.v1.SandboxService/ListSandboxes";
 pub const GET_SANDBOX: &str = "coc.v1.SandboxService/GetSandbox";
 pub const CREATE_SANDBOX: &str = "coc.v1.SandboxService/CreateSandbox";
@@ -101,12 +84,14 @@ const CONTEXT_QUERY: &str = "sandbox-context";
 pub const NO_HOST: &str = "This server does not host sandboxes";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // lib.rs's `WRITERS` refuses to start this service without its store.
-    let Some(chats) = context.stores.chats.clone() else { return };
+    // The start refuses this service without the stores in `STORES`.
+    let stores = &context.stores;
+    let parts = stores.chats.clone().zip(stores.sandboxes.clone()).zip(stores.thread_starts.clone());
+    let Some(((chats, sandboxes), starts)) = parts else { return };
     let node = context.node.clone();
-    let mut reads = Reads::new(chats.clone(), node.clone(), context.stores.sandboxes.clone());
-    reads.starts = context.stores.thread_starts.clone();
-    reads.prepared = reads.starts.as_ref().map(ThreadStarts::prepared);
+    let mut reads = Reads::new(chats.clone(), node.clone(), sandboxes);
+    reads.prepared = Some(starts.prepared());
+    reads.starts = Some(starts);
     let of_origin = reads.clone();
     registry.register_unary(LIST_SANDBOXES, move |request: ListSandboxesRequest| {
         let reads = of_origin.clone();
@@ -127,14 +112,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             reads.get(request).await
         }
     });
-    let transforms = &context.stores.transforms;
-    let queue = context.stores.queue.clone().map(|queues| {
-        let reads = ChatReads::new(reads.chats.clone(), reads.node.clone(), transforms.clone());
-        Arc::new(ChatQueue { reads, queues, sends: Sends::default(), delivery: None })
-    });
     let writes = reads.clone();
     registry.register_unary(CREATE_SANDBOX, move |request: CreateSandboxRequest| {
-        writes.clone().create(request, queue.clone())
+        writes.clone().create(request)
     });
     let writes = reads.clone();
     registry.register_unary(UPDATE_SANDBOX, move |request: UpdateSandboxRequest| {
@@ -253,19 +233,15 @@ impl Context {
 }
 
 pub async fn list_sandboxes(reads: Reads) -> Result<ListSandboxesResponse, Answer> {
-    let (Some(database), Some(data_dir)) = (reads.chats.get(), reads.chats.data_dir()) else {
-        return Err(Answer::Decline);
-    };
+    let database = reads.store()?.database;
+    let data_dir = reads.data_dir();
     let read = database.clone();
     let records = blocking(move || read_records(&read)).await;
     let servers = records.as_ref().map(|records| servers_of(records)).unwrap_or_default();
     // Node refuses before it reads anything when it has no sandbox host.
     let mut context = Context::ask(&reads.node, &servers).await?;
-    if let Some(sandboxes) = &reads.sandboxes {
-        context.measurements = sandboxes.disk().measurements();
-    }
+    context.measurements = reads.sandboxes.disk().measurements();
     let records = records.map_err(|error| failed("reading the sandboxes", error))?;
-    let data_dir = data_dir.to_string_lossy().into_owned();
     let rows = blocking(move || overview(&database, &data_dir, records, &context))
         .await
         .and_then(|rows| rows)

@@ -1,9 +1,7 @@
 /**
- * The SandboxService reads coc-server answers (the Admin overview, full
- * sandboxes, and the checks Node makes first) must be what Node answers, byte for byte. The
- * sandbox records and their chats are written to the database both share;
- * the same request with `?node` is left to Node. Requests coc-server leaves
- * to Node must reach it. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * The SandboxService reads of coc-server (the Admin overview, full
+ * sandboxes, and the checks made first) must be the logged ones, also for a
+ * call that Node passes on (`?node`). Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as http from 'http';
 import * as path from 'path';
@@ -14,6 +12,7 @@ import { createCocClient, createCocTransport, SandboxService, SettingScopeKind, 
 import { DocumentCollection, createRepoGroup } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { CanvasStore } from '../../src/server/canvas/canvas-store';
+import { expectLogged, loggedAnswer } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -118,9 +117,13 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
     let store: SqliteProcessStore;
     let records: DocumentCollection<Loose>;
 
-    /** Both answers to a request, in both encodings, must match; answers the JSON one. */
+    const log: string[] = [];
+    /** Made-up ids, and what the log calls them. */
+    const named: Record<string, string> = {};
+
+    /** Both answers to a request, in both encodings, must match; answers the JSON one, and logs it. */
     /** `live` names top-level fields that change between two reads (free disk bytes, machine load); they are left out of the comparison. */
-    async function same(method: Method, request: object, byFront = true, live: readonly string[] = []): Promise<Loose> {
+    async function same(method: Method, request: object, live: readonly string[] = []): Promise<Loose> {
         const { output } = SandboxService.method[method];
         let answer: Answer | undefined;
         for (const proto of [true, false]) {
@@ -135,9 +138,10 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
             const shown = (answer: Answer) => ({ status: answer.status, type: answer.type, text: steady(answer) });
             expect(shown(ours), `${method} ${JSON.stringify(request)}`).toEqual(shown(node));
             if (proto && live.length === 0) {expect(ours.body.equals(node.body), `${method} ${JSON.stringify(request)}: the same bytes`).toBe(true);}
-            if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${method} ${JSON.stringify(request)}`).toEqual([byFront, false]);}
+            if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${method} ${JSON.stringify(request)}`).toEqual([true, false]);}
             answer = ours;
         }
+        if (live.length === 0) {log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, answer!.status, answer!.body.toString(), named));}
         return JSON.parse(answer!.body.toString()) as Loose;
     }
 
@@ -166,12 +170,11 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
     let project: string;
     beforeAll(async () => {
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server',
-            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_SANDBOXES: 'node' }),
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         records = new DocumentCollection<Loose>(store.getDatabase(), 'sandboxes');
         project = (await createRepoGroup(front.dataDir, store, { name: 'Sandboxed', members: [] })).id;
+        named[project] = 'PROJECT';
     }, 180_000);
     afterAll(async () => {
         store?.close();
@@ -182,7 +185,7 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         expect(await same('listSandboxes', {})).toEqual({});
     });
 
-    it('answers the checks Node makes first the same', async () => {
+    it('refuses a malformed request the same', async () => {
         for (const id of ['', '../x', 'a-b', 'é']) {
             await same('getSandbox', { id });
             await same('getSandbox', { id, closeCheck: true });
@@ -203,7 +206,7 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         expect(ids).toHaveLength(Object.keys(RECORDS).length - 1);
         expect(sandboxes.find(s => s.id === 'local')).toMatchObject({ projectName: 'Sandboxed' });
         expect(sandboxes.find(s => s.id === 'remote')?.chats).toHaveLength(Object.keys(CHATS).length);
-        // Without a workspace id Node reads every chat.
+        // Without a workspace id every chat is read.
         expect(sandboxes.find(s => s.id === 'noWorkspace')?.chats?.length).toBeGreaterThan(Object.keys(CHATS).length);
     });
 
@@ -238,7 +241,8 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         await add('full-quiet', 'sandbox-full', { status: 'running' });
         const canvases = new CanvasStore(front.dataDir);
         for (const [n, over] of ([{ type: 'markdown' }, { type: 'code', language: 'svg' }, { type: 'code', language: 'ts' }, { type: 'markdown', processId: undefined }] as const).entries()) {
-            canvases.createCanvas({ workspaceId: 'sandbox-full', title: `Artifact ${n}`, content: 'x', processId: 'full-plain', ...over });
+            const { id } = canvases.createCanvas({ workspaceId: 'sandbox-full', title: `Artifact ${n}`, content: 'x', processId: 'full-plain', ...over });
+            named[id] = `ARTIFACT${n}`;
         }
         const chats = ((await same('getSandbox', { id: 'full' })).sandbox as { chats: Array<Loose & { chatId: string }> }).chats;
         const chat = (id: string) => chats.find(c => c.chatId === `full-${id}`);
@@ -263,21 +267,17 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         expect((await same('listSandboxes', { origin: 'srv-a:p1' })).sandboxes).not.toHaveLength(0);
     }, 60_000);
 
-    // With everything on, coc-server has the sandboxes too.
-    it.skipIf(process.env.COC_CONFORMANCE_OWNERS === 'all')('leaves the reads it does not build to Node', async () => {
-        // Node has the sandboxes here, and only their owner can look into a checkout or tell the room left.
-        await same('getSandbox', { id: 'local', closeCheck: true }, false);
-        await same('getSandboxCapacity', {}, false, ['freeBytes', 'hostLoad']);
-        await same('listSandboxThreads', { projectId: project }, false);
+    it('looks into a checkout, tells the room left and lists threads the same', async () => {
+        await same('getSandbox', { id: 'local', closeCheck: true });
+        await same('getSandboxCapacity', {}, ['freeBytes', 'hostLoad']);
+        await same('listSandboxThreads', { projectId: project });
     });
 
-    it('fails on a damaged record as Node does, and names what failed', async () => {
+    it('fails on a damaged record, and names what failed', async () => {
         records.put('_server', 'zz', { id: 'zz' });
         const db = store.getDatabase();
         db.prepare("UPDATE documents SET json = '{' WHERE collection = 'sandboxes' AND id = 'zz'").run();
-        const [ours, node] = await Promise.all([post(front.url, 'listSandboxes', {}), post(front.url, 'listSandboxes', {}, { node: true })]);
-        expect([ours.status, node.status]).toEqual([500, 500]);
-        expect(JSON.parse(ours.body.toString()).code).toBe(JSON.parse(node.body.toString()).code);
-        expect(JSON.parse(ours.body.toString()).message).toMatch(/^reading the sandboxes failed: the record of zz is not JSON/);
+        expect((await same('listSandboxes', {})).message).toMatch(/^reading the sandboxes failed: the record of zz is not JSON/);
+        expectLogged(log);
     });
 });

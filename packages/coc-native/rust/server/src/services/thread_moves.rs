@@ -320,7 +320,7 @@ impl ThreadMoves {
     /// a stop. Those that began go on when the switch is turned off.
     pub async fn start(self, node: Upstream) {
         let parts = &self.0.parts;
-        let reads = Reads::new(parts.chats.clone(), node, Some(parts.sandboxes.clone()));
+        let reads = Reads::new(parts.chats.clone(), node, parts.sandboxes.clone());
         let _ = self.0.reads.set(reads);
         let mut known = Vec::new();
         loop {
@@ -684,7 +684,7 @@ impl ThreadMoves {
             None => Some(Js::Arr(vec![])),
         };
         let asked = asked(&body, copy).map_err(|answer| for_good(reason(answer)))?;
-        let made = self.reads().map_err(for_now)?.make(asked, None).await;
+        let made = self.reads().map_err(for_now)?.make(asked).await;
         let made = made.map_err(|NotMade { answer, status }| match status {
             Some(_) => for_good(reason(answer)),
             None => for_now(reason(answer)),

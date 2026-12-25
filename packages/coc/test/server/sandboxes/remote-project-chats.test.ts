@@ -10,7 +10,7 @@
 import { fetchPeers } from '../../helpers/fetch-peers';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
-import { createCocClient, createCocTransport, PullRequestSchema, PullRequestState, SandboxService as SandboxRpcService } from '@plusplusoneplusplus/coc-api';
+import { PullRequestSchema, PullRequestState } from '@plusplusoneplusplus/coc-api';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -21,7 +21,7 @@ import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpe
 import { SandboxError, SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LISTING_WAIT_MS, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
+import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
 import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../../src/server/workspaces/repo-group-workspace';
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
@@ -38,8 +38,6 @@ import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 /** The host's ChatService reads, answered from its process records by the test read routes. */
 const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
 import { DocumentCollection, ThreadResolveRequests } from '@plusplusoneplusplus/coc-native';
-import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
-import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';
 import { resolveRequestedThreads } from '../../../src/server/processes/thread-auto-resolve';
 import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
@@ -121,7 +119,7 @@ describe('remote project chats', () => {
         // (answered here from the host's process records, see chatRpcOverRest below).
         registerChatReadTestRoutes(remoteRoutes, { store: hostStore });
         // The origin reaches the host's sandboxes through its SandboxService RPCs.
-        const rpc = createRpcHandler(router => registerSandboxService(router, { host }));
+        const rpc = createRpcHandler(router => registerSandboxHost(router, { host }));
         remote = await listen(remoteRoutes, rpc);
         remoteBase = remote.url;
 
@@ -195,7 +193,6 @@ describe('remote project chats', () => {
         const warning = 'Skipped unavailable auto-detected skills: /home/example/OneDrive/skills/offline (EIO).';
         expect(link.skillSnapshotWarning).toBe(warning);
         expect((await chats.list(groupId))[0].skillSnapshotWarning).toBe(warning);
-        expect(sandboxThreadJson(sandboxThreadMessage(link)).skillSnapshotWarning).toBe(warning);
         expect(await sandboxPlugins(path.join(tmp, 'remote'), link.workspaceId)).toBeDefined();
     });
 
@@ -396,10 +393,6 @@ describe('remote project chats', () => {
         expect((await host.get(created.sandboxId))!.origin).toEqual({ server: 'local-identity', project: groupId, instructions: 'Keep PRs small.', label: serverMachineName() });
         await settle(created.sandboxId);
         expect(remoteStartChat.mock.calls[0][0].origin?.instructions).toBe('Keep PRs small.');
-        const rpc = createCocClient(SandboxRpcService, createCocTransport({ baseUrl: remote.url }));
-        const [listed] = (await rpc.listSandboxes({ origin: `local-identity:${groupId}` })).sandboxes;
-        expect(listed.origin?.instructions).toBe('');
-        expect((await rpc.getSandbox({ id: created.sandboxId })).sandbox?.origin?.instructions).toBe('Keep PRs small.');
         expect(await chats.list(groupId)).toMatchObject([{ id: created.id, state: 'started' }]);
         expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
 
@@ -444,36 +437,18 @@ describe('remote project chats', () => {
         }]);
     });
 
-    it('tells coc-server what the other servers list, and forgets a thread it removed', async () => {
+    it('follows up on what coc-server listed of a thread', async () => {
         const created = await chats.start(groupId, { content: 'Go' });
         await settle(created.sandboxId);
-        const listing = await chats.frontListing(groupId);
-        expect(listing).toMatchObject({ origin: `local-identity:${groupId}`, lost: [], links: [{ id: created.id, state: 'started' }] });
-        const { devbox, local: here } = listing.servers;
-        expect(devbox).toMatchObject({ label: 'Devbox', pending: false, sandboxes: [{ id: created.sandboxId }] });
-        // This server makes no sandboxes in this test.
-        expect(here).toBeUndefined();
-        expect(devbox.read).toBeGreaterThan(listing.floors[created.id]);
-
-        // A listing coc-server used is the oldest one that still counts.
         const seen: string[] = [];
         (chats as unknown as { options: { onRemoteChat: unknown } }).options.onRemoteChat = (_link: unknown, chat: { processId: string }) => seen.push(chat.processId);
         linksChanged.mockClear();
         chats.frontListed(groupId, [
-            { id: created.id, read: devbox.read, chat: { processId: 'queue_task-1', status: 'running' } as never, changed: true, unread: [] },
+            { id: created.id, read: 9, chat: { processId: 'queue_task-1', status: 'running' } as never, changed: true, unread: [] },
             { id: 'rcgone', changed: true, unread: [] },
         ]);
         expect(seen).toEqual(['queue_task-1']);
         expect(linksChanged).toHaveBeenCalledTimes(1);
-        expect((await chats.frontListing(groupId)).floors[created.id]).toBe(devbox.read);
-
-        // The host keeps the chats of a sandbox that still exists; a deleted one's are purged.
-        const purge = vi.spyOn(host, 'remove');
-        await chats.frontRemoved(groupId, created, false);
-        expect(purge).not.toHaveBeenCalled();
-        await chats.frontRemoved(groupId, created, true);
-        expect(purge).toHaveBeenCalledWith(created.sandboxId, expect.objectContaining({ purge: true }));
-        expect(await host.get(created.sandboxId)).toBeDefined();
     });
 
     it('hands each listing of a remote thread\'s chat to onRemoteChat (for notifications)', async () => {
@@ -555,7 +530,6 @@ describe('remote project chats', () => {
         expect(chat).toMatchObject({ id: created.id, state: 'started', chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
         expect(chat.error).toContain('queue_task-1');
         expect(chat.error).toContain('Start it again to re-send the brief.');
-        expect(sandboxThreadJson(sandboxThreadMessage(chat))).toMatchObject({ chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
 
         // The chat listing again clears it.
         const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
@@ -1058,7 +1032,7 @@ describe('remote project chats', () => {
             expect((await restarted.list(groupId))[0]).toMatchObject({ online: false, sandboxStatus: 'removed', resolvedAt: chat.resolvedAt });
         });
 
-        it('resolves a thread whose sandbox is deleted directly, in the API and the RPC thread listing', async () => {
+        it('resolves a thread whose sandbox is deleted directly', async () => {
             const { created } = await finishedThread();
             expect((await listed())[0].resolvedAt).toBeUndefined();
             await host.remove(created.sandboxId, { force: true });
@@ -1066,9 +1040,6 @@ describe('remote project chats', () => {
             const [chat] = await listed();
             expect(chat).toMatchObject({ sandboxStatus: 'removed' });
             expect(chat.resolvedAt).toEqual(expect.any(String));
-            const rpc = createSandboxService({ host, threads: chats } as never);
-            const { threads } = await (rpc as any).listSandboxThreads({ projectId: groupId });
-            expect(threads.map(sandboxThreadJson)).toEqual([expect.objectContaining({ id: created.id, sandboxStatus: 'removed', resolvedAt: chat.resolvedAt })]);
         });
 
         it('backfills a link stored as removed before removals were kept', async () => {

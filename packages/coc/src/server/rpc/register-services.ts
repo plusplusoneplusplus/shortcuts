@@ -12,7 +12,7 @@
 import type { ChangeFeed } from './change-feed';
 import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, CommentService, createEventService, EventService, ExtensionService, FileService, watchChanges, WorkItemService, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, CommentService, createEventService, EventService, ExtensionService, FileService, SandboxService, watchChanges, WorkItemService, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
 import { changedFeedTopics, createChangeScopes } from '@plusplusoneplusplus/coc-native';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
@@ -33,7 +33,6 @@ import type { PeerChannel } from '../peers/peer-channel';
 import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerPullRequestService } from './pull-request-service';
 import { createRemoteServerMethods } from './remote-server-service';
-import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { watchFrontLogs } from '../logging/front-logs';
@@ -134,7 +133,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         actions: deps.pullRequestActions,
     });
 
-    registerSandboxService(router, deps.sandboxes, ctx.server.getName);
+    registerInCocServer(router, SandboxService, 'Sandboxes need');
 
     registerServerService(router, ctx.server, {
         ...createAdminMethods({ admin: deps.admin, watchFrontLogs: storeOwner('logs') === 'server' ? watchFrontLogs : undefined }),

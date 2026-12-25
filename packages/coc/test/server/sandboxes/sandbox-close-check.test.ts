@@ -11,7 +11,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
-import { closeCheckJson, closeCheckMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { backgroundCommandsTracker } from '../../../src/server/streaming/background-tasks-registry';
 
@@ -134,7 +133,6 @@ describe('sandbox close check', () => {
             { name: app.name, uncommitted: true, unpushedCommits: 0, unreadable: true },
             { name: lib.name, uncommitted: true, unpushedCommits: 0, unreadable: true },
         ]);
-        expect(closeCheckJson(closeCheckMessage({ running: [], waiting: [], repos })).repos).toEqual(repos);
         await expect(service.park(sandbox.id)).rejects.toThrow();
         expect(fs.existsSync(app.path) && fs.existsSync(lib.path)).toBe(true);
     });

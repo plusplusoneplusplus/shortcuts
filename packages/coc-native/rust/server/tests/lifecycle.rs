@@ -52,8 +52,17 @@ impl Front {
             service_owner::ONLY_IN_SERVER.iter().map(|name| service_owner::env_var(name));
         let ours: Vec<String> = stores.chain(services).collect();
         // What those need.
-        let needed = ["SQLITE", "SETTINGS", "QUEUE", "CHAT_TIMERS", "AGENT_CATALOG"]
-            .map(|store| format!("COC_STORE_OWNER_{store}"));
+        let needed = [
+            "SQLITE",
+            "SETTINGS",
+            "QUEUE",
+            "CHAT_TIMERS",
+            "AGENT_CATALOG",
+            "SANDBOXES",
+            "REMOTE_SERVERS",
+            "PEER_CHANNEL",
+        ]
+        .map(|store| format!("COC_STORE_OWNER_{store}"));
         kept.retain(|switch| {
             node != "no-such-node" && !needed.contains(switch) && !ours.contains(switch)
         });
@@ -226,7 +235,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     // These are answered here whatever is switched on.
     let always = |method: &&str| {
         ONLY_HERE.contains(method)
-            || ["Comment", "Automation", "Extension", "File", "WorkItem"]
+            || ["Comment", "Automation", "Extension", "File", "Peer", "Sandbox", "WorkItem"]
                 .iter()
                 .any(|service| method.starts_with(&format!("coc.v1.{service}Service/")))
             || method.contains("/schedules/")

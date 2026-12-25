@@ -29,8 +29,14 @@ pub const ENV_PREFIX: &str = "COC_SERVICE_OWNER_";
 /// The services that only `coc-server` answers: the Node server has no code for
 /// them, so `=node` is refused, and it passes their calls on (coc's
 /// `server/rpc/in-coc-server.ts`).
-pub const ONLY_IN_SERVER: &[&str] =
-    &["AutomationService", "CommentService", "ExtensionService", "FileService", "WorkItemService"];
+pub const ONLY_IN_SERVER: &[&str] = &[
+    "AutomationService",
+    "CommentService",
+    "ExtensionService",
+    "FileService",
+    "SandboxService",
+    "WorkItemService",
+];
 
 /// The variable that sets `service`'s owner: `SettingService` →
 /// `COC_SERVICE_OWNER_SETTING_SERVICE`.

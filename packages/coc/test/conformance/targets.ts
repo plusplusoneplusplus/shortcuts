@@ -99,6 +99,7 @@ const nodeServer: TargetFactory = {
         diverges: {
             extensions: 'coc-server answers ExtensionService, and the Node server alone has none in front of it',
             files: 'coc-server answers FileService, and the Node server alone has none in front of it',
+            sandboxes: 'coc-server answers SandboxService, and the Node server alone has none in front of it',
         },
     },
     async start() {

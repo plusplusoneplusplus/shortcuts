@@ -278,6 +278,11 @@ impl ChatTurns {
         }
     }
 
+    /// Whether a turn of `chat` runs here; a stopped one does until it is over.
+    pub(crate) fn is_running(&self, chat: &str) -> bool {
+        self.0.running().contains_key(chat)
+    }
+
     /// Stop the turn of `chat`. Its end is stored by then, unless that takes
     /// long: what the user sends next comes after the stopped reply.
     pub(crate) async fn stop_turn(&self, chat: &str) {

@@ -16,19 +16,6 @@ export function parseSandboxPluginSnapshot(value: unknown): SandboxPluginSnapsho
     return value as SandboxPluginSnapshot;
 }
 
-export function parseSandboxPluginSnapshotJson(json: string): SandboxPluginSnapshot {
-    if (Buffer.byteLength(json) > SANDBOX_PLUGIN_SNAPSHOT_MAX_BYTES) {
-        throw new Error('Sandbox plugin snapshot exceeds the 4 MB limit');
-    }
-    let snapshot: unknown;
-    try {
-        snapshot = JSON.parse(json);
-    } catch {
-        throw new Error('it is not JSON');
-    }
-    return parseSandboxPluginSnapshot(snapshot);
-}
-
 /** Save the first request's snapshot; retries must not replace its policy. */
 export function saveSandboxPluginSnapshot(dataDir: string, workspaceId: string, value: unknown): Promise<void> {
     return runSandboxOp('plugins.save', { dataDir, workspaceId, snapshot: value });

@@ -133,7 +133,7 @@ impl Sandboxes {
     pub(crate) async fn reads(&self) -> Result<Reads, ChannelError> {
         let node = connected(&self.node.subscribe()).await;
         let node = node.map_err(|error| ChannelError::new(ErrorCode::Internal, error.message))?;
-        Ok(Reads::new(self.chats.clone(), node, Some(self.clone())))
+        Ok(Reads::new(self.chats.clone(), node, self.clone()))
     }
 
     /// Opens the engine and recovers the sandboxes, as Node's first call does

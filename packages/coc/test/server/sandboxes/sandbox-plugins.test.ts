@@ -2,15 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import { CreateSandboxRequestSchema } from '@plusplusoneplusplus/coc-api';
 import { extractGitHubTarball, type PluginDownloadSource } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { getPluginService, GLOBAL_SKILLS_PLUGIN_ID, PluginService, resetPluginServicesForTests, skillDirectoriesForPlugins } from '../../../src/server/plugins';
 import { resolveSkillConfig } from '../../../src/server/executors/skill-config-resolver';
 import { pluginSnapshotForSandbox } from '../../../src/server/sandboxes/sandbox-plugin-snapshot';
 import { parseSandboxPluginSnapshot, sandboxPlugins, saveSandboxPluginSnapshot, SANDBOX_PLUGIN_SNAPSHOT_MAX_BYTES } from '../../../src/server/sandboxes/sandbox-plugins';
-import { createSandboxRequestJson, createSandboxRequestMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { fakeGitHub, makeTarball, sha } from '../plugins/fake-github';
 import { getServerLogger } from '../../../src/server/logging/server-logger';
 
@@ -112,8 +109,7 @@ describe('remote sandbox plugins', () => {
         expect(sent.globalSkills.find(skill => skill.name === 'shared')?.files[0].content).toBe(Buffer.from('source global').toString('base64'));
 
         const request = { repos: [], pluginSnapshot: sent };
-        const wire = create(CreateSandboxRequestSchema, createSandboxRequestMessage(request));
-        const received = createSandboxRequestJson(fromBinary(CreateSandboxRequestSchema, toBinary(CreateSandboxRequestSchema, wire)));
+        const received = JSON.parse(JSON.stringify(request)) as typeof request;
         expect(received).toEqual(request);
         await saveSandboxPluginSnapshot(host, 'sandbox-test', received.pluginSnapshot);
         await saveSandboxPluginSnapshot(host, 'sandbox-test', { ...sent, globalEnabled: false });

@@ -103,7 +103,9 @@ import { closeWarm } from '../executors/orchestrator-profile';
 import { createProjectUsageOps } from '../workspaces/project-usage';
 import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
-import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { createRouterTransport } from '@connectrpc/connect';
+import { createCocClient, createCocTransport, ProjectService, SandboxService as SandboxServiceDef } from '@plusplusoneplusplus/coc-api';
+import { registerInCocServer } from '../rpc/in-coc-server';
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
@@ -113,7 +115,6 @@ import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
 import { createSandboxActions } from '../servers/sandbox-actions';
 import { WslSandboxLocation } from '../sandboxes/sandbox-wsl';
-import { createLocalSandboxClient } from '../rpc/sandbox-service';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
@@ -1188,7 +1189,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         if (opts.peerChannel && !threadStarts) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
-        const localSandboxClient = createLocalSandboxClient(sandboxRpc);
+        const localSandboxClient = createCocClient(SandboxServiceDef, createRouterTransport(router => registerInCocServer(router, SandboxServiceDef, 'Sandboxes need')));
         sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, peers: opts.peerChannel, localClient: () => localSandboxClient });
         sendToConversationRuntime.localServerName = opts.hostname || 'This computer';
         sendToConversationRuntime.listServers = createServerList({
@@ -1312,7 +1313,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             onLinksChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
         });
         sandboxRpc.threads = remoteProjectChats;
-        sandboxRpc.pinnedThreads = projectId => readRepoGroup(dataDir, projectId)?.pinnedThreads;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.peers = opts.peerChannel;
         sendToConversationRuntime.projectThreads = {

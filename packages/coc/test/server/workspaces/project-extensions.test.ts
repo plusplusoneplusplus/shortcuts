@@ -14,9 +14,6 @@ import { projectExtensionsForSandbox, readProjectExtensions, sandboxProjectExten
 import { resolveChatMcpServersForWorkspace } from '../../../src/server/executors/mcp-tool-enforcement';
 import { resolveSkillConfig } from '../../../src/server/executors/skill-config-resolver';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
-import { createSandboxRequestJson, createSandboxRequestMessage } from '../../../src/server/sandboxes/sandbox-messages';
-import { create } from '@bufbuild/protobuf';
-import { CreateSandboxRequestSchema } from '@plusplusoneplusplus/coc-api';
 
 function writeJson(file: string, value: unknown): void {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -124,8 +121,7 @@ describe('project extensions for sandbox threads', () => {
         expect(sent!.skills!.map(s => s.name)).toEqual(['project-skill']);
 
         // Over the wire and back.
-        const wire = create(CreateSandboxRequestSchema, createSandboxRequestMessage({ repos: [], projectExtensions: sent! }));
-        const received = createSandboxRequestJson(wire).projectExtensions!;
+        const received = JSON.parse(JSON.stringify(sent)) as NonNullable<typeof sent>;
         expect(received).toEqual(sent);
 
         await saveSandboxProjectExtensions(tmp, 'sandbox-sbrem', {

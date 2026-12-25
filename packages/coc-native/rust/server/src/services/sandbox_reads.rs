@@ -28,6 +28,7 @@ use super::sandbox_messages::{
     capacity_message, close_check_message, items, sandbox_list_message, sandbox_message, text,
 };
 use super::sandbox_thread_asks::ThreadStarts;
+use super::sandbox_threads::NO_THREADS;
 use super::sandbox_service::{blocking, chat_facts, read_records, Context, NoHost, NO_HOST};
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
@@ -41,11 +42,10 @@ const FIRST_CHATS: &str = "sandbox-first-chats";
 pub struct Reads {
     pub chats: ChatDatabase,
     pub node: Upstream,
-    /// `None` while Node owns the sandboxes.
-    pub sandboxes: Option<Sandboxes>,
-    /// Threads' sandboxes are asked for here, not by Node.
+    pub sandboxes: Sandboxes,
+    /// Set where threads are listed, started or removed.
     pub starts: Option<ThreadStarts>,
-    /// Told when a sandbox with a first chat is prepared, if `starts` starts them.
+    /// Told when a sandbox with a first chat is prepared; set where one can be made.
     pub prepared: Option<Arc<Notify>>,
     previews: Arc<Previews>,
 }
@@ -76,19 +76,16 @@ pub fn unreadable(error: impl std::fmt::Display) -> Answer {
 }
 
 impl Reads {
-    pub fn new(chats: ChatDatabase, node: Upstream, sandboxes: Option<Sandboxes>) -> Self {
+    pub fn new(chats: ChatDatabase, node: Upstream, sandboxes: Sandboxes) -> Self {
         Self { chats, node, sandboxes, starts: None, prepared: None, previews: Arc::default() }
     }
 
     pub fn store(&self) -> Result<Store, Answer> {
-        let store = Store::open(&self.chats).ok_or(Answer::Decline)?;
+        let store = Store::open(&self.chats).ok_or_else(still_opening)?;
         Ok(Store { previews: Arc::clone(&self.previews), ..store })
     }
 
     pub async fn get(&self, request: GetSandboxRequest) -> Result<GetSandboxResponse, Answer> {
-        if request.close_check && self.sandboxes.is_none() {
-            return Err(Answer::Decline);
-        }
         let store = self.store()?;
         let context = Context::ask(&self.node, &BTreeSet::new()).await?;
         let database = store.database.clone();
@@ -146,9 +143,6 @@ impl Reads {
     }
 
     pub async fn capacity(&self) -> Result<GetSandboxCapacityResponse, Answer> {
-        if self.sandboxes.is_none() || self.chats.get().is_none() {
-            return Err(Answer::Decline);
-        }
         let context = Context::ask(&self.node, &BTreeSet::new()).await?;
         let (engine, _) = self.engine()?;
         let args = Js::obj(vec![("enabled", Js::Bool(context.enabled))]);
@@ -159,11 +153,17 @@ impl Reads {
     }
 
     pub fn engine(&self) -> Result<(crate::sandboxes::SandboxEngine, EngineHost), Answer> {
-        let opened = self.sandboxes.as_ref().and_then(Sandboxes::opened);
-        opened.ok_or_else(|| {
-            ConnectError::new(Code::Unavailable, "The sandboxes are still being opened").into()
-        })
+        self.sandboxes.opened().ok_or_else(still_opening)
     }
+
+    pub(super) fn starts(&self) -> Result<&ThreadStarts, Answer> {
+        let starts = self.starts.as_ref();
+        starts.ok_or_else(|| ConnectError::new(Code::Unavailable, NO_THREADS).into())
+    }
+}
+
+fn still_opening() -> Answer {
+    ConnectError::new(Code::Unavailable, "The sandboxes are still being opened").into()
 }
 
 /// Another server's sandboxes are shown only while hosting is on.

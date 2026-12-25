@@ -1,20 +1,17 @@
-//! A project's sandbox threads for `sandbox_service`, when this process owns
-//! the sandboxes: `ListSandboxThreads` and `DeleteSandboxThread`. Was `list`
+//! A project's sandbox threads for `sandbox_service`:
+//! `ListSandboxThreads` and `DeleteSandboxThread`. Was `list`
 //! and `remove` of coc's `server/sandboxes/remote-project-chats.ts`, which
 //! Node still uses for its own tools.
 //!
 //! The threads' links are in the chat database (`documents` collection
-//! `remote-project-chats`). Node writes them too: it starts the threads and
-//! hands back their results. Each process therefore reads and changes a link
-//! in one write transaction, so neither undoes the other's change.
+//! `remote-project-chats`). Node writes them too, for its own tools. Each
+//! process therefore reads and changes a link in one write transaction, so
+//! neither undoes the other's change.
 //!
-//! This server's sandboxes are read here. Node is asked for
-//! - the threads on other servers, which it reaches over its event channel,
-//!   and how old a listing may be (`sandbox-threads`);
-//! - what follows from a listing: notifications, and reading the state of pull
-//!   requests that a sandbox no longer tracks (`sandbox-threads-listed`);
-//! - what follows from a removal, with the chats of a deleted sandbox on
-//!   another server (`sandbox-thread-removed`).
+//! `sandbox_thread_reports` lists the threads on other servers and follows a
+//! removal up. Node is asked for what follows from a listing: notifications,
+//! and reading the state of pull requests that a sandbox no longer tracks
+//! (`sandbox-threads-listed`).
 
 use std::collections::HashMap;
 
@@ -61,27 +58,24 @@ impl Reads {
         if project.is_empty() {
             return Err(invalid("a project id is required"));
         }
-        self.writable()?;
-        // Runs to its end: links it stored are always followed up.
+            // Runs to its end: links it stored are always followed up.
         detached(async move {
+            let database = self.store()?.database;
             let asked = self.listing(&project).await?;
             let local = self.own_sandboxes(&asked).await?;
-            let database = self.store()?.database;
             let (of, shown) = (project.clone(), asked.clone());
             let listed =
                 blocking(move || store_rows(&database, &of, &asked, local.as_deref())).await;
             let Listed { rows, mut next } = listed.map_err(|e| failed("listing the threads", e))?;
-            if let Some(reports) = self.starts.as_ref().map(ThreadStarts::reports) {
-                // This process numbers its listings, not Node.
-                for row in &mut next {
-                    let read = row.prop("read");
-                    if let Js::Num(read) = read {
-                        reports.listed(&text(&row.prop("id")), read as u64);
-                    }
-                    row.remove("read");
+            // This process numbers its listings.
+            let reports = self.starts()?.reports();
+            for row in &next {
+                if let Js::Num(read) = row.prop("read") {
+                    reports.listed(&text(&row.prop("id")), read as u64);
                 }
             }
             if !next.is_empty() {
+                next.iter_mut().for_each(|row| row.remove("read"));
                 let next = Js::Arr(next).stringify().unwrap_or_default();
                 let body = json!({ "projectId": project, "rows": next });
                 self.ask_threads("sandbox-threads-listed", body).await?;
@@ -108,26 +102,14 @@ impl Reads {
         .await
     }
 
-    /// What the other servers list of the project's threads: read here when
-    /// this process starts the threads (`sandbox_thread_reports`), else by Node.
+    /// What the other servers list of the project's threads (`sandbox_thread_reports`).
     async fn listing(&self, project: &str) -> Result<Js, Answer> {
-        let Some(starts) = &self.starts else {
-            let asked = self.ask_threads("sandbox-threads", json!({ "projectId": project })).await?;
-            if asked["threads"] != Value::Bool(true) {
-                return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
-            }
-            // As text: the links are compared with the stored ones.
-            return asked["listing"]
-                .as_str()
-                .and_then(Js::parse)
-                .ok_or_else(|| failed("reading what Node lists", "the listing is not JSON"));
-        };
         let host = self.ask_threads("sandbox-thread-host", json!({ "serverId": LOCAL })).await?;
         if host["threads"] != Value::Bool(true) {
             return Err(ConnectError::new(Code::Unavailable, NO_THREADS).into());
         }
         let machine = host["machine"].as_str().unwrap_or_default();
-        let listing = starts.reports().front_listing(project).await;
+        let listing = self.starts()?.reports().front_listing(project).await;
         let listing = listing.map_err(|error| failed("listing the threads' sandboxes", error))?;
         Ok(listing.spread(vec![("machine", Js::str(machine))]))
     }
@@ -150,8 +132,7 @@ impl Reads {
         self,
         request: DeleteSandboxThreadRequest,
     ) -> Result<DeleteSandboxThreadResponse, Answer> {
-        self.writable()?;
-        let (project, id) = (request.project_id, request.id);
+            let (project, id) = (request.project_id, request.id);
         if project.is_empty() {
             return Err(invalid("a project id is required"));
         }
@@ -168,19 +149,9 @@ impl Reads {
             };
             let (server, sandbox) = (text(&link.prop("serverId")), text(&link.prop("sandboxId")));
             let purge = last && !sandbox.is_empty();
-            let body = json!({
-                "projectId": project, "id": id, "serverId": server, "sandboxId": sandbox,
-                "purge": purge && server != LOCAL,
-            });
-            match self.starts.as_ref().map(ThreadStarts::reports) {
-                Some(reports) => {
-                    let purge = purge && server != LOCAL;
-                    reports.removed(&project, &id, &server, &sandbox, purge).await;
-                }
-                None => {
-                    self.ask_threads("sandbox-thread-removed", body).await?;
-                }
-            }
+            let elsewhere = purge && server != LOCAL;
+            let reports = self.starts()?.reports();
+            reports.removed(&project, &id, &server, &sandbox, elsewhere).await;
             if purge && server == LOCAL {
                 // Refused while the sandbox still exists: a live or closed one keeps
                 // its chats. The thread is gone either way, as in Node.
@@ -496,4 +467,110 @@ fn follow_up(thread: &Js, row: &Js, read: &Js) -> Option<Js> {
         }
     }
     Some(Js::obj(next))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(second: u32) -> String {
+        format!("2026-01-01T00:00:{second:02}.000Z")
+    }
+
+    fn link(id: &str, server: &str, sandbox: &str, over: Value) -> Value {
+        let mut link = json!({
+            "id": id, "projectId": "p", "serverId": server, "sandboxId": sandbox, "title": id,
+            "workspaceId": format!("sandbox-{sandbox}"), "state": "started",
+            "processId": format!("chat-{id}"), "createdAt": at(1), "updatedAt": at(1),
+        });
+        for (key, value) in over.as_object().unwrap() {
+            link[key] = value.clone();
+        }
+        link
+    }
+
+    fn away(id: &str, chat: &str) -> Value {
+        json!({
+            "id": id, "status": "ready", "branch": "coc/away", "workspaceId": format!("sandbox-{id}"),
+            "repos": [], "chats": [{ "processId": chat, "status": "running", "title": "Away" }],
+        })
+    }
+
+    /// The chat database with the links of `listing` stored.
+    fn stored(listing: &Value) -> (tempfile::TempDir, Database, Documents) {
+        let data = tempfile::tempdir().unwrap();
+        let chats = ChatDatabase::default();
+        chats.open(data.path().to_str().unwrap()).unwrap();
+        let database = chats.get().unwrap();
+        let threads = Documents::new(database.clone(), THREADS).unwrap();
+        for link in listing["links"].as_array().unwrap() {
+            threads.put("p", link["id"].as_str().unwrap(), &link.to_string(), 0).unwrap();
+        }
+        (data, database, threads)
+    }
+
+    fn json_of(value: &Js) -> Value {
+        serde_json::from_str(&value.stringify().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_thread_shows_what_the_listing_of_its_server_says() {
+        let listing = json!({
+            "lost": [],
+            "links": [
+                link("rc2", "far", "sb7", json!({ "createdAt": at(2) })),
+                // Its listing began before the thread last changed.
+                link("rc3", "far", "sb8", json!({ "createdAt": at(3), "branch": "coc/kept" })),
+                link("rc4", "slow", "sb9", json!({ "createdAt": at(4) })),
+            ],
+            "floors": { "rc2": 4, "rc3": 6, "rc4": 0 },
+            "servers": {
+                "far": {
+                    "label": "Laptop", "baseUrl": "http://far", "pending": false, "read": 5,
+                    "sandboxes": [away("sb7", "chat-rc2")],
+                },
+                "slow": { "label": "Slow", "baseUrl": "http://slow", "pending": true },
+            },
+        });
+        let (_data, database, threads) = stored(&listing);
+        let listed = store_rows(&database, "p", &Js::from_value(&listing), None);
+        let Ok(Listed { rows, next }) = listed else { panic!("not listed") };
+        let rows: Vec<Value> = rows.iter().map(json_of).collect();
+        let [slow, old, far] = &rows[..] else { panic!("{rows:?}") };
+        assert_eq!((&slow["id"], &slow["online"]), (&json!("rc4"), &json!(true)));
+        assert_eq!((&old["id"], &old["branch"]), (&json!("rc3"), &json!("coc/kept")));
+        assert_eq!((&far["id"], &far["baseUrl"]), (&json!("rc2"), &json!("http://far")));
+
+        // It is kept on the link, and Node hears which one it used.
+        let kept: Value = serde_json::from_str(&threads.get("p", "rc2").unwrap().unwrap()).unwrap();
+        assert_eq!(kept["chatStatus"], "running");
+        let next: Vec<Value> = next.iter().map(json_of).collect();
+        assert_eq!(next.len(), 1, "{next:?}");
+        assert_eq!((&next[0]["id"], &next[0]["read"]), (&json!("rc2"), &json!(5)));
+        assert_eq!(next[0]["chat"]["status"], "running");
+    }
+
+    #[test]
+    fn a_thread_changed_or_removed_meanwhile_is_not_overwritten() {
+        let listing = json!({
+            "lost": [], "floors": { "rc1": 0, "rc2": 0 },
+            "links": [link("rc1", "far", "sb7", json!({})), link("rc2", "far", "sb8", json!({}))],
+            "servers": { "far": {
+                "label": "Laptop", "pending": false, "read": 5,
+                "sandboxes": [away("sb7", "chat-rc1"), away("sb8", "chat-rc2")],
+            } },
+        });
+        let (_data, database, threads) = stored(&listing);
+        let newer = json!({ "updatedAt": at(9), "error": "newer" });
+        let newer = link("rc1", "far", "sb7", newer).to_string();
+        threads.put("p", "rc1", &newer, 0).unwrap();
+        threads.delete("p", "rc2").unwrap();
+        let listed = store_rows(&database, "p", &Js::from_value(&listing), None);
+        let Ok(Listed { rows, .. }) = listed else { panic!("not listed") };
+        let rows: Vec<Value> = rows.iter().map(json_of).collect();
+        let changed = rows.iter().find(|row| row["id"] == "rc1").unwrap();
+        assert_eq!((&changed["error"], changed.get("chatStatus")), (&json!("newer"), None));
+        assert_eq!(threads.get("p", "rc1").unwrap().unwrap(), newer);
+        assert_eq!(threads.get("p", "rc2").unwrap(), None);
+    }
 }

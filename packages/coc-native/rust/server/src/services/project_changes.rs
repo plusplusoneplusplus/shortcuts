@@ -74,10 +74,10 @@ pub fn register(
     registry: &mut Registry,
     node: &Upstream,
     chats: &ChatDatabase,
-    sandboxes: Option<&Sandboxes>,
+    sandboxes: &Sandboxes,
 ) {
     let changes = Changes { node: node.clone(), chats: chats.clone() };
-    let own = Reads::new(chats.clone(), node.clone(), sandboxes.cloned());
+    let own = Reads::new(chats.clone(), node.clone(), sandboxes.clone());
     let of = changes.clone();
     registry.register_unary("coc.v1.ProjectService/CreateProject", move |request| {
         of.clone().create(request)
@@ -295,7 +295,6 @@ async fn remove_sandboxes(sandboxes: &Reads, origin: String) -> Result<(), Answe
     if records.is_empty() {
         return Ok(());
     }
-    sandboxes.writable()?;
     let mut held = Vec::new();
     for record in &records {
         let check = sandboxes.close_check(record.clone(), sandboxes.store()?.database).await?;

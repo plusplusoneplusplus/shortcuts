@@ -1,16 +1,15 @@
-//! `CreateSandboxThread` and `RestartSandboxThread` for `sandbox_service`,
-//! when this process owns the sandboxes. Was `start` and `restart` of coc's
+//! `CreateSandboxThread` and `RestartSandboxThread` for `sandbox_service`.
+//! Was `start` and `restart` of coc's
 //! `server/sandboxes/remote-project-chats.ts`, which Node still uses for its
 //! own tools. The rules are core's `sandboxes::project_threads`.
 //!
 //! A thread is worked out and its link stored here. Node is asked for
 //! - what it knows of the server the thread runs on (`sandbox-thread-host`);
 //! - what another server gets along: plugins, Global skills and the project's
-//!   own MCP servers and skills (`sandbox-thread-extras`);
-//! - the ask for the sandbox (`sandbox-thread-ask`), unless
-//!   `sandbox_thread_asks` runs here. Whoever asks also repeats an ask that got
-//!   no answer and queues the first message once the sandbox is ready, so only
-//!   one process works on a waiting link.
+//!   own MCP servers and skills (`sandbox-thread-extras`).
+//!
+//! `sandbox_thread_asks` asks for the sandbox, repeats an ask that got no
+//! answer and queues the first message once the sandbox is ready.
 
 use coc_api::v1::{
     CreateSandboxThreadRequest, CreateSandboxThreadResponse, DeleteSandboxThreadRequest,
@@ -134,8 +133,7 @@ impl Reads {
         self,
         request: CreateSandboxThreadRequest,
     ) -> Result<CreateSandboxThreadResponse, Answer> {
-        self.writable()?;
-        let project = request.project_id.clone();
+            let project = request.project_id.clone();
         let asked = asked(request)?;
         if project.is_empty() {
             return Err(invalid("a project id is required"));
@@ -150,8 +148,7 @@ impl Reads {
         self,
         request: RestartSandboxThreadRequest,
     ) -> Result<RestartSandboxThreadResponse, Answer> {
-        self.writable()?;
-        let RestartSandboxThreadRequest { project_id: project, id, .. } = request;
+            let RestartSandboxThreadRequest { project_id: project, id, .. } = request;
         if project.is_empty() {
             return Err(invalid("a project id is required"));
         }
@@ -194,8 +191,7 @@ impl Reads {
 
     /// [`Self::start`] for an agent's tool: the thread as `threads.list` has it.
     pub(crate) async fn start_for_agent(self, project: String, request: Js) -> Result<Js, Answer> {
-        self.writable()?;
-        let started = async move { self.start_row(&project, new_id(), request).await };
+            let started = async move { self.start_row(&project, new_id(), request).await };
         detached(started).await.map(|(row, _)| row)
     }
 
@@ -277,19 +273,9 @@ impl Reads {
 
     /// Has the thread's server asked for its sandbox; an error is its refusal.
     async fn ask_for(&self, project: &str, id: &str) -> Result<(), Answer> {
-        if let Some(starts) = &self.starts {
-            let refused = starts.ask_first(project, id).await;
-            let refused = refused.map_err(|error| failed("asking for the sandbox", error))?;
-            return refused.map_or(Ok(()), |refused| Err(refused.answer()));
-        }
-        let asked = json!({ "projectId": project, "id": id });
-        let refused = self.ask_threads("sandbox-thread-ask", asked).await?;
-        match refused["status"].as_u64() {
-            Some(status) => {
-                Err(refusal(status as u16, refused["message"].as_str().unwrap_or_default()))
-            }
-            None => Ok(()),
-        }
+        let refused = self.starts()?.ask_first(project, id).await;
+        let refused = refused.map_err(|error| failed("asking for the sandbox", error))?;
+        refused.map_or(Ok(()), |refused| Err(refused.answer()))
     }
 
     async fn plan(

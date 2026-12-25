@@ -50,7 +50,7 @@ use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "ProjectService";
 /// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::GitStatus];
+pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::GitStatus, StoreId::Sandboxes];
 pub const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
 pub const CREATE_REPO: &str = "coc.v1.ProjectService/CreateRepo";
 pub const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
@@ -64,6 +64,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
     let Some(chats) = context.stores.chats.clone() else { return };
     let Some(status) = context.stores.git_status.clone() else { return };
+    let Some(sandboxes) = &context.stores.sandboxes else { return };
     open_repos::register(registry, &status, &chats);
     let of = chats.clone();
     registry.register_unary(GET_PROJECT, move |request: GetProjectRequest| {
@@ -93,7 +94,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         }
     });
     remote_repos::register(registry, &context.node, &chats);
-    let sandboxes = context.stores.sandboxes.as_ref();
     project_changes::register(registry, &context.node, &chats, sandboxes);
     repo_changes::register(registry, &context.node, &chats);
     context_changes::register(registry, &context.node, &chats);
