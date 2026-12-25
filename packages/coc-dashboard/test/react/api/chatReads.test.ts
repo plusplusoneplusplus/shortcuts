@@ -57,8 +57,8 @@ describe('chatReads on ChatService', () => {
         expect(calls('ListChats')[0]).toMatchObject({ workspaceId: 'ws', statusIn: ['running', 'queued'], pageSize: 10, includeDetail: true });
         expect(page).toMatchObject({ total: 1, limit: 10, offset: 0, summaries: [{ id: 'c1', workspaceId: 'ws', title: 'Greeting', startTime: '2026-12-15T10:00:00.000Z' }] });
         const found = await reads().search({ q: ' hello ' });
-        expect(calls('SearchChats')[0]).toMatchObject({ query: 'hello', messagesOnly: true });
-        expect(found).toMatchObject({ total: 1, query: 'hello', results: [{ processId: 'c1', turnIndex: 1, snippet: 'Hel<mark>lo</mark>', processTitle: 'Greeting' }] });
+        expect(calls('SearchChats')[0]).toMatchObject({ query: ' hello ', messagesOnly: true });
+        expect(found).toMatchObject({ total: 1, query: ' hello ', results: [{ processId: 'c1', turnIndex: 1, snippet: 'Hel<mark>lo</mark>', processTitle: 'Greeting' }] });
         expect(await reads().search({ q: '  ' })).toMatchObject({ results: [], total: 0 });
     });
 

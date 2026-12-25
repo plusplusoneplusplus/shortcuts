@@ -187,7 +187,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
     const [searchState, setSearchState] = useState<{ query: string; results: ProcessSearchResult[]; error?: string } | null>(null);
     const trimmedQuery = query.trim();
     const fullText = trimmedQuery.length >= 2 && (category === 'all' || category === 'chat');
-    const searching = fullText && searchState?.query !== trimmedQuery;
+    const searching = fullText && searchState?.query !== query;
     const inputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLUListElement>(null);
 
@@ -204,16 +204,16 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         if (!fullText) return;
         const controller = new AbortController();
         const timer = window.setTimeout(() => {
-            chatReads(getSpaCocClient()).search({ q: trimmedQuery, limit: 60 }, { signal: controller.signal })
+            chatReads(getSpaCocClient()).search({ q: query, limit: 60 }, { signal: controller.signal })
                 .then(page => {
-                    if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: onePerChat(page.results) });
+                    if (!controller.signal.aborted) setSearchState({ query, results: onePerChat(page.results) });
                 })
                 .catch(err => {
-                    if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: [], error: getSpaCocClientErrorMessage(err, tr('layout.chatSearchFailed')) });
+                    if (!controller.signal.aborted) setSearchState({ query, results: [], error: getSpaCocClientErrorMessage(err, tr('layout.chatSearchFailed')) });
                 });
         }, 250);
         return () => { window.clearTimeout(timer); controller.abort(); };
-    }, [trimmedQuery, fullText]);
+    }, [query, fullText]);
 
     const workspaces = useMemo(() => topology.routes.map(r => ({
         selectionId: r.selectionId,
@@ -237,7 +237,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
     const results = useMemo(() => {
         const filtered = items.filter(item => category === 'all' || item.kind === category);
         const messageHits: QuickSwitcherMessageHit[] = [];
-        if (trimmedQuery && fullText && searchState?.query === trimmedQuery) {
+        if (trimmedQuery && fullText && searchState?.query === query) {
             for (const hit of searchState.results) {
                 const workspace = workspaces.find(ws => ws.serverKind === 'local' && ws.workspaceId === hit.workspaceId);
                 const started = Date.parse(hit.startTime);
@@ -302,11 +302,11 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
                     {!searching && !summaryLoading && <span className="sr-only">{tr('layout.countResults', { count: results.length })}</span>}
                     {trimmedQuery.length === 1 && (category === 'all' || category === 'chat') && <p className="my-2">{tr('layout.typeOneMoreCharacterToSearch')}</p>}
                 </div>
-                {(summaryError || (fullText && searchState?.query === trimmedQuery && searchState.error)) &&
+                {(summaryError || (fullText && searchState?.query === query && searchState.error)) &&
                     <div role="alert" className="px-5 py-2 text-xs text-[#b91c1c] dark:text-[#f48771]">{tr('layout.summaryErrorProjectsAndActionsAreStill', { summaryError: summaryError || searchState?.error })}</div>}
                 <ul ref={listRef} id="quick-switcher-results" role="listbox" aria-label={tr('layout.searchResults')} aria-busy={summaryLoading || searching}
                     className="m-0 min-h-0 flex-1 list-none overflow-y-auto p-2 md:max-h-[min(52vh,480px)] md:min-h-[200px]" data-testid="quick-switcher-results">
-                    {results.length === 0 && !searching && !summaryLoading && !(fullText && searchState?.query === trimmedQuery && searchState.error) && <li role="presentation" className="px-4 py-12 text-center text-sm text-[#848484]" data-testid="quick-switcher-empty">{tr('layout.noMatchesTryAnotherSearchOr')}</li>}
+                    {results.length === 0 && !searching && !summaryLoading && !(fullText && searchState?.query === query && searchState.error) && <li role="presentation" className="px-4 py-12 text-center text-sm text-[#848484]" data-testid="quick-switcher-empty">{tr('layout.noMatchesTryAnotherSearchOr')}</li>}
                     {results.map(({ item, section }, i) => (
                         <Fragment key={item.key}>
                             {section && section !== results[i - 1]?.section && <li role="presentation" data-testid="quick-switcher-section" className="px-3 pb-1 pt-3 text-[11px] font-medium text-[#848484]">{section}</li>}

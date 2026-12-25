@@ -23,7 +23,8 @@
 //! A server with another Dev Tunnel profile never opens this store, so its
 //! phones stay Node's.
 //!
-//! Node's side is coc's `server/rpc/{device-service,front-pairings}.ts`.
+//! Node's side is coc's `server/rpc/{device-service,front-pairings}.ts`; with no
+//! Node server it is [`crate::own_phones`].
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -133,6 +134,16 @@ impl PhonePairings {
     fn data_dir(&self) -> Option<PathBuf> {
         let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.as_ref().map(|(data_dir, _)| data_dir.clone())
+    }
+
+    /// [`Self::open`] with the usual time for a pairing.
+    pub(crate) fn open_in(
+        &self,
+        data_dir: PathBuf,
+        authorized_keys_path: PathBuf,
+        host_key_dir: PathBuf,
+    ) -> Result<(), ChannelError> {
+        self.open(OpenOptions { data_dir, authorized_keys_path, host_key_dir, window_ms: None })
     }
 
     /// Opening also removes the one-time SSH keys a crashed run left behind.

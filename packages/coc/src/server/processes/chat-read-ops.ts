@@ -213,8 +213,8 @@ export function createChatReadOps(deps: ChatReadOpsDeps) {
 
     /** Full-text search over every conversation turn. */
     async function search(q: string, filter: ProcessFilter) {
-        const query = q.trim();
-        if (!query) {return { results: [], total: 0, query: '', limit: filter.limit ?? 50, offset: filter.offset ?? 0 };}
+        const query = q;
+        if (!query.trim()) {return { results: [], total: 0, query: '', limit: filter.limit ?? 50, offset: filter.offset ?? 0 };}
         if (!store.searchConversations) {throw badRequest('Full-text search not supported by this store backend');}
         const searchFilter: SearchFilter = {
             workspaceId: filter.workspaceId, status: filter.status, type: filter.type, since: filter.since, until: filter.until,

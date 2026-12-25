@@ -32,6 +32,6 @@ pub fn put(database: &Database, origin: &str, cases: &Cases, now_ms: i64) -> Res
     documents.put(origin, ID, &text, now_ms).map_err(|error| error.to_string())
 }
 
-fn documents(database: &Database) -> Result<Documents, String> {
+pub(super) fn documents(database: &Database) -> Result<Documents, String> {
     Documents::new(database.clone(), COLLECTION).map_err(|error| error.to_string())
 }

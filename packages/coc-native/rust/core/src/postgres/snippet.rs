@@ -53,18 +53,31 @@ fn plain(word: &str) -> String {
 
 /// `query` is what `sanitize_fts_query` wrote: phrases in quotes.
 pub fn snippet(content: &str, query: &str, marks: &Marks<'_>) -> String {
-    let phrases: Vec<Vec<String>> = query
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .map(|phrase| words(phrase).iter().map(|word| plain(word.text)).collect())
-        .filter(|phrase: &Vec<String>| !phrase.is_empty())
+    let parts: Vec<&str> = query.split('"').collect();
+    let phrases: Vec<(Vec<String>, bool)> = parts
+        .chunks(2)
+        .filter_map(|pair| pair.get(1))
+        .enumerate()
+        .map(|(index, phrase)| {
+            let prefix = parts.get(index * 2 + 2).is_some_and(|part| part.starts_with('*'));
+            (words(phrase).iter().map(|word| plain(word.text)).collect(), prefix)
+        })
+        .filter(|(phrase, _): &(Vec<String>, bool)| !phrase.is_empty())
         .collect();
     let found = words(content);
     let plain_words: Vec<String> = found.iter().map(|word| plain(word.text)).collect();
     let mut matches: Vec<Range<usize>> = Vec::new();
     for at in 0..plain_words.len() {
-        for phrase in phrases.iter().filter(|phrase| plain_words[at..].starts_with(phrase)) {
+        for (phrase, _) in phrases.iter().filter(|(phrase, prefix)| {
+            let Some(candidate) = plain_words.get(at..at + phrase.len()) else { return false };
+            let last = phrase.len() - 1;
+            candidate[..last] == phrase[..last]
+                && if *prefix {
+                    candidate[last].starts_with(&phrase[last])
+                } else {
+                    candidate[last] == phrase[last]
+                }
+        }) {
             let end = at + phrase.len();
             // Matches that share a word get one mark; neighbours one each.
             match matches.last_mut().filter(|before| at < before.end) {
@@ -125,6 +138,8 @@ mod tests {
         );
         assert_eq!(marked("one two", "\"two\" \"one\"", 8), "<one> <two>");
         assert_eq!(marked("red fox, fox red", "\"fox red\"", 8), "red fox, <fox red>");
+        assert_eq!(marked("diagnostic diagnose", "\"diagnos\"*", 8), "<diagnostic> <diagnose>");
+        assert_eq!(marked("node.jsx", "\"node.js\"*", 8), "<node.jsx>");
     }
 
     #[test]

@@ -44,7 +44,7 @@ export async function projectChatFeedAnswer(
             statuses: query.statuses,
             ...(query.archived ? { archived: query.archived } : {}),
             ...(query.type ? { type: query.type } : {}),
-            ...(query.query.trim() ? { q: query.query.trim() } : {}),
+            ...(query.query.trim() ? { q: query.query } : {}),
         });
     } catch (err) {
         if (err instanceof ProjectNotFoundError) {throw new ConnectError(err.message, Code.NotFound);}

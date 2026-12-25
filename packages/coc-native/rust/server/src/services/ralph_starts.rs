@@ -163,7 +163,7 @@ fn change_metadata<T>(
 }
 
 /// The commit checked out in `folder`, if there is one.
-pub(super) async fn head_commit(folder: String) -> Option<String> {
+pub(crate) async fn head_commit(folder: String) -> Option<String> {
     let safe_directory = safe_directory::entry_for(&folder).await;
     let read = move || {
         let args = ["rev-parse", "HEAD"].map(str::to_owned);

@@ -317,7 +317,7 @@ fn a_chat_can_search_its_own_earlier_messages() {
         canonical(&Js::Arr(calls)),
         canonical(
             &Js::parse(
-                r#"[{"op":"chats.search","args":["oslo",{"limit":10,"offset":0,"earlierIn":"me"}]}]"#
+                r#"[{"op":"chats.search","args":[" oslo ",{"limit":10,"offset":0,"earlierIn":"me"}]}]"#
             )
             .unwrap()
         )

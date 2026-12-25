@@ -9,7 +9,8 @@
 //! [`crate::own_chat_ends`], what shortens its history in
 //! [`crate::own_chat_histories`], the user's answers to posted questions in
 //! [`crate::own_questions`], the other changes to a chat in
-//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
+//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`]. The
+//! MCP servers and signing in to them are in [`crate::own_mcp_servers`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -36,6 +37,7 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::agent_tools::Machines;
+use crate::canvas_extensions::WipeHold;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::AccountScope;
@@ -47,8 +49,10 @@ use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_mcp_servers::OwnMcpServers;
 use crate::own_pages::{token_store, OwnPages};
 use crate::own_peers::OwnPeers;
+use crate::own_phones::OwnPhones;
 use crate::own_project_care::ProjectCare;
 use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
@@ -117,13 +121,16 @@ pub struct OwnAnswers {
     providers: Arc<OwnProviders>,
     /// What the pages' services ask.
     pages: Option<OwnPages>,
+    mcp_servers: Option<OwnMcpServers>,
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
     schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
-    places: TurnPlaces,
+    pub(crate) places: TurnPlaces,
     /// Held while [`Self::hear_of_clones`] works.
     clones_heard: tokio::sync::Mutex<()>,
+    /// Keeps the canvases closed while an import deletes all data.
+    importing: tokio::sync::Mutex<Option<WipeHold>>,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
     pub(crate) ends: Option<ChatEnds>,
@@ -136,6 +143,7 @@ pub struct OwnAnswers {
     restart: Notify,
     /// For the pages' browsers and the server's own.
     pub(crate) browser: OwnBrowser,
+    phones: OwnPhones,
     pub(crate) canvases: Option<OwnCanvases>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
@@ -193,12 +201,15 @@ impl OwnAnswers {
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
             clones_heard: Default::default(),
+            importing: Default::default(),
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
             peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
             browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
+            phones: OwnPhones::new(&stores, identity.clone()),
             canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
+            mcp_servers: OwnMcpServers::new(&stores, providers.clone(), served.clone(), &data_dir),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
             providers,
@@ -230,6 +241,11 @@ impl OwnAnswers {
             Some(peers) => peers.open().await,
             None => Ok(()),
         }
+    }
+
+    /// Open the ways in for phones to this server, which listens on `port`.
+    pub async fn open_phones(&self, port: u16) -> Result<(), String> {
+        self.phones.open(&self.data_dir, &self.host, port).await
     }
 
     /// Get what is JavaScript going, which `node` runs: the chats' canvas
@@ -356,6 +372,7 @@ impl OwnAnswers {
                 return self.care.answer(name, body).await;
             }
             "schedule-context" => self.schedule_context(body).await?,
+            "schedule-ralph" => return self.schedule_ralph(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
@@ -375,6 +392,7 @@ impl OwnAnswers {
                 };
                 self.browser.chat(body, root).await
             }
+            "pairing-door" => self.phones.door(&body["mode"]).await,
             "canvas-extension-folders" => self.canvases.as_ref()?.folders(body).await,
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
@@ -390,6 +408,7 @@ impl OwnAnswers {
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "copilot-transform" => self.providers.copilot_transform(body),
+            "agent-launch" => Ok(self.providers.agent_launch(body)),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
             "message-prepare" => {
@@ -427,6 +446,13 @@ impl OwnAnswers {
                 let config = self.stores.settings.as_ref()?.snapshot()?.config;
                 Ok(json!(config.prop("cron").prop("enabled") == Js::Bool(true)))
             }
+            "import-begin" => self.import_begins().await,
+            "import-wiped" => {
+                self.importing.lock().await.take();
+                self.hear(name, body).await;
+                Ok(json!({}))
+            }
+            "import-end" => self.import_ends(body).await,
             "wipe-end" => {
                 self.hear(name, body).await;
                 Ok(json!({}))
@@ -452,6 +478,7 @@ impl OwnAnswers {
             _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
                 return self.chat_apps.answer(name, body).await;
             }
+            _ if name.starts_with("ralph-") => return self.ralph(name, body).await,
             _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
@@ -459,6 +486,9 @@ impl OwnAnswers {
                     self.care.listed(body);
                 }
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
+            }
+            _ if name.starts_with("mcp-s") => {
+                return self.mcp_servers.as_ref()?.answer(name, body).await;
             }
             _ => {
                 if let Some(pages) = &self.pages {
@@ -478,6 +508,46 @@ impl OwnAnswers {
         if self.places.clones.took_new() {
             self.hear("repo-changed", &json!({})).await;
         }
+    }
+
+    /// Before an import deletes all data: close the canvases and empty the
+    /// queues, whose changes are stored by then.
+    async fn import_begins(&self) -> Result<Value, String> {
+        let closed = match &self.stores.canvas_extensions {
+            Some(canvases) => Some(canvases.hold_for_wipe().await?),
+            None => None,
+        };
+        if let Some(queues) = &self.queues {
+            queues.reset().await?;
+        }
+        *self.importing.lock().await = closed;
+        Ok(json!({}))
+    }
+
+    /// The data is back, or the import failed; `queueError` says why the queues
+    /// could not be read again.
+    async fn import_ends(&self, body: &Value) -> Result<Value, String> {
+        self.importing.lock().await.take();
+        let read = match &self.queues {
+            Some(queues) if body["mode"] == "replace" => queues.read_again().await,
+            _ => Ok(()),
+        };
+        let ids = |key: &str| {
+            let ids = body[key].as_array().into_iter().flatten();
+            ids.filter_map(|id| id.as_str().map(str::to_owned)).collect::<Vec<_>>()
+        };
+        for repo in ids("repoIds") {
+            let saved = json!({ "workspaceId": repo, "sync": "changed" });
+            self.hear("repo-settings-saved", &saved).await;
+        }
+        self.hear("import-end", body).await;
+        // A repo that was there before may have other schedules now.
+        if let (Some(schedules), Ok(repos)) = (&self.schedules, self.repos(Vec::new()).await) {
+            for repo in repos {
+                schedules.changed(&repo.id).await;
+            }
+        }
+        Ok(json!({ "queueError": read.err() }))
     }
 
     /// What follows from the answer to `turn-context`.
@@ -702,6 +772,10 @@ impl OwnAnswers {
             self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
             return true;
         }
+        if name == "pairing-idle" {
+            self.phones.idle().await;
+            return true;
+        }
         if let ("chat-deleted", Some(chat)) = (name, body["chat"].as_str()) {
             self.browser.deleted(chat).await;
         }
@@ -714,7 +788,7 @@ impl OwnAnswers {
             }
         }
         let accounts = name == "accounts-changed";
-        let folders = ["repo-changed", "project-changed", "wipe-end"].contains(&name);
+        let folders = ["repo-changed", "project-changed", "import-end", "wipe-end"].contains(&name);
         if accounts || folders {
             self.refresh_git_roots().await;
         }

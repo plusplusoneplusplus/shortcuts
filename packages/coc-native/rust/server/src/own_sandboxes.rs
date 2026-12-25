@@ -23,7 +23,6 @@ use coc_base::logging::hostname;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError, ToolResult};
 use coc_native_core::ralph::json::Js;
-use coc_native_core::remote_servers::identity::short_host_name;
 use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::sandbox_manager::disk_free_bytes;
 use coc_native_core::sandboxes::{chats, run};
@@ -50,6 +49,7 @@ use crate::services::sandbox_messages::items;
 use crate::services::sandbox_reads::{rule, rule_at, sandbox_record, Reads, Store};
 use crate::services::sandbox_service::{blocking, chat_facts, read_records};
 use crate::services::sandbox_threads::pull_request_read;
+use crate::services::server_info::server_name;
 use crate::services::{Answer, Code, Codec, Registry};
 use crate::stores::Stores;
 use crate::transforms::Transforms;
@@ -718,11 +718,7 @@ impl Inner {
             host.push(("reports", Js::Bool(self.stores.thread_results.is_some())));
             Js::obj(host)
         });
-        let name = self.config()?.prop("serve").prop("serverName");
-        let name = match name {
-            Js::Str(name) if !name.is_empty() => name,
-            _ => short_host_name(&hostname()).to_owned(),
-        };
+        let name = server_name(&self.config()?, &hostname());
         Ok(json!({ "threads": true, "machine": name, "host": host.stringify() }))
     }
 

@@ -6,10 +6,8 @@ import { useDismiss } from '../../hooks/ui/useDismiss';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { PROVIDER_LABELS } from '../../shared/providerVisuals';
 import { usePullRequestChatBinding } from './hooks/usePullRequestChatBinding';
-import { buildPullRequestReviewPrompt } from './reviewPrompt';
+import { buildPullRequestReviewPrompt, REVIEW_PROVIDERS } from './reviewPrompt';
 import { tr } from '../../../i18n';
-
-const REVIEW_PROVIDERS = ['claude', 'codex', 'copilot'] as const;
 
 export interface PrReviewButtonProps {
     workspaceId: string;
