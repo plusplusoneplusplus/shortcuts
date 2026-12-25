@@ -64,6 +64,36 @@ describe('CanvasExtensionHost with the installed SDK', () => {
         await expect(fetch(opened.url!)).rejects.toThrow();
     });
 
+    it('runs the exact bundled canvas skill example with the pinned SDK', async () => {
+        const skill = await fs.readFile(path.resolve('../forge/resources/bundled-skills/canvas/SKILL.md'), 'utf8');
+        const blocks = [...skill.matchAll(/```js\n([\s\S]*?)\n```/g)];
+        expect(blocks).toHaveLength(1);
+        await fs.writeFile(options.extension.extensionPath, blocks[0][1]);
+        const host = await start();
+        expect(host.declarations).toEqual([expect.objectContaining({
+            id: 'counter', displayName: 'Counter', actions: [
+                expect.objectContaining({ name: 'set_count', inputSchema: expect.objectContaining({ required: ['count'] }) }),
+                expect.objectContaining({ name: 'get_count', inputSchema: expect.objectContaining({ type: 'object' }) }),
+            ],
+        })]);
+        const opened = await host.open(instance);
+        expect(new URL(opened.url!).hostname).toBe('127.0.0.1');
+        expect(await host.invoke({ ...instance, actionName: 'get_count', input: {} })).toEqual({ count: 0 });
+        await expect(host.invoke({ ...instance, actionName: 'set_count', input: { count: 7 } })).resolves.toEqual({ count: 7 });
+        expect(await (await fetch(opened.url!)).text()).toContain('Count: 7');
+        await expect(host.invoke({ ...instance, actionName: 'set_count', input: { count: 'bad' } })).rejects.toThrow();
+        const sibling = { ...instance, instanceId: 'instance-2' };
+        const second = await host.open(sibling);
+        await host.close(instance);
+        await vi.waitFor(async () => { await expect(fetch(opened.url!)).rejects.toThrow(); });
+        expect((await fetch(second.url!)).status).toBe(200);
+        await host.close(sibling);
+        await host.dispose();
+        const restarted = await start();
+        await restarted.open(instance);
+        expect(await restarted.invoke({ ...instance, actionName: 'get_count', input: {} })).toEqual({ count: 7 });
+    });
+
     it('serves a file:// canvas page from inside the extension folder on loopback and refuses others', async () => {
         const folder = path.dirname(options.extension.extensionPath);
         await fs.mkdir(path.join(folder, 'dist'));
