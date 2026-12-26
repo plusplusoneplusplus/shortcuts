@@ -21,7 +21,7 @@ import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutom
 import { chatHash, SCHEDULED_HASH, scheduleHash, type ProjectKind } from './projectsModel';
 import { ScheduleForm } from '../schedules/ScheduleForm';
 import { ScheduleDetail } from '../schedules/ScheduleDetail';
-import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
+import { describeRunTiming, describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
 import { timeUntil } from '../schedules/scheduleClock';
 import { startLiveRead } from '../../api/liveRead';
 import { locale, tr, type MessageKey } from '../../../i18n';
@@ -447,6 +447,10 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                             const { schedule, source } = entry;
                             const key = `${source.selectionId}/${schedule.id}`;
                             const active = schedule.status === 'active';
+                            const lastRun = schedule.isRunning ? undefined : schedule.lastRun;
+                            // "Missed at 1:00 AM: CoC was not running" says it all; a late run says so after "ran …".
+                            const missed = lastRun?.status === 'missed';
+                            const timing = lastRun ? describeRunTiming(lastRun) : null;
                             return (
                                 <div key={key} data-testid="projects-scheduled-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
                                     <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
@@ -467,10 +471,13 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                             active ? timeUntil(schedule.nextRun) : '',
                                             schedule.isRunning
                                                 ? tr('projects.scheduleRunning')
-                                                : schedule.lastRun
-                                                ? tr(LAST_RUN_TEXT[schedule.lastRun.status] ?? 'projects.runRanTime', { time: formatRelativeTime(schedule.lastRun.startedAt) })
+                                                : missed
+                                                ? timing
+                                                : lastRun
+                                                ? tr(LAST_RUN_TEXT[lastRun.status] ?? 'projects.runRanTime', { time: formatRelativeTime(lastRun.startedAt) })
                                                 : '',
-                                            !schedule.isRunning ? schedule.lastRun?.error : '',
+                                            missed ? '' : timing,
+                                            missed ? '' : lastRun?.error,
                                         ].filter(Boolean).join(' · ')}
                                     </span>
                                     <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:text-[#a0a0a0] dark:bg-[#2a2a2a]')}>{STATUS_TEXT[schedule.status] ?? schedule.status}</span>
