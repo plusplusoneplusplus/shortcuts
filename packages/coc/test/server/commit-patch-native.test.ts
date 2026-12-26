@@ -58,7 +58,7 @@ describe('production commit routes with real Rust/Git processing', () => {
         git(repo.root, 'add', '.');
         fs.writeFileSync(path.join(repo.root, '[ab].txt'), 'disk\n');
         const started = path.join(repo.root, 'started');
-        const stopped = path.join(repo.root, 'stopped');
+        const [stopped, release] = ['stopped', 'release'].map(name => path.join(repo.root, name));
         const helper = path.join(repo.root, 'blocking.cjs');
         // Git reads what this says until it is stopped; then nobody does.
         fs.writeFileSync(helper, `
@@ -69,7 +69,7 @@ const deadline = Date.now() + 10000;
 const timer = setInterval(() => {
     try {
         fs.writeSync(1, 'x');
-        if (Date.now() >= deadline) { clearInterval(timer); }
+        if (fs.existsSync(path.join(root, 'release')) || Date.now() >= deadline) { clearInterval(timer); }
     } catch {
         clearInterval(timer);
         fs.writeFileSync(path.join(root, 'stopped'), 'done');
@@ -95,12 +95,15 @@ const timer = setInterval(() => {
         try {
             await vi.waitFor(() => expect(fs.existsSync(started)).toBe(true), { timeout: 10000 });
             client.destroy();
-            await vi.waitFor(() => expect(fs.existsSync(stopped)).toBe(true), { timeout: 9000 });
+            // On Windows `git.exe` can be a launcher: stopping it leaves the Git it started to end by itself.
+            if (process.platform === 'win32') {fs.writeFileSync(release, '');}
+            else {await vi.waitFor(() => expect(fs.existsSync(stopped)).toBe(true), { timeout: 9000 });}
             // Stopping the call must not dispose the shared native store.
             fs.rmSync(path.join(repo.root, '.gitattributes'));
             expect((await loadCommitShowPatch(repo.root, repo.head)).files).toHaveLength(2);
         } finally {
             client.destroy();
+            fs.writeFileSync(release, '');
         }
     });
 
