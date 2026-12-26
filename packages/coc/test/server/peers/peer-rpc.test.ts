@@ -3,50 +3,35 @@
  * "home" dials "remote", "remote" cannot dial back.
  */
 
-import * as fs from 'fs';
 import * as http from 'http';
-import * as os from 'os';
-import * as path from 'path';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createCocClient } from '@plusplusoneplusplus/coc-api';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerPeerService } from '../../../src/server/rpc/peer-service';
-import { PeerChannel } from '../../../src/server/peers/peer-channel';
-import { PEER_RPC, peerRequestJson, peerTransport, PeerRpcRejected, registerPeerRpc } from '../../../src/server/peers/peer-rpc';
+import type { PeerChannel } from '../../../src/server/peers/peer-channel';
+import { PEER_RPC, peerRequestJson, peerTransport, PeerRpcRejected } from '../../../src/server/peers/peer-rpc';
+import { openPeer, peerServing, registerOlderPeer, type PeerServer } from '../../helpers/peers';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
     while (cleanups.length) {await cleanups.pop()!();}
 });
 
-function open(identity: string): PeerChannel {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-rpc-'));
-    const channel = new PeerChannel(identity, dir);
-    cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
-    cleanups.push(() => channel.close());
-    return channel;
+async function open(identity: string): Promise<PeerServer> {
+    const peer = await openPeer(identity);
+    cleanups.push(peer.close);
+    return peer;
 }
 
-/** A server with the peer service and a ChatService whose stop answers who asked. */
-async function serve(channel: PeerChannel): Promise<string> {
-    const handler = createRpcHandler(router => {
-        registerPeerService(router, channel);
-        router.service(ChatService, {
-            stopChat: (req, ctx) => {
-                if (req.id === 'missing') {throw new ConnectError('no such chat', Code.NotFound);}
-                return { restoredMessages: [req.id, ctx.requestHeader.get('x-coc-peer') ?? ''] };
-            },
-        });
+/** A server whose ChatService answers a stop with who asked. */
+const chatPeer = () => peerServing(router => {
+    router.service(ChatService, {
+        stopChat: (req, ctx) => {
+            if (req.id === 'missing') {throw new ConnectError('no such chat', Code.NotFound);}
+            return { restoredMessages: [req.id, ctx.requestHeader.get('x-coc-peer') ?? ''] };
+        },
     });
-    registerPeerRpc(channel, () => handler.router());
-    const server = http.createServer((req, res) => {
-        if (!handler(req, res)) { res.writeHead(404); res.end(); }
-    });
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
-    return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-}
+}, 'home-id');
 
 /** Until `home` holds a connection to `peer`. */
 async function linked(home: PeerChannel, peer: string): Promise<void> {
@@ -58,12 +43,8 @@ async function linked(home: PeerChannel, peer: string): Promise<void> {
 }
 
 describe('rpc.call between two servers', () => {
-    it('runs a call on the server it dials, by identity, with its answers and refusals', async () => {
-        const home = open('home-id');
-        const remote = open('remote-id');
-        home.setPeers([{ identity: 'remote-id', url: await serve(remote) }]);
-        await serve(home);
-
+    it('gives a call on another server its answers and refusals', async () => {
+        const home = chatPeer();
         const chats = createCocClient(ChatService, peerTransport(home, 'remote-id'));
         expect((await chats.stopChat({ id: 'c1' })).restoredMessages).toEqual(['c1', 'home-id']);
         await expect(chats.stopChat({ id: 'missing' })).rejects.toMatchObject({ code: Code.NotFound, rawMessage: 'no such chat' });
@@ -75,11 +56,17 @@ describe('rpc.call between two servers', () => {
             .rejects.toBeInstanceOf(PeerRpcRejected);
     });
 
+    it('has coc-server on the server it dials answer the call', async () => {
+        const [{ channel: home }, { url }] = await Promise.all([open('home-id'), open('remote-id')]);
+        home.setPeers([{ identity: 'remote-id', url }]);
+        const chats = createCocClient(ChatService, peerTransport(home, 'remote-id'));
+        // It has no chat database here, and says so itself.
+        await expect(chats.getChat({ id: 'c1' })).rejects.toMatchObject({ code: Code.Unavailable, rawMessage: 'the chat database is not open yet' });
+    });
+
     it('tells an updated server to update the one it calls when that server predates rpc.call, without waiting', async () => {
-        const home = open('home-id');
-        const remote = open('remote-id');
-        // An older CoC: the channel, but no rpc.call handler.
-        const handler = createRpcHandler(router => registerPeerService(router, remote));
+        const { channel: home } = await open('home-id');
+        const handler = createRpcHandler(registerOlderPeer);
         const server = http.createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
@@ -94,9 +81,8 @@ describe('rpc.call between two servers', () => {
     });
 
     it('serves only the calls one server may make on another', async () => {
-        const home = open('home-id');
-        const remote = open('remote-id');
-        home.setPeers([{ identity: 'remote-id', url: await serve(remote) }]);
+        const [{ channel: home }, { url }] = await Promise.all([open('home-id'), open('remote-id')]);
+        home.setPeers([{ identity: 'remote-id', url }]);
         await linked(home, 'remote-id');
         await expect(home.request('remote-id', PEER_RPC, { path: '/coc.v1.ChatService/DeleteChat', header: {}, body: '' }))
             .rejects.toThrow(/cannot be called from another server/);
@@ -109,8 +95,8 @@ describe('rpc.call between two servers', () => {
         await expect(call({ cron: { name: 'every hour' } })).rejects.toThrow(/cannot be called from another server/);
         await expect(call({ ralph: { capabilities: {} }, cron: {} })).rejects.toThrow(/cannot be called from another server/);
         await expect(call({ ralph: { capabilities: {} } }, 'application/proto')).rejects.toThrow(/cannot be called from another server/);
-        // A Ralph call passes the check and reaches the router (this test server has no AutomationService).
-        await expect(call({ ralph: { capabilities: {} } })).rejects.toThrow(/no handler registered/);
+        // A Ralph call passes the check and is answered (this test server has no chat database).
+        expect(await call({ ralph: { capabilities: {} } })).toMatchObject({ status: 503 });
         // FileService only reads a chat's artifacts: no repo, notes or server files.
         const file = (body: unknown) => home.request('remote-id', PEER_RPC, {
             path: '/coc.v1.FileService/GetFile',
@@ -120,7 +106,7 @@ describe('rpc.call between two servers', () => {
         for (const kind of ['ROOT_KIND_REPO', 'ROOT_KIND_SERVER', 'ROOT_KIND_NOTES', undefined]) {
             await expect(file({ root: kind ? { kind, id: 'r' } : undefined, path: 'secret' })).rejects.toThrow(/cannot be called from another server/);
         }
-        await expect(file({ root: { kind: 'ROOT_KIND_ARTIFACTS', name: 'c1' }, path: 'a1' })).rejects.toThrow(/no handler registered/);
+        expect(await file({ root: { kind: 'ROOT_KIND_ARTIFACTS', name: 'c1' }, path: 'a1' })).toMatchObject({ status: 500 });
         // UpdateSandbox only puts one away: it is not brought back and gets no repos.
         const sandbox = (body: unknown) => home.request('remote-id', PEER_RPC, {
             path: '/coc.v1.SandboxService/UpdateSandbox',
@@ -135,16 +121,14 @@ describe('rpc.call between two servers', () => {
         ]) {
             await expect(sandbox(body)).rejects.toThrow(/cannot be called from another server/);
         }
-        await expect(sandbox({ sandbox: { id: 's1', state: 'SANDBOX_STATE_PARKED' }, updateMask: 'state', stopChats: true })).rejects.toThrow(/no handler registered/);
+        expect(await sandbox({ sandbox: { id: 's1', state: 'SANDBOX_STATE_PARKED' }, updateMask: 'state', stopChats: true })).toMatchObject({ status: 503 });
         // A server that does not take a call yet is one to update.
         await expect(peerRequestJson(home, 'remote-id', '/coc.v1.ChatService/DeleteChat', {}, 5_000, 'Devbox')).rejects.toThrow(/Update CoC on Devbox/);
     });
 
     it('refuses a call sent back up a connection the receiver opened', async () => {
-        const home = open('home-id');
-        const remote = open('remote-id');
-        home.setPeers([{ identity: 'remote-id', url: await serve(remote) }]);
-        await serve(home);
+        const [{ channel: home }, { channel: remote, url }] = await Promise.all([open('home-id'), open('remote-id')]);
+        home.setPeers([{ identity: 'remote-id', url }]);
         await linked(home, 'remote-id');
         const chats = createCocClient(ChatService, peerTransport(remote, 'home-id'));
         // remote can't dial home; its call rides home's stream, and home won't run it.

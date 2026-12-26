@@ -5,8 +5,8 @@ import type { SandboxInfo, SandboxOverviewRow } from '@plusplusoneplusplus/coc-s
 import { createSandboxActions } from '../../../src/server/servers/sandbox-actions';
 import { createManageSandboxTool } from '../../../src/server/llm-tools/manage-sandbox-tool';
 import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
-import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerPeerRpc, type PeerRpcCall } from '../../../src/server/peers/peer-rpc';
+import type { PeerRpcCall } from '../../../src/server/peers/peer-rpc';
+import { peerServing } from '../../helpers/peers';
 import { SandboxError } from '../../../src/server/sandboxes/sandbox-service';
 
 const NOW = '2026-12-15T10:00:00.000Z';
@@ -59,12 +59,10 @@ const clientOf = (host: ReturnType<typeof localHost>) =>
 
 /** The channel to a server whose sandboxes `host` has; `asked` gets the peer of each call. */
 function peersTo(host: ReturnType<typeof localHost>, asked: string[]) {
-    const router = createRpcHandler(routes => registerSandboxHost(routes, { host: host as any })).router();
-    let serve!: (event: any) => Promise<unknown>;
-    registerPeerRpc({ on: (_type: string, handler: any) => { serve = handler; } } as any, () => router);
-    return { request: (async (peer: string, _type: string, payload: PeerRpcCall) => {
+    const peers = peerServing(routes => registerSandboxHost(routes, { host: host as any }), 'mac-id');
+    return { request: (async (peer: string, type: string, payload: PeerRpcCall) => {
         asked.push(`${peer} ${payload.path}`);
-        return serve({ from: 'mac-id', dialedIn: true, payload });
+        return peers.request(peer, type, payload);
     }) as any };
 }
 

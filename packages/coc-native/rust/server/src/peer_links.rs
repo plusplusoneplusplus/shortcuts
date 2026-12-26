@@ -130,22 +130,19 @@ fn node_error(error: RpcError) -> String {
     format!("the Node server did not run the handler: {error}")
 }
 
-/// Runs an `rpc.call` here: checked by `peer_rpc`, then answered by this
-/// front's handler or Node's router.
+/// Runs an `rpc.call` here, once `peer_rpc` has checked it.
 fn serve_call(inner: &Inner, sender: &str, dialed_in: bool, payload: String) -> HandleFuture {
     let call = match peer_rpc::check(sender, dialed_in, &payload) {
         Ok(call) => call,
         Err(why) => return Box::pin(async move { Err(why) }),
     };
-    let (node, runtime) = (inner.node.get().cloned(), inner.runtime.get().cloned());
+    let runtime = inner.runtime.get().cloned();
     let local = inner.calls.get().cloned();
-    let from = sender.to_owned();
     Box::pin(async move {
-        let (Some(node), Some(runtime)) = (node, runtime) else {
-            return Err("the Node server is not connected yet".into());
+        let Some(runtime) = runtime else {
+            return Err("this server is still starting".into());
         };
-        let ran =
-            runtime.spawn(async move { peer_rpc::run(&from, call, local.as_ref(), &node).await });
+        let ran = runtime.spawn(async move { peer_rpc::run(call, local.as_ref()).await });
         match ran.await {
             Ok(answer) => answer.map(Some),
             Err(_) => Err("the call went away".into()),

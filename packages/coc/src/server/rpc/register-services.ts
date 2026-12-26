@@ -23,9 +23,7 @@ import { accountChatsOf, withAccountEvents } from './messaging-accounts';
 import { FrontAccountChats } from '../messaging/front-account-chats';
 import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
 import { openExtensionCanvas } from './open-extension-canvas';
-import { registerPeerService } from './peer-service';
-import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
-import type { PeerChannel } from '../peers/peer-channel';
+import { registerPeerService, type PeerChannel } from '../peers/peer-channel';
 import { watchFrontLogs } from '../logging/front-logs';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 
@@ -43,7 +41,7 @@ export interface RpcServerContext {
     /** Told of what the services here change. */
     changes?: ChangeFeed;
     /** The server-to-server event channel; absent leaves PeerService unimplemented. */
-    peers?: PeerChannel | FrontPeerChannel;
+    peers?: PeerChannel;
     deps: RpcRouteDeps;
 }
 
@@ -70,8 +68,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerMessagingService(router, ctx.teamsChats, { ...deps.messagingConnections, ...connections },
         { channels: ctx.teamsChannels, accounts: accountChats });
 
-    if (ctx.peers instanceof FrontPeerChannel) registerFrontPeerService(router);
-    else if (ctx.peers) registerPeerService(router, ctx.peers);
+    if (ctx.peers) registerPeerService(router);
 
     registerInCocServer(router, ProjectService, 'Projects need');
 

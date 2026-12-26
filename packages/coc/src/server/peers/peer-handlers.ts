@@ -1,9 +1,7 @@
 /**
  * The handlers features register for the server-to-server event channel,
  * by event type. Both ends of the channel run received events through
- * them: `PeerChannel` when this process keeps the channel, and
- * `FrontPeerChannel` when `coc-server` keeps it and asks this process to run
- * each event.
+ * them, as `coc-server` asks this process to run each event (`PeerChannel`).
  */
 
 import type { NativeDeadPeerEvent } from '@plusplusoneplusplus/coc-native';

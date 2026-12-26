@@ -23,7 +23,7 @@ import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-tur
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
-import { peerChannelFrontRegistration, type FrontPeerChannel } from './peers/front-peer-channel';
+import { peerChannelFrontRegistration, type PeerChannel } from './peers/peer-channel';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { kustoFrontRegistration } from './kusto/front-registration';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
@@ -165,7 +165,7 @@ export interface FrontRegistrationDeps {
     remoteServers: FrontRemoteServers;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** The event channel to other servers when `coc-server` keeps it. */
-    peerChannel: FrontPeerChannel | undefined;
+    peerChannel: PeerChannel;
     /** What a chat turn that `coc-server` runs needs of this process. */
     turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */

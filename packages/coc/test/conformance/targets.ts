@@ -252,10 +252,13 @@ export async function startFrontBesideStandIn(env: Record<string, string>): Prom
     };
     let events: http.Server | undefined;
     const serveEvents = async (registrations: readonly FrontRegistration[]) => {
-        setFrontSecret(server.secret);
         const handle = createFrontEventHandler(registrations);
         // What else coc-server asks is whether its Node server is healthy.
-        events = http.createServer((req, res) => { if (!handle(req, res)) {res.end('{}');} });
+        events = http.createServer((req, res) => {
+            // Several of these servers may run in this process, each with its own secret.
+            setFrontSecret(server.secret);
+            if (!handle(req, res)) {res.end('{}');}
+        });
         await new Promise<void>(resolve => events!.listen(0, '127.0.0.1', resolve));
         await channel.listening((events.address() as AddressInfo).port);
         // Only then can what coc-server runs ask this process.

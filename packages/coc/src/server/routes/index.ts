@@ -30,12 +30,12 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
-import type { PeerLinksApi } from '../peers/front-peer-channel';
+import type { PeerChannel } from '../peers/peer-channel';
 import { deliverProjectMessage, createProjectMessages, type ProjectMessages } from '../peers/project-messages';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
-import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
+import { startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
@@ -155,7 +155,7 @@ export interface RegisterRoutesOptions {
     /** The pull request watches, told when a sandbox is deleted. */
     prWatches?: Pick<FrontPrWatches, 'endWorkspace'>;
     /** Typed events to and from other CoC servers (absent in some tests). */
-    peerChannel?: PeerLinksApi;
+    peerChannel?: PeerChannel;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     schedules: Pick<FrontSchedules, 'fire' | 'reposChanged'>;
@@ -1070,8 +1070,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
-        // Other servers start their project threads here over the event channel.
-        if (opts.peerChannel && !threadStarts) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers });
         const localSandboxClient = createCocClient(SandboxServiceDef, createRouterTransport(router => registerInCocServer(router, SandboxServiceDef, 'Sandboxes need')));

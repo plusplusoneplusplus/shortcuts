@@ -40,8 +40,6 @@ const step = async (name, fn) => {
     });
     await step('settings', () => addon.swapSettingsFile(process.argv[2] + '/config.yaml', undefined, ''));
     await step('gitOps', () => new addon.ForgeGitOpsStore(process.argv[2], 10));
-    await step('peerChannel', () => new addon.NativePeerChannel(process.argv[2] + '/peer-channel.db', 'here', () => {}, () => {}).close());
-    await step('peerChannelInMemory', () => new addon.NativePeerChannel(null, 'here', () => {}, () => {}).close());
     await step('joinNew', () => {
         const db = new addon.NativeDatabaseHandle(':memory:');
         try { addon.initializeProcessDatabase(db); } finally { db.close(); }
@@ -124,10 +122,8 @@ describe('store owners', () => {
     it('refuses to open the event channel to other servers in Node when coc-server keeps it', () => {
         const root = notesRoot();
         const out = inChild({ COC_STORE_OWNER_PEER_CHANNEL: 'server' }, root);
-        expect(out.peerChannel).toMatch(/store `peer_channel` is owned by coc-server \(COC_STORE_OWNER_PEER_CHANNEL=server\)/);
-        expect(fs.existsSync(path.join(root, 'peer-channel.db'))).toBe(false);
         // A channel in memory (tests) has no file to keep apart.
-        expect(out).toMatchObject({ peerChannelInMemory: 'ok', 'assert:git_ops': 'ok', gitOps: 'ok' });
+        expect(out).toMatchObject({ 'assert:git_ops': 'ok', gitOps: 'ok' });
     });
 
     it('refuses to write the settings files in Node when coc-server owns them', () => {
