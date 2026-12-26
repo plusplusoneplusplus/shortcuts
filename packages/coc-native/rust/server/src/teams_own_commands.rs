@@ -542,10 +542,9 @@ impl Reader {
                 continue;
             }
             let prompt = with_history(&round.client, &message, detail, &prompt).await?;
-            self.done.insert(id.clone());
             let command = Command {
                 conversation_id: hashed("ic3-chat-", [tenant, user, &self.workspace_id, chat_id]),
-                id,
+                id: id.clone(),
                 workspace_id: self.workspace_id.clone(),
                 folder: round.folder.clone(),
                 chat: SourceChat {
@@ -563,7 +562,8 @@ impl Reader {
                     html: detail.untrusted_html.clone(),
                 },
             };
-            self.answers.ask(command, &prompt).await;
+            self.answers.ask(command, &prompt).await?;
+            self.done.insert(id);
         }
         Ok(())
     }
@@ -702,12 +702,16 @@ struct AnswersShared {
 
 impl Answers {
     /// Queues a command. Nobody knows whether one that failed is queued, so it
-    /// is not tried again.
-    async fn ask(&self, command: Command, prompt: &str) {
+    /// is not tried again. One the account may no longer answer, as the Azure
+    /// CLI signed in as another since the read, waits for the next read.
+    async fn ask(&self, command: Command, prompt: &str) -> Result<(), Trouble> {
         let (id, chat_id) = (command.id.clone(), command.conversation_id.clone());
         if let Err(failure) = command.chat.acknowledge(&command.trigger.message_id).await {
-            let code = Trouble::of(&failure, "messageProcessing").code;
-            eprintln!("[teams-own-commands] Could not mark {id} as seen ({code})");
+            let trouble = Trouble::of(&failure, "chatRead");
+            if trouble.is(ErrorCode::Authentication) {
+                return Err(trouble);
+            }
+            eprintln!("[teams-own-commands] Could not mark {id} as seen ({})", trouble.code);
         }
         let workspace_id = command.workspace_id.clone();
         lock(&self.0.pending).insert(id.clone(), command);
@@ -730,7 +734,8 @@ impl Answers {
         };
         if let Err(error) = queued {
             lock(&self.0.pending).remove(&id);
-            return eprintln!("[teams-own-commands] Could not queue {id}: {error}");
+            eprintln!("[teams-own-commands] Could not queue {id}: {error}");
+            return Ok(());
         }
         // It may have been queued, and ended, before it was asked for here.
         let chats = &self.0.parts.chats;
@@ -743,6 +748,7 @@ impl Answers {
                 payload: task.prop("payload"),
             });
         }
+        Ok(())
     }
 
     /// Sends the answer of a command whose task ended, after the ones before.
