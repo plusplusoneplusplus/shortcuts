@@ -315,6 +315,13 @@ fn mtime_ms(path: &str) -> Result<f64, String> {
     })
 }
 
+/// The pathspec that leaves note writers' temporary files out of staging,
+/// the status and the working-tree changes. An untracked folder holding only
+/// such files is left out too.
+fn leave_out_temporary_files() -> String {
+    format!(":(exclude)*{NOTE_TEMP_SUFFIX}")
+}
+
 fn mkdir_p(path: &str) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|e| node_error(&e, "mkdir", Some(path), None))
 }
@@ -540,7 +547,8 @@ impl<'a> NotesGit<'a> {
             }
         }
 
-        let output = self.git(&["status", "--porcelain=v1", "-z"])?;
+        let leave_out = leave_out_temporary_files();
+        let output = self.git(&["status", "--porcelain=v1", "-z", "--", ".", &leave_out])?;
         let (staged, unstaged, untracked) = parse_status(&output);
         let total_changes = staged.len() + unstaged.len() + untracked.len();
         Ok(NotesStatus {
@@ -627,6 +635,8 @@ impl<'a> NotesGit<'a> {
     }
 
     fn working_tree_diff(&mut self) -> Vec<DiffFile> {
+        let leave_out = leave_out_temporary_files();
+        let only_notes: &[&str] = &["--", ".", &leave_out];
         let read_pair = |this: &mut Self, cached: bool| -> (String, String) {
             let (diff_args, status_args): (&[&str], &[&str]) = if cached {
                 (&["diff", "--cached"], &["diff", "--cached", "--name-status", "-z"])
@@ -635,9 +645,9 @@ impl<'a> NotesGit<'a> {
             };
             let mut diff = String::new();
             let mut status = String::new();
-            if let Ok(d) = this.git(&[NO_QUOTE_PATH, diff_args].concat()) {
+            if let Ok(d) = this.git(&[NO_QUOTE_PATH, diff_args, only_notes].concat()) {
                 diff = d;
-                if let Ok(s) = this.git(status_args) {
+                if let Ok(s) = this.git(&[status_args, only_notes].concat()) {
                     status = s;
                 }
             }
@@ -691,7 +701,7 @@ impl<'a> NotesGit<'a> {
     /// `git add -A`, but never a note writer's temporary file: one still being
     /// written, or one a crash left behind.
     fn stage_all(&mut self) -> Result<String, String> {
-        let leave_out = format!(":(exclude)*{NOTE_TEMP_SUFFIX}");
+        let leave_out = leave_out_temporary_files();
         self.git(&["add", "-A", "--", ".", &leave_out])
     }
 

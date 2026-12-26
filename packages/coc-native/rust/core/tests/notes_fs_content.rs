@@ -544,3 +544,29 @@ fn saves_without_a_base_at_once_leave_one_whole_text() {
         assert_eq!(entries(root.path()), ["note.md"], "round {round}");
     }
 }
+
+/// A note name of 250 bytes: an umlaut and Chinese characters (2 and 3 bytes
+/// each). File names may have 255 bytes, so a temporary name that repeated
+/// the note's name would be too long.
+fn long_note_name() -> String {
+    let name = format!("Üab{}.md", "灯".repeat(81));
+    assert_eq!(name.len(), 250);
+    name
+}
+
+#[test]
+fn a_note_with_a_250_byte_name_saves() {
+    let root = TempDir::new("long-name");
+    let name = long_note_name();
+
+    write_note(root.path(), &name, "eins\n", None, selected_root()).expect("first save");
+    let WriteOutcome::Written { mtime_ms } =
+        write_note(root.path(), &name, "zwei\n", None, selected_root()).expect("second save")
+    else {
+        panic!("expected a save");
+    };
+    let read = read_note(root.path(), &name, selected_root()).expect("read");
+    assert_eq!(read.content, "zwei\n");
+    assert_eq!(read.mtime_ms, mtime_ms);
+    assert_eq!(entries(root.path()), [name]);
+}

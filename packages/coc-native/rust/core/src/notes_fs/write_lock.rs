@@ -96,12 +96,12 @@ fn lock_key(path: &Path) -> PathBuf {
 }
 
 /// A temporary file of its own for one write of `target`, in the same folder
-/// so the rename stays on one filesystem: `.<name>.<random>.coc-tmp`.
+/// so the rename stays on one filesystem: `.<random>.coc-tmp`, 41 bytes. The
+/// note's own name stays out of it: a name may have 255 bytes, and a note
+/// whose name is that long must still be saved.
 pub fn note_temp_path(target: &Path) -> PathBuf {
-    let mut name = OsString::from(".");
-    name.push(target.file_name().unwrap_or_default());
-    name.push(format!(".{}{NOTE_TEMP_SUFFIX}", uuid::Uuid::new_v4().simple()));
-    target.with_file_name(name)
+    let random = uuid::Uuid::new_v4().simple();
+    target.with_file_name(format!(".{random}{NOTE_TEMP_SUFFIX}"))
 }
 
 /// After a write under the lock: if the note's time still rounds to the same
@@ -152,7 +152,8 @@ mod tests {
         assert_ne!(one, two);
         assert_eq!(one.parent(), target.parent());
         let name = one.file_name().unwrap().to_string_lossy().into_owned();
-        assert!(name.starts_with(".a.md.") && name.ends_with(NOTE_TEMP_SUFFIX), "{name}");
+        assert!(name.starts_with('.') && name.ends_with(NOTE_TEMP_SUFFIX), "{name}");
+        assert_eq!(name.len(), 41, "{name}");
     }
 
     /// Writers of one note run one after another; writers of two notes don't

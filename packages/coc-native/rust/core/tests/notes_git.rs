@@ -487,7 +487,7 @@ fn restore_onto_directory_reads_like_node() {
     let hash = g.commit(Some("one"), None).unwrap().hash.unwrap();
     let err = g.restore_file("sub/deep", &hash).unwrap_err();
     assert_eq!(err.status, None);
-    let rename = format!("EISDIR: illegal operation on a directory, rename '{notes}/sub/.deep.");
+    let rename = format!("EISDIR: illegal operation on a directory, rename '{notes}/sub/.");
     let onto = format!("{NOTE_TEMP_SUFFIX}' -> '{notes}/sub/deep'");
     assert!(err.message.starts_with(&rename) && err.message.ends_with(&onto), "{}", err.message);
     assert_eq!(names_in(&Path::new(&notes).join("sub")), ["deep"]);
@@ -692,7 +692,8 @@ fn a_save_at_the_same_time_as_a_restore() {
 }
 
 /// A temporary file a save left behind (a crash between write and rename) is
-/// never committed, and alone it is nothing to commit.
+/// never committed and never shown: alone it is no change, and the notes are
+/// clean.
 #[test]
 fn a_leftover_temporary_file_is_not_committed() {
     git_env();
@@ -701,13 +702,55 @@ fn a_leftover_temporary_file_is_not_committed() {
     let mut runner = Runner { notes: notes.clone() };
     let mut g = NotesGit::new(notes.clone(), &mut runner);
     g.init().unwrap();
-    let leftover = format!("sub/.note.md.0123{NOTE_TEMP_SUFFIX}");
+    let leftover = format!("sub/.0123{NOTE_TEMP_SUFFIX}");
+    let top_leftover = format!(".4567{NOTE_TEMP_SUFFIX}");
     write_note(&notes, &leftover, "half a note");
+    write_note(&notes, &top_leftover, "another half");
 
+    // Alone, they are no change: the notes are clean.
+    let status = g.status().unwrap();
+    assert!(status.clean && status.total_changes == 0, "{status:?}");
+    assert!(status.untracked.is_empty() && status.unstaged.is_empty(), "{status:?}");
+    assert!(g.diff(None).unwrap().is_empty());
     assert!(!g.commit(None, None).unwrap().committed);
+
     write_note(&notes, "sub/note.md", "eins\n");
+    let status = g.status().unwrap();
+    assert_eq!(status.untracked, ["sub/"]);
+    assert_eq!(status.total_changes, 1);
     let commit = g.commit(None, None).unwrap().hash.unwrap();
     let files = g.diff(Some(commit.as_str())).unwrap();
     assert_eq!(paths_and_statuses(&files), [("sub/note.md".to_owned(), "A".to_owned())]);
+    assert!(g.status().unwrap().clean);
+
+    write_note(&notes, "sub/note.md", "zwei\n");
+    let status = g.status().unwrap();
+    assert_eq!(status.unstaged, ["sub/note.md"]);
+    assert!(status.untracked.is_empty() && status.total_changes == 1, "{status:?}");
+    let changes = g.diff(None).unwrap();
+    assert_eq!(paths_and_statuses(&changes), [("sub/note.md".to_owned(), "M".to_owned())]);
     assert!(Path::new(&notes).join(&leftover).exists());
+    assert!(Path::new(&notes).join(&top_leftover).exists());
+}
+
+/// Restoring a note whose name has 250 bytes (an umlaut and Chinese
+/// characters): the temporary file beside it must not repeat that name.
+#[test]
+fn restore_a_note_with_a_250_byte_name() {
+    git_env();
+    let scratch = tempfile::tempdir().unwrap();
+    let notes = notes_dir(&dunce_canonical(scratch.path()));
+    let mut runner = Runner { notes: notes.clone() };
+    let mut g = NotesGit::new(notes.clone(), &mut runner);
+    g.init().unwrap();
+    let name = format!("Üab{}.md", "灯".repeat(81));
+    assert_eq!(name.len(), 250);
+    write_note(&notes, &name, "eins\n");
+    let version = g.commit(Some("eins"), None).unwrap().hash.unwrap();
+    write_note(&notes, &name, "zwei\n");
+
+    g.restore_file(&name, &version).unwrap();
+
+    assert_eq!(std::fs::read_to_string(Path::new(&notes).join(&name)).unwrap(), "eins\n");
+    assert_eq!(names_in(Path::new(&notes)), [".git".to_owned(), ".gitignore".to_owned(), name]);
 }
