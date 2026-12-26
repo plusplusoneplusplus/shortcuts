@@ -141,8 +141,14 @@ test("the server archive has what coc-server reads, and no Node server", t => {
     write("node_modules/@github/copilot-sdk/package.json", '{"dependencies":{"own":"2","shared":"1"}}');
     write("node_modules/@github/copilot-sdk/node_modules/own/package.json");
     write("node_modules/own/package.json");
-    write("node_modules/shared/package.json", '{"dependencies":{"deep":"1"}}');
     write("node_modules/deep/package.json", "{}");
+    // Parts of the packages that nothing in the archive uses, beside ones that stay.
+    const codex = "@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/codex-resources";
+    for (const file of ["bwrap", "voice/bin/codex-voice-host"]) {write(`node_modules/@openai/codex/node_modules/${codex}/${file}`);}
+    for (const file of ["ripgrep/bin/linux-x64/rg", "ripgrep/bin/linux-arm64/rg", "tgrep/bin/linux-x64/tgrep", "tgrep/bin/linux-arm64/tgrep"]) {write(`node_modules/@github/copilot-sdk-linux-x64/${file}`);}
+    write("node_modules/@github/copilot-sdk/node_modules/own/src/index.js");
+    write("node_modules/shared/package.json", '{"dependencies":{"deep":"1","koffi":"3","zod":"4"}}');
+    for (const file of ["koffi/package.json", "koffi/lib/a.js", "koffi/src/a.cc", "koffi/vendor/a.h", "koffi/doc/a.md", "zod/package.json", "zod/v4/a.js", "zod/src/a.ts"]) {write(`node_modules/${file}`, "{}");}
     const out = path.join(root, "out");
     mkdirSync(out);
     assert.throws(() => buildServerArchive("linux-x64-gnu", out, root), /claude-agent-sdk-linux-x64 is not installed/);
@@ -160,9 +166,13 @@ test("the server archive has what coc-server reads, and no Node server", t => {
         "coc.service",
         "node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/package.json",
         "node_modules/@github/copilot-sdk-linux-x64/package.json",
+        "node_modules/@github/copilot-sdk-linux-x64/ripgrep/bin/linux-x64/rg",
+        "node_modules/@github/copilot-sdk-linux-x64/tgrep/bin/linux-x64/tgrep",
         "node_modules/@github/copilot-sdk/node_modules/own/package.json",
+        "node_modules/@github/copilot-sdk/node_modules/own/src/index.js",
         "node_modules/@github/copilot-sdk/package.json",
         "node_modules/@openai/codex-linux-x64/package.json",
+        `node_modules/${codex}/bwrap`,
         "node_modules/@openai/codex/package.json",
         `${coc}/canvas-extensions/coc-sdk-resolver.mjs`,
         `${coc}/canvas-extensions/tool-script-adapter.mjs`,
@@ -170,7 +180,11 @@ test("the server archive has what coc-server reads, and no Node server", t => {
         `${coc}/spa/client/dist/bundle.js`,
         "node_modules/@plusplusoneplusplus/forge/resources/bundled-skills/a/SKILL.md",
         "node_modules/deep/package.json",
+        "node_modules/koffi/lib/a.js",
+        "node_modules/koffi/package.json",
         "node_modules/shared/package.json",
+        "node_modules/zod/package.json",
+        "node_modules/zod/v4/a.js",
     ]);
 });
 
