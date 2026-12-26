@@ -12,7 +12,7 @@ pub mod remote;
 pub mod teams;
 
 use std::collections::HashMap;
-use std::convert::Infallible;
+
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -115,10 +115,15 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
                 continue;
             }
             let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
+            let down = Arc::clone(&down);
             tokio::spawn(async move {
                 let service = hyper::service::service_fn(move |req: Request<Incoming>| {
                     let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
+                    let down = Arc::clone(&down);
                     async move {
+                        if down.load(Ordering::Relaxed) {
+                            return Err("hangs up");
+                        }
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
                         let body = String::from_utf8_lossy(&body).into_owned();
@@ -135,7 +140,7 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
                             None => "\"node\"".to_owned(),
                         };
                         record.lock().unwrap().push((path, body));
-                        Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
+                        Ok(Response::new(Full::new(Bytes::from(answer))))
                     }
                 });
                 let _ = hyper::server::conn::http1::Builder::new()
