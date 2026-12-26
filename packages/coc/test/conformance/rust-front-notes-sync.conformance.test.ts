@@ -18,7 +18,7 @@ import { expectCode } from './helpers';
 import { rpcAddRepo, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
-const IN_FRONT = { COC_STORE_OWNER_NOTES_SYNC: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_AGENT_CATALOG: 'server' };
+const IN_FRONT = {};
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -28,7 +28,7 @@ describe.skipIf(why !== undefined)(`Rust front notes sync${why ? ` [skipped: ${w
     it.concurrent.each([
         ['Node', {}],
         ['coc-server behind Node', IN_FRONT],
-        ['coc-server', { ...IN_FRONT, COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server' }],
+        ['coc-server', { ...IN_FRONT }],
     ] as [string, Record<string, string>][])('commits and syncs notes, run by %s', async (_, env) => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-notes-')));
         const folder = (name: string) => path.join(dir, name);

@@ -131,7 +131,6 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
             env: {
                 ...process.env, COC_SERVER_WITHOUT_NODE: '0', FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
-                COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_SQLITE: 'server',
             },
             stdio: ['ignore', 'ignore', 'pipe'],
         });

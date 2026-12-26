@@ -103,7 +103,7 @@ printf '#!/bin/sh\\nexec "${process.execPath}" "${ECHO_SERVER}"\\n' > "$root/nod
 chmod +x "$root/node_modules/.bin/yaml-language-server"
 `, { mode: 0o755 });
         front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', HOME: home, USERPROFILE: home,
+            HOME: home, USERPROFILE: home,
             PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         });
         const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));

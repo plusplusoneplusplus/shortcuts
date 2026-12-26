@@ -8,7 +8,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { everythingInRust } from '../helpers/rust-switches';
 import { builtCocServer, rustFrontUnavailable } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
@@ -61,8 +60,6 @@ describe.skipIf(why !== undefined)(`coc without its Node script${why ? ` [skippe
         const child = spawn(file, args, {
             cwd: path.join(root, 'work'),
             env: env('alone', {
-                ...everythingInRust(),
-                COC_SERVER_WITHOUT_NODE: '1',
                 COC_SERVER_NODE: 'no-node-here',
                 COC_DATA_DIR: path.join(root, data),
                 PATH: [path.join(root, 'bin'), process.env.PATH].join(path.delimiter),

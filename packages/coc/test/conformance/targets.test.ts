@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newestFile } from '../helpers/stand-in-front';
+import { newestFile } from '../helpers/coc-server-binary';
 import { conformanceTargets, rustFrontUnavailable } from './targets';
 
 describe('conformance targets', () => {
@@ -11,12 +11,12 @@ describe('conformance targets', () => {
     it('fails, never skips, when the Rust front is asked for and not built', () => {
         vi.stubEnv('COC_CONFORMANCE_URL', '');
         vi.stubEnv('COC_SERVER_BIN', path.join(os.tmpdir(), 'no-such-coc-server'));
-        vi.stubEnv('COC_CONFORMANCE_TARGET', 'node, Rust-Front');
+        vi.stubEnv('COC_CONFORMANCE_TARGET', 'mock, Rust-Front');
         expect(() => rustFrontUnavailable()).toThrow('coc-server binary is not built');
         expect(() => conformanceTargets()).toThrow('coc-server binary is not built');
-        vi.stubEnv('COC_CONFORMANCE_TARGET', 'node');
+        vi.stubEnv('COC_CONFORMANCE_TARGET', 'mock');
         expect(rustFrontUnavailable()).toContain('does not include rust-front');
-        expect(conformanceTargets().map(t => t.name)).toEqual(['node server']);
+        expect(conformanceTargets().map(t => t.name)).toEqual(['mock server']);
     });
 
     it('takes the newest build', () => {

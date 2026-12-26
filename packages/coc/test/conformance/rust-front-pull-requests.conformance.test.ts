@@ -65,7 +65,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
             [`src/x.ts@${ELSEWHERE.base}`]: 'one\ntwo\nthree\n', [`src/x.ts@${ELSEWHERE.head}`]: 'one\ntwo\nTHREE\n',
             [`src/new.ts@${ELSEWHERE.head}`]: 'export {};\n',
         });
-        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_STORE_OWNER_SQLITE: 'server' });
+        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url });
         return { front, github, ids: new Map() };
     };
     const token = (value: string | undefined) => {
@@ -76,7 +76,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
     const call = async (side: Side, method: string, { repoId, ...rest }: Body) => {
         const id = side.ids.get(String(repoId)) ?? repoId;
         const body = { ...rest, ...(id ? { repoId: id } : {}) };
-        const res = await fetch(`${side.front.url}/rpc/coc.v1.PullRequestService/${method}${side === node ? '?node' : ''}`, {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.PullRequestService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
         // When this server saved a chat, progress or a recent one: its own time.

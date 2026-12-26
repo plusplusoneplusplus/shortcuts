@@ -239,7 +239,7 @@ describe.skipIf(why !== undefined)(`Rust front export and import${why ? ` [skipp
     }
 
     async function call(method: string, by: Server) {
-        const res = await fetch(`${front.url}/rpc/coc.v1.ServerService/${method}${by === 'node' ? '?node' : ''}`, {
+        const res = await fetch(`${front.url}/rpc/coc.v1.ServerService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
         });
         return { status: res.status, body: await res.json() };
@@ -329,7 +329,7 @@ describe.skipIf(why !== undefined)(`Rust front export and import${why ? ` [skipp
         const ended = [];
         for (const by of ['rust', 'node'] as const) {
             const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-restart-'));
-            const own = await startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
+            const own = await startRustFront();
             try {
                 const started = path.join(dir, 'started');
                 // Neither server stops it at a restart: it ends once its folder is gone.
@@ -340,7 +340,7 @@ describe.skipIf(why !== undefined)(`Rust front export and import${why ? ` [skipp
                 });
                 expect(task.status, await task.clone().text()).toBe(200);
                 await until('the script to run', () => fs.existsSync(started));
-                const url = `${own.url}/rpc/coc.v1.ServerService/RestartServer${by === 'node' ? '?node' : ''}`;
+                const url = `${own.url}/rpc/coc.v1.ServerService/RestartServer`;
                 const answers: unknown[] = [];
                 const code = await own.endedBy(async () => {
                     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });

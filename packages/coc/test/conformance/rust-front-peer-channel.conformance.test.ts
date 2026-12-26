@@ -50,7 +50,7 @@ describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: 
             from, peers: createCocClient(PeerService, createCocTransport({ baseUrl: front.url, fetch: (url, init) => fetch(`${String(url)}${query}`, init) })),
         });
         direct = side('peer-direct', '');
-        relayed = side('peer-relayed', '?node');
+        relayed = side('peer-relayed', '');
     }, 120_000);
 
     afterAll(() => front?.close());

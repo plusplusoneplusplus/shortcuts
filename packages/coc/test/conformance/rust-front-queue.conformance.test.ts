@@ -19,7 +19,7 @@ const why = rustFrontUnavailable();
 const REPO = 'ws-queue';
 
 describe.skipIf(why !== undefined)(`Rust front task queue${why ? ` [skipped: ${why}]` : ''}`, () => {
-    const ENV = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server' };
+    const ENV = {};
     let front: RustFront;
     let root: string;
     let log: string;

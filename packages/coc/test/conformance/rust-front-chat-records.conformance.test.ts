@@ -86,7 +86,7 @@ describe.skipIf(why !== undefined)(`Rust front chat records${why ? ` [skipped: $
     }
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'Marked', members: [] })).id;
         for (const [id, chat] of Object.entries(RECORDS)) {

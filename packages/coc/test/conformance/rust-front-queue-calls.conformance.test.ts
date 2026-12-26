@@ -32,7 +32,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
 
     /** A JSON call; the status with the answer or the error. */
     async function call(service: string, method: string, request: object, node = false): Promise<{ status: number; body: Loose }> {
-        const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}${node ? '?node' : ''}`, {
+        const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
         });
         return { status: answer.status, body: await answer.json() as Loose };
@@ -85,7 +85,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
 
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-queue-calls-')));
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', CLAUDE_CONFIG_DIR: path.join(root, 'claude') }, false, undefined, ['features:', '  chatPad: true']);
+        front = await startRustFront('127.0.0.1', { CLAUDE_CONFIG_DIR: path.join(root, 'claude') }, false, undefined, ['features:', '  chatPad: true']);
         // A Claude session whose last message, `u2`, can be taken back.
         const sessions = path.join(root, 'claude', 'projects', '-here');
         fs.mkdirSync(sessions, { recursive: true });
@@ -465,7 +465,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
     async function act(method: string, chat: (repo: string) => string, request: object | ((id: string) => object)): Promise<{ status: number; codes: (string | null)[]; body: Loose; chat: Loose; task?: Loose }> {
         const sides = [];
         for (const repo of [OURS, NODES]) {
-            const answer = await fetch(`${front.url}/rpc/coc.v1.ChatService/${method}${repo === NODES ? '?node' : ''}`, {
+            const answer = await fetch(`${front.url}/rpc/coc.v1.ChatService/${method}`, {
                 method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(typeof request === 'function' ? request(chat(repo)) : { [method === 'StopChat' ? 'id' : 'chatId']: chat(repo), ...request }),
             });
             const stored = await store.getProcess(chat(repo));

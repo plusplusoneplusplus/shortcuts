@@ -34,7 +34,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: folder(), encoding: 'utf8' });
 
     async function start(ralph: Loose, node: boolean, on = front): Promise<{ status: number; body: Loose }> {
-        const answer = await fetch(`${on.url}/rpc/coc.v1.AutomationService/CreateAutomation${node ? '?node' : ''}`, {
+        const answer = await fetch(`${on.url}/rpc/coc.v1.AutomationService/CreateAutomation`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ralph }),
         });
         return { status: answer.status, body: await answer.json() as Loose };
@@ -130,7 +130,6 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-ralph-starts-')));
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         }, false, undefined, settings(true));
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const repo of [REPO, PLAIN]) {fs.mkdirSync(folder(repo));}
@@ -378,7 +377,6 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
 
     it('starts no interviews while they are off, and no worktrees', async () => {
         const off = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         }, false, undefined, settings(false));
         try {
             for (const request of [

@@ -42,7 +42,7 @@ describe.skipIf(why !== undefined)(`Rust front project pause${why ? ` [skipped: 
     };
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
     }, 180_000);
     afterAll(async () => {

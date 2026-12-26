@@ -15,7 +15,7 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 describe.skipIf(why !== undefined)(`Rust front voice${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_VOICE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
+        front = await startRustFront();
     });
     afterAll(() => front?.close());
     const same = (method: string, request: object, byFront = true) => sameServiceAnswer(front.url, ServerService, method, request, byFront);

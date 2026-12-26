@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { createCocClient, createCocTransport, ChatService, ChatState, EventService, MessagingProvider, MessagingService, MessagingState, WatchRequestSchema } from '@plusplusoneplusplus/coc-api';
 import { startMockSlackServer, startMockTelegramServer, type MockSlackServer, type MockTelegramServer } from '@plusplusoneplusplus/coc-native';
-import { everythingInRust } from '../helpers/rust-switches';
 import { safeRmSync } from '../helpers/safe-rm';
 import { rustFrontUnavailable, type RustFront } from './targets';
 import { startWithoutNode } from './without-node';
@@ -96,7 +95,7 @@ describe.skipIf(why !== undefined)(`Chat apps without Node${why ? ` [skipped: ${
     it('has the chat apps when nobody sets a switch', async () => {
         await front!.close();
         fs.rmSync(path.join(dir, 'data'), { recursive: true, force: true });
-        front = await startWithoutNode(dir, 'ws-apps', {}, '', Object.fromEntries(Object.keys(everythingInRust()).map(name => [name, ''])));
+        front = await startWithoutNode(dir, 'ws-apps');
         for (const provider of [SLACK, TELEGRAM, TEAMS]) {
             expect((await client().getMessagingStatus({ provider })).state).toBe(MessagingState.NOT_CONFIGURED);
         }

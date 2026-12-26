@@ -21,7 +21,7 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 
 const why = rustFrontUnavailable();
 const REPO = 'ws-watches';
-const WATCHES = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_PR_WATCHES: 'server' };
+const WATCHES = {};
 const at = (ms: number) => new Date(Date.now() + ms).toISOString();
 const watch = (id: string, due: number, over: Partial<Trigger> = {}): Trigger => ({
     id, workspaceId: REPO, processId: `chat-${id}`, status: 'active', inFlight: false, createdAt: at(0), expiresAt: at(86_400_000), lastTickAt: null, nextTickAt: at(due), revision: 1,

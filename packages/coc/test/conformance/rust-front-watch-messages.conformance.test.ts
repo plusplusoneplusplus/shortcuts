@@ -40,7 +40,7 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-messages-')));
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_AGENT_TOOLS: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_OWNER_CODEX: 'server', COC_TURN_CONTROL: control(),
+            COC_TURN_CONTROL: control(),
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'turn-control.mjs')).href}`,
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });

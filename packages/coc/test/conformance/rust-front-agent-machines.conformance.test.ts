@@ -100,9 +100,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for mac
                 GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1', COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'), ...env,
             }, false, data);
         };
-        far = await start('far', { COC_STORE_OWNER_SQLITE: 'server' });
+        far = await start('far', {});
         here = await start('here', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner,
         });
         const there = clients(far);
         await there.projects.createRepo({ id: 'ws-far', rootPath: repo, name: 'far app' });

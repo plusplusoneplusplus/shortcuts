@@ -21,7 +21,7 @@ function post(baseUrl: string, service: DescService, method: string, request: ob
     const { input, name } = service.method[method];
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
-    const url = new URL(`/rpc/${service.typeName}/${name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/${service.typeName}/${name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, {
             method: 'POST', headers: { 'content-type': `application/${proto ? 'proto' : 'json'}`, 'content-length': body.length },

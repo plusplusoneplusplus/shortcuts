@@ -55,7 +55,7 @@ describe.skipIf(why !== undefined)(`Rust front task, diff, note and artifact com
     const taskFile = (name: string, text: string) => write(inRepo('tasks', name), text);
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        front = await startRustFront();
         canvases = new CanvasStore(front.dataDir);
         checkout = path.join(front.dataDir, 'checkout');
         fs.mkdirSync(path.join(checkout, 'docs'), { recursive: true });

@@ -14,7 +14,7 @@ import { rpcAddRepo, rustFrontUnavailable, startRustFront, type RustFront } from
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
-const OWNED = { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_STORE_OWNER_SQLITE: 'server' };
+const OWNED = {};
 
 /** Notes each command in `ran.txt` beside it; `fails` throws. */
 const EXTENSION = `

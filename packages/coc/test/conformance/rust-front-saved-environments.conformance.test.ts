@@ -25,7 +25,7 @@ describe.skipIf(why !== undefined)(`Rust front saved environments${why ? ` [skip
 
     beforeAll(async () => {
         const start = async (): Promise<Side> => ({
-            front: await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' }), ids: [],
+            front: await startRustFront(), ids: [],
         });
         sides = await Promise.all([start(), start()]);
     }, 180_000);
@@ -42,7 +42,7 @@ describe.skipIf(why !== undefined)(`Rust front saved environments${why ? ` [skip
     const same = async (method: string, body: Body, status = 200): Promise<Body> => {
         const answers = [];
         for (const side of sides) {
-            const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}${side === sides[0] ? '?node' : ''}`, {
+            const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}`, {
                 method: 'POST', headers: { 'content-type': 'application/json' },
                 body: JSON.stringify(body).replace(/<(\d+)>/g, (_, n: string) => side.ids[Number(n)]),
             });

@@ -23,7 +23,7 @@ describe.skipIf(rustFrontUnavailable())('files and projects watched in the Rust 
     const projects = () => createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server' });
+        front = await startRustFront();
     }, 180_000);
     afterAll(() => front?.close());
 

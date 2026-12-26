@@ -55,7 +55,7 @@ describe.skipIf(why !== undefined)(`Rust front dream cards${why ? ` [skipped: ${
     }
 
     beforeAll(async () => {
-        const env = { COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_STORE_OWNER_SQLITE: 'server' };
+        const env = {};
         [front, off] = await Promise.all([
             startRustFront('127.0.0.1', env, false, undefined, ['dreams:', '  enabled: true']), startRustFront('127.0.0.1', env),
         ]);

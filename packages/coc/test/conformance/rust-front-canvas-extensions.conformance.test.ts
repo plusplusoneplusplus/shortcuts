@@ -65,7 +65,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             for (const mock of [updated, ephemeralQuery, runScript]) {mock.mockReset();}
             ephemeralQuery.mockResolvedValue({ answer: 'Three' });
             runScript.mockResolvedValue({ ok: true, result: 7, logs: [] });
-            front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server' });
+            front = await startFrontBesideStandIn({});
             await front.channel.call('sqlite', 'open', { dataDir: data });
             store = new SqliteProcessStore({ dbPath: path.join(data, 'processes.db') });
             await store.registerWorkspace({ id: ws, name: 'canvas', rootPath: repo });
@@ -335,7 +335,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     /** Runs `use` on a whole server; `open` adds a repo with a chat, opens its saved canvas and answers its address; `reopen` opens that again. */
     async function withSavedCanvas(owners: Record<string, string>, use: (front: RustFront, open: () => Promise<string>, reopen: () => Promise<string>) => Promise<void>) {
         const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-repo-')));
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', ...owners }, false, undefined, ['canvasExtensions:', '  enabled: true']);
+        const front = await startRustFront('127.0.0.1', { ...owners }, false, undefined, ['canvasExtensions:', '  enabled: true']);
         try {
             const folder = path.join(root, '.github', 'extensions', 'counter');
             fs.mkdirSync(folder, { recursive: true });
@@ -372,7 +372,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     }
 
     it('a saved canvas ends when its chat is archived or deleted', async () => {
-        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' }, async (front, open, saved) => {
+        await withSavedCanvas({}, async (front, open, saved) => {
             const chats = createCocClient(ChatService, createCocTransport({ baseUrl: front.url }));
             const ended = (url: string) => vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 20_000, interval: 100 });
             const url = await open();
@@ -387,7 +387,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     }, 90_000);
 
     it('a whole server opens a saved canvas and ends it when it stops', async () => {
-        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' }, async (front, open) => {
+        await withSavedCanvas({}, async (front, open) => {
             const url = await open();
             await front.close();
             await expect(fetch(url)).rejects.toThrow();
@@ -395,7 +395,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     }, 90_000);
 
     it('a saved canvas ends when the server is killed', async () => {
-        await withSavedCanvas({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' }, async (front, open) => {
+        await withSavedCanvas({}, async (front, open) => {
             const url = await open();
             await front.kill();
             await vi.waitFor(() => expect(fetch(url)).rejects.toThrow(), { timeout: 20_000, interval: 100 });
@@ -405,7 +405,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
     // A call with `?node` reaches coc-server through Node.
     it.each(['', '?node'])('a wipe closes the canvases and lets new ones open (WipeData%s)', async query => {
         const owned = ['SERVICE_OWNER_SERVER_SERVICE', 'STORE_OWNER_SETTINGS', 'STORE_OWNER_SCHEDULES'];
-        const owners = { ...Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])), COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' };
+        const owners = { ...Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])) };
         await withSavedCanvas(owners, async (front, open) => {
             const url = await open();
             const wiped = await fetch(`${front.url}/rpc/coc.v1.ServerService/WipeData${query}`, {

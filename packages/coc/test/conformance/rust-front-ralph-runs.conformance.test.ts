@@ -50,7 +50,7 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
 
     /** `?node` sends a request through Node. */
     async function call(method: string, request: object, node = false): Promise<string> {
-        const answer = await fetch(`${front.url}/rpc/coc.v1.AutomationService/${method}${node ? '?node' : ''}`, {
+        const answer = await fetch(`${front.url}/rpc/coc.v1.AutomationService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
         });
         return `${answer.status} ${await answer.text()}`;
@@ -128,7 +128,6 @@ describe.skipIf(why !== undefined)(`Rust front Ralph runs${why ? ` [skipped: ${w
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-ralph-runs-')));
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         journal = new RalphSessionStore({ dataDir: front.dataDir });

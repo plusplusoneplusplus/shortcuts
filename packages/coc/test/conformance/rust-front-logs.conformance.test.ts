@@ -15,7 +15,7 @@ const why = rustFrontUnavailable();
 describe.skipIf(why)('the server log in the Rust front', () => {
     let front: RustFront;
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_LOGS: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
+        front = await startRustFront();
     }, 90_000);
     afterAll(() => front?.close());
 
@@ -38,7 +38,7 @@ describe.skipIf(why)('the server log in the Rust front', () => {
         await createCocClient(ServerService, createCocTransport({ baseUrl: front.url })).getServer({});
         await fetch(`${front.url}/no-such-page`);
         // Logged by Node, whatever else coc-server answers itself.
-        await fetch(`${front.url}/rpc/coc.v1.ChatService/CreateChat?node`, {
+        await fetch(`${front.url}/rpc/coc.v1.ChatService/CreateChat`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'hello' }),
         });
         await until('a new line', () => streams.every(s => entries(s).length > before));

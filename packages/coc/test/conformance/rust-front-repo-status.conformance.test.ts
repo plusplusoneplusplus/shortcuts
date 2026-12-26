@@ -28,7 +28,7 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
         execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'pipe' });
     };
     const transport = (front: RustFront, node = false) => createConnectTransport({
-        baseUrl: `${front.url}/rpc`, httpVersion: '1.1', interceptors: node ? [next => req => next({ ...req, url: `${req.url}?node` })] : [],
+        baseUrl: `${front.url}/rpc`, httpVersion: '1.1',
     });
 
     async function repo(id: string, prepare: (root: string) => void = () => undefined): Promise<void> {
@@ -54,7 +54,7 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
     }
 
     beforeAll(async () => {
-        fronts.push(...await Promise.all([0, 1].map(() => startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' }))));
+        fronts.push(...await Promise.all([0, 1].map(() => startRustFront())));
         clients = fronts.map((front, n) => createClient(ProjectService, transport(front, n === 0)));
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-status-')));
         const commit = (root: string, name: string) => { git(root, 'commit', '-q', '--allow-empty', '-m', name); };

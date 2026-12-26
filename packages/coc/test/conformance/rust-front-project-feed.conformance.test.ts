@@ -46,7 +46,7 @@ describe.skipIf(why !== undefined)(`Rust front project feed${why ? ` [skipped: $
 
     beforeAll(async () => {
         root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-project-feed-')));
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const id of [FIRST, SECOND]) {
             fs.mkdirSync(path.join(root, id));

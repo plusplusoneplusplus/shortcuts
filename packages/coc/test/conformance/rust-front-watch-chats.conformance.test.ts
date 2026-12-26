@@ -29,7 +29,7 @@ describe.skipIf(why)('chat lists watched in the Rust front', () => {
     const add = (id: string, workspaceId: string, chat: Loose) => addChat(store, id, workspaceId, chat);
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'Watched', members: [] })).id;
         for (const [id, chat] of Object.entries(CHATS)) {

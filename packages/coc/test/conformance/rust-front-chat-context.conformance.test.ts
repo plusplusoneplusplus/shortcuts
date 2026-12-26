@@ -15,7 +15,6 @@ import { ChatPadStore, DocumentCollection, GLOBAL_WORKSPACE_ID, PullRequestChatB
 import { ChatService, ChatView, GetChatResponseSchema, ListChatsResponseSchema, ProjectService, PullRequestState } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
-import { everythingInRust } from '../helpers/rust-switches';
 import { addChat, ended } from './front-chats';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -24,7 +23,7 @@ const REPO = 'app';
 const CHATS: Record<string, string> = {
     plain: REPO, queue_filed: REPO, elsewhere: 'gone', global: GLOBAL_WORKSPACE_ID, boxed: 'sandbox-sb1', closed: 'sandbox-sb2',
 };
-const NODE = { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' };
+const NODE = {};
 const pull = (number: number, over: object) => ({ number, title: `Pull ${number}`, head: String(number).repeat(40), base: 'b'.repeat(40), diff: '', createdAt: '2026-03-04T05:06:07Z', ...over });
 
 describe.skipIf(why !== undefined)(`Rust front chat context${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -98,7 +97,7 @@ describe.skipIf(why !== undefined)(`Rust front chat context${why ? ` [skipped: $
 
         const withNode = await read(transport);
         await front!.kill();
-        const withoutNode = await read(await serve({ ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1' }));
+        const withoutNode = await read(await serve({}));
         expect(withoutNode).toEqual(withNode);
 
         // What was compared is there.

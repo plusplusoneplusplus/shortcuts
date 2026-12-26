@@ -5,7 +5,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { writeFakeProgram } from '../helpers/fake-program';
-import { everythingInRust } from '../helpers/rust-switches';
 import { startRustFront, type RustFront } from './targets';
 
 const FAKE_COPILOT = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -32,8 +31,6 @@ export function startWithoutNode(dir: string, repo: string, preferences: object 
     fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + (config.includes('terminal:') ? '' : 'terminal:\n  enabled: false\n') + config);
     fs.writeFileSync(path.join(dir, `data/repos/${repo}/preferences.json`), JSON.stringify(preferences));
     return startRustFront('127.0.0.1', {
-        ...everythingInRust(),
-        COC_SERVER_WITHOUT_NODE: '1',
         HOME: path.join(dir, 'home'),
         USERPROFILE: path.join(dir, 'home'),
         COPILOT_GITHUB_TOKEN: 'fake',
@@ -54,5 +51,5 @@ export async function startFilesServer(dataDir: string): Promise<Pick<RustFront,
     fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'terminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
     const entry = path.join(dataDir, 'entry.cjs');
     fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
-    return startRustFront('127.0.0.1', { ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' }, false, dataDir, [], entry);
+    return startRustFront('127.0.0.1', {}, false, dataDir, [], entry);
 }

@@ -26,7 +26,7 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
 
     beforeAll(async () => {
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-events-')));
-        front = await startRustFront('127.0.0.1', { COC_SERVICE_OWNER_EVENT_SERVICE: 'server' });
+        front = await startRustFront();
     }, 90_000);
     afterAll(async () => {
         await front?.close();

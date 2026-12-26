@@ -42,7 +42,6 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         temp = path.join(logs, 'temp');
         fs.mkdirSync(temp);
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
             // Signed in nowhere, so nothing goes to the network.
             COPILOT_HOME: path.join(logs, 'copilot'),
             COC_SIDE_NOTE_CLI: CLI, FAKE_COPILOT_ANSWERS: path.join(__dirname, 'side-note-answers.cjs'), SIDE_NOTE_ASKED: log, TMPDIR: temp, TEMP: temp,
@@ -178,7 +177,6 @@ describe.skipIf(why !== undefined).each(['sdk', 'direct'])('Rust front side note
     beforeAll(async () => {
         logs = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-side-notes-'));
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_STORE_OWNER_AGENT_CATALOG: 'server',
             // Signed in nowhere, so nothing goes to the network.
             COPILOT_HOME: path.join(logs, 'copilot'),
             COC_SIDE_NOTE_LOG: log(), COC_SIDE_NOTE_CLI: CLI,

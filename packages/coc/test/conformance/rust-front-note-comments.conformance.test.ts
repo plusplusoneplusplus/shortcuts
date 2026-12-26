@@ -35,7 +35,7 @@ describe.skipIf(why !== undefined)(`Rust front note comments${why ? ` [skipped: 
     let wsId: string;
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        front = await startRustFront();
         ({ dataDir, url: base } = front);
         store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
     }, 180_000);

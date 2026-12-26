@@ -23,7 +23,7 @@ type Method = keyof typeof CommentService.method;
 interface Answer { status: number; type?: string; encoding?: string; body: Buffer }
 
 function post(baseUrl: string, method: Method, body: Buffer | string, headers: Record<string, string>, node = false): Promise<Answer> {
-    const url = new URL(`/rpc/coc.v1.CommentService/${CommentService.method[method].name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/coc.v1.CommentService/${CommentService.method[method].name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
             const chunks: Buffer[] = [];

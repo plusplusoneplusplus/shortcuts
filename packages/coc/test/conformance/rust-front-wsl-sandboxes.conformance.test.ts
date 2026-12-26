@@ -10,7 +10,6 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCocClient, createCocTransport, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
 import { runInWsl, runInWslOrThrow, wslFolder } from '../../src/agents';
-import { everythingInRust } from '../helpers/rust-switches';
 import { rustFrontUnavailable, startRustFront } from './targets';
 
 const DISTRO = process.env.COC_WSL_DISTRO ?? '';
@@ -47,7 +46,7 @@ describe.skipIf(why !== undefined)(`Rust front with sandboxes in WSL${why ? ` [s
 
     it.each([['with a Node server', false], ['without Node', true]])('keeps a sandbox in the distribution %s', async (_name, alone) => {
         const location = `${base}/${alone ? 'alone' : 'node'}`;
-        const front = await startRustFront('127.0.0.1', alone ? { ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' } : {}, false, undefined,
+        const front = await startRustFront('127.0.0.1', alone ? {} : {}, false, undefined,
             ['sandboxes:', '  hostEnabled: true', '  prewarm: false', '  minFreeGb: 0', '  wslEnabled: true', `  wslDistro: ${DISTRO}`, `  location: ${location}`], alone ? noNode : undefined);
         try {
             const client = createCocClient(SandboxService, createCocTransport({ baseUrl: front.url }));

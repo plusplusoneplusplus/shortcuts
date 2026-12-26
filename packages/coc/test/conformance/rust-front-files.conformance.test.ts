@@ -34,7 +34,7 @@ interface Answer { status: number; type?: string; body: Buffer }
 let node: RustFront;
 
 function post(baseUrl: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> {
-    const url = new URL(`/rpc/coc.v1.FileService/${method}${baseUrl === node.url ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/coc.v1.FileService/${method}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
             const chunks: Buffer[] = [];

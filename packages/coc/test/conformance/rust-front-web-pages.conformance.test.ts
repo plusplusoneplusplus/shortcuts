@@ -61,7 +61,7 @@ function shown(answer: Answer) {
 describe.skipIf(why !== undefined)(`the dashboard's pages and files${why ? ` (${why})` : ''}`, () => {
     let rust: RustFront;
     beforeAll(async () => {
-        rust = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_STORE_OWNER_WEB_PAGES: 'server' },
+        rust = await startRustFront('127.0.0.1', {},
             false, undefined, ['serve:', '  serverName: "Lab <1> & \\"2\\""']);
     });
     afterAll(() => rust?.close());

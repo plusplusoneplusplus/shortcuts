@@ -22,7 +22,7 @@ const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => 
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
 /** The front answers the phones itself, with no Node server. */
-const WITHOUT_NODE = { COC_SERVER_WITHOUT_NODE: '1' };
+const WITHOUT_NODE = {};
 
 function phoneKey(): string {
     const { x } = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }) as { x: string };

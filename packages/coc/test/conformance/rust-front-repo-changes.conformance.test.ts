@@ -26,11 +26,11 @@ describe.skipIf(why !== undefined)(`Rust front repo changes${why ? ` [skipped: $
     let log: unknown[];
 
     const start = async (): Promise<Side> => {
-        const front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server' });
+        const front = await startRustFront();
         return { front, store: new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') }) };
     };
     const call = async (side: Side, method: string, body: Body) => {
-        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}${side === node ? '?node' : ''}`, {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
         return { status: res.status, type: res.headers.get('content-type'), json: await res.json() as Body };

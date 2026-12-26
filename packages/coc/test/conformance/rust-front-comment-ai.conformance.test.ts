@@ -37,7 +37,6 @@ describe.skipIf(why !== undefined)(`Rust front comments and the AI${why ? ` [ski
         logs = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-comment-ai-'));
         fs.writeFileSync(path.join(logs, 'log'), '');
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server',
             COC_COMMENT_AI_LOG: path.join(logs, 'log'),
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'comment-ai-control.mjs')).href}`,
         });

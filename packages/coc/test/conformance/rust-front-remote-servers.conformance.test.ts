@@ -23,7 +23,6 @@ describe.skipIf(why !== undefined)(`Rust front remote servers${why ? ` [skipped:
     beforeAll(async () => {
         await new Promise<void>(resolve => { remote.listen(0, '127.0.0.1', resolve); });
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_REMOTE_SERVERS: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server',
         });
     });
     afterAll(async () => {

@@ -55,7 +55,6 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
         session('elsewhere', path.join(tmp, 'Other'), 2, 'Hi', ['summary: Build fix']);
         session('empty', repo('ws-a'), 3, null);
         front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_SQLITE: 'server',
             COPILOT_HOME: path.join(tmp, 'copilot'),
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });

@@ -199,7 +199,6 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
             env: {
                 ...process.env, COC_SERVER_WITHOUT_NODE: '0', FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
-                COC_SERVICE_OWNER_SERVER_SERVICE: 'server',
             },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
@@ -332,7 +331,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
 
     it('saves model settings into the same file, and refuses the same ones', async () => {
         const start = '# mine\ntheme: dark\nmodels:\n  providers:\n    codex:\n      enabled: [gpt-x]\n';
-        const url = (node: boolean) => `${baseUrl}/rpc/coc.v1.ExtensionService/UpdateExtension${node ? '?node' : ''}`;
+        const url = (node: boolean) => `${baseUrl}/rpc/coc.v1.ExtensionService/UpdateExtension`;
         const update = async (node: boolean, id: string, agentProvider: object, paths: string[]) => {
             config(start);
             const res = await fetch(url(node), {

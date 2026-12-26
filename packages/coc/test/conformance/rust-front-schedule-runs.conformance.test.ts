@@ -39,7 +39,7 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         const schedules = path.join(root, '.github', 'schedules');
         fs.mkdirSync(schedules, { recursive: true });
         fs.writeFileSync(path.join(schedules, 'repo-failure.yaml'), repoSchedule);
-        front = await startRustFront(undefined, { COC_STORE_OWNER_QUEUE: 'server' });
+        front = await startRustFront();
         await call('CreateRepo', { id: REPO, rootPath: root, name: 'runs' });
     }, 180_000);
     afterAll(async () => {

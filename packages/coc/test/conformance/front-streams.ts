@@ -28,7 +28,7 @@ export function overHttp(baseUrl: string, transport: Transport, request: JsonVal
     const codec = transport === 'proto' ? 'proto' : 'json';
     const body = envelope(codec === 'proto' ? toBinary(WatchRequestSchema, fromJson(WatchRequestSchema, request)) : Buffer.from(JSON.stringify(request)));
     return new Promise((resolve, reject) => {
-        const req = http.request(new URL(`/rpc/${method}${node ? '?node' : ''}`, baseUrl), {
+        const req = http.request(new URL(`/rpc/${method}`, baseUrl), {
             method: 'POST',
             headers: {
                 'content-type': `application/connect+${codec}`, 'connect-protocol-version': '1', 'content-length': body.length, origin: 'http://localhost:3000',

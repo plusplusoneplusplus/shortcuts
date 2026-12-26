@@ -27,7 +27,7 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
     const search = (request: object) => same<Found>('searchChats', request);
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         project = (await createRepoGroup(front.dataDir, store, { name: 'P', members: [] })).id;
         for (const [id, chat] of Object.entries(CHATS)) {await addChat(store, id, id < 'm' ? GLOBAL_WORKSPACE_ID : project, chat);}

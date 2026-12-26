@@ -72,7 +72,7 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
 
     /** `?node` sends a request through Node. */
     async function post(service: string, method: string, request: object, node = false): Promise<string> {
-        const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}${node ? '?node' : ''}`, {
+        const answer = await fetch(`${front.url}/rpc/coc.v1.${service}/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
         });
         return `${answer.status} ${await answer.text()}`;
@@ -81,8 +81,6 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
 
     beforeAll(async () => {
         const start = (dataDir?: string) => startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_SCHEDULES: 'server',
-            COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         }, false, dataDir, ['cron:', '  enabled: true']);
         front = await start();
         for (const id of [REPO, 'ws-other']) {expect(await post('ProjectService', 'CreateRepo', { id, rootPath: path.join(front.dataDir, 'repos'), name: id })).toMatch(/^200/);}

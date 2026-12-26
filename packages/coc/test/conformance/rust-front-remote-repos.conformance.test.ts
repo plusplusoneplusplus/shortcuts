@@ -65,7 +65,6 @@ describe.skipIf(why !== undefined)(`Rust front remote repos${why ? ` [skipped: $
         await new Promise<void>(resolve => provider.listen(0, '127.0.0.1', resolve));
         const url = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
         const front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server',
             COC_TEST_GITHUB_API: url, COC_TEST_ADO_API: url, COC_SECRET_STORE: 'file',
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, '../helpers/provider-fetch-stand-in.mjs')).href}`,
             ...(process.platform === 'win32' ? {} : { PATH: `${tools}:${process.env.PATH}` }),
@@ -115,7 +114,7 @@ fi
     });
 
     async function ask(side: Side, request: object) {
-        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/ListRemoteRepos${side === node ? '?node' : ''}`, {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.ProjectService/ListRemoteRepos`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(request),
         });
         return { status: res.status, type: res.headers.get('content-type'), text: await res.text(), requests: side.requests.splice(0) };

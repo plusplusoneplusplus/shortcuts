@@ -7,7 +7,6 @@ import * as path from 'path';
 import { SqliteProcessStore, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { startRustFront } from '../conformance/targets';
 import { queueRequest } from './queue-rpc-request';
-import { everythingInRust } from './rust-switches';
 
 export { isWorkspaceWireRequest, workspaceRequest } from './workspace-rpc-request';
 
@@ -36,7 +35,7 @@ export async function createExecutionServer(options: { dataDir: string; store?: 
     fs.mkdirSync(path.join(dataDir, 'server/spa/client/dist'), { recursive: true });
     for (const file of ['bundle.css', 'bundle.js']) {fs.writeFileSync(path.join(dataDir, 'server/spa/client/dist', file), '');}
     fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
-    const server = await startRustFront('127.0.0.1', { ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' }, false, dataDir, [], entry);
+    const server = await startRustFront('127.0.0.1', {}, false, dataDir, [], entry);
     if (options.queue?.autoStart === false) {await queueRequest(server.url, `${server.url}/api/queue/pause`, { method: 'POST' });}
     let own: SqliteProcessStore | undefined;
     return {

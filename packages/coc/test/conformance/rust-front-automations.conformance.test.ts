@@ -27,7 +27,7 @@ function post(baseUrl: string, method: Method, request: object, { proto = false,
     const { name, input } = AutomationService.method[method] as { name: string; input: DescMessage };
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
-    const url = new URL(`/rpc/coc.v1.AutomationService/${name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/coc.v1.AutomationService/${name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, {
             method: 'POST', headers: { 'content-type': `application/${proto ? 'proto' : 'json'}`, 'content-length': body.length },
@@ -53,7 +53,7 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
     let project = '';
 
     beforeAll(async () => {
-        fronts = await Promise.all([1, 2].map(() => startRustFront(undefined, { COC_STORE_OWNER_QUEUE: 'server' })));
+        fronts = await Promise.all([1, 2].map(() => startRustFront()));
         for (const front of fronts) {
             const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-automations-')));
             roots.set(front, root);

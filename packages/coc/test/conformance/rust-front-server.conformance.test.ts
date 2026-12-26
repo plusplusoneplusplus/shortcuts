@@ -27,7 +27,7 @@ function post(baseUrl: string, method: Method, request: object, { proto = false,
     const { input, name } = ServerService.method[method];
     const text = JSON.stringify(request);
     const body = proto ? Buffer.from(toBinary(input, fromJsonString(input, text))) : Buffer.from(text);
-    const url = new URL(`/rpc/${ServerService.typeName}/${name}${node ? '?node' : ''}`, baseUrl);
+    const url = new URL(`/rpc/${ServerService.typeName}/${name}`, baseUrl);
     return new Promise((resolve, reject) => {
         const req = http.request(url, {
             method: 'POST', headers: { 'content-type': `application/${proto ? 'proto' : 'json'}`, 'content-length': body.length },
@@ -116,7 +116,7 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
     let store: SqliteProcessStore;
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
+        front = await startRustFront();
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const chat of CHATS) {
             await store.addProcess({

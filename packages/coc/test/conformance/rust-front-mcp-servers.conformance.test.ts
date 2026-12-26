@@ -84,7 +84,6 @@ describe.skipIf(why !== undefined)(`Rust front MCP servers${why ? ` [skipped: ${
         await new Promise<void>(resolve => { remote.listen(0, '127.0.0.1', resolve); });
         remoteUrl = `http://127.0.0.1:${(remote.address() as AddressInfo).port}/mcp`;
         front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SETTINGS: 'server',
             HOME: home, USERPROFILE: home,
         });
         const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));

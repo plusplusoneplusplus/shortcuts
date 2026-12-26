@@ -16,7 +16,7 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 
 describe.skipIf(why !== undefined)(`Rust front's own tool scripts${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: StandInFront;
-    beforeAll(async () => { front = await startFrontBesideStandIn({ COC_STORE_OWNER_TOOL_SCRIPTS: 'server' }); }, 30_000);
+    beforeAll(async () => { front = await startFrontBesideStandIn({}); }, 30_000);
     afterAll(() => front.close());
 
     /** The channel to coc-server, without naming a Node for the script. */

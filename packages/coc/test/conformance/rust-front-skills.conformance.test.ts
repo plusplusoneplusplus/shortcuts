@@ -81,7 +81,6 @@ esac
 `);
         fs.chmodSync(at('bin', 'gh'), 0o755);
         const front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server',
             HOME: home, USERPROFILE: home, PATH: `${at('bin')}${path.delimiter}${process.env.PATH}`,
         }, false, undefined, ['  globalExtraFolders: []', 'mine: kept']);
         write(path.join(front.dataDir, 'skills', 'mine', 'SKILL.md'), skillText('mine'));

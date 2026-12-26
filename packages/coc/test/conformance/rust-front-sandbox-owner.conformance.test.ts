@@ -13,7 +13,6 @@ import { toJson } from '@bufbuild/protobuf';
 import { Code, type Client } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxFirstChatState, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { everythingInRust } from '../helpers/rust-switches';
 import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -424,7 +423,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
 
     it('makes, parks, restores and deletes a sandbox, with and without Node', async () => {
         const [seen, alone] = await Promise.all([
-            transcript({}), transcript({ ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' }),
+            transcript({}), transcript({}),
         ]);
         expect(seen.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(seen.parkedFiles).toEqual([]);

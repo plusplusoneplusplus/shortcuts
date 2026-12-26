@@ -41,7 +41,7 @@ describe.skipIf(why !== undefined)(`Rust front terminals${why ? ` [skipped: ${wh
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-terminal-'));
     const pages: WebSocket[] = [];
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_TERMINALS: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' }, true);
+        front = await startRustFront('127.0.0.1', {}, true);
         ({ id: repoId } = await rpcAddRepo(front.url)(folder, 'Repo'));
     });
     afterAll(async () => {

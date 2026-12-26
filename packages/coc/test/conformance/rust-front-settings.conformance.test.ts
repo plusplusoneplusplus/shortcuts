@@ -34,7 +34,7 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
     beforeEach(() => { log = []; });
     afterEach(() => { expectLogged(log); });
 
-    const post = (side: Side, service: string, method: string, body: Body) => fetch(`${side.front.url}/rpc/coc.v1.${service}/${method}${side === sides?.[0] ? '?node' : ''}`, {
+    const post = (side: Side, service: string, method: string, body: Body) => fetch(`${side.front.url}/rpc/coc.v1.${service}/${method}`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body).replaceAll('<repo>', side.repo),
     });
 

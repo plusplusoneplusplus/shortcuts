@@ -75,7 +75,7 @@ describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why
         const answers: unknown[] = [];
         for (const type of types) {
             const body = type === 'application/json' ? JSON.stringify(request) : proto;
-            const res = await fetch(new URL(`/rpc/coc.v1.SettingService/${SettingService.method[method].name}${front === fronts[0] ? '?node' : ''}`, front.url), {
+            const res = await fetch(new URL(`/rpc/coc.v1.SettingService/${SettingService.method[method].name}`, front.url), {
                 method: 'POST', headers: { 'content-type': type, 'accept-encoding': 'identity' }, body,
             });
             answers.push(res.status, res.headers.get('content-type'), Buffer.from(await res.arrayBuffer()).toString('latin1'));
