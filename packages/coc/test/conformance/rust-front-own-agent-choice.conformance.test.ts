@@ -89,7 +89,7 @@ describe.skipIf(why !== undefined)(`Choosing the agent without Node${why ? ` [sk
 
     it('fails a chat whose model the picked agent does not have', async () => {
         const { status, error } = await chat(fallback, { model: { model: 'gpt-6' } });
-        expect({ status, error }).toEqual({ status: 'failed', error: "Model 'gpt-6' is not compatible with Auto-selected provider 'claude'." });
+        expect({ status, error }).toEqual({ status: 'failed', error: "The model gpt-6 can't be used with Claude. Pick one of Claude's models, or leave the model out." });
     }, 60_000);
 
     // Elsewhere this opens a real window.

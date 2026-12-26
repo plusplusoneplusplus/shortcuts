@@ -16,6 +16,7 @@ import {
 import { NoteChatBindingStore, normalizeRelativeNotePath, noteSectionPath, isWireAttachmentArray, processMessageAttachments, validateAttachments, computeMessagePreview } from '@plusplusoneplusplus/coc-native';
 import { isChatPayload, isDreamRunPayload, normalizeChatMode, resolveChatProvider, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
+import { modelMismatchText } from '../tasks/model-mismatch';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
@@ -283,8 +284,7 @@ function resolveDreamRunModelForProvider(input: CreateTaskInput, provider: ChatP
     if (resolvedModel.coerced) {
         // A default nobody chose is skipped; a chosen model the agent can't run is refused.
         if (config.modelIsDefault !== true) {
-            const agent = { claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }[provider as string] ?? 'Freehand';
-            throw new QueueOpError(400, `The model ${rawModel.trim()} can't be used with ${agent}. Pick one of ${agent}'s models, or leave the model out.`);
+            throw new QueueOpError(400, modelMismatchText(provider, rawModel));
         }
         getLogger().warn(
             LogCategory.AI,

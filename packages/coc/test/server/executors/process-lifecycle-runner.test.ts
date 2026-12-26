@@ -2096,7 +2096,7 @@ describe('ProcessLifecycleRunner — effort tier resolved against the Auto-selec
             resolveDefaultProvider: autoResolverFor('codex'),
             getEffortTiersForProvider: () => ({ medium: { model: 'opus', reasoningEffort: 'high' } }),
             executeByTypeFn,
-        }))).rejects.toThrow(/not compatible with Auto-selected provider 'codex'/);
+        }))).rejects.toThrow("can't be used with Codex. Pick one of Codex's models, or leave the model out.");
         expect(executeByTypeFn).not.toHaveBeenCalled();
         expect(await store.getProcess(`queue_${task.id}`)).toBeUndefined();
     });

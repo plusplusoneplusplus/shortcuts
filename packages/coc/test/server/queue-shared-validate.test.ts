@@ -222,14 +222,37 @@ describe('validateAndParseTask – payload.model promotion to config.model', () 
         expect(result.input!.config.model).toBe('claude-sonnet-4.6');
     });
 
-    it('drops a Claude payload model for a Codex chat task', () => {
+    it.each([
+        ['claude', 'Claude', 'no-such-model-xyz'],
+        ['codex', 'Codex', 'claude-opus-4.8'],
+        ['copilot', 'Copilot', 'claude-provider-default'],
+    ])('refuses a chosen model that %s cannot run, naming both', (provider, agent, model) => {
+        const result = validateAndParseTask({ type: 'chat', payload: { prompt: 'hello', provider, model } });
+
+        expect(result.valid).toBe(false);
+        expect(result.error).toBe(`The model ${model} can't be used with ${agent}. Pick one of ${agent}'s models, or leave the model out.`);
+        expect(result.input).toBeUndefined();
+    });
+
+    it('skips a default model nobody chose for this agent', () => {
         const result = validateAndParseTask({
             type: 'chat',
-            payload: { prompt: 'hello', provider: 'codex', model: 'claude-opus-4.8' },
+            payload: { prompt: 'hello', provider: 'codex' },
+            config: { model: 'claude-sonnet-4.6', modelIsDefault: true },
         });
 
         expect(result.valid).toBe(true);
         expect(result.input!.config.model).toBeUndefined();
+    });
+
+    it('passes on a model of the right family the agent may not know', () => {
+        const result = validateAndParseTask({
+            type: 'chat',
+            payload: { prompt: 'hello', provider: 'claude', model: 'claude-something-new' },
+        });
+
+        expect(result.valid).toBe(true);
+        expect(result.input!.config.model).toBe('claude-something-new');
     });
 
     it('keeps a GPT payload model for a Codex chat task', () => {
