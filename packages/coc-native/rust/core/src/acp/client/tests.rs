@@ -3,6 +3,7 @@
 //! when `node` is missing). coc's agent `acp-sdk-service.test.ts` runs
 //! the same agent through the TypeScript service.
 
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
@@ -12,6 +13,12 @@ use super::*;
 use crate::acp::turn::TurnEvent;
 
 const WAIT: Duration = Duration::from_secs(20);
+/// The wait for a turn's first output, which comes once `node` has started the
+/// mock agent and it answered the handshake. On a fresh Windows runner the
+/// first `node` processes took 6-21 s to start (Dec 26: the four ACP tests that
+/// ran first timed out at 20 s on their first output, the four after them took
+/// 4 s, later ones under 0.2 s). Every later output keeps [`WAIT`].
+const START_WAIT: Duration = Duration::from_secs(60);
 
 fn node() -> Option<String> {
     let node = std::env::var("NODE").unwrap_or_else(|_| "node".into());
@@ -47,6 +54,8 @@ macro_rules! agent {
 struct Run {
     turn: AcpTurn,
     rx: Receiver<TurnOutput>,
+    /// Whether the turn has said anything yet (see [`START_WAIT`]).
+    started: Cell<bool>,
 }
 
 impl Run {
@@ -60,11 +69,21 @@ impl Run {
                 }
             }),
         );
-        Self { turn, rx }
+        Self { turn, rx, started: Cell::new(false) }
     }
 
     fn next(&self) -> TurnOutput {
-        self.rx.recv_timeout(WAIT).expect("turn output")
+        let (wait, what) = if self.started.get() {
+            (WAIT, "the next turn output")
+        } else {
+            (START_WAIT, "the first turn output (the agent never answered its start)")
+        };
+        let output = self
+            .rx
+            .recv_timeout(wait)
+            .unwrap_or_else(|error| panic!("no {what} within {wait:?}: {error:?}"));
+        self.started.set(true);
+        output
     }
 
     /// Outputs up to and including the first that `stop` matches.
@@ -411,9 +430,9 @@ fn startup_failures_fail_the_turn() {
 #[test]
 fn the_probe_checks_the_handshake() {
     let ok = agent!();
-    assert_eq!(probe(&ok, WAIT), Ok(()));
+    assert_eq!(probe(&ok, START_WAIT), Ok(()));
     assert_eq!(
-        probe(&agent!(("MOCK_ACP_PROTOCOL", "3")), WAIT),
+        probe(&agent!(("MOCK_ACP_PROTOCOL", "3")), START_WAIT),
         Err("unsupported ACP protocol version 3".into())
     );
     let missing = AcpSpawnOptions {
