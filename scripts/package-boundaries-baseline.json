@@ -26,7 +26,6 @@
     "relative-cross-package packages/coc-desktop/test/e2e/browser-control-workflow-renderer.tsx -> ../../../coc-dashboard/src/react/utils/config": 1,
     "relative-cross-package packages/coc-desktop/test/e2e/browser-control-workflow-runner.cjs -> ../../../coc/dist/server/executors/chat-turn-context-builder": 1,
     "relative-cross-package packages/coc-desktop/test/e2e/browser-control-workflow-runner.cjs -> ../../../coc/dist/server/llm-tools/browser-tools": 1,
-    "relative-cross-package packages/coc-desktop/test/e2e/browser-control-workflow-runner.cjs -> ../../../coc/dist/server/streaming/websocket": 1,
     "relative-cross-package packages/coc-native/test/parity.test.ts -> ../../coc/test/support/fuzzy-file-score": 1,
     "relative-cross-package packages/coc/test/e2e/fixtures/pr-fixtures.ts -> ../../../../coc-dashboard/src/react/features/pull-requests/pr-utils": 1,
     "relative-cross-package packages/coc/test/e2e/fixtures/pr-mock.ts -> ../../../../coc-dashboard/src/react/features/pull-requests/pr-utils": 1,
