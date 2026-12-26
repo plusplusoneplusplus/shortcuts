@@ -38,6 +38,7 @@ pub const ONLY_IN_SERVER: &[&str] = &[
     "FileService",
     "ProjectService",
     "SandboxService",
+    "ServerService",
     "WorkItemService",
 ];
 
@@ -204,7 +205,7 @@ mod tests {
     #[test]
     fn node_is_accepted_for_any_service() {
         let o = owners(&[
-            ("COC_SERVICE_OWNER_SERVER_SERVICE", "node"),
+            ("COC_SERVICE_OWNER_SETTING_SERVICE", "node"),
             ("COC_SERVICE_OWNER_SETING_SERVICE", "NODE"),
         ])
         .unwrap();

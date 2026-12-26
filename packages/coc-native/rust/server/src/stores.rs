@@ -419,9 +419,6 @@ impl Stores {
         if let Some(pages) = &self.web_pages {
             pages.register(&mut registry);
         }
-        if let Some(voice) = &self.voice {
-            voice.register(&mut registry);
-        }
         if let Some(terminals) = &self.terminals {
             terminals.register(&mut registry);
         }

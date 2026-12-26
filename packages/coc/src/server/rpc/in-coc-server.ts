@@ -4,7 +4,7 @@
  * computer, whose gate is here, over gRPC, or from another CoC server) is
  * passed on over the internal channel (`rust/server/src/relayed_calls.rs`).
  */
-import { fromJsonString, toJsonString, type DescMethodUnary, type DescService, type JsonValue } from '@bufbuild/protobuf';
+import { fromJsonString, toJsonString, type DescMethodUnary, type DescService, type JsonValue, type MessageInitShape, type MessageShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ConnectRouter, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import { errorFromJson } from '@connectrpc/connect/protocol-connect';
 import { internalChannel, InternalChannelError } from '@plusplusoneplusplus/coc-native';
@@ -76,19 +76,27 @@ export async function* watchInCocServer(request: WatchRequest, signal: AbortSign
     }
 }
 
-/** Methods this server still answers itself, by local name; a call one answers `undefined` to is passed on. */
-export type KeptHere = Record<string, (request: never, context: HandlerContext) => Promise<unknown>>;
+/** Methods this server still answers itself, every stream among them; a call one answers `undefined` to is passed on. */
+export type KeptHere<S extends DescService> = {
+    [M in keyof S['method']]?: S['method'][M] extends DescMethodUnary<infer I, infer O>
+        ? (request: MessageShape<I>, context: HandlerContext) => Promise<MessageInitShape<O> | undefined> | MessageInitShape<O>
+        : ServiceImpl<S>[M];
+};
 
 /** Pass every method of `service` on; without coc-server each says that `part` needs it (`Comments need`). */
-export function registerInCocServer(router: ConnectRouter, service: DescService, part: string, keptHere: KeptHere = {}): void {
+export function registerInCocServer<S extends DescService>(router: ConnectRouter, service: S, part: string, keptHere: KeptHere<S> = {}): void {
+    const kept = keptHere as Record<string, ((request: never, context: HandlerContext) => unknown) | undefined>;
     const methods = service.methods.map(method => {
-        if (method.methodKind !== 'unary') {throw new Error(`${service.typeName}/${method.name} is a stream, which cannot be passed on`);}
+        if (method.methodKind !== 'unary') {
+            if (!kept[method.localName]) {throw new Error(`${service.typeName}/${method.name} is a stream, which cannot be passed on`);}
+            return [method.localName, kept[method.localName]];
+        }
         return [method.localName, async (request: Parameters<typeof toJsonString>[1], context: HandlerContext) => {
-            const answer = await keptHere[method.localName]?.(request as never, context);
+            const answer = await kept[method.localName]?.(request as never, context);
             if (answer !== undefined) {return answer;}
             if (!internalChannel().configured) {throw needsRustServer(part);}
             return call(method as DescMethodUnary, request);
         }];
     });
-    router.service(service, Object.fromEntries(methods) as ServiceImpl<DescService>);
+    router.service(service, Object.fromEntries(methods) as ServiceImpl<S>);
 }

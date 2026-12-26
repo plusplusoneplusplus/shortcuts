@@ -20,7 +20,7 @@ import type { AdminRouteOptions } from './admin-route-types';
 // ============================================================================
 
 export type { AdminConfigFunctions, AdminRouteOptions } from './admin-route-types';
-export type { AdminDataOps, AdminDataStats } from './admin-data-ops';
+export type { AdminDataOps } from './admin-data-ops';
 
 // ============================================================================
 // Route Registration

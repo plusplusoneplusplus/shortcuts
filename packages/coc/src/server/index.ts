@@ -89,7 +89,7 @@ import { createCleanupInfrastructure } from './infrastructure/cleanup-infrastruc
 import { createWebSocketInfrastructure } from './infrastructure/websocket-infrastructure';
 import { createWatcherInfrastructure } from './infrastructure/watcher-infrastructure';
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
-import { createMissingTerminalSockets } from './terminal/terminal-ops';
+import { createMissingTerminalSockets } from './terminal/missing-terminal-sockets';
 import { createLanguageServerInfrastructure, type LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
@@ -115,7 +115,6 @@ import { createFrontLanguageServers } from './language-servers/front-language-se
 import { FrontPageSockets } from './streaming/front-page-sockets';
 import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
-import type { ServerServiceDeps } from './rpc/server-service';
 import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { FrontPeerChannel } from './peers/front-peer-channel';
@@ -992,7 +991,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         resolveAiServiceForProvider,
         hostname: os.hostname(),
         syncEngines,
-        getTurnPerformanceStore: () => turnPerformanceInfra?.turnPerformanceStore,
         toolInventoryStore,
         setEnqueueChat: (fn) => { enqueueChatCapability = fn; },
         setSendMessage: (fn) => { sendMessageCapability = fn; },
@@ -1082,23 +1080,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
         } : undefined,
     };
-    const serverDeps: ServerServiceDeps = {
-        getName: getServerName,
-        version: readCocVersion(),
-        identity: serverIdentity,
-        startedAt: new Date(),
-        usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
-        configFilePath: () => runtimeConfigService.configPath,
-        dashboardBuild: getDashboardBuildId,
-        chatCount: () => store.getProcessCount(),
-        runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
-        bindAddress: publicHost,
-        dataDir,
-        stats: rpcDeps.stats,
-        terminals: rpcDeps.terminals,
-        voice: rpcDeps.voice,
-        admin: rpcDeps.admin,
-    };
     const canvasExtensions = createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime });
     let rpcMethods: () => string[] = () => [];
     const rpcContext: RpcServerContext = {
@@ -1106,7 +1087,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         changes: changeFeed,
         peers: peerChannel,
         store,
-        server: serverDeps,
         devices,
         canvasExtensions,
         teamsChats,
@@ -1140,7 +1120,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
-        serverInfo: { server: serverDeps, methods: () => rpcMethods() },
+        serverInfo: {
+            version: readCocVersion(), identity: serverIdentity, startedAt: new Date(), dashboardBuild: getDashboardBuildId,
+            bindAddress: publicHost, dataDir, methods: () => rpcMethods(),
+        },
         canvases: canvasSaves,
         canvasExtensions,
         defaultAgent: rpcDeps.defaultAgent,

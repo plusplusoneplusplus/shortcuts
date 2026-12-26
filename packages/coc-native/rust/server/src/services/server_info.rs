@@ -1,23 +1,17 @@
-//! `ServerService.GetServer`, while this front holds the live config
-//! (`Stores.settings`, `COC_STORE_OWNER_SETTINGS=server`).
+//! `ServerService.GetServer`.
 //!
-//! From here: the name, the features, the config file and its revision, and
-//! the usage limit setting; the number of chats, what a wipe would delete
-//! (`data_stats`) and the voice status while those stores are here. Node's
-//! `server-info` query (coc's `server/rpc/server-info-front.ts`) has the rest,
-//! what only that process knows: its version, identity, start, methods,
-//! dashboard, address and background commands; and `data_stats` while the
-//! chat database is Node's (`COC_STORE_OWNER_SQLITE=node`).
+//! From here: the name, the features, the config file and its revision, the
+//! usage limit setting, the number of chats, what a wipe would delete
+//! (`data_stats`) and the voice status. Node's `server-info` query (coc's
+//! `server/rpc/server-info-front.ts`) has what only that process knows: its
+//! version, identity, start, methods, dashboard, address and background
+//! commands.
 //!
-//! `data_stats` is coc's `readDataStats` (`server/rpc/admin-service.ts`) over
-//! `DataWiper.getDryRunSummary` (`server/storage/data-wiper.ts`): the counts of
-//! `storage_snapshot::wipe_plan`, backend `sqlite`, and the chat database's
-//! path when that file exists. A failure to list the data folder is an error.
-//!
-//! Node also sends `Cache-Control: no-store`, for a GET. A GET is left to Node.
+//! `data_stats` has the counts of `storage_snapshot::wipe_plan`, backend
+//! `sqlite`, and the chat database's path when that file exists. A failure to
+//! list the data folder is an error.
 
 use std::path::Path;
-use std::time::Duration;
 
 use coc_api::v1::{DataStats, GetServerRequest, GetServerResponse, Server, ServerDataStats};
 use coc_native_core::forge_skills::node_path::join;
@@ -30,6 +24,7 @@ use coc_native_core::storage_snapshot::wipe_plan::{WipePlan, WipeSummary};
 use coc_native_core::store::process::count_processes;
 use serde_json::json;
 
+use super::project_service::not_open;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::json;
@@ -38,18 +33,11 @@ use crate::rpc::{self, Upstream};
 use crate::voice::Voice;
 
 pub const GET_SERVER: &str = "coc.v1.ServerService/GetServer";
-/// Counting what a wipe would delete reads the whole data folder.
-const NODE_TIMEOUT: Duration = Duration::from_secs(120);
-
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let stores = &context.stores;
-    let Some(live) = stores.settings.clone() else { return };
-    let info = ServerInfo {
-        node: context.node.clone(),
-        live,
-        chats: stores.chats.clone(),
-        voice: stores.voice.clone(),
-    };
+    let parts = stores.settings.clone().zip(stores.chats.clone());
+    let Some((live, chats)) = parts else { return };
+    let info = ServerInfo { node: context.node.clone(), live, chats, voice: stores.voice.clone() };
     registry.register_unary(GET_SERVER, move |request| info.clone().get(request));
 }
 
@@ -57,7 +45,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 struct ServerInfo {
     node: Upstream,
     live: LiveConfig,
-    chats: Option<ChatDatabase>,
+    chats: ChatDatabase,
     voice: Option<Voice>,
 }
 
@@ -66,31 +54,24 @@ impl ServerInfo {
         let paths = request.read_mask.unwrap_or_default().paths;
         let wants = |path: &str| paths.iter().any(|named| named == path);
         let what = "asking Node about the server";
-        let body = json!({
-            "dataStats": wants("data_stats") && self.chats.is_none(),
-            "voice": wants("voice") && self.voice.is_none(),
-            "chatCount": self.chats.is_none(),
-        });
-        let known = rpc::query_within(&self.node, "server-info", &body, NODE_TIMEOUT)
+        let known = rpc::query(&self.node, "server-info", &json!({}))
             .await
             .map_err(|error| node_query_failed(what, error))?;
         let server: Server = json::decode(known.to_string().as_bytes())
             .map_err(|error| failed(what, error))?;
-        let snapshot = self.live.snapshot().ok_or_else(|| not_open(NOT_OPEN))?;
+        let snapshot = self.live.snapshot().ok_or_else(settings_not_open)?;
         let mut server = with_config(server, &snapshot, &coc_base::logging::hostname());
-        server.config_file_path = self.live.path().ok_or_else(|| not_open(NOT_OPEN))?;
-        if let Some(chats) = &self.chats {
-            let database = chats.get().ok_or_else(|| not_open(CHATS_NOT_OPEN))?;
-            if wants("data_stats") {
-                server.data_stats = Some(data_stats(chats, database.clone()).await?);
-            }
-            let count = move || count_processes(&database, &ProcessFilter::default());
-            let count = tokio::task::spawn_blocking(count).await;
-            server.chat_count = count
-                .map_err(|error| error.to_string())
-                .and_then(|count| count.map_err(|error| error.to_string()))
-                .map_err(|error| failed("counting the chats", error))?;
+        server.config_file_path = self.live.path().ok_or_else(settings_not_open)?;
+        let database = self.chats.get().ok_or_else(not_open)?;
+        if wants("data_stats") {
+            server.data_stats = Some(data_stats(&self.chats, database.clone()).await?);
         }
+        let count = move || count_processes(&database, &ProcessFilter::default());
+        let count = tokio::task::spawn_blocking(count).await;
+        server.chat_count = count
+            .map_err(|error| error.to_string())
+            .and_then(|count| count.map_err(|error| error.to_string()))
+            .map_err(|error| failed("counting the chats", error))?;
         if let Some(voice) = self.voice.filter(|_| wants("voice")) {
             let config = snapshot.config.prop("voice");
             let status = voice.status_with(server.data_dir.clone(), &config).await?;
@@ -100,12 +81,9 @@ impl ServerInfo {
     }
 }
 
-const CHATS_NOT_OPEN: &str = "the Node server has not opened the chats yet";
-
-/// What a wipe would delete now, and where the chats are: coc's
-/// `readDataStats`.
+/// What a wipe would delete now, and where the chats are.
 async fn data_stats(chats: &ChatDatabase, database: Database) -> Result<ServerDataStats, Answer> {
-    let data_dir = chats.data_dir().ok_or_else(|| not_open(CHATS_NOT_OPEN))?;
+    let data_dir = chats.data_dir().ok_or_else(not_open)?;
     let data_dir = data_dir.to_string_lossy().into_owned();
     let postgres = database.is_postgres();
     let count = move || {
@@ -125,7 +103,7 @@ async fn data_stats(chats: &ChatDatabase, database: Database) -> Result<ServerDa
         .map_err(|error| failed("counting what a wipe would delete", error))
 }
 
-/// coc's `toDataStats`: `WipeResult` as the API says it.
+/// The counts of a wipe as the API says them.
 pub(crate) fn wipe_stats(summary: WipeSummary) -> DataStats {
     DataStats {
         processes: summary.processes,
@@ -140,8 +118,8 @@ pub(crate) fn wipe_stats(summary: WipeSummary) -> DataStats {
     }
 }
 
-fn not_open(why: &str) -> Answer {
-    ConnectError::new(Code::Unavailable, why).into()
+fn settings_not_open() -> Answer {
+    ConnectError::new(Code::Unavailable, NOT_OPEN).into()
 }
 
 /// The fields the live config decides.

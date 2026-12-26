@@ -404,7 +404,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
         });
     }, 90_000);
 
-    // A call with `?node` is left to Node.
+    // A call with `?node` reaches coc-server through Node.
     it.each([['node', ''], ['server', ''], ['server', '?node']])('a wipe closes the canvases and lets new ones open (%s runs them, WipeData%s)', async (runs, query) => {
         const owned = ['SERVICE_OWNER_SERVER_SERVICE', 'STORE_OWNER_SETTINGS', 'STORE_OWNER_SCHEDULES'];
         const owners = { ...Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])), COC_STORE_OWNER_CANVAS_EXTENSIONS: runs };
@@ -414,7 +414,7 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
                 method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
             });
             expect(wiped.status, await wiped.text()).toBe(200);
-            expect(front.log().includes('first answer here: coc.v1.ServerService/WipeData')).toBe(query === '');
+            expect(front.log()).toContain('first answer here: coc.v1.ServerService/WipeData');
             await expect(fetch(url)).rejects.toThrow();
             await open();
         });

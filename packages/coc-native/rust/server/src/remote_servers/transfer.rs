@@ -2,8 +2,7 @@
 //! (this one or a remote) with `GitService.Diff{format_patch}` and applied
 //! to a repo on another with `GitService.Run{apply_patch}`. The browser can't
 //! always reach a remote itself (SSH forwards, tunnels), so this server makes
-//! both calls. Node's version is coc's `server/servers/commit-transfer.ts`,
-//! whose answers and error texts these are.
+//! both calls.
 //!
 //! "This server" is this front's own public port, so each Git call goes to
 //! whichever process answers `GitService` here.

@@ -245,11 +245,13 @@ fn a_server_owned_service_is_answered_by_the_front() {
                 "Peer",
                 "Project",
                 "Sandbox",
+                "Server",
                 "WorkItem",
             ]
             .iter()
             .any(|service| method.starts_with(&format!("coc.v1.{service}Service/")))
             || method.contains("/schedules/")
+            || method.contains("/api/admin/")
             || *method == "GET /api/raw"
     };
     let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();

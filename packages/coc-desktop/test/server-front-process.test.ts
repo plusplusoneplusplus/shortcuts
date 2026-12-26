@@ -86,14 +86,13 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
     }, 120_000);
 
     // Asked of Node and of coc-server, which answers RestartServer itself with its switch on.
-    it.each(['node', 'server'])('comes back on the same port, twice, when Restart is answered by %s', async (owner) => {
+    it('comes back on the same port, twice, when asked to restart', async () => {
         const output: string[] = [];
         const options = {
-            dataDir: path.join(dataDir, `restart-${owner}`),
+            dataDir: path.join(dataDir, 'restart'),
             attachPort: await findFreePort(DEFAULT_HOST, 0),
             serverEntryPath: entry,
             frontBinary: frontBinary(),
-            env: { COC_SERVICE_OWNER_SERVER_SERVICE: owner },
             onServerOutput: (chunk: string | Buffer) => { output.push(String(chunk)); },
             startTimeoutMs: 90_000,
         };

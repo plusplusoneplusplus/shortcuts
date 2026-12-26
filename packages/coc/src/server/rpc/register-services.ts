@@ -11,10 +11,10 @@
 
 import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, SandboxService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, SandboxService, ServerService, WorkItemService } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RpcRouteDeps } from '../routes';
-import { createAdminMethods } from './admin-service';
+import { createBatchReads } from './batch-reads';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { registerInCocServer, watchInCocServer } from './in-coc-server';
 import { registerGitService, type GitServiceDeps } from './git-service';
@@ -28,19 +28,14 @@ import { registerPeerService } from './peer-service';
 import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerPullRequestService } from './pull-request-service';
-import { createRemoteServerMethods } from './remote-server-service';
-import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { watchFrontLogs } from '../logging/front-logs';
-import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 
 /** What `server/index.ts` hands over besides the REST route deps. One field per line. */
 export interface RpcServerContext {
     dataDir: string;
     store: ProcessStore;
-    /** Values for ServerService.GetServer. */
-    server: ServerServiceDeps;
     /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvasExtensions: CanvasExtensionOps;
@@ -102,10 +97,10 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerInCocServer(router, SandboxService, 'Sandboxes need');
 
-    registerServerService(router, ctx.server, {
-        ...createAdminMethods({ admin: deps.admin, watchFrontLogs: storeOwner('logs') === 'server' ? watchFrontLogs : undefined }),
+    registerInCocServer(router, ServerService, 'The server page needs', {
+        batchReads: createBatchReads(router),
+        watchLogs: (request, context) => watchFrontLogs(request, context.signal),
         ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
-        ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),
     });
 
     registerSettingService(router, {

@@ -1,23 +1,19 @@
+import * as http from 'http';
+import { once } from 'events';
+import type { AddressInfo } from 'net';
 import { describe, expect, it, vi } from 'vitest';
-import { createFrontTerminalOps, terminalFrontRegistration } from '../../../src/server/terminal/front-terminals';
-import { TerminalOpError } from '../../../src/server/terminal/terminal-ops';
+import { WebSocket } from 'ws';
+import { hasTerminals, terminalFrontRegistration } from '../../../src/server/terminal/front-terminals';
+import { createMissingTerminalSockets } from '../../../src/server/terminal/missing-terminal-sockets';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 
 describe('terminals that coc-server owns', () => {
-    it('asks coc-server and hands refusals on', async () => {
-        const answers: Record<string, unknown> = {
-            list: { value: [{ id: 't1' }] },
-            'has-any': { value: true },
-            restart: { error: { kind: 'running', message: 'Terminal session is still running: t1' } },
-        };
-        const call = vi.fn(async (_store: string, op: string) => answers[op] as never);
-        const ops = createFrontTerminalOps({ call });
-        expect(await ops.list('ws')).toEqual([{ id: 't1' }]);
-        expect(await ops.hasAny('ws')).toBe(true);
-        const refused = await ops.restart('ws', 't1').catch(error => error);
-        expect(refused).toBeInstanceOf(TerminalOpError);
-        expect(refused).toMatchObject({ kind: 'running', message: 'Terminal session is still running: t1' });
-        expect(call.mock.calls.at(-1)).toEqual(['terminals', 'restart', { repoId: 'ws', id: 't1' }]);
+    it('asks coc-server whether a repo has any', async () => {
+        const call = vi.fn(async () => true as never);
+        expect(await hasTerminals('ws', { call, configured: true })).toBe(true);
+        expect(call).toHaveBeenCalledExactlyOnceWith('terminals', 'has-any', { repoId: 'ws' });
+        expect(await hasTerminals('ws', { call, configured: false })).toBe(false);
+        expect(call).toHaveBeenCalledTimes(1);
     });
 
     it('says where a repo is', async () => {
@@ -27,4 +23,17 @@ describe('terminals that coc-server owns', () => {
         expect(await query({ repoId: 'ws' })).toEqual({ enabled: true, dataDir: '/data', rootPath: '/repo' });
         expect(await query({ repoId: 'none' })).toEqual({ enabled: true, dataDir: '/data', rootPath: undefined });
     });
+});
+
+it('tells a page that opens a terminal what a Node server without coc-server is missing, then closes', async () => {
+    const sockets = createMissingTerminalSockets();
+    const server = http.createServer().on('upgrade', (req, socket, head) => sockets.handleUpgrade(req, socket, head));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
+    const page = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws/terminal?workspaceId=ws`);
+    const closed = once(page, 'close');
+    const [data] = await once(page, 'message');
+    expect(JSON.parse(String(data))).toEqual({ type: 'terminal-error', sessionId: null, message: expect.stringMatching(/^Terminals need CoC's Rust server\. Restart CoC/) });
+    expect((await closed)[0]).toBe(4001);
+    sockets.closeAll();
+    await new Promise<void>(resolve => server.close(() => resolve()));
 });

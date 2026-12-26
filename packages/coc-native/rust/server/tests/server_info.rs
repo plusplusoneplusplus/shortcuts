@@ -1,6 +1,5 @@
 //! `GetServer` answered here: what comes from this process and what Node is
-//! asked for. That the answer equals Node's is checked by coc's
-//! `test/conformance/rust-front-server-info.conformance.test.ts`.
+//! asked for.
 
 mod common;
 
@@ -53,14 +52,13 @@ async fn the_live_config_and_node_make_one_answer() {
     assert_eq!((&server["chatCount"], &server["methods"]), (&Value::Null, &json!(["a/B"])));
     assert_eq!(server["configFilePath"], json!(dir.path().join("config.yaml")));
     assert_eq!(server["features"]["batchReadsGzip"], true);
-    assert_eq!(asked(&front), [json!({ "dataStats": false, "voice": false, "chatCount": false })]);
+    assert_eq!(asked(&front), [json!({})]);
 
     live.update(&[("serve.serverName".into(), Js::str("Den"))], &[]).unwrap();
     let mask = json!({ "readMask": "dataStats,voice" });
     let server = front.rpc(GET, mask).await["server"].take();
     assert_eq!((&server["name"], &server["configRevision"]), (&json!("Den"), &json!("1")));
-    // What a wipe would delete is counted here (`a_wipe_is_counted_here`).
-    assert_eq!(asked(&front), [json!({ "dataStats": false, "voice": true, "chatCount": false })]);
+    assert_eq!(asked(&front), [json!({})]);
     assert_eq!(server["dataStats"]["backend"], "sqlite");
 }
 
@@ -69,8 +67,7 @@ fn write(path: &Path, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// `Server.data_stats`, as coc's `readDataStats` counts the same folder; the
-/// same answer as Node's is checked by `rust-front-server-info`.
+/// `Server.data_stats`.
 #[tokio::test]
 async fn a_wipe_is_counted_here() {
     let dir = tempfile::tempdir().unwrap();
@@ -111,11 +108,11 @@ async fn a_wipe_is_counted_here() {
         "dbPath": path("processes.db"),
     });
     assert_eq!(server["dataStats"], expected);
-    assert_eq!(asked(&front), [json!({ "dataStats": false, "voice": false, "chatCount": false })]);
+    assert_eq!(asked(&front), [json!({})]);
     let plain = front.rpc(GET, json!({})).await["server"].take();
     assert_eq!(plain["dataStats"], Value::Null, "only when asked for");
 
-    // A damaged database is counted as far as it goes, and said, as Node does.
+    // A damaged database is counted as far as it goes, and said.
     node_side.exec("DROP TABLE workspaces").unwrap();
     let server = front.rpc(GET, mask).await["server"].take();
     let stats = &server["dataStats"]["stats"];

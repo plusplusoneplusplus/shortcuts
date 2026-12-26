@@ -1,6 +1,5 @@
 //! With `COC_STORE_OWNER_TERMINALS=server` the front runs the web terminal:
-//! the shells, `/ws/terminal`, the terminal methods of `ServerService`, and the
-//! same operations for Node. The session rules are tested in coc-native-core.
+//! the shells, `/ws/terminal` and the terminal methods of `ServerService`. The session rules are tested in coc-native-core.
 #![cfg(unix)]
 
 mod common;
@@ -122,12 +121,9 @@ async fn runs_a_shell_that_outlives_its_page() {
     assert_eq!(listed["terminals"][0]["id"], json!(id));
     assert!(listed["terminals"][0]["pid"].as_u64().unwrap() > 0);
     let running = json!({ "repoId": "ws", "id": id });
-    let refused = front.rpc("ServerService/RestartTerminal", running.clone()).await;
+    let refused = front.rpc("ServerService/RestartTerminal", running).await;
     let still = format!("Terminal session is still running: {id}");
     assert_eq!(refused, json!({ "code": "failed_precondition", "message": still }));
-    let refused = front.store("terminals/restart", running).await;
-    let refusal = json!({ "error": { "kind": "running", "message": still } });
-    assert_eq!(refused, json!({ "result": refusal }));
 
     page.input(&id, "exit 3\n").await;
     let exit = page.until("terminal-exit").await;
@@ -153,9 +149,9 @@ async fn restarts_and_deletes_what_a_stop_left() {
     drop(root);
     let front = Front::with_terminals(Terminals::default(), context(&data, &moved)).await;
     let any = front.store("terminals/has-any", json!({ "repoId": "ws" })).await;
-    assert_eq!(any, json!({ "result": { "value": true } }));
-    let listed = front.store("terminals/list", json!({ "repoId": "ws" })).await;
-    let session = &listed["result"]["value"][0];
+    assert_eq!(any, json!({ "result": true }));
+    let listed = front.rpc("ServerService/ListTerminals", json!({ "repoId": "ws" })).await;
+    let session = &listed["terminals"][0];
     assert_eq!((&session["status"], &session["pid"]), (&json!("exited"), &Value::Null));
 
     let asked = json!({ "repoId": "ws", "id": id });
@@ -171,7 +167,7 @@ async fn restarts_and_deletes_what_a_stop_left() {
     assert_eq!(front.rpc("ServerService/DeleteTerminal", new).await, gone);
     assert_eq!(front.rpc("ServerService/RestartTerminal", asked).await, gone);
     let any = front.store("terminals/has-any", json!({ "repoId": "ws" })).await;
-    assert_eq!(any, json!({ "result": { "value": false } }));
+    assert_eq!(any, json!({ "result": false }));
 }
 
 #[tokio::test]
