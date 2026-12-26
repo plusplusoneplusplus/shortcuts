@@ -3,11 +3,9 @@
 //! the `.github/schedules/` writer and the snapshot repository's schedule
 //! files and `schedule_runs` rows.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::path::Path;
 
+use crate::chat_database;
 use coc_native_core::js_yaml;
 use coc_native_core::transcripts::json::Json;
 

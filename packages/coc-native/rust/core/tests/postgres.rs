@@ -1,9 +1,7 @@
 //! What a Postgres chat database does that the tests shared with SQLite
 //! don't show. They run with `COC_TEST_POSTGRES` set, as CI does on Linux.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter};
 use coc_native_core::sqlite::{Database, Error, Parameters, Result, Value};
 use coc_native_core::store::documents::Documents;
