@@ -224,7 +224,27 @@ describe('Dev Tunnel phone port', () => {
     it('keeps its port across restarts', async () => {
         const first = await phonePort.ensure();
         await phonePort.close();
-        expect(await phonePort.ensure()).toBe(first);
+        // Which ports it tried, and why each one it left failed.
+        const listen = http.Server.prototype.listen;
+        const failed = new Map<number, string | undefined>();
+        const tried: number[] = [];
+        const spy = vi.spyOn(http.Server.prototype, 'listen').mockImplementation(function (this: http.Server, ...args: unknown[]) {
+            const port = args[0] as number;
+            tried.push(port);
+            this.once('error', (error: NodeJS.ErrnoException) => failed.set(port, error.code));
+            return listen.apply(this, args as never);
+        });
+        let again: number;
+        try {
+            again = await phonePort.ensure();
+        } finally {
+            spy.mockRestore();
+        }
+        expect(tried[0]).toBe(first);
+        // The port sits in the ephemeral range: Windows can give it to another
+        // program's outgoing connection between the close and the new listen
+        // (Dec 26, 52073 -> 52074). Only then may the port move.
+        if (again !== first) {expect(failed.get(first), `moved from ${first} to ${again}`).toBe('EADDRINUSE');}
     });
 
     it.each([
