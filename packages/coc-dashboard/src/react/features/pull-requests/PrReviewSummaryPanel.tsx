@@ -89,7 +89,7 @@ export function PrReviewSummaryPanel({ summary, reviewers, labels }: PrReviewSum
 
 export function PrDescription({ description }: { description: string }) {
     const summaryHtml = useMemo(
-        () => description ? renderSafeMarkdown(description, { breaks: true, mailtoAsText: true }) : '',
+        () => description ? renderSafeMarkdown(description, { breaks: true, mailtoAsText: true, html: true }) : '',
         [description],
     );
     return (

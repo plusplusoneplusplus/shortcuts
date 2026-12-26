@@ -1,6 +1,6 @@
 /**
  * The dashboard's one Markdown engine. Every read-only Markdown view builds its `marked` instance here, so code
- * blocks, diagrams, math, raw HTML escaping and link safety behave the same everywhere. The Tiptap notes editor is
+ * blocks, diagrams, math, raw HTML handling and link safety behave the same everywhere. The Tiptap notes editor is
  * the only other Markdown surface, and it is an editor.
  *
  * Callers pick a flavor, not a different renderer:
@@ -8,7 +8,7 @@
  *    blocks, heading ids, line stamps.
  *  - `chatMarkdownToHtml` (chat turns, canvases) — chat line breaks, compact code blocks, embeds and file-path links.
  *  - `renderSafeMarkdown` (text CoC did not write: Ask User questions, PR descriptions) — every URL sanitized, plain
- *    code.
+ *    code; raw HTML escaped, or reduced to the safe subset for PR descriptions.
  */
 import { Marked, type Token, type Tokens } from 'marked';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
@@ -22,7 +22,7 @@ import {
     isEmbeddableHtmlPath,
 } from '@plusplusoneplusplus/coc-shared/editor/rendering';
 import { tr } from '../../i18n';
-import { isHiddenContentTag, sanitizeHtmlFragment, type ResolveImageSrc } from './safeHtml';
+import { isHiddenContentTag, sanitizeHtmlFragment, type ResolveImageSrc, type SanitizeHtmlOptions } from './safeHtml';
 
 const CODE_BLOCK_TEXT: CodeBlockText = {
     lineCount: count => tr('shared.codeLineCount', { count }),
@@ -44,9 +44,9 @@ export interface MarkdownFlavor {
     code: 'document' | 'compact' | 'plain';
     /** Give headings GitHub-style ids and render `#anchor` links as in-page scroll links. */
     headingIds?: boolean;
-    /** Neutralize every URL that is not http(s), mailto, an anchor or a relative path. */
+    /** Neutralize every URL that is not http(s), mailto, an anchor or a relative path (also in `safeHtml` tags). */
     safeUrls?: boolean;
-    /** Show `mailto:` links as plain text. */
+    /** Show `mailto:` links as plain text (also in `safeHtml` tags). */
     mailtoAsText?: boolean;
     /** Readable untrusted data: no active links, images, diagrams or embeds. */
     inert?: boolean;
@@ -152,23 +152,42 @@ function dropHiddenInlineContent(token: Token): void {
 
 function dropHiddenContent(children: Token[] | undefined): void {
     if (!children?.some(child => child.type === 'html')) return;
+    // Compact in place in one pass: a splice per dropped token made thousands of `<svg>` tags quadratic.
     let closing: RegExp | null = null;
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
+    let kept = 0;
+    for (const child of children) {
         if (closing) {
-            const done = child.type === 'html' && closing.test(child.raw.trim());
-            children.splice(i--, 1);
-            if (done) closing = null;
+            if (child.type === 'html' && closing.test(child.raw.trim())) closing = null;
             continue;
         }
+        children[kept++] = child;
         const open = child.type === 'html' ? /^<([a-z][\w-]*)\b[^>]*?(\/?)>$/i.exec(child.raw.trim()) : null;
         if (open && !open[2] && isHiddenContentTag(open[1])) closing = new RegExp(`^</${open[1]}\\s*>$`, 'i');
     }
+    children.length = kept;
+}
+
+/**
+ * The `safeUrls` rule for one link `href` or image `src`, used by Markdown links and images and by raw HTML tags under
+ * `safeHtml`, so both spellings of a link or image end the same way. Returns the URL to write (`#` once neutralized),
+ * or null when a link shows only its text (`mailto:` under `mailtoAsText`).
+ */
+function safeUrl(flavor: MarkdownFlavor, href: string, kind: 'href' | 'src'): string | null {
+    const url = href.trim();
+    if (kind === 'href' && flavor.mailtoAsText && /^mailto:/i.test(url)) return null;
+    return sanitizeMarkdownUrl(url);
+}
+
+/** Options for raw HTML under `safeHtml`. With `safeUrls`, HTML link and image URLs follow the Markdown rule exactly. */
+function htmlOptions(flavor: MarkdownFlavor): SanitizeHtmlOptions {
+    if (!flavor.safeUrls) return { resolveImage: flavor.resolveImage };
+    return { urlPolicy: (url, kind) => safeUrl(flavor, url, kind) };
 }
 
 /** A `marked` instance for one flavor. */
 export function createMarkdown(flavor: MarkdownFlavor): Marked {
     const inert = flavor.inert === true;
+    const sanitizeOptions = htmlOptions(flavor);
     const slugs = new Map<string, number>();
     let blockIndex = 0;
     let mermaidIndex = 0;
@@ -205,7 +224,7 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                     + `<pre class="code-block-content"><code${classAttr}>${source}</code></pre></div>\n`;
             },
             html(raw: string): string {
-                if (flavor.safeHtml && !inert) return sanitizeHtmlFragment(raw, flavor.resolveImage);
+                if (flavor.safeHtml && !inert) return sanitizeHtmlFragment(raw, sanitizeOptions);
                 const escaped = escapeHtml(raw);
                 return flavor.htmlNewlinesAsBreaks ? escaped.replace(/\n/g, '<br>') : escaped;
             },
@@ -226,8 +245,11 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                     return `<span class="sentinel-target-token" style="border-radius:4px;background:rgba(20,184,166,.16);padding:1px 3px" title="Target context only">${text}</span>`;
                 }
                 if (inert) return `${text} (${escapeHtml(url)})`;
-                if (flavor.mailtoAsText && /^mailto:/i.test(url)) return `<span>${text}</span>`;
-                if (flavor.safeUrls) url = sanitizeMarkdownUrl(url);
+                if (flavor.safeUrls) {
+                    const safe = safeUrl(flavor, url, 'href');
+                    if (safe === null) return `<span>${text}</span>`;
+                    url = safe;
+                } else if (flavor.mailtoAsText && /^mailto:/i.test(url)) return `<span>${text}</span>`;
                 else if (SCRIPT_URL_RE.test(url)) return text;
                 if (flavor.headingIds && url.startsWith('#') && url.length > 1) {
                     return `<a href="${escapeAttr(url)}" class="md-anchor-link" data-anchor="${escapeAttr(url.slice(1))}"${titleAttr}>${text}</a>`;
@@ -260,7 +282,7 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                 if (inert) return escapeHtml(text || title || 'Image');
                 const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
                 if (flavor.safeUrls) {
-                    return `<img src="${escapeAttr(sanitizeMarkdownUrl(url))}" alt="${escapeAttr(text || title || '')}"${titleAttr} loading="lazy">`;
+                    return `<img src="${escapeAttr(safeUrl(flavor, url, 'src') ?? '#')}" alt="${escapeAttr(text || title || '')}"${titleAttr} loading="lazy">`;
                 }
                 if (flavor.htmlEmbeds && isEmbeddableHtmlPath(url)) {
                     return `<div class="md-html-embed" data-html-path="${escapeAttr(url)}" data-embed-height="${DEFAULT_HTML_EMBED_HEIGHT}"></div>`;
