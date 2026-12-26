@@ -109,10 +109,8 @@ import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
-import { FrontPeerChannel } from './peers/front-peer-channel';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
-import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { FrontRemoteServers, type RemoteServerTopologyAction } from './servers/front-remote-servers';
 import { installRemoteProxy } from './servers/remote-proxy';
@@ -871,10 +869,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Typed events to and from other CoC servers (rust: peer_channel). Opened
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
-    // With COC_STORE_OWNER_PEER_CHANNEL=server, coc-server keeps it and runs PeerService.
-    const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
-    await frontPeerChannel?.open();
-    const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
+    const peerChannel = new PeerChannel(serverIdentity, dataDir);
+    if (front) {await peerChannel.open();}
     const { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel, prWatches: triggerInfra.frontWatches,
         dataDir, configPath: options.configPath,
@@ -1042,7 +1038,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         canvasExtensionHosts,
         serverBrowser,
         remoteServers,
-        peerChannel: frontPeerChannel,
+        peerChannel,
         onRemoteServerChanged,
         turns: {
             aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
@@ -1148,10 +1144,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // With the listeners above in place, tell each server sandboxes here were
     // made for to read them again: a change from before now is not lost.
     void sandboxOrigins.then(origins => signalSandboxOrigins(peerChannel, origins));
-    // Calls from servers that dial this one run against its own API.
-    // With coc-server keeping the channel, it checks each call and leaves
-    // those it does not answer itself to this server's router.
-    if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServers.list(), backgroundScheduler);
     let peerTrafficStopped = false;
     const stopPeerTraffic = () => {

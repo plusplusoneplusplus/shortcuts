@@ -13,7 +13,7 @@ import { createConnectTransport } from '@connectrpc/connect-web';
 import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
-import { PeerChannel } from '../../src/server/peers/peer-channel';
+import { openPeer } from '../helpers/peers';
 import { createProjectMessages } from '../../src/server/peers/project-messages';
 import { mutateRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -63,8 +63,8 @@ describe.skipIf(why !== undefined)(`Rust front project messages${why ? ` [skippe
         const homeStore = new SqliteProcessStore({ dbPath: path.join(homeDir, 'processes.db') });
         cleanups.push(() => homeStore.close());
         const jobs = new DelegatedJobStore(homeStore.getDatabase(), homeDir);
-        const channel = new PeerChannel(HOME, homeDir);
-        cleanups.push(() => channel.close());
+        const { channel, close } = await openPeer(HOME, homeDir);
+        cleanups.push(close);
         const connect = () => channel.setPeers([{ identity: ARM, url: front.url }]);
         const messages = createProjectMessages({
             channel, jobs, ready: Promise.resolve(),

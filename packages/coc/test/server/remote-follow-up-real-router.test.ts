@@ -16,7 +16,8 @@ import * as path from 'path';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { safeRmSync } from '../helpers/safe-rm';
-import { PeerChannel } from '../../src/server/peers/peer-channel';
+import type { PeerChannel } from '../../src/server/peers/peer-channel';
+import { openPeer } from '../helpers/peers';
 import type { PeerRpcCall } from '../../src/server/peers/peer-rpc';
 import { RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';
 import { createWorkspaceDirectory } from '../helpers/fetch-directory';
@@ -58,12 +59,11 @@ type Hook = (path: string, send: () => Promise<unknown>) => Promise<unknown>;
  * that dials it; `hook` sees each call (its Connect path) and may fail it.
  * Listing calls still go over HTTP with `fetchImpl`.
  */
-function directoryFor(remote: Remote, hook?: Hook, fetchImpl: typeof fetch = fetch) {
+async function directoryFor(remote: Remote, hook?: Hook, fetchImpl: typeof fetch = fetch) {
     const calls: Array<{ url: string; method: string; body?: string }> = [];
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-origin-channel-'));
-    const channel = new PeerChannel('origin-identity', dataDir);
+    const { channel, close } = await openPeer('origin-identity');
+    origins.push(close);
     channel.setPeers([{ identity: remote.identity, url: remote.server.url }]);
-    origins.push(async () => { await channel.close(); safeRmSync(dataDir); });
     const peers: Pick<PeerChannel, 'request'> = {
         request: async <T,>(peer: string, type: string, payload: unknown, timeoutMs?: number) => {
             const call = payload as PeerRpcCall;
@@ -139,7 +139,7 @@ describe('remote follow-up through the real remote router', () => {
 
     it('admits a queued follow-up on ChatService.SendMessage with content, mode, model and workspace scope', async () => {
         await addChat(remote, 'chat-queue');
-        const { directory, calls } = directoryFor(remote);
+        const { directory, calls } = await directoryFor(remote);
 
         const result = await directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-queue',
@@ -171,7 +171,7 @@ describe('remote follow-up through the real remote router', () => {
 
     it('refuses a follow-up to a remote that has not identified itself, sending nothing', async () => {
         await addChat(remote, 'chat-anon');
-        const { directory, calls } = directoryFor({ ...remote, identity: '' });
+        const { directory, calls } = await directoryFor({ ...remote, identity: '' });
 
         await expect(directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-anon', content: 'implement',
@@ -183,7 +183,7 @@ describe('remote follow-up through the real remote router', () => {
         await addChat(remote, 'chat-ralph', {
             metadata: { type: 'chat', workspaceId: WORKSPACE, provider: 'copilot', mode: 'ralph' },
         } as never);
-        const { directory } = directoryFor(remote);
+        const { directory } = await directoryFor(remote);
         await expect(directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-ralph', content: 'implement', mode: 'autopilot',
         })).rejects.toMatchObject({ dispatchState: 'rejected', message: expect.stringContaining('mode transition') });
@@ -192,7 +192,7 @@ describe('remote follow-up through the real remote router', () => {
 
     it('carries steer delivery as immediate', async () => {
         await addChat(remote, 'chat-steer');
-        const { directory } = directoryFor(remote);
+        const { directory } = await directoryFor(remote);
 
         await directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-steer', content: 'Steer this', deliveryMode: 'steer',
@@ -209,7 +209,7 @@ describe('remote follow-up through the real remote router', () => {
             metadata: { type: 'chat', workspaceId: WORKSPACE, provider: 'copilot', mode: 'autopilot' },
             activeProviderSession: { provider: 'codex', sessionId: 'codex-session', segmentId: 'codex-segment', firstTurnIndex: 0 },
         } as never);
-        const { directory, calls } = directoryFor(remote);
+        const { directory, calls } = await directoryFor(remote);
         const note = Buffer.from('remote attachment body').toString('base64');
         const input = { serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-busy', mode: 'autopilot' as const, deliveryMode: 'enqueue' as const };
 
@@ -230,7 +230,7 @@ describe('remote follow-up through the real remote router', () => {
 
     it('never sends to a same-id chat in another workspace', async () => {
         await addChat(remote, 'chat-elsewhere', { workspaceId: 'other-workspace' });
-        const { directory, calls } = directoryFor(remote);
+        const { directory, calls } = await directoryFor(remote);
 
         await expect(directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-elsewhere', content: 'Do not send elsewhere',
@@ -242,7 +242,7 @@ describe('remote follow-up through the real remote router', () => {
 
     it('reports a verification timeout at GetChat without sending a follow-up', async () => {
         await addChat(remote, 'chat-timeout');
-        const { directory, calls } = directoryFor(remote, async (path, send) => {
+        const { directory, calls } = await directoryFor(remote, async (path, send) => {
             if (path.endsWith('.ChatService/GetChat')) {throw new Error('no answer in time; the event may or may not have been handled');}
             return send();
         });
@@ -257,7 +257,7 @@ describe('remote follow-up through the real remote router', () => {
     it('reports a definite refusal from the real handler as rejected, with nothing admitted', async () => {
         // A stopped chat with no saved session: the message handler answers 409.
         await addChat(remote, 'chat-stopped', { status: 'cancelled', sdkSessionId: undefined });
-        const { directory, calls } = directoryFor(remote);
+        const { directory, calls } = await directoryFor(remote);
 
         const error = await directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-stopped', content: 'Continue',
@@ -274,7 +274,7 @@ describe('remote follow-up through the real remote router', () => {
     it('reports a lost answer after real admission as uncertain and never resends', async () => {
         await addChat(remote, 'chat-lost');
         // The request reaches the real server, which admits it; the answer is lost on the way back.
-        const { directory, calls } = directoryFor(remote, async (path, send) => {
+        const { directory, calls } = await directoryFor(remote, async (path, send) => {
             const answer = await send();
             if (path.endsWith('.ChatService/SendMessage')) {throw new Error('the connection dropped');}
             return answer;
@@ -294,7 +294,7 @@ describe('remote follow-up through the real remote router', () => {
 
     it('reports a server that stops answering as uncertain, not rejected', async () => {
         await addChat(remote, 'chat-down');
-        const { directory } = directoryFor(remote, async (path, send) => {
+        const { directory } = await directoryFor(remote, async (path, send) => {
             if (path.endsWith('.ChatService/SendMessage')) {throw new Error('server origin cannot be reached');}
             return send();
         });
@@ -342,7 +342,7 @@ describe('mixed versions', () => {
 
     it('starts a chat and lists chats over the event channel, with no HTTP call', async () => {
         await addChat(remote, 'chat-listed');
-        const { directory, calls } = directoryFor(remote);
+        const { directory, calls } = await directoryFor(remote);
         const task = { type: 'chat', payload: { kind: 'chat', prompt: 'Start', workspaceId: WORKSPACE, mode: 'ask' } };
         const started = await directory.startRemoteChat({ serverId: CONNECTION, kind: 'queue', body: task });
         expect(started).toMatchObject({ serverIdentity: remote.identity, processId: expect.stringMatching(/^queue_/) });
@@ -370,7 +370,7 @@ describe('remote stop through the real remote router', () => {
 
     it('stops a running remote chat over the event channel', async () => {
         await addChat(remote, 'chat-run', { status: 'running' });
-        const { directory, calls } = directoryFor(remote);
+        const { directory, calls } = await directoryFor(remote);
         const result = await directory.cancelRemoteChat!({ serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-run' });
         expect(result).toMatchObject({ serverIdentity: remote.identity, processId: 'chat-run', outcome: 'stopped' });
         expect(calls.map(call => call.url)).toContain('peer:/coc.v1.ChatService/StopChat');
@@ -379,7 +379,7 @@ describe('remote stop through the real remote router', () => {
 
     it('answers a finished chat without stopping anything', async () => {
         await addChat(remote, 'chat-done');
-        const { directory, calls } = directoryFor(remote);
+        const { directory, calls } = await directoryFor(remote);
         expect(await directory.cancelRemoteChat!({ serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-done' }))
             .toMatchObject({ outcome: 'already-finished', status: 'completed' });
         expect(calls.map(call => call.url)).not.toContain('peer:/coc.v1.ChatService/StopChat');
@@ -390,8 +390,8 @@ describe('remote Auto availability through the real remote router', () => {
     it('is true only when the remote config turns Auto on, matching what CreateChat admits', async () => {
         const on = await startRemote({ autoAgentProviderRouting: true });
         const off = await startRemote({ autoAgentProviderRouting: false });
-        const onDirectory = directoryFor(on);
-        const offDirectory = directoryFor(off);
+        const onDirectory = await directoryFor(on);
+        const offDirectory = await directoryFor(off);
 
         expect(await onDirectory.directory.isRemoteAutoProviderRoutingAvailable!(CONNECTION)).toBe(true);
         expect(await offDirectory.directory.isRemoteAutoProviderRoutingAvailable!(CONNECTION)).toBe(false);
@@ -412,7 +412,7 @@ describe('remote Auto availability through the real remote router', () => {
 
     it('does not report Auto as off when the remote cannot be reached', async () => {
         const remote = await startRemote({ autoAgentProviderRouting: true });
-        const { directory } = directoryFor(remote, async () => { throw new Error(`server ${remote.identity} cannot be reached from here`); });
+        const { directory } = await directoryFor(remote, async () => { throw new Error(`server ${remote.identity} cannot be reached from here`); });
         await expect(directory.isRemoteAutoProviderRoutingAvailable!(CONNECTION)).rejects.toThrow();
     });
 });

@@ -26,9 +26,7 @@ import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, upda
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { registerPeerService } from '../../../src/server/rpc/peer-service';
-import { PeerChannel } from '../../../src/server/peers/peer-channel';
-import { registerThreadStart, THREAD_START, type ThreadStartResult } from '../../../src/server/peers/thread-start';
+import type { PeerChannel } from '../../../src/server/peers/peer-channel';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 import { threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
 import { chatImageId } from '../../helpers/chat-image-id';
@@ -764,30 +762,6 @@ describe('remote project chats', () => {
                 peerThreads,
             });
         }
-
-        it('starts the thread with thread.start over a real channel', async () => {
-            const remoteChannel = new PeerChannel('remote-identity', null);
-            const homeChannel = new PeerChannel('local-identity', null);
-            registerThreadStart(remoteChannel, request => host.create(request));
-            const handler = createRpcHandler(router => registerPeerService(router, remoteChannel));
-            const peerServer = http.createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
-            await new Promise<void>(resolve => peerServer.listen(0, '127.0.0.1', resolve));
-            try {
-                homeChannel.setPeers([{ identity: 'remote-identity', url: `http://127.0.0.1:${(peerServer.address() as { port: number }).port}` }]);
-                const viaChannel = overChannel({
-                    start: async (identity, body) => (await homeChannel.request<ThreadStartResult>(identity, THREAD_START, body))?.sandbox,
-                });
-                const created = await viaChannel.start(groupId, { content: 'Fix the login bug', provider: 'claude' });
-                const sandbox = (await host.get(created.sandboxId))!;
-                expect(sandbox.origin).toEqual({ server: 'local-identity', project: groupId, label: serverMachineName() });
-                await settle(created.sandboxId);
-                expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ content: 'Fix the login bug', provider: 'claude' });
-            } finally {
-                await remoteChannel.close();
-                await homeChannel.close();
-                await new Promise<void>(resolve => { peerServer.closeAllConnections(); peerServer.close(() => resolve()); });
-            }
-        });
 
         it.each([
             ['has no event channel', { start: async () => { throw new Error('the peer has no event channel (older CoC)'); } }],

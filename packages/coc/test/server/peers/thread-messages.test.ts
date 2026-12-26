@@ -3,12 +3,10 @@
  * remote sandbox to its project chat over a real channel.
  */
 
-import * as http from 'http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerPeerService } from '../../../src/server/rpc/peer-service';
-import { PeerChannel, type PeerEventIn } from '../../../src/server/peers/peer-channel';
+import type { PeerEventIn } from '../../../src/server/peers/peer-channel';
 import { handleThreadMessage, registerThreadMessages, THREAD_MESSAGE, type ThreadMessageDeps, type ThreadMessagePayload } from '../../../src/server/peers/thread-messages';
+import { openPeer } from '../../helpers/peers';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -96,19 +94,15 @@ describe('thread.message', () => {
     });
 
     it('reaches the project chat from a remote that cannot dial home', async () => {
-        const remote = new PeerChannel('arm-id', null);
-        const home = new PeerChannel('home-id', null);
-        cleanups.push(() => remote.close(), () => home.close());
+        const [arm, { channel: home, close }] = await Promise.all([openPeer('arm-id'), openPeer('home-id')]);
+        cleanups.push(arm.close, close);
+        const remote = arm.channel;
         const { d, post } = deps({ channel: home });
         registerThreadMessages(d);
-        const handler = createRpcHandler(router => registerPeerService(router, remote));
-        const server = http.createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
 
         // Queued on the remote before home ever connects.
         remote.send('home-id', THREAD_MESSAGE, { project: 'group-p', sandboxId: 'sb1', target: 'project', content: 'Need a hand', from: { chatId: 'queue_t1' } });
-        home.setPeers([{ identity: 'arm-id', url: `http://127.0.0.1:${(server.address() as { port: number }).port}` }]);
+        home.setPeers([{ identity: 'arm-id', url: arm.url }]);
         const start = Date.now();
         while (post.mock.calls.length === 0) {
             if (Date.now() - start > 10_000) {throw new Error('timed out');}

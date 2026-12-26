@@ -7,9 +7,8 @@
  * manager dedupes.
  */
 
-import type { CreateSandboxRequest, SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxError } from '../sandboxes/sandbox-service';
-import type { PeerChannel } from './peer-channel';
 
 export const THREAD_START = 'thread.start';
 
@@ -26,20 +25,4 @@ export interface ThreadStartResult {
 export function startedSandbox(result: ThreadStartResult | undefined): SandboxInfo | undefined {
     if (result?.refused) throw new SandboxError(result.refused.status, result.refused.message);
     return result?.sandbox;
-}
-
-/** Host side: make the sandbox for the sender, which is always its origin server. */
-export function registerThreadStart(channel: Pick<PeerChannel, 'on'>, start: (request: CreateSandboxRequest) => Promise<SandboxInfo>): void {
-    channel.on<CreateSandboxRequest>(THREAD_START, async event => {
-        const request = event.payload;
-        if (!request || typeof request !== 'object') throw new Error('malformed thread start');
-        // A sandbox made for the sender names the sender as its origin, whatever the payload says.
-        const origin = request.origin ? { ...request.origin, server: event.from } : undefined;
-        try {
-            return { sandbox: await start({ ...request, ...(origin ? { origin } : {}) }) } satisfies ThreadStartResult;
-        } catch (error) {
-            if (!(error instanceof SandboxError)) throw error;
-            return { refused: { status: error.status, message: error.message } } satisfies ThreadStartResult;
-        }
-    });
 }

@@ -1,9 +1,8 @@
 /**
- * This server's end of the server-to-server event channel. The Rust side
- * (`coc-native`, `peer_channel`) keeps the outbox, the order and the retries,
- * and holds the links to peers this server can dial. This class adds the
- * handler registry that features use and the logic behind `PeerService`
- * (`rpc/peer-service.ts`) for peers that dial in.
+ * This server's end of the server-to-server event channel. `coc-server` keeps
+ * the outbox, the links to peers and `PeerService`
+ * (`rust/server/src/peer_links.rs` in coc-native); the handlers that features
+ * register run here, as it asks with the `peer-event` query.
  *
  * Features call `send(peer, type, payload)` to queue an event for another
  * server (named by its server identity), `request(peer, type, payload)` to
@@ -13,24 +12,33 @@
  * in both directions, so two servers paired both ways work the same.
  *
  * Queued events arrive at least once within 24 hours, in send order per
- * peer, and run once: every received event goes through the Rust
- * `receive`, which runs one event per sender at a time and answers a repeat
- * from its record (rules proved in `coc_api_core::peer_delivery`). A crash
- * after a handler finished and before its record was saved runs it again,
- * so a handler must be safe to run twice for one event id.
+ * peer, and run once: a repeat is answered from the record of its first run
+ * (rules proved in `coc_api_core::peer_delivery`). A crash after a handler
+ * finished and before its record was saved runs it again, so a handler must
+ * be safe to run twice for one event id.
  */
-
 import { randomUUID } from 'crypto';
-import * as path from 'path';
+import { fromJsonString, toJsonString, type DescMessage, type MessageShape } from '@bufbuild/protobuf';
+import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
+import { codeFromString } from '@connectrpc/connect/protocol-connect';
 import {
-    openNativePeerChannel,
-    type NativeDeadPeerEvent,
-    type NativePeer,
-    type NativePeerEvent,
-    type NativePeerInbound,
-    type NativePeerLink,
-} from '@plusplusoneplusplus/coc-native';
-import { PeerHandlers, parsePeerJson as parse } from './peer-handlers';
+    PeerServiceAckRequestSchema, PeerServiceAckResponseSchema, PeerServiceAnswerRequestSchema, PeerServiceAnswerResponseSchema,
+    PeerServiceDeliverRequestSchema, PeerServiceDeliverResponseSchema, PeerServiceFetchRequestSchema, PeerServiceFetchResponseSchema,
+    PeerServicePutRequestSchema, PeerServicePutResponseSchema, PeerServiceStreamRequestSchema, PeerServiceStreamResponseSchema,
+    PeerService, type PeerServiceStreamResponse,
+} from '@plusplusoneplusplus/coc-api';
+import { internalChannel, type InternalChannelClient, type NativeDeadPeerEvent, type NativePeer, type NativePeerLink } from '@plusplusoneplusplus/coc-native';
+
+import type { FrontRegistration } from '../front-events';
+import { getServerLogger } from '../logging/server-logger';
+import { PeerHandlers, parsePeerJson, type ReceivedPeerEvent } from './peer-handlers';
+
+const STORE = 'peer_channel';
+
+/** How long `status()` answers from what it last heard. */
+const STATUS_FRESH_MS = 1_000;
+/** Beyond a request's own time limit, for the trip to `coc-server`. */
+const CALL_MARGIN_MS = 5_000;
 
 /** A received event as a handler sees it. */
 export interface PeerEventIn<T = unknown> {
@@ -62,91 +70,26 @@ export interface SharedData<M = unknown> {
 /** Handles one event type. A thrown error leaves the event to be sent again. */
 export type PeerHandler<T = unknown> = (event: PeerEventIn<T>) => Promise<unknown> | unknown;
 
-/** One delivered event's outcome, as `PeerService.Deliver` answers it. */
-export interface PeerDeliverResult {
-    id: string;
-    accepted: boolean;
-    resultJson: string;
-    error: string;
-}
-
-/** The Rust end this class drives (the napi `NativePeerChannel`). */
-export interface PeerChannelNative {
-    complete(token: number, result?: string | null, error?: string | null): void;
-    send(peer: string, type: string, payloadJson: string, coalesceKey?: string | null, id?: string | null): Promise<string>;
-    request(peer: string, type: string, payloadJson: string, timeoutMs: number): Promise<string | null>;
-    setPeers(peers: NativePeer[]): void;
-    readonly epoch: string;
-    dials(peer: string): boolean;
-    streamCarriesEvents(peer: string): boolean;
-    receive(sender: string, event: NativePeerEvent): Promise<string | null>;
-    pending(peer: string, afterSeq: number, epoch: string, limit: number): Promise<NativePeerEvent[]>;
-    share(peer: string, path: string, dataType: string, metaJson: string): Promise<string>;
-    fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null>;
-    putChunk(from: string, id: string, offset: number, chunk: Buffer): Promise<{ next: number; done: boolean; known: boolean }>;
-    addressed(to: string): void;
-    ack(peer: string, upToSeq: number): Promise<void>;
-    dead(limit: number): Promise<NativeDeadPeerEvent[]>;
-    status(): NativePeerLink[];
-    close(): Promise<void>;
-}
-
-/** How often a stream with nothing to send beats. */
-export const PEER_STREAM_HEARTBEAT_MS = 15_000;
-
-/** What a stream this server serves sends: a beat, a queued event, or a request. */
-export type PeerStreamItem = { heartbeat: true } | { event: NativePeerEvent } | { request: NativePeerEvent };
-
-/** A request's outcome, as `PeerService.Answer` brings it back. */
-export interface PeerAnswer {
-    id: string;
-    accepted: boolean;
-    resultJson: string;
-    error: string;
-}
-
-interface WaitingRequest {
-    peer: string;
-    resolve: (answer: PeerAnswer) => void;
-}
-const STREAM_BATCH = 100;
-
-function errorText(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
-}
+type Channel = Pick<InternalChannelClient, 'call' | 'stream'>;
 
 export class PeerChannel {
     private readonly handlers = new PeerHandlers();
-    /** Open streams waiting for events, by peer. */
-    private readonly wakers = new Map<string, Set<() => void>>();
-    /** Open streams by peer: how many, how many take requests, and requests waiting to go out on them. */
-    private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[]; version: number }>();
-    /** Requests sent on a stream, by id, until their answer comes. */
-    private readonly answers = new Map<string, WaitingRequest>();
-    private native!: PeerChannelNative;
-    private sending: Promise<unknown> = Promise.resolve();
-    private closing?: Promise<void>;
+    /** Calls that change the channel, in the order they were made; `open` first. */
+    private told: Promise<unknown> = Promise.resolve();
+    private links: NativePeerLink[] = [];
+    private askedAt = 0;
 
-    /** `native` is for tests; the server opens the Rust end at `<dataDir>/peer-channel.db`. */
-    /** Events being handled for `PeerService.Deliver` (`sender\0id`). */
-    private readonly dialedIn = new Set<string>();
+    public constructor(public readonly identity: string, private readonly dataDir: string, private readonly channel: Channel = internalChannel()) {}
 
-    public constructor(public readonly identity: string, dataDir: string | null, native?: (onEvent: (inbound: NativePeerInbound) => void, onGivenUp: (events: NativeDeadPeerEvent[]) => void) => PeerChannelNative) {
-        const onEvent = (inbound: NativePeerInbound) => { void this.onNativeEvent(inbound); };
-        const onGivenUp = (events: NativeDeadPeerEvent[]) => {
-            for (const e of events) {void this.handlers.givenUp(e);}
-        };
-        this.native = native
-            ? native(onEvent, onGivenUp)
-            : openNativePeerChannel(dataDir === null ? null : path.join(dataDir, 'peer-channel.db'), identity, onEvent, onGivenUp) as unknown as PeerChannelNative;
+    /** Has `coc-server` open the channel; everything else waits for it. */
+    public open(): Promise<void> {
+        return this.tell('open', { identity: this.identity, dataDir: this.dataDir }) as Promise<void>;
     }
 
-    /** Handle `type`; one handler per type. */
     public on<T>(type: string, handler: PeerHandler<T>): void {
         this.handlers.on(type, handler);
     }
 
-    /** Called for each event of `type` this server gave up delivering, after 24 hours; one listener per type. */
     public onGivenUp(type: string, listener: (event: NativeDeadPeerEvent) => Promise<void> | void): void {
         this.handlers.onGivenUp(type, listener);
     }
@@ -160,15 +103,8 @@ export class PeerChannel {
      * sends once.
      */
     public async send(peer: string, type: string, payload: unknown, options: { coalesceKey?: string; id?: string } = {}): Promise<string> {
-        if (this.closing) {throw new Error('the event channel is closed');}
-        const json = JSON.stringify(payload ?? null);
-        const sent = this.sending.then(() => this.native.send(peer, type, json, options.coalesceKey ?? null, options.id ?? null));
-        // Keep send order even when workers run concurrently. The caller still
-        // receives the original rejection; a failed send does not stop the next.
-        this.sending = sent.catch(() => undefined);
-        const id = await sent;
-        this.wake(peer);
-        return id;
+        const body = { peer, type, payloadJson: JSON.stringify(payload ?? null), coalesceKey: options.coalesceKey ?? '', id: options.id ?? randomUUID() };
+        return await this.tell('send', body) as string;
     }
 
     /**
@@ -181,228 +117,133 @@ export class PeerChannel {
      * RPC requests, which may run again.
      */
     public async request<T = unknown>(peer: string, type: string, payload: unknown, timeoutMs = 30_000): Promise<T | undefined> {
-        await this.sending;
-        const payloadJson = JSON.stringify(payload ?? null);
-        let result: string | null | undefined;
-        if (this.native.dials(peer)) {
-            result = await this.native.request(peer, type, payloadJson, timeoutMs);
-        } else {
-            result = await this.requestOnStream(peer, type, payloadJson, timeoutMs);
-        }
-        return (result === null || result === undefined ? undefined : parse(result)) as T | undefined;
-    }
-
-    private requestOnStream(peer: string, type: string, payloadJson: string, timeoutMs: number): Promise<string | undefined> {
-        const stream = this.streams.get(peer);
-        if (!stream || stream.open === 0) {
-            return Promise.reject(new Error(`server ${peer} cannot be reached from here and has no connection open to this server`));
-        }
-        if (stream.answering === 0) {
-            return Promise.reject(new Error(`server ${peer} runs an older CoC that cannot take requests from this server. Update CoC on ${peer}.`));
-        }
-        const id = randomUUID();
-        const event: NativePeerEvent = { id, type, payloadJson, from: this.identity, createdAt: new Date().toISOString(), seq: 0, epoch: '' };
-        return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => {
-                this.answers.delete(id);
-                stream.requests = stream.requests.filter(r => r.id !== id);
-                reject(new Error('no answer in time; the request may or may not have been handled'));
-            }, timeoutMs);
-            this.answers.set(id, {
-                peer,
-                resolve: answer => {
-                    clearTimeout(timer);
-                    this.answers.delete(id);
-                    if (answer.accepted) {resolve(answer.resultJson || undefined);}
-                    else {reject(new Error(answer.error || 'the peer did not handle the request'));}
-                },
-            });
-            stream.requests.push(event);
-            this.wake(peer);
-        });
-    }
-
-    /** `PeerService.Answer`: `from`'s answer to a request sent on its stream. */
-    public answer(from: string, answer: PeerAnswer): void {
-        const waiting = this.answers.get(answer.id);
-        // Only the peer the request went to may answer it.
-        if (waiting && waiting.peer === from) {waiting.resolve(answer);}
+        await this.told.catch(() => undefined);
+        const body = { peer, type, payloadJson: JSON.stringify(payload ?? null), timeoutMs };
+        const answer = await this.channel.call<{ result?: string | null; error?: string }>(STORE, 'request', body, timeoutMs + CALL_MARGIN_MS);
+        if (typeof answer.error === 'string') {throw new Error(answer.error);}
+        return (answer.result === null || answer.result === undefined ? undefined : parsePeerJson(answer.result)) as T | undefined;
     }
 
     /**
      * Share the file at `filePath` with `peer` as data of `type` (events carry
-     * at most 256 KB). The file is copied first. On the peer, the handler for
+     * at most 256 KB). `coc-server` copies the file first, so it must be able to read it. On the peer, the handler for
      * `type` runs once with a {@link SharedData} payload when all of it is
      * there and its hash checks out. Returns the data's id.
      */
     public async share(peer: string, filePath: string, type: string, meta: unknown = null): Promise<string> {
-        const id = await this.native.share(peer, filePath, type, JSON.stringify(meta ?? null));
-        this.wake(peer);
-        return id;
+        return await this.tell('share', { peer, path: filePath, type, metaJson: JSON.stringify(meta ?? null) }) as string;
     }
 
-    /** `PeerService.Fetch`: a piece of data shared with `peer`; `null` when it is gone. */
-    public fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null> {
-        return this.native.fetchChunk(peer, id, offset);
-    }
-
-    /** `PeerService.Put`: a piece of data `from` shares with this server. */
-    public putChunk(from: string, id: string, offset: number, chunk: Uint8Array): Promise<{ next: number; done: boolean; known: boolean }> {
-        return this.native.putChunk(from, id, offset, Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
-    }
-
-    /** The peers this server can dial (identity and base URL). */
     public setPeers(peers: NativePeer[]): void {
-        this.native.setPeers(peers);
-    }
-
-    public status(): NativePeerLink[] {
-        return this.native.status();
-    }
-
-    public dead(limit = 50): Promise<NativeDeadPeerEvent[]> {
-        return this.native.dead(limit);
-    }
-
-    /**
-     * Stops the channel. Streams it serves end at once, so a peer holding one
-     * dials again (and finds whoever answers now) instead of waiting for a
-     * heartbeat that never comes.
-     */
-    public close(): Promise<void> {
-        this.closing ??= this.sending.then(() => this.native.close());
-        for (const wakers of this.wakers.values()) {for (const wake of [...wakers]) {wake();}}
-        return this.closing;
-    }
-
-    private async onNativeEvent(inbound: NativePeerInbound): Promise<void> {
-        try {
-            const { sender, event } = inbound;
-            const result = await this.handlers.dispatch(sender, event, this.dialedIn.has(`${sender}\0${event.id}`));
-            this.native.complete(inbound.token, result ?? null, null);
-        } catch (error) {
-            this.native.complete(inbound.token, null, errorText(error));
-        }
-    }
-
-    /**
-     * `PeerService.Deliver`: handle `from`'s events in order. A repeat is
-     * answered from the record of its first run. After a failure the rest
-     * are not accepted, so the sender keeps them in order.
-     */
-    public async deliver(from: string, events: NativePeerEvent[]): Promise<PeerDeliverResult[]> {
-        const results: PeerDeliverResult[] = [];
-        let blocked = false;
-        for (const event of events) {
-            if (blocked) {
-                results.push({ id: event.id, accepted: false, resultJson: '', error: 'waiting for an earlier event' });
-                continue;
-            }
-            const key = `${from}\0${event.id}`;
-            this.dialedIn.add(key);
-            try {
-                const result = await this.native.receive(from, event);
-                results.push({ id: event.id, accepted: true, resultJson: result ?? '', error: '' });
-            } catch (error) {
-                blocked = true;
-                results.push({ id: event.id, accepted: false, resultJson: '', error: errorText(error) || 'the handler failed' });
-            } finally {
-                this.dialedIn.delete(key);
-            }
-        }
-        return results;
-    }
-
-    /**
-     * `PeerService.Stream`: requests for `peer` as they come, and the events
-     * queued for it after `afterSeq` of `epoch` (none while this server
-     * delivers them itself), with a heartbeat first and whenever nothing was
-     * sent for `heartbeatMs`. Ends when `signal` aborts or the channel closes.
-     */
-    public async *stream(peer: string, afterSeq: number, epoch: string, signal: AbortSignal, options: { acceptsRequests?: boolean; heartbeatMs?: number } = {}): AsyncGenerator<PeerStreamItem> {
-        const heartbeatMs = options.heartbeatMs ?? PEER_STREAM_HEARTBEAT_MS;
-        const answering = options.acceptsRequests ? 1 : 0;
-        let entry = this.streams.get(peer);
-        if (!entry) {this.streams.set(peer, entry = { open: 0, answering: 0, requests: [], version: 0 });}
-        entry.open += 1;
-        entry.answering += answering;
-        let cursor = afterSeq;
-        let cursorEpoch = epoch;
-        try {
-            if (this.closing) {return;}
-            yield { heartbeat: true };
-            while (!signal.aborted && !this.closing) {
-                let sent = false;
-                while (answering && entry.requests.length > 0) {
-                    yield { request: entry.requests.shift()! };
-                    sent = true;
-                }
-                const version = entry.version;
-                await this.sending;
-                const batch = await this.native.pending(peer, cursor, cursorEpoch, STREAM_BATCH);
-                if (this.closing) {break;}
-                for (const event of batch) {
-                    cursor = Math.max(cursor, event.seq);
-                    cursorEpoch = event.epoch;
-                    yield { event };
-                    sent = true;
-                }
-                if (batch.length === STREAM_BATCH || (answering && entry.requests.length > 0) || entry.version !== version) {continue;}
-                const woken = await this.waitForEvents(peer, signal, heartbeatMs);
-                if (!woken && !sent && !signal.aborted && !this.closing) {yield { heartbeat: true };}
-            }
-        } finally {
-            entry.open -= 1;
-            entry.answering -= answering;
-            if (entry.open === 0) {
-                this.streams.delete(peer);
-                // Requests that never went out fail now rather than at their timeout.
-                for (const request of entry.requests) {
-                    this.answers.get(request.id)?.resolve({ id: request.id, accepted: false, resultJson: '', error: `server ${peer} disconnected before the request was sent` });
-                }
-            }
-        }
-    }
-
-    /**
-     * Throws when a call names another server's identity in `to` (a different
-     * server now answers at the caller's address for it); nothing in such a
-     * call may be applied. An empty `to`, from a server before it, is accepted.
-     */
-    public addressed(to: string): void {
-        this.native.addressed(to);
-    }
-
-    /** `PeerService.Ack`. */
-    public ack(peer: string, upToSeq: number): Promise<void> {
-        return this.native.ack(peer, upToSeq);
-    }
-
-    private wake(peer: string): void {
-        const stream = this.streams.get(peer);
-        if (stream) {stream.version += 1;}
-        const wakers = this.wakers.get(peer);
-        if (!wakers) {return;}
-        for (const wake of [...wakers]) {wake();}
-    }
-
-    /** True when an event for `peer` was queued; false after `ms` or an abort. */
-    private waitForEvents(peer: string, signal: AbortSignal, ms: number): Promise<boolean> {
-        return new Promise(resolve => {
-            let wakers = this.wakers.get(peer);
-            if (!wakers) {this.wakers.set(peer, wakers = new Set());}
-            const done = (woken: boolean) => {
-                clearTimeout(timer);
-                signal.removeEventListener('abort', onAbort);
-                wakers!.delete(onWake);
-                if (wakers!.size === 0) {this.wakers.delete(peer);}
-                resolve(woken);
-            };
-            const onWake = () => done(true);
-            const onAbort = () => done(false);
-            const timer = setTimeout(() => done(false), ms);
-            wakers.add(onWake);
-            signal.addEventListener('abort', onAbort, { once: true });
+        this.tell('set-peers', { peers }).catch(error => {
+            getServerLogger().child({ component: 'peer-channel' }).error({ err: error }, 'coc-server did not take the peers to dial');
         });
     }
+
+    /** The links as last heard; asks again when that is over a second old. */
+    public status(): NativePeerLink[] {
+        const now = Date.now();
+        if (now - this.askedAt >= STATUS_FRESH_MS) {
+            this.askedAt = now;
+            this.told.catch(() => undefined)
+                .then(() => this.channel.call<NativePeerLink[]>(STORE, 'status'))
+                .then(links => { this.links = links; })
+                .catch(error => { getServerLogger().child({ component: 'peer-channel' }).warn({ error: (error as Error).message }, 'coc-server did not say how the peer links are'); });
+        }
+        return [...this.links];
+    }
+
+    /** Events given up on, oldest first. */
+    public dead(limit = 50): Promise<NativeDeadPeerEvent[]> {
+        return this.channel.call<NativeDeadPeerEvent[]>(STORE, 'dead', { limit });
+    }
+
+    /** `coc-server` closes the channel when it stops. */
+    public async close(): Promise<void> { await this.told; }
+
+    private tell(op: string, body: object): Promise<unknown> {
+        const answer = this.told.catch(() => undefined).then(() => this.channel.call(STORE, op, body));
+        this.told = answer.catch(() => undefined);
+        return answer;
+    }
+
+    /** `peer-event`: run a received event's handler. */
+    public async received(body: Record<string, unknown>): Promise<{ result: string | null } | { failed: string } | undefined> {
+        const event = body.event as ReceivedPeerEvent | undefined;
+        if (typeof body.sender !== 'string' || !event || typeof event.type !== 'string' || typeof event.id !== 'string') {return undefined;}
+        try {
+            return { result: await this.handlers.dispatch(body.sender, event, body.dialedIn === true) ?? null };
+        } catch (error) {
+            return { failed: (error instanceof Error ? error.message : String(error)) || 'the handler failed' };
+        }
+    }
+
+    /** `peer-given-up`: the events `coc-server` gave up delivering, as JSON text. */
+    public async givenUp(events: string): Promise<void> {
+        for (const event of JSON.parse(events) as NativeDeadPeerEvent[]) {await this.handlers.givenUp(event);}
+    }
 }
+
+/** What `coc-server`'s peer channel asks of this server. */
+export function peerChannelFrontRegistration({ peerChannel }: { peerChannel: PeerChannel }): FrontRegistration {
+    return {
+        queries: {
+            /** Run the handler of a received event: `{result}` (JSON text or null) or `{failed}`. */
+            'peer-event': body => peerChannel.received(body),
+        },
+        events: {
+            'peer-given-up': { fields: ['events'], handle: ({ events }) => peerChannel.givenUp(events) },
+        },
+    };
+}
+
+type Refused = { error: { code: string; message: string } };
+
+function refusal(answer: Refused): ConnectError {
+    return new ConnectError(answer.error.message, codeFromString(answer.error.code) ?? Code.Internal);
+}
+
+/**
+ * `PeerService` for callers `coc-server` hands to this process (any but a
+ * plain loopback caller, after this process judged who may call): each call
+ * goes on to `coc-server`, which keeps the channel.
+ */
+export function registerPeerService(router: ConnectRouter, channel: Channel = internalChannel()): void {
+    async function unary<I extends DescMessage, O extends DescMessage>(method: string, input: I, output: O, req: MessageShape<I>): Promise<MessageShape<O>> {
+        const body = { method, request: toJsonString(input, req) };
+        const answer = await channel.call<{ response: string } | Refused>(STORE, 'rpc', body).catch(() => {
+            throw new ConnectError('coc-server did not answer for the event channel', Code.Unavailable);
+        });
+        if ('error' in answer) {throw refusal(answer);}
+        return fromJsonString(output, answer.response, { ignoreUnknownFields: true });
+    }
+    router.service(PeerService, {
+        deliver: req => unary('Deliver', PeerServiceDeliverRequestSchema, PeerServiceDeliverResponseSchema, req),
+        ack: req => unary('Ack', PeerServiceAckRequestSchema, PeerServiceAckResponseSchema, req),
+        answer: req => unary('Answer', PeerServiceAnswerRequestSchema, PeerServiceAnswerResponseSchema, req),
+        fetch: req => unary('Fetch', PeerServiceFetchRequestSchema, PeerServiceFetchResponseSchema, req),
+        put: req => unary('Put', PeerServicePutRequestSchema, PeerServicePutResponseSchema, req),
+        stream: async function* (req, context): AsyncGenerator<PeerServiceStreamResponse> {
+            const lines: PeerServiceStreamResponse[] = [];
+            let failure: ConnectError | undefined;
+            let ended = false;
+            let wake: (() => void) | undefined;
+            const body = { request: toJsonString(PeerServiceStreamRequestSchema, req) };
+            channel.stream(STORE, 'rpc-stream', body, line => {
+                const item = line as { message: string } | Refused;
+                if ('error' in item) {failure = refusal(item);}
+                else {lines.push(fromJsonString(PeerServiceStreamResponseSchema, item.message, { ignoreUnknownFields: true }));}
+                wake?.();
+            }, context.signal).catch(() => {
+                failure ??= new ConnectError('coc-server did not keep the event stream open', Code.Unavailable);
+            }).finally(() => { ended = true; wake?.(); });
+            while (!ended || lines.length > 0) {
+                if (lines.length === 0) {await new Promise<void>(resolve => { wake = resolve; });}
+                wake = undefined;
+                yield* lines.splice(0);
+            }
+            if (failure && !context.signal.aborted) {throw failure;}
+        },
+    });
+}
+

@@ -14,11 +14,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { DelegatedJob, DelegatedJobResult, NativeDeadPeerEvent } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
-import { PeerChannel } from '../../../src/server/peers/peer-channel';
 import { createProjectMessages, PROJECT_MESSAGE, PROJECT_MESSAGE_RESULT, type ProjectMessageDeps } from '../../../src/server/peers/project-messages';
 import { ReviewDeliveryRejectedError } from '../../../src/server/processes/process-message-delivery-service';
-import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import { openPeer, registerOlderPeer } from '../../helpers/peers';
 import { tcpHop } from '../../helpers/tcp-hop';
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -36,11 +35,13 @@ afterEach(async () => {
 describe('messages between projects on two servers', () => {
     let tmp: string;
     let hop: Awaited<ReturnType<typeof tcpHop>>;
-    let home: ReturnType<typeof openServer>;
-    let arm: ReturnType<typeof openServer>;
+    let home: Awaited<ReturnType<typeof openServer>>;
+    let arm: Awaited<ReturnType<typeof openServer>>;
     /** What reached arm's project chat, by receipt, as its chat store would keep it. */
     let posted: Map<string, string>;
     let armOver: Partial<ProjectMessageDeps>;
+    /** Who answers at arm's address in its place. */
+    let armUrl: string | undefined;
     const parent = { workspaceId: 'group-home', processId: 'home-chat' };
 
     beforeEach(async () => {
@@ -48,25 +49,22 @@ describe('messages between projects on two servers', () => {
         cleanups.push(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
         posted = new Map();
         armOver = {};
-        arm = openArm();
-        // Looks `arm` up per request, so a restarted one answers on the same address.
-        const server = http.createServer((req, res) => {
-            if (!arm.rpc(req, res)) { res.writeHead(404); res.end(); }
-        });
-        await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
-        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
-        hop = await tcpHop(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+        armUrl = undefined;
+        arm = await openArm();
+        // Looks `arm` up per connection, so a restarted one answers on the same address.
+        hop = await tcpHop(() => armUrl ?? arm.url);
         cleanups.push(() => hop.close());
-        home = openHome();
+        home = await openHome();
     });
 
-    function openServer(name: string, project: string, over: Partial<ProjectMessageDeps>) {
+    async function openServer(name: string, project: string, over: Partial<ProjectMessageDeps>) {
         const dataDir = path.join(tmp, name);
         fs.mkdirSync(dataDir, { recursive: true });
         own(dataDir, name === 'home' ? HOME : ARM);
         const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         const jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
-        const channel = new PeerChannel(jobs.serverIdentity, dataDir);
+        const peer = await openPeer(jobs.serverIdentity, dataDir);
+        const { channel } = peer;
         const messages = createProjectMessages({
             channel, jobs, ready: Promise.resolve(),
             store: { getWorkspaces: async () => [{ id: project }] as never },
@@ -80,20 +78,19 @@ describe('messages between projects on two servers', () => {
         const close = async () => {
             if (!open) return;
             open = false;
-            await channel.close();
+            await peer.close();
             store.close();
         };
         cleanups.push(close);
-        const rpc = createRpcHandler(router => registerPeerService(router, channel));
-        return { jobs, channel, rpc, close, send: messages.send, reply: messages.reply, rows: () => jobs.list(project) };
+        return { jobs, channel, url: peer.url, close, send: messages.send, reply: messages.reply, rows: () => jobs.list(project) };
     }
 
     const openArm = () => openServer('arm', 'group-arm', armOver);
     /** `results`: every reply handed to home's chat, as often as it is handed over. */
     const results: DelegatedJob[] = [];
-    function openHome() {
+    async function openHome() {
         results.length = 0;
-        const server = openServer('home', 'group-home', { onResult: async job => { results.push(job); } });
+        const server = await openServer('home', 'group-home', { onResult: async job => { results.push(job); } });
         server.channel.setPeers([{ identity: ARM, url: hop.url }]);
         return server;
     }
@@ -140,8 +137,8 @@ describe('messages between projects on two servers', () => {
         expect(posted.size).toBe(0);
         await home.close();
         await arm.close();
-        arm = openArm();
-        home = openHome();
+        arm = await openArm();
+        home = await openHome();
         await hop.restore();
         await until(() => expect(arm.rows()).toHaveLength(1));
 
@@ -149,8 +146,8 @@ describe('messages between projects on two servers', () => {
         await reply(finishTurn());
         await arm.close();
         await home.close();
-        home = openHome();
-        arm = openArm();
+        home = await openHome();
+        arm = await openArm();
         expect(results).toEqual([]);
         await hop.restore();
         await until(() => expect(results).toHaveLength(1));
@@ -166,7 +163,7 @@ describe('messages between projects on two servers', () => {
             if (!stopped) { stopped = true; throw new Error('stopped'); }
         } };
         await arm.close();
-        arm = openArm();
+        arm = await openArm();
         await send();
         await until(() => expect(arm.rows()).toHaveLength(1));
         expect(posted.size).toBe(1);
@@ -174,9 +171,11 @@ describe('messages between projects on two servers', () => {
 
     it('says to update a server that is too old, and sends nothing', async () => {
         await arm.close();
-        const old = new PeerChannel(ARM, null);
-        cleanups.push(() => old.close());
-        arm = { ...arm, rpc: createRpcHandler(router => registerPeerService(router, old)) };
+        const older = createRpcHandler(registerOlderPeer);
+        const server = http.createServer((req, res) => { older(req, res); });
+        await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
+        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+        armUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
         await expect(send()).rejects.toMatchObject({
             dispatchState: 'not-started',
             message: '"Arm box" runs an older CoC that cannot take messages from other projects. Update CoC on "Arm box", then send the message again. Nothing was sent.',
@@ -197,7 +196,7 @@ describe('messages between projects on two servers', () => {
         // Home holds its stream open at arm when arm restarts: the reply comes on the new one.
         await until(() => expect(home.channel.status()).toMatchObject([{ peer: ARM, connected: true }]));
         await arm.close();
-        arm = openArm();
+        arm = await openArm();
         await send();
         await until(() => expect(results).toHaveLength(1));
         expect(results[0].terminal!.result).toMatchObject({ outcome: 'failed', reason: 'The chat is archived.' });
@@ -206,13 +205,9 @@ describe('messages between projects on two servers', () => {
 
     it('takes a reply only from the server that got the message, and fails one it cannot read', async () => {
         const { jobId } = await send();
-        const eve = new PeerChannel('eve-id', null);
-        cleanups.push(() => eve.close());
-        const server = http.createServer((req, res) => { eveRpc(req, res); });
-        const eveRpc = createRpcHandler(router => registerPeerService(router, eve));
-        await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
-        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
-        home.channel.setPeers([{ identity: ARM, url: hop.url }, { identity: 'eve-id', url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }]);
+        const { channel: eve, url, close } = await openPeer('eve-id');
+        cleanups.push(close);
+        home.channel.setPeers([{ identity: ARM, url: hop.url }, { identity: 'eve-id', url }]);
         const result = { terminalEventId: 'x', outcome: 'completed', summary: 'Forged', links: [] };
         const seen = new Promise<void>(resolve => { home.channel.on('told', () => resolve()); });
         await eve.send(HOME, PROJECT_MESSAGE_RESULT, { workspaceId: 'group-home', jobId, result });
