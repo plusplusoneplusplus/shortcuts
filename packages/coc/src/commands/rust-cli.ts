@@ -1,7 +1,7 @@
 /**
  * `coc` commands answered by coc-server (`rust/server/src/command_line.rs`).
  *
- * `COC_CLI_OWNER=server` turns it on; anything else runs the command here. The
+ * `COC_CLI_OWNER=node` runs the command here instead. The
  * entry point (index.ts) sends the command on before the CLI loads: same
  * arguments, same terminal, and the exit code comes back.
  * There is no fallback: without a coc-server binary the command fails.
@@ -15,7 +15,7 @@ import * as path from 'path';
 // The subpath, not the package index: the index loads the native addon.
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native/coc-server';
 import { readCocVersion } from '../server/core/build-metadata';
-import { CLI_OWNER_ENV, rustCliIsOn } from '../cli-owner';
+import { rustCliIsOn } from '../cli-owner';
 import { signalExitCode } from './serve-front';
 
 function isOnlyInRust(argv: readonly string[]): boolean {
@@ -85,12 +85,12 @@ export function runRustCli(options: RustCliOptions = {}): Promise<number> {
     const log = options.log ?? (line => process.stderr.write(`${line}\n`));
     const start = options.start ?? ((binary, args, childEnv) => spawn(binary, args, { env: childEnv, stdio: 'inherit' }));
     const cannotStart = (reason: string): number => {
-        log(`coc: coc-server can't start: ${reason}. Rebuild it on this machine (\`npm run build:native -w packages/coc-native\`)${rustCliIsOn(env) ? `, or remove ${CLI_OWNER_ENV}` : ''}.`);
+        log(`coc: coc-server can't start: ${reason}. Rebuild it on this machine (\`npm run build:native -w packages/coc-native\`).`);
         return 1;
     };
     const binary = findCocServerBinary(env);
     if (!binary) {
-        return Promise.resolve(cannotStart(`${rustCliIsOn(env) ? `${CLI_OWNER_ENV}=server but ` : ''}no coc-server binary was found (or set COC_SERVER_BIN)`));
+        return Promise.resolve(cannotStart('no coc-server binary was found (or set COC_SERVER_BIN)'));
     }
     const args = rustCliArgs((options.argv ?? process.argv).slice(2), scriptPlace());
     return new Promise(resolve => {

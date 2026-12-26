@@ -54,7 +54,7 @@ renameSync(${JSON.stringify(`${found}.new`)}, ${JSON.stringify(found)});
 setInterval(() => {}, 1000);
 `);
     const server = spawn(binary, ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
-        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...defaultsInNode(), ...env },
+        stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, COC_SERVER_WITHOUT_NODE: '0', ...defaultsInNode(), ...env },
     });
     let [stderr, url] = ['', undefined as string | undefined];
     server.stderr.on('data', (chunk: Buffer) => {

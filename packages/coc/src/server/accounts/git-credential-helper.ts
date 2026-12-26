@@ -8,7 +8,7 @@
  *   credential.https://<host>.helper       = !<node> <coc> git-credential --data-dir <dir>
  *   credential.https://<host>.useHttpPath  = true
  *
- * (with `COC_CLI_OWNER=server`: `!<coc-server> coc -- git-credential ...`)
+ * (unless `COC_CLI_OWNER=node`: `!<coc-server> coc -- git-credential ...`)
  * for each host with a connected GitHub account. The environment holds no
  * token: `coc git-credential get` answers Git with the account the resolver
  * picks for that repository when Git asks (repo > project > owner rule > host

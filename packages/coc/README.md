@@ -37,7 +37,7 @@ The data directory (default `~/.coc`) holds `processes.db` (SQLite process store
 
 ### Chats in a Postgres database
 
-The chats can live on any Postgres server, version 16 or newer with the encoding UTF8. This needs a CoC that runs without Node (`COC_SERVER_WITHOUT_NODE=1`), which is still experimental.
+The chats can live on any Postgres server, version 16 or newer with the encoding UTF8. This is still experimental, and needs a CoC that runs without a Node server, as it does by default.
 
 1. Create an empty database and stop CoC.
 2. Run `coc admin move-db` and paste its address, such as `postgres://user:password@host/database`. The copy is compared with the original before CoC starts to use it, and `processes.db.before-postgres` keeps the original.

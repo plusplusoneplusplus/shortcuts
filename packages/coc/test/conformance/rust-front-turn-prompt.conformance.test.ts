@@ -290,7 +290,7 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
         await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
         const info = at('front.json');
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: { ...process.env, ...defaultsInNode(), COC_STORE_OWNER_SQLITE: 'server', FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port) },
+            env: { ...process.env, COC_SERVER_WITHOUT_NODE: '0', ...defaultsInNode(), COC_STORE_OWNER_SQLITE: 'server', FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port) },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
         let stderr = '';

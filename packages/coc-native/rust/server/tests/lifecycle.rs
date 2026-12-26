@@ -70,6 +70,7 @@ impl Front {
         let mut child = Command::new(BIN)
             .envs(home.iter().map(|name| (name, concat!(env!("CARGO_TARGET_TMPDIR"), "/home"))))
             .envs(kept.iter().map(|switch| (switch, "node")))
+            .env("COC_SERVER_WITHOUT_NODE", "0")
             .envs(env.iter().copied())
             .args(["--node", node])
             .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })

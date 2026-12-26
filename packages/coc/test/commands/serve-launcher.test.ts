@@ -109,7 +109,7 @@ describe('runServeLauncher', () => {
         const helper = fakeHelper();
         const pending = runServeLauncher({
             argv: ['node', 'coc.js', 'serve'],
-            env: { COC_SERVER_BIN: path.join(os.tmpdir(), 'no-such-coc-server') },
+            env: { COC_CLI_OWNER: 'node', COC_SERVER_BIN: path.join(os.tmpdir(), 'no-such-coc-server') },
             spawnHelper: () => helper,
         });
         helper.emit('message', { kind: 'coc-serve-front-address', host: undefined, port: undefined });
@@ -120,9 +120,9 @@ describe('runServeLauncher', () => {
     });
 });
 
-describe('coc serve with COC_CLI_OWNER=server', () => {
+describe('coc serve in coc-server', () => {
     const argv = ['node', '/opt/coc/dist/index.js', 'serve', '--port', '5000', '--no-open'];
-    const env = { COC_CLI_OWNER: 'server', COC_SERVER_BIN: process.execPath };
+    const env = { COC_SERVER_BIN: process.execPath };
     /** Start it with a coc-server that ends as `end` says. */
     const launch = (end: (front: ChildProcess, readyFile: string) => void | Promise<void>) => {
         const front = new EventEmitter() as ChildProcess;
@@ -156,6 +156,14 @@ describe('coc serve with COC_CLI_OWNER=server', () => {
         await expect(code).resolves.toBe(75);
         expect(stderr.mock.calls.map(call => String(call[0]))).toEqual([`coc serve: started through coc-server (${process.execPath})\n`]);
         expect(fs.existsSync(path.dirname(file))).toBe(false);
+        stderr.mockRestore();
+    });
+
+    it('ends with 78 and says so when no coc-server binary is found', async () => {
+        const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+        const missing = { COC_SERVER_BIN: path.join(os.tmpdir(), 'no-such-coc-server') };
+        await expect(runServeLauncher({ argv, env: missing })).resolves.toBe(78);
+        expect(String(stderr.mock.calls[0][0])).toContain('no coc-server binary was found');
         stderr.mockRestore();
     });
 
@@ -228,6 +236,7 @@ describe('the launcher process', () => {
         const result = spawnSync(process.execPath, ['--require', hook, path.join(out, 'index.js'), 'serve', '-p', '4999', '--log-level', 'debug'], {
             env: {
                 ...process.env,
+                COC_CLI_OWNER: 'node',
                 COC_SERVE_RUST_FRONT: undefined,
                 COC_SERVER_BIN: process.execPath,
                 COC_FRONT_SECRET: undefined,

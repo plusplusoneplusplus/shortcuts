@@ -6,7 +6,7 @@ The Electron app: it starts or attaches to a CoC server, shows the dashboard, an
 
 `src/server-controller.ts` attaches to a healthy server or starts its own through the bundled `coc-server` front. A server the app started comes back by itself when it exits with code 75 (Restart), with the same switches and port (`restartOnRequest()`); if it cannot, the app shows the error. An attached server is never stopped or restarted by the app. `buildServerEnv()` composes the environment, with bundled agent folders first on the path.
 
-`COC_SERVER_WITHOUT_NODE=1` in the app's environment starts `coc-server` without its Node server (`server-entry.js`). `coc-server` can't read inside `app.asar`, so whatever it reads or starts needs an `asarUnpack` line. `scripts/smoke-packaged-desktop.mjs` starts a packaged app that way, nightly in CI on every system.
+The app starts `coc-server`, which runs a Node server (`server-entry.js`) only with `COC_SERVER_WITHOUT_NODE=0` in the app's environment. `coc-server` can't read inside `app.asar`, so whatever it reads or starts needs an `asarUnpack` line. `scripts/smoke-packaged-desktop.mjs` starts a packaged app, nightly in CI on every system.
 
 ## Browser
 

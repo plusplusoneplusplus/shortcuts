@@ -476,7 +476,7 @@ fn package_version(file: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("{} has no version", file.display()))
 }
 
-const FREEHAND: &str = "this CoC server runs without Node, which Freehand still needs";
+const FREEHAND: &str = "Freehand can't run in this version of CoC. Choose another agent.";
 
 fn label(provider: &str) -> Result<&'static str, String> {
     Ok(match provider {

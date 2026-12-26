@@ -137,7 +137,7 @@ function mockAddresses({ slackApiUrl, telegramMockAddress }: Pick<ServerFixture,
     };
 }
 
-/** The fixture's server for COC_E2E_WITHOUT_NODE: the tests seed its database file from here. */
+/** The fixture's server without Node: the tests seed its database file from here. */
 async function useServerWithoutNode(
     tmpDir: string,
     mocks: Record<string, string>,

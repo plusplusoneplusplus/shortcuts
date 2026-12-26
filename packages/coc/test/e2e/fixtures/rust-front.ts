@@ -1,5 +1,5 @@
 /**
- * The browser tests run as users do: each fixture server gets its own
+ * The browser tests with a Node server (COC_E2E_WITHOUT_NODE=0): each fixture server gets its own
  * coc-server in front of it, which owns what it owns by default, and the page
  * talks to that one. COC_E2E_OWNERS=all gives it every store and service. The server itself stays in the
  * test process, where the tests reach its mock AI, so chat turns stay with Node.

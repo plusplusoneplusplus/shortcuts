@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { runRustCli, rustCliArgs, usesRustCli } from '../../src/commands/rust-cli';
 
 const argv = (...words: string[]) => ['node', 'coc', ...words];
-const on = { COC_CLI_OWNER: 'server' };
+const node = { COC_CLI_OWNER: 'node' };
 
 function child() {
     const process = Object.assign(new EventEmitter(), { kill: vi.fn() });
@@ -16,18 +16,17 @@ function child() {
 }
 
 describe('usesRustCli', () => {
-    it('sends every command but serve, which has its own launcher, and only when switched on', () => {
+    it('sends every command but serve, which has its own launcher, unless the switch says Node', () => {
         for (const words of [['skills', 'list'], ['queue', 'list'], ['admin', 'wipe-data'], ['git-credential', 'get'], ['--help'], []]) {
-            expect(usesRustCli(argv(...words), on)).toBe(true);
-            expect(usesRustCli(argv(...words), {})).toBe(false);
-            expect(usesRustCli(argv(...words), { COC_CLI_OWNER: 'node' })).toBe(false);
+            expect(usesRustCli(argv(...words), {})).toBe(true);
+            expect(usesRustCli(argv(...words), node)).toBe(false);
         }
-        expect(usesRustCli(argv('serve', '--port', '1'), on)).toBe(false);
+        expect(usesRustCli(argv('serve', '--port', '1'), {})).toBe(false);
     });
 
     it('sends admin move-db always: Node has no Postgres', () => {
-        expect(usesRustCli(argv('admin', 'move-db', '--back'), {})).toBe(true);
-        expect(usesRustCli(argv('admin', 'compact-db'), {})).toBe(false);
+        expect(usesRustCli(argv('admin', 'move-db', '--back'), node)).toBe(true);
+        expect(usesRustCli(argv('admin', 'compact-db'), node)).toBe(false);
     });
 });
 
@@ -40,7 +39,7 @@ describe('rustCliArgs', () => {
 });
 
 describe('runRustCli', () => {
-    const env = { ...on, COC_SERVER_BIN: process.execPath };
+    const env = { COC_SERVER_BIN: process.execPath };
 
     it('answers the exit code of coc-server', async () => {
         const started = child();
@@ -65,7 +64,7 @@ describe('runRustCli', () => {
 
     it('fails instead of running the command in Node when coc-server is missing or broken', async () => {
         const log = vi.fn();
-        const missing = { ...on, COC_SERVER_BIN: path.join(os.tmpdir(), 'no-such-coc-server') };
+        const missing = { COC_SERVER_BIN: path.join(os.tmpdir(), 'no-such-coc-server') };
         expect(await runRustCli({ argv: argv('skills', 'list'), env: missing, log })).toBe(1);
         expect(log.mock.calls[0][0]).toContain('no coc-server binary was found');
         const started = child();
