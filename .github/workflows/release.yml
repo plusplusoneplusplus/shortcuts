@@ -6,10 +6,10 @@ name: Release
 # Pre-release tags produce a non-draft GitHub Release marked as pre-release.
 # Stable tags produce a draft GitHub Release.
 #
-# The nightly schedule runs only build-native and server-archive, on main. A tag run can restore
-# Rust caches saved on its own ref or on the default branch, never from an
-# earlier tag, so without these main-saved caches every release compiled the
-# whole dependency tree from scratch on every target.
+# The nightly schedule runs only the native builds and server-archive, on main,
+# so a broken native build shows before a tag. They keep no Rust cache: one
+# saved each night (1 to 2 GB a target) was evicted from the 10 GB cache before
+# the next run every time (no hit on any target, Dec 24 and 25).
 on:
   push:
     tags:
@@ -78,8 +78,17 @@ jobs:
   #
   # Blocking by design: production Notes search cannot start without a current
   # native addon for the target platform.
+  #
+  # The Rust tests, the addons and coc-server build in three jobs per target
+  # (native-rust-tests, native-addon, native-server) that run side by side,
+  # since none needs another's output: one after another they took 85 to 127
+  # minutes (Dec 25 nightly, Windows: tests 41, addon 20, coc-server 38, SDK
+  # addon 16). The addon builds core with its `napi` feature and coc-server
+  # without it, so one compile can't serve both. This job waits for all three,
+  # then runs the N-API boundary tests on the release binaries and uploads them
+  # as one artifact, as before.
   build-native:
-    needs: dependency-security
+    needs: [dependency-security, native-rust-tests, native-addon, native-server]
     runs-on: ${{ matrix.runner }}
     # The linux binary is built inside the image we ship, not on the runner. The
     # addon spawns processes now, and that pulls Rust std's `pidfd_spawnp` and
@@ -90,7 +99,9 @@ jobs:
     # the image and on every distro from 2.36 on, which is what the published
     # prebuilt needs too.
     container: ${{ matrix.container }}
-    strategy:
+    permissions:
+      contents: read
+    strategy: &native-targets
       fail-fast: false
       matrix:
         include:
@@ -111,20 +122,42 @@ jobs:
           submodules: recursive
           ref: ${{ github.event.inputs.tag || github.ref }}
 
-      # Tag runs restore what the nightly main run saved (same job id + key).
-      - uses: ./.github/actions/native-release-build
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
         with:
-          triple: ${{ matrix.triple }}
-          run-tests: 'true'
+          node-version: 24.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the addons
+        uses: actions/download-artifact@v4
+        with:
+          name: native-addon-${{ matrix.triple }}
+          path: packages/coc-native
+
+      - name: Download coc-server and the symbols language server
+        uses: actions/download-artifact@v4
+        with:
+          name: native-server-${{ matrix.triple }}
+          path: packages/coc-native
+
+      # A download drops the executable bit.
+      - name: Mark the binaries executable
+        if: runner.os != 'Windows'
+        shell: bash
+        working-directory: packages/coc-native
+        run: chmod +x coc-server.${{ matrix.triple }} coc-symbols-lsp.${{ matrix.triple }} $(ls skiff.${{ matrix.triple }} 2>/dev/null)
 
       - name: Verify the binaries match the target triple
         shell: bash
         run: |
           test -f "packages/coc-native/coc-native.${{ matrix.triple }}.node"
-          # The auth and messaging SDKs' addon, built by the same command.
+          # The auth and messaging SDKs' addon.
           test -f "packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node"
-          # The stdio symbol language server, built by the same command. A
-          # release missing it leaves C-family navigation with only clangd.
+          # The stdio symbol language server. A release missing it leaves
+          # C-family navigation with only clangd.
           ls "packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}"* >/dev/null
           # coc-server, the Rust front the desktop app starts the server through.
           ls "packages/coc-native/coc-server.${{ matrix.triple }}"* >/dev/null
@@ -156,6 +189,88 @@ jobs:
             packages/coc-native/skiff.${{ matrix.triple }}
           if-no-files-found: error
           retention-days: 7
+
+  # The in-repo Rust suites, on each target. A release waits for them through
+  # build-native.
+  native-rust-tests:
+    needs: dependency-security
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    strategy: *native-targets
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: ./.github/actions/native-release-build
+        with:
+          part: tests
+
+  # The CoC addon, the SDKs' addon and the browser helpers.
+  native-addon:
+    needs: dependency-security
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    strategy: *native-targets
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: ./.github/actions/native-release-build
+        with:
+          part: addon
+
+      - name: Upload the addons
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-addon-${{ matrix.triple }}
+          path: |
+            packages/coc-native/coc-native.${{ matrix.triple }}.node
+            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
+            packages/coc-native/skiff.${{ matrix.triple }}.exe
+            packages/coc-native/skiff.${{ matrix.triple }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # coc-server and the symbols language server, from one cargo command.
+  native-server:
+    needs: dependency-security
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    strategy: *native-targets
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: ./.github/actions/native-release-build
+        with:
+          part: server
+
+      - name: Upload coc-server and the symbols language server
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-server-${{ matrix.triple }}
+          path: |
+            packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
+            packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}.exe
+            packages/coc-native/coc-server.${{ matrix.triple }}
+            packages/coc-native/coc-server.${{ matrix.triple }}.exe
+          if-no-files-found: error
+          retention-days: 1
 
   build-mac:
     needs: [dependency-security, build-native]
