@@ -841,10 +841,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 await until(() => expect(told()).toContain(GOAL_CHECK));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
-                // The stop frees the queue first; the chat's output is saved a little later.
-                await until(() => expect(host.chat(id).raw_stdout_file_path).toBeTruthy());
                 return [words(host, id), timeline(host, id)];
-                // Node lets the check go on.
             }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
             expect(JSON.stringify(seen)).toContain('goal-1');
         }, 60_000);

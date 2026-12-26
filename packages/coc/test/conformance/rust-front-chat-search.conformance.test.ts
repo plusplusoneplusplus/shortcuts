@@ -23,7 +23,7 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
     let store: SqliteProcessStore;
     let project: string;
 
-    const same = <T = Loose>(method: ChatMethod, request: object, byFront = true) => sameAnswer<T>(front.url, method, request, byFront);
+    const same = <T = Loose>(method: ChatMethod, request: object) => sameAnswer<T>(front.url, method, request);
     const search = (request: object) => same<Found>('searchChats', request);
 
     beforeAll(async () => {
@@ -123,7 +123,7 @@ describe.skipIf(why !== undefined)(`Rust front chat search${why ? ` [skipped: ${
         store.getDatabase().exec('DROP TABLE conversation_search');
         for (const node of [false, true]) {
             for (const messagesOnly of [false, true]) {
-                const answer = await oneAnswer(front.url, 'searchChats', { query: 'needle', messagesOnly }, node);
+                const answer = await oneAnswer(front.url, 'searchChats', { query: 'needle', messagesOnly });
                 expect(answer.status).not.toBe(200);
                 expect(JSON.stringify(answer.body)).toContain('conversation_search');
             }

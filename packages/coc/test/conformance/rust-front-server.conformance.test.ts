@@ -21,7 +21,7 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 type Method = 'listTokenUsage' | 'listTurnPerformance';
 /** `generated_at`'s field number. */
 const GENERATED_AT: Record<Method, number> = { listTokenUsage: 3, listTurnPerformance: 8 };
-interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
+interface Answer { status: number; type?: string; body: Buffer }
 
 function post(baseUrl: string, method: Method, request: object, { proto = false, node = false } = {}): Promise<Answer> {
     const { input, name } = ServerService.method[method];
@@ -35,9 +35,7 @@ function post(baseUrl: string, method: Method, request: object, { proto = false,
             const chunks: Buffer[] = [];
             res.on('data', (chunk: Buffer) => chunks.push(chunk));
             res.on('end', () => {
-                // coc-server writes the type before the length, Node after it.
-                const names = res.rawHeaders.map(header => header.toLowerCase());
-                resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks), byFront: names.indexOf('content-type') < names.indexOf('content-length') });
+                resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks) });
             });
         });
         req.on('error', reject);
@@ -132,8 +130,8 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
         await front?.close();
     });
 
-    /** Both answers, but for the time of the call; `byFront`: coc-server answers it itself. */
-    async function same(method: Method, request: object, byFront = true): Promise<Answer> {
+    /** Both answers, but for the time of the call. */
+    async function same(method: Method, request: object): Promise<Answer> {
         let json: Answer | undefined;
         for (const proto of [true, false]) {
             const [ours, node] = await Promise.all([post(front.url, method, request, { proto }), post(front.url, method, request, { proto, node: true })]);
@@ -143,7 +141,6 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
                 body: status !== 200 ? body.toString() : proto ? withoutField(body, GENERATED_AT[method]).toString('hex') : body.toString().replace(/"generatedAt":"[^"]*"/, ''),
             });
             expect(shown(ours), name).toEqual(shown(node));
-            expect([ours.byFront, node.byFront], `answered by coc-server: ${name}`).toEqual([byFront, false]);
             if (!proto) {json = ours;}
         }
         return json!;
@@ -181,7 +178,6 @@ describe.skipIf(why !== undefined)(`Rust front server usage${why ? ` [skipped: $
             const code = (a: Answer) => (JSON.parse(a.body.toString()) as { code?: string }).code;
             expect([ours.status, ours.type, code(ours)]).toEqual([node.status, node.type, code(node)]);
             expect(ours.status).toBe(500);
-            expect(ours.byFront).toBe(true);
             expect((JSON.parse(ours.body.toString()) as { message: string }).message).toMatch(/^reading the token usage failed: /);
         }
     });

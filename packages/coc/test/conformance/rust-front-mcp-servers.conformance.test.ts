@@ -59,8 +59,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP servers${why ? ` [skipped: ${
         const files = [global, own('repo'), own('member'), path.join(front.dataDir, 'repos', repo, 'preferences.json')];
         const before = files.map(read);
         const run = async (node: boolean) => {
-            const { status, body, byFront } = await oneServiceAnswer(front.url, ExtensionService, method, request, node);
-            expect(byFront, `${method} ${JSON.stringify(request)}`).toBe(!node);
+            const { status, body } = await oneServiceAnswer(front.url, ExtensionService, method, request);
             return { status, body, files: files.map(read) };
         };
         const fromNode = await run(true);

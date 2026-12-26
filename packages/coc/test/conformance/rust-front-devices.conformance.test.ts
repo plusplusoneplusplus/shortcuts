@@ -69,7 +69,7 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
         await Promise.all([front?.close(), alone?.close()]);
         for (const dir of [home, aloneHome]) {fs.rmSync(dir, { recursive: true, force: true });}
     });
-    const same = (method: string, request: object, byFront = true) => sameServiceAnswer(front.url, ServerService, method, request, byFront);
+    const same = (method: string, request: object) => sameServiceAnswer(front.url, ServerService, method, request);
 
     /** The front, its home folder, and the phones it lists, which it passes on through Node too when there is one. */
     const servers = {

@@ -27,8 +27,8 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
 
     const add = (id: string, workspaceId: string, chat: Loose) => addChat(store, id, workspaceId, chat);
 
-    const list = (request: object, byFront = true) => sameAnswer<ChatList>(front.url, 'listChats', request, byFront);
-    const get = (request: object, byFront = true) => sameAnswer<{ chat?: Loose }>(front.url, 'getChat', request, byFront);
+    const list = (request: object) => sameAnswer<ChatList>(front.url, 'listChats', request);
+    const get = (request: object) => sameAnswer<{ chat?: Loose }>(front.url, 'getChat', request);
 
     /** Every filter a client lists with. */
     async function sameEveryWay(scope: object): Promise<ChatList> {

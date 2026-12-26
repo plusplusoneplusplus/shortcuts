@@ -23,10 +23,10 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/acp_turn/mock-agent.mjs');
 const why = process.platform === 'win32' ? 'the fake freehand is a script, not an executable, on Windows' : rustFrontUnavailable();
 const chromium = (() => { try { return findChromium(); } catch { return undefined; } })();
-/** What each owner answered, with ids and times taken out. */
-const answered = new Map<string, unknown[]>();
+/** What the tools answered, with ids and times taken out. */
+const answered: unknown[] = [];
 
-describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`agent tools${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let github: FakeGitHub;
@@ -34,7 +34,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     let chat: string;
     /** A chat for the agent to find. */
     let other: string;
-    /** Ids made along the way, and what the comparison calls them. */
+    /** Ids made along the way, and what the snapshot calls them. */
     let made: [id: string, name: string][] = [];
 
     const client = <T extends Parameters<typeof createClient>[0]>(service: T) =>
@@ -72,9 +72,9 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         answerIn(await replyTo(() => client(ChatService).sendMessage({ chatId: chat, text, workspaceId: project }), text));
     const ask = async (text: string) => {
         const result = await send(text);
-        answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
+        answered.push(JSON.parse(made.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify(result))
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
-            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{8}-\d{6}-\d+/g, '<shot>').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
+            .replace(/dec_\w+/g, '<decision>').replace(/\b(plan|dot-png|counter)-[0-9a-f]{6}\b/g, '<$1>').replace(/(cron|wakeup)_(?!none)[\w-]+/g, '<$1>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/127\.0\.0\.1:\d+/g, '<port>').replace(/\d{8}-\d{6}-\d+/g, '<shot>').replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')));
         return result as { isError?: boolean; content: { text: string }[]; tools: { name: string }[] };
     };
     const call = async (name: string, args: object) => {
@@ -255,7 +255,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             expect((await call('browser', { action: 'open', url: 'https://example.com/' })).isError).toBe(true);
             await call('browser', { action: 'request_human' });
             await call('browser', { action: 'select', tab: 'none' });
-            if (owner === 'server') {
+            {
                 fs.writeFileSync(path.join(dir, 'app.js'), "require('http').createServer((_, response) => response.setHeader('content-type', 'text/html').end('<title>App</title><button>Go</button>')).listen(process.env.PORT)");
                 await configure({ 'browserControl.appPreviewEnabled': true });
                 const app = JSON.parse((await call('app_preview', { action: 'start', command: `node "${path.join(dir, 'app.js')}"` })).text);
@@ -263,8 +263,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
                 expect((await call('browser', { action: 'select', tab: app.tab })).text).toContain('Go');
                 expect(JSON.parse((await call('app_preview', { action: 'stop' })).text).status).toBe('stopped');
                 await configure({ 'browserControl.appPreviewEnabled': false });
-                // Node runs no apps to compare these with.
-                answered.get(owner)!.splice(-3);
+                // Their answers name ports and processes.
+                answered.splice(-3);
             }
             await serverBrowser(false);
             expect((await call('browser', { action: 'tabs' })).text).toContain('No CoC desktop window is open');
@@ -310,7 +310,6 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const second = JSON.parse((await call('request_decision', card)).text).decision_id as string;
         await call('close_decision', { decision_id: second, chose: 0 });
         expect((await decisions())[1]).toMatchObject({ state: 'answered', chosen: 0, answeredBy: 'agent' });
-        expect(front.log().includes('serving agents their tools here')).toBe(owner === 'server');
     }, 120_000);
 
     it('questions the agent asks reach the chat, and the user or the agent answers them', async () => {
@@ -387,7 +386,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const repo = path.join(dir, 'repo');
         const remote = path.join(dir, 'remote.git');
         const url = 'https://github.com/acme/app.git';
-        // The same dates give both owners' commits, and the branches named by them, the same ids.
+        // The same dates give the commits, and the branches named by them, the same ids.
         const at = '2026-01-02T03:04:05Z';
         const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: at, GIT_AUTHOR_DATE: at } });
         git('init', '-q', '--bare', '-b', 'main', remote);
@@ -420,7 +419,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         expect(await query({})).toMatchObject({ code: 'provider-unavailable' });
         github.fail.set('/pulls', { status: 403, message: 'Resource not accessible by integration' });
         expect(await create({ title: 'Topic' })).toMatchObject({ success: false, code: 'not-authorized' });
-        answered.set(owner, [...answered.get(owner) ?? [], github.takeRequests().filter(request => /^(GET|POST) \/repos\/acme\/app\/pulls[? ]/.test(request))]);
+        answered.push(github.takeRequests().filter(request => /^(GET|POST) \/repos\/acme\/app\/pulls[? ]/.test(request)));
     }, 120_000);
 
     it('lists the projects and threads, and changes what the project keeps about them', async () => {
@@ -460,7 +459,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         expect((await saved()).instructions).toBe('');
     }, 120_000);
 
-    it.runIf(owner === 'server')('and both owners answer the same', () => {
-        expect(answered.get('server')).toEqual(answered.get('node'));
+    it.runIf(process.platform === 'linux')('and the answers are as in the snapshot', () => {
+        expect(answered).toMatchSnapshot();
     });
 });

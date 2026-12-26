@@ -24,7 +24,7 @@ describe.skipIf(why !== undefined).each([
         front = await startRustFront('127.0.0.1', Object.fromEntries(owned.map(name => [`COC_${name}`, 'server'])));
     }, 120_000);
     afterAll(() => front?.close());
-    const get = async (request: object = {}) => (await sameServiceAnswer(front.url, ServerService, 'getServer', request, true) as { server: Record<string, unknown> }).server;
+    const get = async (request: object = {}) => (await sameServiceAnswer(front.url, ServerService, 'getServer', request) as { server: Record<string, unknown> }).server;
 
     it('says what Node says', async () => {
         const server = await get();

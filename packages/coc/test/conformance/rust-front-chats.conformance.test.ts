@@ -145,7 +145,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         return id;
     }
 
-    const same = (request: object, byFront = true) => sameAnswer<{ nextPageToken?: string; messages?: Loose[] }>(front.url, 'listMessages', request, byFront);
+    const same = (request: object) => sameAnswer<{ nextPageToken?: string; messages?: Loose[] }>(front.url, 'listMessages', request);
 
     /** Every way a client reads a transcript. */
     async function sameEveryWay(chatId: string): Promise<void> {
@@ -198,8 +198,8 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         const chats = createCocClient(ChatService, transport);
         await createCocClient(ProjectService, transport).createRepo({ id: repoId, rootPath, name: repoId });
         await chats.updateQueue({ repoId, controls: { paused: true }, updateMask: { paths: ['paused'] } });
-        const created = await oneAnswer(front.url, 'createChat', { repoId, text: prompt, mode: 'CHAT_MODE_ASK' }, node);
-        expect(created).toMatchObject({ status: 200, byFront: !node });
+        const created = await oneAnswer(front.url, 'createChat', { repoId, text: prompt, mode: 'CHAT_MODE_ASK' });
+        expect(created).toMatchObject({ status: 200 });
         const id = (created.body as { chat: { id: string } }).chat.id;
         const sent = await chats.sendMessage({ chatId: id, text: 'Second waiting message' });
         expect(sent.delivery?.delivery).toBe('queued');

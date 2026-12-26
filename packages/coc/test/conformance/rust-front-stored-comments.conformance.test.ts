@@ -149,7 +149,7 @@ describe.skipIf(why !== undefined)(`Rust front task, diff, note and artifact com
 
         write(inRepo('notes', 'broken.md.comments.json'), '{oops');
         const broken = await oneServiceAnswer(front.url, CommentService, 'listComments', { target: { repoId: WS, kind: 'note', key: 'broken.md' } });
-        expect(broken).toMatchObject({ status: 500, byFront: true, body: { code: 'internal', message: 'reading the comments failed: the comments file is not JSON' } });
+        expect(broken).toMatchObject({ status: 500, body: { code: 'internal', message: 'reading the comments failed: the comments file is not JSON' } });
     }, 60_000);
 
     it('on artifacts are read the same', async () => {
@@ -172,7 +172,7 @@ describe.skipIf(why !== undefined)(`Rust front task, diff, note and artifact com
             const key = node ? 'moved-1.md' : 'moved-2.md';
             put('tasks-comments', recordOf(key), [anchored('t1', 'Second line here', 2), { id: 'plain', ...TIMES }]);
             taskFile(key, 'First line\nNew\nNew\nSecond line here\n');
-            const { body } = await oneServiceAnswer(front.url, CommentService, 'listComments', { target: { repoId: WS, kind: 'file', key } }, node);
+            const { body } = await oneServiceAnswer(front.url, CommentService, 'listComments', { target: { repoId: WS, kind: 'file', key } });
             expect((body as Loose).comments[0].data.selection.startLine).toBe(4);
         }
         expect(stored('tasks-comments', recordOf('moved-2.md'))).toBe(stored('tasks-comments', recordOf('moved-1.md')));
@@ -218,7 +218,7 @@ describe.skipIf(why !== undefined)(`Rust front task, diff, note and artifact com
             const log: string[] = [];
             const { key, params, data: own, record } = places[n - 1];
             const call = async (method: string, request: object): Promise<Loose> => {
-                const { status, body, byFront: ours } = await oneServiceAnswer(front.url, CommentService, method, request, n === 1);
+                const { status, body } = await oneServiceAnswer(front.url, CommentService, method, request);
                 if (status === 200 && JSON.stringify(body) !== '{}') {expect(ours, method).toBe(n === 2);}
                 const text = `${method} ${JSON.stringify(request)}\n${status} ${JSON.stringify(body)}\n${record()}`;
                 log.push(named(text).replaceAll(key, 'KEY').replaceAll(`new-${n}`, 'new'));

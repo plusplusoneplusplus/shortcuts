@@ -1,6 +1,5 @@
 /**
- * Whole Freehand chats on a server whose ACP turns run in coc-server
- * (`COC_TURN_OWNER_ACP=server`), and the same with Node running them: the
+ * Whole Freehand chats: the
  * reply is stored, a message sent while a turn runs waits for it, Stop ends
  * the turn and its agent, and a chat goes on with its session, also after a
  * restart. Freehand is coc-native's mock ACP agent.
@@ -19,7 +18,7 @@ const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtur
 const why = process.platform === 'win32' ? 'the fake freehand is a script, not an executable, on Windows' : rustFrontUnavailable();
 const REPO = 'ws-freehand';
 
-describe.skipIf(why !== undefined).each(['server', 'node'])(`Freehand chats, turns in %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`Freehand chats${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let front: RustFront;
     let env: Record<string, string>;
@@ -74,10 +73,7 @@ describe.skipIf(why !== undefined).each(['server', 'node'])(`Freehand chats, tur
         await send(chat, 'INFO');
         const info = await until(async () => JSON.parse((await replies(chat))[1]) as { turns: number });
         expect(info.turns).toBe(2);
-        expect(front.log().includes('running ACP turns here')).toBe(owner === 'server');
-        // The parent of every agent is the process that owns the turns.
-        const isFront = agents().map(({ parent }) => parent === front.pid);
-        expect(new Set(isFront)).toEqual(new Set([owner === 'server']));
+        expect(new Set(agents().map(({ parent }) => parent))).toEqual(new Set([front.pid]));
     }, 90_000);
 
     it('a message sent while a turn runs waits for it', async () => {

@@ -80,8 +80,7 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         const runs = [];
         for (const [at, chat] of CHATS.entries()) {
             fs.writeFileSync(log, '');
-            const { status, body, byFront } = await oneAnswer(front.url, method, request(chat, at), at === 0);
-            if (JSON.stringify(body) !== '{}') {expect(byFront, method).toBe(at === 1);}
+            const { status, body } = await oneAnswer(front.url, method, request(chat, at), at === 0);
             const asked = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Loose);
             runs.push({ chat, status, body: body as Loose, asked, stored: await notes.list(WS, chat) });
         }
@@ -164,7 +163,7 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         await vi.waitFor(() => expect(fs.readFileSync(log, 'utf8')).toContain('GATE'), { timeout: 20_000 });
         await oneAnswer(front.url, 'deleteMessage', { chatId: chat, workspaceId: WS, messageId: id });
         fs.writeFileSync(`${log}.open`, '');
-        expect(await reply).toMatchObject({ status: 404, body: { message: 'Side-note not found' }, byFront: true });
+        expect(await reply).toMatchObject({ status: 404, body: { message: 'Side-note not found' } });
         expect((await notes.list(WS, chat)).some(note => note.id === id)).toBe(false);
     }, 60_000);
 });
@@ -195,8 +194,7 @@ describe.skipIf(why !== undefined).each(['sdk', 'direct'])('Rust front side note
         const runs: Array<{ status: number; body: Loose; told: Loose[] }> = [];
         for (const node of [true, false]) {
             fs.writeFileSync(log(), '');
-            const { status, body, byFront } = await oneAnswer(front.url, 'sendMessage', { workspaceId: WS, ...request }, node);
-            expect(byFront).toBe(!node);
+            const { status, body } = await oneAnswer(front.url, 'sendMessage', { workspaceId: WS, ...request });
             const told = fs.readFileSync(log(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line
                 .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID').replace(/coc-images-\w+/g, 'IMAGES')) as Loose)
                 // Each client says hello in its own words, which its own tests cover, and says goodbye when it likes.

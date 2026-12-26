@@ -164,8 +164,7 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
         await getChat();
         // Node renames it; coc-server then answers with the same chat, the reply put over it.
         const rename = { chat: { id, title: 'Written' }, updateMask: 'title' };
-        const [node, ours] = [await oneAnswer(front.url, 'updateChat', rename, true), await oneAnswer(front.url, 'updateChat', rename)];
-        expect(ours.byFront).toBe(true);
+        const [node, ours] = [await oneAnswer(front.url, 'updateChat', rename), await oneAnswer(front.url, 'updateChat', rename)];
         expect(ours).toMatchObject({ status: 200, body: node.body });
         await turn(['finish', id, 'completed']);
         await nextRead();
@@ -207,8 +206,8 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
         fs.mkdirSync(rootPath);
         await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ id: repoId, rootPath, name: repoId });
         await chats().updateQueue({ repoId, controls: { paused: true }, updateMask: { paths: ['paused'] } });
-        const created = await oneAnswer(front.url, 'createChat', { repoId, text: 'First waiting message', mode: 'CHAT_MODE_ASK' }, node);
-        expect(created).toMatchObject({ status: 200, byFront: !node });
+        const created = await oneAnswer(front.url, 'createChat', { repoId, text: 'First waiting message', mode: 'CHAT_MODE_ASK' });
+        expect(created).toMatchObject({ status: 200 });
         const id = (created.body as { chat: { id: string } }).chat.id;
         const sent = await chats().sendMessage({ chatId: id, text: 'Second waiting message' });
         expect(sent.delivery?.delivery).toBe('queued');

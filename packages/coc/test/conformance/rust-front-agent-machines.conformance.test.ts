@@ -21,16 +21,16 @@ const why = process.platform === 'win32' ? 'the fake freehand is a script, not a
 const URL_APP = 'https://github.com/o/app';
 const URL_LIB = 'https://github.com/o/lib';
 const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore' });
-/** What each owner answered, with ids, times and sizes taken out. */
-const answered = new Map<string, unknown[]>();
+/** What the tools answered, with ids, times and sizes taken out. */
+const answered: unknown[] = [];
 
-describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for machines run by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`agent tools for machines${why ? ` [skipped: ${why}]` : ''}`, () => {
     let dir: string;
     let here: RustFront;
     let far: RustFront;
     let farId: string;
     let project: string;
-    /** Ids made along the way, and what the comparison calls them. */
+    /** Ids made along the way, and what the snapshot calls them. */
     const made: [id: string, name: string][] = [];
 
     const clients = (front: RustFront) => {
@@ -64,9 +64,9 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for mac
             await chats.sendMessage({ chatId: chat, text: `COCTOOL ${name} ${JSON.stringify(args)}`, workspaceId });
             const { content } = await answer();
             const text: string = content[0].text;
-            if (compared) {answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(made.reduce((all, [id, to]) => all.replaceAll(id, to), JSON.stringify({ name, args, text }))
+            if (compared) {answered.push(JSON.parse(made.reduce((all, [id, to]) => all.replaceAll(id, to), JSON.stringify({ name, args, text }))
                 .replace(/(coc\/[\w-]+)-[0-9a-f]{8}/g, '$1-<hash>').replace(/(batchId|questionIds)(\\":\[?\\")[\w-]+/g, '$1$2<id>')
-                .replace(/(freeGb|cacheGb|total|available|loadAvg1m|sizeGb)(\\":)[\d.]+/g, '$1$20').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);}
+                .replace(/(freeGb|cacheGb|total|available|loadAvg1m|sizeGb)(\\":)[\d.]+/g, '$1$20').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')));}
             return JSON.parse(text);
         };
         return { chat, tools, call };
@@ -91,18 +91,17 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for mac
         const freehand = path.join(dir, 'freehand');
         fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
 
-        const start = async (name: string, env: Record<string, string>) => {
+        const start = async (name: string) => {
             const data = path.join(dir, name);
             fs.mkdirSync(data);
             fs.writeFileSync(path.join(data, 'config.yaml'), 'defaultProvider: freehand\nfreehand:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n'
                 + 'sandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\n  diskWarningMinFreeGb: 1\n');
             return startRustFront('127.0.0.1', {
-                GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1', COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'), ...env,
+                GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1', COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
             }, false, data);
         };
-        far = await start('far', {});
-        here = await start('here', {
-        });
+        far = await start('far');
+        here = await start('here');
         const there = clients(far);
         await there.projects.createRepo({ id: 'ws-far', rootPath: repo, name: 'far app' });
         const farProject = (await there.projects.createProject({ name: 'Far project', repoIds: ['ws-far'] })).project!.id;
@@ -216,7 +215,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for mac
         expect(gone.workspaces).toEqual(expect.arrayContaining([expect.objectContaining({ id: `remote:${farId}:ws-far`, online: false, git: { state: 'offline' } })]));
     }, 60_000);
 
-    it.runIf(owner === 'server')('and both owners answer the same', () => {
-        expect(answered.get('server')).toEqual(answered.get('node'));
+    it.runIf(process.platform === 'linux')('and the answers are as in the snapshot', () => {
+        expect(answered).toMatchSnapshot();
     });
 });

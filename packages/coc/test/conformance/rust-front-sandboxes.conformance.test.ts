@@ -19,7 +19,7 @@ const why = rustFrontUnavailable();
 
 type Method = keyof typeof SandboxService.method;
 type Loose = Record<string, unknown>;
-interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
+interface Answer { status: number; type?: string; body: Buffer }
 
 function post(baseUrl: string, method: Method, request: object, { proto = false, node = false } = {}): Promise<Answer> {
     const { input, name } = SandboxService.method[method];
@@ -33,9 +33,7 @@ function post(baseUrl: string, method: Method, request: object, { proto = false,
             const chunks: Buffer[] = [];
             res.on('data', (chunk: Buffer) => chunks.push(chunk));
             res.on('end', () => {
-                // coc-server writes the type before the length, Node after it.
-                const names = res.rawHeaders.map(header => header.toLowerCase());
-                resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks), byFront: names.indexOf('content-type') < names.indexOf('content-length') });
+                resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks) });
             });
         });
         req.on('error', reject);
@@ -138,7 +136,6 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
             const shown = (answer: Answer) => ({ status: answer.status, type: answer.type, text: steady(answer) });
             expect(shown(ours), `${method} ${JSON.stringify(request)}`).toEqual(shown(node));
             if (proto && live.length === 0) {expect(ours.body.equals(node.body), `${method} ${JSON.stringify(request)}: the same bytes`).toBe(true);}
-            if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${method} ${JSON.stringify(request)}`).toEqual([true, false]);}
             answer = ours;
         }
         if (live.length === 0) {log.push(loggedAnswer(`${method} ${JSON.stringify(request)}`, answer!.status, answer!.body.toString(), named));}

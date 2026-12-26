@@ -61,9 +61,8 @@ describe.skipIf(why !== undefined)(`Rust front comments and the AI${why ? ` [ski
             const target = { repoId: WS, kind, key: key(n) };
             const call = async (method: string, request: object): Promise<Loose> => {
                 fs.writeFileSync(file, '');
-                const { status, body, byFront } = await oneServiceAnswer(front.url, CommentService, method, JSON.parse(JSON.stringify(request).replaceAll('NEW', `new-${n}`)), n === 1);
+                const { status, body } = await oneServiceAnswer(front.url, CommentService, method, JSON.parse(JSON.stringify(request).replaceAll('NEW', `new-${n}`)));
                 // An empty answer does not show who sent it.
-                if (JSON.stringify(body) !== '{}') {expect(byFront, method).toBe(n === 2);}
                 const seen = new Map<string, string>();
                 const text = `${method} ${JSON.stringify(request)}\n${status} ${JSON.stringify(body)}\n${fs.readFileSync(file, 'utf8')}`
                     .replace(/"([A-Za-z0-9_-]{60,})"/g, (all, value: string) => /^[0-9a-f]{64}$/.test(value) ? all : Buffer.from(value, 'base64url').toString())

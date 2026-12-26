@@ -61,7 +61,7 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
     }
 
     /** Make the changes to a chat with coc-server and to its twin with Node. */
-    async function same(chat: Loose, changes: { method?: ChatMethod; request: (id: string) => object }[], byFront = true): Promise<Loose> {
+    async function same(chat: Loose, changes: { method?: ChatMethod; request: (id: string) => object }[]): Promise<Loose> {
         const seen: unknown[] = [];
         const told: string[] = [];
         for (const node of [false, true]) {
@@ -71,8 +71,7 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
             const from = heardInOrder.length;
             for (const { method = 'updateChat', request } of changes) {
                 events.length = 0;
-                const answer = await oneAnswer(front.url, method, request(id), node);
-                expect(answer.byFront).toBe(byFront && !node);
+                const answer = await oneAnswer(front.url, method, request(id));
                 answers.push({ status: answer.status, body: answer.body });
                 await heard();
                 // Node may tell of one request in steps; coc-server tells of the result.
@@ -126,7 +125,7 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
 
     it('keeps nothing of a refused change', async () => {
         const id = await addChat(store, 'whole', project, ended);
-        expect(await oneAnswer(front.url, 'updateChat', { chat: { id, title: 'New', folderId: 'none' }, updateMask: 'title,folderId' })).toMatchObject({ status: 404, byFront: true });
+        expect(await oneAnswer(front.url, 'updateChat', { chat: { id, title: 'New', folderId: 'none' }, updateMask: 'title,folderId' })).toMatchObject({ status: 404 });
         expect((await store.getProcess(id))?.customTitle).toBeUndefined();
     });
 

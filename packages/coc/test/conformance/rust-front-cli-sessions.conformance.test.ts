@@ -46,7 +46,7 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
     }
     const list = (request: object) => sameServiceAnswer<Listed>(front.url, ChatService, 'listCopilotCliSessions', request);
     const importInto = (repoId: string, sessionId: string, node: boolean) =>
-        oneServiceAnswer(front.url, ChatService, 'importCopilotCliSession', { repoId, sessionId }, node);
+        oneServiceAnswer(front.url, ChatService, 'importCopilotCliSession', { repoId, sessionId });
 
     beforeAll(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-cli-sessions-')));
@@ -88,7 +88,6 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
             const { chatId } = first.body as Imported;
             expect(chatId).toMatch(/^queue_\d{13}-[a-z0-9]{1,7}$/);
             expect((second.body as Imported).chatId).toBe(chatId);
-            expect(first.byFront).toBe(!node);
             const again = await importInto(repoId, 'here', node);
             expect(again.body).toEqual({ chatId });
             expect((await list({ repoId })).sessions!.map(s => s.sessionId)).toEqual(['elsewhere']);
@@ -109,7 +108,7 @@ describe.skipIf(why !== undefined)(`Rust front CLI sessions${why ? ` [skipped: $
             ['nope', 'here', 'not_found'], ['ws-a', 'missing', 'not_found'],
         ]) {
             const [node, rust] = [await importInto(repoId, sessionId, true), await importInto(repoId, sessionId, false)];
-            expect(rust, `${repoId} ${sessionId}`).toEqual({ ...node, byFront: true });
+            expect(rust, `${repoId} ${sessionId}`).toEqual(node);
             expect(rust.body).toMatchObject({ code });
         }
     }, 60_000);

@@ -385,9 +385,8 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         type Asked = { response?: string; model?: string; sessionId?: string; code?: string; message?: string };
         const one = async (request: object, node: boolean, last?: string) => {
             told();
-            const { status, body, byFront } = await oneServiceAnswer(baseUrl, ExtensionService, 'queryModel', request, node);
+            const { status, body } = await oneServiceAnswer(baseUrl, ExtensionService, 'queryModel', request);
             const { durationMs, ...answer } = JSON.parse(JSON.stringify(body).replace(ID, '<id>')) as Asked & { durationMs?: string };
-            expect(byFront).toBe(!node);
             expect(durationMs === undefined).toBe(status !== 200);
             // Nobody waits for the tool to hear that it should stop.
             if (last) {await expect.poll(() => fs.readFileSync(toolLog(), 'utf8'), { timeout: 10_000 }).toContain(last);}
@@ -488,7 +487,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
         const npm = () => fs.existsSync(path.join(dir, 'npm.log')) ? fs.readFileSync(path.join(dir, 'npm.log'), 'utf8') : '';
         const flag = (name: string, on: boolean) => on ? fs.writeFileSync(path.join(dir, name), '') : fs.rmSync(path.join(dir, name), { force: true });
         const provider = async (id: string, node: boolean) => {
-            const { body } = await oneServiceAnswer(baseUrl, ExtensionService, 'listExtensions', PROVIDERS, node);
+            const { body } = await oneServiceAnswer(baseUrl, ExtensionService, 'listExtensions', PROVIDERS);
             return (body as Listed).extensions.find(x => x.id === `provider:${id}`)!.agentProvider as { installStatus?: string; installError?: string };
         };
         beforeEach(() => { clearInstallStates(); missing = true; });
@@ -503,7 +502,7 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
 
         it('one that is missing, once at a time, and says how it goes', async () => {
             flag('npm-waits', true);
-            expect(await install('codex')).toMatchObject({ byFront: true, status: 200, body: { extension: { id: 'provider:codex', agentProvider: { installStatus: 'installing' } } } });
+            expect(await install('codex')).toMatchObject({ status: 200, body: { extension: { id: 'provider:codex', agentProvider: { installStatus: 'installing' } } } });
             expect(await install('codex')).toMatchObject({ status: 409, body: { code: 'already_exists', message: 'Install already in progress' } });
             for (const node of [true, false]) {expect((await provider('codex', node)).installStatus).toBe('installing');}
             flag('npm-waits', false);

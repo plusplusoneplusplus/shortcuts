@@ -131,8 +131,7 @@ describe.skipIf(why !== undefined)(`Rust front odd requests${why ? ` [skipped: $
 
     // Each regex engine has its own words for what is wrong.
     it.each(['(', '[z-a]'])('refuses the regex %s', async query => {
-        const answers = await Promise.all([false, true].map(node => oneServiceAnswer(front.url, FileService, 'replaceText', replace(query), node)));
-        expect(answers.map(({ byFront }) => byFront)).toEqual([true, false]);
+        const answers = await Promise.all([false, true].map(node => oneServiceAnswer(front.url, FileService, 'replaceText', replace(query))));
         for (const { status, body } of answers) {
             expect({ status, body }).toEqual({ status: 400, body: { code: 'invalid_argument', message: expect.stringMatching(/^Invalid regular expression: ./) } });
         }

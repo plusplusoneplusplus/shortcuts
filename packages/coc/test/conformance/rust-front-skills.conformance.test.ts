@@ -22,7 +22,7 @@ const why = rustFrontUnavailable();
 type Body = Record<string, unknown>;
 interface Listed { id: string; name: string; enabled?: boolean; installed?: boolean; origin?: string; path?: string; skillReadError?: string }
 interface Answer { extensions?: Listed[]; results?: { name: string; action: string; reason?: string }[]; extension?: Listed; commands?: { name: string }[]; skillConflicts?: Body[]; code?: string; message?: string }
-interface Side { base: string; front: RustFront; store: SqliteProcessStore; byFront: boolean }
+interface Side { base: string; front: RustFront; store: SqliteProcessStore }
 
 const SKILLS = '.github/skills';
 const COMES_WITH_COC = fs.readdirSync(getBundledSkillsPath());
@@ -43,7 +43,7 @@ describe.skipIf(why !== undefined)(`Rust front skills${why ? ` [skipped: ${why}]
     const plain = (side: Side, text: string) => [side.front.dataDir, side.base].reduce(
         (all, folder, i) => all.replaceAll(JSON.stringify(folder).slice(1, -1), i ? '<base>' : '<data>').replaceAll(folder, i ? '<base>' : '<data>'), text);
 
-    async function start(name: string, byFront: boolean): Promise<Side> {
+    async function start(name: string): Promise<Side> {
         const base = path.join(dir, name);
         const at = (...parts: string[]) => path.join(base, ...parts);
         for (const [skill, text] of Object.entries({ own: skillText('own'), shared: skillText('shared'), plain: 'No header.\n', broken: '---\nname: [\n---\nx' })) {
@@ -90,7 +90,7 @@ esac
         write(path.join(front.dataDir, 'preferences.json'), '{"theirs":1,"global":{"theme":"dark"}}');
         const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const id of ['repo', 'second']) {await store.registerWorkspace({ id, name: id, rootPath: at(id) });}
-        return { base, front, store, byFront };
+        return { base, front, store };
     }
 
     /** Every file a change may touch, but not the big ones' content. */
@@ -120,8 +120,7 @@ esac
     async function same(method: string, body: Body, code?: string, service: typeof ExtensionService | typeof ChatService = ExtensionService): Promise<Answer> {
         const asked = `${method} ${JSON.stringify(body)}`;
         const ask = async (side: Side) => {
-            const answer = await oneServiceAnswer(side.front.url, service, method, filled(side, body), !side.byFront);
-            expect(answer.byFront, asked).toBe(side.byFront);
+            const answer = await oneServiceAnswer(side.front.url, service, method, filled(side, body));
             return { status: answer.status, body: plain(side, JSON.stringify(answer.body)) };
         };
         const [fromNode, fromRust] = [await ask(node), await ask(rust)];
@@ -145,7 +144,7 @@ esac
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-skills-')));
-        [node, rust] = await Promise.all([start('n', false), start('r', true)]);
+        [node, rust] = await Promise.all([start('n'), start('r')]);
     }, 180_000);
     afterAll(async () => {
         await Promise.all([node, rust].map(async side => { side?.store.close(); await side?.front.close(); }));

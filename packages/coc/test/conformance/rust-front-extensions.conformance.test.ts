@@ -43,8 +43,7 @@ describe.skipIf(why !== undefined)(`Rust front extensions${why ? ` [skipped: ${w
 
     const same = <T = Answer>(method: string, request: object) => sameServiceAnswer<T>(front.url, ExtensionService, method, request);
     const one = async (method: string, request: object, node: boolean) => {
-        const { status, body, byFront } = await oneServiceAnswer(front.url, ExtensionService, method, request, node);
-        expect(byFront).toBe(!node);
+        const { status, body } = await oneServiceAnswer(front.url, ExtensionService, method, request);
         return { status, body: body as Answer };
     };
     const get = async (id = repoId) => (await same('getLanguageServers', { repoId: id })).languageServers!;

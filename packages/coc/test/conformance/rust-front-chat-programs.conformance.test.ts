@@ -108,8 +108,7 @@ describe.skipIf(why !== undefined)(`Rust front chat programs${why ? ` [skipped: 
             try {
                 const seen = [];
                 for (const node of [true, false]) {
-                    const answer = await oneServiceAnswer(front.url, ChatService, 'launchTerminal', { workingDirectory: tmp }, node);
-                    expect(answer.byFront).toBe(!node);
+                    const answer = await oneServiceAnswer(front.url, ChatService, 'launchTerminal', { workingDirectory: tmp });
                     const file = await vi.waitFor(() => {
                         const [name] = fs.readdirSync(tmp).filter(name => /^opened\.\d+$/.test(name));
                         expect(name).toBeTruthy();

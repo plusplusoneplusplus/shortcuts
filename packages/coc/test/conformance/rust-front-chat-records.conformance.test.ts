@@ -67,8 +67,8 @@ describe.skipIf(why !== undefined)(`Rust front chat records${why ? ` [skipped: $
     let store: SqliteProcessStore;
     let project: string;
 
-    const list = (request: object, byFront = true) => sameAnswer<ChatList>(front.url, 'listChats', request, byFront);
-    const get = (request: object, byFront = true) => sameAnswer<{ chat?: Loose & { detail?: Loose }; children?: Loose[] }>(front.url, 'getChat', request, byFront);
+    const list = (request: object) => sameAnswer<ChatList>(front.url, 'listChats', request);
+    const get = (request: object) => sameAnswer<{ chat?: Loose & { detail?: Loose }; children?: Loose[] }>(front.url, 'getChat', request);
 
     /** Every way the dashboard and its filters list a repo and the index. */
     async function sameLists(): Promise<void> {

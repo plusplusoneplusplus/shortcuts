@@ -18,7 +18,7 @@ describe.skipIf(why !== undefined)(`Rust front voice${why ? ` [skipped: ${why}]`
         front = await startRustFront();
     });
     afterAll(() => front?.close());
-    const same = (method: string, request: object, byFront = true) => sameServiceAnswer(front.url, ServerService, method, request, byFront);
+    const same = (method: string, request: object) => sameServiceAnswer(front.url, ServerService, method, request);
     const client = () => createCocClient(ServerService, createCocTransport({ baseUrl: front.url }));
 
     it('refuses the same requests as Node', async () => {

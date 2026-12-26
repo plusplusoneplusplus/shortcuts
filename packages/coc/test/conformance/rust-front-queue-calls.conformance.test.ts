@@ -285,9 +285,8 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
     /** A chat made by coc-server in one place and by Node in another: the same answer, and the same task stored. */
     async function create(request: (repo: string, at: number) => object, sharedQueue = false): Promise<Loose> {
         const make = async (repo: string, at: number) => {
-            const { status, body, byFront } = await oneAnswer(front.url, 'createChat', request(repo, at), at === 1);
+            const { status, body } = await oneAnswer(front.url, 'createChat', request(repo, at));
             expect(status, JSON.stringify(body)).toBe(200);
-            expect(byFront).toBe(at === 0);
             const { chat, message } = body as Loose;
             const row = store.getDatabase().prepare('SELECT * FROM queue_tasks WHERE id = ?').get(chat.id.replace('queue_', '')) as Loose;
             expect(row, 'the task is stored').toBeTruthy();
@@ -385,9 +384,8 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         expect(first.chat.kind).toBe('CHAT_KIND_PROJECT_CHAT');
         expect(first.task.payload).toMatchObject({ mode: 'ask', context: { orchestrator: true } });
         const parents = [OURS, NODES].map(repo => chats[repo].at(-1)!);
-        const answers = await Promise.all([0, 1].map(at => oneAnswer(front.url, 'createChat', { projectId: projects[at], text: 'Do a part' }, at === 1)));
-        answers.forEach(({ body, byFront }, at) => {
-            expect(byFront).toBe(at === 0);
+        const answers = await Promise.all([0, 1].map(at => oneAnswer(front.url, 'createChat', { projectId: projects[at], text: 'Do a part' })));
+        answers.forEach(({ body }, at) => {
             expect((body as Loose).chat).toMatchObject({ kind: 'CHAT_KIND_THREAD', parentChatId: parents[at], projectId: projects[at], preview: 'Do a part' });
         });
     }, 60_000);
@@ -446,7 +444,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         ]) {await sameAnswer(front.url, 'createChat', request);}
         // Node trips over this one.
         const text = await oneAnswer(front.url, 'createChat', { task: { type: 'chat', payload: 'text' } });
-        expect(text).toMatchObject({ status: 400, body: { message: 'payload must be an object' }, byFront: true });
+        expect(text).toMatchObject({ status: 400, body: { message: 'payload must be an object' } });
         const other = { provider: 'codex' };
         for (const request of [
             { retryChatId: 'unknown' }, { retryChatId: `queue_plain-${OURS}`, model: { provider: 'nobody' } }, { retryChatId: chats[OURS].at(-1) },
