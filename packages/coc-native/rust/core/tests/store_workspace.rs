@@ -1,9 +1,7 @@
 //! Workspace rows, the workspace id rename and storage counts of
 //! `store::workspace`.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Error, Parameters, Row, Value};
 use coc_native_core::store::{process, schema, workspace};
 

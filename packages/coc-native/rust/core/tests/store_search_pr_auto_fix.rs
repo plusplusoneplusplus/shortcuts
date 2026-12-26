@@ -4,9 +4,7 @@
 //! dashboard shows, never the prompt. User text that only looks like the
 //! prompt is indexed as typed.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter};
 use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::store::schema;

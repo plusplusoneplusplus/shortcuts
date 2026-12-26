@@ -1,9 +1,7 @@
 //! Replays `fixtures/repos/golden.json` (what coc's TypeScript review progress
 //! and "Recently opened" stores answered) against `repos::pr_review_state`.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::repos::pr_review_state::{
     empty_review_progress, recent_opened_validation_json, review_progress_validation_json,
     PrReviewState, RecentOpenedInput, ReviewProgressInput, StorageScope, MAX_FILES_PER_SET,

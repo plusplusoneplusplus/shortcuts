@@ -1,9 +1,7 @@
 //! Replays what the TypeScript chat guards and changes answered before they
 //! moved here (`fixtures/chat_rules/golden.json`).
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::processes::chat_rules;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Parameters, Value};

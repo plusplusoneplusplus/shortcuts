@@ -9,11 +9,9 @@
 //! `sqlite-process-store-golden.test.ts` replays the same golden through the
 //! wrapper, `Date`s included.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::fmt;
 
+use crate::chat_database;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::{process_ops, prompt_history, schema};

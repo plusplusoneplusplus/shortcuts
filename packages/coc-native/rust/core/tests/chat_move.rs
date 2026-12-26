@@ -1,8 +1,6 @@
 //! A chat moves between two databases, whichever kind each is.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::chat_move::{chats_of, check, read, write, Rename};
 use coc_native_core::store::{cron, schema, thread_resolves, tool_inventory};

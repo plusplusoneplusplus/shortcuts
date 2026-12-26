@@ -202,14 +202,19 @@ describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${
         expect((await ask('127.0.0.1', tunnelPort(), { target: '/', device: TUNNEL })).status).toBe(401);
     });
 
-    /** The tailnet lets its own phones in where the Dev Tunnel port lets in those of the tunnel. */
+    /**
+     * The tailnet lets its own phones in where the Dev Tunnel port lets in those of the tunnel.
+     * Only over the tunnel may a phone renew its access without its credential.
+     */
     const expectLikeTunnel = async () => {
         const { got } = await askAll(tailnetAddress!, publicPort());
         for (const [who, there] of [['nobody', 'nobody'], ['a Tailscale phone', 'a tunnel phone'], ['a tunnel phone', 'a Tailscale phone'], ['an unknown phone', 'an unknown phone']]) {
             for (const { target } of TARGETS) {
+                if (target.endsWith('/RenewTunnelAccess')) {continue;}
                 for (const what of [target, `WebSocket ${target}`]) {expect(shown(got(`${who}: ${what}`)), `${who}: ${what}`).toBe(shown(throughTunnel(`${there}: ${what}`)));}
             }
         }
+        expect(got(`nobody: ${SERVICE}/RenewTunnelAccess`).status).toBe(401);
     };
 
     it.skipIf(!tailnetAddress)('lets phones in through the tailnet port', async () => {

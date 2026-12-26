@@ -1,9 +1,7 @@
 //! `result` and `structured_result` live in `process_results`, not in the
 //! `processes` row, so list reads never walk a large result's overflow pages.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::process_reads::{self, ProcessFilter};
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::{process, schema};
