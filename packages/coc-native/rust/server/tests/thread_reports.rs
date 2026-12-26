@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -23,7 +23,22 @@ use common::remote::Remote;
 use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
-const ENDED: &str = "2026-12-24T08:00:00.000Z";
+/// The end of the runs: one minute before the test run began, so the runs stay
+/// recent for the ledger's limit. All other times are given as a distance to it.
+fn ended() -> &'static str {
+    static END: OnceLock<String> = OnceLock::new();
+    END.get_or_init(|| time_text(chrono::Utc::now() - chrono::Duration::minutes(1)))
+}
+
+fn time_text(at: chrono::DateTime<chrono::Utc>) -> String {
+    at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+/// The end of the runs, `ms` milliseconds earlier.
+fn before_end(ms: i64) -> String {
+    let end = chrono::DateTime::parse_from_rfc3339(ended()).unwrap().with_timezone(&chrono::Utc);
+    time_text(end - chrono::Duration::milliseconds(ms))
+}
 
 /// The other server: one sandbox of the project, whose chat `c1` failed.
 #[derive(Clone, Default)]
@@ -41,26 +56,25 @@ impl Inbound for There {
         self.calls.lock().unwrap().push((method.clone(), body.clone()));
         let answer = match method.as_str() {
             "ListSandboxes" => {
-                let chat =
-                    json!({ "chatId": "c1", "status": "failed", "title": "Fix", "endTime": ENDED });
+                let chat = json!({ "chatId": "c1", "status": "failed", "title": "Fix", "endTime": ended() });
                 let sandbox = json!({
                     "id": "sb1", "title": "Fix", "state": "SANDBOX_STATE_READY", "workspaceId": "sandbox-sb1",
-                    "branch": "coc/fix", "chats": [chat], "createdAt": "2026-12-24T07:00:00Z",
+                    "branch": "coc/fix", "chats": [chat], "createdAt": before_end(3600000),
                     "origin": { "server": "here", "project": "group-p" },
                 });
                 json!({ "sandboxes": [sandbox] })
             }
             "GetChat" => {
-                let detail = json!({ "status": "failed", "error": "boom", "endedAt": ENDED });
+                let detail = json!({ "status": "failed", "error": "boom", "endedAt": ended() });
                 json!({ "chat": { "id": body["id"], "detail": detail } })
             }
             "ListMessages" => {
                 // As a server stores them: the run's message, then its reply just before it ended.
                 let asked = json!({
-                    "role": "TURN_ROLE_USER", "content": "Fix it", "timestamp": "2026-12-24T07:59:00.000Z",
+                    "role": "TURN_ROLE_USER", "content": "Fix it", "timestamp": before_end(60000),
                 });
                 let reply = json!({
-                    "role": "TURN_ROLE_ASSISTANT", "content": "It broke.", "timestamp": "2026-12-24T07:59:59.990Z",
+                    "role": "TURN_ROLE_ASSISTANT", "content": "It broke.", "timestamp": before_end(10),
                 });
                 json!({ "messages": [{ "id": "m0", "turn": asked }, { "id": "m1", "turn": reply }] })
             }
@@ -140,7 +154,7 @@ async fn start() -> Server {
         "id": "rt1", "projectId": "group-p", "serverId": far, "sandboxId": "sb1",
         "workspaceId": "sandbox-sb1", "title": "Fix", "state": "started", "processId": "c1",
         "parentProcessId": "p1", "report": { "state": "watching" },
-        "createdAt": "2026-12-24T07:00:00.000Z", "updatedAt": "2026-12-24T07:00:00.000Z",
+        "createdAt": before_end(3600000), "updatedAt": before_end(3600000),
     });
     threads.put("group-p", "rt1", &link.to_string(), 0).unwrap();
     Server { front, threads, starts, parts, there, _other: other, _remote: remote, _data: data }
@@ -251,7 +265,7 @@ async fn a_run_told_by_its_server_is_kept_and_handed_back() {
     let link = || -> Value {
         serde_json::from_str(&server.threads.get("group-p", "rt1").unwrap().unwrap()).unwrap()
     };
-    let chat = json!({ "processId": "c1", "status": "failed", "endTime": ENDED, "title": "Fix" });
+    let chat = json!({ "processId": "c1", "status": "failed", "endTime": ended(), "title": "Fix" });
     let run = coc_native_core::ralph::json::Js::from_value(&json!({
         "sandbox": { "id": "sb1", "chats": [chat] },
         "result": { "reply": "It broke.", "error": "boom" },
@@ -333,8 +347,8 @@ async fn events_and_listings_share_the_durable_ledger_across_a_receiver_restart(
     server.listed().await;
     server.front.node_got();
     let receiver = ThreadReports::new(server.parts.clone());
-    let first = ended_payload("2026-12-24T07:59:00.000Z", "One");
-    let second = ended_payload(ENDED, "Two");
+    let first = ended_payload(&before_end(60000), "One");
+    let second = ended_payload(ended(), "Two");
     receiver.run_ended("group-p", first.clone(), "there").await.unwrap();
     receiver.run_ended("group-p", second.clone(), "there").await.unwrap();
     drop(receiver);
@@ -387,13 +401,13 @@ async fn local_listings_cannot_pass_two_runs_still_in_the_senders_outbox() {
         .put("_server", "sb1", &record.to_string(), 0)
         .unwrap();
     let process = json!({
-        "id": "c1", "type": "chat", "status": "failed", "endTime": "2026-12-24T07:59:00.000Z", "error": "boom",
-        "startTime": "2026-12-24T07:00:00.000Z", "promptPreview": "Fix",
+        "id": "c1", "type": "chat", "status": "failed", "endTime": before_end(60000), "error": "boom",
+        "startTime": before_end(3600000), "promptPreview": "Fix",
         "metadata": { "workspaceId": "sandbox-sb1" },
     });
     let turns = json!([
-        { "role": "user", "content": "Fix", "timestamp": "2026-12-24T07:58:00.000Z", "turnIndex": 0 },
-        { "role": "assistant", "content": "First local answer", "timestamp": "2026-12-24T07:59:00.000Z", "turnIndex": 1 },
+        { "role": "user", "content": "Fix", "timestamp": before_end(120000), "turnIndex": 0 },
+        { "role": "assistant", "content": "First local answer", "timestamp": before_end(60000), "turnIndex": 1 },
     ]);
     coc_native_core::store::process_ops::insert_process_json(
         &database,
@@ -403,16 +417,23 @@ async fn local_listings_cannot_pass_two_runs_still_in_the_senders_outbox() {
     .unwrap();
     database.transaction(|| coc_server::thread_runs::capture(&database, "c1")).unwrap();
     use coc_native_core::store::process_ops::{insert_turn_json, update_process_json};
-    database.transaction(|| {
-        insert_turn_json(&database, "c1", &json!({
-            "role": "user", "content": "Again", "timestamp": "2026-12-24T07:59:01.000Z", "turnIndex": 2,
+    database
+        .transaction(|| {
+            insert_turn_json(&database, "c1", &json!({
+            "role": "user", "content": "Again", "timestamp": before_end(59000), "turnIndex": 2,
         }).to_string())?;
-        insert_turn_json(&database, "c1", &json!({
-            "role": "assistant", "content": "Local answer", "timestamp": ENDED, "turnIndex": 3,
+            insert_turn_json(&database, "c1", &json!({
+            "role": "assistant", "content": "Local answer", "timestamp": ended(), "turnIndex": 3,
         }).to_string())?;
-        update_process_json(&database, "c1", &json!({ "endTime": ENDED }).to_string(), &["endTime".into()])?;
-        coc_server::thread_runs::capture(&database, "c1")
-    }).unwrap();
+            update_process_json(
+                &database,
+                "c1",
+                &json!({ "endTime": ended() }).to_string(),
+                &["endTime".into()],
+            )?;
+            coc_server::thread_runs::capture(&database, "c1")
+        })
+        .unwrap();
     let stores = Stores {
         chats: Some(server.parts.chats.clone()),
         thread_starts: Some(server.starts.clone()),
@@ -444,7 +465,7 @@ async fn an_event_after_the_listing_reported_the_run_cannot_report_it_again() {
     let reports = offered(&server, 1).await;
     assert_eq!(reports.len(), 1);
     let receiver = ThreadReports::new(server.parts.clone());
-    receiver.run_ended("group-p", ended_payload(ENDED, "It broke."), "there").await.unwrap();
+    receiver.run_ended("group-p", ended_payload(ended(), "It broke."), "there").await.unwrap();
     server.starts.reports().report().await;
     let link: Value =
         serde_json::from_str(&server.threads.get("group-p", "rt1").unwrap().unwrap()).unwrap();
@@ -494,19 +515,19 @@ async fn rust_results_and_nodes_late_duplicates_are_reported_once_in_order() {
     server.listed().await;
     server.front.node_got();
     let receiver = ThreadReports::new(server.parts.clone());
-    let first = "2026-12-24T07:59:00.000Z";
-    receiver.run_ended("group-p", ended_payload(first, "One"), "there").await.unwrap();
-    receiver.run_ended("group-p", node_duplicate(first), "there").await.unwrap();
-    receiver.run_ended("group-p", ended_payload(ENDED, "Two"), "there").await.unwrap();
-    receiver.run_ended("group-p", node_duplicate(ENDED), "there").await.unwrap();
+    let first = before_end(60000);
+    receiver.run_ended("group-p", ended_payload(&first, "One"), "there").await.unwrap();
+    receiver.run_ended("group-p", node_duplicate(&first), "there").await.unwrap();
+    receiver.run_ended("group-p", ended_payload(ended(), "Two"), "there").await.unwrap();
+    receiver.run_ended("group-p", node_duplicate(ended()), "there").await.unwrap();
     server.starts.reports().report().await;
     let reports = offered(&server, 2).await;
     assert_eq!(
         reports.iter().map(|report| report["summary"].clone()).collect::<Vec<_>>(),
         vec![json!("One"), json!("Two")]
     );
-    receiver.run_ended("group-p", node_duplicate(first), "there").await.unwrap();
-    receiver.run_ended("group-p", node_duplicate(ENDED), "there").await.unwrap();
+    receiver.run_ended("group-p", node_duplicate(&first), "there").await.unwrap();
+    receiver.run_ended("group-p", node_duplicate(ended()), "there").await.unwrap();
     server.starts.reports().report().await;
     assert!(server
         .front
