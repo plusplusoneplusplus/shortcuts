@@ -18,7 +18,7 @@ import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
 import { CompactUnsupportedError } from '../../../src/agents';
-import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
+import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 // ============================================================================
 // Mocks
@@ -126,7 +126,7 @@ describe('POST /api/processes/:id/compact', () => {
             gitOpsStore: {} as any,
         };
             registerChatMessageTestRoutes(routes, readCtx);
-            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+            registerChatReadTestRoutes(readCtx.routes, readCtx);
         }
         registerChatSettingsTestRoutes(routes, ({
             routes,
@@ -812,7 +812,7 @@ describe('queued compact REST lifecycle', () => {
         {
             const readCtx: ApiRouteContext = { routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any };
             registerChatMessageTestRoutes(routes, readCtx);
-            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+            registerChatReadTestRoutes(readCtx.routes, readCtx);
         }
         registerChatSettingsTestRoutes(routes, ({ routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any }) as any);
         const server = http.createServer(createRouter({ routes }));

@@ -1,6 +1,7 @@
 //! A made-up WhatsApp behind the real connection: nothing reaches the real one.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -26,6 +27,7 @@ pub struct Phone {
 
 struct Bot {
     phone: Arc<Mutex<Phone>>,
+    sign_in: PathBuf,
     observer: Arc<dyn ConnectorObserver>,
 }
 
@@ -37,6 +39,15 @@ impl Bot {
             Some(at) => Err(phone.failures.remove(at).unwrap().1),
             None => Ok(()),
         }
+    }
+
+    /// Adds a letter to the keys: like WhatsApp's, they change with every use,
+    /// and without the old ones the phone has to link again.
+    fn use_keys(&self) {
+        let file = self.sign_in.join("whatsapp.db");
+        let keys = std::fs::read_to_string(&file).unwrap_or_else(|_| "linked".into());
+        std::fs::create_dir_all(&self.sign_in).unwrap();
+        std::fs::write(file, keys + "+").unwrap();
     }
 
     async fn held(&self) {
@@ -51,6 +62,7 @@ impl Bot {
 impl WhatsAppBackend for Bot {
     async fn start(&self) -> Result<(), WhatsAppError> {
         self.observer.on_status_change(Status::Connecting);
+        self.use_keys();
         let started = self.call("start", "start".into());
         self.held().await;
         let status = if started.is_ok() { Status::Connected } else { Status::Disconnected };
@@ -133,7 +145,11 @@ pub fn connection(phone: &Arc<Mutex<Phone>>) -> WhatsAppConnection {
             let mut state = phone.lock().unwrap();
             state.calls.push(bot);
             state.observer = Some(observer.clone());
-            Arc::new(Bot { phone: Arc::clone(&phone), observer })
+            Arc::new(Bot {
+                phone: Arc::clone(&phone),
+                sign_in: options.session_dir.clone(),
+                observer,
+            })
         },
     ))
 }

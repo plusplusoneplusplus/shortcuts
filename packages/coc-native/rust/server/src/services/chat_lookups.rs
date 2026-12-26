@@ -1,6 +1,5 @@
 //! The small reads of `chat_service` beside its chats: an attachment's bytes,
 //! the prompts typed last in a project, and the runs that tie chats together.
-//! Node's are in coc's `server/rpc/chat-service.ts` and `chat-groups.ts`.
 
 use std::fs;
 

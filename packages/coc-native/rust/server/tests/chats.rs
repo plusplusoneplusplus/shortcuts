@@ -15,7 +15,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::process::set_turn_deleted;
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::rpc::Upstream;
-use coc_server::services::{self, Answer, Codec, Registry};
+use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
 use common::{Front, NodeAnswer};
 use hyper::header::HeaderValue;
@@ -53,11 +53,25 @@ async fn list(registry: &Registry, request: Value) -> Answer {
     registry.handler(LIST).unwrap()(Codec::Json, Bytes::from(request.to_string())).await
 }
 
+async fn refused(registry: &Registry, request: Value) -> Code {
+    match list(registry, request).await {
+        Answer::Error(error) => error.code,
+        other => panic!("{other:?}"),
+    }
+}
+
 async fn messages(registry: &Registry, request: Value) -> Value {
     match list(registry, request).await {
         Answer::Message(bytes) => serde_json::from_slice(&bytes).unwrap(),
         other => panic!("{other:?}"),
     }
+}
+
+/// The stores `ChatService` can't be without.
+fn chat_stores() -> Stores {
+    let needed = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_QUEUE"];
+    let owned = |key: &str| needed.contains(&key).then(|| "server".to_owned());
+    Stores::for_owners(&StoreOwners::from_env(owned).unwrap())
 }
 
 fn front(stores: &Stores) -> Registry {
@@ -71,16 +85,14 @@ fn front(stores: &Stores) -> Registry {
 
 #[tokio::test]
 async fn reads_messages_once_the_chat_database_is_open() {
-    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    let stores = chat_stores();
     let registry = front(&stores);
-    assert_eq!(list(&registry, json!({ "chatId": "c" })).await, Answer::Decline);
+    assert_eq!(refused(&registry, json!({ "chatId": "c" })).await, Code::Unavailable);
 
     let data = tempfile::tempdir().unwrap();
     let channel = stores.channel();
     channel.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
-    // Not in the database: it may still wait in Node's queue.
-    assert_eq!(list(&registry, json!({ "chatId": "c" })).await, Answer::Decline);
+    assert_eq!(refused(&registry, json!({ "chatId": "c" })).await, Code::NotFound);
 
     // As Node does: another connection to the file writes the chat.
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
@@ -125,7 +137,7 @@ async fn reads_messages_once_the_chat_database_is_open() {
     assert_eq!(left["messages"][0]["parts"][1]["text"], "Yes");
 
     let elsewhere = json!({ "chatId": "c", "workspaceId": "other" });
-    assert_eq!(list(&registry, elsewhere).await, Answer::Decline);
+    assert_eq!(refused(&registry, elsewhere).await, Code::NotFound);
     let token = list(&registry, json!({ "chatId": "c", "pageToken": "x" })).await;
     let Answer::Error(refusal) = token else { panic!("{token:?}") };
     assert_eq!(refusal.message, "bad page_token");
@@ -145,8 +157,7 @@ async fn reads_messages_once_the_chat_database_is_open() {
 /// a kept tool stays whole, and one turn read without the limit gives the whole output back.
 #[tokio::test]
 async fn cuts_tool_output_in_turns_and_parts_when_asked() {
-    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
-    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    let stores = chat_stores();
     let registry = front(&stores);
     let data = tempfile::tempdir().unwrap();
     stores.channel().get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() }))
@@ -215,9 +226,8 @@ async fn reads_chats_with_the_part_node_knows() {
     let front = chat_front().await;
     let get = async |id: &str| front.rpc("ChatService/GetChat", json!({ "id": id })).await;
     let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
-    // The proxied answer of the fake Node server.
-    assert_eq!(get("idle").await, "node", "the database is not open yet");
-    assert_eq!(list(json!({})).await, "node");
+    assert_eq!(get("idle").await["code"], "unavailable", "the database is not open yet");
+    assert_eq!(list(json!({})).await["code"], "unavailable");
 
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
@@ -237,7 +247,7 @@ async fn reads_chats_with_the_part_node_knows() {
     assert_eq!(busy["chat"]["state"], "CHAT_STATE_WORKING");
     assert_eq!(busy["chat"]["backgroundCommands"][0]["id"], "b");
     assert_eq!(get("live").await["chat"]["title"], "live");
-    assert_eq!(get("none").await, "node");
+    assert_eq!(get("none").await["code"], "not_found");
 
     let ids = |answer: &Value| -> Vec<String> {
         let chats = answer["chats"].as_array().unwrap().iter();
@@ -249,7 +259,8 @@ async fn reads_chats_with_the_part_node_knows() {
     assert_eq!(ids(&list(working).await), ["busy"]);
     let page = list(json!({ "pageSize": 2, "pageToken": "1" })).await;
     assert_eq!(ids(&page), ["busy", "idle"]);
-    assert_eq!(list(json!({ "projectId": "p", "projectFeed": {} })).await, "node");
+    let feed = list(json!({ "projectId": "p", "projectFeed": {} })).await;
+    assert_eq!(feed["code"], "not_found", "{feed}");
 }
 
 #[tokio::test]
@@ -308,7 +319,7 @@ async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
         json!({ "id": "parent", "workspaceId": "other" }),
         json!({ "id": "none", "view": "CHAT_VIEW_FULL", "turnsLimit": 5 }),
     ] {
-        assert_eq!(get(elsewhere).await, "node");
+        assert_eq!(get(elsewhere).await["code"], "not_found");
     }
 
     let ids = |answer: &Value| -> Vec<String> {
@@ -378,8 +389,9 @@ async fn changes_a_chat_and_tells_node() {
     let renamed = json!({ "chatId": "live", "change": "renamed" });
     assert_eq!(events(&front), [("chat-changed".to_owned(), renamed)]);
 
-    // Node makes this change, so nothing may be written here.
-    assert_eq!(update("idle", "title,metadata", json!({ "title": "x" })).await, "node");
+    // Node makes this change, and this one has no answer: nothing may be written here.
+    let failed = update("idle", "title,metadata", json!({ "title": "x" })).await;
+    assert_eq!(failed["code"], "internal", "{failed}");
     let written = node_side.prepare("SELECT id FROM processes WHERE custom_title = 'x'");
     assert!(written.get(&Default::default()).unwrap().is_none());
 
@@ -426,7 +438,8 @@ async fn lists_the_commands_of_a_chats_repo() {
         let commands = answer["commands"].as_array().unwrap().iter();
         commands.map(|command| command["name"].as_str().unwrap().to_owned()).collect()
     };
-    assert_eq!(list(json!({ "chatId": "c" })).await, "node", "the database is not open yet");
+    let early = list(json!({ "chatId": "c" })).await;
+    assert_eq!(early["code"], "unavailable", "the database is not open yet");
 
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
     let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
@@ -520,4 +533,78 @@ async fn a_search_finds_only_what_can_be_listed_and_read() {
         let message = &hit["messageId"];
         assert!(readable.contains(&message), "{id} {message} is found, only {readable:?} is read");
     }
+}
+
+/// One result a chat, in every workspace: chats whose title has the words
+/// first, newest first, whatever their age, then chats whose messages have
+/// them. Titles are matched in SQL, with `%` and `_` as typed.
+#[tokio::test]
+async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
+    let front = chat_front().await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
+    for (id, workspace, title, active, archived, reply) in [
+        ("repo-old", "repo-1", "Quarterly ledger cleanup", "2024-01-05", false, "nothing here"),
+        ("project-old", "group-p", "Ledger of the project", "2024-01-04", false, "nothing here"),
+        ("global-old", "global-workspace-00", "The LEDGER outside", "2024-01-03", false, "nothing"),
+        ("both", "repo-1", "ledger in both", "2024-01-02", false, "the ledger again"),
+        ("message-only", "repo-2", "Other words", "2026-01-01", false, "the ledger is here"),
+        ("archived", "repo-1", "ledger archived", "2026-01-02", true, "the ledger"),
+        ("percent", "repo-2", "Sale 100% off_now", "2024-01-01", false, "nothing"),
+        ("decoy", "repo-2", "Sale 100 X offXnow", "2026-01-03", false, "nothing"),
+    ] {
+        let at = format!("{active}T00:00:00.000Z");
+        let chat = json!({
+            "id": id, "type": "chat", "title": title, "promptPreview": "start",
+            "fullPrompt": "start", "status": "completed", "startTime": "2023-01-01T00:00:00.000Z",
+            "lastEventAt": at, "archived": archived,
+            "metadata": { "type": "chat", "workspaceId": workspace },
+        });
+        let turn = |index: u32, role: &str, content: &str| {
+            json!({
+                "role": role, "content": content, "timestamp": at, "turnIndex": index,
+                "timeline": [],
+            })
+        };
+        let turns = json!([turn(0, "user", "start"), turn(1, "assistant", reply)]);
+        insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+    }
+    let search = async |query: &str, project: &str| {
+        let request = json!({ "query": query, "projectId": project });
+        let found = front.rpc("ChatService/SearchChats", request).await;
+        let found = found["results"].as_array().cloned().unwrap_or_default();
+        let found = found.into_iter().map(|hit| {
+            let field = |key: &str| hit[key].as_str().unwrap_or_default().to_owned();
+            (
+                hit["chat"]["id"].as_str().unwrap().to_owned(),
+                field("messageId"),
+                field("rawSnippet"),
+            )
+        });
+        found.collect::<Vec<_>>()
+    };
+    let ids = |found: &[(String, String, String)]| {
+        found.iter().map(|(id, ..)| id.clone()).collect::<Vec<_>>()
+    };
+
+    let found = search("ledger", "").await;
+    assert_eq!(
+        ids(&found),
+        ["repo-old", "project-old", "global-old", "both", "message-only"],
+        "titles first, one row a chat, no archived chat"
+    );
+    assert!(found[..4].iter().all(|(_, message, _)| message.is_empty()), "{found:?}");
+    let (_, message, snippet) = &found[4];
+    assert_eq!(message, "t1");
+    assert!(snippet.contains("<mark>ledger</mark>"), "{snippet}");
+
+    assert_eq!(ids(&search("ledger", "repo-1").await), ["repo-old", "both"]);
+    assert_eq!(ids(&search("ledger", "group-p").await), ["project-old"]);
+    assert_eq!(ids(&search("LEDGER OUT", "global-workspace-00").await), ["global-old"]);
+
+    assert_eq!(ids(&search("100% off_now", "").await), ["percent"]);
+    assert_eq!(ids(&search("%", "").await), ["percent"]);
+    assert_eq!(ids(&search("_", "").await), ["percent"]);
+    assert!(search("archived", "").await.is_empty());
 }

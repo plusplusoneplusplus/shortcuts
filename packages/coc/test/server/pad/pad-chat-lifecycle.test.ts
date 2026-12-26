@@ -1,20 +1,20 @@
 /**
  * Regression: a chat's pad is removed together with the chat (AC-04), while
  * updates such as archiving keep it. Uses the real server wiring
- * (createExecutionServer → onProcessRemoved → ChatPadStore.deletePad).
+ * (ChatService.DeleteChat in coc-server).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../../src/server/index';
+import { createExecutionServer, type RustServer } from '../../helpers/rust-server';
+import { safeRmSync } from '../../helpers/safe-rm';
 import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
-import type { ExecutionServer } from '../../../src/server/types';
 import { repoChatListRequest } from '../../helpers/repo-chat-list-rpc-request';
 
 describe('Chat Pad chat lifecycle', () => {
-    let server: ExecutionServer;
+    let server: RustServer;
     let tmpDir: string;
     let store: SqliteProcessStore;
     const wsId = 'ws-pad-life';
@@ -31,7 +31,7 @@ describe('Chat Pad chat lifecycle', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pad-life-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         await store.registerWorkspace({ id: wsId, name: 'Pad', rootPath: path.join(tmpDir, 'repo') });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir, store });
     });
@@ -39,7 +39,7 @@ describe('Chat Pad chat lifecycle', () => {
     afterEach(async () => {
         await server.close();
         store.close();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        safeRmSync(tmpDir);
     });
 
     it('deletes the pad when its chat is deleted and keeps other pads', async () => {
@@ -50,7 +50,7 @@ describe('Chat Pad chat lifecycle', () => {
         pads.setValue(wsId, 'chat-kept', 'Region', 'westus', 'ai');
 
         const res = await repoChatListRequest(
-            `http://${server.host}:${server.port}/api/workspaces/${wsId}/history/chat-gone`,
+            `${server.url}/api/workspaces/${wsId}/history/chat-gone`,
             { method: 'DELETE' },
         );
         expect(res.status).toBe(204);

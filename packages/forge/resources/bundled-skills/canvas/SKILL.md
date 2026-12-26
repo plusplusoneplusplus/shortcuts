@@ -3,7 +3,7 @@ name: canvas
 description: Build an interactive canvas (dashboard, widget, live chart or tool) that runs code beside the chat. Use when the user selects /canvas or asks for something interactive.
 metadata:
   author: CoC
-  version: "0.0.2"
+  version: "0.0.3"
 ---
 
 # Canvas
@@ -33,17 +33,15 @@ Package only self-contained code and explicit assets; compile browser JSX yourse
 before staging it. CoC installs no dependencies. Entry limit: 512 KiB; assets: 20,
 8 MiB each; package: 32 MiB; host startup: 60 seconds.
 
-Use the SDK `joinSession` and `createCanvas` from
-`@github/copilot-sdk/extension`. Return an IPv4 loopback HTTP URL from `open`, expose
-named actions, and close each instance's server in `onClose`. The UI mounts only in
-the local CoC desktop unified panel. Browser, remote, inline and pop-out views show
-the supported desktop-open affordance. Include the returned `canvas://<id>` marker.
-
+The UI mounts in the local CoC desktop unified panel; other views show the
+desktop-open affordance. Include the returned `canvas://<id>` marker.
 Source and `session.workspacePath` state persist across close, archive and restart.
-Persist application state under that path, which is already scoped to the generated
-package. Write atomically and reload it when opening. For example:
+This complete `extension.mjs` is all you need; do not search the disk for the SDK.
+State is package-scoped; write atomically and reload on open:
 
 ```js
+import { joinSession, createCanvas } from '@github/copilot-sdk/extension';
+import { createServer } from 'node:http';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -58,6 +56,46 @@ async function saveState(workspacePath, value) {
   await writeFile(temporary, JSON.stringify(value));
   await rename(temporary, target);
 }
+
+const servers = new Map();
+let session;
+const read = () => loadState(session.workspacePath, { count: 0 });
+session = await joinSession({ canvases: [createCanvas({
+  id: 'counter', displayName: 'Counter', description: 'A persistent counter',
+  async open({ instanceId }) {
+    await read(); // Reload saved state before opening.
+    const server = createServer(async (_req, res) => {
+      try {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(`<h1>Count: ${(await read()).count}</h1><button onclick="location.reload()">Refresh</button>`);
+      } catch { res.writeHead(500).end('Cannot read state'); }
+    });
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    servers.set(instanceId, server);
+    return { title: 'Counter', url: `http://127.0.0.1:${server.address().port}/` };
+  },
+  actions: [
+    { name: 'set_count', description: 'Save the count',
+      inputSchema: { type: 'object', properties: { count: { type: 'integer' } }, required: ['count'], additionalProperties: false },
+      async handler({ input }) {
+        if (!Number.isSafeInteger(input?.count)) throw new Error('count must be an integer');
+        const state = { count: input.count };
+        await saveState(session.workspacePath, state);
+        return state;
+      } },
+    { name: 'get_count', description: 'Read the saved count',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      handler: read },
+  ],
+  async onClose({ instanceId }) {
+    const server = servers.get(instanceId);
+    servers.delete(instanceId);
+    if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  },
+})] });
 ```
 
 Use `list_canvas_capabilities`, `manage_canvas` open/close/reload, and

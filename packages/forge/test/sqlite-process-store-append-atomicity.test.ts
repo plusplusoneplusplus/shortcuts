@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
 
 const stores: SqliteProcessStore[] = [];
@@ -49,6 +49,40 @@ it('rolls back turn, FTS, and streaming deletion if the process update fails', a
     db.exec('DROP TRIGGER reject_process_update');
     const result = await store.appendConversationTurn('process', makeTurn, { filterStreaming: true });
     expect(result?.turn.turnIndex).toBe(0);
-    expect(result?.allTurns.map(turn => turn.content)).toEqual(['replacementtoken']);
+    expect((await store.getConversationTurns('process')).map(turn => turn.content)).toEqual(['replacementtoken']);
     expect(events).toBe(1);
+});
+
+
+it('appends without reading history at 3 and 3,000 messages', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'append-history-'));
+    dirs.push(dir);
+    const store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
+    stores.push(store);
+    const turn = (turnIndex: number) => ({
+        role: 'user' as const, content: 'x'.repeat(5000), timestamp: new Date(), turnIndex, timeline: [],
+    });
+    const timings: number[] = [];
+    for (const size of [3, 3000]) {
+        const id = `history-${size}`;
+        await store.addProcess({
+            id, type: 'chat', status: 'running', promptPreview: 'prompt', startTime: new Date(),
+            conversationTurns: Array.from({ length: size }, (_, index) => turn(index)),
+        });
+        const native = (store as unknown as { native: { getDomainTurns(id: string): unknown[] } }).native;
+        const read = vi.spyOn(native, 'getDomainTurns').mockImplementation(() => {
+            throw new Error('append must not read history');
+        });
+        const started = performance.now();
+        for (let index = 0; index < 20; index++) {
+            const result = await store.appendConversationTurn(id, turn);
+            expect(result?.turn.turnIndex).toBe(size + index);
+            expect(result).not.toHaveProperty('allTurns');
+        }
+        timings.push(performance.now() - started);
+        expect(read).not.toHaveBeenCalled();
+        read.mockRestore();
+    }
+    // Allow scheduler and filesystem noise, while catching transcript-sized work.
+    expect(timings[1]).toBeLessThan(timings[0] * 20 + 500);
 });

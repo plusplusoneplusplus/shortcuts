@@ -717,3 +717,77 @@ async fn asks_for_a_repo_of_the_project_on_a_card() {
     assert_eq!(open_questions(&server), [kept]);
     assert_eq!(card["approval"], approval);
 }
+
+/// The `canvas-updated` events that reached the chat's page so far.
+fn canvas_updates(lines: &mut mpsc::UnboundedReceiver<Line>) -> Vec<Value> {
+    let mut updates = Vec::new();
+    while let Ok(line) = lines.try_recv() {
+        let Line::Event { event, .. } = line else { continue };
+        if event.prop("type").js_string() == "canvas-updated" {
+            updates.push(serde_json::from_str(&event.stringify().unwrap()).unwrap());
+        }
+    }
+    updates
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_artifact_saved_without_node_is_a_success_that_the_chat_hears_of_once() {
+    let server = setup(&json!({ "config": {} })).await;
+    let addr = stand_in(Arc::clone(&server.own)).await.unwrap();
+    let tools = server.stores.agent_tools.clone().unwrap();
+    tools.connect(&Upstream { addr, secret: HeaderValue::from_static("s") });
+    let opened = server.open("t", &request(json!({}))).await;
+    let names = ["write_artifact", "save_artifact_file"];
+    let offered: Vec<Value> = (opened["tools"].as_array().unwrap().iter())
+        .filter(|tool| names.contains(&tool["name"].as_str().unwrap()))
+        .cloned()
+        .collect();
+    assert_eq!(offered.len(), names.len(), "{opened}");
+    let made = tools.register("c", "t", serde_json::from_value(json!(offered)).unwrap()).unwrap();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let call = |name: &'static str, arguments: Value| {
+        let sent = client
+            .post(format!("{}/call", made.endpoint))
+            .bearer_auth(&made.token)
+            .body(json!({ "name": name, "arguments": arguments }).to_string());
+        async move {
+            let answer: Value =
+                serde_json::from_str(&sent.send().await.unwrap().text().await.unwrap()).unwrap();
+            let text = answer["content"][0]["text"].as_str().unwrap();
+            serde_json::from_str::<Value>(text).unwrap()
+        }
+    };
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+
+    let written = call("write_artifact", json!({ "title": "Plan", "content": "One" })).await;
+    assert_eq!(written["success"], true, "{written}");
+    let id = written["artifactId"].clone();
+    let edit = json!({ "artifactId": id, "edits": [{ "oldText": "One", "newText": "Two" }] });
+    let edited = call("write_artifact", edit).await;
+    assert_eq!(edited["success"], true, "{edited}");
+    let file = server.dir.path().join("page.html");
+    std::fs::write(&file, "<p>Hi</p>").unwrap();
+    let saved = call("save_artifact_file", json!({ "sourcePath": file })).await;
+    assert_eq!(saved["success"], true, "{saved}");
+
+    let updates = canvas_updates(&mut lines);
+    let heard: Vec<(&Value, &Value, &Value)> = (updates.iter())
+        .map(|event| {
+            let update = &event["canvasUpdate"];
+            assert_eq!(update["editor"], "ai", "{event}");
+            (&update["canvasId"], &update["revision"], &update["canvasType"])
+        })
+        .collect();
+    let html = json!("html");
+    let markdown = json!("markdown");
+    assert_eq!(
+        heard,
+        [
+            (&id, &written["revision"], &markdown),
+            (&id, &edited["revision"], &markdown),
+            (&saved["artifactId"], &saved["revision"], &html),
+        ],
+        "{updates:?}"
+    );
+}

@@ -9,28 +9,30 @@
 //! query touches only its own files; helpers several files share stay here.
 
 use std::net::SocketAddr;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use coc_api::v1::{
-    Chat, GetChatRequest, GetChatResponse, GetServerRequest, GetServerResponse, GetStatusRequest,
-    GetStatusResponse, ListReposRequest, ListReposResponse, Repo, Server,
+    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, ListReposRequest,
+    ListReposResponse, Repo, Server,
 };
 use coc_api::{Message, Name};
+use coc_base::errors::error_cause_message;
 use coc_native_core::ralph::json::Js;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::client::conn::http1::SendRequest;
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
+use hyper_util::client::legacy::Client;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
 use crate::json;
-use crate::proxy::FRONT_HEADER;
+use crate::node_connections::{self, NodeConnector};
+use crate::proxy::{self, FRONT_HEADER};
 use crate::services::{
     failed, node_query_failed, Answer, Code, Codec, ConnectError, RELAYED_PHONE_HEADER,
 };
@@ -41,6 +43,11 @@ const RPC_PATH_PREFIX: &str = "/rpc";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// For a query whose answer Node may take longer to provide.
 pub(crate) const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Sends the calls that read one whole answer. It keeps their connections for the
+/// next calls: one for each call uses up Windows' ports, which stay taken for
+/// minutes.
+static CALLS: LazyLock<Client<NodeConnector, Full<Bytes>>> = LazyLock::new(proxy::node_client);
 
 #[derive(Debug)]
 pub enum RpcError {
@@ -74,8 +81,13 @@ pub struct Upstream {
     pub secret: HeaderValue,
 }
 
-fn transport(error: impl std::fmt::Display) -> RpcError {
-    RpcError::Transport(error.to_string())
+fn transport(error: impl std::error::Error + 'static) -> RpcError {
+    RpcError::Transport(with_causes(&error))
+}
+
+/// An error with its causes: a client's own text leaves out what went wrong.
+pub(crate) fn with_causes(error: &(dyn std::error::Error + 'static)) -> String {
+    error_cause_message(error, usize::MAX)
 }
 
 fn no_answer(limit: Duration) -> RpcError {
@@ -94,13 +106,9 @@ async fn open(
     headers: &[(&str, HeaderValue)],
     body: Bytes,
 ) -> Result<(Connection, Response<Incoming>), RpcError> {
-    let stream = tokio::time::timeout(CALL_TIMEOUT, TcpStream::connect(addr))
-        .await
-        .map_err(|_| transport("connecting to Node took too long"))?
-        .map_err(transport)?;
-    let _ = stream.set_nodelay(true);
+    let stream = node_connections::connect(addr).await.map_err(transport)?;
     let (mut sender, conn) =
-        hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.map_err(transport)?;
+        hyper::client::conn::http1::handshake(stream).await.map_err(transport)?;
     tokio::spawn(conn);
     let mut req = Request::post(path)
         .header(header::HOST, addr.to_string())
@@ -123,7 +131,8 @@ async fn read(res: Response<Incoming>) -> Result<Bytes, RpcError> {
     Ok(body)
 }
 
-/// One POST to the Node server; answers a successful response's body.
+/// One POST to the Node server, over a connection of an earlier one if there is
+/// one; answers a successful response's body.
 async fn post(
     addr: SocketAddr,
     path: &str,
@@ -133,8 +142,13 @@ async fn post(
     limit: Duration,
 ) -> Result<Bytes, RpcError> {
     let call = async {
-        let (_connection, res) = open(addr, path, content_type, &[header], body.into()).await?;
-        read(res).await
+        let (name, value) = header;
+        let req = Request::post(format!("http://{addr}{path}"))
+            .header(header::CONTENT_TYPE, content_type)
+            .header(name, value)
+            .body(Full::new(body.into()))
+            .map_err(transport)?;
+        read(CALLS.request(req).await.map_err(transport)?).await
     };
     tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
@@ -355,6 +369,7 @@ impl Lines {
     }
 
     async fn line(&mut self) -> Result<BytesMut, RpcError> {
+        let closed = || RpcError::Transport("the stream closed".into());
         // How much of the buffer is known to hold no line end.
         let mut searched = 0;
         loop {
@@ -362,7 +377,7 @@ impl Lines {
                 return Ok(self.buffer.split_to(searched + end + 1));
             }
             searched = self.buffer.len();
-            let frame = self.body.frame().await.ok_or_else(|| transport("the stream closed"))?;
+            let frame = self.body.frame().await.ok_or_else(closed)?;
             if let Ok(data) = frame.map_err(transport)?.into_data() {
                 self.buffer.extend_from_slice(&data);
             }
@@ -386,17 +401,6 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
     let response: GetServerResponse =
         unary(addr, "ServerService", "GetServer", &GetServerRequest::default()).await?;
     response.server.ok_or_else(|| RpcError::Decode("GetServerResponse has no server".into()))
-}
-
-/// `ChatService.GetChat` of a chat still in Node's queue; `None` when Node
-/// does not have it either.
-pub async fn get_chat(addr: SocketAddr, id: &str) -> Result<Option<Chat>, RpcError> {
-    let request = GetChatRequest { id: id.to_owned(), ..Default::default() };
-    match unary::<_, GetChatResponse>(addr, "ChatService", "GetChat", &request).await {
-        Ok(response) => Ok(response.chat),
-        Err(RpcError::Status(StatusCode::NOT_FOUND, _)) => Ok(None),
-        Err(error) => Err(error),
-    }
 }
 
 /// `method` (`coc.v1.Service/Method`) of the Node server, for a handler that
@@ -497,4 +501,33 @@ pub async fn registered_repos(
     let request = ListReposRequest { ids, all, ..Default::default() };
     let response: ListReposResponse = unary(addr, "ProjectService", "ListRepos", &request).await?;
     Ok(response.repos)
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn calls_after_each_other_share_a_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        // It takes one connection only, and answers every call on it.
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            drop(listener);
+            let mut read = [0; 4096];
+            while stream.read(&mut read).await.unwrap() > 0 {
+                stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok").await.unwrap();
+            }
+        });
+        for _ in 0..3 {
+            let header = ("x-test", HeaderValue::from_static("1"));
+            let answer = post(addr, "/call", "text/plain", header, vec![], CALL_TIMEOUT);
+            assert_eq!(answer.await.unwrap(), "ok");
+        }
+        server.abort();
+    }
 }

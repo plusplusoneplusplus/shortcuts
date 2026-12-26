@@ -1,7 +1,6 @@
 //! The `PullRequestService` calls about what this server keeps of a pull
 //! request: the chat bound to it, its review progress, and a repo's recently
-//! opened ones, as coc's `server/repos/pr-routes.ts` and `pr-chat-bindings.ts`
-//! do. They are rows of the chat database, so Node answers while it owns that.
+//! opened ones. They are rows of the chat database.
 //!
 //! The rows belong to the repo's origin, which every clone shares. A repo
 //! registered without a remote gets the one its checkout has. Node hears of an

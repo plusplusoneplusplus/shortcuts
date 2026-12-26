@@ -1,6 +1,6 @@
 /**
- * End-to-end tests validating the full server lifecycle, live change signals,
- * SSE streaming, multi-workspace isolation, concurrent access, and error handling.
+ * End-to-end tests validating the full server lifecycle, multi-workspace
+ * isolation, concurrent access, and error handling.
  *
  * Uses port 0 (OS-assigned) for test isolation.
  */
@@ -11,17 +11,11 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
-import { safeRm, safeRmSync } from '../helpers/safe-rm';
+import { safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { createMockSDKService } from '../helpers/mock-sdk-service';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
-import { Code } from '@connectrpc/connect';
-import { collectChatActivity } from '../helpers/chat-activity-rpc';
-import { waitForChange } from '../helpers/watch-changes';
 
 // ============================================================================
 // Helpers
@@ -84,8 +78,8 @@ function makeWorkspaceBody(id: string, name: string): string {
 // ============================================================================
 
 describe('Server Integration', () => {
-    let server: ExecutionServer;
-    let stubServer: ExecutionServer;
+    let server: RustServer;
+    let stubServer: RustServer;
     let store: SqliteProcessStore;
     let baseUrl: string;
     let stubBaseUrl: string;
@@ -94,15 +88,13 @@ describe('Server Integration', () => {
 
     beforeAll(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-'));
-        store = new SqliteProcessStore({ dbPath: ':memory:' });
-        const { service: mockAiService } = createMockSDKService();
-        server = await createExecutionServer({ store, port: 0, host: '127.0.0.1', dataDir: tmpDir, fileConfig: {}, aiService: mockAiService as any });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
+        server = await createExecutionServer({ store, port: 0, host: '127.0.0.1', dataDir: tmpDir });
         baseUrl = server.url;
 
         // Create a second server using the default stub store (no store option)
         stubTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-stub-'));
-        const { service: stubMockAiService } = createMockSDKService();
-        stubServer = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir: stubTmpDir, fileConfig: {}, aiService: stubMockAiService as any });
+        stubServer = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir: stubTmpDir });
         stubBaseUrl = stubServer.url;
     });
 
@@ -168,24 +160,9 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // Live updates (EventService.Watch changes)
+    // Settings
     // ------------------------------------------------------------------
-    describe('live updates', () => {
-        it('signals a new process on the EventService chats topic', async () => {
-            const changed = await waitForChange(baseUrl, 'chats',
-                () => seedProcess(store, JSON.parse(makeProcessBody('ws-proc-1'))),
-                c => c.ids.includes('ws-proc-1'));
-            expect(changed.topic).toBe('chats');
-
-            // Clean up
-            await store.removeProcess('ws-proc-1');
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // SSE Streaming
-    // ------------------------------------------------------------------
-    describe('sse streaming', () => {
+    describe('settings', () => {
         it('uses explicit fixture defaults independently of ambient configuration', async () => {
             for (const url of [baseUrl, stubBaseUrl]) {
                 const res = await request(`${url}/rpc/coc.v1.ServerService/GetServer`, {
@@ -196,157 +173,6 @@ describe('Server Integration', () => {
                 expect(features.chatHistoryPagingEnabled).toBe(true);
                 expect(features.browserControlEnabled).toBe(false);
             }
-        });
-
-        it('should answer NotFound for a non-existent process', async () => {
-            await expect(collectChatActivity(baseUrl, 'nonexistent')).rejects.toMatchObject({ code: Code.NotFound });
-        });
-
-        it('should return immediate status + done for completed process', async () => {
-            // Create a completed process
-            await seedProcess(store, JSON.parse(makeProcessBody('sse-completed', { status: 'completed', result: 'ok' })));
-
-            const events = await collectChatActivity(baseUrl, 'sse-completed');
-            expect(events.some(e => e.event === 'status')).toBe(true);
-            expect(events.some(e => e.event === 'done')).toBe(true);
-
-            const statusEvent = events.find(e => e.event === 'status');
-            expect((statusEvent!.data as any).status).toBe('completed');
-
-            // Clean up
-            await store.removeProcess('sse-completed');
-        });
-
-        it('should stream chunks and complete for running process', async () => {
-            // Create a running process
-            await seedProcess(store, JSON.parse(makeProcessBody('sse-running', { status: 'running' })));
-
-            // Collect the chat's activity events
-            let emitted = false;
-            const events = await collectChatActivity(baseUrl, 'sse-running', {
-                onEvent: ({ event }) => {
-                    // Emit only after the server signals readiness via heartbeat.
-                    if (event === 'heartbeat' && !emitted) {
-                        emitted = true;
-                        store.emitProcessOutput('sse-running', 'hello ');
-                        store.emitProcessOutput('sse-running', 'world');
-                        store.emitProcessComplete('sse-running', 'completed', '1s');
-                    }
-                },
-                until: ({ event }) => event === 'done',
-            });
-
-            const chunks = events.filter(e => e.event === 'chunk');
-            expect(chunks).toHaveLength(2);
-            expect((chunks[0].data as any).content).toBe('hello ');
-            expect((chunks[1].data as any).content).toBe('world');
-
-            expect(events.some(e => e.event === 'status')).toBe(true);
-            expect(events.some(e => e.event === 'done')).toBe(true);
-
-            // Clean up
-            await store.removeProcess('sse-running');
-        });
-
-        it('should return immediate status for failed process', async () => {
-            await seedProcess(store, JSON.parse(makeProcessBody('sse-failed', { status: 'failed', error: 'boom' })));
-
-            const events = await collectChatActivity(baseUrl, 'sse-failed');
-            const statusEvent = events.find(e => e.event === 'status');
-            expect((statusEvent!.data as any).status).toBe('failed');
-            expect((statusEvent!.data as any).error).toBe('boom');
-
-            await store.removeProcess('sse-failed');
-        });
-
-        it('should stream tool events for running process', async () => {
-            await seedProcess(store, JSON.parse(makeProcessBody('sse-tools', { status: 'running' })));
-
-            let emitted = false;
-            const events = await collectChatActivity(baseUrl, 'sse-tools', {
-                onEvent: ({ event }) => {
-                    // Emit only after the server signals readiness via heartbeat.
-                    if (event === 'heartbeat' && !emitted) {
-                        emitted = true;
-                        store.emitProcessEvent('sse-tools', {
-                            type: 'tool-start',
-                            turnIndex: 0,
-                            toolCallId: 'call_abc',
-                            toolName: 'view',
-                            parameters: { path: '/src/app.ts' },
-                    });
-                    store.emitProcessEvent('sse-tools', {
-                        type: 'tool-complete',
-                        turnIndex: 0,
-                        toolCallId: 'call_abc',
-                        result: 'File contents here',
-                    });
-                    store.emitProcessEvent('sse-tools', {
-                        type: 'tool-start',
-                        turnIndex: 0,
-                        toolCallId: 'call_def',
-                        parentToolCallId: 'call_abc',
-                        toolName: 'edit',
-                        parameters: { path: '/src/app.ts' },
-                    });
-                    store.emitProcessEvent('sse-tools', {
-                        type: 'tool-failed',
-                        turnIndex: 0,
-                        toolCallId: 'call_def',
-                        parentToolCallId: 'call_abc',
-                        error: 'Permission denied',
-                    });
-                    store.emitProcessEvent('sse-tools', {
-                        type: 'permission-request',
-                        turnIndex: 1,
-                        permissionId: 'perm_xyz',
-                        kind: 'write',
-                        description: 'Write to /src/app.ts',
-                    });
-                    store.emitProcessOutput('sse-tools', 'Done.');
-                    store.emitProcessComplete('sse-tools', 'completed', '2s');
-                    }
-                },
-                until: ({ event }) => event === 'done',
-            });
-
-            // Verify tool events arrived
-            const toolStarts = events.filter(e => e.event === 'tool-start');
-            expect(toolStarts).toHaveLength(2);
-            expect((toolStarts[0].data as any).toolName).toBe('view');
-            expect((toolStarts[0].data as any).toolCallId).toBe('call_abc');
-            expect((toolStarts[0].data as any).turnIndex).toBe(0);
-            expect((toolStarts[0].data as any).parameters).toEqual({ path: '/src/app.ts' });
-            expect((toolStarts[1].data as any).parentToolCallId).toBe('call_abc');
-
-            const toolCompletes = events.filter(e => e.event === 'tool-complete');
-            expect(toolCompletes).toHaveLength(1);
-            expect((toolCompletes[0].data as any).result).toBe('File contents here');
-
-            const toolFails = events.filter(e => e.event === 'tool-failed');
-            expect(toolFails).toHaveLength(1);
-            expect((toolFails[0].data as any).error).toBe('Permission denied');
-            expect((toolFails[0].data as any).parentToolCallId).toBe('call_abc');
-
-            const permReqs = events.filter(e => e.event === 'permission-request');
-            expect(permReqs).toHaveLength(1);
-            expect((permReqs[0].data as any).kind).toBe('write');
-            expect((permReqs[0].data as any).permissionId).toBe('perm_xyz');
-            expect((permReqs[0].data as any).description).toBe('Write to /src/app.ts');
-
-            // Verify ordering: tool events before done
-            const doneIdx = events.findIndex(e => e.event === 'done');
-            const lastToolIdx = Math.max(
-                ...events.map((e, i) => ['tool-start', 'tool-complete', 'tool-failed', 'permission-request'].includes(e.event) ? i : -1)
-            );
-            expect(lastToolIdx).toBeLessThan(doneIdx);
-
-            // Chunks still work
-            const chunks = events.filter(e => e.event === 'chunk');
-            expect(chunks).toHaveLength(1);
-            expect((chunks[0].data as any).content).toBe('Done.');
-
-            await store.removeProcess('sse-tools');
         });
     });
 
@@ -419,29 +245,6 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // Stub Store — In-Memory Process Tracking & SSE Streaming
-    // ------------------------------------------------------------------
-    describe('stub store process tracking', () => {
-        it('should return SSE stream for a completed process', async () => {
-            // Create a completed process
-            await seedProcess(stubServer.store, {
-                id: 'stub-sse-1',
-                type: 'queue-ai-clarification',
-                promptPreview: 'SSE test',
-                fullPrompt: 'Full prompt',
-                status: 'completed',
-                startTime: new Date().toISOString(),
-                endTime: new Date().toISOString(),
-                result: 'Completed result',
-            });
-
-            // Connect to SSE stream — should get status + done immediately
-            const events = await collectChatActivity(stubBaseUrl, 'stub-sse-1');
-            expect(events.map(e => e.event)).toEqual(expect.arrayContaining(['status', 'done']));
-        });
-    });
-
-    // ------------------------------------------------------------------
     // SqliteProcessStore Persistence
     // ------------------------------------------------------------------
     describe('process store persistence', () => {
@@ -451,8 +254,7 @@ describe('Server Integration', () => {
             // --- First server lifecycle ---
             const dbPath = path.join(restartDir, 'processes.db');
             const store1 = new SqliteProcessStore({ dbPath });
-            const { service: s1MockAi } = createMockSDKService();
-            const server1 = await createExecutionServer({ store: store1, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s1MockAi as any });
+            const server1 = await createExecutionServer({ store: store1, port: 0, host: '127.0.0.1', dataDir: restartDir });
 
             await seedProcess(store1, JSON.parse(makeProcessBody('restart-1', { status: 'completed', result: 'done' })));
             await seedProcess(store1, JSON.parse(makeProcessBody('restart-2', { status: 'running' })));
@@ -462,8 +264,7 @@ describe('Server Integration', () => {
 
             // --- Second server lifecycle (same database) ---
             const store2 = new SqliteProcessStore({ dbPath });
-            const { service: s2MockAi } = createMockSDKService();
-            const server2 = await createExecutionServer({ store: store2, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s2MockAi as any });
+            const server2 = await createExecutionServer({ store: store2, port: 0, host: '127.0.0.1', dataDir: restartDir });
 
             try {
                 const listRes = await request(`${server2.url}/api/processes`);

@@ -269,21 +269,7 @@ export interface RemoteProjectChatsOptions {
     now?: () => Date;
 }
 
-/** What only this process knows of a project's threads, for coc-server's ListSandboxThreads (see {@link RemoteProjectChats.frontListing}). */
-export interface FrontThreadListing {
-    /** The sandboxes on this server that are the project's (`ListSandboxes` origin). */
-    origin: string;
-    /** The links as stored when this was answered. */
-    links: RemoteProjectChat[];
-    /** Per link id, the oldest listing that may still be used for it. */
-    floors: Record<string, number>;
-    /** Link ids whose chat its server says is gone. */
-    lost: string[];
-    /** Per server id that is known. This server's sandboxes are read by coc-server itself. */
-    servers: Record<string, { label: string; baseUrl?: string; pending: boolean; read?: number; sandboxes?: SandboxInfo[] }>;
-}
-
-/** What coc-server did with one thread of such a listing. */
+/** What coc-server did with one thread it listed. */
 export interface FrontThreadListed {
     id: string;
     /** The listing used for its row. */
@@ -616,15 +602,6 @@ export class RemoteProjectChats {
         };
     }
 
-    /** {@link askFirst} for a thread coc-server just stored. */
-    async frontAsk(projectId: string, id: string): Promise<SandboxError | undefined> {
-        const link = this.links.get(projectId, id);
-        // Forgotten, or asked for by the background job, since it was stored.
-        if (!link?.ask || this.asking.has(id)) return undefined;
-        const host = this.host(link.serverId);
-        return host && this.askFirst(link, host);
-    }
-
     /**
      * Ask a link's server for its sandbox and store the answer; resolves to the
      * server's refusal, which the caller handles. Every ask carries the link's id, so
@@ -719,46 +696,12 @@ export class RemoteProjectChats {
         this.refreshKnownPullRequests(link, unread);
     }
 
-    /**
-     * What coc-server needs of this process to list a project's threads: what
-     * the other servers answer over the event channel, and which listings are
-     * too old for a thread. It reads this server's own sandboxes after this,
-     * so their listing is the newest one.
-     */
-    async frontListing(projectId: string): Promise<FrontThreadListing> {
-        const remote = this.links.list(projectId).filter(link => link.serverId !== LOCAL_SANDBOX_SERVER_ID);
-        const listed = await this.listHosts(projectId, remote);
-        const servers: FrontThreadListing['servers'] = {};
-        for (const { serverId, host, live, read, pending } of listed) {
-            if (host) servers[serverId] = { label: host.label, baseUrl: host.baseUrl, pending, ...(live ? { read, sandboxes: [...live.values()] } : {}) };
-        }
-        const local = this.localHost();
-        if (local) servers[LOCAL_SANDBOX_SERVER_ID] = { label: local.label, pending: false, read: ++this.events };
-        const links = this.links.list(projectId);
-        return {
-            origin: this.origin(projectId), links, servers,
-            floors: Object.fromEntries(links.map(({ id }) => [id, this.floors.get(id) ?? 0])),
-            lost: listed.flatMap(({ serverLinks, lost }) => serverLinks.filter((_, i) => lost[i]).map(({ id }) => id)),
-        };
-    }
-
-    /** coc-server answered a thread list made from {@link frontListing}, and stored the links it changed. */
+    /** coc-server listed a project's threads, and stored the links it changed. */
     frontListed(projectId: string, rows: FrontThreadListed[]): void {
         for (const row of rows) {
             const link = this.links.get(projectId, row.id);
             if (link) this.rowListed(link, row);
         }
-    }
-
-    /**
-     * coc-server removed a thread's link. With `purge`, its sandbox is on
-     * another server and no other thread uses it: that server deletes the
-     * sandbox's chats, unless the sandbox still exists there.
-     */
-    async frontRemoved(projectId: string, { id, serverId, sandboxId }: { id: string; serverId: string; sandboxId: string }, purge: boolean): Promise<void> {
-        this.forgotten(projectId, id);
-        const host = purge ? this.host(serverId) : undefined;
-        if (host?.reachable) await host.purge(sandboxId).catch(() => undefined);
     }
 
     /** Drop what is kept in memory of a removed link. */

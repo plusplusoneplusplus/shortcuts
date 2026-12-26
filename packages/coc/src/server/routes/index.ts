@@ -3,8 +3,6 @@
  * `createExecutionServer` only deals with infrastructure setup.
  */
 
-import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
-import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
@@ -46,23 +44,16 @@ import { ProcessMessageDeliveryService } from '../processes/process-message-deli
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
-import { createFrontVoiceOps } from '../voice/front-voice';
-import { createMissingVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { setPageCommentListener } from '../comments/page-comments';
-import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
-import { createSkillOps, type SkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps, type McpConfigOps } from './mcp-config-ops';
 import type { ChangeFeed } from '../rpc/change-feed';
-import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
+import { refreshPullRequestList } from '../repos/pull-request-checks';
 import { RepoTreeService } from '../repos/tree-service';
-import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { registerNotesImageRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
-import { createStatsOps, type StatsOps } from '../admin/stats-ops';
-import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
@@ -70,14 +61,12 @@ import { registerRalphSessionChangeListener } from '@plusplusoneplusplus/coc-nat
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
-import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import type { NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
-import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
-import { createFrontTerminalOps } from '../terminal/front-terminals';
-import { createMissingTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
+import { tryDeleteHistoryEntry } from '../processes/repo-chat-history-ops';
+import { hasTerminals } from '../terminal/front-terminals';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
@@ -85,12 +74,8 @@ import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, getConfigF
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import { createRemoteServers, frontOwnedRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
-import { RemoteServerStore } from '../servers/remote-server-store';
-import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { FrontRemoteServers } from '../servers/front-remote-servers';
-import type { SshConnector } from '../servers/ssh-connector';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-ops';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -103,7 +88,9 @@ import { closeWarm } from '../executors/orchestrator-profile';
 import { createProjectUsageOps } from '../workspaces/project-usage';
 import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
-import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { createRouterTransport } from '@connectrpc/connect';
+import { createCocClient, createCocTransport, ProjectService, SandboxService as SandboxServiceDef } from '@plusplusoneplusplus/coc-api';
+import { registerInCocServer } from '../rpc/in-coc-server';
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
@@ -113,7 +100,6 @@ import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
 import { createSandboxActions } from '../servers/sandbox-actions';
 import { WslSandboxLocation } from '../sandboxes/sandbox-wsl';
-import { createLocalSandboxClient } from '../rpc/sandbox-service';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
@@ -124,7 +110,7 @@ import type { WakeupStore } from '../cron/wakeup-types';
 import type { FrontPrWatches } from '../triggers/front-pr-watches';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, type McpOauthOpsContext } from '../mcp-oauth';
 import type { PendingSignIns } from '../mcp-oauth';
-import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
+import { fromProjectUsageResponse } from '../workspaces/project-usage-message';
 import type { ProjectFrontDeps } from '../workspaces/front-projects';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { AgentProvidersFrontDeps } from '../agent-providers/front-agent-providers';
@@ -197,11 +183,7 @@ export interface RegisterRoutesOptions {
     resolvedConfig?: ResolvedCLIConfig;
     runtimeConfigService?: RuntimeConfigService;
     canvasExtensionRuntime?: CanvasExtensionRuntime;
-    remoteServerStore?: RemoteServerStore;
-    /** Instead of the store and the connectors, when `coc-server` owns the remote servers. */
-    frontRemoteServers?: FrontRemoteServers;
-    remoteServerConnector?: DevTunnelConnector;
-    remoteServerSshConnector?: SshConnector;
+    remoteServers: FrontRemoteServers;
     getLocalBaseUrl?: () => string | undefined;
     cronStore?: CronStore;
     wakeupStore?: WakeupStore;
@@ -216,7 +198,6 @@ export interface RegisterRoutesOptions {
     hostname?: string;
     syncEngines?: Map<string, NotesMirrorEngine>;
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
-    getTurnPerformanceStore?: () => TurnPerformanceStore | undefined;
     toolInventoryStore?: import('./api-shared').ApiRouteContext['toolInventoryStore'];
     /**
      * Publish the bound in-process enqueue capability back to the server layer so
@@ -258,20 +239,14 @@ export interface RegisterRoutesOptions {
 export interface RpcRouteDeps {
     admin: AdminDataOps;
     chatActions: ChatActions;
-    chatActivity: ChatActivityWatch;
-    chatGroups: TaskGroupService;
-    /** Follow-up message and note retarget ops (rpc/chat-service.ts). */
+    /** Follow-up message and note retarget ops. */
     chatMessages: ChatMessageOps;
     /** PR badges for chats, shared by the chat list and project usage. */
     chatPullRequests?: ChatPullRequests;
-    chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
-    chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ChatProvider>;
-    /** The skills among a chat's slash commands. */
-    chatSkills: Pick<SkillOps, 'list'>;
     /** What sign-ins to MCP servers share with coc-server; absent when MCP OAuth is off. */
     mcpSignIns?: McpOauthOpsContext;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
@@ -284,21 +259,14 @@ export interface RpcRouteDeps {
     notesMirror: NotesMirrorOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectActivity: ProjectActivityOps;
-    projects: ProjectServiceDeps & ProjectFrontDeps;
+    projects: ProjectFrontDeps;
     promptSuggestions: PromptSuggestionOps;
     providers?: AgentProvidersFrontDeps;
-    pullRequestActions: PullRequestActions;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
-    remoteServers: RemoteServers;
-    repoChatHistory: RepoChatHistoryOps;
     sandboxes: SandboxServiceDeps;
-    sideNotes: SideNoteOps;
-    stats: StatsOps;
     tasks: TasksFileOps;
-    terminals: TerminalOps;
     turnActions: TurnActions;
-    voice: VoiceOps;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: WorkspaceDirectory;
 }
@@ -322,7 +290,6 @@ export interface RegisteredRoutes {
     handOffs: HandOffs;
     mcpConfig: McpConfigOps;
     projectUpkeep: ProjectUpkeep;
-    remoteServerRuntime: RemoteServerSource;
     rpc: RpcRouteDeps;
     /** The servers sandboxes here were made for, once recovery and the PR backfill are done. */
     sandboxOrigins: Promise<Array<string | undefined>>;
@@ -604,29 +571,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // The follow-up message and note retarget ops ChatService calls.
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
     const repoTreeService = new RepoTreeService(dataDir, store);
-    const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
-    const remoteServers = opts.frontRemoteServers ? frontOwnedRemoteServers(opts.frontRemoteServers, { getLocalBaseUrl: opts.getLocalBaseUrl }) : createRemoteServers({
-        store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase()),
-        connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
-        sshConnector: opts.remoteServerSshConnector,
-        getLocalBaseUrl: opts.getLocalBaseUrl,
-        onTopologyChanged: (serverId, action) => {
-            getWsServer().broadcastProcessEvent({
-                type: 'server-topology-changed',
-                serverId,
-                action,
-                timestamp: Date.now(),
-            });
-        },
-    });
-    const remoteServerRuntime = remoteServers.runtime;
+    const { remoteServers } = opts;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
-    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, peers: opts.peerChannel });
+    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers, peers: opts.peerChannel });
     const messagedProjectChat = createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message');
     if (opts.peerChannel) {
         projectMessages = createProjectMessages({
-            channel: opts.peerChannel, jobs: delegatedJobs, store, remotes: remoteServerRuntime, ready: delegatedResultsRestored,
+            channel: opts.peerChannel, jobs: delegatedJobs, store, remotes: remoteServers, ready: delegatedResultsRestored,
             projectChat: async projectId => {
                 const chatId = await messagedProjectChat(projectId);
                 const chat = chatId ? await store.getProcess(chatId, projectId) : undefined;
@@ -677,10 +629,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
-    const chatTerminal = createChatTerminalLauncher(undefined, {
-        getProvider: resolveConcreteDefaultProvider,
-    });
-    const terminalOps = storeOwner('terminals') === 'server' ? createFrontTerminalOps() : createMissingTerminalOps();
 
     // Queue routes receive the bridge directly for per-repo routing
     const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
@@ -702,10 +650,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    const voiceOps = (storeOwner('voice') === 'server' ? createFrontVoiceOps : createMissingVoiceOps)({
-        dataDir,
-        getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
-    });
     const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
     registerRalphSessionChangeListener(dataDir, record => {
@@ -720,30 +664,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         }
     });
     const chatLayout = new ChatLayout(store.getDatabase());
-    // Project notifications (a chat needs the user, a turn finished), filtered by each project's switches.
-    const projectNotifier = createProjectNotifier({
-        resolveProject: workspaceId => {
-            const projectId = !workspaceId ? undefined
-                : isRepoGroupWorkspaceId(workspaceId) ? workspaceId
-                    : isSandboxWorkspaceId(workspaceId) ? (() => { const r = readSandboxRecordByWorkspace(store, workspaceId); return r?.local ? r.origin?.project : undefined; })()
-                        : undefined;
-            const file = projectId ? readRepoGroup(dataDir, projectId) : undefined;
-            return projectId && file ? { id: projectId, file } : undefined;
-        },
-        threadIdOf: async (projectId, workspaceId, chatId) => {
-            const link = (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
-                .find(l => l.serverId === LOCAL_SANDBOX_SERVER_ID && l.workspaceId === workspaceId);
-            return link ? (link.processId === chatId ? `sandbox:${link.id}` : `sandbox:${link.id}:${chatId}`) : undefined;
-        },
-        getProcess: id => store.getProcessInfo ? store.getProcessInfo(id) : store.getProcess(id),
-        log: line => process.stderr.write(`${line}\n`),
-    });
+    // coc-server makes the project notifications of what this passes on.
+    const projectNotifier = createProjectNotifier();
     const previousNotifyProcessChange = store.onProcessChange;
     store.onProcessChange = event => {
         previousNotifyProcessChange?.(event);
         if (event.type === 'process-updated' && event.process) projectNotifier.onProcessChanged(event.process);
     };
-    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, layout: chatLayout });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, layout: chatLayout, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
     let restartResumeForActions: { resumeNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
@@ -761,7 +688,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         store, getWsServer,
         answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
     });
-    const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     setPageCommentListener(dataDir, (workspaceId, processId) =>
         getWsServer?.()?.broadcastProcessEvent({ type: 'page-comment-updated', workspaceId, processId }));
     const canvasSaves = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled);
@@ -876,7 +802,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         opts.onRestartResumesScheduled?.();
     }
 
-    const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
     const projectExclusiveWriter = () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
     const onProjectCreated = async (ws: WorkspaceInfo) => {
@@ -1158,10 +1083,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             hasScheduledWork: processIds => processIds.some(id =>
                 (opts.wakeupStore?.getByProcess(id) ?? []).some(wakeup => wakeup.status === 'pending')
                 || (opts.cronStore?.getByProcess(id) ?? []).some(cron => cron.status === 'active')),
-            hasOpenTerminal: workspaceId => terminalOps.hasAny(workspaceId),
+            hasOpenTerminal: workspaceId => hasTerminals(workspaceId),
             copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
-            serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
+            serverLabel: identity => remoteServers.list().find(server => server.serverIdentity === identity)?.label,
         });
         sandboxRpc.host = sandboxService;
         // Agents of sandboxes made in WSL run there too, also after the setting is turned off.
@@ -1187,12 +1112,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // Other servers start their project threads here over the event channel.
         if (opts.peerChannel && !threadStarts) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
-        sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
-        const localSandboxClient = createLocalSandboxClient(sandboxRpc);
-        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, peers: opts.peerChannel, localClient: () => localSandboxClient });
+        sendToConversationRuntime.updateServer = createServerActions({ remoteServers });
+        const localSandboxClient = createCocClient(SandboxServiceDef, createRouterTransport(router => registerInCocServer(router, SandboxServiceDef, 'Sandboxes need')));
+        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers, peers: opts.peerChannel, localClient: () => localSandboxClient });
         sendToConversationRuntime.localServerName = opts.hostname || 'This computer';
         sendToConversationRuntime.listServers = createServerList({
-            remoteServers: remoteServerRuntime,
+            remoteServers,
             peers: opts.peerChannel,
             localStatus: () => sandboxService.status({ forThisServer: true }),
             localName: () => sendToConversationRuntime.localServerName!,
@@ -1279,11 +1204,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
             } : undefined,
             pushesChanges: peerChannel ? serverId => {
-                const identity = remoteServerRuntime.list().find(server => server.id === serverId)?.serverIdentity;
+                const identity = remoteServers.list().find(server => server.id === serverId)?.serverIdentity;
                 return !!identity && peerChannel.status().some(link => link.peer === identity && link.connected && link.supported);
             } : undefined,
             store,
-            remoteServers: remoteServerRuntime,
+            remoteServers,
             peers: opts.peerChannel,
             serverIdentity: getOrCreateServerIdentity(dataDir),
             pluginSnapshot: async projectId => {
@@ -1312,7 +1237,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             onLinksChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
         });
         sandboxRpc.threads = remoteProjectChats;
-        sandboxRpc.pinnedThreads = projectId => readRepoGroup(dataDir, projectId)?.pinnedThreads;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.peers = opts.peerChannel;
         sendToConversationRuntime.projectThreads = {
@@ -1364,7 +1288,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const sendProjectMessage = createSendMessageCapability(store, bridge);
     const projectPause = createProjectPauseOps({
         dataDir,
-        store,
         pauseQueue: workspaceId => queueOps.pause({ repoId: workspaceId }),
         resumeQueue: workspaceId => queueOps.resume({ repoId: workspaceId }),
         cancelChat: processId => chatSettings.cancel(processId),
@@ -1386,10 +1309,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         run: async () => { await resolveRequestedThreads({ store, pullRequests: chatId => chatPullRequests.current(chatId) }); },
     });
     const projectUsage = createProjectUsageOps({
-        dataDir,
-        store,
         pullRequests: chatPullRequests,
-        projectChatId: projectId => readRepoGroup(dataDir, projectId)?.orchestratorProcessId,
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId, linkId: link.id })),
@@ -1407,13 +1327,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     void store.getWorkspaces()
         .then(workspaces => projectPause.reapply(workspaces.map(w => w.id).filter(isRepoGroupWorkspaceId)))
         .catch(() => undefined);
-
-    // ChatService Quick Ask RPCs: side-notes on chat turns and the stateless
-    // answer for note/PDF selections.
-    const sideNotes = createSideNoteOps({
-        store,
-        dataDir,
-    });
 
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
@@ -1434,15 +1347,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
         tracker: activeWorkspaceTracker,
-        refreshWorkspace: async (workspaceId) => {
-            await warmPullRequestWorkspaceCache({
-                dataDir,
-                workspaceId,
-                repoId: workspaceId,
-                store,
-                service: repoTreeService,
-            });
-        },
+        refreshWorkspace: refreshPullRequestList,
     });
 
     // Notes mirror of virtual workspaces (GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror})
@@ -1462,14 +1367,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
+        teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
-            chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
-            chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             messagingFront: frontMessaging?.front({
                 controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
@@ -1487,18 +1390,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             compactFromMessaging,
             workspaceDirectory,
             chatMessages,
-            stats: statsOps,
             promptSuggestions,
             chatUpdates,
             chatActions,
             ralphSessions,
             chatSettings,
-            chatTerminal,
             defaultAgent: resolveConcreteDefaultProvider,
-            sideNotes,
             turnActions,
-            remoteServers,
-            repoChatHistory,
             notesMirror,
             projectActivity: createProjectActivityOps({
                 store,
@@ -1512,16 +1410,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
             }),
             tasks: taskOps,
-            pullRequestActions,
-            terminals: terminalOps,
-            voice: voiceOps,
             queue: queueOps,
-            chatGroups: taskGroupService,
             sandboxes: sandboxRpc,
-            chatSkills: createSkillOps({ store, dataDir }),
             mcpSignIns,
             projects: {
-                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
+                store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers,
                 pause: projectPause,
                 usage: projectUsage,
                 notifier: projectNotifier,

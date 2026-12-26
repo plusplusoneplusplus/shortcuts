@@ -3,9 +3,8 @@
 //! `whisper-cli` and warm `whisper-server`, Foundry Local) with their model
 //! downloads and one-click install.
 //!
-//! Ported from `packages/coc/src/server/voice`; the server's `voice-ops.ts`
-//! keeps the configuration, the RPC error codes and the AI call itself, which
-//! stays on the provider path. Text rules keep JavaScript semantics: lengths
+//! coc-server's `voice.rs` has the configuration, the RPC error codes and the AI
+//! call itself. Text rules keep JavaScript semantics: lengths
 //! and slices count UTF-16 units, and the patterns run through `regress` with
 //! the flags the TypeScript used. Golden: `tests/fixtures/voice/golden.json`.
 

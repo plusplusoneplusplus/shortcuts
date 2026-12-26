@@ -1,0 +1,69 @@
+/**
+ * GET /api/workspaces lists each project (repo group) with the icon, color and
+ * archive state from its group.json, so the Projects look can draw them
+ * without one request per project.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { workspaceRequest } from '../../helpers/workspace-rpc-request';
+
+let dataDir: string;
+let store: SqliteProcessStore;
+let server: Awaited<ReturnType<typeof startFilesServer>>;
+
+async function getJson(urlPath: string): Promise<any> {
+    return JSON.parse((await workspaceRequest(`${server.url}${urlPath}`)).body);
+}
+
+function writeGroup(id: string, file: Record<string, unknown>): void {
+    const dir = path.join(dataDir, 'repos', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'group.json'), JSON.stringify(file));
+}
+
+beforeEach(async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-project-appearance-'));
+    server = await startFilesServer(dataDir);
+    store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+    for (const workspace of [
+        { id: 'group-styled', name: 'Styled', rootPath: path.join(dataDir, 'repos', 'group-styled'), virtual: true },
+        { id: 'group-plain', name: 'Plain', rootPath: path.join(dataDir, 'repos', 'group-plain'), virtual: true },
+        { id: 'ws-repo', name: 'repo', rootPath: path.join(dataDir, 'repo') },
+    ]) {await store.registerWorkspace(workspace);}
+    writeGroup('group-styled', { name: 'Styled', members: [], icon: 'rocket', color: 'green', archivedAt: '2026-12-12T05:00:00.000Z' });
+    writeGroup('group-plain', { name: 'Plain', members: [], icon: 'BAD KEY' });
+});
+
+afterEach(async () => {
+    store?.close();
+    await server?.close();
+});
+
+describe.skipIf(rustFrontUnavailable())('ProjectService.ListRepos all — project appearance', { timeout: 30_000 }, () => {
+    it('adds projectIcon, projectColor and archivedAt to projects only', async () => {
+        const { workspaces } = await getJson('/api/workspaces');
+        const byId = Object.fromEntries(workspaces.map((w: any) => [w.id, w]));
+        expect(byId['group-styled']).toMatchObject({ projectIcon: 'rocket', projectColor: 'green', archivedAt: '2026-12-12T05:00:00.000Z' });
+        // Malformed keys in a hand-edited file are ignored, not passed through.
+        expect(byId['group-plain'].projectIcon).toBeUndefined();
+        expect(byId['group-plain'].archivedAt).toBeUndefined();
+        expect(byId['ws-repo'].projectIcon).toBeUndefined();
+    });
+
+    it('adds each project\'s pin and place in the saved order', async () => {
+        writeGroup('group-plain', { name: 'Plain', members: [], pinnedAt: '2026-12-14T00:00:00.000Z' });
+        fs.writeFileSync(path.join(dataDir, 'project-order.json'), JSON.stringify({ order: ['group-styled', 'group-plain'] }));
+        const { workspaces } = await getJson('/api/workspaces');
+        const byId = Object.fromEntries(workspaces.map((w: any) => [w.id, w]));
+        // Pinned projects come first.
+        expect(byId['group-plain']).toMatchObject({ projectPinned: true, projectSortOrder: 0 });
+        expect(byId['group-styled']).toMatchObject({ projectPinned: false, projectSortOrder: 1 });
+        expect(byId['ws-repo'].projectSortOrder).toBeUndefined();
+    });
+});

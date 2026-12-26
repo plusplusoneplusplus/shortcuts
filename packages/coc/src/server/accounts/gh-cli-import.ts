@@ -7,7 +7,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { parseGhHosts } from '@plusplusoneplusplus/coc-native';
+import { GitHubAuthError, parseGhHosts } from '@plusplusoneplusplus/coc-native';
 
 export interface GhCliAccount {
     host: string;
@@ -22,11 +22,16 @@ export function ghConfigDir(env: NodeJS.ProcessEnv = process.env, platform: Node
     return path.join(os.homedir(), '.config', 'gh');
 }
 
-/** The accounts the local gh is signed in to; empty when gh was never set up. */
+/** The accounts the local gh is signed in to; empty when gh was never set up, an error that names the file when it can't be read. */
 export async function listGhCliAccounts(configDir = ghConfigDir()): Promise<GhCliAccount[]> {
+    const file = path.join(configDir, 'hosts.yml');
+    let text: string;
     try {
-        return parseGhHosts(await fs.readFile(path.join(configDir, 'hosts.yml'), 'utf8'));
-    } catch {
-        return [];
+        text = await fs.readFile(file, 'utf8');
+    } catch (error) {
+        const { code, message } = error as NodeJS.ErrnoException;
+        if (code === 'ENOENT') {return [];}
+        throw new GitHubAuthError(`Could not read the GitHub CLI's ${file}: ${code ?? message}`);
     }
+    return parseGhHosts(text);
 }

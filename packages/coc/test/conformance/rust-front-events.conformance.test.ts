@@ -1,9 +1,9 @@
 /**
- * EventService.Watch answered by coc-server (COC_SERVICE_OWNER_EVENT_SERVICE)
- * must send what Node sends, byte for byte and in the same order: over HTTP in
- * both encodings and over the dashboard's WebSocket, also after a reconnect.
- * Each check opens the same stream twice, once with `?node`, which coc-server
- * leaves to Node, and lets the same changes reach both.
+ * EventService.Watch, which only coc-server answers, over HTTP in both
+ * encodings and over the dashboard's WebSocket, also after a reconnect. Each
+ * check opens the same stream twice, once with `?node`, as a phone or another
+ * computer reaches it: through Node, which passes it on. Both must send the
+ * same, byte for byte and in the same order.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -13,6 +13,7 @@ import WebSocket from 'ws';
 import type { JsonValue } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { expectLogged, loggedUpdates } from './answer-log';
 import { openBoth, overSocket, until, type Stream, type Transport } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -69,7 +70,7 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
         }
     }, 60_000);
 
-    it.each<Transport>(['json', 'proto', 'gzip', 'socket'])('carries the targets Node still serves (%s)', async transport => {
+    it.each<Transport>(['json', 'proto', 'gzip', 'socket'])('carries every other target (%s)', async transport => {
         await createRepo();
         const request = { subscriptions: [
             { id: 'projects', projects: {} }, { id: 'chats', chats: {} }, { id: 'gone', chat: { chatId: 'none' } },
@@ -81,6 +82,7 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
         await until('every subscription', () => streams.every(s => ids.every(id => of(s, id, proto).length > 0)));
         await new Promise(resolve => setTimeout(resolve, 500));
         for (const id of ids) {expect(of(streams[0], id, proto), id).toEqual(of(streams[1], id, proto));}
+        if (transport === 'json') {expectLogged(Object.fromEntries(ids.filter(id => id !== 'projects').map(id => [id, loggedUpdates(of(streams[0], id))])));}
         streams.forEach(s => s.close());
     }, 30_000);
 
@@ -94,6 +96,7 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
 
     it.each<Transport>(['json', 'proto', 'gzip', 'socket'])('refuses and ends like Node (%s)', async transport => {
         const changes = { topics: ['none'] };
+        const log: string[][] = [];
         for (const subscriptions of [
             [], [{ changes }], [{ id: 'a', changes }, { id: 'a', changes }],
             Array.from({ length: 33 }, (_, i) => ({ id: `s${i}`, changes })),
@@ -103,10 +106,13 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
             await Promise.all(streams.map(s => s.ended));
             expect(streams[0].head).toEqual(streams[1].head);
             expect(streams[0].sent).toEqual(streams[1].sent);
+            log.push(loggedUpdates(streams[0].sent));
         }
+        expectLogged(log);
     }, 30_000);
 
     it('treats what the socket is asked like Node', async () => {
+        const log: Record<string, string[]> = {};
         for (const first of [
             '{', '{}', '[]', '{"method":7}', '{"method":"no.Such/Method"}', '{"method":"/coc.v1.EventService/Watch"}',
             '{"method":"coc.v1.EventService/Watch","request":{"subscriptions":7}}', '{"method":"coc.v1.EventService/Watch","request":"x"}',
@@ -115,7 +121,9 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
             const streams = await Promise.all([false, true].map(node => overSocket(front.url, first, node)));
             await Promise.all(streams.map(s => s.ended));
             expect(streams[0].sent, first).toEqual(streams[1].sent);
+            log[first] = loggedUpdates(streams[0].sent);
         }
+        expectLogged(log);
     }, 30_000);
 
     it('leaves a page of another origin to Node, which refuses it', async () => {

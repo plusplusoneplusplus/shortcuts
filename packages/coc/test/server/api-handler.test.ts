@@ -1,26 +1,22 @@
 /**
  * Comprehensive tests for the Process REST API endpoints:
- * workspace registration, process CRUD, filtering, pagination,
+ * process CRUD, filtering, pagination,
  * cancel, bulk delete, stats, and helper functions.
  *
  * Uses port 0 (OS-assigned) for test isolation.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
-import * as childProcess from 'child_process';
-import { createExecutionServer } from '../../src/server/index';
-import { sendJSON, sendError, parseQueryParams, stripExcludedFields } from '@plusplusoneplusplus/coc-server';
+import { parseQueryParams, stripExcludedFields } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../helpers/chat-message-rpc-request';
 
@@ -99,7 +95,7 @@ function makeProcess(overrides: Record<string, any> = {}) {
 // ============================================================================
 
 describe('API Handler', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(() => {
@@ -115,10 +111,9 @@ describe('API Handler', () => {
         safeRmSync(dataDir);
     });
 
-    async function startServer(): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        const { service: mockAiService } = createMockSDKService();
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, aiService: mockAiService as any });
+    async function startServer(): Promise<RustServer> {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
 
@@ -130,7 +125,7 @@ describe('API Handler', () => {
         it('should send JSON with correct status code and Content-Type', async () => {
             const srv = await startServer();
             // The server already has routes; test via an actual endpoint
-            const res = await request(`${srv.url}/api/workspaces`);
+            const res = await request(`${srv.url}/api/processes`);
             expect(res.status).toBe(200);
             expect(res.headers['content-type']).toContain('application/json');
         });
@@ -138,10 +133,10 @@ describe('API Handler', () => {
         it('should send error envelope with correct shape', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/workspaces/nope/schedules/nope/fire`, { method: 'POST', body: '{}' });
-            expect(res.status).toBe(503);
+            expect(res.status, res.body).toBe(401);
             const body = JSON.parse(res.body);
             expect(body).toHaveProperty('error');
-            expect(body.error).toBe('The schedules are not available');
+            expect(body.error).toBe('Invalid or missing API token');
         });
     });
 
@@ -246,181 +241,6 @@ describe('API Handler', () => {
             const result = stripExcludedFields(process, ['conversation', 'toolCalls']);
             expect(result.conversationTurns).toBeUndefined();
             expect(result.fullPrompt).toBeUndefined();
-        });
-    });
-
-    // ========================================================================
-    // Workspace endpoints
-    // ========================================================================
-
-    describe('Workspace endpoints', () => {
-        it('should register a workspace and list it', async () => {
-            const srv = await startServer();
-
-            const createRes = await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-1',
-                name: 'frontend',
-                rootPath: '/home/user/frontend',
-                color: '#ff0000',
-            });
-            expect(createRes.status).toBe(201);
-            const created = JSON.parse(createRes.body);
-            expect(created.id).toBe('ws-1');
-            expect(created.name).toBe('frontend');
-            expect(created.color).toBe('#ff0000');
-
-            const listRes = await request(`${srv.url}/api/workspaces`);
-            expect(listRes.status).toBe(200);
-            const listed = JSON.parse(listRes.body);
-            const nonVirtual = listed.workspaces.filter((ws: any) => !ws.virtual);
-            expect(nonVirtual).toHaveLength(1);
-            expect(nonVirtual[0].id).toBe('ws-1');
-            // isGitRepo should be present (false for non-existent path)
-            expect(typeof nonVirtual[0].isGitRepo).toBe('boolean');
-        });
-
-        it('should return isGitRepo=true for a real git repo and false for a non-git directory', async () => {
-            const srv = await startServer();
-
-            // Create a temp directory with .git to simulate a git repo
-            const gitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-git-'));
-            fs.mkdirSync(path.join(gitDir, '.git'));
-
-            // Create a temp directory without .git
-            const nonGitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-nongit-'));
-
-            try {
-                await postJSON(`${srv.url}/api/workspaces`, {
-                    id: 'ws-git', name: 'git-repo', rootPath: gitDir,
-                });
-                await postJSON(`${srv.url}/api/workspaces`, {
-                    id: 'ws-nongit', name: 'non-git', rootPath: nonGitDir,
-                });
-
-                const listRes = await request(`${srv.url}/api/workspaces`);
-                const listed = JSON.parse(listRes.body);
-                const gitWs = listed.workspaces.find((ws: any) => ws.id === 'ws-git');
-                const nonGitWs = listed.workspaces.find((ws: any) => ws.id === 'ws-nongit');
-
-                expect(gitWs.isGitRepo).toBe(true);
-                expect(nonGitWs.isGitRepo).toBe(false);
-            } finally {
-                safeRmSync(gitDir);
-                safeRmSync(nonGitDir);
-            }
-        });
-
-        it('should return 400 when required fields are missing', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-1' });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('Missing required fields');
-        });
-
-        it('should return 400 on invalid JSON', async () => {
-            const srv = await startServer();
-
-            const res = await request(`${srv.url}/api/workspaces`, {
-                method: 'POST',
-                body: 'not json',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('should delete a workspace', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-del', name: 'to-delete', rootPath: '/tmp/del',
-            });
-
-            const delRes = await request(`${srv.url}/api/workspaces/ws-del`, { method: 'DELETE' });
-            expect(delRes.status).toBe(204);
-
-            const listRes = await request(`${srv.url}/api/workspaces`);
-            const listed = JSON.parse(listRes.body);
-            expect(listed.workspaces.find((w: any) => w.id === 'ws-del')).toBeUndefined();
-        });
-
-        it('should return 404 when deleting non-existent workspace', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/workspaces/no-such-ws`, { method: 'DELETE' });
-            expect(res.status).toBe(404);
-        });
-
-        it('should patch workspace fields', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-patch', name: 'old-name', rootPath: '/tmp/patch', color: '#000',
-            });
-
-            const patchRes = await patchJSON(`${srv.url}/api/workspaces/ws-patch`, {
-                name: 'new-name', color: '#fff',
-            });
-            expect(patchRes.status).toBe(200);
-            const body = JSON.parse(patchRes.body);
-            expect(body.workspace.name).toBe('new-name');
-            expect(body.workspace.color).toBe('#fff');
-            expect(body.workspace.rootPath).toBe(path.resolve('/tmp/patch'));
-        });
-
-        it('should return 404 when patching non-existent workspace', async () => {
-            const srv = await startServer();
-            const res = await patchJSON(`${srv.url}/api/workspaces/nope`, { name: 'x' });
-            expect(res.status).toBe(404);
-        });
-
-        it('should auto-detect remoteUrl during workspace registration for git repos', async () => {
-            const srv = await startServer();
-            const repoPath = path.resolve(__dirname, '..', '..', '..', '..');
-            const createRes = await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-remote', name: 'remote-test', rootPath: repoPath,
-            });
-            expect(createRes.status).toBe(201);
-            const body = JSON.parse(createRes.body);
-            // The project root is a git repo with a remote
-            expect(body.remoteUrl).toBeDefined();
-            expect(typeof body.remoteUrl).toBe('string');
-            expect(body.remoteUrl!.length).toBeGreaterThan(0);
-        });
-
-        it('should use provided remoteUrl over auto-detected one', async () => {
-            const srv = await startServer();
-            const repoPath = path.resolve(__dirname, '..', '..', '..', '..');
-            const createRes = await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-explicit-remote', name: 'explicit-remote', rootPath: repoPath,
-                remoteUrl: 'https://github.com/custom/repo.git',
-            });
-            expect(createRes.status).toBe(201);
-            const body = JSON.parse(createRes.body);
-            expect(body.remoteUrl).toBe('https://github.com/custom/repo.git');
-        });
-
-        it('should not set remoteUrl for non-git directories', async () => {
-            const srv = await startServer();
-            const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-git-'));
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-no-remote', name: 'no-remote', rootPath: tmpDir,
-            });
-            const listRes = await request(`${srv.url}/api/workspaces`);
-            const workspaces = JSON.parse(listRes.body).workspaces;
-            const ws = workspaces.find((w: any) => w.id === 'ws-no-remote');
-            expect(ws.remoteUrl).toBeUndefined();
-            safeRmSync(tmpDir);
-        });
-
-        it('should allow updating remoteUrl via PATCH', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/workspaces`, {
-                id: 'ws-patch-remote', name: 'patch-remote', rootPath: '/tmp/patch-remote',
-            });
-            const patchRes = await patchJSON(`${srv.url}/api/workspaces/ws-patch-remote`, {
-                remoteUrl: 'https://github.com/patched/repo.git',
-            });
-            expect(patchRes.status).toBe(200);
-            const body = JSON.parse(patchRes.body);
-            expect(body.workspace.remoteUrl).toBe('https://github.com/patched/repo.git');
         });
     });
 
@@ -703,7 +523,8 @@ describe('API Handler', () => {
 
         it('should return 202 and append user turn', async () => {
             const srv = await startServer();
-            const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed' });
+            await srv.store.registerWorkspace({ id: 'ws-message', name: 'Message', rootPath: dataDir });
+            const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed', workspaceId: 'ws-message' });
             await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'Follow up question' });
@@ -898,35 +719,14 @@ describe('API Handler', () => {
     // ========================================================================
 
     describe('Request logs', () => {
-        let stderrOutput: string[];
-        let originalWrite: typeof process.stderr.write;
-
-        beforeEach(() => {
-            stderrOutput = [];
-            originalWrite = process.stderr.write;
-            process.stderr.write = function (chunk: any, ...args: any[]): boolean {
-                if (typeof chunk === 'string') {
-                    stderrOutput.push(chunk);
-                } else if (Buffer.isBuffer(chunk)) {
-                    stderrOutput.push(chunk.toString());
-                }
-                return true;
-            } as any;
-        });
-
-        afterEach(() => {
-            process.stderr.write = originalWrite;
-        });
-
         it('should log [Process] cancel on POST /api/processes/:id/cancel', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'log-cancel-1', status: 'running' });
             await seedProcess(srv.store, proc);
-            stderrOutput = [];
 
             const cancelRes = await request(`${srv.url}/api/processes/log-cancel-1/cancel`, { method: 'POST' });
             expect(cancelRes.status).toBe(200);
-            expect(stderrOutput.some(l => l.includes('[Process] cancel id=log-cancel-1 prevStatus=running'))).toBe(true);
+            await vi.waitFor(() => expect(srv.log()).toContain('[Process] cancel id=log-cancel-1 prevStatus=running'));
         });
     });
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */

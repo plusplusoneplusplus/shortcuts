@@ -1,55 +1,38 @@
-/**
- * The chat-creating queue operations ChatService.CreateChat uses: create
- * (enqueue a task), retry and summarize. The queue has no REST routes.
- */
+/** Adds tasks to the queue, with the chat, note binding and project claim that belong to them. */
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '../../agents';
-import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId, isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { QueueOpError } from '../queue/queue-ops';
-import { processToTaskDetail } from '../shared/process-history-mapper';
 import {
-    serializeTask,
-    validateAndParseTask,
     enqueueViaBridge,
-    buildSummarizePrompt,
     type QueueRouteContext,
     type ResolveDefaultProviderOptions,
-    type SummarizeConversation,
 } from './queue-shared';
 import { NoteChatBindingStore, normalizeRelativeNotePath, noteSectionPath, isWireAttachmentArray, processMessageAttachments, validateAttachments, computeMessagePreview } from '@plusplusoneplusplus/coc-native';
-import { isChatPayload, isDreamRunPayload, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
+import { isChatPayload, isDreamRunPayload, normalizeChatMode, resolveChatProvider, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { claimRepoGroupOrchestrator, isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
-import { unavailableCopilotModel } from '../processes/unavailable-model';
 import { queuedTaskToProcess } from '../processes/chat-read-ops';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 
 type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provider: ChatProvider };
 
-/** Chat-creating queue operations behind ChatService.CreateChat. */
 export interface QueueEnqueueOps {
-    /** Validates and enqueues a task in the old POST /api/queue body shape (type, payload, config, priority...). */
-    create(body: unknown): Promise<{ task: Record<string, unknown> }>;
     /**
      * Enqueues a task that is checked and prepared already, with its note binding and its project's claim; answers its id.
      * `rootPath` is its queue's folder when the caller chose it already.
      */
     add(input: CreateTaskInput, rootPath?: string): Promise<string>;
-    /** Re-runs a failed or cancelled task as a fresh chat; `provider` restarts it on another provider. */
-    retry(id: string, body?: { provider?: unknown }): Promise<{ task: Record<string, unknown> }>;
-    /** Enqueues an ask chat that summarizes up to 20 chats. */
-    summarize(body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown }): Promise<{ taskId: string }>;
 }
 
-/** coc-server has the rules of a restart and a summary too, in core `queue_ops/restart.rs`: change both. */
 export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
     const { bridge, store, globalWorkspaceRootPath, state } = ctx;
     const enqueue = async (input: CreateTaskInput, rootPath?: string): Promise<string> => {
@@ -135,299 +118,7 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         }
     };
 
-    // ------------------------------------------------------------------
-    // create — Enqueue a new task (ChatService.CreateChat task)
-    // ------------------------------------------------------------------
-    const create = async (body: unknown): Promise<{ task: Record<string, unknown> }> => {
-        const validation = validateAndParseTask(body);
-        if (!validation.valid) {
-            throw new QueueOpError(400, validation.error!);
-        }
-        const inp = validation.input!;
-        try {
-            await prepareTaskForEnqueue(inp, ctx);
-        } catch (err) {
-            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to prepare task');
-        }
-
-        // For brand-new chat tasks, the SPA sends raw data-URL attachments on
-        // payload.attachments. Decode them to temp files now so the executor
-        // (which only knows how to read payload.images and SDK-form attachments)
-        // and the lifecycle runner (which renders the initial user turn from
-        // payload.images) both see the right shapes.
-        try {
-            decodeChatPayloadAttachments(inp.payload as Record<string, unknown>);
-        } catch (err) {
-            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to process attachments');
-        }
-
-        const taskId = await add(inp);
-        const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-        return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
-    };
-
-    // ------------------------------------------------------------------
-    // retry — Re-run a failed/cancelled task (ChatService.CreateChat retry_chat_id)
-    //
-    // Re-enqueues a brand-new task from the original's preserved
-    // payload/config rather than resuming, so it starts a fresh conversation.
-    // An optional `provider` restarts a chat on another provider
-    // (e.g. when the original provider ran out of quota): nothing is handed
-    // over, only the original message is re-sent.
-    // ------------------------------------------------------------------
-    const retry = async (id: string, body: Record<string, unknown> = {}): Promise<{ task: Record<string, unknown> }> => {
-        // The id may arrive as either a bare task id or the
-        // `queue_<taskId>` process id (activity-tab links use the latter).
-        const bareId = isQueueProcessId(id) ? toTaskId(id) : id;
-
-        if (body.provider !== undefined && body.provider !== null && !isChatProvider(body.provider)) {
-            throw new QueueOpError(400, `Invalid provider: must be one of ${[...VALID_CHAT_PROVIDERS].join(', ')}`);
-        }
-        const requestedProvider = isChatProvider(body.provider) ? body.provider : undefined;
-
-        const loadProcess = async (processOrTaskId: string) => store
-            ? (await store.getProcess(toQueueProcessId(processOrTaskId))) ?? (await store.getProcess(processOrTaskId))
-            : undefined;
-
-        // Resolve the original task: prefer the in-memory record (full
-        // payload/config preserved), then fall back to the persisted
-        // process (survives server restarts).
-        let source: Partial<QueuedTask> | undefined = bridge.findManagerForTask(bareId)?.getTask(bareId);
-        let sourceProcess = await loadProcess(bareId);
-        if (!source && sourceProcess) source = processToTaskDetail(sourceProcess);
-        if (!source) {
-            throw new QueueOpError(404, 'Task not found');
-        }
-        const failedTask = source;
-        const failedProcess = sourceProcess;
-
-        // A follow-up turn's failure restarts the chat's original task: its
-        // payload carries the first message and the chat's settings.
-        const followUpOf = (source.payload as Record<string, unknown> | undefined)?.processId;
-        if (typeof followUpOf === 'string' && followUpOf && followUpOf !== sourceProcess?.id) {
-            const rootId = isQueueProcessId(followUpOf) ? toTaskId(followUpOf) : followUpOf;
-            const rootProcess = await loadProcess(rootId);
-            const rootTask = bridge.findManagerForTask(rootId)?.getTask(rootId)
-                ?? (rootProcess ? processToTaskDetail(rootProcess) : undefined);
-            if (rootTask) {
-                source = { ...rootTask, status: source.status };
-                sourceProcess = rootProcess;
-            }
-        }
-
-        // Only terminal failed/cancelled chats can be retried — a running
-        // or queued task is still live and must not be duplicated. The
-        // persisted process status wins over a completed first-turn task,
-        // since a later follow-up turn may be the one that failed.
-        const processStatus = sourceProcess ? processToTaskDetail(sourceProcess).status : undefined;
-        const isTerminalFailure = (status: unknown) => status === 'failed' || status === 'cancelled';
-        const isLive = (status: unknown) => status === 'queued' || status === 'running';
-        if (isLive(source.status) || isLive(processStatus)
-            || (!isTerminalFailure(source.status) && !isTerminalFailure(processStatus))) {
-            throw new QueueOpError(409, `Cannot retry task in status '${processStatus ?? source.status}'; only failed or cancelled tasks can be retried`,
-            );
-        }
-
-        // Build a fresh task spec from the original. Strip:
-        //  - processId: so the retry starts a NEW conversation instead of
-        //    being treated as a follow-up to the failed process.
-        //  - imageTempDir / attachments / fileAttachmentMeta: these point at
-        //    temp files from the original enqueue that may have been cleaned
-        //    up. payload.images (self-contained data URLs) and payload.prompt
-        //    (already includes any text-file content) are preserved.
-        const payload: Record<string, unknown> = { ...((source.payload as Record<string, unknown>) ?? {}) };
-        delete payload.processId;
-        delete payload.imageTempDir;
-        delete payload.attachments;
-        delete payload.fileAttachmentMeta;
-        // Records rebuilt from a persisted process carry no payload kind.
-        if (source.type === 'chat' && !payload.kind) payload.kind = 'chat';
-        const config: Record<string, unknown> = { ...((source.config as Record<string, unknown>) ?? {}) };
-
-        const sourceProvider = resolveChatProvider(payload.provider)
-            ?? resolveChatProvider(sourceProcess?.metadata?.provider);
-        const failure = failedProcess?.status === 'failed' ? failedProcess
-            : sourceProcess?.status === 'failed' ? sourceProcess : failedProcess;
-        const unavailableModel = unavailableCopilotModel(
-            failure?.metadata?.provider ?? sourceProvider,
-            failure?.status ?? failedTask.status,
-            failure?.error ?? failedTask.error,
-        );
-        const switchProvider = requestedProvider !== undefined
-            && requestedProvider !== (unavailableModel ? 'copilot' : sourceProvider);
-        if (switchProvider) {
-            const unsupported = getRestartUnsupportedReason(source.type, payload);
-            if (unsupported) {
-                throw new QueueOpError(409, unsupported);
-            }
-            try {
-                await ctx.validateProvider?.(requestedProvider);
-            } catch (err) {
-                throw new QueueOpError(400, err instanceof Error ? err.message : `Provider '${requestedProvider}' is unavailable`);
-            }
-            // Model and effort belong to the old provider; drop them so model
-            // resolution falls through to the per-repo/global defaults for
-            // the new one. A recorded Auto routing result is stale too.
-            payload.provider = requestedProvider;
-            delete payload.model;
-            delete payload.reasoningEffort;
-            delete config.model;
-            delete config.reasoningEffort;
-            delete config.effortTier;
-            delete config.afterEffortTier;
-            delete config.customModelEffort;
-            const context = payload.context as Record<string, unknown> | undefined;
-            if (context && typeof context === 'object' && 'autoProviderRouting' in context) {
-                const { autoProviderRouting: _stale, ...rest } = context;
-                if (Object.keys(rest).length > 0) payload.context = rest;
-                else delete payload.context;
-            }
-        }
-        if (!switchProvider && unavailableModel) {
-            payload.provider = 'copilot';
-            delete payload.model;
-            delete payload.reasoningEffort;
-            config.model = 'auto';
-            delete config.reasoningEffort;
-            delete config.effortTier;
-            delete config.afterEffortTier;
-            delete config.customModelEffort;
-        }
-        const sourceProcessId = sourceProcess?.id ?? toQueueProcessId(String(source.id ?? bareId));
-        if (payload.kind === 'chat') payload.restartedFrom = sourceProcessId;
-
-        const taskSpec: Record<string, unknown> = {
-            type: source.type,
-            priority: source.priority ?? 'normal',
-            payload,
-            config,
-            displayName: source.displayName,
-        };
-        if (source.repoId) taskSpec.repoId = source.repoId;
-        if (source.folderPath) taskSpec.folderPath = source.folderPath;
-
-        const validation = validateAndParseTask(taskSpec);
-        if (!validation.valid) {
-            throw new QueueOpError(400, validation.error!);
-        }
-
-        try {
-            await prepareTaskForEnqueue(validation.input!, ctx);
-        } catch (err) {
-            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to prepare task');
-        }
-
-        let taskId: string;
-        try {
-            taskId = await enqueue(validation.input!);
-        } catch (err) {
-            const message = err instanceof Error ? err.message : 'Failed to enqueue retry task';
-            throw new QueueOpError(400, message);
-        }
-        const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-        const newProvider = resolveChatProvider((validation.input!.payload as Record<string, unknown>).provider);
-        process.stderr.write(`[Queue] retry source=${bareId} task=${taskId} provider=${newProvider ?? '-'}\n`);
-        maybeBindNoteChat(validation.input!, taskId);
-        if (store && sourceProcess && payload.kind === 'chat') {
-            try {
-                await store.updateProcess(sourceProcess.id, {
-                    metadata: {
-                        ...(sourceProcess.metadata ?? {}),
-                        restartedAs: {
-                            processId: toQueueProcessId(taskId),
-                            ...(newProvider ? { provider: newProvider } : {}),
-                        },
-                    } as any,
-                });
-            } catch (err) {
-                getLogger().warn(LogCategory.AI, `[Queue] Failed to record restart link on ${sourceProcess.id}: ${err instanceof Error ? err.message : String(err)}`);
-            }
-        }
-        return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
-    };
-
-    // ------------------------------------------------------------------
-    // summarize — Summarize multiple conversations into a new ask chat
-    // (ChatService.CreateChat summarize_chat_ids)
-    // ------------------------------------------------------------------
-    const summarize = async (body: { processIds?: unknown; workspaceId?: unknown; userPrompt?: unknown }): Promise<{ taskId: string }> => {
-        if (!store) {
-            throw new QueueOpError(500, 'Process store not available');
-        }
-
-
-        if (!Array.isArray(body.processIds)) {
-            throw new QueueOpError(400, 'Missing or invalid field: processIds (must be an array)');
-        }
-        if (body.processIds.length < 1) {
-            throw new QueueOpError(400, 'processIds must contain at least 1 item');
-        }
-        if (body.processIds.length > 20) {
-            throw new QueueOpError(400, 'processIds cannot exceed 20 items');
-        }
-        if (!body.processIds.every((id: any) => typeof id === 'string' && id.trim().length > 0)) {
-            throw new QueueOpError(400, 'Each processId must be a non-empty string');
-        }
-
-        if (typeof body.workspaceId !== 'string' || !body.workspaceId.trim()) {
-            throw new QueueOpError(400, 'Missing required field: workspaceId');
-        }
-
-        const workspaceId = body.workspaceId.trim();
-        const rawUserPrompt = typeof body.userPrompt === 'string'
-            ? body.userPrompt.trim().slice(0, 2000)
-            : undefined;
-        const conversations: SummarizeConversation[] = [];
-        for (const id of body.processIds as string[]) {
-            const normalized = ensureQueueProcessId(id.trim());
-            const proc = await store!.getProcess(normalized, workspaceId);
-            if (proc) {
-                conversations.push({
-                    id: proc.id,
-                    title: proc.title,
-                    status: proc.status,
-                    turns: proc.conversationTurns ?? [],
-                });
-            }
-        }
-
-        if (conversations.length === 0) {
-            throw new QueueOpError(404, 'None of the requested processes were found');
-        }
-
-        const prompt = buildSummarizePrompt(conversations, rawUserPrompt);
-
-        const taskSpec = {
-            type: 'chat' as const,
-            priority: 'normal' as const,
-            payload: {
-                kind: 'chat' as const,
-                mode: 'ask' as const,
-                prompt,
-                workspaceId,
-            },
-            displayName: `Summarize ${body.processIds.length} conversations`,
-        };
-
-        const validation = validateAndParseTask(taskSpec);
-        if (!validation.valid) {
-            throw new QueueOpError(400, validation.error!);
-        }
-
-        try {
-            await prepareTaskForEnqueue(validation.input!, ctx);
-            const taskId = await enqueue(validation.input!);
-            process.stderr.write(
-                `[Queue] summarize processIds=${body.processIds.length} taskId=${taskId}\n`
-            );
-            return { taskId };
-        } catch (err) {
-            const message = err instanceof Error ? err.message : 'Failed to enqueue summarize task';
-            throw new QueueOpError(400, message);
-        }
-    };
-
-    return { create, add, retry, summarize };
+    return { add };
 }
 
 // ---------------------------------------------------------------------------

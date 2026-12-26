@@ -96,4 +96,18 @@ describe('RunHistoryList — flex layout', () => {
         );
         expect(screen.getByTestId('run-error-run-1').textContent).toBe('Exit code 3');
     });
+
+    it('says when a time was missed and why, and when a late run was due', async () => {
+        const RunHistoryList = await getRunHistoryList();
+        const missed = { ...MOCK_RUN, id: 'run-m', status: 'missed', trigger: 'cron', error: 'CoC was not running', processId: undefined };
+        const late = { ...MOCK_RUN, id: 'run-l', trigger: 'cron', summary: 'Late: due at 2026-03-24T02:00:00.000Z. CoC was not running' };
+        render(
+            <Wrap>
+                <RunHistoryList runs={[late, missed]} scheduleId="sched-1" wsId="ws-1" onRunNow={vi.fn()} isRunning={false} />
+            </Wrap>,
+        );
+        expect(screen.getByTestId('run-missed-run-m').textContent).toMatch(/^Missed at .+: CoC was not running$/);
+        expect(screen.queryByTestId('run-error-run-m')).toBeNull();
+        expect(screen.getByTestId('run-summary-run-l').textContent).toMatch(/^Late: due at .+\. CoC was not running$/);
+    });
 });

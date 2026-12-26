@@ -977,6 +977,7 @@
     "showConversationMetadata": "Show conversation metadata",
     "systemPrompt2": "System Prompt",
     "noTextResponse": "(No text response)",
+    "finishedWithoutWrittenAnswer": "Finished without a written answer.",
     "attachedSessionContext": "Attached session context",
     "title": "Title",
     "status": "Status",

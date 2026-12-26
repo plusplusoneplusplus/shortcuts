@@ -1,7 +1,6 @@
 //! The queue calls of `chat_service`: `GetQueue`, `UpdateQueue` and the
 //! `queue.*` fields of `UpdateChat`, while this process owns the task queues
-//! (`crate::task_queues`). The rules are those of coc's
-//! `server/queue/queue-ops.ts` and `server/rpc/queue-rpc.ts`.
+//! (`crate::task_queues`).
 //!
 //! Reads use the queues here. A change is checked here and then made by Node,
 //! whose copy goes first until this process runs the tasks too: `queue-change`

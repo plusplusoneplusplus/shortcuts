@@ -1,16 +1,15 @@
 //! What `PullRequestService` does with GitHub and Azure DevOps, and the caches
-//! of what it read: the provider half of coc's `repos/pr-routes.ts`. The
-//! provider clients, the patch and file rules and the cache rules are
-//! `coc_native_core`'s, which Node runs through the addon.
+//! of what it read. The provider clients, the patch and file rules and the
+//! cache rules are `coc_native_core`'s.
 //!
 //! Every provider read and write of a repo is made here, so a write can drop
 //! the reads it changes. Node says on each call which repo an id is and which
 //! account it uses ([`pull_request_scope`]); tokens come from
 //! [`Credentials`] only when a provider is asked.
 //!
-//! Node's own caches are not used then, so its list refresher asks for a fresh
-//! list with the channel operation `pull_requests/refresh-list`, and what waits
-//! for a pull request's checks reads them with `pull_requests/checks`.
+//! Node's list refresher asks for a fresh list with the channel operation
+//! `pull_requests/refresh-list`, and what waits for a pull request's checks
+//! reads them with `pull_requests/checks`.
 
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
@@ -88,7 +87,7 @@ macro_rules! provider {
 /// Why an action failed.
 #[derive(Clone, Debug)]
 pub enum Failure {
-    /// An answer with an HTTP-like status (Node's `PullRequestRouteError`).
+    /// An answer with an HTTP-like status.
     Status {
         status: u16,
         message: String,
@@ -182,7 +181,6 @@ impl Failure {
     }
 }
 
-/// `toConnectError` in coc's `rpc/pull-request-service.ts`.
 impl From<Failure> for Answer {
     fn from(failure: Failure) -> Self {
         let message = failure.message();
@@ -466,8 +464,8 @@ impl Actions {
         refreshed.map_err(|error: Failure| ChannelError::new(ErrorCode::Internal, error.message()))
     }
 
-    /// A pull request with the state of its checks now, past every cache, as
-    /// Node's `prChecksSnapshot`. Node gives the scope, since a sandbox's repo
+    /// A pull request with the state of its checks now, past every cache.
+    /// Node gives the scope, since a sandbox's repo
     /// is not a registered one.
     pub async fn current_checks(&self, body: Value) -> Result<Value, ChannelError> {
         let ask: ChecksAsk = serde_json::from_value(body)

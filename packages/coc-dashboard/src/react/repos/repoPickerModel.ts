@@ -40,7 +40,7 @@ export interface RepoWslInfo {
 
 /**
  * The workspace's WSL marker, or `null` when the checkout is not WSL-hosted. The server owns the decision
- * (`src/server/wsl-workspace.ts`); this only reads the field off the payload — never sniffs the path itself.
+ * (`rust/server/src/services/project_service.rs` in coc-native); this only reads the field off the payload — never sniffs the path itself.
  */
 export function getRepoWsl(repo: RepoData): RepoWslInfo | null {
     const wsl = (repo.workspace as any)?.wsl as { distro?: unknown } | null | undefined;

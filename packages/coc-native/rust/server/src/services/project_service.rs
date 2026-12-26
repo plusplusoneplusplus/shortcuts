@@ -1,15 +1,13 @@
-//! `coc.v1.ProjectService` answered by this front while it owns the chat
-//! database, which holds the registered repos: the reads `GetProject`,
+//! `coc.v1.ProjectService`, which only this front answers: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
 //! the changes to projects (`project_changes.rs`, `project_pause.rs`), repos (`repo_changes.rs`)
 //! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
 //! the usage (`project_usage.rs`) and the saved environments (`environment_changes.rs`). Projects are read
 //! from their `group.json` files on every call (`coc_native_core::repo_groups`,
-//! the code the Node server runs through the addon); the rest follows coc's
-//! `server/rpc/project-service.ts`, `project-context-service.ts` and
-//! `workspaces/workspace-ops.ts`.
+//! the code the Node server runs through the addon), the repos from the chat
+//! database.
 //!
-//! Left to Node: every other change. What only Node knows is asked for: whether
+//! What only Node knows is asked for: whether
 //! one writer per repo is on (`project-rules`), and which repos are being
 //! cloned (`project-clones`).
 
@@ -50,7 +48,7 @@ use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "ProjectService";
 /// Works only while this process owns these stores; the start checks.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::GitStatus];
+pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::GitStatus, StoreId::Sandboxes];
 pub const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
 pub const CREATE_REPO: &str = "coc.v1.ProjectService/CreateRepo";
 pub const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
@@ -64,6 +62,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
     let Some(chats) = context.stores.chats.clone() else { return };
     let Some(status) = context.stores.git_status.clone() else { return };
+    let Some(sandboxes) = &context.stores.sandboxes else { return };
     open_repos::register(registry, &status, &chats);
     let of = chats.clone();
     registry.register_unary(GET_PROJECT, move |request: GetProjectRequest| {
@@ -93,7 +92,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         }
     });
     remote_repos::register(registry, &context.node, &chats);
-    let sandboxes = context.stores.sandboxes.as_ref();
     project_changes::register(registry, &context.node, &chats, sandboxes);
     repo_changes::register(registry, &context.node, &chats);
     context_changes::register(registry, &context.node, &chats);
@@ -125,10 +123,15 @@ pub(super) async fn with_database<T: Send + 'static>(
     chats: &ChatDatabase,
     work: impl FnOnce(&Database, PathBuf) -> Read<T> + Send + 'static,
 ) -> Read<T> {
-    let database = chats.get().ok_or(Answer::Decline)?;
-    let data_dir = chats.data_dir().ok_or(Answer::Decline)?;
+    let database = chats.get().ok_or_else(not_open)?;
+    let data_dir = chats.data_dir().ok_or_else(not_open)?;
     let done = tokio::task::spawn_blocking(move || work(&database, data_dir)).await;
     done.unwrap_or_else(|error| Err(failed("the project service", error)))
+}
+
+/// The chat database is not open yet.
+pub(super) fn not_open() -> Answer {
+    ConnectError::new(Code::Unavailable, "the chat database is not open yet").into()
 }
 
 pub(super) fn not_found(project: &str) -> Answer {
@@ -570,8 +573,7 @@ fn count_plans(folder: &ScannedTaskFolder) -> i32 {
     own as i32 + folder.children.iter().map(count_plans).sum::<i32>()
 }
 
-/// Whether this server runs inside WSL, and in which distro: coc's
-/// `host-copy-path.ts` and `wsl-workspace.ts`.
+/// Whether this server runs inside WSL, and in which distro.
 pub(super) struct WslHost {
     native: bool,
     distro: Option<String>,

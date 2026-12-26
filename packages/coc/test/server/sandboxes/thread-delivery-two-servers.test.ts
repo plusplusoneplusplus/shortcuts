@@ -21,7 +21,7 @@ import { registerThreadRuns, startThreadRuns } from '../../../src/server/peers/t
 import { registerThreadStart, startedSandbox, THREAD_START, type ThreadStartResult } from '../../../src/server/peers/thread-start';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
-import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
+import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
 import { queueFirstChatOnce } from '../../../src/server/sandboxes/first-chat';
 import { RemoteProjectChats, RUN_EVENT_WAIT_MS, type ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 import { SandboxService } from '../../../src/server/sandboxes/sandbox-service';
@@ -87,7 +87,7 @@ describe('a thread on another server', () => {
         });
         const rpc = createRpcHandler(r => {
             registerPeerService(r, hostChannel);
-            registerSandboxService(r, { get host() { return host; } });
+            registerSandboxHost(r, { get host() { return host; } });
         });
         server = http.createServer((req, res) => { if (!rpc(req, res)) router(req, res); });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

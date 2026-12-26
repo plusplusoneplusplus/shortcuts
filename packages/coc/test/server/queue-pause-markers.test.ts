@@ -16,9 +16,9 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
@@ -64,7 +64,7 @@ function post(url: string, data: unknown) {
 // ============================================================================
 
 describe('Queue Pause Markers', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let store: SqliteProcessStore | undefined;
     let dataDir: string;
 
@@ -84,7 +84,7 @@ describe('Queue Pause Markers', () => {
             store.close();
             store = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function enqueueTask(displayName = 'Task') {

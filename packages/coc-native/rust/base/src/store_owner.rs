@@ -319,6 +319,7 @@ pub const ONLY_IN_SERVER: &[StoreId] = &[
     StoreId::Comments,
     StoreId::Schedules,
     StoreId::ScheduleRuns,
+    StoreId::RemoteServers,
 ];
 
 /// A bad `COC_STORE_OWNER_*` value.

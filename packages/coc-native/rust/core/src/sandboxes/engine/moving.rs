@@ -329,7 +329,11 @@ pub(crate) mod tests {
         }
     }
 
-    fn run(cwd: &Path, args: &[&str], env: &[(String, String)]) -> Result<String, String> {
+    pub(crate) fn run(
+        cwd: &Path,
+        args: &[&str],
+        env: &[(String, String)],
+    ) -> Result<String, String> {
         let output = Command::new("git")
             .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
             .args(["-c", "core.autocrlf=false", "-c", "commit.gpgSign=false"])

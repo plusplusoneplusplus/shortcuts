@@ -17,7 +17,6 @@ import * as path from 'path';
 import * as http from 'http';
 import { WebSocket } from 'ws';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../../src/server/index';
 import { createLanguageServerInfrastructure } from '../../../src/server/infrastructure/language-server-infrastructure';
 import {
     disposeLanguageServersForWorkspace,
@@ -25,7 +24,7 @@ import {
 } from '../../../src/server/language-servers/active';
 import { safeRm } from '../../helpers/safe-rm';
 import { echoDefinition, HostClient, type Message } from './host-harness';
-import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../../helpers/bare-server';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const tempDirs: string[] = [];

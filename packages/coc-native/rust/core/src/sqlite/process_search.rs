@@ -1,6 +1,7 @@
 //! Typed, pooled conversation FTS search for the process database.
 
 use crate::postgres::snippet::{snippet, Marks};
+use crate::schedules::js_trim;
 
 use super::{check_process_schema, Database, Error, Parameters, Result, RowRef, Value, ValueRef};
 
@@ -107,6 +108,106 @@ pub fn sanitize_fts_query(raw: &str) -> String {
         }
     }
     terms.join(" ")
+}
+
+/// The text of a chat [`search_titles`] looks in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ChatText {
+    /// The title a list shows: the chat's own title, else the generated one,
+    /// else its prompt.
+    Title,
+    /// The preview of its last message.
+    Preview,
+}
+
+impl ChatText {
+    fn column(self) -> &'static str {
+        match self {
+            ChatText::Title => {
+                "COALESCE(NULLIF(trim(custom_title), ''), NULLIF(trim(title), ''), prompt_preview, '')"
+            }
+            ChatText::Preview => "COALESCE(last_message_preview, '')",
+        }
+    }
+}
+
+/// A `LIKE … ESCAPE '\'` pattern, to test `lower(text)` with, that every text
+/// containing `query` matches, ignoring case. Both databases fold only ASCII
+/// in `lower()`, so ASCII is put in lower case and any other letter that has
+/// another case stands for any one character; `%`, `_` and `\` are escaped,
+/// so they are taken literally, and a run of white space stands for any text
+/// (a title's own white space may differ). Other characters, Chinese among
+/// them, are kept as they are. More texts match than contain the query: the
+/// caller tests each one found.
+pub fn like_contains(query: &str) -> String {
+    let mut pattern = String::from("%");
+    let mut gap = false;
+    for ch in js_trim(query).chars() {
+        if ch.is_whitespace() {
+            gap = true;
+            continue;
+        }
+        if std::mem::take(&mut gap) {
+            pattern.push('%');
+        }
+        match ch {
+            '%' | '_' | '\\' => {
+                pattern.push('\\');
+                pattern.push(ch);
+            }
+            ch if ch.is_ascii() => pattern.push(ch.to_ascii_lowercase()),
+            ch if ch.to_lowercase().ne([ch]) || ch.to_uppercase().ne([ch]) => pattern.push('_'),
+            ch => pattern.push(ch),
+        }
+    }
+    pattern.push('%');
+    pattern
+}
+
+/// The unarchived chats whose `within` may contain `query` (see
+/// [`like_contains`]), most recently active first, at most `limit`; only
+/// `workspace_id`'s with one.
+///
+/// One pass over the unarchived chats' rows (one workspace's, by
+/// `idx_processes_ws_unarchived_activity`, with `workspace_id`), each tested
+/// with `LIKE` in the database: no chat is read into memory, only the ids
+/// found come back. With 6,251 chats the pass takes about 30 ms once their
+/// pages are cached: the title columns come after `full_prompt` and
+/// `metadata`, so a large row's overflow pages are read to reach them.
+pub fn search_titles(
+    database: &Database,
+    query: &str,
+    within: ChatText,
+    workspace_id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<String>> {
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
+        let pattern = like_contains(query);
+        if pattern == "%%" {
+            return Ok(Vec::new());
+        }
+        let mut values = vec![Value::Text(pattern)];
+        // `archived = 0` as a literal, for the partial index.
+        let mut predicates = vec!["archived = 0".to_owned()];
+        if let Some(workspace) = workspace_id {
+            predicates.push("workspace_id = ?".into());
+            values.push(Value::Text(workspace.to_owned()));
+        }
+        values.push(Value::Integer(limit));
+        let sql = format!(
+            "SELECT id FROM processes WHERE lower({}) LIKE ?1 ESCAPE '\\' AND {} \
+             ORDER BY last_event_at DESC LIMIT ?",
+            within.column(),
+            predicates.join(" AND ")
+        );
+        let mut ids = Vec::new();
+        reader.each(&sql, &Parameters::Positional(values), |row| {
+            ids.push(text(row, 0)?);
+            Ok(())
+        })?;
+        Ok(ids)
+    })
 }
 
 pub fn search_conversations(

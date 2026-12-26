@@ -454,6 +454,12 @@ impl OwnTurnTools {
                     chats.live_turns().pad_updated(&turn.chat, &pad, "ai", rows);
                 }
             }
+            // The artifact and Kusto tools saved a canvas of the turn's chat.
+            ("canvas.updated", update) => {
+                if let Some(chats) = &self.stores.chats {
+                    chats.live_turns().canvas_updated(&turn.chat, &update, "ai", false);
+                }
+            }
             ("askUser.closed", open) => self.cards.show_open(&turn.chat, &list(open)),
             ("ledger.list", query) => return Some(self.tool_calls(turn, query).await),
             _ => {

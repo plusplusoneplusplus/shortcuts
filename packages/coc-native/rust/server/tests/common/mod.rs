@@ -12,7 +12,7 @@ pub mod remote;
 pub mod teams;
 
 use std::collections::HashMap;
-use std::convert::Infallible;
+
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -37,6 +37,7 @@ use coc_server::rpc::Upstream;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::schedule_runs::ScheduleRuns;
 use coc_server::services::repo_status::RepoStatus;
+use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
@@ -114,10 +115,15 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
                 continue;
             }
             let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
+            let down = Arc::clone(&down);
             tokio::spawn(async move {
                 let service = hyper::service::service_fn(move |req: Request<Incoming>| {
                     let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
+                    let down = Arc::clone(&down);
                     async move {
+                        if down.load(Ordering::Relaxed) {
+                            return Err("hangs up");
+                        }
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
                         let body = String::from_utf8_lossy(&body).into_owned();
@@ -134,7 +140,7 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
                             None => "\"node\"".to_owned(),
                         };
                         record.lock().unwrap().push((path, body));
-                        Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
+                        Ok(Response::new(Full::new(Bytes::from(answer))))
                     }
                 });
                 let _ = hyper::server::conn::http1::Builder::new()
@@ -166,6 +172,29 @@ fn with_automation_parts(stores: Stores, chats: &ChatDatabase, schedules: &FileS
         pr_watches: Some(stores.pr_watches.unwrap_or_else(watches)),
         transforms: Some(stores.transforms.unwrap_or_default()),
         queue: Some(queue),
+        ..stores
+    }
+}
+
+/// The parts that start the threads in `sandboxes`; no other server is known.
+fn with_thread_starts(stores: Stores, chats: &ChatDatabase, sandboxes: &Sandboxes) -> Stores {
+    let queue = stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()));
+    let servers = RemoteServers::new(chats.clone(), Default::default());
+    let links = PeerLinks::default();
+    links.open_at("here", None, None).unwrap();
+    let starts = ThreadStarts::new(Parts {
+        chats: chats.clone(),
+        sandboxes: sandboxes.clone(),
+        queues: queue.clone(),
+        transforms: stores.transforms.clone(),
+        servers: servers.clone(),
+        links: links.clone(),
+    });
+    Stores {
+        queue: Some(queue),
+        remote_servers: Some(servers),
+        peer_channel: Some(links),
+        thread_starts: Some(starts),
         ..stores
     }
 }
@@ -328,9 +357,16 @@ impl Front {
         let schedules = stores.schedules.clone().unwrap_or_else(FileStore::schedules);
         let stores = match env {
             "AUTOMATION_SERVICE" => with_automation_parts(stores, &chats, &schedules),
+            "SANDBOX_SERVICE" if stores.thread_starts.is_none() => {
+                with_thread_starts(stores, &chats, &sandboxes)
+            }
             "EXTENSION_SERVICE" => Stores {
                 mcp_sign_ins: Some(stores.mcp_sign_ins.unwrap_or_default()),
                 agent_catalog: Some(stores.agent_catalog.unwrap_or_default()),
+                ..stores
+            },
+            "CHAT_SERVICE" => Stores {
+                queue: Some(stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()))),
                 ..stores
             },
             _ => stores,
@@ -500,7 +536,6 @@ pub struct AzureCli(tempfile::TempDir);
 impl AzureCli {
     /// Signed out. It changes this process's `PATH`.
     pub fn on_path() -> Self {
-        use std::os::unix::fs::PermissionsExt;
         let tools = tempfile::tempdir().unwrap();
         let (sub, tenant) =
             ("bbbbbbbb-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000001");
@@ -515,9 +550,7 @@ fi
 "#,
             tools.path().display()
         );
-        std::fs::write(tools.path().join("az"), script).unwrap();
-        std::fs::set_permissions(tools.path().join("az"), PermissionsExt::from_mode(0o755))
-            .unwrap();
+        coc_base::programs::write_program(&tools.path().join("az"), script).unwrap();
         let path = std::env::var("PATH").unwrap_or_default();
         std::env::set_var("PATH", format!("{}:{path}", tools.path().display()));
         Self(tools)

@@ -1,31 +1,26 @@
 //! Voice dictation (`COC_STORE_OWNER_VOICE=server`): whisper.cpp's install and
 //! model downloads, the warm `whisper-server`, and the corrections learned on
 //! this machine. The logic is `coc_native_core::voice`, which the addon runs
-//! when Node owns it. One process must have it: running downloads and the warm
+//! too. One process must have it: running downloads and the warm
 //! server live in memory, and the learned fixes are read once and kept.
 //!
 //! `register` answers the voice methods of `ServerService`. The configuration
 //! and the data folder come from Node on every call (`voice-context`). The AI
 //! model for the last pass of `FixDictation` is asked here ([`Transforms`]) when
-//! this process starts the agents' tools, else by Node (`dictation-ai`). Node
-//! uses the same operations over the internal channel for `GetServer` with
-//! `read_mask` `voice` and for the calls the registry leaves to it.
-//!
-//! Node's side is coc's `server/voice/{voice-ops,front-voice}.ts`.
+//! this process starts the agents' tools, else by Node (`dictation-ai`): coc's
+//! `server/voice/front-voice.ts`.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_api::v1::{
     DeleteVoiceModelRequest, DeleteVoiceModelResponse, FixDictationRequest, FixDictationResponse,
     InstallVoiceRequest, InstallVoiceResponse, RecordDictationFixRequest,
     RecordDictationFixResponse, TranscribeVoiceRequest, TranscribeVoiceResponse,
     Voice as VoiceMessage, VoiceDownload, VoiceInstall, VoiceModel,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::voice::engine::{self, TranscribeError, VoiceConfig};
@@ -35,10 +30,8 @@ use coc_native_core::voice::{
     DICTATION_AI_TIMEOUT_MS,
 };
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
-use crate::internal::{self, ChannelError, ErrorCode};
-use crate::json;
 use crate::rpc::{self, Upstream};
 use crate::services::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::transforms::{Transform, Transforms};
@@ -92,14 +85,13 @@ enum Kind {
 }
 
 impl Kind {
-    fn describe(self) -> (&'static str, Code) {
+    fn code(self) -> Code {
         match self {
-            Kind::Disabled => ("disabled", Code::FailedPrecondition),
-            Kind::Invalid => ("invalid", Code::InvalidArgument),
-            Kind::Busy => ("busy", Code::AlreadyExists),
-            Kind::Downloading => ("downloading", Code::FailedPrecondition),
-            Kind::Engine => ("engine", Code::Unavailable),
-            Kind::Failed => ("failed", Code::Internal),
+            Kind::Disabled | Kind::Downloading => Code::FailedPrecondition,
+            Kind::Invalid => Code::InvalidArgument,
+            Kind::Busy => Code::AlreadyExists,
+            Kind::Engine => Code::Unavailable,
+            Kind::Failed => Code::Internal,
         }
     }
 }
@@ -115,7 +107,7 @@ fn refuse<T>(kind: Kind, message: impl Into<String>) -> Result<T, Refusal> {
 
 impl From<Refusal> for Answer {
     fn from(refusal: Refusal) -> Self {
-        ConnectError::new(refusal.kind.describe().1, refusal.message).into()
+        ConnectError::new(refusal.kind.code(), refusal.message).into()
     }
 }
 
@@ -301,66 +293,6 @@ impl Voice {
             }
         }
     }
-
-    /// Serve the operations on the internal channel. The body has the context
-    /// beside the arguments; a refusal is an answer: `{ error: { kind, message } }`.
-    pub fn register(&self, registry: &mut internal::Registry) {
-        for (op, operation) in OPERATIONS {
-            let voice = self.clone();
-            registry.register(StoreId::Voice.as_str(), op, move |body| {
-                let voice = voice.clone();
-                async move {
-                    let context = Context::deserialize(&body).map_err(|error| {
-                        let message = format!("not a voice call: {error}");
-                        ChannelError::new(ErrorCode::InvalidArgument, message)
-                    })?;
-                    let run = move || operation(&voice, context, &body);
-                    let done = tokio::task::spawn_blocking(run).await;
-                    let done = done.map_err(|error| {
-                        ChannelError::new(ErrorCode::Internal, error.to_string())
-                    })?;
-                    Ok(match done {
-                        Ok(value) => json!({ "value": value }),
-                        Err(Refusal { kind, message }) => {
-                            json!({ "error": { "kind": kind.describe().0, "message": message } })
-                        }
-                    })
-                }
-            });
-        }
-    }
-}
-
-type Operation = fn(&Voice, Context, &Value) -> Result<Value, Refusal>;
-
-/// Node calls these; a `Voice` is answered as its JSON text.
-const OPERATIONS: [(&str, Operation); 6] = [
-    ("status", |voice, context, _| Ok(json::encode(&voice.status(context)).into())),
-    ("install", |voice, context, body| {
-        voice.install(context, text(body, "model")).map(|voice| json::encode(&voice).into())
-    }),
-    ("delete-model", |voice, context, body| {
-        voice.delete_model(context, text(body, "model")).map(|voice| json::encode(&voice).into())
-    }),
-    ("transcribe", |voice, context, body| {
-        let Ok(wav) = BASE64_STANDARD.decode(text(body, "audio")) else {
-            return refuse(Kind::Invalid, "the audio is not base64");
-        };
-        let heard = voice.transcribe(context, &wav, text(body, "prompt"), text(body, "context"))?;
-        Ok(heard.into())
-    }),
-    ("fix", |voice, context, body| {
-        let fixed = voice.fix(context, text(body, "text").to_owned(), text(body, "context"));
-        Ok(json!({ "text": fixed.text, "terms": fixed.terms, "known": fixed.known }))
-    }),
-    ("record-fix", |voice, context, body| {
-        Ok(voice.record_fix(context, text(body, "dictated"), text(body, "sent")).into())
-    }),
-];
-
-/// A text argument; one that was left out is empty, as in the RPCs.
-fn text<'a>(body: &'a Value, key: &str) -> &'a str {
-    body[key].as_str().unwrap_or_default()
 }
 
 fn bytes(count: Option<f64>) -> i64 {

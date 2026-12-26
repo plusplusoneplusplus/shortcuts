@@ -1,12 +1,8 @@
 //! Supervisors for the remote-server tunnels: `ssh -N <host>` and
-//! `devtunnel connect <id>`. Sans-IO: the Node shells in `packages/coc`
-//! (`server/servers/ssh-connector.ts`, `devtunnel-connector.ts`) spawn the
-//! children, run the health checks and own the timers and promises; these
-//! cores own every state, generation guard, backoff decision, error text and
-//! log line, and tell the shell what to do through ordered effects.
-//!
-//! Parity with the TypeScript they replaced is pinned by the virtual-clock
-//! trace golden in `packages/coc/test/fixtures/remote-connectors/`.
+//! `devtunnel connect <id>`. Sans-IO: coc-server (`server/src/remote_servers/`: `ssh.rs`,
+//! `devtunnel.rs`) spawns the children, runs the health checks and owns the
+//! timers; these cores own every state, generation guard, backoff decision,
+//! error text and log line, and tell it what to do through ordered effects.
 
 pub mod devtunnel;
 pub mod health;
@@ -15,7 +11,6 @@ pub mod ssh_output;
 
 /// An I/O step for the Node shell, applied in order.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct ConnectorEffect {
     /// `setTimer`, `clearTimer`, `kill`, `abort`, `log` or `retry`.
     pub kind: String,

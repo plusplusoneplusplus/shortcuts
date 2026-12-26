@@ -13,7 +13,7 @@ import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
-import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
+import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
     emitMessageQueued: vi.fn(),
@@ -124,7 +124,7 @@ describe('GET /api/processes/:id perf behaviour', () => {
             dataDir: '/tmp/test-coc-perf',
             gitOpsStore: {} as any,
         };
-            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+            registerChatReadTestRoutes(readCtx.routes, readCtx);
         }
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);

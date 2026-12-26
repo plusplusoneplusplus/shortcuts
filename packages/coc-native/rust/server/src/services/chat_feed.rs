@@ -1,8 +1,6 @@
 //! A project's chats and those of its repos in one list (`ListChats` with
 //! `project_feed`), while this process owns the task queues: the chats still
-//! in a queue are read from them. Was `rpc/project-chat-feed.ts` and
-//! `workspaces/repo-group-chat-feed.ts` of coc's `server/`, which Node still
-//! uses. What is listed, in which order, and the counts are
+//! in a queue are read from them. What is listed, in which order, and the counts are
 //! `project_activity::feed`'s; this reads the sources and builds the rows.
 //!
 //! A source that can't be read is listed as such, with the reason.

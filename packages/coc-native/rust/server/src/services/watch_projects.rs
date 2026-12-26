@@ -1,6 +1,5 @@
 //! The `projects` target of `EventService.Watch`: the project list, kept
-//! current as a chat list is (`watch_chats.rs`). The Node implementation is
-//! `watchProjects` in coc's `server/rpc/project-service.ts`.
+//! current as a chat list is (`watch_chats.rs`).
 
 use coc_api::v1::{watch_response::Event, Project, WatchProjectsRequest};
 

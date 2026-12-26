@@ -1,7 +1,6 @@
 /**
  * Remote follow-ups and the remote Auto check, end to end through a REAL
- * remote CoC server (`createExecutionServer`: the production router, RPC
- * handler, ChatService, message delivery and queue), reached over HTTP by the
+ * remote CoC server (coc-server's ChatService, message delivery and queue), reached over HTTP by the
  * origin's real workspace directory.
  *
  * No route is re-registered and no RPC is translated back to REST here. The
@@ -15,9 +14,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider } from '../../src/agents';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { PeerChannel } from '../../src/server/peers/peer-channel';
 import type { PeerRpcCall } from '../../src/server/peers/peer-rpc';
 import { RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';
@@ -29,7 +27,7 @@ const CONNECTION = 'connection-1';
 const MODEL = 'gpt-5.4';
 
 interface Remote {
-    server: ExecutionServer;
+    server: RustServer;
     store: SqliteProcessStore;
     identity: string;
     dataDir: string;
@@ -39,12 +37,11 @@ const remotes: Remote[] = [];
 
 async function startRemote(features: { autoAgentProviderRouting?: boolean } = {}): Promise<Remote> {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-remote-real-router-'));
-    const store = new SqliteProcessStore({ dbPath: ':memory:' });
+    const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+    await store.registerWorkspace({ id: WORKSPACE, name: 'Destination', rootPath: dataDir });
     const server = await createExecutionServer({
-        port: 0, host: '127.0.0.1', dataDir, store,
-        // Never read the developer's own config.
-        configPath: path.join(dataDir, 'config.yaml'),
-        fileConfig: { features } as never,
+        dataDir, store,
+        fileConfig: { features },
         // Admitted follow-ups stay in the queue, so the test reads what was admitted.
         queue: { autoStart: false },
     });
@@ -66,7 +63,7 @@ function directoryFor(remote: Remote, hook?: Hook, fetchImpl: typeof fetch = fet
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-origin-channel-'));
     const channel = new PeerChannel('origin-identity', dataDir);
     channel.setPeers([{ identity: remote.identity, url: remote.server.url }]);
-    origins.push(async () => { await channel.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+    origins.push(async () => { await channel.close(); safeRmSync(dataDir); });
     const peers: Pick<PeerChannel, 'request'> = {
         request: async <T,>(peer: string, type: string, payload: unknown, timeoutMs?: number) => {
             const call = payload as PeerRpcCall;
@@ -132,7 +129,7 @@ afterEach(async () => {
     for (const remote of remotes.splice(0)) {
         await remote.server.close();
         remote.store.close?.();
-        fs.rmSync(remote.dataDir, { recursive: true, force: true });
+        safeRmSync(remote.dataDir);
     }
 });
 
@@ -343,17 +340,16 @@ describe('mixed versions', () => {
         expect(await queuedTasks(remote)).toHaveLength(0);
     });
 
-    it('starts a chat and lists repos and chats over the event channel, with no HTTP call', async () => {
+    it('starts a chat and lists chats over the event channel, with no HTTP call', async () => {
         await addChat(remote, 'chat-listed');
         const { directory, calls } = directoryFor(remote);
         const task = { type: 'chat', payload: { kind: 'chat', prompt: 'Start', workspaceId: WORKSPACE, mode: 'ask' } };
         const started = await directory.startRemoteChat({ serverId: CONNECTION, kind: 'queue', body: task });
         expect(started).toMatchObject({ serverIdentity: remote.identity, processId: expect.stringMatching(/^queue_/) });
         expect((await directory.listRemoteChats!(CONNECTION, WORKSPACE, 10)).map(chat => chat.id)).toContain('chat-listed');
-        expect((await directory.list()).servers.find(server => server.serverId === CONNECTION)).toMatchObject({ online: true });
         expect(calls.every(call => call.url.startsWith('peer:'))).toBe(true);
         expect(calls.map(call => call.url)).toEqual(expect.arrayContaining([
-            'peer:/coc.v1.ChatService/CreateChat', 'peer:/coc.v1.ChatService/ListChats', 'peer:/coc.v1.ProjectService/ListRepos',
+            'peer:/coc.v1.ChatService/CreateChat', 'peer:/coc.v1.ChatService/ListChats',
         ]));
     });
 

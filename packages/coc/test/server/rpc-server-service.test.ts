@@ -1,14 +1,13 @@
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ConnectError } from '@connectrpc/connect';
-import { API_VERSION, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerServerService } from '../../src/server/rpc/server-service';
-import { backgroundCommandsTracker } from '../../src/server/streaming/background-tasks-registry';
+import { createBatchReads } from '../../src/server/rpc/batch-reads';
 
-describe('Connect RPC: ServerService', () => {
+describe('Connect RPC over HTTP', () => {
     let server: http.Server | undefined;
 
     afterEach(async () => {
@@ -17,9 +16,10 @@ describe('Connect RPC: ServerService', () => {
     });
 
     async function start(name = 'devbox') {
-        const startedAt = new Date('2026-12-12T20:00:00Z');
-        const handleRpc = createRpcHandler(router => registerServerService(router, {
-            getName: () => name, version: '9.9.9', identity: 'id-123', startedAt,
+        const handleRpc = createRpcHandler(router => router.service(ServerService, {
+            getServer: () => ({ server: { name, startedAt: timestampFromDate(new Date('2026-12-12T20:00:00Z')) } }),
+            restartServer: () => { throw new Error('a write'); },
+            batchReads: createBatchReads(router),
         }));
         server = http.createServer((req, res) => {
             if (!handleRpc(req, res)) {
@@ -29,32 +29,8 @@ describe('Connect RPC: ServerService', () => {
         });
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
         const baseUrl = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
-        return { baseUrl, startedAt };
+        return { baseUrl };
     }
-
-    it('returns the server name, version, identity and start time', async () => {
-        const { baseUrl, startedAt } = await start();
-        const client = createCocClient(ServerService, createCocTransport({ baseUrl }));
-        const { server: info } = await client.getServer({});
-        expect(info?.name).toBe('devbox');
-        expect(info?.version).toBe('9.9.9');
-        expect(info?.identity).toBe('id-123');
-        expect(timestampDate(info!.startedAt!).toISOString()).toBe(startedAt.toISOString());
-        expect(info?.apiVersion).toBe(API_VERSION);
-        expect(info?.usageLimitAutoRetry).toBe(true);
-        expect(info?.runningBackgroundCommands).toBe(0);
-    });
-
-    it('counts the commands chats left running after their turns', async () => {
-        backgroundCommandsTracker.set('chat-a', [{ id: 'sh1', pid: process.pid }, { id: 'sh2', pid: process.pid }]);
-        try {
-            const { baseUrl } = await start();
-            const client = createCocClient(ServerService, createCocTransport({ baseUrl }));
-            expect((await client.getServer({})).server?.runningBackgroundCommands).toBe(2);
-        } finally {
-            backgroundCommandsTracker.dispose();
-        }
-    });
 
     it('runs batched reads through the real handlers and refuses writes', async () => {
         const { baseUrl } = await start('batchbox');
@@ -68,39 +44,6 @@ describe('Connect RPC: ServerService', () => {
         expect(JSON.parse(results[0].responseJson).server.name).toBe('batchbox');
         expect(results[0].errorCode).toBe('');
         expect(results[1]).toMatchObject({ errorCode: 'invalid_argument', responseJson: '' });
-        const { server: info } = await client.getServer({});
-        expect(info?.methods).toContain('coc.v1.ServerService/BatchReads');
-    });
-
-    it('answers the dashboard feature flags, config revision and bind address', async () => {
-        const handleRpc = createRpcHandler(router => registerServerService(router, {
-            getName: () => 'devbox', version: '9.9.9', identity: 'id-123', startedAt: new Date(),
-            runtime: () => ({ features: { cronEnabled: true, ralphEnabled: true }, revision: 7 }),
-            bindAddress: '0.0.0.0',
-        }));
-        server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
-        await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
-        const client = createCocClient(ServerService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server!.address() as AddressInfo).port}` }));
-        const { server: info } = await client.getServer({});
-        expect(info?.features).toEqual({ cronEnabled: true, ralphEnabled: true, batchReadsGzip: true });
-        expect(info?.configRevision).toBe(7n);
-        expect(info?.bindAddress).toBe('0.0.0.0');
-    });
-
-    it('lists only server capabilities as features without a runtime config', async () => {
-        const { baseUrl } = await start();
-        const { server: info } = await createCocClient(ServerService, createCocTransport({ baseUrl })).getServer({});
-        // batchReadsGzip: CORS allows Connect-Accept-Encoding, so other origins may ask for gzip.
-        expect(info?.features).toEqual({ batchReadsGzip: true });
-        expect(info?.bindAddress).toBe('');
-    });
-
-    it('lists the RPC methods it serves, sorted', async () => {
-        const { baseUrl } = await start();
-        const client = createCocClient(ServerService, createCocTransport({ baseUrl }));
-        const { server: info } = await client.getServer({});
-        expect(info?.methods).toContain('coc.v1.ServerService/GetServer');
-        expect(info?.methods).toEqual([...(info?.methods ?? [])].sort());
     });
 
     it('speaks plain Connect JSON over HTTP POST', async () => {
@@ -109,9 +52,8 @@ describe('Connect RPC: ServerService', () => {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
         });
         expect(res.status).toBe(200);
-        expect(res.headers.get('cache-control')).toBe('no-store');
         const body = await res.json();
-        expect(body.server).toMatchObject({ name: 'devbox', version: '9.9.9', identity: 'id-123' });
+        expect(body.server).toMatchObject({ name: 'devbox' });
         expect(body.server.startedAt).toBe('2026-12-12T20:00:00Z');
     });
 

@@ -1,7 +1,6 @@
 //! With `COC_STORE_OWNER_VOICE=server` and
 //! `COC_SERVICE_OWNER_SERVER_SERVICE=server` the front answers the voice
-//! methods of `ServerService`, and gives Node the same operations. The engines
-//! themselves are tested in coc-native-core.
+//! methods of `ServerService`. The engines themselves are tested in coc-native-core.
 
 mod common;
 
@@ -58,34 +57,27 @@ async fn refuses_a_clip_as_node_does() {
 #[cfg(unix)]
 #[tokio::test]
 async fn transcribes_with_the_learned_fixes_and_the_terms_around() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let cli = dir.path().join("whisper-cli");
-    std::fs::write(&cli, "#!/bin/sh\necho 'push the cock app to get hub'\n").unwrap();
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+    coc_base::programs::write_program(&cli, "#!/bin/sh\necho 'push the cock app to get hub'\n")
+        .unwrap();
     let model = whisper_model_path(&dir.path().to_string_lossy(), "tiny.en");
     std::fs::create_dir_all(std::path::Path::new(&model).parent().unwrap()).unwrap();
     std::fs::write(&model, "model").unwrap();
     let config = json!({ "enabled": true, "whisperPath": cli, "model": "tiny.en" });
-    let context = context(&dir, config);
-    let front = Front::with_voice(offline(), context.clone(), "").await;
+    let front = Front::with_voice(offline(), context(&dir, config), "").await;
 
-    // One correction comes from the page, the other through Node.
     let sent = json!({ "dictated": "open the cock app", "sent": "open the CoC app" });
     let recorded = front.rpc("ServerService/RecordDictationFix", sent).await;
     assert_eq!(recorded, json!({ "recorded": 1 }));
     let clip = json!({ "audio": wav(64), "context": "The PR is on GitHub." });
     let once = front.rpc("ServerService/TranscribeVoice", clip.clone()).await;
     assert_eq!(once, json!({ "text": "push the cock app to GitHub" }));
-    let mut again = context.clone();
-    again["dictated"] = "the cock server".into();
-    again["sent"] = "the CoC server".into();
-    let recorded = front.store("voice/record-fix", again).await;
-    assert_eq!(recorded, json!({ "result": { "value": 1 } }));
-    let mut through_node = context;
-    through_node["audio"] = wav(64).into();
-    let twice = front.store("voice/transcribe", through_node).await;
-    assert_eq!(twice, json!({ "result": { "value": "push the CoC app to get hub" } }));
+    let again = json!({ "dictated": "the cock server", "sent": "the CoC server" });
+    let recorded = front.rpc("ServerService/RecordDictationFix", again).await;
+    assert_eq!(recorded, json!({ "recorded": 1 }));
+    let twice = front.rpc("ServerService/TranscribeVoice", json!({ "audio": wav(64) })).await;
+    assert_eq!(twice, json!({ "text": "push the CoC app to get hub" }));
 }
 
 #[tokio::test]
@@ -131,36 +123,24 @@ async fn asks_copilot_itself_when_it_starts_the_agents_tools() {
 }
 
 #[tokio::test]
-async fn installs_and_deletes_models_and_shows_node_the_same_state() {
+async fn installs_and_deletes_models() {
     let dir = tempfile::tempdir().unwrap();
     let config = json!({ "enabled": true, "model": "tiny", "whisperPath": "/no/such/whisper" });
-    let context = context(&dir, config);
-    let front = Front::with_voice(offline(), context.clone(), "").await;
+    let front = Front::with_voice(offline(), context(&dir, config), "").await;
     let unknown = json!({ "code": "invalid_argument", "message": "Unknown model" });
     for method in ["InstallVoice", "DeleteVoiceModel"] {
         let method = format!("ServerService/{method}");
         assert_eq!(front.rpc(&method, json!({ "model": "huge" })).await, unknown);
     }
-    let refused = front.store("voice/delete-model", {
-        let mut body = context.clone();
-        body["model"] = "huge".into();
-        body
-    });
-    let refused = refused.await;
-    assert_eq!(
-        refused["result"]["error"],
-        json!({ "kind": "invalid", "message": "Unknown model" })
-    );
 
     let started = front.rpc("ServerService/InstallVoice", json!({ "model": "tiny" })).await;
     assert_eq!(started["voice"]["model"], "tiny");
-    // The host is not there: Node sees why the download that started here failed.
+    // The host is not there: the next answer says why the download failed.
     let mut error = Value::Null;
     for _ in 0..100 {
-        let status = front.store("voice/status", context.clone()).await;
-        let voice: Value =
-            serde_json::from_str(status["result"]["value"].as_str().unwrap()).unwrap();
-        let models = voice["models"].as_array().unwrap();
+        let other = json!({ "model": "base.en" });
+        let status = front.rpc("ServerService/DeleteVoiceModel", other).await;
+        let models = status["voice"]["models"].as_array().unwrap();
         error = models.iter().find(|model| model["id"] == "tiny").unwrap()["error"].clone();
         if !error.is_null() {
             break;

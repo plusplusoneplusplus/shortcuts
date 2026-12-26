@@ -73,6 +73,7 @@ pub mod messaging;
 pub mod messaging_admission;
 pub mod messaging_channel;
 pub mod messaging_commands;
+mod node_connections;
 pub mod notes_sync;
 mod npm_registry;
 pub mod one_shot;
@@ -165,6 +166,7 @@ pub mod teams_replies;
 pub mod teams_sign_in;
 pub mod terminals;
 pub mod thread_results;
+pub mod thread_runs;
 pub mod timer_lane;
 pub mod tool_scripts;
 pub mod transforms;
@@ -919,6 +921,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     }
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
+                        tokio::spawn(thread_runs::start(stores.clone(), startup_stop.clone()));
                     }
                     if let Some(plans) = stores.linked_plans.clone() {
                         tokio::spawn(plans.start(node.clone()));
@@ -961,9 +964,6 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node");
-                        if stores.teams_chats.is_none() {
-                            eprintln!("[coc-server] {}", without_node::NO_CHAT_APPS);
-                        }
                         let missing = missing();
                         if !missing.is_empty() {
                             eprintln!(
@@ -1018,6 +1018,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     };
     proxy.abort();
     internal.abort();
+    stores.close_chat_apps().await;
     if let Some(pairings) = &stores.pairings {
         pairings.close_all();
     }
@@ -1228,10 +1229,17 @@ mod tests {
             needs(services::automation_service::SERVICE),
             Some(services::automation_service::STORES.to_vec())
         );
-        assert_eq!(needs(services::chat_service::SERVICE), Some(vec![StoreId::Sqlite]));
+        assert_eq!(
+            needs(services::chat_service::SERVICE),
+            Some(vec![StoreId::Sqlite, StoreId::Queue])
+        );
         assert_eq!(
             needs(services::project_service::SERVICE),
-            Some(vec![StoreId::Sqlite, StoreId::GitStatus])
+            Some(vec![StoreId::Sqlite, StoreId::GitStatus, StoreId::Sandboxes])
+        );
+        assert_eq!(
+            needs(services::server_service::SERVICE),
+            Some(vec![StoreId::Sqlite, StoreId::Settings, StoreId::RemoteServers])
         );
         assert_eq!(needs(services::setting_service::SERVICE), None);
     }

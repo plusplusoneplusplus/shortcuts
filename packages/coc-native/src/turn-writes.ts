@@ -19,7 +19,7 @@
  */
 
 import { internalChannel, type InternalChannelClient } from './internal-channel';
-import { domainProcessUpdate, domainTurnJson, reviveDomainTurns, reviveProcess, type NativeDomainObject } from './process-store';
+import { domainProcessUpdate, domainTurnJson, reviveProcess, type NativeDomainObject } from './process-store';
 import { storeOwner } from './store-owner';
 import { turnOwner, type TurnProvider } from './turn-owner';
 
@@ -254,7 +254,7 @@ export class TurnWrites {
      * from the head coc-server reads, and stored only while it is still the
      * head, in the same transaction; made again when it changed.
      */
-    async finish(processId: string, turn: object, updates: TurnWritesUpdates): Promise<{ turnIndex: number; allTurns: NativeDomainObject[] } | undefined> {
+    async finish(processId: string, turn: object, updates: TurnWritesUpdates): Promise<{ turnIndex: number } | undefined> {
         const owned = this.#turns.get(processId);
         if (!owned) throw new Error(`coc-server does not write the turn of ${processId} (${SWITCH})`);
         if (owned.phase === 'running') owned.phase = 'finished';
@@ -270,10 +270,10 @@ export class TurnWrites {
                 filterStreaming: true,
                 ...(update ? { updatesJson: update.json, updateKeys: update.keys } : {}),
                 ...(head !== undefined ? { headJson: head } : {}),
-            })) as { turnIndex: number; allTurns: string } | { head: string } | null;
+            })) as { turnIndex: number } | { head: string } | null;
             if (answer && 'head' in answer) { head = answer.head; continue; }
             owned.live = undefined;
-            return answer ? { turnIndex: answer.turnIndex, allTurns: reviveDomainTurns(answer.allTurns) } : undefined;
+            return answer ? { turnIndex: answer.turnIndex } : undefined;
         }
         throw failure(`the chat changed ${FINISH_TRIES} times while its final turn was stored`);
     }

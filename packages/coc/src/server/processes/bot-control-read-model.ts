@@ -1,4 +1,4 @@
-import { toQueueProcessId, type AIProcess, type ProcessIndexEntry, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     BotControlValidationError, validateBotControlMetadata,
@@ -43,33 +43,6 @@ export function projectBotControl(
         }
     }
     return presentation;
-}
-
-/** Public read projection only; never write this value back to the process store. */
-export function projectProcessBotControl(
-    process: AIProcess,
-    enabled: boolean,
-    authorizeThreadUrl?: AuthorizeBotThreadUrl,
-): AIProcess & { botControl?: BotControlPresentation } {
-    const projected: AIProcess & { botControl?: BotControlPresentation } = { ...process };
-    delete projected.botControl;
-    if (process.metadata) {
-        const { botControl, ...metadata } = process.metadata;
-        projected.metadata = metadata;
-        const presentation = projectBotControl(botControl, enabled, authorizeThreadUrl);
-        if (presentation) projected.botControl = presentation;
-    }
-    return projected;
-}
-
-/** Index-only read projection; the store retains the authoritative contract. */
-export function projectProcessIndexBotControl(
-    entry: ProcessIndexEntry,
-    enabled: boolean,
-): Omit<ProcessIndexEntry, 'botControl'> & { botControl?: BotControlPresentation } {
-    const { botControl, ...projected } = entry;
-    const presentation = projectBotControl(botControl, enabled);
-    return presentation ? { ...projected, botControl: presentation } : projected;
 }
 
 /** Current process ownership wins over the queue's immutable admission provenance. */

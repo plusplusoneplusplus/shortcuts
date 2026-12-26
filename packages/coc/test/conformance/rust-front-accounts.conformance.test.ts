@@ -1,7 +1,7 @@
 /**
  * The connected accounts must be the same whoever changes and lists them.
  * Three fronts get the same raw HTTP requests: Node owns the account list and
- * `SettingService` (today's default), coc-server owns the list and Node calls
+ * `SettingService`, coc-server owns the list and Node calls
  * it, and coc-server owns both. Answers and files must match byte for byte.
  * No request here reaches a real provider: the Azure CLI is a script, and the
  * GitHub hosts do not exist. rust/server/tests/account_sign_in.rs has the rest.
@@ -139,6 +139,16 @@ describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why
         await same('createAccount', { azureCli: { upn: 'x' } }, 400);
         await same('createAccount', { githubSignIn: {} }, 503);
         await same('createAccount', { githubLegacyImport: {} }, 400);
+        if (process.platform !== 'win32') {
+            // The refusal names the made-up file, so the import below can't read a real sign-in.
+            const hosts = path.join(tools, 'hosts.yml');
+            fs.renameSync(hosts, `${hosts}.kept`);
+            fs.mkdirSync(hosts);
+            const [, , refused] = await same('createAccount', { githubCliImport: {} }, 503);
+            expect(JSON.parse(refused as string)).toMatchObject({ message: `Could not read the GitHub CLI's ${hosts}: EISDIR` });
+            fs.rmdirSync(hosts);
+            fs.renameSync(`${hosts}.kept`, hosts);
+        }
         const [, , imported] = await same('createAccount', { githubCliImport: {} });
         expect(JSON.parse(imported as string)).toEqual({ failed: ['dana', 'erin'].map(login => ({ host: 'ghe.invalid', login, error: 'Could not read its token from the GitHub CLI sign-in.' })) });
         for (const id of ['none', 'ado']) {await same('checkAccountAccess', { id }, 404);}

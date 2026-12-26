@@ -322,3 +322,274 @@ fn a_thread_can_start_from_a_branch_of_one_of_the_projects_repos() {
         assert_eq!(start(other)["refusal"]["status"], 400, "{other}");
     }
 }
+
+fn turn(role: &str, at: &str, content: &str) -> Value {
+    json!({ "role": role, "content": content, "timestamp": at, "timeline": [] })
+}
+
+/// The reply of the run `chat` lists as ended, from `turns` as the chat stores them now.
+fn ended_run(process: Value, end: &str, status: &str, turns: Value) -> Value {
+    let chat = json!({ "processId": "c1", "status": status, "endTime": end });
+    thread("endedRun", json!({ "process": process, "chat": chat, "turns": turns }))
+}
+
+#[test]
+fn a_runs_reply_is_read_by_when_it_ended_not_by_the_chats_newest_run() {
+    let end = "2026-12-25T14:22:00.100Z";
+    let done = json!({ "status": "completed", "endTime": end });
+    let first = [
+        turn("user", "2026-12-25T14:20:00.000Z", "Do it"),
+        turn("assistant", "2026-12-25T14:22:00.090Z", "One"),
+    ];
+    let one = json!({ "reply": "One" });
+
+    // The chat still stands at the run.
+    assert_eq!(ended_run(done.clone(), end, "completed", json!(first)), one);
+
+    // A message queued while the run still ran (stored with when it was sent)
+    // has started the next run.
+    let running = json!({ "status": "running" });
+    let mut queued = first.to_vec();
+    queued.push(turn("user", "2026-12-25T14:21:30.000Z", "And this"));
+    queued.push(json!({ "role": "assistant", "content": "Half", "timestamp": "2026-12-25T14:22:01.000Z", "streaming": true }));
+    assert_eq!(ended_run(running.clone(), end, "completed", json!(queued)), one);
+
+    // A message sent right after it ended; the next run failed meanwhile, and
+    // its error is not this run's.
+    let failed =
+        json!({ "status": "failed", "endTime": "2026-12-25T14:22:30.000Z", "error": "Next broke" });
+    let mut after = first.to_vec();
+    after.push(turn("user", "2026-12-25T14:22:05.000Z", "Next"));
+    after.push(turn("assistant", "2026-12-25T14:22:29.000Z", "Error: Next broke"));
+    assert_eq!(ended_run(failed, end, "completed", json!(after)), one);
+    assert_eq!(ended_run(running.clone(), end, "completed", json!(after[..3])), one);
+
+    // Two quick runs, each with its own reply.
+    let second_end = "2026-12-25T14:22:10.100Z";
+    let mut two = first.to_vec();
+    two.push(turn("user", "2026-12-25T14:22:01.000Z", "Again"));
+    two.push(turn("assistant", "2026-12-25T14:22:10.050Z", "Two"));
+    let both = json!({ "status": "completed", "endTime": second_end });
+    assert_eq!(ended_run(both.clone(), end, "completed", json!(two)), one);
+    assert_eq!(ended_run(both, second_end, "completed", json!(two)), json!({ "reply": "Two" }));
+    // Only the newest turns: back to the run's reply.
+    assert_eq!(ended_run(running.clone(), end, "completed", json!(two[1..])), one);
+
+    // Steering stays in its run.
+    let mut steered = vec![first[0].clone()];
+    steered.push(json!({ "role": "user", "content": "Also", "timestamp": "2026-12-25T14:21:00.000Z", "steered": true }));
+    steered.push(first[1].clone());
+    assert_eq!(ended_run(done.clone(), end, "completed", json!(steered)), one);
+}
+
+#[test]
+fn a_run_without_a_reply_of_its_own_is_not_given_an_earlier_one() {
+    let end = "2026-12-25T18:10:00.100Z";
+    // The run stored its message but no reply: the reply before is another run's.
+    let earlier = [
+        turn("user", "2026-12-25T18:00:00.000Z", "First"),
+        turn("assistant", "2026-12-25T18:01:00.000Z", "Earlier answer"),
+        turn("user", "2026-12-25T18:09:00.000Z", "Second"),
+    ];
+    let cancelled = json!({ "status": "cancelled", "endTime": end });
+    assert_eq!(ended_run(cancelled, end, "cancelled", json!(earlier)), Value::Null);
+    // And the next run started since.
+    let mut moved = earlier.to_vec();
+    moved.push(turn("user", "2026-12-25T18:10:01.000Z", "Third"));
+    let running = json!({ "status": "running" });
+    assert_eq!(ended_run(running.clone(), end, "completed", json!(moved)), Value::Null);
+    assert_eq!(ended_run(running.clone(), end, "failed", json!(moved)), Value::Null);
+    // Nothing stored by then.
+    assert_eq!(ended_run(running, end, "completed", json!(earlier[2..])), Value::Null);
+    // A failed run still tells its error while the chat stands at it.
+    let failed = json!({ "status": "failed", "endTime": end, "error": "No such model" });
+    assert_eq!(
+        ended_run(failed, end, "failed", json!(earlier)),
+        json!({ "reply": "", "error": "No such model" })
+    );
+    // A failed run's own reply carries its error once the next run started.
+    let mut stopped = earlier.to_vec();
+    stopped.push(json!({ "role": "assistant", "content": "Part", "timestamp": "2026-12-25T18:10:00.050Z", "timeline": [], "interrupted": true, "interruptionReason": "Lost the session" }));
+    stopped.push(turn("user", "2026-12-25T18:10:01.000Z", "Third"));
+    assert_eq!(
+        ended_run(json!({ "status": "running" }), end, "failed", json!(stopped)),
+        json!({ "reply": "", "error": "Lost the session" })
+    );
+}
+
+/// Turns of a thread that replied "One" at `one`, then got the message of
+/// the run that ended at 10:03:00.000.
+fn before_run(one: &str) -> Vec<Value> {
+    vec![
+        turn("user", "2026-12-25T10:00:00.000Z", "Do it"),
+        turn("assistant", one, "One"),
+        turn("user", "2026-12-25T10:02:00.000Z", "Second"),
+    ]
+}
+
+const ENDED: &str = "2026-12-25T10:03:00.000Z";
+
+fn late(at: &str, content: &str, interrupted: Option<&str>) -> Value {
+    let mut reply = turn("assistant", at, content);
+    if let Some(reason) = interrupted {
+        reply["interrupted"] = json!(true);
+        reply["interruptionReason"] = json!(reason);
+    }
+    reply
+}
+
+fn with(mut turns: Vec<Value>, more: &[Value]) -> Value {
+    turns.extend_from_slice(more);
+    json!(turns)
+}
+
+#[test]
+fn a_stopped_runs_late_reply_is_its_own_never_the_one_before() {
+    let running = json!({ "status": "running" });
+    let third = turn("user", "2026-12-25T10:03:00.300Z", "Third");
+    let streaming = json!({ "role": "assistant", "content": "", "timestamp": "2026-12-25T10:03:03.000Z", "streaming": true });
+    let one = "2026-12-25T10:01:00.000Z";
+    for at in ["2026-12-25T10:03:00.002Z", "2026-12-25T10:03:02.500Z"] {
+        let stopped = late(at, "Half done", Some("Stopped by the user"));
+        let own = json!({ "reply": "" });
+        // Stored before the next message, with or without the next run's reply.
+        let turns = with(before_run(one), &[stopped.clone(), third.clone()]);
+        assert_eq!(ended_run(running.clone(), ENDED, "cancelled", turns), own);
+        let turns = with(before_run(one), &[stopped.clone(), third.clone(), streaming.clone()]);
+        assert_eq!(ended_run(running.clone(), ENDED, "cancelled", turns), own);
+        // Stored after it.
+        let turns = with(before_run(one), &[third.clone(), stopped.clone()]);
+        assert_eq!(ended_run(running.clone(), ENDED, "cancelled", turns), own);
+        // While the chat still stands at the stopped run.
+        let stands = json!({ "status": "cancelled", "endTime": ENDED });
+        assert_eq!(ended_run(stands, ENDED, "cancelled", with(before_run(one), &[stopped])), own);
+    }
+}
+
+#[test]
+fn a_failed_runs_late_reply_carries_its_error() {
+    let running = json!({ "status": "running" });
+    let next = turn("user", "2026-12-25T10:03:01.000Z", "Next");
+    let one = "2026-12-25T10:01:00.000Z";
+    let failed = late("2026-12-25T10:03:00.001Z", "Error: Out of disk space", None);
+    assert_eq!(
+        ended_run(running.clone(), ENDED, "failed", with(before_run(one), &[failed, next.clone()])),
+        json!({ "reply": "Error: Out of disk space" })
+    );
+    let partial = late("2026-12-25T10:03:00.001Z", "Partial", Some("Lost the session"));
+    assert_eq!(
+        ended_run(running, ENDED, "failed", with(before_run(one), &[partial, next])),
+        json!({ "reply": "", "error": "Lost the session" })
+    );
+}
+
+#[test]
+fn a_completed_runs_late_reply_is_its_own_or_nothing() {
+    let running = json!({ "status": "running" });
+    let next = turn("user", "2026-12-25T10:03:01.000Z", "Next");
+    let two = late("2026-12-25T10:03:00.050Z", "Two", None);
+    // "One" came long before this run ended: the late reply is this run's.
+    let long_before = "2026-12-25T10:01:00.000Z";
+    let turns = with(before_run(long_before), &[two.clone(), next.clone()]);
+    assert_eq!(ended_run(running.clone(), ENDED, "completed", turns), json!({ "reply": "Two" }));
+    // "One" came just before the end too: either could be this run's.
+    let just_before = "2026-12-25T10:02:58.000Z";
+    let turns = with(before_run(just_before), &[two.clone(), next.clone()]);
+    assert_eq!(ended_run(running.clone(), ENDED, "completed", turns), Value::Null);
+    // This run replied in time, and the next two runs started: a quick reply
+    // of the next run can't be told from a late one of this run.
+    let mine = [
+        turn("user", "2026-12-25T10:02:00.000Z", "Second"),
+        turn("assistant", "2026-12-25T10:02:59.999Z", "Mine"),
+        turn("user", "2026-12-25T10:03:00.500Z", "Third"),
+    ];
+    let quick = turn("assistant", "2026-12-25T10:03:05.000Z", "Quick");
+    let turns = with(mine.to_vec(), &[quick, next.clone()]);
+    assert_eq!(ended_run(running.clone(), ENDED, "completed", turns), Value::Null);
+    let slow = turn("assistant", "2026-12-25T10:05:00.000Z", "Slow");
+    let turns = with(mine.to_vec(), &[slow, next]);
+    assert_eq!(ended_run(running, ENDED, "completed", turns), json!({ "reply": "Mine" }));
+}
+
+#[test]
+fn a_late_reply_not_stored_yet_is_read_again() {
+    let one = "2026-12-25T10:01:00.000Z";
+    let running = json!({ "status": "running" });
+    let next = turn("user", "2026-12-25T10:03:01.000Z", "Next");
+    for (status, reply, own) in [
+        (
+            "cancelled",
+            late("2026-12-25T10:03:02.500Z", "Half", Some("Stopped")),
+            json!({ "reply": "" }),
+        ),
+        ("completed", late("2026-12-25T10:03:00.050Z", "Two", None), json!({ "reply": "Two" })),
+    ] {
+        // The next run started first: nothing yet, then its own reply.
+        let unread = with(before_run(one), std::slice::from_ref(&next));
+        assert_eq!(ended_run(running.clone(), ENDED, status, unread), Value::Null);
+        let read = with(before_run(one), &[next.clone(), reply.clone()]);
+        assert_eq!(ended_run(running.clone(), ENDED, status, read), own);
+        // The chat still stands at the run: nothing yet, then its own reply.
+        let stands = json!({ "status": status, "endTime": ENDED });
+        assert_eq!(ended_run(stands.clone(), ENDED, status, json!(before_run(one))), Value::Null);
+        let read = with(before_run(one), &[reply]);
+        assert_eq!(ended_run(stands, ENDED, status, read), own);
+    }
+}
+
+#[test]
+fn a_reply_read_while_the_next_run_starts_is_read_again() {
+    let one = "2026-12-25T10:01:00.000Z";
+    let chat = json!({ "processId": "c1", "status": "cancelled", "endTime": ENDED });
+    let args = json!({
+        "process": { "status": "cancelled", "endTime": ENDED },
+        "after": { "status": "running" },
+        "chat": chat,
+        "turns": with(before_run(one), &[turn("user", "2026-12-25T10:03:01.000Z", "Next")]),
+    });
+    assert_eq!(thread("endedRun", args), Value::Null);
+}
+
+const UNREAD: &str =
+    "The thread finished, but its reply couldn't be read. Open the thread to see it.";
+
+#[test]
+fn a_run_told_without_its_text_is_read_before_it_is_offered() {
+    let (first, second) = ("2026-12-25T20:47:00.000Z", "2026-12-25T20:48:00.000Z");
+    let (_, mut args) = told_run(first, "", json!({}));
+    args.as_object_mut().unwrap().remove("result");
+    let held = thread("runEnded", args);
+    let runs = |link: &Value| link["reportPendingRuns"].as_array().cloned().unwrap_or_default();
+    assert_eq!(runs(&held)[0]["unread"]["sandbox"]["id"], "s1");
+    assert_eq!(thread("firstUnread", json!({ "link": held }))["sandbox"]["id"], "s1");
+    // A later run told with its text waits behind it.
+    let held = thread("runEnded", told_run(second, "Two", held).1);
+    assert_eq!(runs(&held).len(), 2);
+
+    let read =
+        thread("unreadRead", json!({ "link": held, "result": { "reply": "One" } }))["put"].clone();
+    let after = runs(&read);
+    assert_eq!(after.len(), 2);
+    assert_eq!(after[0]["report"]["summary"], "One");
+    assert_eq!(after[0]["report"]["key"], format!("run:completed:{first}"));
+    assert!(after[0].get("unread").is_none() && after[0]["report"].get("reason").is_none());
+    assert_eq!(after[1]["report"]["summary"], "Two");
+    assert_eq!(thread("firstUnread", json!({ "link": read })), Value::Null);
+}
+
+#[test]
+fn a_reply_that_cant_be_read_is_said_plainly() {
+    let (_, mut args) = told_run("2026-12-25T14:22:00.000Z", "", json!({}));
+    args.as_object_mut().unwrap().remove("result");
+    let mut link = thread("runEnded", args);
+    for _ in 0..2 {
+        link = thread("unreadRead", json!({ "link": link }))["put"].clone();
+        assert!(thread("firstUnread", json!({ "link": link })).is_object());
+    }
+    link = thread("unreadRead", json!({ "link": link }))["put"].clone();
+    assert_eq!(thread("firstUnread", json!({ "link": link })), Value::Null);
+    let report = thread("nextReport", json!({ "link": link }));
+    assert_eq!(report["summary"], "");
+    assert_eq!(report["reason"], UNREAD);
+    assert!(!report.to_string().contains("Could not verify"));
+}

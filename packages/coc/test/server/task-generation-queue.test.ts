@@ -21,7 +21,7 @@ import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
 const sdkMocks = createMockSDKService();
-const { mockSendMessage, mockIsAvailable } = sdkMocks;
+const { mockSendMessage } = sdkMocks;
 
 vi.mock('../../src/agents', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../src/agents')>();
@@ -33,11 +33,10 @@ vi.mock('../../src/agents', async (importOriginal) => {
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
-import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, taskGenerationTask } from '@plusplusoneplusplus/coc-api';
 import { toTaskId } from '@plusplusoneplusplus/forge';
@@ -89,13 +88,10 @@ function postJSON(url: string, data: unknown) {
     });
 }
 
-function delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
 
 function removeDirSafe(dir: string): void {
     try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        safeRmSync(dir);
     } catch (error: any) {
         if (error?.code !== 'ENOENT' && error?.code !== 'ENOTEMPTY') {
             throw error;
@@ -241,7 +237,7 @@ describe('CLITaskExecutor — task-generation', () => {
  * body, sent as ChatService.CreateChat with a task-generation `task`. Answers the old
  * `{ status, body: { taskId, queuedAt } }` shape so the assertions stay put.
  */
-async function generate(srv: ExecutionServer, wsId: string, body: Record<string, any>): Promise<{ status: number; body: string }> {
+async function generate(srv: RustServer, wsId: string, body: Record<string, any>): Promise<{ status: number; body: string }> {
     const client = createCocClient(ChatService, createCocTransport({ baseUrl: srv.url }));
     const images = Array.isArray(body.images) ? body.images.filter((i: unknown) => typeof i === 'string') as string[] : [];
     try {
@@ -256,7 +252,7 @@ async function generate(srv: ExecutionServer, wsId: string, body: Record<string,
 }
 
 describe('ChatService.CreateChat task (Generate Task dialog)', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
     let workspaceDir: string;
 
@@ -275,13 +271,13 @@ describe('ChatService.CreateChat task (Generate Task dialog)', () => {
         removeDirSafe(workspaceDir);
     });
 
-    async function startServer(): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
+    async function startServer(): Promise<RustServer> {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, queue: { autoStart: false } });
         return server;
     }
 
-    async function registerWorkspace(srv: ExecutionServer, rootPath: string): Promise<string> {
+    async function registerWorkspace(srv: RustServer, rootPath: string): Promise<string> {
         const id = 'test-ws-' + Date.now();
         const res = await postJSON(`${srv.url}/api/workspaces`, {
             id,

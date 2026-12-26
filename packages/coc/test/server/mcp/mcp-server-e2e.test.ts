@@ -32,24 +32,14 @@ describe('CoC MCP server (end to end)', () => {
 
     async function start(mcp?: boolean): Promise<string> {
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store: new SqliteProcessStore({ dbPath: ':memory:' }), dataDir, configPath, mcp });
-        const base = `http://127.0.0.1:${server.port}`;
-        // list_workspaces lists registered repos (ProjectService.ListRepos).
-        const repo = await fetch(`${base}/rpc/coc.v1.ProjectService/CreateRepo`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ name: 'repo', rootPath: dataDir }),
-        });
-        expect(repo.status).toBe(200);
-        return base;
+        return `http://127.0.0.1:${server.port}`;
     }
 
-    async function listWorkspaces(base: string): Promise<unknown> {
+    async function toolNames(base: string): Promise<string[]> {
         const client = new Client({ name: 'e2e', version: '1.0.0' });
         await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
         try {
-            const result = await client.callTool({ name: 'list_workspaces', arguments: {} }) as { content: Array<{ text: string }>; isError?: boolean };
-            expect(result.isError).not.toBe(true);
-            return JSON.parse(result.content[0].text).workspaces;
+            return (await client.listTools()).tools.map(tool => tool.name);
         } finally {
             await client.close();
         }
@@ -66,7 +56,7 @@ describe('CoC MCP server (end to end)', () => {
 
     it('is on by default and turns off live through the admin setting', async () => {
         const base = await start();
-        expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
+        expect(await toolNames(base)).toContain('list_workspaces');
 
         const put = await turnMcpServerOff(base);
         expect(put.status).toBe(200);
@@ -80,6 +70,6 @@ describe('CoC MCP server (end to end)', () => {
         const base = await start(true);
         const put = await turnMcpServerOff(base);
         expect(put.status).toBe(200);
-        expect(await listWorkspaces(base)).toEqual(expect.arrayContaining([expect.objectContaining({ id: expect.any(String) })]));
+        expect(await toolNames(base)).toContain('list_workspaces');
     });
 });

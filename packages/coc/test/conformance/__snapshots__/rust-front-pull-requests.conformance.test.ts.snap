@@ -1,0 +1,773 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front pull requests > finds the pull requests of a commit 1`] = `
+[
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"9557355ae481467131bcbc80c8668e9e5a3c2eb7"} | 200 1521 characters, 52c19ee23271651cccf109a49fc8179045717fbee37025815f1756ab99b1ba11",
+    "GET /repos/acme/app/commits/9557355ae481467131bcbc80c8668e9e5a3c2eb7/pulls?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"2222222222222222222222222222222222222222"} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002"}]}",
+    "GET /repos/acme/app/commits/2222222222222222222222222222222222222222/pulls?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"9999999999999999999999999999999999999999"} | 500 {"code":"internal","message":"No commit found for SHA: 9999999999999999999999999999999999999999"}",
+    "GET /repos/acme/app/commits/9999999999999999999999999999999999999999/pulls?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"main"} | 400 {"code":"invalid_argument","message":"sha must be a commit hash"}",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"123456"} | 400 {"code":"invalid_argument","message":"sha must be a commit hash"}",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"gggggggggggggggggggggggggggggggggggggggg"} | 400 {"code":"invalid_argument","message":"sha must be a commit hash"}",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"7413ac29b3e317945cb0c776c1f40b33e421716d\\n"} | 400 {"code":"invalid_argument","message":"sha must be a commit hash"}",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} | 400 {"code":"invalid_argument","message":"sha must be a commit hash"}",
+  ],
+  [
+    "ListCommitPullRequests {"status":403} | 401 {"code":"unauthenticated","message":"Forbidden for you"}",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/pulls?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListCommitPullRequests {"status":401} | 500 {"code":"internal","message":"Bad credentials"}",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/pulls?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListCommitPullRequests {"status":404} | 404 {"code":"not_found","message":"Not Found"}",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/pulls?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListCommitPullRequests {"status":500} | 500 {"code":"internal","message":"Broken"}",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/pulls?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"nowhere","sha":"7413ac29b3e317945cb0c776c1f40b33e421716d"} | 404 {"code":"not_found","message":"Repo nowhere not found"}",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"plain","sha":"7413ac29b3e317945cb0c776c1f40b33e421716d"} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured"},"value":"Cgx1bmNvbmZpZ3VyZWQ"}]}",
+  ],
+]
+`;
+
+exports[`Rust front pull requests > keeps the chats, review progress and recent pull requests of a repo and its clones 1`] = `
+[
+  [
+    "UpdatePullRequestChat {"repoId":"app","number":12,"chatId":"queue_one"} | 200 {}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"copy","number":3,"chatId":"two"} | 200 {}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"app","number":9,"chatId":"one"} | 200 {}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"plain","number":1,"chatId":"three"} | 200 {}",
+  ],
+  [
+    "ListPullRequestChats {"repoId":"copy"} | 200 {"chats":[{"number":3,"chatId":"two","createdAt":"then"},{"number":9,"chatId":"one","createdAt":"then"},{"number":12,"chatId":"one","createdAt":"then"}]}",
+  ],
+  [
+    "ListPullRequestChats {"repoId":"app","chatId":"queue_one"} | 200 {"chats":[{"number":9,"chatId":"one","createdAt":"then"},{"number":12,"chatId":"one","createdAt":"then"}]}",
+  ],
+  [
+    "ListPullRequestChats {"repoId":"app","number":3} | 200 {"chats":[{"number":3,"chatId":"two","createdAt":"then"}]}",
+  ],
+  [
+    "ListPullRequestChats {"repoId":"app","number":-3} | 200 {}",
+  ],
+  [
+    "ListPullRequestChats {"repoId":"plain"} | 200 {"chats":[{"number":1,"chatId":"three","createdAt":"then"}]}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"app","number":9} | 200 {}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"app","number":12,"archiveBoundChat":true} | 200 {}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"app","number":12,"archiveBoundChat":true} | 404 {"code":"not_found","message":"Binding not found"}",
+  ],
+  [
+    "ListPullRequestChats {"repoId":"app"} | 200 {"chats":[{"number":3,"chatId":"two","createdAt":"then"}]}",
+  ],
+  [
+    "UpdateReviewProgress {"repoId":"app","number":1,"headSha":" h1 ","reviewedFiles":["a","","b","a"],"visitedFiles":["c"],"lastSelectedFile":"b"} | 200 {"progress":{"repoId":"<repo>","number":1,"headSha":"h1","reviewedFiles":["a","b"],"visitedFiles":["c"],"lastSelectedFile":"b","updatedAt":"then"}}",
+  ],
+  [
+    "GetReviewProgress {"repoId":"copy","number":1,"headSha":"h1"} | 200 {"progress":{"repoId":"<repo>","number":1,"headSha":"h1","reviewedFiles":["a","b"],"visitedFiles":["c"],"lastSelectedFile":"b","updatedAt":"then"}}",
+  ],
+  [
+    "GetReviewProgress {"repoId":"app","number":1,"headSha":"h2"} | 200 {"progress":{"repoId":"<repo>","number":1,"headSha":"h2","updatedAt":"TIME"}}",
+  ],
+  [
+    "UpdateReviewProgress {"repoId":"app","number":1,"headSha":" ","reviewedFiles":["a","","b","a"],"visitedFiles":["c"],"lastSelectedFile":"b"} | 400 {"code":"invalid_argument","message":"headSha must be a non-empty string"}",
+  ],
+  [
+    "UpdateReviewProgress {"repoId":"app","number":1,"headSha":"","reviewedFiles":["a","","b","a"],"visitedFiles":["c"],"lastSelectedFile":"b"} | 400 {"code":"invalid_argument","message":"progress.head_sha is required"}",
+  ],
+  [
+    "UpdateReviewProgress {"repoId":"app","number":0,"headSha":" h1 ","reviewedFiles":["a","","b","a"],"visitedFiles":["c"],"lastSelectedFile":"b"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "UpdateReviewProgress {"repoId":"","number":1,"headSha":" h1 ","reviewedFiles":["a","","b","a"],"visitedFiles":["c"],"lastSelectedFile":"b"} | 400 {"code":"invalid_argument","message":"progress.repo_id is required"}",
+  ],
+  [
+    "UpdateReviewProgress {"repoId":"nowhere","number":1,"headSha":" h1 ","reviewedFiles":["a","","b","a"],"visitedFiles":["c"],"lastSelectedFile":"b"} | 404 {"code":"not_found","message":"Repo nowhere not found"}",
+  ],
+  [
+    "UpdateReviewProgress {} | 400 {"code":"invalid_argument","message":"progress is required"}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":1,"title":" PR 1 ","url":"https://github.com/acme/app/pull/1?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":2,"title":" PR 2 ","url":"https://github.com/acme/app/pull/2?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":3,"title":" PR 3 ","url":"https://github.com/acme/app/pull/3?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":4,"title":" PR 4 ","url":"https://github.com/acme/app/pull/4?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":5,"title":" PR 5 ","url":"https://github.com/acme/app/pull/5?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":6,"title":" PR 6 ","url":"https://github.com/acme/app/pull/6?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":7,"title":" PR 7 ","url":"https://github.com/acme/app/pull/7?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":8,"title":" PR 8 ","url":"https://github.com/acme/app/pull/8?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":9,"title":" PR 9 ","url":"https://github.com/acme/app/pull/9?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":9,"title":"PR 9","url":"https://github.com/acme/app/pull/9","openedAt":"then"},{"repoId":"<repo>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":10,"title":" PR 10 ","url":"https://github.com/acme/app/pull/10?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":10,"title":"PR 10","url":"https://github.com/acme/app/pull/10","openedAt":"then"},{"repoId":"<repo>","number":9,"title":"PR 9","url":"https://github.com/acme/app/pull/9","openedAt":"then"},{"repoId":"<repo>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"},{"repoId":"<repo>","number":1,"title":"PR 1","url":"https://github.com/acme/app/pull/1","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":11,"title":" PR 11 ","url":"https://github.com/acme/app/pull/11?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":11,"title":"PR 11","url":"https://github.com/acme/app/pull/11","openedAt":"then"},{"repoId":"<repo>","number":10,"title":"PR 10","url":"https://github.com/acme/app/pull/10","openedAt":"then"},{"repoId":"<repo>","number":9,"title":"PR 9","url":"https://github.com/acme/app/pull/9","openedAt":"then"},{"repoId":"<repo>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"},{"repoId":"<repo>","number":2,"title":"PR 2","url":"https://github.com/acme/app/pull/2","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":12,"title":" PR 12 ","url":"https://github.com/acme/app/pull/12?x=1#y"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":12,"title":"PR 12","url":"https://github.com/acme/app/pull/12","openedAt":"then"},{"repoId":"<repo>","number":11,"title":"PR 11","url":"https://github.com/acme/app/pull/11","openedAt":"then"},{"repoId":"<repo>","number":10,"title":"PR 10","url":"https://github.com/acme/app/pull/10","openedAt":"then"},{"repoId":"<repo>","number":9,"title":"PR 9","url":"https://github.com/acme/app/pull/9","openedAt":"then"},{"repoId":"<repo>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":5,"title":"PR 5","url":"https://github.com/acme/app/pull/5","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":5,"title":"Again"}} | 200 {"pullRequests":[{"repoId":"<repo>","number":5,"title":"Again","openedAt":"then"},{"repoId":"<repo>","number":12,"title":"PR 12","url":"https://github.com/acme/app/pull/12","openedAt":"then"},{"repoId":"<repo>","number":11,"title":"PR 11","url":"https://github.com/acme/app/pull/11","openedAt":"then"},{"repoId":"<repo>","number":10,"title":"PR 10","url":"https://github.com/acme/app/pull/10","openedAt":"then"},{"repoId":"<repo>","number":9,"title":"PR 9","url":"https://github.com/acme/app/pull/9","openedAt":"then"},{"repoId":"<repo>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","remove":11} | 200 {"pullRequests":[{"repoId":"<repo>","number":5,"title":"Again","openedAt":"then"},{"repoId":"<repo>","number":12,"title":"PR 12","url":"https://github.com/acme/app/pull/12","openedAt":"then"},{"repoId":"<repo>","number":10,"title":"PR 10","url":"https://github.com/acme/app/pull/10","openedAt":"then"},{"repoId":"<repo>","number":9,"title":"PR 9","url":"https://github.com/acme/app/pull/9","openedAt":"then"},{"repoId":"<repo>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<repo>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<repo>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<repo>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<repo>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"}]}",
+  ],
+  [
+    "ListRecentPullRequests {"repoId":"copy"} | 200 {"pullRequests":[{"repoId":"<app>","number":5,"title":"Again","openedAt":"then"},{"repoId":"<app>","number":12,"title":"PR 12","url":"https://github.com/acme/app/pull/12","openedAt":"then"},{"repoId":"<app>","number":10,"title":"PR 10","url":"https://github.com/acme/app/pull/10","openedAt":"then"},{"repoId":"<app>","number":9,"title":"PR 9","url":"https://github.com/acme/app/pull/9","openedAt":"then"},{"repoId":"<app>","number":8,"title":"PR 8","url":"https://github.com/acme/app/pull/8","openedAt":"then"},{"repoId":"<app>","number":7,"title":"PR 7","url":"https://github.com/acme/app/pull/7","openedAt":"then"},{"repoId":"<app>","number":6,"title":"PR 6","url":"https://github.com/acme/app/pull/6","openedAt":"then"},{"repoId":"<app>","number":4,"title":"PR 4","url":"https://github.com/acme/app/pull/4","openedAt":"then"},{"repoId":"<app>","number":3,"title":"PR 3","url":"https://github.com/acme/app/pull/3","openedAt":"then"}]}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app"} | 400 {"code":"invalid_argument","message":"add or remove is required"}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","remove":0} | 400 {"code":"invalid_argument","message":"number must be a positive integer"}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"title":"x"}} | 400 {"code":"invalid_argument","message":"number must be a positive integer"}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":1,"title":" "}} | 400 {"code":"invalid_argument","message":"title must be a non-empty string"}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":1,"title":"x","url":"nope"}} | 400 {"code":"invalid_argument","message":"webUrl must be a valid URL"}",
+  ],
+  [
+    "UpdateRecentPullRequests {"repoId":"app","add":{"number":1,"title":"x","url":"https://u:p@github.com/x"}} | 400 {"code":"invalid_argument","message":"webUrl must not contain credentials"}",
+  ],
+  [
+    "ListPullRequestChats {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "UpdatePullRequestChat {"repoId":"app","number":1,"chatId":"c","archiveBoundChat":true} | 400 {"code":"invalid_argument","message":"archive_bound_chat unbinds; leave chat_id empty"}",
+  ],
+  [
+    "GetReviewProgress {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "GetReviewProgress {"repoId":"app","headSha":"h"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "GetReviewProgress {"repoId":"app","number":1} | 400 {"code":"invalid_argument","message":"head_sha is required"}",
+  ],
+  [
+    "ListRecentPullRequests {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "ListPullRequestChats {"repoId":"nowhere"} | 404 {"code":"not_found","message":"Repo nowhere not found"}",
+  ],
+  [
+    "ListRecentPullRequests {"repoId":"nowhere"} | 404 {"code":"not_found","message":"Repo nowhere not found"}",
+  ],
+]
+`;
+
+exports[`Rust front pull requests > lists pull requests 1`] = `
+[
+  [
+    "ListPullRequests {"repoId":"app"} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9001","diffStats":{"additions":1,"deletions":1,"changedFiles":1}}],"fetchedAt":"then"}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/2 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls?state=open&per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","pageSize":2} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}}],"nextPageToken":"2","fetchedAt":"then"}",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","pageSize":1} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002","diffStats":{"additions":2,"deletions":1,"changedFiles":2}}],"nextPageToken":"1","fetchedAt":"then"}",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","pageSize":1,"pageToken":"1"} | 200 {"pullRequests":[{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}}],"nextPageToken":"2","fetchedAt":"then"}",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","filter":"PULL_REQUEST_FILTER_MERGED"} | 200 {"pullRequests":[{"number":4,"url":"https://github.com/acme/app/pull/4","title":"Merged one","state":"PULL_REQUEST_STATE_MERGED","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-4","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9004","mergedAt":"TIME","closedAt":"TIME","diffStats":{}}],"fetchedAt":"then"}",
+    "GET /repos/acme/app/pulls/4 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/5 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls?state=closed&per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","filter":"PULL_REQUEST_FILTER_CLOSED","pageSize":1} | 200 {"pullRequests":[{"number":5,"url":"https://github.com/acme/app/pull/5","title":"Closed one","state":"PULL_REQUEST_STATE_CLOSED","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-5","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9005","closedAt":"TIME","diffStats":{}}],"fetchedAt":"then"}",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","filter":"PULL_REQUEST_FILTER_ALL"} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9001","diffStats":{"additions":1,"deletions":1,"changedFiles":1}}],"fetchedAt":"then"}",
+    "GET /repos/acme/app/pulls?state=open&per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","query":"CHANGE","pageSize":1} | 200 {"pullRequests":[{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}}],"nextPageToken":"1","fetchedAt":"then"}",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","query":"CHANGE","pageSize":1,"pageToken":"1"} | 200 {"pullRequests":[{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9001","diffStats":{"additions":1,"deletions":1,"changedFiles":1}}],"fetchedAt":"then"}",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","mine":true} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9001","diffStats":{"additions":1,"deletions":1,"changedFiles":1}}],"fetchedAt":"then"}",
+    "GET /repos/acme/app/pulls?state=open&per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","refresh":true} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9001","diffStats":{"additions":1,"deletions":1,"changedFiles":1}}],"fetchedAt":"then"}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/2 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls?state=open&per_page=100 application/vnd.github.v3+json ",
+  ],
+]
+`;
+
+exports[`Rust front pull requests > reads diffs and file sides, from the clone or from GitHub 1`] = `
+[
+  [
+    "GetPullRequestDiff {"repoId":"app","number":1} | 200 {"diff":"diff --git a/a.txt b/a.txt\\nindex f3c2c5e..6ff1cf1 100644\\n--- a/a.txt\\n+++ b/a.txt\\n@@ -1,6 +1,6 @@\\n line 0\\n line 1\\n-line 2\\n+line é\\n line 3\\n line 4\\n line 5\\n"}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"path":"src/x.ts"} | 200 {"diff":"diff --git a/src/x.ts b/src/x.ts\\n--- a/src/x.ts\\n+++ b/src/x.ts\\n@@ -2,2 +2,2 @@\\n two\\n-three\\n+THREE\\n"}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"path":"none.ts"} | 200 {}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":1,"path":"a.txt","fullContext":true} | 200 {"diff":"diff --git a/a.txt b/a.txt\\nindex f3c2c5e..6ff1cf1 100644\\n--- a/a.txt\\n+++ b/a.txt\\n@@ -1,30 +1,30 @@\\n line 0\\n line 1\\n-line 2\\n+line é\\n line 3\\n line 4\\n line 5\\n line 6\\n line 7\\n line 8\\n line 9\\n line 10\\n line 11\\n line 12\\n line 13\\n line 14\\n line 15\\n line 16\\n line 17\\n line 18\\n line 19\\n line 20\\n line 21\\n line 22\\n line 23\\n line 24\\n line 25\\n line 26\\n line 27\\n line 28\\n line 29"}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"path":"src/x.ts","fullContext":true} | 200 {"diff":"diff --git a/src/x.ts b/src/x.ts\\nindex 4cb29ea38f..2f43848a59 100644\\n--- a/src/x.ts\\n+++ b/src/x.ts\\n@@ -1,3 +1,3 @@\\n one\\n two\\n-three\\n+THREE"}",
+    "GET /repos/acme/app/contents/src%2Fx.ts?ref=1111111111111111111111111111111111111111 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/contents/src%2Fx.ts?ref=2222222222222222222222222222222222222222 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/2 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":3,"path":"src/x.ts","fullContext":true} | 200 {"diff":"diff --git a/src/x.ts b/src/x.ts\\n--- a/src/x.ts\\n+++ b/src/x.ts\\n@@ -2,2 +2,2 @@\\n two\\n-three\\n+THREE\\n","fullContextUnavailable":true,"fullContextUnavailableReason":"file-content-unavailable"}",
+    "GET /repos/acme/app/contents/src%2Fx.ts?ref=3333333333333333333333333333333333333333 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/contents/src%2Fx.ts?ref=9557355ae481467131bcbc80c8668e9e5a3c2eb7 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":1,"path":"a.txt","sides":true} | 200 {"sides":{"path":"a.txt","fileName":"a.txt","language":"txt","base":{"ref":"9557355ae481467131bcbc80c8668e9e5a3c2eb7","content":"line 0\\nline 1\\nline 2\\nline 3\\nline 4\\nline 5\\nline 6\\nline 7\\nline 8\\nline 9\\nline 10\\nline 11\\nline 12\\nline 13\\nline 14\\nline 15\\nline 16\\nline 17\\nline 18\\nline 19\\nline 20\\nline 21\\nline 22\\nline 23\\nline 24\\nline 25\\nline 26\\nline 27\\nline 28\\nline 29\\n","exists":true},"head":{"ref":"7413ac29b3e317945cb0c776c1f40b33e421716d","content":"line 0\\nline 1\\nline é\\nline 3\\nline 4\\nline 5\\nline 6\\nline 7\\nline 8\\nline 9\\nline 10\\nline 11\\nline 12\\nline 13\\nline 14\\nline 15\\nline 16\\nline 17\\nline 18\\nline 19\\nline 20\\nline 21\\nline 22\\nline 23\\nline 24\\nline 25\\nline 26\\nline 27\\nline 28\\nline 29\\n","exists":true}}}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"path":"src/x.ts","sides":true} | 200 {"sides":{"path":"src/x.ts","fileName":"x.ts","language":"ts","base":{"ref":"1111111111111111111111111111111111111111","content":"one\\ntwo\\nthree\\n","exists":true},"head":{"ref":"2222222222222222222222222222222222222222","content":"one\\ntwo\\nTHREE\\n","exists":true}}}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"path":"src/new.ts","sides":true} | 200 {"sides":{"path":"src/new.ts","fileName":"new.ts","language":"ts","base":{"ref":"1111111111111111111111111111111111111111"},"head":{"ref":"2222222222222222222222222222222222222222","content":"export {};\\n","exists":true}}}",
+    "GET /repos/acme/app/contents/src%2Fnew.ts?ref=2222222222222222222222222222222222222222 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"path":"none.ts","sides":true} | 404 {"code":"not_found","message":"Changed pull-request file not found"}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"path":"../secret","sides":true} | 500 {"code":"internal","message":"Path is outside the workspace or invalid"}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":3,"path":"src/x.ts","sides":true} | 404 {"code":"not_found","message":"Pull request file content is unavailable: Not Found"}",
+    "GET /repos/acme/app/contents/src%2Fx.ts?ref=3333333333333333333333333333333333333333 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/contents/src%2Fx.ts?ref=9557355ae481467131bcbc80c8668e9e5a3c2eb7 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app","number":2,"sides":true} | 400 {"code":"invalid_argument","message":"path is required"}",
+  ],
+]
+`;
+
+exports[`Rust front pull requests > reads one pull request and what belongs to it 1`] = `
+[
+  [
+    "GetPullRequest {"repoId":"app","number":1} | 200 {"pullRequest":{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","description":"About First change é 😀","mergeability":"MERGEABILITY_MERGEABLE","autoMerge":{"state":"AUTO_MERGE_STATE_OFF"},"headSha":"7413ac29b3e317945cb0c776c1f40b33e421716d","baseSha":"9557355ae481467131bcbc80c8668e9e5a3c2eb7","providerId":"9001"}}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+    "GET /user application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":2} | 200 {"pullRequest":{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","description":"About A draft é 😀","mergeability":"MERGEABILITY_MERGEABLE","autoMerge":{"state":"AUTO_MERGE_STATE_OFF"},"headSha":"2222222222222222222222222222222222222222","baseSha":"1111111111111111111111111111111111111111","providerId":"9002","viewerIsAuthor":true}}",
+    "GET /repos/acme/app/pulls/2 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":3} | 200 {"pullRequest":{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","description":"About Second change é 😀","mergeability":"MERGEABILITY_CONFLICTING","autoMerge":{"state":"AUTO_MERGE_STATE_OFF"},"headSha":"3333333333333333333333333333333333333333","baseSha":"9557355ae481467131bcbc80c8668e9e5a3c2eb7","providerId":"9003"}}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":4} | 200 {"pullRequest":{"number":4,"url":"https://github.com/acme/app/pull/4","title":"Merged one","state":"PULL_REQUEST_STATE_MERGED","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-4","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","description":"About Merged one é 😀","mergeability":"MERGEABILITY_MERGEABLE","autoMerge":{"state":"AUTO_MERGE_STATE_OFF"},"headSha":"4444444444444444444444444444444444444444","baseSha":"9557355ae481467131bcbc80c8668e9e5a3c2eb7","providerId":"9004","mergedAt":"TIME","closedAt":"TIME"}}",
+    "GET /repos/acme/app/pulls/4 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":2} | 200 {"pullRequest":{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","description":"About A draft é 😀","mergeability":"MERGEABILITY_MERGEABLE","autoMerge":{"state":"AUTO_MERGE_STATE_OFF"},"headSha":"2222222222222222222222222222222222222222","baseSha":"1111111111111111111111111111111111111111","providerId":"9002","viewerIsAuthor":true}}",
+  ],
+  [
+    "ListPullRequestCommits {"repoId":"app","number":1} | 200 {"commits":[{"sha":"7413ac29b3e317945cb0c776c1f40b33e421716d","shortSha":"7413ac2","subject":"Fix it","message":"Fix it\\n\\nThe body.","author":{"id":"300","name":"ann","avatarUrl":"https://avatars.example/ann"},"authoredAt":"TIME","url":"https://github.com/acme/app/commit/7413ac29b3e317945cb0c776c1f40b33e421716d"}]}",
+    "GET /repos/acme/app/pulls/1/commits?per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListPullRequestCommits {"repoId":"app","number":1} | 200 {"commits":[{"sha":"7413ac29b3e317945cb0c776c1f40b33e421716d","shortSha":"7413ac2","subject":"Fix it","message":"Fix it\\n\\nThe body.","author":{"id":"300","name":"ann","avatarUrl":"https://avatars.example/ann"},"authoredAt":"TIME","url":"https://github.com/acme/app/commit/7413ac29b3e317945cb0c776c1f40b33e421716d"}]}",
+  ],
+  [
+    "ListPullRequestCommits {"repoId":"app","number":1,"refresh":true} | 200 {"commits":[{"sha":"7413ac29b3e317945cb0c776c1f40b33e421716d","shortSha":"7413ac2","subject":"Fix it","message":"Fix it\\n\\nThe body.","author":{"id":"300","name":"ann","avatarUrl":"https://avatars.example/ann"},"authoredAt":"TIME","url":"https://github.com/acme/app/commit/7413ac29b3e317945cb0c776c1f40b33e421716d"}]}",
+  ],
+  [
+    "ListPullRequestChecks {"repoId":"app","number":1} | 200 {"checks":[{"id":"check-11","name":"build","group":"Actions","state":"CHECK_STATE_SUCCESS","description":"ok","url":"https://github.com/acme/app/actions/runs/1/job/11","startedAt":"TIME","completedAt":"TIME","source":"check"},{"id":"check-12","name":"lint","state":"CHECK_STATE_RUNNING","url":"https://github.com/acme/app/actions/runs/1/job/12","startedAt":"TIME","source":"check"},{"id":"status-21","name":"legacy","state":"CHECK_STATE_SUCCESS","description":"fine","url":"https://ci.example/21","startedAt":"TIME","completedAt":"TIME","source":"status"}],"state":"CHECKS_STATE_PENDING"}",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/check-runs?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/status?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListPullRequestChecks {"repoId":"app","number":1} | 200 {"checks":[{"id":"check-11","name":"build","group":"Actions","state":"CHECK_STATE_SUCCESS","description":"ok","url":"https://github.com/acme/app/actions/runs/1/job/11","startedAt":"TIME","completedAt":"TIME","source":"check"},{"id":"check-12","name":"lint","state":"CHECK_STATE_RUNNING","url":"https://github.com/acme/app/actions/runs/1/job/12","startedAt":"TIME","source":"check"},{"id":"status-21","name":"legacy","state":"CHECK_STATE_SUCCESS","description":"fine","url":"https://ci.example/21","startedAt":"TIME","completedAt":"TIME","source":"status"}],"state":"CHECKS_STATE_PENDING"}",
+  ],
+  [
+    "ListPullRequestChecks {"repoId":"app","number":1,"refresh":true} | 200 {"checks":[{"id":"check-11","name":"build","group":"Actions","state":"CHECK_STATE_SUCCESS","description":"ok","url":"https://github.com/acme/app/actions/runs/1/job/11","startedAt":"TIME","completedAt":"TIME","source":"check"},{"id":"check-12","name":"lint","state":"CHECK_STATE_RUNNING","url":"https://github.com/acme/app/actions/runs/1/job/12","startedAt":"TIME","source":"check"},{"id":"status-21","name":"legacy","state":"CHECK_STATE_SUCCESS","description":"fine","url":"https://ci.example/21","startedAt":"TIME","completedAt":"TIME","source":"status"}],"state":"CHECKS_STATE_PENDING"}",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/check-runs?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/status?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true}]}",
+    "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true}]}",
+  ],
+  [
+    "ListReviewers {"repoId":"app","number":1,"refresh":true} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true}]}",
+    "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListReviewThreads {"repoId":"app","number":1} | 200 1606 characters, eaf0da87d023dd4a0ebc54418d30bb200536b2d4453f912c0f7a758b0648d018",
+    "GET /repos/acme/app/issues/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
+    "POST /graphql application/vnd.github.v3+json {"query":"query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}","variables":{"owner":"acme","repo":"app","n":1,"after":null}}",
+  ],
+  [
+    "ListReviewThreads {"repoId":"app","number":1} | 200 1606 characters, eaf0da87d023dd4a0ebc54418d30bb200536b2d4453f912c0f7a758b0648d018",
+  ],
+  [
+    "ListReviewThreads {"repoId":"app","number":1,"refresh":true} | 200 1606 characters, eaf0da87d023dd4a0ebc54418d30bb200536b2d4453f912c0f7a758b0648d018",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":1,"refresh":true} | 200 {"pullRequest":{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","description":"About First change é 😀","mergeability":"MERGEABILITY_MERGEABLE","autoMerge":{"state":"AUTO_MERGE_STATE_OFF"},"headSha":"7413ac29b3e317945cb0c776c1f40b33e421716d","baseSha":"9557355ae481467131bcbc80c8668e9e5a3c2eb7","providerId":"9001"}}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetCheckLog {"repoId":"app","number":1,"checkId":"check-11","tailLines":2} | 200 {"lines":["two é","three"],"totalLines":3,"step":"build","url":"https://github.com/acme/app/actions/runs/1/job/11"}",
+    "GET /repos/acme/app/actions/jobs/11/logs application/vnd.github.v3+json ",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/check-runs?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/status?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetCheckLog {"repoId":"app","number":1,"checkId":"check-99"} | 404 {"code":"not_found","message":"Check check-99 not found"}",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/check-runs?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/commits/7413ac29b3e317945cb0c776c1f40b33e421716d/status?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+]
+`;
+
+exports[`Rust front pull requests > refuses bad requests 1`] = `
+[
+  [
+    "ListCommitPullRequests {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "ListCommitPullRequests {"repoId":"app"} | 400 {"code":"invalid_argument","message":"sha is required"}",
+  ],
+  [
+    "ListPullRequests {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "ListPullRequests {"repoId":"app","pageToken":"x"} | 400 {"code":"invalid_argument","message":"bad page_token"}",
+  ],
+  [
+    "GetPullRequest {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "GetPullRequest {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "ListPullRequestCommits {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "ListPullRequestCommits {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "ListPullRequestChecks {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "ListPullRequestChecks {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "ListReviewers {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "ListReviewers {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "ListReviewThreads {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "ListReviewThreads {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "GetPullRequestDiff {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "GetPullRequestDiff {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "SetAutoMerge {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "SetAutoMerge {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "MergePullRequest {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "MergePullRequest {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "GetCheckLog {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "GetCheckLog {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "SubmitReview {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "SubmitReview {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "CreateReviewComment {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "UpdateReviewThread {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "UpdateReviewer {} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
+  ],
+  [
+    "UpdateReviewer {"repoId":"app"} | 400 {"code":"invalid_argument","message":"number is required"}",
+  ],
+  [
+    "GetCheckLog {"repoId":"app","number":1} | 400 {"code":"invalid_argument","message":"check_id is required"}",
+  ],
+  [
+    "GetCheckLog {"repoId":"app","number":1,"checkId":"c","tailLines":-1} | 400 {"code":"invalid_argument","message":"tail_lines must not be negative"}",
+  ],
+  [
+    "SubmitReview {"repoId":"app","number":1} | 400 {"code":"invalid_argument","message":"event is required"}",
+  ],
+  [
+    "SubmitReview {"repoId":"app","number":1,"event":"REVIEW_EVENT_COMMENT","body":" "} | 400 {"code":"invalid_argument","message":"a comment review needs a body or comments"}",
+  ],
+  [
+    "SubmitReview {"repoId":"app","number":1,"event":"REVIEW_EVENT_COMMENT","comments":[{"body":"x"}]} | 400 {"code":"invalid_argument","message":"comments[0].position is required"}",
+  ],
+  [
+    "SubmitReview {"repoId":"app","number":1,"event":"REVIEW_EVENT_COMMENT","comments":[{"body":"","position":{"path":"a","endLine":1}}]} | 400 {"code":"invalid_argument","message":"comments[0].body is required"}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1} | 400 {"code":"invalid_argument","message":"body is required"}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1,"body":"x","position":{}} | 400 {"code":"invalid_argument","message":"position.path is required"}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1,"body":"x","position":{"path":"a"}} | 400 {"code":"invalid_argument","message":"position.end_line must be a positive line number"}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1,"body":"x","position":{"path":"a","startLine":3,"endLine":1}} | 400 {"code":"invalid_argument","message":"position.start_line must be between 0 and end_line"}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app","number":1} | 400 {"code":"invalid_argument","message":"thread.id is required"}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app","number":1,"thread":{"id":"t"}} | 400 {"code":"invalid_argument","message":"update_mask is required"}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app","number":1,"thread":{"id":"t"},"updateMask":"path"} | 400 {"code":"invalid_argument","message":"update_mask path path is not supported; use resolved or status"}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app","number":1,"thread":{"id":"t","status":"odd"},"updateMask":"status"} | 400 {"code":"invalid_argument","message":"thread.status must be one of active, resolved, wont-fix, closed, by-design, pending"}",
+  ],
+  [
+    "UpdateReviewer {"repoId":"app","number":1} | 400 {"code":"invalid_argument","message":"reviewer_id is required"}",
+  ],
+  [
+    "GetPullRequest {"repoId":"nowhere","number":1} | 404 {"code":"not_found","message":"Repo nowhere not found"}",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":77} | 404 {"code":"not_found","message":"Not Found"}",
+    "GET /repos/acme/app/pulls/77 application/vnd.github.v3+json ",
+  ],
+]
+`;
+
+exports[`Rust front pull requests > says why GitHub can not be asked 1`] = `
+[
+  [
+    "ListPullRequests {"repoId":"plain"} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured"},"value":"Cgx1bmNvbmZpZ3VyZWQ"}]}",
+  ],
+  [
+    "GetPullRequest {"repoId":"plain","number":1} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured"},"value":"Cgx1bmNvbmZpZ3VyZWQ"}]}",
+  ],
+  [
+    "SetAutoMerge {"repoId":"plain","number":1} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured"},"value":"Cgx1bmNvbmZpZ3VyZWQ"}]}",
+  ],
+  [
+    "ListPullRequests {"repoId":"gitlab"} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured","remoteUrl":"https://gitlab.com/acme/app.git"},"value":"Cgx1bmNvbmZpZ3VyZWQaH2h0dHBzOi8vZ2l0bGFiLmNvbS9hY21lL2FwcC5naXQ"}]}",
+  ],
+  [
+    "GetPullRequest {"repoId":"gitlab","number":1} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured","remoteUrl":"https://gitlab.com/acme/app.git"},"value":"Cgx1bmNvbmZpZ3VyZWQaH2h0dHBzOi8vZ2l0bGFiLmNvbS9hY21lL2FwcC5naXQ"}]}",
+  ],
+  [
+    "SetAutoMerge {"repoId":"gitlab","number":1} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured","remoteUrl":"https://gitlab.com/acme/app.git"},"value":"Cgx1bmNvbmZpZ3VyZWQaH2h0dHBzOi8vZ2l0bGFiLmNvbS9hY21lL2FwcC5naXQ"}]}",
+  ],
+  [
+    "GetPullRequest {"status":403} | 401 {"code":"unauthenticated","message":"Forbidden for you"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListReviewThreads {"status":403} | 500 {"code":"internal","message":"Forbidden for you"}",
+    "GET /repos/acme/app/pulls/3/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"status":403} | 200 {"diff":"diff --git a/src/new.ts b/src/new.ts\\nnew file mode 100644\\n--- /dev/null\\n+++ b/src/new.ts\\n@@ -0,0 +1 @@\\n+export {};\\ndiff --git a/src/x.ts b/src/x.ts\\n--- a/src/x.ts\\n+++ b/src/x.ts\\n@@ -2,2 +2,2 @@\\n two\\n-three\\n+THREE\\n"}",
+  ],
+  [
+    "SubmitReview {"status":403} | 401 {"code":"unauthenticated","message":"Forbidden for you"}",
+    "POST /repos/acme/app/pulls/3/reviews application/vnd.github.v3+json {"event":"APPROVE"}",
+  ],
+  [
+    "GetPullRequest {"status":500} | 500 {"code":"internal","message":"Broken"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListReviewThreads {"status":500} | 500 {"code":"internal","message":"Broken"}",
+    "GET /repos/acme/app/pulls/3/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"status":500} | 500 {"code":"internal","message":"Broken"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "SubmitReview {"status":500} | 500 {"code":"internal","message":"Broken"}",
+    "POST /repos/acme/app/pulls/3/reviews application/vnd.github.v3+json {"event":"APPROVE"}",
+  ],
+  [
+    "GetPullRequest {"status":401} | 500 {"code":"internal","message":"Bad credentials"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListReviewThreads {"status":401} | 500 {"code":"internal","message":"Bad credentials"}",
+    "GET /repos/acme/app/pulls/3/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"status":401} | 500 {"code":"internal","message":"Bad credentials"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "SubmitReview {"status":401} | 500 {"code":"internal","message":"Bad credentials"}",
+    "POST /repos/acme/app/pulls/3/reviews application/vnd.github.v3+json {"event":"APPROVE"}",
+  ],
+  [
+    "GetPullRequest {"status":404} | 404 {"code":"not_found","message":"Not Found"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListReviewThreads {"status":404} | 404 {"code":"not_found","message":"Not Found"}",
+    "GET /repos/acme/app/pulls/3/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequestDiff {"status":404} | 404 {"code":"not_found","message":"Not Found"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.diff ",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "SubmitReview {"status":404} | 404 {"code":"not_found","message":"Not Found"}",
+    "POST /repos/acme/app/pulls/3/reviews application/vnd.github.v3+json {"event":"APPROVE"}",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":5} | 500 {"code":"internal","message":"Bad credentials"}",
+    "GET /repos/acme/app/pulls/5 application/vnd.github.v3+json ",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":5} | 401 {"code":"unauthenticated","message":"unconfigured","details":[{"type":"coc.v1.PullRequestAccessError","debug":{"reason":"unconfigured","detected":"github","remoteUrl":"https://github.com/acme/app.git"},"value":"Cgx1bmNvbmZpZ3VyZWQSBmdpdGh1YhofaHR0cHM6Ly9naXRodWIuY29tL2FjbWUvYXBwLmdpdA"}]}",
+  ],
+]
+`;
+
+exports[`Rust front pull requests > writes to GitHub and drops the reads it changed 1`] = `
+[
+  [
+    "ListReviewThreads {"repoId":"app","number":1} | 200 1606 characters, eaf0da87d023dd4a0ebc54418d30bb200536b2d4453f912c0f7a758b0648d018",
+    "GET /repos/acme/app/issues/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
+    "POST /graphql application/vnd.github.v3+json {"query":"query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}","variables":{"owner":"acme","repo":"app","n":1,"after":null}}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1,"body":"A line","position":{"path":"/a.txt","startLine":2,"endLine":3,"onOldSide":true}} | 200 {"comment":{"id":"803","author":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"body":"A line","createdAt":"TIME","url":"https://github.com/acme/app/pull/1#r803"},"thread":{"id":"803","comments":[{"id":"803","author":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"body":"A line","createdAt":"TIME","url":"https://github.com/acme/app/pull/1#r803"}],"path":"a.txt","startLine":2,"endLine":3,"onOldSide":true,"status":"active","createdAt":"TIME","kind":"REVIEW_THREAD_KIND_DISCUSSION","canReply":true,"canResolve":true}}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+    "POST /repos/acme/app/pulls/1/comments application/vnd.github.v3+json {"commit_id":"7413ac29b3e317945cb0c776c1f40b33e421716d","body":"A line","path":"a.txt","line":3,"side":"LEFT","start_line":2,"start_side":"LEFT"}",
+  ],
+  [
+    "ListReviewThreads {"repoId":"app","number":1} | 200 1987 characters, 76f740639a8fe54b91c20ed7aa6ce1311f5811dd9556bab896cd790cda79d310",
+    "GET /repos/acme/app/issues/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
+    "POST /graphql application/vnd.github.v3+json {"query":"query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}","variables":{"owner":"acme","repo":"app","n":1,"after":null}}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1,"body":"General"} | 200 {"comment":{"id":"comment-751","author":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"body":"General","createdAt":"TIME","url":"https://github.com/acme/app/pull/1#r751"},"thread":{"id":"comment-751","comments":[{"id":"comment-751","author":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"body":"General","createdAt":"TIME","url":"https://github.com/acme/app/pull/1#r751"}],"status":"active","createdAt":"TIME","kind":"REVIEW_THREAD_KIND_COMMENT"}}",
+    "POST /repos/acme/app/issues/1/comments application/vnd.github.v3+json {"body":"General"}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1,"body":"A reply","parentId":"501"} | 200 {"comment":{"id":"804","author":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"body":"A reply","createdAt":"TIME","url":"https://github.com/acme/app/pull/1#r804"}}",
+    "POST /repos/acme/app/pulls/1/comments/501/replies application/vnd.github.v3+json {"body":"A reply"}",
+  ],
+  [
+    "CreateReviewComment {"repoId":"app","number":1,"body":"A reply","parentId":"comment-701"} | 400 {"code":"failed_precondition","message":"GitHub can't reply to this comment: only line comment threads have replies and a resolved state"}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app","number":1,"thread":{"id":"501","status":"resolved"},"updateMask":"status"} | 200 {}",
+    "POST /graphql application/vnd.github.v3+json {"query":"mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}","variables":{"id":"T_501"}}",
+    "POST /graphql application/vnd.github.v3+json {"query":"query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}","variables":{"owner":"acme","repo":"app","n":1,"after":null}}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app","number":1,"thread":{"id":"501","status":"wont-fix"},"updateMask":"status"} | 400 {"code":"failed_precondition","message":"This repository's threads can only be resolved or reopened, not set to wont-fix"}",
+  ],
+  [
+    "UpdateReviewThread {"repoId":"app","number":1,"thread":{"id":"502"},"updateMask":"resolved"} | 200 {}",
+    "POST /graphql application/vnd.github.v3+json {"query":"mutation($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id}}}","variables":{"id":"T_502"}}",
+    "POST /graphql application/vnd.github.v3+json {"query":"query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}","variables":{"owner":"acme","repo":"app","n":1,"after":null}}",
+  ],
+  [
+    "ListReviewThreads {"repoId":"app","number":1} | 200 2478 characters, 33e7497d9f6c046551d447315995322fecd41748a35687ae6fbeb9f8561b33e9",
+    "GET /repos/acme/app/issues/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/comments?per_page=100&page=1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
+    "POST /graphql application/vnd.github.v3+json {"query":"query($owner:String!,$repo:String!,$n:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}","variables":{"owner":"acme","repo":"app","n":1,"after":null}}",
+  ],
+  [
+    "SubmitReview {"repoId":"app","number":1,"event":"REVIEW_EVENT_APPROVE","body":"Yes","comments":[{"position":{"path":"a.txt","endLine":3},"body":"Here"}]} | 200 {"reviewId":"902","url":"https://github.com/acme/app/pull/1#new"}",
+    "POST /repos/acme/app/pulls/1/reviews application/vnd.github.v3+json {"event":"APPROVE","body":"Yes","comments":[{"path":"a.txt","line":3,"side":"RIGHT","body":"Here"}]}",
+  ],
+  [
+    "SubmitReview {"repoId":"app","number":1,"event":"REVIEW_EVENT_REQUEST_CHANGES"} | 400 {"code":"failed_precondition","message":"GitHub needs a review body to request changes"}",
+  ],
+  [
+    "SubmitReview {"repoId":"app","number":1,"event":"REVIEW_EVENT_REJECT"} | 400 {"code":"failed_precondition","message":"GitHub has no \\"reject\\" review; use approve, request changes or comment"}",
+  ],
+  [
+    "ListReviewers {"repoId":"app","number":1} | 200 {"reviewers":[{"person":{"id":"300","name":"rev","login":"rev","avatarUrl":"https://avatars.example/rev"},"vote":"REVIEW_VOTE_APPROVED"},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_REJECTED","isViewer":true},{"person":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"vote":"REVIEW_VOTE_NONE","isViewer":true}]}",
+    "GET /repos/acme/app/pulls/1/reviews?per_page=100&page=1 application/vnd.github.v3+json ",
+  ],
+  [
+    "UpdateReviewer {"repoId":"app","number":1,"reviewerId":"bob","required":true} | 501 {"code":"unimplemented","message":"Changing reviewers is not supported for this repository"}",
+  ],
+  [
+    "SetAutoMerge {"repoId":"app","number":1,"enabled":true,"mergeMethod":"squash"} | 400 {"code":"failed_precondition","message":"Pull request is in clean status"}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+    "POST /graphql application/vnd.github.v3+json {"query":"mutation($id:ID!,$m:PullRequestMergeMethod!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$m}){pullRequest{id autoMergeRequest{enabledAt mergeMethod}}}}","variables":{"id":"PR_1","m":"SQUASH"}}",
+  ],
+  [
+    "SetAutoMerge {"repoId":"app","number":1,"enabled":false} | 200 {}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+    "POST /graphql application/vnd.github.v3+json {"query":"mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){pullRequest{id}}}","variables":{"id":"PR_1"}}",
+  ],
+  [
+    "SetAutoMerge {"repoId":"app","number":3,"enabled":true,"mergeMethod":"squash"} | 200 {}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+    "POST /graphql application/vnd.github.v3+json {"query":"mutation($id:ID!,$m:PullRequestMergeMethod!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:$m}){pullRequest{id autoMergeRequest{enabledAt mergeMethod}}}}","variables":{"id":"PR_3","m":"SQUASH"}}",
+  ],
+  [
+    "MergePullRequest {"repoId":"app","number":2} | 400 {"code":"failed_precondition","message":"Pull request 2 is a draft"}",
+    "GET /repos/acme/app/pulls/2 application/vnd.github.v3+json ",
+  ],
+  [
+    "MergePullRequest {"repoId":"app","number":3} | 400 {"code":"failed_precondition","message":"Pull request 3 has merge conflicts"}",
+    "GET /repos/acme/app/pulls/3 application/vnd.github.v3+json ",
+  ],
+  [
+    "MergePullRequest {"repoId":"app","number":1,"expectedHeadSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} | 400 {"code":"failed_precondition","message":"Pull request 1 head moved to 7413ac29b3e317945cb0c776c1f40b33e421716d"}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+  [
+    "MergePullRequest {"repoId":"app","number":1,"mergeMethod":"squash","commitTitle":"T","commitMessage":"M","deleteSourceBranch":true,"expectedHeadSha":"7413ac29b3e317945cb0c776c1f40b33e421716d"} | 200 {"state":"PULL_REQUEST_STATE_MERGED","mergeCommitSha":"cccccccccccccccccccccccccccccccccccccccc"}",
+    "DELETE /repos/acme/app/git/refs/heads%2Ftopic-1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+    "PUT /repos/acme/app/pulls/1/merge application/vnd.github.v3+json {"merge_method":"squash","commit_title":"T","commit_message":"M","sha":"7413ac29b3e317945cb0c776c1f40b33e421716d"}",
+  ],
+  [
+    "GetPullRequest {"repoId":"app","number":1} | 200 {"pullRequest":{"number":1,"url":"https://github.com/acme/app/pull/1","title":"First change","state":"PULL_REQUEST_STATE_MERGED","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-1","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","description":"About First change é 😀","mergeability":"MERGEABILITY_MERGEABLE","autoMerge":{"state":"AUTO_MERGE_STATE_OFF"},"headSha":"7413ac29b3e317945cb0c776c1f40b33e421716d","baseSha":"9557355ae481467131bcbc80c8668e9e5a3c2eb7","providerId":"9001","mergedAt":"TIME","closedAt":"TIME"}}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+  [
+    "ListPullRequests {"repoId":"app"} | 200 {"pullRequests":[{"number":2,"url":"https://github.com/acme/app/pull/2","title":"A draft","state":"PULL_REQUEST_STATE_DRAFT","repo":"acme/app","author":{"id":"200","name":"me","login":"me","avatarUrl":"https://avatars.example/me"},"sourceBranch":"topic-2","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9002","diffStats":{"additions":2,"deletions":1,"changedFiles":2}},{"number":3,"url":"https://github.com/acme/app/pull/3","title":"Second change","state":"PULL_REQUEST_STATE_OPEN","repo":"acme/app","author":{"id":"300","name":"ann","login":"ann","avatarUrl":"https://avatars.example/ann"},"sourceBranch":"topic-3","targetBranch":"main","createdAt":"TIME","updatedAt":"TIME","labels":["bug"],"repoId":"<repo>","providerId":"9003","diffStats":{"additions":2,"deletions":1,"changedFiles":2}}],"fetchedAt":"then"}",
+    "GET /repos/acme/app/pulls?state=open&per_page=100 application/vnd.github.v3+json ",
+  ],
+  [
+    "MergePullRequest {"repoId":"app","number":1} | 400 {"code":"failed_precondition","message":"Pull request 1 is merged, not open"}",
+    "GET /repos/acme/app/pulls/1 application/vnd.github.v3+json ",
+  ],
+]
+`;

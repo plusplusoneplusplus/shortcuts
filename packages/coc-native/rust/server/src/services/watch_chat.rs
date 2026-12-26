@@ -5,8 +5,7 @@
 //! The conversation is read here. The turn still runs in Node, whose
 //! `chat-activity` stream (coc's `streaming/front-chat-activity.ts`) starts
 //! with the reply as it stands and then carries each event after that, so the
-//! reply in the snapshot is put together from both. The Node implementation is
-//! `streamChatActivity` in coc's `server/streaming/sse-handler.ts`.
+//! reply in the snapshot is put together from both.
 //!
 //! A turn this process writes itself (`crate::turn_writes`) is followed here:
 //! its reply's row is stored, then the reply so far and its events are taken
@@ -100,6 +99,8 @@ impl WatchedChat {
         chats: Arc<ChatReads>,
         request: WatchChatRequest,
     ) -> Result<(Self, Sent), Stopped> {
+        // Nothing is asked of Node before the database is open.
+        chats.store()?;
         let heartbeat = Instant::now() + HEARTBEAT;
         let mut watched = Self {
             chat: request.chat_id.clone(),
@@ -157,7 +158,7 @@ impl WatchedChat {
             }
             self.provider = warm_provider(&history)?;
             start = self.follow(chats).await?;
-            // The chat went away meanwhile: Node ends the stream then, too.
+            // The chat went away meanwhile, which ends the stream.
             let Some(now) = read(chats, request).await? else {
                 self.events = None;
                 return Ok(Vec::new());
@@ -481,9 +482,8 @@ mod tests {
         }
     }
 
-    /// coc's `front-chat-activity.test.ts` records the same fixture from Node.
     #[test]
-    fn every_event_becomes_the_activity_node_sends() {
+    fn every_event_becomes_its_activity() {
         let golden = js(include_str!("../../tests/fixtures/chat-activity.json"));
         let Js::Arr(golden) = golden else { panic!("a list") };
         assert!(golden.len() > 30);

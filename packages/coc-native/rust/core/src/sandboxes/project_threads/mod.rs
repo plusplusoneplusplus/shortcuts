@@ -60,6 +60,9 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
             Ok(report::stop_watching(&args.prop("link"), &args.prop("reason").js_string()))
         }
         "finishedRun" => Ok(report::finished_run(args)),
+        "endedRun" => Ok(report::ended_run(args)),
+        "unreadRead" => report::unread_read(args, ctx),
+        "firstUnread" => Ok(report::first_unread(&args.prop("link"))),
         _ => Err(ToolError::new(format!("unknown sandbox operation threads.{op}"))),
     }
 }

@@ -109,8 +109,7 @@ fn answered(status: u16, headers: Vec<(String, String)>, body: &[u8]) -> String 
 }
 
 /// `answer` of `method` as another server may see it: a server's own paths
-/// (data folder, settings file, database, voice binary) stay here. Node's
-/// `getServer` leaves them out for such a caller too.
+/// (data folder, settings file, database, voice binary) stay here.
 fn for_peer(method: &str, codec: Codec, answer: Bytes) -> Bytes {
     if method != "coc.v1.ServerService/GetServer" {
         return answer;

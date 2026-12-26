@@ -799,6 +799,45 @@ async fn a_first_turn_that_fails_settles_the_chat() {
 }
 
 #[tokio::test]
+async fn capture_failure_does_not_undo_a_first_turns_reply_or_failed_status() {
+    let setup = first_chat();
+    let database = setup.chats.get().unwrap();
+    let mut metadata = setup.chat()["metadata"].clone();
+    metadata["workspaceId"] = json!("sandbox-sb1");
+    coc_native_core::store::process_ops::update_process_json(
+        &database,
+        "c",
+        &json!({ "metadata": metadata }).to_string(),
+        &["metadata".into()],
+    )
+    .unwrap();
+    coc_native_core::store::documents::Documents::new(database.clone(), "sandboxes")
+        .unwrap()
+        .put("_server", "sb1", "not JSON", 0)
+        .unwrap();
+    let reply =
+        Reply { error: Some("boom".into()), text: "Partial reply".into(), ..Reply::default() };
+    let ran = run(
+        &setup,
+        Start::First,
+        "Hi",
+        vec![(vec![Step::Text("Partial reply")], reply)],
+        None,
+        false,
+        vec![],
+    )
+    .await;
+    assert_eq!(ran.outcome, Outcome::Failed("boom".into()));
+    assert_eq!(setup.last()["content"], "Partial reply");
+    assert_eq!(setup.chat()["status"], "failed");
+    assert_eq!(setup.chat()["error"], "boom");
+    assert!(setup.chat()["endTime"].is_string());
+    let outbox =
+        coc_native_core::store::documents::Documents::new(database, "thread-run-outbox").unwrap();
+    assert!(outbox.list("").unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn a_follow_up_that_fails_before_its_provider_stores_the_error() {
     let setup = follow_up_chat();
     let ask = ask(Start::FollowUp, "More");

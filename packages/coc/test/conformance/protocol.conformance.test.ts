@@ -11,13 +11,14 @@ const RPC = '/rpc/coc.v1.ServerService/GetServer';
 
 describe.each(conformanceTargets())('Connect protocol ($name)', (factory) => {
     let t: ConformanceTarget;
+    const onServer = itUnlessGap(factory, 'serverPage');
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
     const post = (pathname: string, body: string, headers: Record<string, string> = { 'content-type': 'application/json' }) =>
         fetch(`${t.baseUrl}${pathname}`, { method: 'POST', headers, body });
 
-    it('serves unary calls as JSON over POST under /rpc', async () => {
+    onServer('serves unary calls as JSON over POST under /rpc', async () => {
         const res = await post(RPC, '{}');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toMatch(/^application\/json/);
@@ -25,7 +26,7 @@ describe.each(conformanceTargets())('Connect protocol ($name)', (factory) => {
         expect(body.server?.identity).toBeTruthy();
     });
 
-    it('serves unary calls as binary protobuf', async () => {
+    onServer('serves unary calls as binary protobuf', async () => {
         const res = await post(RPC, '', { 'content-type': 'application/proto' });
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toMatch(/^application\/proto/);
@@ -43,7 +44,7 @@ describe.each(conformanceTargets())('Connect protocol ($name)', (factory) => {
         expect(body.code).toBe('invalid_argument');
     });
 
-    it('accepts unknown JSON fields so older servers take newer clients', async () => {
+    onServer('accepts unknown JSON fields so older servers take newer clients', async () => {
         const res = await post(RPC, '{"someFutureField":1}');
         expect(res.status).toBe(200);
     });

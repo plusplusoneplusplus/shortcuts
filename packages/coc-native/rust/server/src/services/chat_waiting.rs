@@ -1,8 +1,7 @@
 //! `GetChat` and `ListMessages` while this process has the task queues: also for
 //! a chat that waits in one without a record, and with what the queue knows of a
 //! chat's task (its whole row, images, prompt, and the providers it can still go
-//! to). Was the queue half of `getChat` in coc's `server/rpc/chat-service.ts`,
-//! which Node still uses.
+//! to).
 
 use std::sync::Arc;
 

@@ -10,16 +10,13 @@
  */
 
 import type { ChangeFeed } from './change-feed';
-import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, CommentService, createEventService, EventService, ExtensionService, FileService, watchChanges, WorkItemService, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
-import { changedFeedTopics, createChangeScopes } from '@plusplusoneplusplus/coc-native';
+import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, PullRequestService, SandboxService, ServerService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RpcRouteDeps } from '../routes';
-import { createAdminMethods } from './admin-service';
-import { createChatPullRequests } from './chat-pull-requests';
-import { registerChatService, type ChatServiceDeps } from './chat-service';
+import { createBatchReads } from './batch-reads';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
-import { registerInCocServer } from './in-coc-server';
+import { registerInCocServer, watchInCocServer } from './in-coc-server';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
@@ -30,26 +27,14 @@ import { openExtensionCanvas } from './open-extension-canvas';
 import { registerPeerService } from './peer-service';
 import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
 import type { PeerChannel } from '../peers/peer-channel';
-import { registerProjectService, watchProjectNotifications } from './project-service';
-import { registerPullRequestService } from './pull-request-service';
-import { createRemoteServerMethods } from './remote-server-service';
-import { registerSandboxService } from './sandbox-service';
-import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { watchFrontLogs } from '../logging/front-logs';
-import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
-import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
-
-/** Changes subscriptions keep their scopes in coc-api-core (Verus-proved). */
-const nativeChangeCursor: ChangeCursor = { scopes: createChangeScopes, changedTopics: changedFeedTopics };
 
 /** What `server/index.ts` hands over besides the REST route deps. One field per line. */
 export interface RpcServerContext {
     dataDir: string;
-    store: ChatServiceDeps['store'];
-    /** Values for ServerService.GetServer. */
-    server: ServerServiceDeps;
+    store: ProcessStore;
     /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvasExtensions: CanvasExtensionOps;
@@ -61,12 +46,10 @@ export interface RpcServerContext {
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
     runtimeConfig: SettingServiceDeps['runtimeConfig'];
-    /** Change signals for the watch streams and the `changes` target; without it they re-list on a timer. */
+    /** Told of what the services here change. */
     changes?: ChangeFeed;
     /** The server-to-server event channel; absent leaves PeerService unimplemented. */
     peers?: PeerChannel | FrontPeerChannel;
-    /** Repo file watching for the `files` Watch target; absent leaves it unimplemented. */
-    files?: Pick<ExplorerWatcher, 'acquire' | 'release' | 'listen'>;
     deps: RpcRouteDeps;
 }
 
@@ -75,30 +58,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerInCocServer(router, AutomationService, 'Automations need');
 
-    const chatRpc = registerChatService(router, {
-        dataDir: ctx.dataDir,
-        store: ctx.store,
-        machineName: ctx.server.getName,
-        changes: ctx.changes,
-        pullRequests: deps.chatPullRequests ?? createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
-        activity: deps.chatActivity,
-        canvasExtensions: ctx.canvasExtensions,
-        chatActions: deps.chatActions,
-        chatGroups: deps.chatGroups,
-        chatSettings: deps.chatSettings,
-        chatTerminal: deps.chatTerminal,
-        copilotCliSessions: createCopilotCliSessionOps({ store: ctx.store }),
-        chatUpdates: deps.chatUpdates,
-        messages: deps.chatMessages,
-        projectActivity: deps.projectActivity,
-        promptSuggestions: deps.promptSuggestions,
-        queue: deps.queue,
-        reads: deps.chatReads,
-        repoChatHistory: deps.repoChatHistory,
-        sideNotes: deps.sideNotes,
-        skills: deps.chatSkills,
-        turnActions: deps.turnActions,
-    });
+    registerInCocServer(router, ChatService, 'Chats need');
 
     registerInCocServer(router, CommentService, 'Comments need');
 
@@ -128,18 +88,16 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     if (ctx.peers instanceof FrontPeerChannel) registerFrontPeerService(router);
     else if (ctx.peers) registerPeerService(router, ctx.peers);
 
-    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
+    registerInCocServer(router, ProjectService, 'Projects need');
 
-    registerPullRequestService(router, {
-        actions: deps.pullRequestActions,
-    });
+    registerInCocServer(router, PullRequestService, 'Pull requests need');
 
-    registerSandboxService(router, deps.sandboxes, ctx.server.getName);
+    registerInCocServer(router, SandboxService, 'Sandboxes need');
 
-    registerServerService(router, ctx.server, {
-        ...createAdminMethods({ admin: deps.admin, watchFrontLogs: storeOwner('logs') === 'server' ? watchFrontLogs : undefined }),
+    registerInCocServer(router, ServerService, 'The server page needs', {
+        batchReads: createBatchReads(router),
+        watchLogs: (request, context) => watchFrontLogs(request, context.signal),
         ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
-        ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),
     });
 
     registerSettingService(router, {
@@ -151,14 +109,13 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerInCocServer(router, WorkItemService, 'My Work lists need');
 
-    // EventService fans in the other services' watches, so it registers last.
-    router.service(EventService, createEventService({
-        watchChat: chatRpc.watchChat,
-        watchChats: chatRpc.watchChats,
+    // coc-server leaves only the Messages view to this server, in a call of its own.
+    const messages = createEventService({
         watchMessages: accountChats.reduce(withAccountEvents, createMessagingWatchHandler(ctx.teamsChats)),
-        watchProjects: projectRpc.watchProjects,
-        ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
-        ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal, undefined, nativeChangeCursor) } : {}),
-        ...(ctx.files ? { watchFiles: (req, context) => watchRepoFiles(ctx.files!, req.repoId, context.signal) } : {}),
-    }));
+    });
+    router.service(EventService, {
+        watch: (request, context) => request.subscriptions.length > 0 && request.subscriptions.every(({ target }) => target.case === 'messages')
+            ? messages.watch(request, context)
+            : watchInCocServer(request, context.signal),
+    });
 }

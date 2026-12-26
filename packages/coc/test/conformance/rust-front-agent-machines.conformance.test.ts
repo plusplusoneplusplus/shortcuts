@@ -102,8 +102,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools for mac
         };
         far = await start('far', { COC_STORE_OWNER_SQLITE: 'server' });
         here = await start('here', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner, COC_STORE_OWNER_SANDBOXES: owner,
-            COC_STORE_OWNER_REMOTE_SERVERS: owner, COC_STORE_OWNER_PEER_CHANNEL: owner,
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner,
         });
         const there = clients(far);
         await there.projects.createRepo({ id: 'ws-far', rootPath: repo, name: 'far app' });

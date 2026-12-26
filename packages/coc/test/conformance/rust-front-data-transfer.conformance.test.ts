@@ -354,8 +354,7 @@ describe.skipIf(why !== undefined)(`Rust front export and import${why ? ` [skipp
             }
         }
         const [rust, node] = ended;
-        expect(rust).toEqual({ ...node, here: true });
-        expect(node.here).toBe(false);
-        expect(rust).toMatchObject({ answers: [200, {}], code: 75, reason: 'restart', runs: 1 });
+        expect(rust).toEqual(node);
+        expect(rust).toMatchObject({ here: true, answers: [200, {}], code: 75, reason: 'restart', runs: 1 });
     }, 120_000);
 });

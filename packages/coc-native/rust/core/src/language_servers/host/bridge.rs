@@ -12,9 +12,10 @@ use std::time::Instant;
 use super::external::{self, Grant, Grants, Source};
 use super::manager::{Acquire, Acquired, Unavailable};
 use super::session::{did_open, text_document_uri, Pending, RequestError, SEMANTIC_TOKENS_REFRESH};
-use super::{flavor, Host, HostEvent, SessionLimits};
+use super::{flavor, Host, HostEvent, SessionLimits, Timer};
 use crate::codex::wire::js_string;
 use crate::language_servers::config_store::obj;
+use crate::language_servers::connection::LspRpcError;
 use crate::language_servers::external_sources::{describe_failure, semantic_tokens_request};
 use crate::language_servers::uri_mapping::{
     browser_document_uri, collect_uris, external_resource_uri, file_url_to_path, path_to_file_url,
@@ -89,6 +90,27 @@ pub(super) struct Request {
     params: Option<Json>,
     /// The id it went out under, once sent.
     rpc: Option<u32>,
+    /// How often the server gave up on it and it was asked again.
+    asked_again: u8,
+}
+
+/// How often a browser's request is asked again after the server gave up on it.
+const ASK_AGAIN_TIMES: u8 = 5;
+const ASK_AGAIN_DELAY_MS: f64 = 500.0;
+
+/// LSP `ContentModified` and `ServerCancelled`: the server gave up on the
+/// answer, as rust-analyzer does while it loads a workspace, and may give it
+/// when asked again.
+pub(super) fn gave_up(error: &LspRpcError) -> bool {
+    matches!(error.code.as_deref(), Some("-32801" | "-32802"))
+}
+
+/// Whether a request of the browser only reads, so asking it twice is safe:
+/// the document requests, `workspace/symbol` and the `resolve` of an item.
+fn answers_only(method: &str) -> bool {
+    method.starts_with("textDocument/")
+        || method.ends_with("/resolve")
+        || method == "workspace/symbol"
 }
 
 /// Semantic tokens for one external file: the file is opened in the issuing
@@ -560,8 +582,31 @@ impl Host {
         }
         let origin =
             Origin { client: client.to_owned(), attachment: attachment_id.to_owned(), serial };
-        self.requests.insert(request, Request { origin, id, method, params, rpc: None });
+        self.requests
+            .insert(request, Request { origin, id, method, params, rpc: None, asked_again: 0 });
         self.start(serial, StartWaiter::Request(request));
+    }
+
+    /// The server gave up on a browser's request it may answer later (see
+    /// [`gave_up`]): ask again after a moment, as an LSP client is meant to,
+    /// unless the method may change something or it was asked often enough.
+    /// Answers whether it will be asked again.
+    pub(super) fn ask_again(&mut self, id: u64) -> bool {
+        let Some(request) = self.requests.get_mut(&id) else { return false };
+        if !answers_only(&request.method) || request.asked_again >= ASK_AGAIN_TIMES {
+            return false;
+        }
+        request.asked_again += 1;
+        request.rpc = None;
+        self.schedule(ASK_AGAIN_DELAY_MS, Timer::AskAgain(id));
+        true
+    }
+
+    /// A request waiting to be asked again; gone when it was cancelled meanwhile.
+    pub(super) fn ask_again_due(&mut self, id: u64) {
+        if self.requests.contains_key(&id) {
+            self.send_request(id);
+        }
     }
 
     fn send_request(&mut self, id: u64) {

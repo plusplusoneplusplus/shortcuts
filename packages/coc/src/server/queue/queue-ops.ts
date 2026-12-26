@@ -1,44 +1,23 @@
 /**
- * Queue reads and controls (list, stats, history, pause/resume, task delays,
- * pause markers, the PR gate, clear, and per-task move/freeze/admit/fail),
- * plus one task's detail, images and resolved prompt, and cancel.
- *
- * ChatService's GetQueue, UpdateQueue and the queue.* paths of UpdateChat call
- * these; the old `/api/queue/*` REST routes for them are gone. Answers keep
- * the old REST bodies so the RPC layer and the clients' compat facade share
- * one shape. Failures throw {@link QueueOpError} with the HTTP status the
- * route used to send.
+ * What this process still asks of its queues: pausing and resuming a repo's,
+ * a task's row, cancelling and force-failing. coc-server alone answers
+ * GetQueue and UpdateQueue. Failures throw {@link QueueOpError}.
  */
 
-import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { AIProcessStatus, PauseDurationHours, PauseScope, ProcessFilter, QueueStats, QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { PauseScope, QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { endForceFailed } from '../processes/end-force-failed';
-import { countRunningWork, readRunningProcessIds } from '../processes/running-work';
-import { collectDescendantProcessIds } from '../routes/process-subtree';
 import {
     getAggregateStats,
     getManagerByRepoIdentifier,
     getOrCreateManagerByRepoIdentifier,
     type QueueRouteContext,
 } from '../routes/queue-shared';
-import { enrichPendingAskUserCounts, readRepoQueueSnapshot, serializeReadItem, serializeReadTask } from '../routes/queue-stats';
-import { processToHistorySummary, processToTaskDetail } from '../shared/process-history-mapper';
-import { projectBotControl } from '../processes/bot-control-read-model';
+import { serializeReadTask } from '../routes/queue-stats';
 import {
-    ImageBlobStore,
-    mergeQueueHistory,
     QueueOpInputError,
-    queueOpDurationHours,
     queueOpFailReason,
-    queueOpPauseMarker,
     queueOpPauseUntil,
-    queueOpPosition,
-    queueOpRequiredScope,
-    queueOpTaskDelay,
-    queueOpTypeFilter,
-    resolveTaskPrompt,
 } from '@plusplusoneplusplus/coc-native';
-import { serializeTask } from '../routes/queue-shared';
 import type { QueueEnqueueOps } from '../routes/queue-enqueue';
 import type { QueueProviderOps } from '../routes/queue-provider';
 import type { FrontQueue } from './front-queue';
@@ -62,22 +41,8 @@ export interface QueuePauseInput {
     until?: number | string;
 }
 
-export interface QueueHistoryInput extends QueueRepoScope {
-    type?: string;
-    limit?: number;
-    status?: string[];
-}
-
-export interface QueuePauseMarkerInput extends QueueRepoScope {
-    afterIndex?: number;
-    durationHours?: number;
-    scope?: string;
-}
-
 type Row = Record<string, unknown>;
 
-const HISTORY_STATUSES: AIProcessStatus[] = ['completed', 'failed', 'cancelled'];
-const HISTORY_LIMIT = 200;
 
 /** Runs a coc-native request check, turning its refusal into a {@link QueueOpError}. */
 function check<T>(fn: () => T): T {
@@ -90,7 +55,6 @@ function check<T>(fn: () => T): T {
 }
 
 const pauseUntil = (input: QueuePauseInput | undefined) => check(() => queueOpPauseUntil(input));
-const checkType = (type: string | undefined) => check(() => queueOpTypeFilter(type));
 
 export function createQueueOps(ctx: QueueRouteContext) {
     const { bridge, store, state } = ctx;
@@ -109,101 +73,9 @@ export function createQueueOps(ctx: QueueRouteContext) {
         return bridge.findManagerForTask(taskId);
     }
 
-    function repoStats(mgr: TaskQueueManager, repoId: string): QueueStats {
-        const gate = mgr.getRepoGate(repoId);
-        return gate ? { ...mgr.getStats(), repoGate: gate } : mgr.getStats();
-    }
 
-    /**
-     * `running` counts running work, not just running tasks: processes the
-     * store has running (sandbox chats between tasks, dreams, git operations)
-     * join the queue's running tasks, each chat once. Busy, drain and update
-     * checks read this.
-     */
-    async function withRunningWork(stats: QueueStats, runningTasks: QueuedTask[], workspaceId?: string): Promise<QueueStats> {
-        const running = countRunningWork(runningTasks, await readRunningProcessIds(store, workspaceId));
-        if (running <= stats.running) {return stats;}
-        return { ...stats, running, total: stats.total + running - stats.running };
-    }
-    const allRunningTasks = () => managers().flatMap(mgr => mgr.getRunning());
 
     const ops = {
-        async list(q: QueueRepoScope & { type?: string } = {}): Promise<{ queued: Row[]; running: Row[]; stats: QueueStats }> {
-            const type = checkType(q.type);
-            let queued: Row[];
-            let running: Row[];
-            let stats: QueueStats;
-            if (q.repoId) {
-                ({ queued, running, stats } = await readRepoQueueSnapshot(ctx, q.repoId));
-                const mgr = await managerFor(q.repoId, false).catch(() => undefined);
-                stats = await withRunningWork(stats, mgr?.getRunning() ?? [], q.repoId);
-            } else {
-                queued = [];
-                running = [];
-                const enabled = botControl();
-                for (const mgr of managers()) {
-                    queued.push(...await Promise.all(mgr.getQueueItems().map(item => serializeReadItem(ctx, item, enabled))));
-                    running.push(...await Promise.all(mgr.getRunning().map(task => serializeReadTask(ctx, task, enabled))));
-                }
-                stats = await withRunningWork(getAggregateStats(bridge, state), allRunningTasks());
-                await enrichPendingAskUserCounts(store, running);
-            }
-            if (type) {
-                queued = queued.filter(t => t.kind === 'pause-marker' || t.type === type);
-                running = running.filter(t => t.type === type);
-            }
-            return { queued, running, stats };
-        },
-
-        async hasQueue(repoId: string): Promise<boolean> {
-            return !!await getManagerByRepoIdentifier(repoId, bridge, store);
-        },
-
-        async stats(q: QueueRepoScope = {}): Promise<{ stats: QueueStats }> {
-            if (!q.repoId) {return { stats: await withRunningWork(getAggregateStats(bridge, state), allRunningTasks()) };}
-            const mgr = await managerFor(q.repoId, false);
-            return { stats: await withRunningWork(repoStats(mgr, q.repoId), mgr.getRunning(), q.repoId) };
-        },
-
-        async history(q: QueueHistoryInput = {}): Promise<{ history: Row[] }> {
-            const type = checkType(q.type);
-            const enabled = botControl();
-            // In-memory history first: it holds tasks cancelled before they ever ran.
-            const sources = q.repoId
-                ? [await getManagerByRepoIdentifier(q.repoId, bridge, store)].filter((m): m is TaskQueueManager => !!m)
-                : managers();
-            const memory: Row[] = [];
-            for (const mgr of sources) {
-                memory.push(...await Promise.all(mgr.getHistory().map(task => serializeReadTask(ctx, task, enabled))));
-            }
-            const persisted: Row[] = [];
-            if (store) {
-                const filter: ProcessFilter = { status: HISTORY_STATUSES, exclude: ['conversation', 'toolCalls'], limit: HISTORY_LIMIT };
-                if (q.repoId) {filter.workspaceId = q.repoId;}
-                if (type) {filter.type = type;}
-                for (const proc of await store.getAllProcesses(filter)) {
-                    persisted.push(processToHistorySummary(proc, enabled) as unknown as Row);
-                }
-            }
-            return { history: mergeQueueHistory(memory, persisted, { type, status: q.status, limit: q.limit }) };
-        },
-
-        repos() {
-            const repos = [...bridge.registry.getAllQueues()].map(([rootPath, mgr]) => {
-                const queuedCount = mgr.getQueued().length;
-                const runningCount = mgr.getRunning().length;
-                return {
-                    repoId: bridge.getRepoIdForPath(rootPath),
-                    rootPath,
-                    isPaused: mgr.isPaused(),
-                    taskCount: queuedCount + runningCount,
-                    queuedCount,
-                    runningCount,
-                };
-            });
-            return { repos };
-        },
-
         async pause(scope: QueueRepoScope = {}, options?: QueuePauseInput) {
             const until = pauseUntil(options);
             if (scope.repoId) {
@@ -237,104 +109,6 @@ export function createQueueOps(ctx: QueueRouteContext) {
             return { paused: false, stats: getAggregateStats(bridge, state) };
         },
 
-        async releaseRepoGate(scope: QueueRepoScope = {}) {
-            if (!scope.repoId) {throw new QueueOpError(400, 'repoId or workspace is required');}
-            const mgr = await managerFor(scope.repoId, false);
-            const gate = mgr.getRepoGate(scope.repoId);
-            if (!gate || !mgr.releaseRepoGate(scope.repoId, gate.chainId)) {
-                throw new QueueOpError(409, `No active repo gate for repoId: ${scope.repoId}`);
-            }
-            mgr.resumeRepo(scope.repoId);
-            process.stderr.write(`[Queue] repo-gate released manually repoId=${scope.repoId}\n`);
-            return { repoId: scope.repoId, released: true, stats: mgr.getStats() };
-        },
-
-        async pauseAutopilot(scope: QueueRepoScope = {}, options?: QueuePauseInput) {
-            const until = pauseUntil(options);
-            if (scope.repoId) {
-                const mgr = await managerFor(scope.repoId);
-                mgr.pauseAutopilot(until);
-                process.stderr.write(`[Queue] pause-autopilot repoId=${scope.repoId}\n`);
-                const stats = mgr.getStats();
-                return { repoId: scope.repoId, isAutopilotPaused: true, autopilotPausedUntil: stats.autopilotPausedUntil, stats };
-            }
-            state.globalAutopilotPaused = true;
-            state.globalAutopilotPausedUntil = until;
-            state.globalAutopilotPauseSource = 'manual';
-            for (const mgr of managers()) {mgr.pauseAutopilot(until);}
-            process.stderr.write('[Queue] pause-autopilot repoId=global\n');
-            const stats = getAggregateStats(bridge, state);
-            return { isAutopilotPaused: true, autopilotPausedUntil: stats.autopilotPausedUntil, stats };
-        },
-
-        async resumeAutopilot(scope: QueueRepoScope = {}) {
-            if (scope.repoId) {
-                const mgr = await managerFor(scope.repoId);
-                mgr.resumeAutopilot();
-                process.stderr.write(`[Queue] resume-autopilot repoId=${scope.repoId}\n`);
-                return { repoId: scope.repoId, isAutopilotPaused: false, stats: mgr.getStats() };
-            }
-            state.globalAutopilotPaused = false;
-            state.globalAutopilotPausedUntil = undefined;
-            state.globalAutopilotPauseSource = undefined;
-            for (const mgr of managers()) {mgr.resumeAutopilot();}
-            process.stderr.write('[Queue] resume-autopilot repoId=global\n');
-            return { isAutopilotPaused: false, stats: getAggregateStats(bridge, state) };
-        },
-
-        async setTaskDelay(request: { scope?: unknown; delayMinutes?: unknown }, repoScope: QueueRepoScope = {}) {
-            const { scope, delayMinutes: minutes } = check(() => queueOpTaskDelay(request));
-            const delayMinutes = minutes as Parameters<TaskQueueManager['setTaskDelayMinutes']>[1];
-            if (repoScope.repoId) {
-                const mgr = await managerFor(repoScope.repoId);
-                mgr.setTaskDelayMinutes(scope, delayMinutes);
-                return { repoId: repoScope.repoId, scope, taskDelayMinutes: delayMinutes, stats: mgr.getStats() };
-            }
-            if (scope === 'all') {state.globalTaskDelayMinutes = delayMinutes ?? undefined;}
-            else {state.globalAutopilotTaskDelayMinutes = delayMinutes ?? undefined;}
-            for (const mgr of managers()) {mgr.setTaskDelayMinutes(scope, delayMinutes);}
-            return { scope, taskDelayMinutes: delayMinutes, stats: getAggregateStats(bridge, state) };
-        },
-
-        async skipTaskDelay(scopeName: unknown, repoScope: QueueRepoScope = {}) {
-            const scope = check(() => queueOpRequiredScope(scopeName));
-            if (repoScope.repoId) {
-                const mgr = await managerFor(repoScope.repoId);
-                mgr.skipTaskDelay(scope);
-                return { repoId: repoScope.repoId, scope, stats: mgr.getStats() };
-            }
-            for (const mgr of managers()) {mgr.skipTaskDelay(scope);}
-            return { scope, stats: getAggregateStats(bridge, state) };
-        },
-
-        async insertPauseMarker(request: QueuePauseMarkerInput = {}) {
-            const { afterIndex, durationHours: hours, scope } = check(() => queueOpPauseMarker(request));
-            const durationHours = hours as PauseDurationHours | undefined;
-            let mgr: TaskQueueManager | undefined;
-            if (request.repoId) {
-                mgr = await managerFor(request.repoId, false);
-            } else {
-                mgr = managers()[0];
-                if (!mgr) {throw new QueueOpError(400, 'No queue available — provide repoId');}
-            }
-            const markerId = mgr.insertPauseMarker(afterIndex, durationHours, scope);
-            process.stderr.write(`[Queue] pause-marker inserted markerId=${markerId} afterIndex=${afterIndex} repoId=${request.repoId || '-'}\n`);
-            return {
-                markerId,
-                afterIndex,
-                ...(durationHours !== undefined ? { durationHours } : {}),
-                ...(scope !== undefined ? { scope } : {}),
-            };
-        },
-
-        removePauseMarker(markerId: string) {
-            if (!managers().some(mgr => mgr.removePauseMarker(markerId))) {
-                throw new QueueOpError(404, 'Pause marker not found');
-            }
-            process.stderr.write(`[Queue] pause-marker removed markerId=${markerId}\n`);
-            return { removed: true, markerId };
-        },
-
         async forceFailRunning(error?: string) {
             const reason = queueOpFailReason(error);
             const tasks: QueuedTask[] = [];
@@ -348,58 +122,6 @@ export function createQueueOps(ctx: QueueRouteContext) {
             return { forceFailed: count, stats: getAggregateStats(bridge, state) };
         },
 
-        async clear(scope: QueueRepoScope = {}) {
-            let count = 0;
-            const targets = scope.repoId
-                ? [await getManagerByRepoIdentifier(scope.repoId, bridge, store)].filter((m): m is TaskQueueManager => !!m)
-                : managers();
-            for (const mgr of targets) {
-                count += mgr.getQueued().length;
-                mgr.clear();
-            }
-            return { cleared: count, stats: getAggregateStats(bridge, state) };
-        },
-
-        async clearHistory(scope: QueueRepoScope = {}): Promise<{ cleared: number | boolean }> {
-            const targets = scope.repoId
-                ? [await getManagerByRepoIdentifier(scope.repoId, bridge, store)].filter((m): m is TaskQueueManager => !!m)
-                : managers();
-            for (const mgr of targets) {mgr.clearHistory();}
-            if (!store) {return { cleared: true };}
-            const filter: ProcessFilter = { status: HISTORY_STATUSES };
-            if (scope.repoId) {filter.workspaceId = scope.repoId;}
-            return { cleared: await store.clearProcesses(filter) };
-        },
-
-        async deleteHistoryEntry(taskId: string) {
-            const mgr = managerOfTask(taskId);
-            const task = mgr?.getTask(taskId);
-            if (task) {
-                if (!(HISTORY_STATUSES as string[]).includes(task.status)) {
-                    throw new QueueOpError(409, 'Task is still running or queued; cannot delete');
-                }
-                mgr!.removeHistoryEntry(taskId);
-            }
-            let found = false;
-            if (store) {
-                for (const pid of [toQueueProcessId(taskId), taskId]) {
-                    try {
-                        if (!(await store.getProcess(pid))) {continue;}
-                        // Remove the whole spawned subtree, then the root, so no child points at a deleted parent.
-                        for (const id of await collectDescendantProcessIds(store, pid)) {await store.removeProcess(id);}
-                        await store.removeProcess(pid);
-                        found = true;
-                        break;
-                    } catch {
-                        // Non-fatal
-                    }
-                }
-            }
-            if (!found && !mgr) {throw new QueueOpError(404, 'History entry not found');}
-            process.stderr.write(`[Queue] history entry deleted taskId=${taskId}\n`);
-            return { deleted: true, taskId };
-        },
-
         async forceFail(taskId: string, error?: string) {
             const reason = queueOpFailReason(error);
             const mgr = managerOfTask(taskId);
@@ -410,56 +132,6 @@ export function createQueueOps(ctx: QueueRouteContext) {
             return { forceFailed: true, stats: getAggregateStats(bridge, state) };
         },
 
-        moveToTop(taskId: string) {
-            if (!(managerOfTask(taskId)?.moveToTop(taskId) ?? false)) {throw new QueueOpError(404, 'Task not found in queue');}
-            process.stderr.write(`[Queue] move-to-top task=${taskId}\n`);
-            return { moved: true, position: 1 };
-        },
-
-        moveUp(taskId: string) {
-            if (!(managerOfTask(taskId)?.moveUp(taskId) ?? false)) {throw new QueueOpError(404, 'Task not found or already at top');}
-            process.stderr.write(`[Queue] move-up task=${taskId}\n`);
-            return { moved: true, position: managerOfTask(taskId)?.getPosition(taskId) };
-        },
-
-        moveDown(taskId: string) {
-            if (!(managerOfTask(taskId)?.moveDown(taskId) ?? false)) {throw new QueueOpError(404, 'Task not found or already at bottom');}
-            process.stderr.write(`[Queue] move-down task=${taskId}\n`);
-            return { moved: true, position: managerOfTask(taskId)?.getPosition(taskId) };
-        },
-
-        moveToPosition(taskId: string, position: number) {
-            check(() => queueOpPosition(position));
-            if (!(managerOfTask(taskId)?.moveToPosition(taskId, position) ?? false)) {throw new QueueOpError(404, 'Task not found in queue');}
-            process.stderr.write(`[Queue] move-to-position task=${taskId} position=${position}\n`);
-            return { moved: true, position: managerOfTask(taskId)?.getPosition(taskId) };
-        },
-
-        freeze(taskId: string, options?: { durationHours?: number }) {
-            const durationHours = check(() => queueOpDurationHours(options?.durationHours)) as PauseDurationHours | undefined;
-            if (!(managerOfTask(taskId)?.freezeTask(taskId, durationHours) ?? false)) {throw new QueueOpError(404, 'Task not found in queue');}
-            process.stderr.write(`[Queue] freeze task=${taskId} durationHours=${durationHours ?? '-'}\n`);
-            return { frozen: true, task: managerOfTask(taskId)?.getTask(taskId) };
-        },
-
-        unfreeze(taskId: string) {
-            if (!(managerOfTask(taskId)?.unfreezeTask(taskId) ?? false)) {throw new QueueOpError(404, 'Task not found in queue or not frozen');}
-            process.stderr.write(`[Queue] unfreeze task=${taskId}\n`);
-            return { unfrozen: true, task: managerOfTask(taskId)?.getTask(taskId) };
-        },
-
-        admit(taskId: string) {
-            if (!(managerOfTask(taskId)?.admitTask(taskId) ?? false)) {throw new QueueOpError(404, 'Task not found in queue');}
-            process.stderr.write(`[Queue] admit task=${taskId}\n`);
-            return { admitted: true, task: managerOfTask(taskId)?.getTask(taskId) };
-        },
-
-        unadmit(taskId: string) {
-            if (!(managerOfTask(taskId)?.unadmitTask(taskId) ?? false)) {throw new QueueOpError(404, 'Task not found in queue or not admitted');}
-            process.stderr.write(`[Queue] unadmit task=${taskId}\n`);
-            return { unadmitted: true, task: managerOfTask(taskId)?.getTask(taskId) };
-        },
-
         /** A task the queue still tracks (queued, running or in its in-memory history), as list rows show it, plus its 0-based place among the queued items (pause markers included; -1 when not queued). */
         async task(taskId: string): Promise<{ row: Row; position: number } | undefined> {
             const mgr = managerOfTask(taskId);
@@ -468,41 +140,6 @@ export function createQueueOps(ctx: QueueRouteContext) {
             const row = await serializeReadTask(ctx, task, botControl());
             const queuedIndex = mgr.getQueueItems().findIndex(item => item.id === taskId && !('kind' in item));
             return { row, position: queuedIndex };
-        },
-
-        /** One task as GET /api/queue/:id answered: the tracked task in detail, else its stored process rebuilt (history). */
-        async detail(taskId: string): Promise<{ task: Row }> {
-            const task = managerOfTask(taskId)?.getTask(taskId);
-            if (task) {return { task: await serializeReadTask(ctx, task, botControl(), true) };}
-            if (store) {
-                const proc = await store.getProcess(toQueueProcessId(taskId)) ?? await store.getProcess(taskId);
-                if (proc) {
-                    const serialized = serializeTask(processToTaskDetail(proc) as QueuedTask);
-                    const control = projectBotControl(proc.metadata?.botControl, botControl());
-                    return { task: control ? { ...serialized, botControl: control } : serialized };
-                }
-            }
-            throw new QueueOpError(404, 'Task not found');
-        },
-
-        /** A queued task's externalized image attachments (data URLs); empty when it has none. */
-        async images(taskId: string): Promise<{ images: string[] }> {
-            const task = managerOfTask(taskId)?.getTask(taskId);
-            if (!task) {throw new QueueOpError(404, 'Task not found');}
-            const filePath = (task.payload as { imagesFilePath?: unknown })?.imagesFilePath;
-            if (typeof filePath !== 'string' || !filePath) {return { images: [] };}
-            try {
-                return { images: await ImageBlobStore.loadImages(filePath) };
-            } catch {
-                return { images: [] };
-            }
-        },
-
-        /** The prompt a tracked task will run with: plan/prompt file contents plus its prompt text. */
-        resolvedPrompt(taskId: string): Row {
-            const task = managerOfTask(taskId)?.getTask(taskId);
-            if (!task) {throw new QueueOpError(404, 'Task not found');}
-            return resolveTaskPrompt(taskId, task);
         },
 
         /** Cancels a queued or running task (the executor releases its slot and aborts the turn). */
@@ -520,7 +157,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
     return ops;
 }
 
-/** Queue reads and controls, the chat-creating enqueue, retry and summarize, and a queued chat's provider. */
+/** Those, adding a task, and a queued chat's provider. */
 export type QueueOps = ReturnType<typeof createQueueOps> & QueueEnqueueOps & QueueProviderOps & {
     /** What coc-server's queue calls need here. */
     front?: FrontQueue;

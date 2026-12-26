@@ -344,6 +344,30 @@ describe('a running server', () => {
         expect((await client.exchange(attached, 'slow')).error).toBeDefined();
     });
 
+    it('asks a document request again while the server gives up on it', async () => {
+        const { client, attached } = await ready();
+        expect(await client.request(attached, 'textDocument/hover', { key: 'modified', times: 2 })).toEqual({ asked: 3 });
+        // ServerCancelled too.
+        expect(await client.request(attached, 'textDocument/hover', { key: 'cancelled', times: 1, code: -32802 })).toEqual({ asked: 2 });
+        // Five times again at most, then the browser hears why.
+        expect((await client.exchange(attached, 'textDocument/hover', { key: 'stuck', times: 6 })).error).toMatchObject({ message: 'content modified' });
+        // A request that may change something is never sent twice.
+        expect((await client.exchange(attached, 'busy', { key: 'custom', times: 1 })).error).toMatchObject({ message: 'content modified' });
+    });
+
+    it('drops a request that is cancelled while it waits to be asked again', async () => {
+        const { client, attached } = await ready();
+        const id = 'request-waiting';
+        client.send({ type: 'lsp-request', attachmentId: attached.attachmentId, id, method: 'textDocument/hover', params: { key: 'waiting', times: 1 } });
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        client.send({ type: 'lsp-cancel', attachmentId: attached.attachmentId, id });
+        const answer = await client.next((m) => m.type === 'lsp-response' && m.id === id, 'the cancelled answer');
+        expect(answer.error).toMatchObject({ code: 'cancelled' });
+        // The waiting request was never sent again.
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        expect(await client.request(attached, 'textDocument/hover', { key: 'waiting', times: 1 })).toEqual({ asked: 2 });
+    });
+
     it('answers the questions a server asks its client', async () => {
         const { client, attached, root } = await ready(echoDefinition({ settings: { echo: { level: 'verbose' } } }));
         const ask = (method: string, params?: unknown): Promise<{ value: any; error: { code: number } | null }> =>

@@ -6,7 +6,6 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -245,8 +244,7 @@ fn replay(case: &Value, root: &Path) {
                 let script = format!(
                     "#!/bin/sh\nwhile read -r old new ref; do case \"$ref\" in {refs}) exit 1;; esac; done\n"
                 );
-                fs::write(&hook, script).unwrap();
-                fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+                coc_base::programs::write_program(&hook, script).unwrap();
             }
             None => {}
         }

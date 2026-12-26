@@ -18,7 +18,7 @@ use coc_server::services::automation_service::automation_id;
 use coc_server::stores::Stores;
 use serde_json::{json, Value};
 
-use common::{Answers, Front};
+use common::{Answers, Front, NodeAnswer};
 
 const CHANGED: &str = "/__coc_internal/v1/event/schedule-changed";
 
@@ -148,7 +148,9 @@ async fn nothing_is_left_to_node() {
     chats.open(dir.path().to_str().unwrap()).unwrap();
     trigger::ensure_table(&chats.get().unwrap()).unwrap();
     let stores = Stores { chats: Some(chats), ..Stores::default() };
-    let front = Front::start_with("AUTOMATION_SERVICE", stores, Answers::new(), None).await;
+    // Chat crons off: the chats' automations are known to be none at once.
+    let answers = Answers::from([("chat-timers-on", json!(false).into())]);
+    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
     open(&front, &dir).await;
     let (chat, ralph) = (automation_id("ws", "chat-cron:x"), automation_id("ws", "ralph:s"));
     let of_chat = json!({ "repoId": "ws", "chatId": "c", "automation": wanted() });
@@ -362,14 +364,8 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
         let automations = listed["automations"].as_array().unwrap_or_else(|| panic!("{listed}"));
         automations.iter().map(|one| one["name"].as_str().unwrap().to_owned()).collect()
     };
-    // The timers say when crons are on.
+    // Right after the start: the list waits until Node said crons are on.
     let all = json!({ "repoId": "ws", "includeChats": true });
-    for _ in 0..200 {
-        if call("ListAutomations", all.clone()).await != json!({}) {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
     let listed = names(call("ListAutomations", all).await);
     assert_eq!(listed, ["Look", "Go on", "Fix CI on pull request 7"]);
     let of_chat = names(call("ListAutomations", json!({ "chatId": "other" })).await);
@@ -431,6 +427,64 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
 }
 
 /// A chat, bound to pull request `pr` of origin `o` when there is one.
+/// A front over one cron and one watch, whose Node answers `chat-timers-on`
+/// with `on`.
+async fn timers_answering(on: NodeAnswer) -> (Front, tempfile::TempDir) {
+    let data = tempfile::tempdir().unwrap();
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let database = chats.get().unwrap();
+    cron::ensure_crons_table(&database).unwrap();
+    trigger::ensure_table(&database).unwrap();
+    cron::insert_cron(&database, &cron("c1")).unwrap();
+    trigger::insert(&database, &watch("t1")).unwrap();
+    let stores = Stores {
+        chat_timers: Some(ChatTimers::new(chats.clone(), None)),
+        pr_watches: Some(PrWatches::new(chats.clone(), None)),
+        chats: Some(chats),
+        ..Stores::default()
+    };
+    let answers = Answers::from([("chat-timers-on", on)]);
+    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
+    front.store("schedules/open", json!({ "dataDir": data.path().to_str().unwrap() })).await;
+    (front, data)
+}
+
+fn names_of(listed: &Value) -> Vec<&str> {
+    let automations = listed["automations"].as_array().unwrap_or_else(|| panic!("{listed}"));
+    automations.iter().map(|one| one["name"].as_str().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_list_before_node_said_whether_crons_are_on_waits_for_it() {
+    // Node's first answer is unreadable: coc-server asks again 5 s later.
+    let asked = std::sync::atomic::AtomicUsize::new(0);
+    let on = NodeAnswer::reply(move |_| {
+        let first = asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0;
+        if first {
+            "starting".to_owned()
+        } else {
+            json!({ "result": true }).to_string()
+        }
+    });
+    let (front, _data) = timers_answering(on).await;
+    let all = json!({ "repoId": "ws", "includeChats": true });
+    let started = std::time::Instant::now();
+    let listed = front.rpc("AutomationService/ListAutomations", all).await;
+    assert_eq!(names_of(&listed), ["Look", "Fix CI on pull request 7"]);
+    assert!(started.elapsed() >= std::time::Duration::from_secs(4), "{:?}", started.elapsed());
+}
+
+#[tokio::test]
+async fn crons_turned_off_leave_them_out_at_once() {
+    let (front, _data) = timers_answering(json!(false).into()).await;
+    let all = json!({ "repoId": "ws", "includeChats": true });
+    let started = std::time::Instant::now();
+    let listed = front.rpc("AutomationService/ListAutomations", all).await;
+    assert_eq!(names_of(&listed), ["Fix CI on pull request 7"]);
+    assert!(started.elapsed() < std::time::Duration::from_secs(4), "{:?}", started.elapsed());
+}
+
 fn chat(database: &Database, id: &str, workspace: &str, pr: Option<&str>) {
     let metadata = json!({ "type": "chat", "workspaceId": workspace });
     let mut rows = vec![format!(

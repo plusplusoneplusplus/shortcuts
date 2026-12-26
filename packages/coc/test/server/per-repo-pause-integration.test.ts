@@ -8,21 +8,19 @@
  * Uses patterns from integration.test.ts.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer as _createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { createExecutionServer as _createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 
 // Tracked wrapper: pushes every server into activeServers for afterEach cleanup
-let _activeServers: ExecutionServer[] = [];
-function setActiveServers(arr: ExecutionServer[]) { _activeServers = arr; }
+let _activeServers: RustServer[] = [];
+function setActiveServers(arr: RustServer[]) { _activeServers = arr; }
 async function createTrackedServer(...args: Parameters<typeof _createExecutionServer>) {
     const srv = await _createExecutionServer(...args);
     _activeServers.push(srv);
@@ -97,7 +95,7 @@ async function registerWorkspace(baseUrl: string, id: string, rootPath: string):
 
 describe('Per-Repo Pause Integration', () => {
     let tmpDir: string;
-    const activeServers: ExecutionServer[] = [];
+    const activeServers: RustServer[] = [];
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'per-repo-pause-'));

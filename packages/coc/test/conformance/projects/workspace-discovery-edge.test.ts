@@ -1,0 +1,224 @@
+/**
+ * Workspace Discovery Edge Cases Tests — Section 5
+ *
+ * Tests for GET /api/workspaces/discover covering edge cases:
+ * - Permission-denied subdirectories (skipped on Windows CI)
+ * - Symlinked directories
+ * - Deeply nested repos
+ * - Non-git directories excluded
+ * - Empty directory returns []
+ * - URL-encoded paths
+ * - Unicode characters in paths
+ * - Circular symlink handling
+ *
+ * Extends the basic discovery coverage in workspaces-discover.test.ts.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { rustFrontUnavailable } from '../targets';
+import { startFilesServer } from '../without-node';
+import { workspaceRequest } from '../../helpers/workspace-rpc-request';
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+let tmpDir: string;
+let dataDir: string;
+let server: Awaited<ReturnType<typeof startFilesServer>>;
+
+function makeGitDir(parentDir: string, name: string): string {
+    const dir = path.join(parentDir, name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    return dir;
+}
+
+function makePlainDir(parentDir: string, name: string): string {
+    const dir = path.join(parentDir, name);
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+}
+
+async function get(urlPath: string): Promise<{ status: number; body: any }> {
+    const r = await workspaceRequest(`${server.url}${urlPath}`);
+    return { status: r.status, body: JSON.parse(r.body) };
+}
+
+// ── Setup / Teardown ──────────────────────────────────────────────────────────
+
+beforeEach(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-disc-edge-'));
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-disc-edge-data-'));
+    server = await startFilesServer(dataDir);
+});
+
+afterEach(async () => {
+    await server?.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+// ── Tests ──────────────────────────────────────────────────────────────────────
+
+describe.skipIf(rustFrontUnavailable())('GET /api/workspaces/discover — edge cases', { timeout: 30_000 }, () => {
+
+    it('excludes non-git directories from results', async () => {
+        makeGitDir(tmpDir, 'valid-git-repo');
+        makePlainDir(tmpDir, 'not-a-git-repo');
+
+        const { status, body } = await get(
+            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
+        );
+        expect(status).toBe(200);
+        const names = body.repos.map((r: any) => r.name);
+        expect(names).toContain('valid-git-repo');
+        expect(names).not.toContain('not-a-git-repo');
+    });
+
+    it('handles path with URL-encoded spaces (%20) → decoded and scanned correctly', async () => {
+        // Create a dir whose name contains a space
+        const spacedDir = path.join(os.tmpdir(), `ws-disc-spaced ${Date.now()}`);
+        fs.mkdirSync(spacedDir, { recursive: true });
+        try {
+            makeGitDir(spacedDir, 'repo-in-spaced-dir');
+
+            const encodedPath = encodeURIComponent(spacedDir);
+            const { status, body } = await get(
+                `/api/workspaces/discover?path=${encodedPath}`,
+            );
+            expect(status).toBe(200);
+            expect(body.repos.length).toBeGreaterThanOrEqual(1);
+            expect(body.repos.some((r: any) => r.name === 'repo-in-spaced-dir')).toBe(true);
+        } finally {
+            fs.rmSync(spacedDir, { recursive: true, force: true });
+        }
+    });
+
+    it('handles path with Unicode characters → scanned correctly', async () => {
+        // Create a dir with a Unicode segment in it
+        const unicodeDir = path.join(os.tmpdir(), `ws-disc-unicode-日本語-${Date.now()}`);
+        fs.mkdirSync(unicodeDir, { recursive: true });
+        try {
+            makeGitDir(unicodeDir, 'unicode-repo');
+
+            const { status, body } = await get(
+                `/api/workspaces/discover?path=${encodeURIComponent(unicodeDir)}`,
+            );
+            expect(status).toBe(200);
+            expect(body.repos.some((r: any) => r.name === 'unicode-repo')).toBe(true);
+        } finally {
+            fs.rmSync(unicodeDir, { recursive: true, force: true });
+        }
+    });
+
+    it('symlinked directory → either followed or skipped (no crash, returns valid response)', async () => {
+        // Skip on platforms that don't support symlinks (some Windows setups)
+        let canSymlink = true;
+        const realDir = makeGitDir(tmpDir, 'real-repo');
+        const linkPath = path.join(tmpDir, 'symlink-to-repo');
+        try {
+            fs.symlinkSync(realDir, linkPath, 'dir');
+        } catch {
+            canSymlink = false;
+        }
+
+        if (!canSymlink) {
+            // Symlinks not supported — just verify basic discovery still works
+            const { status } = await get(
+                `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
+            );
+            expect(status).toBe(200);
+            return;
+        }
+
+        const { status, body } = await get(
+            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
+        );
+        // Must not return 500; must be a valid response
+        expect(status).toBe(200);
+        expect(Array.isArray(body.repos)).toBe(true);
+        // real-repo must appear
+        expect(body.repos.some((r: any) => r.name === 'real-repo')).toBe(true);
+    });
+
+    it('deeply nested repo (4 levels deep) → found if within discovery depth', async () => {
+        // Create 4-level nested structure
+        const deep = path.join(tmpDir, 'level1', 'level2', 'level3', 'level4');
+        fs.mkdirSync(deep, { recursive: true });
+        fs.mkdirSync(path.join(deep, '.git'), { recursive: true });
+
+        const { status, body } = await get(
+            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
+        );
+        expect(status).toBe(200);
+        // Discovery may or may not find deeply nested repos depending on depth limit
+        // The key requirement: must not return 500
+        expect(status).not.toBe(500);
+    });
+
+    it('permission-denied subdirectory → skips that dir, continues scanning (non-Windows)', async () => {
+        if (process.platform === 'win32') {
+            // Permission-deny via chmod is not reliable on Windows
+            return;
+        }
+
+        makeGitDir(tmpDir, 'accessible-repo');
+        const deniedDir = makePlainDir(tmpDir, 'denied-dir');
+
+        let chmodWorked = false;
+        try {
+            fs.chmodSync(deniedDir, 0o000);
+            chmodWorked = true;
+        } catch {
+            // chmod not available
+        }
+
+        try {
+            const { status, body } = await get(
+                `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
+            );
+            expect(status).toBe(200);
+            // Should still find accessible-repo
+            expect(body.repos.some((r: any) => r.name === 'accessible-repo')).toBe(true);
+        } finally {
+            if (chmodWorked) {
+                try { fs.chmodSync(deniedDir, 0o755); } catch { /* ignore */ }
+            }
+        }
+    });
+
+    it('circular symlinks → does not loop infinitely (returns within timeout)', async () => {
+        if (process.platform === 'win32') {
+            // Circular symlinks are harder to set up on Windows without elevation
+            return;
+        }
+
+        const dirA = path.join(tmpDir, 'dir-a');
+        const dirB = path.join(tmpDir, 'dir-b');
+        fs.mkdirSync(dirA, { recursive: true });
+        fs.mkdirSync(dirB, { recursive: true });
+
+        let circularCreated = false;
+        try {
+            fs.symlinkSync(dirA, path.join(dirB, 'link-to-a'), 'dir');
+            fs.symlinkSync(dirB, path.join(dirA, 'link-to-b'), 'dir');
+            circularCreated = true;
+        } catch {
+            // Symlinks not supported
+        }
+
+        if (!circularCreated) {
+            return;
+        }
+
+        // Also add a real git repo so we have something to return
+        makeGitDir(tmpDir, 'real-git');
+
+        // Must complete without hanging (vitest timeout will catch infinite loops)
+        const { status } = await get(
+            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
+        );
+        expect(status).not.toBe(500);
+    });
+});

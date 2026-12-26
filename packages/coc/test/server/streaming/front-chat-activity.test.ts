@@ -1,17 +1,8 @@
-/**
- * What coc-server's chat activity gets from this server, and that Rust turns
- * each event into the same activity: `watch_chat.rs` replays the same fixture.
- */
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+/** What coc-server's chat activity gets from this server. */
 import { describe, expect, it, vi } from 'vitest';
 import type { LiveStreamingTurn, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
 import { chatActivityFrontRegistration } from '../../../src/server/streaming/front-chat-activity';
-import { streamChatActivity } from '../../../src/server/streaming/sse-handler';
-import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
-
-const FIXTURE = path.join(__dirname, '../../../../coc-native/rust/server/tests/fixtures/chat-activity.json');
-interface Sent { kind: string; data: unknown }
+import { createMockProcessStore } from '../../helpers/mock-process-store';
 
 function listeningStore() {
     const store = createMockProcessStore();
@@ -24,25 +15,6 @@ function listeningStore() {
 }
 
 describe('chat activity for coc-server', () => {
-    it('every event becomes the activity recorded for Rust', async () => {
-        const golden = JSON.parse(fs.readFileSync(FIXTURE, 'utf-8')) as { event: ProcessOutputEvent; sent: Sent[] }[];
-        const { store, emit } = listeningStore();
-        store.processes.set('chat', createProcessFixture({ id: 'chat', status: 'running', conversationTurns: [] }));
-        let sent: Sent[] = [];
-        let close = () => {};
-        await streamChatActivity('chat', {}, { store }, {
-            send: (kind, data) => { sent.push({ kind, data }); }, end: () => {}, onClose: cleanup => { close = cleanup; },
-        });
-        const recorded = golden.map(({ event }) => {
-            sent = [];
-            emit(event);
-            return { event, sent };
-        });
-        close();
-        // As text: the order of the fields counts.
-        expect(recorded.map(line => JSON.stringify(line))).toEqual(golden.map(line => JSON.stringify(line)));
-    });
-
     function open(body: Record<string, unknown>, flush?: () => Promise<void>) {
         const { store, listeners, emit } = listeningStore();
         let live: LiveStreamingTurn | undefined = { content: 'So far', timeline: [] };

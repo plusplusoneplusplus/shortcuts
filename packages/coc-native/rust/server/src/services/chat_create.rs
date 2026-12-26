@@ -1,7 +1,5 @@
 //! `CreateChat`, for `chat_queue`: a new chat is a task put in its repo's
-//! queue. The rules are those of coc's `server/rpc/chat-service.ts` and
-//! `server/routes/queue-enqueue.ts`; the ones of the task itself are in core
-//! `queue_ops::create`, and those of a restart or a summary in
+//! queue. The rules of the task itself are in core `queue_ops::create`, and those of a restart or a summary in
 //! `queue_ops::restart`.
 //!
 //! Node answers what only it knows of the chat's settings (`queue-new-chat`)
@@ -12,7 +10,8 @@
 //! chat apps' requests go through the router in Node, and here through
 //! [`crate::queue_place`].
 //!
-//! Left to Node: dreams whose provider is chosen from the live quotas.
+//! Node prepares a dream whose provider is chosen from the live quotas, or
+//! that names an effort tier (`queue-new-dream`).
 
 use std::sync::Arc;
 
@@ -51,6 +50,7 @@ use crate::rpc::{query_and_wait, send_event, slow_query, RpcError, Upstream};
 
 /// The limits on files sent with one message.
 const MAX_ATTACHMENTS: usize = 10;
+const CREATING: &str = "creating the chat";
 pub(super) const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 const TITLE_LENGTH: usize = 80;
 const PREVIEW_LENGTH: usize = 200;
@@ -65,6 +65,14 @@ struct NewChat {
     tiers: Value,
     /// The provider's models; null when not asked for or not to be had.
     models: Value,
+}
+
+/// What Node's `queue-new-dream` answers: the task, or what is wrong with it.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Prepared {
+    Task(String),
+    Refused(String),
 }
 
 /// What Node's `queue-add` answers: the task's id, or why its queue refused it.
@@ -501,18 +509,11 @@ impl ChatQueue {
         let mut task = parse_task(&spec, &clock, &chain).map_err(invalid)?;
         drop(spec);
         if text(&task.prop("payload"), "kind") == DREAM_RUN {
-            if task.prop("config").prop("effortTier").truthy() {
-                return Err(Answer::Decline);
-            }
-            let settings = self.settings(&task).await?;
-            let default = &settings.default_provider;
-            // CoC picks its provider from the live quotas, which Node knows.
-            prepare_dream(&mut task, default, settings.auto_routing)
-                .map_err(|_| Answer::Decline)?;
+            let mut task = self.new_dream(task).await?;
             if let Some(id) = id {
                 task.set("id", Js::str(id));
             }
-            let task = task.stringify().ok_or_else(|| failed("creating the chat", "its task is empty"))?;
+            let task = task.stringify().ok_or_else(|| failed(CREATING, "its task is empty"))?;
             return self.queue_new(task).await;
         }
         if let Some(id) = id {
@@ -524,10 +525,34 @@ impl ChatQueue {
             let mut payload = task.prop("payload");
             save_attachments(&mut payload, &std::env::temp_dir()).map_err(invalid)?;
             task.set("payload", payload);
-            task.stringify().ok_or_else(|| failed("creating the chat", "its task is empty"))
+            task.stringify().ok_or_else(|| failed(CREATING, "its task is empty"))
         })
         .await?;
         self.queue_new(task).await
+    }
+
+    /// The task of a dream with its provider and model.
+    async fn new_dream(&self, mut task: Js) -> Read<Js> {
+        let settings = self.settings(&task).await?;
+        let payload = task.prop("payload");
+        let auto = settings.auto_routing
+            || payload.prop("context").prop("autoProviderRouting").prop("requested").truthy();
+        let picked = auto && provider(&payload.prop("provider")).is_none();
+        if !picked && !task.prop("config").prop("effortTier").truthy() {
+            prepare_dream(&mut task, &settings.default_provider, false).map_err(invalid)?;
+            return Ok(task);
+        }
+        let text = task.stringify().ok_or_else(|| failed(CREATING, "its task is empty"))?;
+        let answer = slow_query(&self.reads.node, "queue-new-dream", &json!({ "task": text }))
+            .await
+            .map_err(|error| node_query_failed("asking Node for a dream's provider", error))?;
+        match serde_json::from_value(answer) {
+            Ok(Prepared::Task(task)) => {
+                Js::parse(&task).ok_or_else(|| failed(CREATING, "Node's task is not JSON"))
+            }
+            Ok(Prepared::Refused(why)) => Err(invalid(why)),
+            Err(error) => Err(failed(CREATING, error)),
+        }
     }
 
     /// Queue a new task, given as JSON text for the order of its keys.

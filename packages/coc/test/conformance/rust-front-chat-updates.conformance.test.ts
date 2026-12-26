@@ -23,6 +23,8 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
     let folder: string;
     let page: WebSocket;
     const events: Loose[] = [];
+    /** Every message of the page, in the order it came, for a failure's report. */
+    const heardInOrder: string[] = [];
     let twins = 0;
     let marker: string;
     let marks = 0;
@@ -36,7 +38,10 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
         folder = new ChatLayout(store.getDatabase()).createFolder(project, { name: 'F' }).id;
         marker = await addChat(store, 'marker', project, ended);
         page = new WebSocket(`${front.url.replace('http', 'ws')}/ws`);
-        page.on('message', data => { events.push(JSON.parse(String(data)) as Loose); });
+        page.on('message', data => {
+            events.push(JSON.parse(String(data)) as Loose);
+            heardInOrder.push(String(data));
+        });
         await new Promise((resolve, reject) => { page.once('open', resolve); page.once('error', reject); });
     }, 180_000);
     afterAll(async () => {
@@ -59,10 +64,12 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
     /** Make the changes to a chat with coc-server and to its twin with Node. */
     async function same(chat: Loose, changes: { method?: ChatMethod; request: (id: string) => object }[], byFront = true): Promise<Loose> {
         const seen: unknown[] = [];
+        const told: string[] = [];
         for (const node of [false, true]) {
             const id = await addChat(store, `twin-${++twins}`, project, chat);
             const answers = [];
             const pages: Loose[] = [];
+            const from = heardInOrder.length;
             for (const { method = 'updateChat', request } of changes) {
                 events.length = 0;
                 const answer = await oneAnswer(front.url, method, request(id), node);
@@ -72,10 +79,15 @@ describe.skipIf(why !== undefined)(`Rust front chat changes${why ? ` [skipped: $
                 // Node may tell of one request in steps; coc-server tells of the result.
                 pages.push(...events.filter(event => JSON.stringify(event).includes(id)).slice(-1));
             }
+            // Anything the page hears of the chat after the last mark came late.
+            await heard();
+            told.push(`run ${told.length + 1}:`, ...heardInOrder.slice(from).filter(text => text.includes(id) || text.includes(marker)));
             const record = await store.getProcess(id);
             seen.push(plain({ answers, record, seen: store.getSeenMap(project)[id], pages }, id));
         }
-        expect(seen[0]).toEqual(seen[1]);
+        // On a difference: what the page heard of the twins and the marks, in order, and what coc-server said of its events.
+        const said = front.log().split('\n').filter(line => /did not take the event|page updates/.test(line));
+        expect(seen[0], [...told, ...said].join('\n')).toEqual(seen[1]);
         return seen[0] as Loose;
     }
     const change = (updateMask: string, fields: Loose = {}) => ({ request: (id: string) => ({ chat: { id, ...fields }, updateMask }) });

@@ -372,7 +372,7 @@ impl BoundHost<'_> {
 
     fn sandboxes(&self, sandboxes: &Sandboxes) -> Result<Reads, ToolError> {
         let tools = self.host.tools;
-        Ok(Reads::new(tools.0.chats.clone(), tools.node()?.clone(), Some(sandboxes.clone())))
+        Ok(Reads::new(tools.0.chats.clone(), tools.node()?.clone(), sandboxes.clone()))
     }
 
     /// Checks out one more repo in the sandbox the chat runs in.

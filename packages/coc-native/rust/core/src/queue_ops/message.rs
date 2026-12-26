@@ -190,10 +190,15 @@ pub fn mode_notice(chat: &Js, mode: &str, previous: &str) -> Option<String> {
     };
     let metadata = chat.prop("metadata");
     let kept = ["compaction", "orchestrator"].map(|key| (key, metadata.prop(key)));
+    // The agent of a turn that runs may not have told its session yet.
+    let session = match chat.prop("status") == Js::str("running") {
+        true => Js::Bool(true),
+        false => chat.prop("sdkSessionId"),
+    };
     let process = Js::obj(vec![
         ("conversationTurns", turns),
         ("metadata", Js::obj(kept.into())),
-        ("sdkSessionId", chat.prop("sdkSessionId")),
+        ("sdkSessionId", session),
     ]);
     let input = Js::obj(vec![
         ("mode", Js::str(mode)),
@@ -409,8 +414,22 @@ mod tests {
             prepared(chat, r#"{"content":"Hi"}"#).unwrap().prop("displayContent").js_string()
         };
         assert_eq!(shown(&chat("")), "Hi");
+        let starting = |status: &str, extra: &str| {
+            let chat = chat(extra).replace(r#""sdkSessionId":"s","#, "");
+            chat.replace(r#""status":"completed""#, &format!(r#""status":"{status}""#))
+        };
         let compaction = r#"{"type":"compaction","compaction":{"phase":"completed"}}"#;
         assert_eq!(shown(&chat(compaction)), format!("{rules}\n\nHi"));
+
+        let again = format!("{rules}\n\nHi");
+        assert_eq!(shown(&starting("running", "")), "Hi", "its agent has them, but no session yet");
+        assert_eq!(shown(&starting("failed", "")), again, "the next agent does not have them");
+        assert_eq!(shown(&starting("running", compaction)), again, "it lost them");
+        let never = CHAT.replace("completed", "running");
+        assert_eq!(shown(&never), again, "nobody told them yet");
+        let switched = prepared(&starting("running", ""), r#"{"content":"Hi","mode":"autopilot"}"#);
+        let switched = switched.unwrap().prop("displayContent").js_string();
+        assert!(switched.starts_with("<coc-chat-mode>") && switched != again, "{switched}");
     }
 
     #[test]

@@ -1,6 +1,6 @@
 /**
  * A Claude chat turn must look the same to the executor whoever runs it: the
- * Node server (default), or coc-server with COC_TURN_OWNER_CLAUDE=server,
+ * Node server, or coc-server with COC_TURN_OWNER_CLAUDE=server,
  * which runs the whole turn: the Claude Code CLI process, its frames, the
  * timers, Stop, steering and the live session of a pinned chat. The same
  * scripted turns (`fixtures/claude-remote/fake-claude.cjs`) run through two

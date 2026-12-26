@@ -226,8 +226,6 @@ async fn the_old_token_is_imported_on_request_only() {
 #[cfg(unix)]
 #[tokio::test]
 async fn the_github_cli_sign_ins_are_copied_with_the_tokens_it_gives() {
-    use std::os::unix::fs::PermissionsExt;
-
     let fixture = Fixture::new();
     let tools = fixture.path().join("tools");
     std::fs::create_dir(&tools).unwrap();
@@ -240,8 +238,7 @@ case "$*" in
   *) exit 1 ;;
 esac
 "#;
-    std::fs::write(tools.join("gh"), gh).unwrap();
-    std::fs::set_permissions(tools.join("gh"), PermissionsExt::from_mode(0o755)).unwrap();
+    coc_base::programs::write_program(&tools.join("gh"), gh).unwrap();
     let hosts = "github.com:\n  users:\n    me: {}\n    work: {}\n    old: {}\n    gone: {}\n";
     std::fs::write(tools.join("hosts.yml"), hosts).unwrap();
     // Only this test reads them.

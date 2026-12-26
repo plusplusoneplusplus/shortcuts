@@ -24,7 +24,7 @@ class TestExecutor extends BaseExecutor {
         return this.flushConversationTurn(processId, streaming);
     }
 
-    appendFinal(processId: string, content: string): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined> {
+    appendFinal(processId: string, content: string): Promise<{ turn: ConversationTurn } | undefined> {
         return this.appendFinalConversationTurn(
             processId,
             (turnIndex) => ({

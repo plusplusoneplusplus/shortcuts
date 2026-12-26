@@ -308,6 +308,8 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
     };
     const siblings = selected ? cards.find(c => c.group?.some(g => sameArtifact(g, selected)))?.group : undefined;
     const siblingIndex = siblings && selected ? siblings.findIndex(g => sameArtifact(g, selected)) : -1;
+    const viewerName = selected?.artifact.name || tr('projects.untitled');
+    const viewerSubtitle = selected ? selected.thread?.title || [selected.source.name, selected.source.serverLabel].filter(Boolean).join(' · ') : '';
     const selectedRemote = !!selected && (!!selected.source.baseUrl || !!parseRemoteCloneKey(selected.source.selectionId));
 
     return (
@@ -363,30 +365,35 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
             </div>
             {selected && (
                 <div className="flex min-w-0 flex-1 flex-col" data-testid="projects-artifacts-viewer">
-                    <div className="flex h-10 flex-none items-center gap-2 border-b border-[#e0e0e0] px-3 text-[12.5px] dark:border-[#2b2b2b]">
+                    <div className="flex h-10 flex-none items-center gap-2 border-b border-[#e0e0e0] px-3 text-[12.5px] max-md:h-14 max-md:px-1 dark:border-[#2b2b2b]" data-testid="projects-artifacts-viewer-bar">
                         <button type="button" onClick={() => select(null)} aria-label={tr('projects.backToArtifacts')} data-testid="projects-artifacts-back"
-                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
-                        <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
-                        <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
-                        <span className="flex-1" />
+                            className="flex-none rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
+                        {/* On a phone the bar names the artifact (with its chat or source small beneath); wide keeps the source's name. */}
+                        <span className="flex min-w-0 flex-1 flex-col md:hidden" data-testid="projects-artifacts-viewer-name">
+                            <span className="truncate text-[14px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]" title={viewerName}>{viewerName}</span>
+                            <span className="truncate text-[11px] text-[#8a8a8a]">{viewerSubtitle}</span>
+                        </span>
+                        <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0] max-md:hidden">{selected.source.name}</span>
+                        <span className="contents max-md:hidden"><ServerName source={selected.source} testId="projects-artifacts-viewer-server" /></span>
+                        <span className="flex-1 max-md:hidden" />
                         {siblings && siblingIndex >= 0 && (
                             <span className="flex flex-none items-center gap-1 text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-artifacts-siblings">
                                 <button type="button" disabled={siblingIndex === 0} onClick={() => select(siblings[siblingIndex - 1])} aria-label={tr('projects.previousImage')} data-testid="projects-artifacts-prev"
-                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">‹</button>
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
                                 <span>{siblingIndex + 1} / {siblings.length}</span>
                                 <button type="button" disabled={siblingIndex === siblings.length - 1} onClick={() => select(siblings[siblingIndex + 1])} aria-label={tr('projects.nextImage')} data-testid="projects-artifacts-next"
-                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">›</button>
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">›</button>
                             </span>
                         )}
                         {selected.artifact.document?.chatId && (
                             <a href={selected.thread?.hash ?? chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
-                                className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">{tr('projects.openChat')}</a>
+                                className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center max-md:px-2">{tr('projects.openChat')}</a>
                         )}
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">
                         {/* A remote artifact is read from its own server; a local one stays on this page's origin. */}
                         <CanvasPanel key={`${selected.source.selectionId}|${artifactIdOf(selected.artifact)}`} workspaceId={selected.source.workspaceId}
-                            routingRef={selectedRemote ? selected.source.selectionId : null} canvasId={artifactIdOf(selected.artifact)} liveEvent={null} />
+                            routingRef={selectedRemote ? selected.source.selectionId : null} canvasId={artifactIdOf(selected.artifact)} liveEvent={null} hostShowsTitleWhenNarrow />
                     </div>
                 </div>
             )}

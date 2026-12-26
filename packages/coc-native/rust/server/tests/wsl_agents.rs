@@ -76,8 +76,7 @@ macro_rules! distro {
 
 fn script(path: &Path, text: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    coc_base::programs::write_program(path, text).unwrap();
 }
 
 struct Distro {

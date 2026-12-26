@@ -30,8 +30,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
@@ -104,7 +103,7 @@ function makeGlobalScriptTask(displayName: string) {
 describe('Queue Persistence Across Server Restart', () => {
     let dataDir: string;
     let dbPath: string;
-    const activeServers: ExecutionServer[] = [];
+    const activeServers: RustServer[] = [];
     const activeStores: SqliteProcessStore[] = [];
 
     beforeEach(() => {
@@ -153,7 +152,7 @@ describe('Queue Persistence Across Server Restart', () => {
         store2.close();
     });
 
-    it('restored tasks start only after the restarted server is ready', async () => {
+    it('restored tasks start once the queue of the restarted server goes on', async () => {
         const store1 = new SqliteProcessStore({ dbPath });
         activeStores.push(store1);
         const server1 = await createExecutionServer({
@@ -174,6 +173,7 @@ describe('Queue Persistence Across Server Restart', () => {
         activeStores.push(store2);
         const server2 = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir, store: store2 });
         activeServers.push(server2);
+        await post(`${server2.url}/api/queue/resume`, {});
 
         await vi.waitFor(() => {
             const row = store2.getDatabase().prepare(

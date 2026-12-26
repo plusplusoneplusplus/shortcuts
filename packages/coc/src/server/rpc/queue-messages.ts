@@ -1,13 +1,12 @@
 /**
- * Queue row <-> message converters: the queue task rows the task store
- * writes, and the queue ops' stats, to and from the queue.proto messages.
- * Used by ChatService's queue RPCs, `coc queue` and the queue test helpers.
+ * The queue task rows and the queue's stats, as `coc queue` prints them, from the queue.proto messages,
+ * and a row as the QueueTask of a new chat.
  */
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
-    PauseMarkerSchema, QueueItemSchema, QueueStatsSchema, QueueTaskSchema, RepoGateSchema, RepoQueueSchema, scopeName, scopeOf,
-    type PauseMarker, type QueueItem, type QueueStats, type QueueTask, type RepoQueue,
+    QueueTaskSchema, scopeName,
+    type PauseMarker, type QueueItem, type QueueStats, type QueueTask,
 } from '@plusplusoneplusplus/coc-api';
 
 type Row = Record<string, unknown>;
@@ -43,16 +42,6 @@ export function queueTaskRow(task: QueueTask): Row {
     return { ...details, id: task.id };
 }
 
-function pauseMarkerFromRow(row: Row): PauseMarker {
-    return create(PauseMarkerSchema, {
-        id: str(row.id),
-        createdAt: tsOf(row.createdAt),
-        durationHours: num(row.durationHours) ?? 0,
-        scope: scopeOf(row.scope),
-        afterIndex: -1,
-    });
-}
-
 function pauseMarkerRow(marker: PauseMarker): Row {
     const scope = scopeName(marker.scope);
     return {
@@ -64,51 +53,10 @@ function pauseMarkerRow(marker: PauseMarker): Row {
     };
 }
 
-export function queueItemFromRow(row: Row, position: number): QueueItem {
-    return row.kind === 'pause-marker'
-        ? create(QueueItemSchema, { kind: { case: 'pauseMarker', value: pauseMarkerFromRow(row) } })
-        : create(QueueItemSchema, { kind: { case: 'task', value: queueTaskFromRow(row, position) } });
-}
-
 export function queueItemRow(item: QueueItem): Row | undefined {
     if (item.kind.case === 'task') {return queueTaskRow(item.kind.value);}
     if (item.kind.case === 'pauseMarker') {return pauseMarkerRow(item.kind.value);}
     return undefined;
-}
-
-/** The queue ops' stats object as QueueStats. */
-export function queueStatsFromRest(stats: Row | undefined): QueueStats {
-    const s = stats ?? {};
-    const gate = s.repoGate as Row | undefined;
-    return create(QueueStatsSchema, {
-        queued: num(s.queued) ?? 0,
-        running: num(s.running) ?? 0,
-        completed: num(s.completed) ?? 0,
-        failed: num(s.failed) ?? 0,
-        cancelled: num(s.cancelled) ?? 0,
-        total: num(s.total) ?? 0,
-        paused: s.isPaused === true,
-        pausedUntil: tsOf(s.pausedUntil),
-        draining: s.isDraining === true,
-        pausedRepos: Array.isArray(s.pausedRepos) ? s.pausedRepos.map(String) : [],
-        autopilotPaused: s.isAutopilotPaused === true,
-        autopilotPausedUntil: tsOf(s.autopilotPausedUntil),
-        pauseReason: s.pauseReason && typeof s.pauseReason === 'object' ? jsonClean(s.pauseReason) : undefined,
-        pauseSource: str(s.pauseSource),
-        autopilotPauseSource: str(s.autopilotPauseSource),
-        taskDelayMinutes: num(s.taskDelayMinutes) ?? 0,
-        taskDelayUntil: tsOf(s.taskDelayUntil),
-        autopilotTaskDelayMinutes: num(s.autopilotTaskDelayMinutes) ?? 0,
-        autopilotTaskDelayUntil: tsOf(s.autopilotTaskDelayUntil),
-        repoGate: gate ? create(RepoGateSchema, {
-            chainId: str(gate.chainId),
-            implementTaskId: str(gate.implementTaskId),
-            submissionStatus: str(gate.submissionStatus),
-            prUrl: str(gate.prUrl),
-            prNumber: num(gate.prNumber) ?? 0,
-            reason: str(gate.reason),
-        }) : undefined,
-    });
 }
 
 /** QueueStats as the queue ops' stats object (`coc queue` prints it). */
@@ -149,9 +97,3 @@ export function queueStatsRest(stats: QueueStats | undefined): Row {
     };
 }
 
-export function repoQueueFromRow(row: Row): RepoQueue {
-    return create(RepoQueueSchema, {
-        repoId: str(row.repoId), rootPath: str(row.rootPath), paused: row.isPaused === true,
-        queuedCount: num(row.queuedCount) ?? 0, runningCount: num(row.runningCount) ?? 0,
-    });
-}

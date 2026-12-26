@@ -52,7 +52,7 @@ export function defaultsInRust(): Record<string, string> {
 }
 
 /** What the parts need that only coc-server has: it refuses to start with one of these at Node. */
-const NEEDED = ['SQLITE', 'SETTINGS', 'QUEUE', 'CHAT_TIMERS', 'AGENT_CATALOG'].map(store => `COC_STORE_OWNER_${store}`);
+const NEEDED = ['SQLITE', 'SETTINGS', 'QUEUE', 'CHAT_TIMERS', 'AGENT_CATALOG', 'SANDBOXES', 'PEER_CHANNEL'].map(store => `COC_STORE_OWNER_${store}`);
 
 /** Those defaults, all at Node that can be: for a coc-server that must own only what a test names. */
 export function defaultsInNode(): Record<string, string> {

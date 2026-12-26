@@ -8,17 +8,17 @@
  * coverage matching the pattern in process-history-handler.test.ts.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { SqliteProcessStore, SqliteQueueStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
 import { Code } from '@connectrpc/connect';
 import { ChatService, ChatView, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 
@@ -74,7 +74,7 @@ function post(url: string, data: unknown) {
 // ============================================================================
 
 describe('Workspace History Delete API', () => {
-    let server: ExecutionServer;
+    let server: RustServer;
     let baseUrl: string;
     let tmpDir: string;
     let store: SqliteProcessStore;
@@ -91,7 +91,7 @@ describe('Workspace History Delete API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-hist-del-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
 
         await store.registerWorkspace({
             id: wsId,
@@ -99,14 +99,14 @@ describe('Workspace History Delete API', () => {
             rootPath: '/tmp/test-repo',
         });
 
-        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store, configPath: path.join(tmpDir, 'config.yaml'), fileConfig: {} });
+        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
         baseUrl = server.url;
     });
 
     afterEach(async () => {
         await server.close();
         store.close();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        safeRmSync(tmpDir);
     });
 
     async function addProcess(
@@ -233,66 +233,52 @@ describe('Workspace History Delete API', () => {
         expect(historyAfter.some((t: any) => t.id === taskId)).toBe(false);
     });
 
+    /** Starts the server again with these tasks in its database, and its queue paused. */
+    async function restartWith(tasks: Record<string, unknown>[] = []): Promise<SqliteQueueStore> {
+        await server.close();
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
+        const db = store.getDatabase();
+        db.exec('CREATE TABLE IF NOT EXISTS queue_repo_paths (repo_id TEXT PRIMARY KEY, root_path TEXT NOT NULL)');
+        db.prepare('INSERT OR REPLACE INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)').run('global-workspace-00', tmpDir);
+        const queue = new SqliteQueueStore(db);
+        queue.setQueueControlState('global-workspace-00', { queuePaused: true, autopilotPaused: false });
+        for (const task of tasks) {
+            queue.upsertQueueTask({
+                type: 'chat', priority: 'normal', createdAt: Date.now(), repoId: 'global-workspace-00',
+                payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' }, config: {}, ...task,
+            } as never);
+        }
+        server = await createExecutionServer({ dataDir: tmpDir, store, queue: { autoStart: false } });
+        baseUrl = server.url;
+        return queue;
+    }
+
     it('deletes a chat and its persisted queue rows without touching another chat, including after restart', async () => {
-        await post(`${baseUrl}/api/queue/pause`, {});
-        const enqueueSpy = vi.spyOn(TaskQueueManager.prototype, 'enqueue');
-        const enqueue = async (displayName: string, complete = false) => {
+        const queue = await restartWith();
+        const cancelled = async (displayName: string) => {
             const res = await post(`${baseUrl}/api/queue`, {
-                type: 'chat', priority: 'normal',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' },
-                config: {}, displayName,
+                type: 'chat', priority: 'normal', payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' }, config: {}, displayName,
             });
-            expect(res.status).toBe(201);
             const id = JSON.parse(res.body).task.id as string;
-            if (complete) {
-                const manager = enqueueSpy.mock.instances.at(-1)!;
-                expect(manager.markStarted(id)).toBeDefined();
-                expect(manager.markCompleted(id)).toBeDefined();
-            } else {
-                expect((await request(`${baseUrl}/api/queue/${id}`, { method: 'DELETE' })).status).toBe(200);
-            }
+            expect((await request(`${baseUrl}/api/queue/${id}`, { method: 'DELETE' })).status).toBe(200);
             return id;
         };
-        let taskId: string;
-        let otherId: string;
-        try {
-            taskId = await enqueue('delete', true);
-            const manager = enqueueSpy.mock.instances.at(-1)!;
-            manager.enqueue({ id: taskId, type: 'chat', priority: 'normal', payload: { kind: 'chat', mode: 'autopilot', prompt: 'follow-up' }, config: {} });
-            expect(manager.markStarted(taskId)).toBeDefined();
-            expect(manager.markCompleted(taskId)).toBeDefined();
-            manager.enqueue({ id: 'follow-up-task', processId: `queue_${taskId}`, type: 'chat', priority: 'normal', payload: { kind: 'chat', mode: 'autopilot', prompt: 'follow-up' }, config: {} });
-            expect(manager.markStarted('follow-up-task')).toBeDefined();
-            expect(manager.markCompleted('follow-up-task')).toBeDefined();
-            otherId = await enqueue('keep');
-        } finally {
-            enqueueSpy.mockRestore();
-        }
-        const processId = `queue_${taskId}`;
-        expect(await store.getProcess(processId)).toMatchObject({
-            id: processId, metadata: { initialTurnPending: true },
-        });
-        let queueStore = new SqliteQueueStore(store.getDatabase());
-        const task = queueStore.getQueueTasks().find(t => t.id === taskId)!;
-        expect(task).toBeDefined();
+        const [mine, other] = [await cancelled('delete'), await cancelled('keep')];
+        const chat = `queue_${mine}`;
+        expect(await store.getProcess(chat)).toBeDefined();
+        expect(queue.getQueueTasks().map(t => t.id).sort()).toEqual([mine, other].sort());
         const client = () => createCocClient(ChatService, createCocTransport({ baseUrl }));
 
-        await client().deleteChat({ id: processId });
-        expect(await store.getProcess(processId)).toBeUndefined();
-        await expect(client().getChat({ id: processId, view: ChatView.FULL })).rejects.toMatchObject({ code: Code.NotFound });
-        expect(queueStore.getQueueTasks().filter(t => t.id === taskId || t.processId === processId)).toEqual([]);
-        expect(queueStore.getQueueTasks().some(t => t.id === otherId)).toBe(true);
+        await client().deleteChat({ id: chat });
+        expect(await store.getProcess(chat)).toBeUndefined();
+        await expect(client().getChat({ id: chat, view: ChatView.FULL })).rejects.toMatchObject({ code: Code.NotFound });
+        expect(queue.getQueueTasks().map(t => t.id)).toEqual([other]);
         const history = JSON.parse((await request(`${baseUrl}/api/queue/history`)).body).history as Array<{ id: string }>;
-        expect(history.map(t => t.id)).not.toContain('follow-up-task');
+        expect(history.map(t => t.id)).toEqual([other]);
 
-        await server.close();
-        store.close();
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
-        queueStore = new SqliteQueueStore(store.getDatabase());
-        server = await createExecutionServer({ port: 0, dataDir: tmpDir, store, configPath: path.join(tmpDir, 'config.yaml'), fileConfig: {}, queue: { autoStart: false } });
-        baseUrl = server.url;
-        await expect(client().getChat({ id: processId, view: ChatView.FULL })).rejects.toMatchObject({ code: Code.NotFound });
-        expect(queueStore.getQueueTasks().filter(t => t.id === taskId || t.processId === processId)).toEqual([]);
+        await restartWith();
+        await expect(client().getChat({ id: chat, view: ChatView.FULL })).rejects.toMatchObject({ code: Code.NotFound });
+        expect(await store.getProcess(`queue_${other}`)).toBeDefined();
     });
 
     it('clears only the requested repo history in memory and storage, or all without a repo', async () => {
@@ -335,33 +321,15 @@ describe('Workspace History Delete API', () => {
 
     it('blocks deletion for a queued follow-up, then removes its finished history', async () => {
         await addProcess('chat-with-follow-up');
-        await post(`${baseUrl}/api/queue/pause`, {});
-        const spy = vi.spyOn(TaskQueueManager.prototype, 'enqueue');
-        try {
-            const res = await post(`${baseUrl}/api/queue`, {
-                type: 'chat', priority: 'normal',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' },
-                config: {}, displayName: 'first',
-            });
-            expect(res.status).toBe(201);
-            const manager = spy.mock.instances.at(-1)!;
-            manager.enqueue({
-                id: 'queued-follow-up', processId: 'chat-with-follow-up', type: 'chat', priority: 'normal',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'follow-up' }, config: {},
-            });
-            const rpc = createCocClient(ChatService, createCocTransport({ baseUrl }));
-            await expect(rpc.deleteChat({ id: 'chat-with-follow-up' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-            expect(await store.getProcess('chat-with-follow-up')).toBeDefined();
-            expect(new SqliteQueueStore(store.getDatabase()).getQueueTasks().some(t => t.id === 'queued-follow-up')).toBe(true);
-            expect(manager.markStarted('queued-follow-up')).toBeDefined();
-            expect(manager.markCompleted('queued-follow-up')).toBeDefined();
-            await rpc.deleteChat({ id: 'chat-with-follow-up' });
-            expect(manager.getTask('queued-follow-up')).toBeUndefined();
-            expect(new SqliteQueueStore(store.getDatabase()).getQueueTasks().some(t => t.id === 'queued-follow-up')).toBe(false);
-            expect(manager.getTask(JSON.parse(res.body).task.id)).toBeDefined();
-        } finally {
-            spy.mockRestore();
-        }
+        const queue = await restartWith([{ id: 'queued-follow-up', processId: 'chat-with-follow-up', status: 'queued' }]);
+        const rpc = createCocClient(ChatService, createCocTransport({ baseUrl }));
+        await expect(rpc.deleteChat({ id: 'chat-with-follow-up' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        expect(await store.getProcess('chat-with-follow-up')).toBeDefined();
+        expect(queue.getQueueTasks().map(t => t.id)).toEqual(['queued-follow-up']);
+
+        expect((await request(`${baseUrl}/api/queue/queued-follow-up`, { method: 'DELETE' })).status).toBe(200);
+        await rpc.deleteChat({ id: 'chat-with-follow-up' });
+        expect(queue.getQueueTasks()).toEqual([]);
     });
 
     it('DELETE single — still running queue task returns 409', async () => {

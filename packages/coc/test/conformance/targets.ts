@@ -33,12 +33,26 @@ import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
 import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
-import { expect, vi } from 'vitest';
+import { afterAll, expect, vi } from 'vitest';
 import { setFrontSecret } from '../../src/server/front';
 import { createFrontEventHandler, type FrontRegistration } from '../../src/server/front-events';
 import { createExecutionServer } from '../../src/server/index';
+import { registerRepoFolder } from '../../src/server/workspaces/repo-registration';
 import { defaultsInNode, everythingInRust } from '../helpers/rust-switches';
 import { findCocServerBinary, spawnFrontBesideStandIn, type FrontProcess } from '../helpers/stand-in-front';
+
+/**
+ * A home folder of the test file's own, for its servers too: no test reads the
+ * settings and sign-ins of whoever runs the suite. It lies in the real one,
+ * because the server lets every page read the temporary folder.
+ */
+function useOwnHome(): void {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.homedir(), '.coc-conformance-home-')));
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData', 'Roaming') });
+    for (const folder of ['GH_CONFIG_DIR', 'AZURE_CONFIG_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME', 'FREEHAND_HOME']) {delete process.env[folder];}
+    afterAll(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+}
+useOwnHome();
 
 export interface ConformanceTarget {
     /** Shown in test names. */
@@ -99,6 +113,9 @@ const nodeServer: TargetFactory = {
         diverges: {
             extensions: 'coc-server answers ExtensionService, and the Node server alone has none in front of it',
             files: 'coc-server answers FileService, and the Node server alone has none in front of it',
+            projects: 'coc-server answers ProjectService, and the Node server alone has none in front of it',
+            sandboxes: 'coc-server answers SandboxService, and the Node server alone has none in front of it',
+            serverPage: 'coc-server answers all of ServerService but pairing, and the Node server alone has none in front of it',
         },
     },
     async start() {
@@ -117,7 +134,12 @@ const nodeServer: TargetFactory = {
         return target('node server', server.url, true, async () => {
             await server.close();
             fs.rmSync(dataDir, { recursive: true, force: true });
-        }, { addRepo: rpcAddRepo(server.url) });
+        }, {
+            async addRepo(rootPath, name) {
+                const { id } = await registerRepoFolder(server.store, { rootPath, name });
+                return { id, remove: async () => { await server.store.removeWorkspace(id); } };
+            },
+        });
     },
 };
 
@@ -145,13 +167,13 @@ const mockServer: TargetFactory = {
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 export const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
-/** The coc-server to test, or an error that says what to build. */
-export function builtCocServer(): string {
+/** The coc-server to test, or an error that says what to build. `entry`: the Node server it is to start. */
+export function builtCocServer(entry = COC_ENTRY): string {
     const binary = findCocServerBinary();
     if (!binary) {
         throw new Error('rust-front: the coc-server binary is not built (npm run build:native:core -w packages/coc-native, or cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server), or COC_SERVER_BIN names no file');
     }
-    if (!fs.existsSync(COC_ENTRY)) {throw new Error('rust-front: packages/coc/dist/index.js is not built (npm run build -w packages/coc)');}
+    if (!fs.existsSync(entry)) {throw new Error('rust-front: packages/coc/dist/index.js is not built (npm run build -w packages/coc)');}
     return binary;
 }
 
@@ -285,7 +307,7 @@ export async function startRustFront(host = '127.0.0.1', env: Record<string, str
 }
 
 async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir: string | undefined, config: readonly string[], entry: string): Promise<RustFront> {
-    const binary = builtCocServer();
+    const binary = builtCocServer(entry);
     const dataDir = keptDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
     if (!keptDataDir) {fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
         'terminal:',

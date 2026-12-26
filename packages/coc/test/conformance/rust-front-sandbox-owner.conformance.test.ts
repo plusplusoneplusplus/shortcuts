@@ -1,9 +1,7 @@
 /**
- * With `COC_STORE_OWNER_SANDBOXES=server` the sandboxes are made, parked,
- * restored and deleted in coc-server. The same steps on a server where Node
- * does it must give the same answers and the same folders, and so must a
- * coc-server that runs without Node. Everything is on
- * temporary folders; `https://github.com/o/app` is a local repo. Runs with
+ * The sandboxes are made, parked, restored and deleted in coc-server. Each
+ * step's answer and folders must be the logged ones, and a coc-server that
+ * runs without Node must give the same. Everything is on temporary folders; `https://github.com/o/app` is a local repo. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
@@ -16,6 +14,7 @@ import { Code, type Client } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxFirstChatState, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { everythingInRust } from '../helpers/rust-switches';
+import { expectLogged } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -423,59 +422,55 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         return seen;
     }
 
-    it('makes, parks, restores and deletes a sandbox as Node does', async () => {
-        const owner = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' };
-        const answering = { ...owner, COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' };
-        const [node, rust, answered, starting, alone] = await Promise.all([
-            transcript({}), transcript(owner), transcript(answering),
-            transcript({ ...answering, COC_STORE_OWNER_REMOTE_SERVERS: 'server', COC_STORE_OWNER_PEER_CHANNEL: 'server' }),
-            transcript({ ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' }),
+    it('makes, parks, restores and deletes a sandbox, with and without Node', async () => {
+        const [seen, alone] = await Promise.all([
+            transcript({}), transcript({ ...everythingInRust(), COC_SERVER_WITHOUT_NODE: '1' }),
         ]);
-        expect(node.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
-        expect(node.parkedFiles).toEqual([]);
-        expect(node.restoredFiles).toContain('app/new.txt');
-        expect(node.env).toBe('mine');
-        expect(node.deleted).toEqual([]);
-        expect(node.closeCheck).toMatchObject({ repos: [{ name: 'app', uncommitted: true }] });
-        expect(node.parkedCheck).toMatchObject({ repos: [{ name: 'app', unpushedCommits: 1 }] });
-        expect(rust).toEqual(node);
-        const [first, again, plainOne] = node.custom as [unknown, string, string, string[][]][];
+        expect(seen.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
+        expect(seen.parkedFiles).toEqual([]);
+        expect(seen.restoredFiles).toContain('app/new.txt');
+        expect(seen.env).toBe('mine');
+        expect(seen.deleted).toEqual([]);
+        expect(seen.closeCheck).toMatchObject({ repos: [{ name: 'app', uncommitted: true }] });
+        expect(seen.parkedCheck).toMatchObject({ repos: [{ name: 'app', unpushedCommits: 1 }] });
+        const [first, again, plainOne] = seen.custom as [unknown, string, string, string[][]][];
         expect([first[1], first[2], again[1], plainOne[1]]).toEqual(['blue-made-up', 'done', 'blue-made-up', 'none']);
         expect(first[3].map(([name]) => name)).toEqual(expect.arrayContaining([expect.stringContaining('SKILL.md'), expect.stringContaining('snapshot.json')]));
-        const [, startedLink, , threadFiles] = node.threadStarted as [unknown, Record<string, unknown>, unknown, string[]];
+        const [, startedLink, , threadFiles] = seen.threadStarted as [unknown, Record<string, unknown>, unknown, string[]];
         expect([startedLink.state, startedLink.processId, threadFiles]).toEqual(['started', 'queue_first-THREAD1', ['app/README.md', 'app/.env']]);
-        expect(node.threadsLeft).toEqual(['THREAD1', 'THREAD3']);
-        expect(node.threadNoSlot).toEqual([Code.ResourceExhausted, expect.any(Array), 2]);
-        expect((node.restartRefused as unknown[][]).map(([code]) => code)).toEqual([Code.InvalidArgument, Code.InvalidArgument, Code.NotFound]);
-        expect(node.firstChatRefused).toEqual([
+        expect(seen.threadsLeft).toEqual(['THREAD1', 'THREAD3']);
+        expect(seen.threadNoSlot).toEqual([Code.ResourceExhausted, expect.any(Array), 2]);
+        expect((seen.restartRefused as unknown[][]).map(([code]) => code)).toEqual([Code.InvalidArgument, Code.InvalidArgument, Code.NotFound]);
+        expect(seen.firstChatRefused).toEqual([
             [Code.InvalidArgument, 'firstChat.content is required'], [Code.InvalidArgument, 'thresholdTokens must be a finite positive safe integer'],
         ]);
-        const [, startedChat, tasks] = node.firstChat as [unknown, object, object[]];
+        const [, startedChat, tasks] = seen.firstChat as [unknown, object, object[]];
         expect([startedChat, tasks.length]).toMatchObject([{ state: SandboxFirstChatState.STARTED, chatId: 'queue_first-CHATTY', queuedAt: true }, 1]);
-        expect(node.firstChatAgain).toEqual(node.firstChat);
-        expect(node.firstChatFailed).toMatchObject([SandboxState.FAILED, { state: SandboxFirstChatState.FAILED, error: expect.stringContaining('nowhere') }, []]);
-        expect(node.noBrief).toEqual([Code.FailedPrecondition, 'This thread has no saved brief to start again']);
-        expect((node.customRefused as unknown[][]).map(([code]) => code)).toEqual(Array(6).fill(Code.InvalidArgument));
-        expect(node.full).toEqual([Code.ResourceExhausted, expect.arrayContaining([expect.stringContaining('Sandboxes holding a slot')])]);
-        expect(node.resolved).toEqual([
+        expect(seen.firstChatAgain).toEqual(seen.firstChat);
+        expect(seen.firstChatFailed).toMatchObject([SandboxState.FAILED, { state: SandboxFirstChatState.FAILED, error: expect.stringContaining('nowhere') }, []]);
+        expect(seen.noBrief).toEqual([Code.FailedPrecondition, 'This thread has no saved brief to start again']);
+        expect((seen.customRefused as unknown[][]).map(([code]) => code)).toEqual(Array(6).fill(Code.InvalidArgument));
+        expect(seen.full).toEqual([Code.ResourceExhausted, expect.arrayContaining([expect.stringContaining('Sandboxes holding a slot')])]);
+        expect(seen.resolved).toEqual([
             ['done-1', { workspaceId: expect.any(String), note: 'kept', threadResolution: { resolved: true, at: 'TIME' } }],
             ['failed-1', { workspaceId: expect.any(String), note: 'kept', threadResolution: { resolved: true, at: 'TIME' } }],
         ]);
-        expect(node.leftChats).toEqual([]);
-        expect(node.squashed).toMatchObject([[true, { repo: 'app', outcome: 'SANDBOX_APPLY_OUTCOME_APPLIED' }]]);
-        expect(node.merged).toMatchObject([[true, { outcome: 'SANDBOX_APPLY_OUTCOME_APPLIED' }]]);
-        expect(node.conflict).toMatchObject([[false, { outcome: 'SANDBOX_APPLY_OUTCOME_CONFLICT' }]]);
-        expect(node.folderAfter).toEqual(['mine\n', '']);
-        expect(node.threadChats).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'rc1', chatStatus: 'completed', online: true })]));
-        expect((node.forgotten as unknown[][]).slice(3).map(([, answer, live, gone]) => [answer, live, gone])).toEqual([
+        expect(seen.leftChats).toEqual([]);
+        expect(seen.squashed).toMatchObject([[true, { repo: 'app', outcome: 'SANDBOX_APPLY_OUTCOME_APPLIED' }]]);
+        expect(seen.merged).toMatchObject([[true, { outcome: 'SANDBOX_APPLY_OUTCOME_APPLIED' }]]);
+        expect(seen.conflict).toMatchObject([[false, { outcome: 'SANDBOX_APPLY_OUTCOME_CONFLICT' }]]);
+        expect(seen.folderAfter).toEqual(['mine\n', '']);
+        expect(seen.threadChats).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'rc1', chatStatus: 'completed', online: true })]));
+        expect((seen.forgotten as unknown[][]).slice(3).map(([, answer, live, gone]) => [answer, live, gone])).toEqual([
             ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 1], ['no error', 1, 0], [[Code.NotFound, 'Remote chat not found'], 1, 0],
         ]);
-        expect(node.leftThreads).toEqual([]);
-        // The same with coc-server answering the calls it can.
-        expect(answered).toEqual(node);
-        // And with it starting the threads too.
-        expect(starting).toEqual(node);
-        // And without Node.
-        expect(alone).toEqual(node);
+        expect(seen.leftThreads).toEqual([]);
+        expect(alone).toEqual(seen);
+        // Commit ids, the order of a row's columns, and this machine's name, sign-ins and temporary folder differ by run.
+        const kept = (key: string, value: unknown) => key === 'signIns' ? undefined
+            : value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value;
+        const steps = Object.entries(seen).map(([step, answer]) => `${step} ${JSON.stringify(answer, kept)}`
+            .replace(/\b[0-9a-f]{40}\b/g, 'COMMIT').replaceAll(JSON.stringify(os.hostname()), '"MACHINE"').replaceAll(JSON.stringify(os.tmpdir()).slice(1, -1), 'TMP'));
+        expectLogged(steps);
     }, 120_000);
 });

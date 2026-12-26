@@ -2,8 +2,7 @@
 //!
 //! First every chat of the list and `synced`, then after each change only the
 //! chats that differ from what this subscription was sent, and the ids of
-//! those that left the list. The Node implementation is `watchChats` in coc's
-//! `server/rpc/chat-service.ts`.
+//! those that left the list.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

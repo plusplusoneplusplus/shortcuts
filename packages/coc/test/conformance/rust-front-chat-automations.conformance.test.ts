@@ -7,7 +7,7 @@
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeAutomationId } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
@@ -102,6 +102,8 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
         new DocumentCollection(db, 'sandboxes').put('_server', 's1', sandbox);
         db.close();
         front = await start(front.dataDir);
+        // Until then the lists leave them out.
+        await vi.waitFor(() => { for (const on of [/chat timers: \d/, /pull request watches: \d/]) {expect(front.log()).toMatch(on);} }, 30_000);
         expect(await call('CreateAutomation', { repoId: REPO, automation: { name: 'Daily', action: { prompt: 'go' }, triggers: [{ cron: { expression: '0 3 1 1 *' } }] } })).toMatch(/^200/);
     }, 180_000);
     afterAll(() => front?.close());

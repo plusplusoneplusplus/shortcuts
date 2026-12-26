@@ -101,6 +101,38 @@ describe('ProcessLifecycleRunner — what follows a turn coc-server ran', () => 
         if (inNode) expect(hooks.onTriggerActionComplete).toHaveBeenCalledWith('trigger', true, 'delivery');
     });
 
+    it('detects a plan in a reply Node stores after a server turn without token usage', async () => {
+        owners.turnAfter = 'server';
+        vi.spyOn(serverTurns(), 'hasRun').mockReturnValue(true);
+        runner = new ProcessLifecycleRunner(store as any, undefined, onGenerateTitle);
+        const task = {
+            id: 'new-plan', type: 'chat', displayName: 'test', priority: 1, addedAt: new Date(), config: {},
+            payload: { kind: 'chat', mode: 'ask', prompt: 'Make a plan', workspaceId: 'ws-abc' },
+        } as unknown as QueuedTask;
+        // A plain result means Node still stores the final reply (written=false).
+        const result = await runner.run(task, {
+            cancelledTasks: new Set<string>(),
+            executeFollowUpFn: vi.fn(),
+            executeByTypeFn: vi.fn().mockResolvedValue({
+                response: 'Created the plan',
+                timeline: [{
+                    type: 'tool-complete', timestamp: new Date(),
+                    toolCall: {
+                        id: 'create-plan', name: 'create_file', status: 'completed', startTime: new Date(),
+                        args: { path: '/repo/tasks/feature.plan.md' }, result: 'Created file',
+                    },
+                }],
+            }),
+            getWorkingDirectoryFn: vi.fn().mockReturnValue('/tmp'),
+            ...hooks,
+        });
+        expect(result.success).toBe(true);
+        const process = await store.getProcess('queue_new-plan');
+        expect(process?.metadata?.planFilePath).toBe('/repo/tasks/feature.plan.md');
+        expect(hooks.onResponseCompleted).toHaveBeenCalledOnce();
+        expect(hooks.onDrainPendingMessages).toHaveBeenCalledOnce();
+    });
+
     it.each([
         ['server', 0],
         ['node', 1],

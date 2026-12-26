@@ -1,15 +1,13 @@
 /**
- * Repo-group chat feed (ChatService.ListChats `project_feed`): read-only
+ * Repo-group chat feed: read-only
  * aggregation of group-owned and member chats on the group's owning server.
  *
  * Covers owner tagging, global latest-activity ordering across members,
  * k-way-merged pagination without omissions or duplicates, queue/history
- * de-duplication, filters, exact counts, partial sources, stale cursors,
- * and the HTTP route wiring.
+ * de-duplication, filters, exact counts, partial sources and stale cursors.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -21,14 +19,7 @@ import {
     InvalidRepoGroupChatQueryError,
     type RepoGroupChatFeedDeps,
 } from '../../src/server/workspaces/repo-group-chat-feed';
-import type { RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
-import { ConnectError, Code } from '@connectrpc/connect';
-import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { isRepoGroupWireRequest, repoGroupRequest } from '../helpers/repo-group-rpc-request';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerProjectService } from '../../src/server/rpc/project-service';
-import { registerChatService } from '../../src/server/rpc/chat-service';
-import { createProjectActivityOps } from '../../src/server/workspaces/project-activity-ops';
+import { type RepoGroupMember } from '../../src/server/workspaces/repo-group-workspace';
 import { getTaskTimestamp } from '../../../coc-dashboard/src/react/features/chat/task-group-grouping';
 import { allRepoGroupChatRows, appendRepoGroupChatFeedPage, buildRepoGroupChatFeedModel } from '../../../coc-dashboard/src/react/repos/repoGroupChatFeed';
 import { serializeTaskSummary } from '../../src/server/routes/queue-shared';
@@ -553,99 +544,5 @@ describe('buildRepoGroupChatFeed', () => {
         expect(() => query({ statuses: 'paused' })).toThrow(InvalidRepoGroupChatQueryError);
         expect(() => query({ archived: 'maybe' })).toThrow(InvalidRepoGroupChatQueryError);
         expect(query({ limit: '9999' }).limit).toBe(200);
-    });
-});
-
-describe('ChatService.ListChats project_feed', () => {
-    let dataDir: string;
-    let store: SqliteProcessStore;
-    let server: http.Server;
-    let baseUrl: string;
-    const readQueueCalls: string[] = [];
-
-    beforeEach(async () => {
-        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-group-chat-route-'));
-        store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'test.db') });
-        for (const id of [A, B]) {
-            const rootPath = path.join(dataDir, 'checkouts', id);
-            fs.mkdirSync(rootPath, { recursive: true });
-            await store.registerWorkspace({ id, name: id, rootPath });
-        }
-        readQueueCalls.length = 0;
-        const projectActivity = createProjectActivityOps({
-            store,
-            dataDir,
-            readQueue: async (workspaceId) => {
-                readQueueCalls.push(workspaceId);
-                return { running: [], queued: [] };
-            },
-        });
-        // Group create/edit are ProjectService; the chat feed is ChatService.ListChats project_feed.
-        const rpc = createRpcHandler(router => {
-            registerProjectService(router, { dataDir, store });
-            registerChatService(router, { dataDir, store, projectActivity, searchWarmupMs: -1 });
-        });
-        server = http.createServer((req, res) => {
-            if (!rpc(req, res)) { res.writeHead(404); res.end(); }
-        });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-    });
-
-    afterEach(async () => {
-        await new Promise<void>(resolve => server.close(() => resolve()));
-        store.close();
-        fs.rmSync(dataDir, { recursive: true, force: true });
-    });
-
-    /** One page of a project's chat feed: ChatService.ListChats `project_feed`. */
-    function feed(projectId: string, page: { pageSize?: number; pageToken?: string; statuses?: string[] } = {}) {
-        return createCocClient(ChatService, createCocTransport({ baseUrl })).listChats({
-            projectId, pageSize: page.pageSize ?? 0, pageToken: page.pageToken ?? '', projectFeed: { statuses: page.statuses ?? [] },
-        });
-    }
-    const failure = (call: Promise<unknown>) => call.then(() => undefined, err => ConnectError.from(err));
-
-    async function call(method: string, url: string, body?: unknown) {
-        if (isRepoGroupWireRequest(`${baseUrl}${url}`, method)) {
-            const wired = await repoGroupRequest(`${baseUrl}${url}`, { method, body });
-            return { status: wired.status, body: wired.body ? JSON.parse(wired.body) : undefined };
-        }
-        const res = await fetch(`${baseUrl}${url}`, {
-            method,
-            ...(body !== undefined ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}),
-        });
-        return { status: res.status, body: await res.json() as any };
-    }
-
-    it('serves the owning registry\'s membership and reads each source\'s own queue', async () => {
-        const created = await call('POST', '/api/repo-groups', { name: 'Platform', members: [A, B] });
-        expect(created.status).toBe(201);
-        const groupId = created.body.workspace.id as string;
-
-        const res = await feed(groupId);
-
-        expect(res.projectFeed?.sources.map(source => [source.repoId, source.role])).toEqual([[groupId, 'group'], [A, 'member'], [B, 'member']]);
-        expect(readQueueCalls.sort()).toEqual([A, B, groupId].sort());
-        expect(res.projectFeed?.counts).toMatchObject({ total: 0, partial: false });
-    });
-
-    it('fails NotFound for an unknown group, InvalidArgument for bad filters and FailedPrecondition (stale cursor) after membership changes', async () => {
-        expect((await failure(feed('group-missing')))?.code).toBe(Code.NotFound);
-        const created = await call('POST', '/api/repo-groups', { name: 'Platform', members: [A, B] });
-        const groupId = created.body.workspace.id as string;
-        expect((await failure(feed(groupId, { statuses: ['nope'] })))?.code).toBe(Code.InvalidArgument);
-
-        for (let i = 0; i < 3; i++) {
-            await store.addProcess({
-                id: `a${i}`, type: 'chat' as any, promptPreview: 'p', fullPrompt: 'p', status: 'completed' as any,
-                startTime: new Date(Date.UTC(2026, 0, 1, 0, i)), metadata: { type: 'chat' as any, workspaceId: A },
-            } as any);
-        }
-        const first = await feed(groupId, { pageSize: 1 });
-        expect(first.nextPageToken).not.toBe('');
-        expect((await call('PATCH', `/api/repo-groups/${groupId}`, { members: [A] })).status).toBe(200);
-
-        expect((await failure(feed(groupId, { pageSize: 1, pageToken: first.nextPageToken })))?.code).toBe(Code.FailedPrecondition);
     });
 });

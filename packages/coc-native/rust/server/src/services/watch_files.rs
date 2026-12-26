@@ -1,6 +1,5 @@
 //! The `files` target of `EventService.Watch`: what changed in the folders of
-//! a repo, for as long as someone looks at them. The Node implementation is
-//! `watchRepoFiles` in coc's `server/repos/explorer-watcher.ts`.
+//! a repo, for as long as someone looks at them.
 //!
 //! A repo is watched once however many subscriptions it has, and for
 //! [`KEEP_ALIVE`] after its last one: adding a watch walks the whole tree, and

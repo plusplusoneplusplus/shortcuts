@@ -1,7 +1,8 @@
 // A fake `codex app-server --listen stdio://` for CodexClient tests (Rust and coc-native TS).
 // Speaks the JSON-RPC subset CoC uses, shaped like codex-cli 0.170.0.
 // A prompt containing "wait" holds its turn open until it is steered or
-// interrupted. FAKE_CODEX_LOG, when set, gets one line per spawn and request.
+// interrupted; "write slowly" streams part of a message and holds it too.
+// FAKE_CODEX_LOG, when set, gets one line per spawn and request.
 // FAKE_RPC picks the one-shot RPC behaviour: rate limits ('exit', 'hang',
 // 'error', else a result) and compaction ('unsupported', 'compact-error',
 // 'item', 'exit', else `thread/compacted`); resume of thread `missing` fails.
@@ -12,7 +13,8 @@
 // a file change, "mcp": an MCP tool call) and finishes with its answer.
 // With FAKE_CODEX_LAST_LINE set, only a prompt's last line picks the script:
 // what the user wrote, below what CoC adds.
-// FAKE_TURN_START_MS is how long `turn/start` waits for its answer.
+// FAKE_TURN_START_MS is how long `turn/start` waits for its answer, and
+// FAKE_INTERRUPT_MS how long `turn/interrupt` does.
 // The loops CoC runs get loop-replies.cjs's answers.
 import readline from 'node:readline';
 import fs from 'node:fs';
@@ -144,6 +146,22 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
                 return;
             }
             if (text.includes('crash now')) { process.stderr.write('oops'); process.exit(3); }
+            if (text.includes('write slowly')) {
+                // Text still being written when the turn is stopped; with "files",
+                // a finished sentence and then a file change.
+                const id = `msg-${++itemSeq}`;
+                notify('item/started', { threadId, turnId, item: { type: 'agentMessage', id, text: '' } });
+                for (const delta of ['Once upon a time, ', 'a fox found a lantern'])
+                    notify('item/agentMessage/delta', { threadId, turnId, itemId: id, delta });
+                if (text.includes('files')) {
+                    notify('item/completed', { threadId, turnId, item: { type: 'agentMessage', id, text: 'Once upon a time, a fox found a lantern' } });
+                    const change = { type: 'fileChange', id: `f-${++itemSeq}`, status: 'completed', changes: [{ path: 'a.txt', kind: { type: 'add' }, diff: '+a' }] };
+                    notify('item/started', { threadId, turnId, item: { ...change, status: 'inProgress' } });
+                    notify('item/completed', { threadId, turnId, item: change });
+                }
+                active.set(threadId, turnId);
+                return;
+            }
             if (text.includes('files')) {
                 const item = { type: 'fileChange', id: `f-${++itemSeq}`, status: 'completed', changes: [{ path: 'a.txt', kind: { type: 'add' }, diff: '+a' }] };
                 notify('item/started', { threadId, turnId, item: { ...item, status: 'inProgress' } });
@@ -172,6 +190,7 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
         }
         case 'turn/interrupt': {
             const { threadId, turnId } = msg.params;
+            if (process.env.FAKE_INTERRUPT_MS) await new Promise(resolve => setTimeout(resolve, Number(process.env.FAKE_INTERRUPT_MS)));
             send({ id: msg.id, result: {} });
             active.delete(threadId);
             notify('turn/completed', { threadId, turn: { id: turnId, status: 'interrupted', error: null } });

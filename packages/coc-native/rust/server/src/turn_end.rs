@@ -932,10 +932,17 @@ impl Ending {
     async fn update(&self, fields: Vec<(&'static str, Js)>) -> Result<(), String> {
         let (json, keys) = ordered(fields);
         let id = self.process.clone();
-        blocking(&self.database, "store the chat", move |db| {
-            process_ops::update_process_json(db, &id, &json, &keys).map(|_| ())
+        let captured = blocking(&self.database, "store the chat", move |db| {
+            db.transaction(|| {
+                process_ops::update_process_json(db, &id, &json, &keys)?;
+                Ok(crate::thread_runs::capture_or_log(db, &id))
+            })
         })
-        .await
+        .await?;
+        if captured {
+            self.live.thread_run_saved();
+        }
+        Ok(())
     }
 
     /// Stores what differs between `next` and the `metadata` it was made from:
@@ -1363,7 +1370,13 @@ impl Ending {
         let Some(usage) = usage else { return Ok(()) };
         let usage = js(usage);
         let head = self.head().await?;
-        let turns = Js::parse(&finished.all_turns).unwrap_or(Js::Undef);
+        // Cost is computed only for a usage event, after finish committed.
+        let id = self.process.clone();
+        let turns = blocking(&self.database, "read turns for cost", move |db| {
+            process_ops::get_turns_json(db, &id)
+        })
+        .await?;
+        let turns = Js::parse(&turns).unwrap_or(Js::Undef);
         let mut fields = vec![
             ("type", Js::str("token-usage")),
             ("turnIndex", Js::Num(finished.turn_index as f64)),

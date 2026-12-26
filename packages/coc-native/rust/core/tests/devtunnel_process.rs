@@ -69,12 +69,7 @@ impl Fake {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join(SCRIPT_NAME);
-        std::fs::write(&script, SCRIPT).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        coc_base::programs::write_program(&script, SCRIPT).unwrap();
         // Children inherit the environment; the state file lives with the script.
         std::env::set_var("FAKE_DT_STATE", dir.path().join("port"));
         Self { dir }

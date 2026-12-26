@@ -1,17 +1,18 @@
-//! `SearchChats` of `chat_service`: the chats whose title, messages or preview
-//! match, or with `messages_only` every matching message. Node's are in coc's
-//! `server/rpc/chat-service.ts` and `chat-reads.ts`.
+//! `SearchChats` of `chat_service`: the chats whose title, messages or last
+//! message match, in every workspace or one, or with `messages_only` every
+//! matching message.
+//!
+//! Titles and last messages are matched in SQL (`search_titles`) and messages
+//! by the full-text index; only the chats found are read, never every chat.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use coc_api::v1::{
-    Chat, ChatListDetail, ChatSearchResult, ListChatsRequest, SearchChatsRequest, SearchChatsResponse,
-};
+use coc_api::v1::{Chat, ChatListDetail, ChatSearchResult, SearchChatsRequest, SearchChatsResponse};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::sqlite::process_search::{
-    search_conversations, SearchFilter, SearchHit, SearchPage,
+    search_conversations, search_titles, ChatText, SearchFilter, SearchHit, SearchPage,
 };
 use coc_native_core::sqlite::Database;
 
@@ -28,6 +29,8 @@ const MESSAGES_LIMIT: i32 = 50;
 const MAX_MESSAGES_LIMIT: i32 = 200;
 /// Matching messages read for each chat that can be answered.
 const HITS_PER_RESULT: i64 = 5;
+/// Chats whose title may match read for each chat that can be answered.
+const TITLE_CANDIDATES: i64 = 2;
 
 fn limit(asked: i32, default: i32, most: i32) -> i32 {
     if asked > 0 { asked.min(most) } else { default }
@@ -93,17 +96,30 @@ impl ChatReads {
         let (mut results, workspaces) = blocking(move || {
             let query = req.query.as_str();
             let most = limit(req.limit, LIMIT, MAX_LIMIT) as usize;
-            let all = ListChatsRequest {
-                all_projects: req.project_id.is_empty(),
-                project_id: req.project_id.clone(),
-                include_done: true,
+            let workspace = Some(req.project_id.as_str()).filter(|id| !id.is_empty());
+            let database = &store.database;
+            let titles = candidates(database, query, ChatText::Title, workspace, most)?;
+            let filter = SearchFilter {
+                workspace_id: workspace.map(str::to_owned),
+                limit: most as i64 * HITS_PER_RESULT,
                 ..Default::default()
             };
-            let rows = reads.rows(&store, &all, &context)?;
-            let filter =
-                SearchFilter { limit: most as i64 * HITS_PER_RESULT, ..Default::default() };
-            let hits = search(&store.database, query, &filter)?.results;
-            Ok(best(&rows, js_trim(query), hits, most))
+            let hits = search(database, query, &filter)?.results;
+            let mut ids: Vec<String> = titles.clone();
+            ids.extend(hits.iter().map(|hit| hit.process_id.clone()));
+            let mut rows = reads.rows_of(&store, &unique(ids), &context)?;
+            let mut found = best(&rows, js_trim(query), &titles, &hits, &[], most);
+            // A last message is looked at only when titles and messages
+            // leave room.
+            if found.len() < most {
+                let previews = candidates(database, query, ChatText::Preview, workspace, most)?;
+                let more: Vec<String> =
+                    previews.iter().filter(|id| !rows.contains_key(*id)).cloned().collect();
+                rows.extend(reads.rows_of(&store, &more, &context)?);
+                found = best(&rows, js_trim(query), &titles, &hits, &previews, most);
+            }
+            let found: (Vec<ChatSearchResult>, Vec<String>) = found.into_iter().unzip();
+            Ok(found)
         })
         .await?;
         let chats = || results.iter().filter_map(|result| result.chat.as_ref());
@@ -117,37 +133,70 @@ impl ChatReads {
     }
 }
 
-/// One result a chat, with its workspace: matching titles first, then
-/// messages, best first, then previews.
-fn best(
-    rows: &[(Chat, String)],
+/// Chats read by id, with their workspace.
+type Rows = HashMap<String, (Chat, String)>;
+
+/// The chats whose title (or last message) may contain the query, newest
+/// first; a few more than are shown, as SQL finds some the snippet doesn't.
+fn candidates(
+    database: &Database,
     query: &str,
-    hits: Vec<SearchHit>,
+    within: ChatText,
+    workspace: Option<&str>,
     most: usize,
-) -> (Vec<ChatSearchResult>, Vec<String>) {
-    let by_id: HashMap<&str, usize> =
-        rows.iter().enumerate().map(|(at, (chat, _))| (chat.id.as_str(), at)).collect();
-    let titles = rows.iter().enumerate().filter_map(|(at, (chat, _))| {
-        Some((at, String::new(), around(&chat.title, query)?))
+) -> Read<Vec<String>> {
+    search_titles(database, query, within, workspace, most as i64 * TITLE_CANDIDATES)
+        .map_err(|error| failed("searching the titles", error))
+}
+
+fn unique(ids: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    ids.into_iter().filter(|id| seen.insert(id.clone())).collect()
+}
+
+/// One result a chat, with its workspace: matching titles first, newest
+/// first, then messages, best first, then last messages.
+fn best(
+    rows: &Rows,
+    query: &str,
+    titles: &[String],
+    hits: &[SearchHit],
+    previews: &[String],
+    most: usize,
+) -> Vec<(ChatSearchResult, String)> {
+    let titles = titles.iter().filter_map(|id| {
+        let (chat, _) = rows.get(id)?;
+        Some((id, String::new(), around(&chat.title, query)?, None))
     });
-    let messages = hits.into_iter().filter_map(|hit| {
-        let at = *by_id.get(hit.process_id.as_str())?;
-        Some((at, format!("t{}", hit.turn_index), from_marked(&hit.snippet)))
+    let messages = hits.iter().filter(|hit| rows.contains_key(&hit.process_id)).map(|hit| {
+        let message = format!("t{}", hit.turn_index);
+        (&hit.process_id, message, from_marked(&hit.snippet), Some(hit))
     });
-    let previews = rows.iter().enumerate().filter_map(|(at, (chat, _))| {
-        Some((at, String::new(), around(&chat.preview, query)?))
+    let previews = previews.iter().filter_map(|id| {
+        let (chat, _) = rows.get(id)?;
+        Some((id, String::new(), around(&chat.preview, query)?, None))
     });
     let mut seen = HashSet::new();
     titles
         .chain(messages)
         .chain(previews)
-        .filter(|(at, ..)| seen.insert(*at))
+        .filter(|(id, ..)| seen.insert(*id))
         .take(most)
-        .map(|(at, message, found)| {
-            let (chat, workspace) = &rows[at];
-            (result(chat.clone(), message, found), workspace.clone())
+        .map(|(id, message, found, hit)| {
+            let (chat, workspace) = &rows[id];
+            let found = match hit {
+                Some(hit) => ChatSearchResult {
+                    turn_index: hit.turn_index as i32,
+                    role: hit.role.clone(),
+                    rank: hit.rank,
+                    raw_snippet: hit.snippet.clone(),
+                    ..result(chat.clone(), message, found)
+                },
+                None => result(chat.clone(), message, found),
+            };
+            (found, workspace.clone())
         })
-        .unzip()
+        .collect()
 }
 
 fn messages(database: &Database, req: SearchChatsRequest) -> Read<SearchChatsResponse> {

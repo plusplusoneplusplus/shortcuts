@@ -127,7 +127,7 @@ describe('TurnWrites', () => {
     });
 
     it('starts a new turn once the earlier one is finished, and lets a begin still waiting finish first', async () => {
-        const front = fake({ finish: { turnIndex: 0, allTurns: '[]' } });
+        const front = fake({ finish: { turnIndex: 0 } });
         const writes = new TurnWrites(front.channel);
         writes.attach(bus().bus);
         const first = writes.begin('p');
@@ -149,7 +149,7 @@ describe('TurnWrites', () => {
     });
 
     it('stores the final turn there and lets the chat go when the executor does', async () => {
-        const front = fake({ finish: { turnIndex: 3, allTurns: '[{"role":"assistant","content":"a","timestamp":"2026-01-01T00:00:00.000Z","turnIndex":3,"timeline":[]}]' } });
+        const front = fake({ finish: { turnIndex: 3 } });
         const writes = new TurnWrites(front.channel, 5);
         writes.attach(bus().bus);
         const begun = writes.begin('p');
@@ -159,7 +159,7 @@ describe('TurnWrites', () => {
         expect(writes.owns('p')).toBe(true);
         const stored = await writes.finish('p', { role: 'assistant', content: 'a', timestamp: new Date(0), turnIndex: -1, extra: 1 }, { status: 'completed', bogus: 1 });
         expect(stored!.turnIndex).toBe(3);
-        expect(stored!.allTurns[0].timestamp).toBeInstanceOf(Date);
+        expect(stored).toEqual({ turnIndex: 3 });
         expect(front.calls[1]).toEqual(['finish', {
             processId: 'p', filterStreaming: true,
             turnJson: '{"turnIndex":-1,"role":"assistant","content":"a","timestamp":"1970-01-01T00:00:00.000Z"}',
@@ -182,7 +182,7 @@ describe('TurnWrites', () => {
         const heads = ['{"id":"p","status":"running","startTime":"2026-01-01T00:00:00.000Z"}', '{"id":"p","status":"cancelling","startTime":"2026-01-01T00:00:00.000Z"}'];
         const front = fake({
             finish: (body: Record<string, unknown>) => body.headJson === heads[1]
-                ? { turnIndex: 1, allTurns: '[]' }
+                ? { turnIndex: 1 }
                 : { head: body.headJson === '' ? heads[0] : heads[1] },
         });
         const writes = new TurnWrites(front.channel);
@@ -195,7 +195,7 @@ describe('TurnWrites', () => {
             seen.push(current);
             return { status: current.status === 'cancelling' ? 'cancelled' : 'completed' };
         });
-        expect(stored).toEqual({ turnIndex: 1, allTurns: [] });
+        expect(stored).toEqual({ turnIndex: 1 });
         expect(seen.map(head => (head as { status: string }).status)).toEqual(['running', 'cancelling']);
         expect((seen[0] as { startTime: unknown }).startTime).toBeInstanceOf(Date);
         const finishes = front.calls.filter(([op]) => op === 'finish').map(([, body]) => [body.headJson, body.updatesJson]);

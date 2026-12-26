@@ -53,6 +53,13 @@ const STORES: &[StoreId] = &[
     StoreId::McpClient,
     StoreId::PageSockets,
     StoreId::ServerBrowser,
+    StoreId::Accounts,
+    StoreId::CanvasExtensions,
+    StoreId::TeamsConnection,
+    StoreId::TeamsChats,
+    StoreId::Whatsapp,
+    StoreId::AccountChats,
+    StoreId::Messaging,
 ];
 const SERVICES: &[&str] = &[
     "SettingService",
@@ -68,23 +75,15 @@ const SERVICES: &[&str] = &[
     "EventService",
     "ExtensionService",
     "PullRequestService",
+    "MessagingService",
 ];
 /// The agents whose chat turns run here.
-const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot];
+const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot, TurnProvider::Claude];
 
 /// What stays off without a Node server too, until it was tried with real
-/// accounts and phones: the chat apps, the ways in for phones, and Freehand.
-const LEFT_OUT: &[&str] = &[
-    "COC_STORE_OWNER_MESSAGING",
-    "COC_STORE_OWNER_WHATSAPP",
-    "COC_STORE_OWNER_TEAMS_CONNECTION",
-    "COC_STORE_OWNER_TEAMS_CHATS",
-    "COC_STORE_OWNER_ACCOUNT_CHATS",
-    "COC_STORE_OWNER_PAIRINGS",
-    "COC_STORE_OWNER_PHONE_PORTS",
-    "COC_SERVICE_OWNER_MESSAGING_SERVICE",
-    "COC_TURN_OWNER_ACP",
-];
+/// phones and agents: the ways in for phones, and Freehand.
+const LEFT_OUT: &[&str] =
+    &["COC_STORE_OWNER_PAIRINGS", "COC_STORE_OWNER_PHONE_PORTS", "COC_TURN_OWNER_ACP"];
 
 /// The switch of every default.
 pub fn switches(without_node: bool) -> Vec<String> {
@@ -188,7 +187,7 @@ mod tests {
 
     #[test]
     fn what_needs_a_part_kept_in_node_stays_there_too() {
-        assert_eq!(with(&[(DATABASE, "node")]), [RUNS, SCHEDULES]);
+        assert_eq!(with(&[(DATABASE, "node")]), [CHATS, RUNS, SCHEDULES]);
         assert_eq!(with(&[(QUEUE, "node")]), [CHATS, RUNS, DATABASE, SCHEDULES]);
         assert_eq!(with(&[(CHATS, "node")]), [RUNS, QUEUE, DATABASE, SCHEDULES]);
     }
@@ -234,14 +233,17 @@ mod tests {
     #[test]
     fn a_part_that_only_this_server_has_stays() {
         assert!(only_here(RUNS) && !only_here(QUEUE));
-        assert!(only_here("COC_SERVICE_OWNER_COMMENT_SERVICE") && !only_here(CHATS));
+        assert!(
+            only_here("COC_SERVICE_OWNER_COMMENT_SERVICE")
+                && !only_here("COC_SERVICE_OWNER_SETTING_SERVICE")
+        );
         assert!(with(&[(QUEUE, "node")]).contains(&RUNS.to_owned()));
     }
 
     /// The start refuses these itself, and names the switch.
     #[test]
     fn a_switch_that_somebody_set_wrong_is_left_alone() {
-        assert_eq!(with(&[(DATABASE, "node"), (QUEUE, "server")]), [RUNS, SCHEDULES]);
+        assert_eq!(with(&[(DATABASE, "node"), (QUEUE, "server")]), [CHATS, RUNS, SCHEDULES]);
         assert_eq!(with(&[(DATABASE, "rust")]), [CHATS, RUNS, QUEUE, SCHEDULES]);
     }
 }

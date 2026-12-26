@@ -10,6 +10,11 @@
 //! clock that comes due meanwhile is recorded as missed, and a few fires wait
 //! their turn.
 //!
+//! What each clock waits for is written down (`schedules::clock_marks`). A
+//! time that passed while no server ran is found when the clocks start, and
+//! one that a sleeping computer slept through when its clock fires late:
+//! within the hour it runs once, late; after that one missed entry says why.
+//!
 //! Node puts the task into its queue (`schedule-task`), starts a Ralph run
 //! (`schedule-ralph`) and says when its session ended
 //! (`schedule_runs/ralph_ended`; without Node, `own_ralph.rs` does both). It
@@ -33,6 +38,10 @@ use coc_base::store_owner::StoreId;
 use coc_native_core::cron::{next_cron_time, resolve_time_zone};
 use coc_native_core::preferences::{read_repo_preferences, resolve_default_model, ToolPolicy};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::schedules::clock_marks::{
+    catch_up, latest_due, CatchUp, ClockMark, ClockMarks, ASLEEP, LATE_WINDOW_MS, NOT_RUNNING,
+    ON_TIME_MS,
+};
 use coc_native_core::schedules::fire::{
     chat_can_continue, ralph_reason_failed, summarize, verify_api_token, FireRateLimiter,
 };
@@ -77,6 +86,7 @@ const EVENT_FIRES_PER_HOUR: u32 = 20;
 const MAX_WAITING: usize = 3;
 const QUEUE_PREFIX: &str = "queue_";
 const CUT_OFF: &str = "The server restarted during this run";
+const BUSY: &str = "Previous schedule run still active";
 
 #[derive(Clone)]
 pub struct ScheduleRuns(Arc<Shared>);
@@ -122,6 +132,12 @@ struct State {
     time_zone: String,
     /// The cron expression each set clock follows.
     armed: HashMap<Key, String>,
+    /// Whether the clocks may be set: the runs of an earlier process are
+    /// taken over first.
+    started: bool,
+    /// The workspaces read since the clocks started; a time that passed
+    /// before is looked for at the first read only.
+    read_once: HashSet<String>,
     /// How many runs of a schedule are going.
     running: HashMap<Key, usize>,
     /// Fires that wait for the current run, oldest first; never empty.
@@ -193,6 +209,22 @@ impl Run {
     }
 }
 
+/// A clock that was set, to be written down.
+struct Armed {
+    key: Key,
+    cron: String,
+    zone: String,
+    due: f64,
+}
+
+/// The due time a run or a missed entry is written for, and the time its
+/// clock waits for next, when known.
+#[derive(Clone, Copy)]
+struct Handled {
+    due: f64,
+    next: Option<f64>,
+}
+
 /// The task of a run, and what is left to do with it.
 enum Task {
     /// A target type CoC does not know: there is nothing to do.
@@ -238,6 +270,8 @@ impl ScheduleRuns {
                 event_sources: HashMap::new(),
                 time_zone: "UTC".to_owned(),
                 armed: HashMap::new(),
+                started: false,
+                read_once: HashSet::new(),
                 running: HashMap::new(),
                 waiting: HashMap::new(),
                 api_limit: FireRateLimiter::new(API_FIRES_PER_HOUR, HOUR_MS),
@@ -332,6 +366,7 @@ impl ScheduleRuns {
                 "[coc-server] schedule runs from before the start not read: {error}"
             ));
         }
+        self.state().started = true;
         self.read_all().await;
         crate::startup_retry::say(format_args!(
             "[coc-server] schedules: {} with a time set",
@@ -389,6 +424,7 @@ impl ScheduleRuns {
         };
         for id in gone {
             self.forget_all_but(&id, &HashSet::new());
+            self.write_marks(Vec::new(), Some((id, HashSet::new()))).await;
         }
         // Until then `start` reads every workspace.
         if self.0.node.get().is_some() {
@@ -496,6 +532,9 @@ impl ScheduleRuns {
     /// read leaves the clocks as they are.
     async fn read(&self, workspace: &str) {
         let _reading = self.0.reading.lock().await;
+        if !self.state().started {
+            return;
+        }
         let now = (self.0.now)();
         let entries = match self.schedules(workspace) {
             Ok(schedules) => {
@@ -514,12 +553,39 @@ impl ScheduleRuns {
                 return eprintln!("[coc-server] schedules of {workspace} not read: {error}")
             }
         };
+        // A time that passed while no server ran is looked for once, when the
+        // clocks start.
+        let first = !self.state().read_once.contains(workspace);
+        let marks = if first { self.marks(workspace).await } else { HashMap::new() };
         let mut there = HashSet::new();
+        let (mut armed, mut late) = (Vec::new(), Vec::new());
         for schedule in &entries {
             let id = schedule.prop("id").js_string();
             let key = Key { workspace: workspace.to_owned(), schedule: id };
-            self.arm(&key, schedule);
+            if let Some(set) = self.arm(&key, schedule) {
+                let mark = marks.get(&key.schedule);
+                match mark.and_then(|mark| catch_up(mark, &set.cron, &set.zone, now)) {
+                    // Written down with its run or missed entry.
+                    Some(missed) => late.push((key.clone(), schedule.clone(), missed, set.due)),
+                    None => armed.push(set),
+                }
+            }
             there.insert(key);
+        }
+        if first {
+            // Only the schedules whose clocks are set keep theirs.
+            let keep: HashSet<String> = {
+                let state = self.state();
+                let set = state.armed.keys().filter(|key| key.workspace == workspace);
+                set.map(|key| key.schedule.clone()).collect()
+            };
+            self.write_marks(armed, Some((workspace.to_owned(), keep))).await;
+            self.state().read_once.insert(workspace.to_owned());
+        } else {
+            self.write_marks(armed, None).await;
+        }
+        for (key, schedule, missed, next) in late {
+            tokio::spawn(self.clone().make_up(key, schedule, missed, next));
         }
         let waits = |schedule: &Js| matches!(schedule.prop("events"), Js::Arr(events) if !events.is_empty());
         let watched = entries.into_iter().filter(waits).collect();
@@ -537,17 +603,57 @@ impl ScheduleRuns {
         self.forget_events(gone.filter(|key| !there.contains(key)).collect()).await;
     }
 
-    /// Delete what is stored of the repo events of schedules that are gone.
+    /// Delete what is stored of the repo events and clocks of schedules that
+    /// are gone.
     async fn forget_events(&self, gone: Vec<Key>) {
         let Some(database) = self.0.chats.get().filter(|_| !gone.is_empty()) else { return };
         let forget = move || {
-            let events = RepoEventStore::new(database).map_err(|error| error.to_string())?;
-            gone.iter()
-                .try_for_each(|key| events.remove_schedule(&key.workspace, &key.schedule))
-                .map_err(|error| error.to_string())
+            let events =
+                RepoEventStore::new(database.clone()).map_err(|error| error.to_string())?;
+            let marks = ClockMarks::new(database).map_err(|error| error.to_string())?;
+            gone.iter().try_for_each(|key| {
+                let (workspace, schedule) = (&key.workspace, &key.schedule);
+                events.remove_schedule(workspace, schedule).map_err(|error| error.to_string())?;
+                marks.remove(workspace, schedule).map_err(|error| error.to_string())
+            })
         };
         if let Err(error) = blocking(forget).await {
             eprintln!("[coc-server] events of deleted schedules not deleted: {error}");
+        }
+    }
+
+    /// What the clocks of a workspace's schedules waited for, by schedule.
+    async fn marks(&self, workspace: &str) -> HashMap<String, ClockMark> {
+        let workspace = workspace.to_owned();
+        let read = move |database: &Database| ClockMarks::new(database.clone())?.list(&workspace);
+        match self.0.chats.transaction(read).await {
+            Ok(marks) => marks.into_iter().collect(),
+            Err(error) => {
+                eprintln!("[coc-server] what the schedules' clocks waited for not read: {error}");
+                HashMap::new()
+            }
+        }
+    }
+
+    /// Write down the clocks that were set, and with `retain` delete what a
+    /// workspace's other schedules waited for.
+    async fn write_marks(&self, armed: Vec<Armed>, retain: Option<(String, HashSet<String>)>) {
+        if armed.is_empty() && retain.is_none() {
+            return;
+        }
+        let now = (self.0.now)() as i64;
+        let write = move |database: &Database| {
+            let marks = ClockMarks::new(database.clone())?;
+            if let Some((workspace, keep)) = &retain {
+                marks.retain(workspace, keep)?;
+            }
+            armed.iter().try_for_each(|set| {
+                let Armed { key, cron, zone, due } = set;
+                marks.armed(&key.workspace, &key.schedule, cron, zone, *due, now)
+            })
+        };
+        if let Err(error) = self.0.chats.transaction(write).await {
+            eprintln!("[coc-server] what the schedules' clocks wait for not written: {error}");
         }
     }
 
@@ -570,30 +676,45 @@ impl ScheduleRuns {
     }
 
     /// Set the clock of a schedule that has a time and is active, unless it
-    /// follows that time already; clear it for any other.
-    fn arm(&self, key: &Key, schedule: &Js) {
+    /// follows that time already; clear it for any other. Answers the clock
+    /// it set, which is still to be written down. No clock is set before the
+    /// runs of an earlier process are taken over.
+    fn arm(&self, key: &Key, schedule: &Js) -> Option<Armed> {
         let mut state = self.state();
+        if !state.started {
+            return None;
+        }
         let cron = match schedule.prop("cron") {
             Js::Str(cron) if is_active(schedule) => cron,
             _ => String::new(),
         };
         if state.armed.get(key) == Some(&cron) {
-            return;
+            return None;
         }
         state.armed.remove(key);
         self.0.clocks.clear(key);
         // Left over from the first version of the memories.
         if cron.is_empty() || schedule.prop("targetType") == Js::str("memory-promote") {
-            return;
+            return None;
         }
         let zone = resolve_time_zone(&state.time_zone);
-        if let Ok(Some(next)) = next_cron_time(&cron, (self.0.now)() as i64, &zone) {
-            state.armed.insert(key.clone(), cron);
-            self.0.clocks.set(key.clone(), next as f64, self.clone().due(key.clone()));
+        let next = next_cron_time(&cron, (self.0.now)() as i64, &zone).ok().flatten()? as f64;
+        state.armed.insert(key.clone(), cron.clone());
+        self.0.clocks.set(key.clone(), next, self.clone().due(key.clone(), next));
+        Some(Armed { key: key.clone(), cron, zone: state.time_zone.clone(), due: next })
+    }
+
+    /// [`Self::arm`], and write the clock down.
+    async fn arm_marked(&self, key: &Key, schedule: &Js) {
+        if let Some(set) = self.arm(key, schedule) {
+            self.write_marks(vec![set], None).await;
         }
     }
 
-    async fn due(self, key: Key) {
+    /// The clock set for `at` fired. Late, the computer slept through `at`
+    /// and maybe later times: the last of them runs, late, within the hour;
+    /// an older one is written down as missed.
+    async fn due(self, key: Key, at: f64) {
         let cron = self.state().armed.remove(&key);
         let schedule = match self.schedule(&key).await {
             Ok(Some(schedule)) if is_active(&schedule) => schedule,
@@ -603,15 +724,51 @@ impl ScheduleRuns {
                 return self.read(&key.workspace).await;
             }
         };
-        if !matches!((schedule.prop("cron"), cron), (Js::Str(now), Some(then)) if now == then) {
-            return self.arm(&key, &schedule);
+        let cron = match (schedule.prop("cron"), cron) {
+            (Js::Str(now), Some(then)) if now == then => now,
+            _ => return self.arm_marked(&key, &schedule).await,
+        };
+        let (now, zone) = ((self.0.now)(), self.state().time_zone.clone());
+        let latest = latest_due(&cron, &zone, at, now);
+        let next = next_cron_time(&cron, now as i64, &resolve_time_zone(&zone));
+        let handled = Handled { due: latest, next: next.ok().flatten().map(|next| next as f64) };
+        if now - latest > LATE_WINDOW_MS {
+            eprintln!("[Schedule] {} missed: {ASLEEP}", key.schedule);
+            return self.missed(key, schedule, handled, ASLEEP).await;
         }
-        let fire = Fire { what: Js::obj(vec![("trigger", Js::str("cron"))]), over: None };
+        let late = (now - latest > ON_TIME_MS).then_some(ASLEEP);
+        self.start_cron(key, schedule, handled, late).await;
+    }
+
+    /// A time that passed while no server ran: run it now, late, or write it
+    /// down as missed. The clock waits for `next` already.
+    async fn make_up(self, key: Key, schedule: Js, missed: CatchUp, next: f64) {
+        match missed {
+            CatchUp::RunLate(due) => {
+                let handled = Handled { due, next: Some(next) };
+                self.start_cron(key, schedule, handled, Some(NOT_RUNNING)).await;
+            }
+            CatchUp::Missed(due) => {
+                eprintln!("[Schedule] {} missed: {NOT_RUNNING}", key.schedule);
+                self.missed(key, schedule, Handled { due, next: Some(next) }, NOT_RUNNING).await;
+            }
+        }
+    }
+
+    /// Start the run of a clock's time, which says why it is late when it is;
+    /// while another run goes, write the time down as missed.
+    async fn start_cron(&self, key: Key, schedule: Js, handled: Handled, late: Option<&str>) {
+        let mut what = Js::obj(vec![("trigger", Js::str("cron"))]);
+        if let Some(why) = late {
+            let due = iso_from_ms(handled.due).unwrap_or_default();
+            what.set("summary", Js::Str(format!("Late: due at {due}. {why}")));
+        }
+        let fire = Fire { what, over: None };
         if self.enter(&key, true) {
-            self.begin(key, schedule, fire).await;
+            self.begin_marked(key, schedule, fire, Some(handled)).await;
         } else {
             eprintln!("[Schedule] {} missed: its previous run is still going", key.schedule);
-            self.missed(key, schedule).await;
+            self.missed(key, schedule, handled, BUSY).await;
         }
     }
 
@@ -757,9 +914,20 @@ impl ScheduleRuns {
     /// Start a run that was counted in; answers it as it is once its task is
     /// queued.
     async fn begin(&self, key: Key, schedule: Js, fire: Fire) -> Value {
+        self.begin_marked(key, schedule, fire, None).await
+    }
+
+    /// [`Self::begin`] for a clock's time, written down with the run's row.
+    async fn begin_marked(
+        &self,
+        key: Key,
+        schedule: Js,
+        fire: Fire,
+        handled: Option<Handled>,
+    ) -> Value {
         let row = self.row(&key, fire.trigger(), summarize(&fire.what), "running");
         let mut run = Run { key, schedule, row, session: None, over: fire.over };
-        self.save(&run).await;
+        self.save_marked(&run, handled).await;
         self.tell("schedule-triggered", &run).await;
         let work = self.queue(&mut run, &fire.what).await;
         if run.row.task_id.is_some() {
@@ -1022,7 +1190,7 @@ impl ScheduleRuns {
             });
             let schedule = schedule.filter(is_active);
             if let Some(schedule) = &schedule {
-                self.arm(key, schedule);
+                self.arm_marked(key, schedule).await;
             }
             let fires: Vec<Fire> = {
                 let mut state = self.state();
@@ -1057,13 +1225,17 @@ impl ScheduleRuns {
         }
     }
 
-    async fn missed(&self, key: Key, schedule: Js) {
+    /// Write a clock's time down as missed, for `why`.
+    async fn missed(&self, key: Key, schedule: Js, handled: Handled, why: &str) {
         let mut row = self.row(&key, "cron".to_owned(), None, "missed");
+        if let Ok(due) = iso_from_ms(handled.due) {
+            row.started_at = due;
+        }
         row.completed_at = Some(row.started_at.clone());
         row.duration_ms = Some(0.0);
-        row.error = Some("Previous schedule run still active".to_owned());
+        row.error = Some(why.to_owned());
         let run = Run { key, schedule, row, session: None, over: None };
-        self.save(&run).await;
+        self.save_marked(&run, Some(handled)).await;
         self.tell("schedule-run-complete", &run).await;
         // The run may have ended meanwhile, before this clock was gone.
         if !self.state().running.contains_key(&run.key) {
@@ -1107,8 +1279,18 @@ impl ScheduleRuns {
 
     /// Write a run. What it does goes on when that fails.
     async fn save(&self, run: &Run) {
-        let row = run.row.clone();
-        let saved = self.0.chats.transaction(move |database| upsert_run(database, &row));
+        self.save_marked(run, None).await;
+    }
+
+    /// [`Self::save`], with the clock's time the run is for in the same step,
+    /// so that a restart neither repeats nor loses it.
+    async fn save_marked(&self, run: &Run, handled: Option<Handled>) {
+        let (row, key, now) = (run.row.clone(), run.key.clone(), (self.0.now)() as i64);
+        let saved = self.0.chats.transaction(move |database| {
+            upsert_run(database, &row)?;
+            let Some(Handled { due, next }) = handled else { return Ok(()) };
+            ClockMarks::new(database.clone())?.fired(&key.workspace, &key.schedule, due, next, now)
+        });
         let saved = match (saved.await, self.0.chats.get()) {
             (Ok(()), Some(database)) => {
                 let workspace = run.key.workspace.clone();

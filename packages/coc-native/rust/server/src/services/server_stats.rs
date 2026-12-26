@@ -1,19 +1,15 @@
 //! The usage aggregates `server_service` answers, read from the chat database:
-//! token usage per day and model over every stored chat (coc's
-//! `server/admin/stats-ops.ts` `tokenUsage`, coc-native `aggregateTokenUsageStats`)
-//! and turn performance from the `turn_performance` table (`turnPerformance`,
-//! `aggregateTurnPerformance`), mapped as coc's `server/rpc/server-service.ts`
-//! does (`toTokenUsageResponse`, `toTurnPerformanceResponse`).
+//! token usage per day and model over every stored chat, and turn performance
+//! from the `turn_performance` table.
 //!
-//! Both answers hold a `map` field. Node writes a map's entries in its
-//! JavaScript object's order (integer-like keys first, ascending, then the rest
-//! as they were added), and the generated Rust types keep no order, so these
-//! answers are encoded here, piece by piece, in Node's order.
+//! Both answers hold a `map` field. Its entries go out in a JavaScript object's
+//! order (integer-like keys first, ascending, then the rest as they were
+//! added). The generated Rust types keep no order, so these answers are encoded
+//! here, piece by piece.
 //!
 //! A stored start time is read as `new Date(..)` reads what coc writes: an ISO
-//! text, a number, or null (the epoch). Any other text is an invalid time,
-//! which is an error here as it is in Node (coc never writes one; Node's `Date`
-//! may read some such texts).
+//! text, a number, or null (the epoch). Any other text is an error (coc never
+//! writes one).
 
 use std::collections::HashMap;
 

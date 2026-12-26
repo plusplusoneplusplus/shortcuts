@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::bridge::StartWaiter;
+use super::bridge::{gave_up, StartWaiter};
 use super::definition::{Definition, Prepared};
 use super::watched_files::{watched_patterns, FilePattern, WatchedFiles, DID_CHANGE_WATCHED_FILES};
 use super::{
@@ -615,6 +615,11 @@ impl Host {
                 }
                 LspEvent::Failure { id, failure, error } => {
                     if let Some(pending) = process.pending.remove(&id) {
+                        if let Pending::Browser(request) = pending {
+                            if gave_up(&error) && self.ask_again(request) {
+                                continue;
+                            }
+                        }
                         let error = RequestError::new(failure, error.message);
                         self.server_answered(serial, pending, Err(error));
                     }

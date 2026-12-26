@@ -4,17 +4,10 @@
  * routes and ChatService so both answer the same data.
  */
 
-import type { AIProcess, AIProcessStatus, ConversationTurn, ProcessFilter, ProcessHistoryOptions, ProcessStore, QueuedTask, SearchFilter } from '@plusplusoneplusplus/forge';
+import type { AIProcess, AIProcessStatus, ProcessHistoryOptions, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
-import type { QueueExecutorBridge } from '../core/api-handler';
-import { stripExcludedFields } from '../core/api-handler';
-import { badRequest } from '../errors';
-import { projectRalphGrillingMetadata } from '../ralph/grilling-ops';
 import { normalizeChatMode, serializeCommitChatMetadata } from '../tasks/task-types';
-import { projectProcessBotControl, projectProcessIndexBotControl } from './bot-control-read-model';
-import { readChatHistory } from './chat-history-read-model';
-import { buildJobPreviewProcess, buildMetadataProcess } from './process-metadata-read-model';
 
 /**
  * Synthesize a minimal AIProcess from a QueuedTask.
@@ -95,14 +88,6 @@ export async function resolveProcess(
     return undefined;
 }
 
-export interface ChatReadOpsDeps {
-    store: ProcessStore;
-    bridge?: QueueExecutorBridge;
-    dataDir?: string;
-    /** Whether bot-control presentation is shown (live feature flag). */
-    botControlEnabled?: () => boolean;
-}
-
 export interface ChatDetailOptions {
     workspaceId?: string;
     exclude?: string[];
@@ -113,127 +98,3 @@ export interface ChatDetailOptions {
     preview?: boolean;
 }
 
-export interface ChatHistoryMetadata { oldestTurnIndex: number | null; hasMore: boolean; totalTurns: number; historyRevision: number }
-
-export interface ChatDetail {
-    process: AIProcess;
-    children: AIProcess[];
-    total: number;
-    history?: ChatHistoryMetadata;
-}
-
-export type ChatReadOps = ReturnType<typeof createChatReadOps>;
-
-export function createChatReadOps(deps: ChatReadOpsDeps) {
-    const { store, bridge, dataDir } = deps;
-    const project = (proc: AIProcess) => projectProcessBotControl(proc, deps.botControlEnabled?.() === true);
-
-    /** One chat as `GET /api/processes/:id` answered it; undefined when there is none. */
-    async function get(id: string, options: ChatDetailOptions = {}): Promise<ChatDetail | undefined> {
-        const { workspaceId, exclude, preview } = options;
-        if (preview && !workspaceId) {throw badRequest('workspace is required for job previews');}
-        // Job previews are a bounded projection of their own; they never page history.
-        const paging = !preview && options.history !== undefined;
-        // A history page reads the row without its stored result and full
-        // prompt (megabytes on long chats); views show the turns instead. A
-        // chat with no turns yet still shows them, so it reads the full row.
-        const history = paging ? await readChatHistory(store, id, workspaceId, { ...options.history, light: true }) : undefined;
-        // Without the conversation only the chat's own row is needed: reading
-        // every turn (and the stored result) here cost seconds on a long chat,
-        // on the main thread, for each thread open and each message page.
-        const light = !preview && !!exclude?.includes('conversation');
-        const proc = paging
-            ? (history && history.page.totalTurns === 0 ? (await resolveProcess(store, id, workspaceId)) ?? history.process : history?.process)
-            : await resolveProcess(store, id, workspaceId, light);
-        const historyMetadata = history ? {
-            oldestTurnIndex: history.page.oldestTurnIndex,
-            hasMore: history.page.hasMore,
-            totalTurns: history.page.totalTurns,
-            historyRevision: history.page.historyRevision,
-        } : undefined;
-        if (!proc) {
-            // Synthesize a response for queued tasks that don't yet have a process record
-            if (isQueueProcessId(id) && bridge) {
-                const task = bridge.getTask?.(toTaskId(id));
-                if (task && (!workspaceId || task.repoId === workspaceId)) {
-                    const synthetic = queuedTaskToProcess(task);
-                    const result = preview ? buildJobPreviewProcess(synthetic) : exclude ? stripExcludedFields(synthetic, exclude) : synthetic;
-                    return { process: project(result), children: [], total: 0,
-                        ...(paging ? { history: { oldestTurnIndex: null, hasMore: false, totalTurns: 0, historyRevision: 0 } } : {}),
-                    };
-                }
-            }
-            return undefined;
-        }
-        if (preview) {return { process: buildJobPreviewProcess(proc) as unknown as AIProcess, children: [], total: 0 };}
-        const projected = dataDir ? await projectRalphGrillingMetadata(proc, dataDir) : proc;
-        const result = project(exclude ? stripExcludedFields(projected, exclude) : buildMetadataProcess(projected));
-        if (!options.includeChildren) {
-            return { process: result, children: [], total: 0, ...(historyMetadata ? { history: historyMetadata } : {}) };
-        }
-        const childFilter: ProcessFilter = { workspaceId, parentProcessId: proc.id, exclude: exclude?.length ? exclude : ['conversation'] };
-        if (!childFilter.workspaceId) {delete childFilter.workspaceId;}
-        const children = await store.getAllProcesses(childFilter);
-        const responseChildren = children.map(p => stripExcludedFields(p, childFilter.exclude)).map(project);
-        return { process: result, children: responseChildren, total: children.length, ...(historyMetadata ? { history: historyMetadata } : {}) };
-    }
-
-    /** A page of a chat's turns, newest page first; undefined when there is no such chat. */
-    async function turns(id: string, workspaceId: string | undefined, options: ProcessHistoryOptions) {
-        return (await readChatHistory(store, id, workspaceId, { ...options, light: true }))?.page;
-    }
-
-    /** The summaries index, paged (limit 100 by default). */
-    async function summaries(filter: ProcessFilter) {
-        if (!store.getProcessSummaries) {throw badRequest('Summaries not supported by this store');}
-        const limit = filter.limit ?? 100;
-        const offset = filter.offset ?? 0;
-        const { entries, total } = await store.getProcessSummaries({ ...filter, limit, offset });
-        const enabled = deps.botControlEnabled?.() === true;
-        return { summaries: entries.map(entry => projectProcessIndexBotControl(entry, enabled)), total, limit, offset };
-    }
-
-    /** Full processes, paged, with their total. */
-    async function list(filter: ProcessFilter) {
-        const countFilter: ProcessFilter = { ...filter };
-        delete countFilter.limit;
-        delete countFilter.offset;
-        // limit 0: only the COUNT(*). Without it the store built every
-        // matching summary (last-reply previews and all) just to count
-        // them: 30-45 s for `limit=4` on a 7 GB database.
-        const total = store.getProcessSummaries
-            ? (await store.getProcessSummaries({ ...countFilter, limit: 0 })).total
-            : await store.getProcessCount(countFilter);
-        const limit = filter.limit ?? 100;
-        const offset = filter.offset ?? 0;
-        const processes = await store.getAllProcesses({ ...filter, limit, offset });
-        const responseProcesses = (filter.exclude ? processes.map(p => stripExcludedFields(p, filter.exclude)) : processes).map(project);
-        return { processes: responseProcesses as AIProcess[], total, limit, offset };
-    }
-
-    /** Full-text search over every conversation turn. */
-    async function search(q: string, filter: ProcessFilter) {
-        const query = q;
-        if (!query.trim()) {return { results: [], total: 0, query: '', limit: filter.limit ?? 50, offset: filter.offset ?? 0 };}
-        if (!store.searchConversations) {throw badRequest('Full-text search not supported by this store backend');}
-        const searchFilter: SearchFilter = {
-            workspaceId: filter.workspaceId, status: filter.status, type: filter.type, since: filter.since, until: filter.until,
-            limit: filter.limit ?? 50, offset: filter.offset ?? 0,
-        };
-        const { results, total } = await store.searchConversations(query, searchFilter);
-        return { results, total, query, limit: searchFilter.limit!, offset: searchFilter.offset! };
-    }
-
-    /**
-     * A chat's pinned turns with its process header; undefined when there is
-     * no such chat in `workspaceId`. Unpinned turns and stored results are not read.
-     */
-    async function pinnedTurns(id: string, workspaceId?: string): Promise<{ process: AIProcess; turns: ConversationTurn[] } | undefined> {
-        const proc = await resolveProcess(store, id, workspaceId, true);
-        if (!proc) {return undefined;}
-        const pins = (store as { getPinnedTurns?(processId: string): ConversationTurn[] }).getPinnedTurns;
-        return { process: project(proc), turns: pins ? pins.call(store, proc.id) : [] };
-    }
-
-    return { get, turns, summaries, list, search, pinnedTurns, project };
-}

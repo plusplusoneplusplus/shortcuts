@@ -576,6 +576,13 @@ impl TeamsConnection {
         }
     }
 
+    /// Ends the connection, which the settings leave on.
+    pub fn close(&self) {
+        let mut state = self.state();
+        self.end(&mut state, "disconnected", None);
+        self.publish(&mut state);
+    }
+
     async fn disconnect(&self, body: Value) -> Done {
         let mut state = self.state();
         let error = body["error"].as_str();

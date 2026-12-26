@@ -122,7 +122,7 @@ pub(super) async fn query_canvas(args: &Js, host: &impl Host) -> ToolResult {
         });
     }
     let (canvas, state) = (outcome.prop("canvas"), outcome.prop("state"));
-    artifacts::announce(&canvas, host).await?;
+    artifacts::announce(&canvas, host).await;
     let link = Js::Str(format!("canvas://{}", canvas.prop("id").js_string()));
     let last_run = state.prop("lastRun");
     // A failed query is stored too: the canvas is there and shows the error.

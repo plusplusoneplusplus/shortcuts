@@ -71,7 +71,8 @@ describe.skipIf(why !== undefined)(`Ralph without Node${why ? ` [skipped: ${why}
 
     it('a session waits for the answers it asks the user for, then goes on', async () => {
         const { sessionId } = await launch('Something unclear');
-        await until(async () => expect((await session(sessionId)).phase).toBe('awaiting-input'));
+        // The questions are stored right after the phase.
+        await until(async () => expect((await session(sessionId)).record).toMatchObject({ phase: 'awaiting-input', pendingInput: {} }));
         await client(AutomationService).runAutomation({ id: encodeAutomationId(REPO, `ralph:${sessionId}`), ralphAction: { case: 'ralphInput', value: { answers: [{ values: ['Red, please'] }] } } });
         await complete(sessionId);
     }, 120_000);

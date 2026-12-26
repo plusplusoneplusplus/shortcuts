@@ -5,7 +5,6 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
-import { liveOutputWaker } from '../rpc/chat-service';
 import { backgroundTasksRegistry, type BackgroundTasksRegistry } from './background-tasks-registry';
 import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';
 
@@ -70,5 +69,44 @@ export function chatActivityFrontRegistration({ store, warmBridge = warmStatusBr
                 };
             },
         },
+    };
+}
+
+/**
+ * Wakes a watch loop when the process streams output. `wait(ms)` resolves after
+ * `ms`, on abort, or at once if output arrived since the last wait.
+ */
+function liveOutputWaker(store: Pick<ProcessStore, 'onProcessOutput'>, processId: string, signal: AbortSignal) {
+    let pending = false;
+    let wake: (() => void) | undefined;
+    // A completed run drops the process's emitter, so the next turn's output goes
+    // to a new one: subscribe again before the next wait.
+    let stale = false;
+    // Stores without an output bus (test doubles) just fall back to the timer.
+    const subscribe = () => typeof store.onProcessOutput !== 'function' ? () => {} : store.onProcessOutput(processId, event => {
+        if (event.type === 'complete') {stale = true;}
+        if (event.type !== 'chunk') {return;}
+        pending = true;
+        wake?.();
+    });
+    let unsubscribe = subscribe();
+    return {
+        async wait(ms: number): Promise<void> {
+            if (stale) {
+                stale = false;
+                unsubscribe();
+                unsubscribe = subscribe();
+            }
+            if (!pending && ms > 0) {
+                await new Promise<void>(resolve => {
+                    const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); wake = undefined; resolve(); };
+                    const timer = setTimeout(done, ms);
+                    wake = done;
+                    signal.addEventListener('abort', done, { once: true });
+                });
+            }
+            pending = false;
+        },
+        close: () => unsubscribe(),
     };
 }

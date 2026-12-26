@@ -154,3 +154,39 @@ async fn tells_of_threads_on_other_servers_and_of_reminders_after_a_lost_stream(
     assert_eq!((told(&heard)[0], &*heard[0].title), (far, "Far"));
     assert_eq!((&*heard[1].chat_id, &*heard[1].kind), ("mine", "needs_input"));
 }
+
+#[tokio::test]
+async fn tells_each_question_decision_and_end_of_a_thread_on_another_server_once() {
+    let data = tempfile::tempdir().unwrap();
+    let (chats, _) = project(data.path());
+    let remote = |status: &str, ended: &str, asks: u32, decisions: u32, reply: &str| {
+        let chat = json!({
+            "projectId": "group-a", "linkId": "R", "chatId": "r1", "linkChat": true, "title": "Far",
+            "status": status, "endTime": ended, "asks": asks, "openDecisions": decisions,
+            "lastReplyPreview": reply,
+        });
+        json!({ "kind": "remote", "chat": chat })
+    };
+    let lines = [
+        remote("running", "", 0, 0, ""),
+        remote("running", "", 1, 0, ""),
+        remote("running", "", 1, 0, ""),
+        remote("running", "", 0, 1, ""),
+        remote("completed", "t1", 0, 1, "Opened PR 7"),
+        // A turn that ran and ended between two listings.
+        remote("completed", "t2", 0, 1, "Merged"),
+        remote("failed", "t3", 0, 1, ""),
+    ];
+    let (mut from, _) = follow(chats, &lines).await;
+    let heard = heard(&mut from).await;
+    assert_eq!(
+        told(&heard),
+        [
+            ["r1", "needs_input", "sandbox:R", "Waiting for your answer"],
+            ["r1", "needs_input", "sandbox:R", "A decision card is waiting for you"],
+            ["r1", "thread", "sandbox:R", "Opened PR 7"],
+            ["r1", "thread", "sandbox:R", "Merged"],
+            ["r1", "needs_input", "sandbox:R", "The turn failed"],
+        ]
+    );
+}

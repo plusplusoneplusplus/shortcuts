@@ -67,7 +67,7 @@ function makeStore(initialTurns: ConversationTurn[] = []): FakeStore {
                 status: 'running',
             };
         }
-        return { turn, allTurns: [...store.turns] };
+        return { turn };
     });
     store.appendPendingMessage.mockImplementation(async (_id: string, message: PendingMessage) => {
         store.pending.push(message);

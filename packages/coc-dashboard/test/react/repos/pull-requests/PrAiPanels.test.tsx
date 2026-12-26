@@ -4,7 +4,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { PrReviewSummaryPanel } from '../../../../src/react/features/pull-requests/PrReviewSummaryPanel';
+import { PrDescription, PrReviewSummaryPanel } from '../../../../src/react/features/pull-requests/PrReviewSummaryPanel';
+import { ALLOWED_TAGS } from '../../../../src/shared/markdown/safeHtml';
 import { PrAiGroupedThreads } from '../../../../src/react/features/pull-requests/PrAiGroupedThreads';
 import { PrCommitTable } from '../../../../src/react/features/pull-requests/PrCommitTable';
 import {
@@ -137,9 +138,300 @@ describe('PrReviewSummaryPanel', () => {
 
         render(<PrReviewSummaryPanel summary={summary} />);
         const el = screen.getByTestId('pr-review-summary-copy');
-        expect(el.querySelector('img')).toBeNull();
-        expect(el.textContent).toContain('<img src=x');
+        expect(el.querySelector('img')?.getAttribute('src')).toBe('#'); // as ![](x) would
+        expect(el.innerHTML).not.toContain('onerror');
+        expect(el.textContent).not.toContain('<img');
         expect(el.querySelector('a')?.getAttribute('href')).toBe('#');
+    });
+});
+
+describe('PrDescription HTML', () => {
+    function renderDescription(description: string): HTMLElement {
+        render(<PrDescription description={description} />);
+        return screen.getByTestId('pr-review-summary-copy');
+    }
+
+    /** Nothing in the output can run code, style the page or send a form. */
+    function expectInert(el: HTMLElement): void {
+        expect(el.querySelector('script, style, iframe, frame, frameset, object, embed, form, input, button, textarea, select, svg, link, meta, base')).toBeNull();
+        for (const node of Array.from(el.querySelectorAll('*'))) {
+            for (const name of node.getAttributeNames()) {
+                expect(name.startsWith('on'), `${node.tagName} ${name}`).toBe(false);
+                expect(['style', 'class', 'id', 'action', 'formaction', 'srcdoc'].includes(name), `${node.tagName} ${name}`).toBe(false);
+            }
+        }
+        for (const a of Array.from(el.querySelectorAll('a'))) {
+            const href = a.getAttribute('href');
+            if (href !== null) expect(href).toMatch(/^(?:https?:\/\/|#)/);
+            if (href && /^https?:/.test(href)) {
+                expect(a.getAttribute('target')).toBe('_blank');
+                expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+            }
+        }
+        for (const img of Array.from(el.querySelectorAll('img'))) {
+            expect(img.getAttribute('src')).toMatch(/^(?:https?:\/\/|#)/);
+        }
+    }
+
+    it('hides a leading HTML comment', () => {
+        const el = renderDescription('<!-- Describe your change. Do not delete this line. -->\n## What\n\nFixes the stream.');
+        expect(el.textContent).not.toContain('Describe your change');
+        expect(el.textContent).not.toContain('<!--');
+        expect(el.querySelector('h2')?.textContent).toBe('What');
+        expect(el.firstElementChild?.tagName).toBe('H2');
+    });
+
+    it('folds nested details with an HTML list of links, as in a Dependabot description', () => {
+        const el = renderDescription([
+            'Bumps [lib](https://github.com/o/lib) from 1.0.0 to 1.2.0.',
+            '<details>',
+            '<summary>Release notes</summary>',
+            '<p><em>Sourced from <a href="https://github.com/o/lib/releases">lib\'s releases</a>.</em></p>',
+            '<details>',
+            '<summary>Commits</summary>',
+            '<ul>',
+            '<li><a href="https://github.com/o/lib/commit/abc"><code>abc</code></a> Fix <a href="https://github.com/o/lib/pull/1">#1</a></li>',
+            '<li>Second</li>',
+            '</ul>',
+            '</details>',
+            '<h2>v1.2.0</h2>',
+            '</details>',
+            '',
+            '- [Markdown link](https://example.com/md)',
+        ].join('\n'));
+        expect(el.textContent).not.toMatch(/<\/?(?:details|summary|li|a|h2|ul)\b/);
+        const outer = el.querySelector(':scope > details');
+        expect(outer?.querySelector(':scope > summary')?.textContent).toBe('Release notes');
+        expect(outer?.querySelector(':scope > h2')?.textContent).toBe('v1.2.0');
+        const inner = outer?.querySelector(':scope > details');
+        expect(inner?.querySelector(':scope > summary')?.textContent).toBe('Commits');
+        expect(Array.from(inner?.querySelectorAll('li') ?? []).map(li => li.textContent)).toEqual(['abc Fix #1', 'Second']);
+        const pull = Array.from(el.querySelectorAll('a')).find(a => a.textContent === '#1');
+        expect(pull?.getAttribute('href')).toBe('https://github.com/o/lib/pull/1');
+        expect(el.querySelector('a[href="https://example.com/md"]')).not.toBeNull();
+        expectInert(el);
+    });
+
+    it('keeps an unclosed tag inside the description', () => {
+        const page = document.createElement('main');
+        document.body.appendChild(page);
+        render(<><PrDescription description={'<details>\n<summary>Open</summary>\n\nText <b>bold\n\n<div>never closed'} /><p data-testid="after">after</p></>, { container: page });
+        const el = screen.getByTestId('pr-review-summary-copy');
+        expect(el.querySelector('details summary')?.textContent).toBe('Open');
+        expect(el.textContent).toContain('never closed');
+        expect(screen.getByTestId('after').parentElement).toBe(page);
+        expect(el.contains(screen.getByTestId('after'))).toBe(false);
+        page.remove();
+    });
+
+    it('drops stray closing tags without touching the page around it', () => {
+        const page = document.createElement('main');
+        document.body.appendChild(page);
+        render(<><PrDescription description={'one</div></div></details> two'} /><p data-testid="after">after</p></>, { container: page });
+        const el = screen.getByTestId('pr-review-summary-copy');
+        expect(el.textContent).toContain('one');
+        expect(el.textContent).toContain('two');
+        expect(screen.getByTestId('after').parentElement).toBe(page);
+        page.remove();
+    });
+
+    it('neutralizes script, data and vbscript links written as HTML, in any case and with entities', () => {
+        const hrefs = [
+            'javascript:alert(1)',
+            'JaVaScRiPt:alert(1)',
+            ' javascript:alert(1)',
+            '&#106;avascript:alert(1)',
+            '&#x6A;&#x61;vascript&#x3A;alert(1)',
+            'java&#x09;script:alert(1)',
+            'java&#10;script:alert(1)',
+            'javascript&colon;alert(1)',
+            'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==',
+            'DATA:text/html,<script>alert(1)</script>',
+            '&#100;ata:text/html,x',
+            'vbscript:msgbox(1)',
+            'VbScRiPt:msgbox(1)',
+            '&#118;bscript:msgbox(1)',
+        ];
+        const el = renderDescription(hrefs.map((href, i) => `<p><a href="${href}">bad${i}</a></p>`).join('\n')
+            + '\n\nInline <A HREF="JAVASCRIPT:alert(1)">inline</A> link.');
+        const anchors = Array.from(el.querySelectorAll('a'));
+        expect(anchors).toHaveLength(hrefs.length + 1);
+        for (const a of anchors) expect(a.getAttribute('href'), a.textContent ?? '').toBe('#');
+        expect(el.textContent).toContain('bad0');
+        expect(el.textContent).toContain('inline');
+        expectInert(el);
+    });
+
+    it('opens web links in a new tab and shows mailto links as text, like Markdown links', () => {
+        const el = renderDescription('<a href="https://example.com/a">web</a> <a href="MAILTO:a@b.c">mail</a> '
+            + '<a href="&#109;ailto:a@b.c">mail2</a> <a href="#usage">anchor</a>\n\n[md mail](mailto:a@b.c)');
+        const web = el.querySelector('a[href="https://example.com/a"]');
+        expect(web?.getAttribute('target')).toBe('_blank');
+        expect(web?.getAttribute('rel')).toBe('noopener noreferrer');
+        expect(Array.from(el.querySelectorAll('a')).filter(a => /^mailto:/i.test(a.getAttribute('href') ?? ''))).toEqual([]);
+        expect(el.textContent).toContain('mail');
+        expect(el.textContent).toContain('mail2');
+        expect(el.textContent).toContain('md mail');
+        expect(el.querySelector('a[href="#usage"]')).not.toBeNull();
+        expectInert(el);
+    });
+
+    it('drops scripts, event handlers, styles, forms and frames written as HTML', () => {
+        const el = renderDescription([
+            '<SCRIPT>alert(1)</SCRIPT>',
+            '<p onclick="alert(1)" OnMouseOver="alert(2)" style="position:fixed" class="x" id="y">para</p>',
+            '<style>body{display:none}</style>',
+            '<form action="https://evil.example"><input name="q"><button formaction="javascript:alert(1)">Go</button></form>',
+            '<iframe src="https://evil.example"></iframe><frameset><frame src="x"></frameset>',
+            '<img src="https://example.com/a.png" onerror="alert(1)" style="width:9999px" alt="ok">',
+            '<svg onload="alert(1)"><circle/></svg><object data="x"></object><embed src="x">',
+            '',
+            'Inline <script>alert(3)</script> and <span onclick="alert(4)">span</span>.',
+        ].join('\n'));
+        expect(el.textContent).not.toContain('alert');
+        expect(el.textContent).not.toContain('display:none');
+        expect(el.textContent).toContain('para');
+        expect(el.textContent).toContain('Go');
+        expect(el.textContent).toContain('span');
+        expect(el.querySelector('img')?.getAttribute('src')).toBe('https://example.com/a.png');
+        expectInert(el);
+    });
+
+    it('keeps picture sources only when the Markdown rule leaves their URL as is', () => {
+        const el = renderDescription('<picture><source srcset="data:image/png;base64,AAAA 1x"><source srcset="./dark.png 1x, javascript:x 2x">'
+            + '<img src="https://example.com/p.png" alt="pic"></picture>');
+        expect(Array.from(el.querySelectorAll('source')).map(source => source.getAttribute('srcset'))).toEqual(['./dark.png 1x']);
+        expect(el.querySelector('img')?.getAttribute('src')).toBe('https://example.com/p.png');
+    });
+});
+
+describe('PrDescription HTML and Markdown parity', () => {
+    function descriptionOf(description: string): Element {
+        const { container } = render(<PrDescription description={description} />);
+        return container.querySelector('[data-testid="pr-review-summary-copy"]')!;
+    }
+
+    /** What a reader gets from a link: where it goes and how it opens, or plain text. */
+    function linkOutcome(description: string) {
+        const el = descriptionOf(description);
+        const a = el.querySelector('a[href]');
+        if (!a) return { text: el.textContent?.trim() };
+        return { href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), text: a.textContent };
+    }
+
+    /** Every attribute of the one image, so anything that changes how it loads would show. */
+    function imageOutcome(description: string) {
+        const el = descriptionOf(description);
+        expect(el.querySelectorAll('img')).toHaveLength(1);
+        const img = el.querySelector('img')!;
+        return Object.fromEntries(img.getAttributeNames().map(name => [name, img.getAttribute(name)]));
+    }
+
+    const NEW_TAB = { target: '_blank', rel: 'noopener noreferrer' };
+    const SAME_TAB = { target: null, rel: null };
+    const LINKS: Array<[string, Record<string, string | null>]> = [
+        ['https://example.com/a?b=1', { href: 'https://example.com/a?b=1', ...NEW_TAB }],
+        ['HTTPS://EXAMPLE.COM/A', { href: 'HTTPS://EXAMPLE.COM/A', ...NEW_TAB }],
+        ['//cdn.example/x', { href: '//cdn.example/x', ...SAME_TAB }],
+        ['/\\cdn.example/x', { href: '/\\cdn.example/x', ...SAME_TAB }],
+        ['/abs/path', { href: '/abs/path', ...SAME_TAB }],
+        ['./rel.md', { href: './rel.md', ...SAME_TAB }],
+        ['../up.md', { href: '../up.md', ...SAME_TAB }],
+        ['#usage', { href: '#usage', ...SAME_TAB }],
+        ['docs/rel.md', { href: '#', ...SAME_TAB }],
+        ['mailto:a@b.c', {}],
+        ['MaIlTo:a@b.c', {}],
+        ['javascript:alert(1)', { href: '#', ...SAME_TAB }],
+        ['JaVaScRiPt:alert(1)', { href: '#', ...SAME_TAB }],
+        ['&#106;avascript:alert(1)', { href: '#', ...SAME_TAB }],
+        ['&#x6A;&#x61;vascript&#x3A;alert(1)', { href: '#', ...SAME_TAB }],
+        ['java&#x09;script:alert(1)', { href: '#', ...SAME_TAB }],
+        ['javascript&colon;alert(1)', { href: '#', ...SAME_TAB }],
+        ['data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==', { href: '#', ...SAME_TAB }],
+        ['DaTa:text/html,x', { href: '#', ...SAME_TAB }],
+        ['&#100;ata:text/html,x', { href: '#', ...SAME_TAB }],
+        ['vbscript:msgbox(1)', { href: '#', ...SAME_TAB }],
+        ['VbScRiPt:msgbox(1)', { href: '#', ...SAME_TAB }],
+        ['&#x76;bscript:msgbox(1)', { href: '#', ...SAME_TAB }],
+    ];
+
+    it.each(LINKS)('ends <a href="%s"> like the Markdown link', (url, expected) => {
+        const markdown = linkOutcome(`[go](${url})`);
+        const html = linkOutcome(`<a href="${url}">go</a>`);
+        const upper = linkOutcome(`<A HREF="${url}">go</A>`);
+        expect(markdown).toEqual(expected.href === undefined ? { text: 'go' } : { ...expected, text: 'go' });
+        expect(html).toEqual(markdown);
+        expect(upper).toEqual(markdown);
+    });
+
+    const IMAGES: Array<[string, string]> = [
+        ['https://example.com/a.png', 'https://example.com/a.png'],
+        ['HTTPS://EXAMPLE.COM/A.PNG', 'HTTPS://EXAMPLE.COM/A.PNG'],
+        ['//cdn.example/a.png', '//cdn.example/a.png'],
+        ['/abs/a.png', '/abs/a.png'],
+        ['./rel/a.png', './rel/a.png'],
+        ['../up/a.png', '../up/a.png'],
+        ['docs/a.png', '#'],
+        ['data:image/png;base64,AAAA', '#'],
+        ['DaTa:image/png;base64,AAAA', '#'],
+        ['&#100;ata:image/png;base64,AAAA', '#'],
+        ['javascript:alert(1)', '#'],
+        ['JaVaScRiPt:alert(1)', '#'],
+        ['&#x6A;avascript&#58;alert(1)', '#'],
+        ['vbscript:msgbox(1)', '#'],
+        ['VBSCRIPT:msgbox(1)', '#'],
+    ];
+
+    it.each(IMAGES)('ends <img src="%s"> like the Markdown image', (url, src) => {
+        const markdown = imageOutcome(`![pic](${url})`);
+        expect(markdown).toEqual({ src, alt: 'pic', loading: 'lazy' });
+        expect(imageOutcome(`<img src="${url}" alt="pic">`)).toEqual(markdown);
+        expect(imageOutcome(`<IMG SRC="${url}" ALT="pic">`)).toEqual(markdown);
+    });
+
+    it('loads a remote image the same way in both spellings, whatever the HTML asks for', () => {
+        const markdown = imageOutcome('![pic](https://example.com/a.png "Title")');
+        expect(markdown).toEqual({ src: 'https://example.com/a.png', alt: 'pic', title: 'Title', loading: 'lazy' });
+        expect(imageOutcome('<img src="https://example.com/a.png" alt="pic" title="Title">')).toEqual(markdown);
+        // Fetch-related attributes are not on the list; the image still loads lazily from its own URL only.
+        expect(imageOutcome('<img src="https://example.com/a.png" alt="pic" title="Title" loading="eager" fetchpriority="high"'
+            + ' referrerpolicy="unsafe-url" crossorigin="use-credentials" decoding="sync" srcset="https://evil.example/b.png 2x"'
+            + ' usemap="#m" ismap>')).toEqual(markdown);
+        // Size is the one extra an HTML image may carry, as on GitHub.
+        expect(imageOutcome('<img src="https://example.com/a.png" alt="pic" width="120" height="40">'))
+            .toEqual({ src: 'https://example.com/a.png', alt: 'pic', width: '120', height: '40', loading: 'lazy' });
+    });
+});
+
+describe('PrDescription HTML tag list', () => {
+    /** The shared sanitizer's list, pinned here so any new tag in a PR description is a reviewed change. */
+    const SHOWN = [
+        'a', 'abbr', 'b', 'blockquote', 'br', 'center', 'code', 'dd', 'del', 'details', 'div', 'dl', 'dt',
+        'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'ol', 'p',
+        'picture', 'pre', 'q', 's', 'samp', 'small', 'source', 'span', 'strong', 'sub', 'summary', 'sup',
+        'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'tt', 'u', 'ul',
+    ];
+
+    it('uses the shared sanitizer list, which stays small', () => {
+        expect([...ALLOWED_TAGS].sort()).toEqual([...SHOWN].sort());
+    });
+
+    it('shows no element outside that list, whatever the description holds', () => {
+        const others = [
+            'script', 'style', 'link', 'meta', 'base', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet',
+            'form', 'input', 'button', 'select', 'option', 'textarea', 'label', 'fieldset', 'output', 'dialog',
+            'video', 'audio', 'track', 'canvas', 'svg', 'math', 'template', 'slot', 'portal', 'marquee', 'blink',
+            'font', 'html', 'head', 'body', 'title', 'noscript', 'xmp', 'plaintext', 'image', 'isindex', 'keygen',
+            'map', 'area', 'my-element',
+        ];
+        const description = others.map(tag => `<${tag} id="x" class="x" style="color:red" onclick="alert(1)">${tag}-text</${tag}>`).join('\n')
+            + '\n\n' + others.map(tag => `<${tag.toUpperCase()}>x</${tag.toUpperCase()}>`).join(' ');
+        const { container } = render(<PrDescription description={description} />);
+        const el = container.querySelector('[data-testid="pr-review-summary-copy"]')!;
+        const shown = new Set(Array.from(el.querySelectorAll('*')).map(node => node.tagName.toLowerCase()));
+        for (const tag of shown) expect(SHOWN, tag).toContain(tag);
+        for (const tag of others) expect(shown.has(tag), tag).toBe(false);
+        expect(el.innerHTML).not.toMatch(/\s(?:on\w+|style|class|id)=/i);
     });
 });
 

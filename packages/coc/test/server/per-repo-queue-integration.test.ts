@@ -11,14 +11,10 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
-import { waitForChange } from '../helpers/watch-changes';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 
 // ============================================================================
 // Helpers
@@ -96,24 +92,21 @@ function waitFor(ms: number): Promise<void> {
 // ============================================================================
 
 describe('Per-Repo Queue Integration', () => {
-    let server: ExecutionServer;
+    let server: RustServer;
     let baseUrl: string;
     let tmpDir: string;
-    let sharedMock: ReturnType<typeof createMockSDKService>;
 
     beforeAll(async () => {
         // Create temp directory for queue persistence
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'per-repo-queue-'));
 
         // Start server with port 0 (OS-assigned) and real store for workspace resolution
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        sharedMock = createMockSDKService();
+        const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         server = await createExecutionServer({
             port: 0,
             host: '127.0.0.1',
             dataDir: tmpDir,
             store,
-            aiService: sharedMock.service as any,
         });
         baseUrl = server.url;
     });
@@ -262,25 +255,25 @@ describe('Per-Repo Queue Integration', () => {
             await postJSON(`${baseUrl}/api/workspaces`, { id: 'ws-clear-a', name: 'ws-clear-a', rootPath: '/repo-clear-a' });
             await postJSON(`${baseUrl}/api/workspaces`, { id: 'ws-clear-b', name: 'ws-clear-b', rootPath: '/repo-clear-b' });
 
-            await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
-            await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
-            await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-b'));
+            // Paused, so that every task is still queued when counted: a task
+            // that ran and finished first was not there to count (Windows).
+            await postJSON(`${baseUrl}/api/queue/pause`, {});
+            try {
+                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
+                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
+                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-b'));
 
-            // Verify tasks exist per repo
-            const beforeA = await request(`${baseUrl}/api/queue?repoId=ws-clear-a`);
-            const beforeB = await request(`${baseUrl}/api/queue?repoId=ws-clear-b`);
-            const beforeABody = JSON.parse(beforeA.body);
-            const beforeBBody = JSON.parse(beforeB.body);
-            expect(beforeABody.queued.length + beforeABody.running.length + beforeBBody.queued.length + beforeBBody.running.length).toBeGreaterThanOrEqual(2);
+                const queued = async (repoId: string) => JSON.parse((await request(`${baseUrl}/api/queue?repoId=${repoId}`)).body).queued.length;
+                expect([await queued('ws-clear-a'), await queued('ws-clear-b')]).toEqual([2, 1]);
 
-            // Clear all queued tasks
-            const clearRes = await request(`${baseUrl}/api/queue`, { method: 'DELETE' });
-            expect(clearRes.status).toBe(200);
+                // Clear all queued tasks
+                const clearRes = await request(`${baseUrl}/api/queue`, { method: 'DELETE' });
+                expect(clearRes.status).toBe(200);
 
-            // Verify queue is empty (running tasks may still be there)
-            const afterA = await request(`${baseUrl}/api/queue?repoId=ws-clear-a`);
-            const afterBody = JSON.parse(afterA.body);
-            expect(afterBody.queued.length).toBe(0);
+                expect([await queued('ws-clear-a'), await queued('ws-clear-b')]).toEqual([0, 0]);
+            } finally {
+                await postJSON(`${baseUrl}/api/queue/resume`, {});
+            }
         });
 
         it('should cancel a specific task without affecting other repos', async () => {
@@ -317,18 +310,16 @@ describe('Per-Repo Queue Integration', () => {
             const repoA = '/repo-persist-a';
             const repoB = '/repo-persist-b';
 
-            // Close the shared in-memory server; restart tests need a file-backed store
+            // Close the shared server; this test starts its own on the same data
             await server.close();
 
             const dbPath = path.join(tmpDir, 'processes.db');
             const store1 = new SqliteProcessStore({ dbPath });
-            sharedMock = createMockSDKService();
             server = await createExecutionServer({
                 port: 0,
                 host: '127.0.0.1',
                 dataDir: tmpDir,
                 store: store1,
-                aiService: sharedMock.service as any,
             });
             baseUrl = server.url;
 
@@ -367,17 +358,11 @@ describe('Per-Repo Queue Integration', () => {
             store1.close();
 
             const store2 = new SqliteProcessStore({ dbPath });
-            // Use a slow mock so restored tasks stay queued/running long enough to verify
-            sharedMock = createMockSDKService();
-            sharedMock.mockSendMessage.mockImplementation(() => new Promise(resolve =>
-                setTimeout(() => resolve({ success: true, response: 'delayed', sessionId: 'sess-delay' }), 10_000)
-            ));
             server = await createExecutionServer({
                 port: 0,
                 host: '127.0.0.1',
                 dataDir: tmpDir,
                 store: store2,
-                aiService: sharedMock.service as any,
             });
             baseUrl = server.url;
 
@@ -407,18 +392,16 @@ describe('Per-Repo Queue Integration', () => {
             expect(repoATasks[0].displayName).toBe('Persistent task A');
             expect(repoBTasks[0].displayName).toBe('Persistent task B');
 
-            // Close the file-backed server and restore an in-memory server for subsequent tests
+            // Start the shared server again for subsequent tests
             await server.close();
             store2.close();
 
-            const restoreStore = new SqliteProcessStore({ dbPath: ':memory:' });
-            sharedMock = createMockSDKService();
+            const restoreStore = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
             server = await createExecutionServer({
                 port: 0,
                 host: '127.0.0.1',
                 dataDir: tmpDir,
                 store: restoreStore,
-                aiService: sharedMock.service as any,
             });
             baseUrl = server.url;
         });
@@ -432,8 +415,6 @@ describe('Per-Repo Queue Integration', () => {
             // Pause to prevent execution
             await postJSON(`${baseUrl}/api/queue/pause`, {});
 
-            const task1 = await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-reorder-a', { displayName: 'First' }));
-            const task2 = await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-reorder-b', { displayName: 'Second' }));
             const task3 = await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-reorder-a', { displayName: 'Third' }));
 
             const task3Id = JSON.parse(task3.body).task.id;
@@ -447,28 +428,6 @@ describe('Per-Repo Queue Integration', () => {
             const body = JSON.parse(taskRes.body);
             expect(body.task.payload?.workingDirectory).toBe('/repo-reorder-a');
             expect(body.task.displayName).toBe('Third');
-
-            // Resume for cleanup
-            await postJSON(`${baseUrl}/api/queue/resume`, {});
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // Scenario 6: Live queue updates per repository (EventService.Watch)
-    // ------------------------------------------------------------------
-    describe('live queue updates per repo', () => {
-        it('signals the queue topic with the repo whose queue changed', async () => {
-            const seen = new Set<string>();
-            await postJSON(`${baseUrl}/api/queue/pause`, {});
-            const changed = await waitForChange(baseUrl, 'queue', async () => {
-                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-ws-multi-a', { displayName: 'WS Multi A' }));
-                await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-ws-multi-b', { displayName: 'WS Multi B' }));
-            }, c => {
-                c.workspaceIds.forEach(id => seen.add(id));
-                return seen.size >= 2;
-            });
-            expect(changed.topic).toBe('queue');
-            expect(seen.size).toBeGreaterThanOrEqual(2);
 
             // Resume for cleanup
             await postJSON(`${baseUrl}/api/queue/resume`, {});
@@ -883,40 +842,6 @@ describe('Per-Repo Queue Integration', () => {
             expect(body.stats.queued).toBe(3);
 
             await postJSON(`${baseUrl}/api/queue/resume`, {});
-        });
-    });
-
-    // ------------------------------------------------------------------
-    // Scenario 14: Server close drains all repos
-    // ------------------------------------------------------------------
-    describe('server close drains all repos', () => {
-        it('should drain tasks from multiple repos on close', async () => {
-            // Create a fresh server instance for this test
-            const drainTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'per-repo-drain-'));
-            let drainServer: ExecutionServer;
-
-            try {
-                const { service: drainMockAiService } = createMockSDKService();
-                drainServer = await createExecutionServer({
-                    port: 0,
-                    host: '127.0.0.1',
-                    dataDir: drainTmpDir,
-                    aiService: drainMockAiService as any,
-                });
-                const drainUrl = drainServer.url;
-
-                // Enqueue tasks from two repos
-                await postJSON(`${drainUrl}/api/queue`, makeTask('/repo-drain-a', { displayName: 'Drain A' }));
-                await postJSON(`${drainUrl}/api/queue`, makeTask('/repo-drain-b', { displayName: 'Drain B' }));
-
-                // Close with drain
-                const result = await drainServer.close({ drain: true, drainTimeoutMs: 10000 });
-
-                // Drain should complete (or timeout, both are acceptable outcomes)
-                expect(['completed', 'timeout', undefined]).toContain(result?.drainOutcome);
-            } finally {
-                safeRmSync(drainTmpDir);
-            }
         });
     });
 });

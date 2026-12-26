@@ -208,5 +208,7 @@
     "runningLower": "运行中",
     "pausedLower": "已暂停",
     "failedLower": "失败",
-    "anyChange": "任何更改"
+    "anyChange": "任何更改",
+    "missedAt": "{{time}} 错过：{{reason}}",
+    "lateDueAt": "晚了：本应在 {{time}} 运行。{{reason}}"
 }

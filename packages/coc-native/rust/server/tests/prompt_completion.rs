@@ -24,10 +24,10 @@ struct Server {
 impl Server {
     /// With one earlier prompt, beside a Node that gives `agent`.
     async fn start(agent: Value) -> Server {
-        Self::with_owners(agent, true, true).await
+        Self::with_owners(agent, true).await
     }
 
-    async fn with_owners(agent: Value, chat_owned: bool, settings_owned: bool) -> Server {
+    async fn with_owners(agent: Value, settings_owned: bool) -> Server {
         let data = tempfile::tempdir().unwrap();
         let context = json!({
             "dataDir": data.path(), "configPath": data.path().join("config.yaml"),
@@ -39,15 +39,13 @@ impl Server {
         ])
         .await;
         let owned = |key: &str| {
-            matches!(key, "COC_STORE_OWNER_SQLITE" | "COC_STORE_OWNER_AGENT_CATALOG")
+            ["SQLITE", "QUEUE", "AGENT_CATALOG"]
+                .contains(&key.trim_start_matches("COC_STORE_OWNER_"))
                 .then(|| "server".to_owned())
         };
         let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
         let owners = [
-            (
-                "COC_SERVICE_OWNER_CHAT_SERVICE".to_owned(),
-                if chat_owned { "server" } else { "node" }.to_owned(),
-            ),
+            ("COC_SERVICE_OWNER_CHAT_SERVICE".to_owned(), "server".to_owned()),
             (
                 "COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(),
                 if settings_owned { "server" } else { "node" }.to_owned(),
@@ -254,25 +252,13 @@ async fn explicit_models_are_not_replaced_and_usable_replies_reset_the_streak() 
 }
 
 #[tokio::test]
-async fn diagnostics_follow_the_completion_owner_with_mixed_service_owners() {
-    let node_chat = Server::with_owners(json!({ "provider": "copilot" }), false, true).await;
-    node_chat.prefer(json!({ "enabled": true }));
-    assert_eq!(node_chat.internal_status().await, json!({ "status": null }));
-    let request = json!({
-        "scope": { "kind": "SETTING_SCOPE_KIND_SERVER" },
-        "keys": ["promptAutocomplete.status"]
-    });
-    let handler =
-        node_chat.registry.handler(coc_server::services::setting_service::GET_SETTINGS).unwrap();
-    assert_eq!(handler(Codec::Json, Bytes::from(request.to_string())).await, Answer::Decline);
-
+async fn diagnostics_are_here_while_node_has_the_settings() {
     let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../core/tests/fixtures/copilot/fake-cli.cjs");
     let server_chat = Server::with_owners(
         json!({
             "provider": "copilot", "launch": { "command": "node", "args": [cli] }
         }),
-        true,
         false,
     )
     .await;

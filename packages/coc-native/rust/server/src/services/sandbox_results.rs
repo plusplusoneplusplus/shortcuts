@@ -93,8 +93,7 @@ impl Reads {
         self,
         request: CreateSandboxPullRequestsRequest,
     ) -> Result<CreateSandboxPullRequestsResponse, Answer> {
-        self.writable()?;
-        if !is_sandbox_id(&request.id) {
+            if !is_sandbox_id(&request.id) {
             return Err(invalid("a sandbox id is required"));
         }
         detached(async move {
@@ -161,8 +160,7 @@ impl Reads {
         self,
         request: ApplySandboxThreadRequest,
     ) -> Result<ApplySandboxThreadResponse, Answer> {
-        self.writable()?;
-        if request.project_id.is_empty() {
+            if request.project_id.is_empty() {
             return Err(invalid("a project id is required"));
         }
         if !is_sandbox_id(&request.id) {

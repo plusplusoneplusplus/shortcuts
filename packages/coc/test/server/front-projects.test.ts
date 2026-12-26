@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { ActiveWorkspaceTracker } from '../../src/server/dashboard/active-workspace-tracker';
 import { invalidateGitStatus } from '../../src/server/git/repo-git-status';
 import { disposeLanguageServersForWorkspace } from '../../src/server/language-servers/active';
-import type { ProjectServiceDeps } from '../../src/server/rpc/project-service';
 import { projectFrontRegistration, type ProjectFrontDeps } from '../../src/server/workspaces/front-projects';
 
 vi.mock('../../src/server/git/repo-git-status', () => ({ invalidateGitStatus: vi.fn() }));
@@ -56,7 +55,7 @@ describe('project changes made by coc-server', () => {
 
     it('are checked against the live settings and servers', async () => {
         const exclusiveWriter = vi.fn(() => true);
-        const rules = projectFrontRegistration({ exclusiveWriter, remoteServers: { list: () => [{ id: 'mac' }] } as unknown as ProjectServiceDeps['remoteServers'] }).queries!['project-rules'];
+        const rules = projectFrontRegistration({ exclusiveWriter, remoteServers: { list: () => [{ id: 'mac' }] } } as unknown as ProjectFrontDeps).queries!['project-rules'];
         expect(await rules({})).toEqual({ exclusiveWriter: true, serverIds: ['mac'] });
         exclusiveWriter.mockReturnValue(false);
         expect(await rules({})).toEqual({ exclusiveWriter: false, serverIds: ['mac'] });

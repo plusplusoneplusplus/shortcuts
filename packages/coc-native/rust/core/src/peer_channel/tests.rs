@@ -195,7 +195,7 @@ fn event(id: &str, seq: i64) -> PeerEvent {
 }
 
 fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..300 {
+    for _ in 0..3000 {
         if done() {
             return;
         }

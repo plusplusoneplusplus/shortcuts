@@ -15,7 +15,7 @@ export async function waitForChange(
     const client = createCocClient(EventService, createCocTransport({ baseUrl }));
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let triggered = false;
+    let triggered: Promise<unknown> | undefined;
     let failure: unknown;
     try {
         const stream = client.watch(
@@ -25,13 +25,16 @@ export async function waitForChange(
         // The server subscribes before its first answer; trigger once it has answered (or right away).
         const fire = () => {
             if (triggered) {return;}
-            triggered = true;
-            trigger().catch(error => { failure = error; controller.abort(); });
+            triggered = trigger().catch(error => { failure = error; controller.abort(); });
         };
         setTimeout(fire, 200);
         for await (const res of stream) {
             fire();
-            if (res.event.case === 'changed' && res.event.value.topic === topic && match(res.event.value)) {return res.event.value;}
+            if (res.event.case === 'changed' && res.event.value.topic === topic && match(res.event.value)) {
+                // The signal can come before the call that caused it has answered.
+                await triggered;
+                return res.event.value;
+            }
         }
         throw new Error(`Watch ended without a ${topic} change`);
     } catch (error) {

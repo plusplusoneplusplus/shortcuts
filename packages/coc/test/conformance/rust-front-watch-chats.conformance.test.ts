@@ -1,8 +1,8 @@
 /**
- * The `chats` target of EventService.Watch, followed by coc-server when it
- * also owns the chat database, must send what Node sends, byte for byte and in
- * the same order: the first list, each change of a chat, chats that leave the
- * list, and the list again after a reconnect.
+ * The `chats` target of EventService.Watch, which coc-server follows, is the
+ * same directly and through Node, byte for byte and in the same order: the
+ * first list, each change of a chat, chats that leave the list, and the list
+ * again after a reconnect.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as path from 'path';
@@ -12,6 +12,7 @@ import { GLOBAL_WORKSPACE_ID, createRepoGroup } from '@plusplusoneplusplus/coc-n
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CHATS, addChat, ended, type Loose } from './front-chats';
+import { expectLogged, loggedUpdates } from './answer-log';
 import { openBoth, until, type Stream, type Transport } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -59,10 +60,16 @@ describe.skipIf(why)('chat lists watched in the Rust front', () => {
     });
 
     it('sends the same first list for every filter', async () => {
+        const log: Record<string, string[]> = {};
         for (const filter of [
             {}, { includeDone: true }, { includeDone: true, includeArchived: true }, { pinnedOnly: true, includeArchived: true, includeDone: true }, { allProjects: true, includeDone: true },
             { projectId: project }, { projectId: project, states: ['CHAT_STATE_NEEDS_YOU', 'CHAT_STATE_FAILED'] }, { projectId: project, kinds: ['CHAT_KIND_THREAD'], includeDone: true }, { projectId: 'group-none' },
-        ]) {(await open('json', filter)).forEach(s => s.close());}
+        ]) {
+            const streams = await open('json', filter);
+            log[JSON.stringify(filter).replaceAll(project, 'PROJECT')] = loggedUpdates(events(streams[0]), { [project]: 'PROJECT' });
+            streams.forEach(s => s.close());
+        }
+        expectLogged(log);
     }, 60_000);
 
     it.each<Transport>(['json', 'proto', 'gzip', 'socket'])('sends the same changes in the same order, also after a reconnect (%s)', async transport => {
@@ -85,6 +92,7 @@ describe.skipIf(why)('chat lists watched in the Rust front', () => {
             await change('a chat that leaves', () => archive(true));
             await chats().updateChat({ chat: { id, title: 'Unseen' }, updateMask: { paths: ['title'] } });
             await change('a chat that comes back', () => archive(false));
+            if (transport === 'json') {expectLogged(loggedUpdates(events(ours).slice(events(ours).findIndex(m => m.includes('"synced"'))), { [project]: 'PROJECT' }));}
             streams.forEach(s => s.close());
         }
     }, 90_000);

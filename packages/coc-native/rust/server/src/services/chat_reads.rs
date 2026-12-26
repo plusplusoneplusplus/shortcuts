@@ -4,9 +4,8 @@
 //! `server/rpc/chat-context.ts`; `chat_context` without Node). Whole records, one repo's list and the index
 //! of every workspace are in `chat_records`.
 //!
-//! Left to Node without the task queues here: a chat that is not stored, a
-//! queued task's own data (`chat_waiting` has both) and the project feed
-//! (`chat_feed`).
+//! A chat that is not stored and a queued task's own data are
+//! `chat_waiting`'s, the project feed is `chat_feed`'s.
 //!
 //! The streaming reply put over the stored turns (`live`) is Node's, except
 //! for a turn this process writes (`crate::turn_writes`): that one is taken
@@ -37,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::chat_service::{History, PAGE_SIZE};
+use super::project_service::not_open;
 use super::{failed, node_query_failed, page_offset, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
@@ -218,21 +218,9 @@ impl ChatReads {
     }
 
     pub fn store(&self) -> Read<Store> {
-        let database = self.chats.get().ok_or(Answer::Decline)?;
-        let data_dir = self.chats.data_dir().ok_or(Answer::Decline)?;
+        let database = self.chats.get().ok_or_else(not_open)?;
+        let data_dir = self.chats.data_dir().ok_or_else(not_open)?;
         Ok(Store { database, data_dir })
-    }
-
-    pub async fn get(self: Arc<Self>, req: GetChatRequest) -> Result<GetChatResponse, Answer> {
-        let of_queue = req.include_queue_images
-            || req.include_resolved_prompt
-            || req.include_queue_task
-            || req.include_queue_providers;
-        if of_queue {
-            return Err(Answer::Decline);
-        }
-        // Node looks for a chat that is not here in its queue.
-        self.find(req).await?.ok_or(Answer::Decline)
     }
 
     /// The chat as it is stored; `None` when it is not.
@@ -367,6 +355,47 @@ impl ChatReads {
             false => rows.sort_by_key(|(_, chat, _)| Reverse((chat.pinned, updated(chat)))),
         }
         Ok(rows.into_iter().map(|(_, chat, workspace)| (chat, workspace)).collect())
+    }
+
+    /// The unarchived chats of `ids`, in any workspace, as a list shows them,
+    /// by id, with their workspace. Only these chats are read.
+    pub fn rows_of(
+        &self,
+        store: &Store,
+        ids: &[String],
+        context: &Context,
+    ) -> Read<HashMap<String, (Chat, String)>> {
+        let mut workspaces: HashMap<String, Workspace> = HashMap::new();
+        let mut rows = HashMap::new();
+        for ids in ids.chunks(SUMMARY_IDS) {
+            let filter = ProcessFilter {
+                ids: Some(ids.to_vec()),
+                archived: Some(false),
+                ..Default::default()
+            };
+            let page =
+                summaries_json(&store.database, &self.previews, &filter, &context.last_output);
+            let page = page.map_err(|error| failed("reading the chats found", error))?;
+            let page =
+                Js::parse(&page).ok_or_else(|| failed("reading the chats found", "not JSON"))?;
+            let Js::Arr(records) = page.prop("entries") else {
+                return Err(failed("reading the chats found", "it has no entries"));
+            };
+            for record in &records {
+                let entry = Entry::listed(record)?;
+                if entry.archived() {
+                    continue;
+                }
+                if !workspaces.contains_key(entry.workspace) {
+                    let workspace = store.workspace(entry.workspace)?;
+                    workspaces.insert(entry.workspace.to_owned(), workspace);
+                }
+                let workspace = &workspaces[entry.workspace];
+                let chat = entry.row(workspace, context.running.contains(entry.id))?;
+                rows.insert(entry.id.to_owned(), (chat, entry.workspace.to_owned()));
+            }
+        }
+        Ok(rows)
     }
 
     /// The index entries a list of one workspace can show. Chats it certainly

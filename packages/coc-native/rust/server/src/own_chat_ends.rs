@@ -137,9 +137,10 @@ impl ChatEnds {
         })
     }
 
-    /// Whether a task of `chat` waits or runs.
+    /// Whether a task of `chat` waits or runs, or a stopped turn of it has not
+    /// stored its end yet.
     pub fn is_active(&self, chat: &str) -> bool {
-        !self.open(chat).is_empty()
+        !self.open(chat).is_empty() || self.turns.get().is_some_and(|turns| turns.is_running(chat))
     }
 
     /// The tasks of `chat` that wait or run.

@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front chat programs > extension commands (turned on: false) > refuse the same calls 1`] = `"runCommand {"chatId":"in-repo"} | 400 {"code":"invalid_argument","message":"name is required"}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: false) > refuse the same calls 2`] = `"runCommand {"chatId":"gone"} | 404 {"code":"not_found","message":"chat gone not found"}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: false) > refuse the same calls 3`] = `"runCommand {} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: false) > run what the chat has 1`] = `"runCommand {"chatId":"in-repo","name":"note","args":"two \\"words\\"\\n☃"} | 200 {}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: false) > run what the chat has 2`] = `"runCommand {"chatId":"in-repo","name":"unknown"} | 200 {}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: false) > run what the chat has 3`] = `"runCommand {"chatId":"nowhere","name":"note"} | 200 {}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: true) > refuse the same calls 1`] = `"runCommand {"chatId":"in-repo"} | 400 {"code":"invalid_argument","message":"name is required"}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: true) > refuse the same calls 2`] = `"runCommand {"chatId":"gone"} | 404 {"code":"not_found","message":"chat gone not found"}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: true) > refuse the same calls 3`] = `"runCommand {} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: true) > run what the chat has 1`] = `"runCommand {"chatId":"in-repo","name":"note","args":"two \\"words\\"\\n☃"} | 200 {"handled":true}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: true) > run what the chat has 2`] = `"runCommand {"chatId":"in-repo","name":"fails"} | 400 {"code":"failed_precondition","message":"no such luck"}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: true) > run what the chat has 3`] = `"runCommand {"chatId":"in-repo","name":"unknown"} | 200 {}"`;
+
+exports[`Rust front chat programs > extension commands (turned on: true) > run what the chat has 4`] = `"runCommand {"chatId":"nowhere","name":"note"} | 200 {}"`;
+
+exports[`Rust front chat programs > terminals > are not opened without a display 1`] = `"launchTerminal {"workingDirectory":" /it's here "} | 200 {"workingDirectory":"/it's here","provider":"copilot","reason":"No GUI display detected for terminal auto-launch.","command":"cd '/it'\\\\''s here' && copilot --yolo"}"`;
+
+exports[`Rust front chat programs > terminals > are not opened without a display 2`] = `"launchTerminal {} | 200 {"workingDirectory":"<cwd>","provider":"copilot","reason":"No GUI display detected for terminal auto-launch.","command":"cd '<cwd>' && copilot --yolo"}"`;

@@ -192,10 +192,7 @@ async fn a_written_turn_stores_its_reply_publishes_its_events_and_its_final_turn
     assert_eq!(turns.len(), 2);
     assert_eq!(turns[1]["turnIndex"], 1);
     assert!(turns[1].get("streaming").is_none_or(|s| s == false), "{}", turns[1]);
-    assert_eq!(
-        serde_json::from_str::<Value>(finished["allTurns"].as_str().unwrap()).unwrap(),
-        Value::Array(turns)
-    );
+    assert!(finished.get("allTurns").is_none());
     // No flush after the final turn.
     setup.call(AREA, "flush", json!({ "processId": "c", "streaming": true })).await.unwrap();
     assert_eq!(setup.turns().len(), 2);

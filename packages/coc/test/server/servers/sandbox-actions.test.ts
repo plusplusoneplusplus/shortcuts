@@ -1,8 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
+import { createRouterTransport } from '@connectrpc/connect';
+import { createCocClient, SandboxService } from '@plusplusoneplusplus/coc-api';
 import type { SandboxInfo, SandboxOverviewRow } from '@plusplusoneplusplus/coc-shared/coc';
 import { createSandboxActions } from '../../../src/server/servers/sandbox-actions';
 import { createManageSandboxTool } from '../../../src/server/llm-tools/manage-sandbox-tool';
-import { createLocalSandboxClient, registerSandboxService } from '../../../src/server/rpc/sandbox-service';
+import { registerSandboxHost } from '../../helpers/sandbox-host-rpc';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerPeerRpc, type PeerRpcCall } from '../../../src/server/peers/peer-rpc';
 import { SandboxError } from '../../../src/server/sandboxes/sandbox-service';
@@ -31,7 +33,7 @@ function row(id: string, extra: Partial<SandboxOverviewRow> = {}): SandboxOvervi
     } as SandboxOverviewRow;
 }
 
-/** A SandboxService host double behind the real Connect handlers, in process. */
+/** A SandboxService host double behind a stand-in for its RPCs, in process. */
 function localHost(check = { running: [], waiting: [], repos: [] } as any) {
     const host = {
         enabled: true,
@@ -51,9 +53,13 @@ function remotes(status = 'online') {
     return { list: () => [{ id: 'box', label: 'ubuntu-arm', kind: 'devtunnel', status, serverIdentity: 'box-id', effectiveUrl: 'http://127.0.0.1:9999' }] as any };
 }
 
+/** This server's own service, which coc-server answers. */
+const clientOf = (host: ReturnType<typeof localHost>) =>
+    createCocClient(SandboxService, createRouterTransport(routes => registerSandboxHost(routes, { host: host as any })));
+
 /** The channel to a server whose sandboxes `host` has; `asked` gets the peer of each call. */
 function peersTo(host: ReturnType<typeof localHost>, asked: string[]) {
-    const router = createRpcHandler(routes => registerSandboxService(routes, { host: host as any })).router();
+    const router = createRpcHandler(routes => registerSandboxHost(routes, { host: host as any })).router();
     let serve!: (event: any) => Promise<unknown>;
     registerPeerRpc({ on: (_type: string, handler: any) => { serve = handler; } } as any, () => router);
     return { request: (async (peer: string, _type: string, payload: PeerRpcCall) => {
@@ -65,7 +71,7 @@ function peersTo(host: ReturnType<typeof localHost>, asked: string[]) {
 describe('manage_sandbox', () => {
     it('lists the sandboxes on this server through its own SandboxService', async () => {
         const host = localHost();
-        const manage = createSandboxActions({ localClient: () => createLocalSandboxClient({ host: host as any }) });
+        const manage = createSandboxActions({ localClient: () => clientOf(host) });
         const result = await manage({ server: 'local', action: 'list' });
         expect(result).toEqual({
             server: 'local', action: 'list', sandboxes: [
@@ -81,7 +87,7 @@ describe('manage_sandbox', () => {
 
     it('deletes a sandbox with nothing to lose after checking it', async () => {
         const host = localHost();
-        const manage = createSandboxActions({ localClient: () => createLocalSandboxClient({ host: host as any }) });
+        const manage = createSandboxActions({ localClient: () => clientOf(host) });
         const result = await manage({ action: 'delete', sandbox: 'sb1' });
         expect(result).toMatchObject({ server: 'local', action: 'delete', sandbox: { id: 'sb1', state: 'removed' } });
         expect(host.closeCheck).toHaveBeenCalledWith('sb1');
@@ -94,7 +100,7 @@ describe('manage_sandbox', () => {
             waiting: [{ processId: 'p2', questions: 1 }],
             repos: [{ name: 'app', uncommitted: true, unpushedCommits: 2 }],
         });
-        const manage = createSandboxActions({ localClient: () => createLocalSandboxClient({ host: host as any }) });
+        const manage = createSandboxActions({ localClient: () => clientOf(host) });
         const result = await manage({ action: 'delete', sandbox: 'sb1' });
         expect(result).toMatchObject({
             server: 'local', action: 'delete', sandbox: 'sb1', refused: expect.stringContaining('force'),
@@ -113,13 +119,13 @@ describe('manage_sandbox', () => {
     it('passes the host\'s refusal through (a running chat blocks even a forced delete)', async () => {
         const host = localHost();
         host.remove.mockRejectedValueOnce(new SandboxError(409, 'A chat in this sandbox is still running'));
-        const manage = createSandboxActions({ localClient: () => createLocalSandboxClient({ host: host as any }) });
+        const manage = createSandboxActions({ localClient: () => clientOf(host) });
         await expect(manage({ action: 'delete', sandbox: 'sb1', force: true })).rejects.toThrow('still running');
     });
 
     it('closes (parks) a sandbox, stopping chats only with force', async () => {
         const host = localHost();
-        const manage = createSandboxActions({ localClient: () => createLocalSandboxClient({ host: host as any }) });
+        const manage = createSandboxActions({ localClient: () => clientOf(host) });
         expect(await manage({ action: 'close', sandbox: 'sb1' })).toMatchObject({ action: 'close', sandbox: { id: 'sb1', state: 'parked' } });
         expect(host.park).toHaveBeenLastCalledWith('sb1', { stopChats: false });
         await manage({ action: 'close', sandbox: 'sb1', force: true });

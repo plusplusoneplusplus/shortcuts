@@ -1,6 +1,5 @@
 //! `CreateRepo`, `UpdateRepo` and `DeleteRepo`: registering a folder, changing
-//! its fields and forgetting it, as coc's `server/rpc/project-service.ts` and
-//! `server/workspaces/repo-registration.ts` do.
+//! its fields and forgetting it.
 //!
 //! Node hears of each change (`repo-changed`), since it runs the language
 //! servers, caches git status and tells the open pages. A new repo's id is

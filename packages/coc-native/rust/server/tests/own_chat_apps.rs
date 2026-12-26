@@ -255,6 +255,31 @@ async fn the_apps_that_are_on_connect_once_the_server_is_ready() {
     assert!(parts["ownCommands"].is_object() && parts["reactions"].is_object(), "{parts}");
 }
 
+/// Closed, not switched off: the next start connects them again.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_apps_are_closed_when_the_server_stops() {
+    let server = start(true, "{}").await;
+    server.begin().await;
+    server.seen("start").await;
+    server.teams_is("connected").await;
+    let chats = server.stores.teams_chats.as_ref().unwrap();
+    assert!(server.own.hear("teams-region-found", &json!({ "region": "emea" })).await);
+    assert!(chats.call(|_| async { Ok(()) }).await.is_ok());
+    let config = server.dir.path().join("messaging/whatsapp/native/config.json");
+    let saved = std::fs::read_to_string(&config).unwrap();
+
+    server.stores.close_chat_apps().await;
+    assert_eq!(server.phone.lock().unwrap().calls.last().unwrap(), "stop");
+    assert!(chats.call(|_| async { Ok(()) }).await.is_err());
+    assert_eq!(server.teams("status"), "disconnected");
+    assert_eq!(server.teams("enabled"), true);
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), saved);
+    // Node may have closed them before.
+    let calls = server.phone.lock().unwrap().calls.len();
+    server.stores.close_chat_apps().await;
+    assert_eq!(server.phone.lock().unwrap().calls.len(), calls);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_apps_that_are_off_stay_off() {
     let server = start(false, "{}").await;

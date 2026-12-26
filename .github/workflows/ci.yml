@@ -799,14 +799,22 @@ jobs:
           # No password: only this job can reach it.
           POSTGRES_HOST_AUTH_METHOD: trust
         options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    # Two jobs per OS: formatting and clippy (part: lint), and the crate
+    # suites (part: tests). Clippy only checks and the suites build test
+    # binaries, so the halves share no compiled crate; together they took 43
+    # minutes on Windows (Dec 25: 9 min lint, 19 min building the suites, 11
+    # min running them), the last job of a Rust pull request.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        part: [lint, tests]
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
             container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
+          - os: ubuntu-latest
+            part: tests
             postgres: ghcr.io/plusplusoneplusplus/shortcuts/ci-postgres:16-alpine
     steps: &rust-checks-steps
       - uses: actions/checkout@v5
@@ -818,19 +826,21 @@ jobs:
           toolchain: 1.100.1  # = rust-toolchain.toml
           components: rustfmt, clippy
       # Saved from main only (native-rust-warm): pull-request copies no other
-      # branch can read.
+      # branch can read. Never from one part: the entry would hold half the
+      # build, and the key (one per OS) would then stay taken by it.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: &rust-checks-workspaces |
             packages/coc-native/rust
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && !matrix.part }}
       - name: Rust formatting, lint and crate suites
         shell: bash
         env:
           COC_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres@postgres/postgres?sslmode=disable' || '' }}
-        run: bash scripts/ci/native-rust-checks.sh
+        # Both parts where the matrix names none (macOS).
+        run: bash scripts/ci/native-rust-checks.sh ${{ matrix.part }}
 
   # The macOS leg of native-rust-checks, as its own job so that on a pull
   # request it can wait for macos-go.
@@ -843,8 +853,10 @@ jobs:
     strategy:
       matrix:
         os: [macos-15]
-        # No Postgres service on macOS; the steps read matrix.postgres.
+        # No Postgres service on macOS; the steps read matrix.postgres. Both
+        # parts in one job: macOS runners are few.
         postgres: ['']
+        part: ['']
     steps: *rust-checks-steps
 
   # macOS runners are few (5) and slow to get. A pull request's macOS jobs
@@ -1019,6 +1031,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
+          executables: 'coc-server.*'
 
       - name: Install rust-analyzer
         run: rustup component add rust-analyzer

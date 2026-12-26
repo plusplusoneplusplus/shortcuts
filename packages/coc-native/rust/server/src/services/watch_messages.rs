@@ -4,8 +4,7 @@
 //!
 //! The chat is read here once a second. Between two reads the newest text of
 //! a reply that streams in Node comes from Node's `chat-reply` stream (coc's
-//! `streaming/front-chat-activity.ts`). The Node implementation is `watchChat`
-//! in coc's `server/rpc/chat-service.ts`.
+//! `streaming/front-chat-activity.ts`).
 //!
 //! A turn this process writes itself (`crate::turn_writes`) is followed from
 //! its live turn instead, by the same rules: its row is stored before the chat
@@ -17,16 +16,17 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use coc_api::v1::{watch_response::Event, Chat, Message, Part, PartUpdate, WatchChatRequest};
+use coc_api::v1::{watch_response::Event, Chat, GetChatRequest, Message, Part, PartUpdate, WatchChatRequest};
 use coc_native_core::ralph::json::Js;
 use serde_json::json;
 use tokio::time::Instant;
 
+use super::chat_queue::ChatQueue;
 use super::chat_reads::{blocking, ChatReads, Light};
 use super::chat_service::{History, PAGE_SIZE};
 use super::watch_chat::not_found;
 use super::watch_chats::Stopped;
-use super::{failed, node_query_failed, Answer};
+use super::{failed, Answer};
 use crate::chat_messages::values::{is_true, text, Read};
 use crate::chat_messages::{limit_outputs, number_attachments, Chat as Messages};
 use crate::rpc::{self, Lines};
@@ -43,13 +43,14 @@ const REPLY_INTERVAL: Duration = Duration::from_millis(100);
 
 pub struct WatchedMessages {
     chats: Arc<ChatReads>,
+    queue: Arc<ChatQueue>,
     request: WatchChatRequest,
     state: State,
     read_at: Instant,
 }
 
 enum State {
-    /// Not stored yet: in the queue, as Node last had it.
+    /// Not stored yet: as its queue last had it.
     Waiting(Option<Box<Chat>>),
     Following(Box<Following>),
     Gone,
@@ -146,13 +147,14 @@ impl Reply {
 impl WatchedMessages {
     /// Reads the chat; the events are what to send for it.
     pub async fn open(
-        chats: Arc<ChatReads>,
+        queue: Arc<ChatQueue>,
         request: WatchChatRequest,
     ) -> Result<(Self, Vec<Event>), Stopped> {
-        // Refused before anything is asked of Node when the database is Node's.
+        let chats = Arc::clone(&queue.reads);
+        // Nothing is asked of Node before the database is open.
         chats.store()?;
         let state = State::Waiting(None);
-        let mut watched = Self { chats, request, state, read_at: Instant::now() };
+        let mut watched = Self { chats, queue, request, state, read_at: Instant::now() };
         let events = watched.start().await?;
         Ok((watched, events))
     }
@@ -212,10 +214,9 @@ impl WatchedMessages {
     }
 
     async fn wait(&mut self) -> Result<Vec<Event>, Stopped> {
-        let queued = rpc::get_chat(self.chats.node.addr, &self.request.chat_id)
-            .await
-            .map_err(|error| node_query_failed("asking Node for a chat in its queue", error))?;
-        let queued = queued.ok_or_else(|| not_found(&self.request.chat_id))?;
+        let asked = GetChatRequest { id: self.request.chat_id.clone(), ..Default::default() };
+        let waiting = Arc::clone(&self.queue).get_chat(asked).await?.chat;
+        let queued = waiting.ok_or_else(|| not_found(&self.request.chat_id))?;
         let State::Waiting(known) = &mut self.state else { return Ok(Vec::new()) };
         if known.as_deref() == Some(&queued) {
             return Ok(Vec::new());

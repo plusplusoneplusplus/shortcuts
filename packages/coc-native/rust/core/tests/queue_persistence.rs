@@ -151,12 +151,8 @@ fn retained_ids(scenario: &Json, workspace: &str) -> Option<HashSet<String>> {
     }
 }
 
-struct Outcome {
-    error: Option<String>,
-    requeued: bool,
-}
-
-fn restore(persistence: &mut QueuePersistence, scenario: &Json, now: f64) -> Outcome {
+/// Whether a task goes on.
+fn restore(persistence: &mut QueuePersistence, scenario: &Json, now: f64) -> bool {
     let database = persistence.database().clone();
     let policy = scenario
         .get("policy")
@@ -191,11 +187,10 @@ fn restore(persistence: &mut QueuePersistence, scenario: &Json, now: f64) -> Out
                     now,
                 );
             }
-            match plan {
-                Err(error) => return Outcome { error: Some(error.to_string()), requeued },
-                Ok(RunningRestore::Requeue { .. }) => requeued = true,
-                Ok(RunningRestore::NeedRetention) => panic!("asked for retention twice"),
-                Ok(_) => {}
+            match plan.unwrap() {
+                RunningRestore::Requeue { .. } => requeued = true,
+                RunningRestore::NeedRetention => panic!("asked for retention twice"),
+                _ => {}
             }
         }
     }
@@ -206,7 +201,7 @@ fn restore(persistence: &mut QueuePersistence, scenario: &Json, now: f64) -> Out
         }
     }
     persistence.clean_terminal_tasks(&retained).unwrap();
-    Outcome { error: None, requeued }
+    requeued
 }
 
 #[test]
@@ -228,11 +223,9 @@ fn restore_scenarios_match_golden() {
         let ordered_seed =
             ordered_cases[index].get("scenario").and_then(|s| s.get("seed")).unwrap();
         seed(&database, &scenario["seed"], ordered_seed);
-        let outcome = restore(&mut persistence, scenario, now);
+        let requeued = restore(&mut persistence, scenario, now);
         let expected = &case["expected"];
 
-        let expected_error = expected["steps"][0].get("message").and_then(Json::as_str);
-        assert_eq!(outcome.error.as_deref(), expected_error, "{name}: refusal");
         assert_eq!(
             rows(&database, "SELECT id, workspace_id, status, metadata FROM processes ORDER BY id"),
             expected["db"]["processes"],
@@ -243,7 +236,7 @@ fn restore_scenarios_match_golden() {
             expected["db"]["repoPaths"],
             "{name}: repo paths"
         );
-        if !outcome.requeued {
+        if !requeued {
             assert_eq!(
                 rows(&database, "SELECT * FROM queue_tasks ORDER BY id"),
                 expected["db"]["queueTasks"],
