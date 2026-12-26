@@ -201,8 +201,14 @@ describe('messages between projects on two servers', () => {
         const watch = setInterval(() => mark(`home status ${JSON.stringify(home.channel.status())}`), 250);
         try {
             mark('closing arm');
+            const oldPort = new URL(arm.url).port;
             await arm.close();
             mark('arm closed');
+            if (process.platform === 'win32') {
+                const ps = (script: string) => { try { return require('child_process').execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf-8' }); } catch (e) { return String(e); } };
+                mark(`old port ${oldPort} after close:\n${ps(`Get-NetTCPConnection -LocalPort ${oldPort} -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)"; '{0} {1}:{2} owner {3} {4} parent {5} cmd {6}' -f $_.State, $_.RemoteAddress, $_.RemotePort, $_.OwningProcess, $p.Name, $p.ParentProcessId, $p.CommandLine }`)}`);
+                mark(`hop sockets to old port:\n${ps(`Get-NetTCPConnection -RemotePort ${oldPort} -ErrorAction SilentlyContinue | ForEach-Object { '{0} local {1} owner {2}' -f $_.State, $_.LocalPort, $_.OwningProcess }`)}`);
+            }
             arm = await openArm();
             mark(`arm open at ${arm.url}`);
             const sent = await send();
