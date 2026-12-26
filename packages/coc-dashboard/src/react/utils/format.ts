@@ -21,10 +21,10 @@ export function toLocalISODate(date: Date): string {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function formatRelativeTime(dateStr: string | null | undefined): string {
+/** Short time from now: "just now", "5m ago", "yesterday", "in 2h"; the date after a week. */
+export function formatRelativeTime(dateStr: string | null | undefined, now = Date.now()): string {
     if (!dateStr) return '';
     const d = new Date(dateStr);
-    const now = Date.now();
     const diff = now - d.getTime();
 
     // Future dates

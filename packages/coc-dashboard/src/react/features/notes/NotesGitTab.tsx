@@ -17,7 +17,7 @@ import { useGlobalToast } from '../../contexts/ToastContext';
 import type { NotesGitLogEntry, NotesGitDiff } from '@plusplusoneplusplus/coc-shared/coc';
 import { tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
-import { copyText } from '../../utils/format';
+import { copyText, formatRelativeTime } from '../../utils/format';
 
 interface NotesGitTabProps {
     workspaceId: string;
@@ -184,18 +184,6 @@ function NotesGitSyncStatus({
 }
 
 // ── Sub-component: History list ────────────────────────────────────
-
-function formatRelativeTime(iso: string): string {
-    const diff = Date.now() - new Date(iso).getTime();
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return tr('notes.justNow');
-    if (mins < 60) return tr('notes.minsMAgo', { mins });
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return tr('notes.hrsHAgo', { hrs });
-    const days = Math.floor(hrs / 24);
-    if (days < 30) return tr('notes.daysDAgo', { days });
-    return new Date(iso).toLocaleDateString();
-}
 
 function NotesGitHistoryList({
     log,

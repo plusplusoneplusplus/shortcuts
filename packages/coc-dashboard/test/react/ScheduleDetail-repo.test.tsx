@@ -11,7 +11,8 @@ import { ToastProvider } from '../../src/react/contexts/ToastContext';
 import { ScheduleDetail } from '../../src/react/features/schedules/ScheduleDetail';
 import type { Schedule } from '../../src/react/features/schedules/scheduleTypes';
 
-vi.mock('../../src/react/utils/format', () => ({
+vi.mock('../../src/react/utils/format', async (importOriginal) => ({
+    ...await importOriginal<object>(),
     formatRelativeTime: (d: string) => d,
 }));
 

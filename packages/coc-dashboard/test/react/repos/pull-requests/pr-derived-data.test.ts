@@ -142,12 +142,12 @@ describe('buildCheckRowsFromChecks', () => {
         expect(buildCheckRowsFromChecks([])).toEqual([]);
     });
 
-    it('formats duration in m ss format for longer runs and omits when missing', () => {
+    it('formats duration in m s format for longer runs and omits when missing', () => {
         const rows = buildCheckRowsFromChecks([
             makeCheck({ id: 'long', name: 'integration', status: 'success', durationMs: 185_000 }),
             makeCheck({ id: 'none', name: 'no-duration', status: 'success' }),
         ]);
-        expect(rows[0].duration).toBe('3m 05s');
+        expect(rows[0].duration).toBe('3m 5s');
         expect(rows[1].duration).toBe('');
     });
 });

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { notesApi } from '../notesApi';
 import { wordDiff, type DiffChunk } from '@plusplusoneplusplus/tiptap-kit/edit-diff';
 import { Spinner } from '../../../ui/Spinner';
+import { formatRelativeTime } from '../../../utils/format';
 import { tr } from '../../../../i18n';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -15,20 +16,6 @@ export interface NoteFileVersion {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-function relativeDate(iso: string): string {
-    const diffMs = Date.now() - new Date(iso).getTime();
-    const s = Math.floor(diffMs / 1000);
-    if (s < 60) return tr('notes.justNow');
-    const m = Math.floor(s / 60);
-    if (m < 60) return tr('notes.mMAgo', { m });
-    const h = Math.floor(m / 60);
-    if (h < 24) return tr('notes.hHAgo', { h });
-    const d = Math.floor(h / 24);
-    if (d < 30) return tr('notes.dDAgo', { d });
-    const mo = Math.floor(d / 30);
-    return tr('notes.moMoAgo', { mo });
-}
 
 function displayName(version: NoteFileVersion): string {
     if (version.isNamedCheckpoint) return version.message.replace(/^\[v\] /, '');
@@ -113,7 +100,7 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
                         {displayName(version)}
                     </span>
                     <span className="text-[10px] text-ink-faint dark:text-[#666]">
-                        {version.shortHash} · {relativeDate(version.date)}
+                        {version.shortHash} · {formatRelativeTime(version.date)}
                     </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -212,7 +199,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                             {displayName(version)}
                         </span>
                         <span className="ml-2 text-xs text-ink-faint dark:text-[#666]">
-                            {version.shortHash} · {relativeDate(version.date)}
+                            {version.shortHash} · {formatRelativeTime(version.date)}
                         </span>
                     </div>
                     <div className="flex items-center gap-2">
