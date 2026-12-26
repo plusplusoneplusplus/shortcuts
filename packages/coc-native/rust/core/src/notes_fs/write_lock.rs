@@ -1,4 +1,5 @@
-//! One writer at a time for each note, and the temporary files writers use.
+//! One writer at a time for each note, the temporary files writers use, and
+//! a new revision for every write.
 //!
 //! A save checks the note's revision and then renames its text into place.
 //! Two saves that both pass the check before either renames would both be
@@ -11,13 +12,21 @@
 //! way round, while saves of other notes go on. The lock is a plain `std`
 //! mutex and condition variable: writers run on blocking threads and never
 //! hold it across an `.await`.
+//!
+//! A note's revision is its modified time in whole milliseconds, so a write
+//! must also leave a time that rounds differently from the one before it
+//! ([`move_revision_past`]); otherwise a second save from the old revision
+//! would still pass the check.
 
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use super::path_safety::resolve_lexically;
+use super::timestamp::{js_round, unix_millis_f64};
 
 /// The ending of every temporary file a note writer makes. No note ends this
 /// way: the tree and the search index take only `.md` files, and the notes git
@@ -95,6 +104,30 @@ pub fn note_temp_path(target: &Path) -> PathBuf {
     target.with_file_name(name)
 }
 
+/// After a write under the lock: if the note's time still rounds to the same
+/// millisecond as `previous` (its time before the write), move it forward.
+/// That happens on filesystems with coarse times (whole seconds on some) and
+/// for two writes in one millisecond. The steps are what such filesystems
+/// keep: 1 ms, then 1 s, then 2 s past `previous`. Best effort: the text is
+/// already in place, so a failure here is no reason to fail the save.
+pub fn move_revision_past(path: &Path, previous: SystemTime) {
+    let stamp = |time: SystemTime| js_round(unix_millis_f64(time));
+    let old = stamp(previous);
+    let still_old =
+        || fs::metadata(path).and_then(|meta| meta.modified()).is_ok_and(|time| stamp(time) == old);
+    for step in [1, 1000, 2000] {
+        if !still_old() || set_modified(path, previous + Duration::from_millis(step)).is_err() {
+            return;
+        }
+    }
+}
+
+/// Set a file's modified time. Windows needs a writable handle; on Unix the
+/// owner may set the time of a read-only file through a read handle.
+pub(crate) fn set_modified(path: &Path, time: SystemTime) -> io::Result<()> {
+    OpenOptions::new().read(true).write(cfg!(windows)).open(path)?.set_modified(time)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +192,32 @@ mod tests {
             "/write-lock-test/4.md",
         ];
         assert_eq!(most_at_once(apart), 4);
+    }
+
+    /// A write that kept the stamp of the time before it (a filesystem with
+    /// coarse times) gets a new one; a write that already has one keeps it.
+    #[test]
+    fn a_write_with_the_old_stamp_gets_a_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("note.md");
+        fs::write(&note, "text").unwrap();
+        let stamp = |path: &Path| {
+            js_round(unix_millis_f64(fs::metadata(path).unwrap().modified().unwrap()))
+        };
+        for previous_ms in [1_600_000_000_000_u64, 1_600_000_000_999] {
+            let previous = SystemTime::UNIX_EPOCH + Duration::from_millis(previous_ms);
+            set_modified(&note, previous).unwrap();
+            assert_eq!(stamp(&note), previous_ms as f64);
+
+            move_revision_past(&note, previous);
+
+            assert!(stamp(&note) > previous_ms as f64, "{}", stamp(&note));
+        }
+
+        let previous = SystemTime::UNIX_EPOCH + Duration::from_millis(1_600_000_000_000);
+        let later = previous + Duration::from_secs(60);
+        set_modified(&note, later).unwrap();
+        move_revision_past(&note, previous);
+        assert_eq!(fs::metadata(&note).unwrap().modified().unwrap(), later);
     }
 }

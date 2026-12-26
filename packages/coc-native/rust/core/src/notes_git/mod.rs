@@ -31,7 +31,7 @@ use crate::forge_git::{check_git_argument, check_transport, safe_directory};
 use crate::forge_skills::node_fs::{node_error, remove_all};
 use crate::forge_skills::node_path::{dirname, join};
 use crate::git::commit::file_bytes_at_commit;
-use crate::notes_fs::{lock_note_paths, note_temp_path, NOTE_TEMP_SUFFIX};
+use crate::notes_fs::{lock_note_paths, move_revision_past, note_temp_path, NOTE_TEMP_SUFFIX};
 use crate::store::task_group_domain::now_iso;
 use crate::transcripts::turns::js_trim;
 
@@ -779,6 +779,7 @@ impl<'a> NotesGit<'a> {
             _ => self.read_revision(hash, rel_path)?.into_bytes(),
         };
         let _lock = lock_note_paths(&[Path::new(&resolved)]);
+        let previous = fs::metadata(&resolved).and_then(|meta| meta.modified()).ok();
         let tmp = note_temp_path(Path::new(&resolved)).to_string_lossy().into_owned();
         mkdir_p(&dirname(&resolved))?;
         let written = fs::write(&tmp, &content)
@@ -791,6 +792,9 @@ impl<'a> NotesGit<'a> {
             let _ = fs::remove_file(&tmp);
         }
         written?;
+        if let Some(previous) = previous {
+            move_revision_past(Path::new(&resolved), previous);
+        }
         Ok(mtime_ms(&resolved)?)
     }
 }

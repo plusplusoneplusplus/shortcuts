@@ -21,7 +21,7 @@ use super::path_safety::{
     resolve_safe_notes_path, PathSafetyError, SafePathOptions, PATH_SAFETY_STATUS_CODE,
 };
 use super::timestamp::{js_round, unix_millis_f64};
-use super::write_lock::{lock_note_paths, note_temp_path};
+use super::write_lock::{lock_note_paths, move_revision_past, note_temp_path};
 
 /// Which regime the request runs under, and what the default root is allowed to
 /// reach.
@@ -162,17 +162,19 @@ pub fn write_note(
     let resolved = resolve_content_path(notes_root, requested_path, options)?;
     let _lock = lock_note_paths(&[resolved.as_path()]);
 
-    match fs::metadata(&resolved) {
+    // The note's time before this write: the write must not keep its revision.
+    let previous = match fs::metadata(&resolved) {
         Ok(metadata) if metadata.is_file() => {
             let bytes = fs::read(&resolved).map_err(ContentError::Io)?;
             if std::str::from_utf8(&bytes).is_err() {
                 return Err(ContentError::InvalidUtf8);
             }
+            metadata.modified().ok()
         }
-        Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Ok(_) => None,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(ContentError::Io(error)),
-    }
+    };
 
     if let Some(expected) = expected_mtime {
         match fs::metadata(&resolved) {
@@ -199,6 +201,11 @@ pub fn write_note(
     if let Err(error) = written {
         let _ = fs::remove_file(&temp_path);
         return Err(ContentError::Io(error));
+    }
+    if let Some(previous) = previous {
+        #[cfg(test)]
+        tests::keep_stamp_if_coarse(&resolved, previous);
+        move_revision_past(&resolved, previous);
     }
 
     let metadata = fs::metadata(&resolved).map_err(ContentError::Io)?;
@@ -238,4 +245,49 @@ fn read_error(error: io::Error) -> ContentError {
         return ContentError::NotFound;
     }
     ContentError::Io(error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notes_fs::write_lock::set_modified;
+    use std::cell::Cell;
+    use std::time::{Duration, SystemTime};
+
+    thread_local! {
+        /// Saves on this thread act as on a filesystem with coarse times: the
+        /// new text keeps the time the note had before the write.
+        static COARSE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn keep_stamp_if_coarse(path: &Path, previous: SystemTime) {
+        if COARSE.with(Cell::get) {
+            set_modified(path, previous).expect("keep the old time");
+        }
+    }
+
+    /// Two saves from one revision, where the first one's text got the same
+    /// time as the note had: the second must still get the conflict. The
+    /// same time is forced, not waited for.
+    #[test]
+    fn a_save_that_keeps_the_old_time_still_ends_that_revision() {
+        COARSE.with(|coarse| coarse.set(true));
+        let dir = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        let note = root.join("note.md");
+        fs::write(&note, "base").unwrap();
+        let base_ms = 1_600_000_000_000_u64;
+        set_modified(&note, SystemTime::UNIX_EPOCH + Duration::from_millis(base_ms)).unwrap();
+        let options = ContentOptions { is_default_root: false, allowed_prefixes: &[] };
+        let base = Some(base_ms as f64);
+
+        let first = write_note(&root, "note.md", "first", base, options).unwrap();
+        let second = write_note(&root, "note.md", "second", base, options).unwrap();
+
+        let WriteOutcome::Written { mtime_ms } = first else { panic!("{first:?}") };
+        assert_ne!(js_round(mtime_ms), base_ms as f64);
+        let WriteOutcome::Conflict { current_content, .. } = &second else { panic!("{second:?}") };
+        assert_eq!(current_content, "first");
+        assert_eq!(fs::read_to_string(&note).unwrap(), "first");
+    }
 }
