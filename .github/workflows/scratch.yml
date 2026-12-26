@@ -1,0 +1,48 @@
+# Scratch: which systems' own tar opens .tar.xz. Never merged.
+name: scratch-xz
+on:
+  push:
+    branches: ['claude/scratch-size-*']
+permissions:
+  contents: read
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir d && head -c 300000 /dev/urandom > d/f && ln -s f d/l && tar -cJf t.tar.xz d
+      - uses: actions/upload-artifact@v5
+        with: {name: t, path: t.tar.xz}
+  linux:
+    needs: make
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: t}
+      - run: |
+          for i in ubuntu:22.04 ubuntu:24.04 debian:12 debian:12-slim debian:13 fedora:latest rockylinux:9 archlinux:latest; do docker run --rm -v $PWD:/w:ro $i sh -c 'mkdir /o; tar -xf /w/t.tar.xz -C /o 2>&1 | tail -1; [ -f /o/d/f ] && echo ok || echo FAILS; command -v xz gzip' | sed "s|^|$i: |"; done
+          mkdir o; env PATH=$PATH tar -xf t.tar.xz -C o && echo "runner: ok"; dpkg -s xz-utils | grep -E 'Priority|Essential'; apt-cache rdepends --installed xz-utils | head -20; apt-cache show ubuntu-server ubuntu-standard ubuntu-minimal | grep -E '^Package|xz-utils' | grep -oE '^Package.*|xz-utils'
+  mac:
+    needs: make
+    strategy: {fail-fast: false, matrix: {os: [macos-14, macos-15, macos-26]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: t}
+      - run: mkdir o; env -i PATH=/usr/bin:/bin /usr/bin/tar -xf t.tar.xz -C o && ls -l o/d; /usr/bin/tar --version; sw_vers -productVersion
+  win:
+    needs: make
+    strategy: {fail-fast: false, matrix: {os: [windows-2022, windows-2025]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: t}
+      - shell: pwsh
+        run: |
+          mkdir o | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" --version
+          $env:PATH = "$env:SystemRoot\System32"
+          & "$env:SystemRoot\System32\tar.exe" -xf t.tar.xz -C o
+          "exit $LASTEXITCODE"
+          Get-ChildItem o -Recurse | Out-String
+          cmd /c ver
+          exit 0
