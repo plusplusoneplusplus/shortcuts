@@ -9,7 +9,7 @@ import { Code, ConnectError, type HandlerContext } from '@connectrpc/connect';
 import {
     DocumentKind, FileSchema, encodeDocumentId, parseDocumentId, type RunCanvasRequest, type RunCanvasResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { isArtifactCanvasType, isValidCanvasId, type CanvasRecord } from '../canvas/canvas-store';
@@ -17,7 +17,7 @@ import { CanvasExtensionOpError, type CanvasExtensionOps, type OpenedCanvasExten
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 
 export interface OpenExtensionCanvasDeps {
-    store: Pick<ProcessStore, 'getProcess'>;
+    store: Pick<ProcessStore, 'getProcess' | 'getProcessInfo'>;
     canvasExtensions: Pick<CanvasExtensionOps, 'reopen' | 'openByKey'>;
 }
 
@@ -52,7 +52,7 @@ export function openExtensionCanvas({ store, canvasExtensions }: OpenExtensionCa
         }
         const chatId = req.root?.name ?? '';
         if (!chatId || !extensionKey) {throw new ConnectError('path, or root.name (a chat) and extension_key, required', Code.InvalidArgument);}
-        const workspaceId = (await store.getProcess(chatId))?.metadata?.workspaceId;
+        const workspaceId = (await getProcessInfo(store, chatId))?.metadata?.workspaceId;
         if (typeof workspaceId !== 'string') {throw new ConnectError(`chat ${chatId} not found`, Code.NotFound);}
         return canvasExtensions.openByKey(workspaceId, chatId, extensionKey);
     }

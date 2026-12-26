@@ -1,5 +1,5 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 
 /** Live queue lookup, keyed by the bare task id. */
 export interface ProcessWorkspaceTaskSource {
@@ -15,7 +15,7 @@ export interface ProcessWorkspaceTaskSource {
  */
 export function createProcessWorkspaceResolver(
     tasks: ProcessWorkspaceTaskSource,
-    store: Pick<ProcessStore, 'getProcess'>,
+    store: Pick<ProcessStore, 'getProcess' | 'getProcessInfo'>,
 ): (processId: string) => Promise<string | undefined> {
     return async (processId) => {
         try {
@@ -23,8 +23,8 @@ export function createProcessWorkspaceResolver(
             const taskId = queued ? toTaskId(processId) : processId;
             const fromTask = tasks.getTask?.(taskId)?.repoId;
             if (fromTask) return fromTask;
-            const proc = await store.getProcess(processId)
-                ?? await store.getProcess(queued ? taskId : toQueueProcessId(taskId));
+            const proc = await getProcessInfo(store, processId)
+                ?? await getProcessInfo(store, queued ? taskId : toQueueProcessId(taskId));
             const workspaceId = proc?.metadata?.workspaceId;
             return typeof workspaceId === 'string' && workspaceId ? workspaceId : undefined;
         } catch {

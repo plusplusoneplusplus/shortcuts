@@ -507,7 +507,7 @@ impl OwnCanvases {
     /// `generatedSourceContext`).
     async fn source(&self, owner: Owner) -> Result<String, String> {
         self.blocking(move |inner| {
-            let chat = inner.record(&owner.process_id)?.filter(|chat| {
+            let chat = inner.head(&owner.process_id)?.filter(|chat| {
                 let workspace = chat.prop("metadata").prop("workspaceId");
                 !chat.prop("archived").truthy() && workspace == Js::str(&owner.workspace_id)
             });
@@ -563,6 +563,14 @@ impl OwnCanvases {
 }
 
 impl Inner {
+    /// The chat without its turns, for what only needs its own fields.
+    fn head(&self, chat: &str) -> Result<Option<Js>, String> {
+        let database = self.chats.get().ok_or("the chat database is not open")?;
+        let found =
+            get_process_head_json(&database, chat, true).map_err(|error| error.to_string())?;
+        Ok(found.as_deref().and_then(Js::parse))
+    }
+
     fn record(&self, chat: &str) -> Result<Option<Js>, String> {
         let database = self.chats.get().ok_or("the chat database is not open")?;
         let found = get_process_json(&database, chat).map_err(|error| error.to_string())?;
