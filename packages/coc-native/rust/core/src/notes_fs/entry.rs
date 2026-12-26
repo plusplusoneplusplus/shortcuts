@@ -21,6 +21,7 @@ use super::path_safety::{
     is_same_or_within_directory, lexical_relative, resolve_lexically, resolve_safe_notes_path,
     PathSafetyError, SafePathOptions, PATH_SAFETY_STATUS_CODE,
 };
+use super::write_lock::lock_note_paths;
 
 /// The sidecar that carries a page's inline comments. It rides along on rename
 /// and dies with the page on delete; losing it would silently drop review
@@ -353,6 +354,9 @@ pub fn rename_entry(
     if resolved_old == resolved_new {
         return Err(EntryError::Conflict("Destination path already exists".to_string()));
     }
+    // From the destination check to the move, no save lands on either end
+    // (or, for a folder, on a note inside it).
+    let _lock = lock_note_paths(&[resolved_old.as_path(), resolved_new.as_path()]);
 
     // On a case-insensitive filesystem a case-only rename makes the destination
     // look occupied, because it resolves to the source itself. Allow that alias
@@ -491,6 +495,8 @@ pub fn delete_entry(
 
     let parent = parent_of(&resolved);
     guard_order_file(notes_root, &parent, options)?;
+    // No save of this note, or of a note in this folder, runs while it goes.
+    let _lock = lock_note_paths(&[resolved.as_path()]);
 
     let metadata =
         fs::metadata(&resolved).map_err(|_| EntryError::NotFound("Path not found".to_string()))?;

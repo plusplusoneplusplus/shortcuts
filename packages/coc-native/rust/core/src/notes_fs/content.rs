@@ -11,7 +11,6 @@
 //! **selected** root has no such escape hatch and goes through
 //! [`resolve_safe_notes_path`].
 
-use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,6 +21,7 @@ use super::path_safety::{
     resolve_safe_notes_path, PathSafetyError, SafePathOptions, PATH_SAFETY_STATUS_CODE,
 };
 use super::timestamp::{js_round, unix_millis_f64};
+use super::write_lock::{lock_note_paths, note_temp_path};
 
 /// Which regime the request runs under, and what the default root is allowed to
 /// reach.
@@ -147,9 +147,11 @@ pub fn read_note(
 /// would report phantom conflicts. A missing file is never a conflict — that is
 /// the first save of a new note.
 ///
-/// The write itself goes to a `.tmp` sibling and is renamed into place, so a
-/// reader (the search indexer, the git autocommit, another tab) never observes
-/// a half-written note.
+/// The write itself goes to a temporary sibling of its own and is renamed into
+/// place, so a reader (the search indexer, the git autocommit, another tab)
+/// never observes a half-written note. The note's write lock is held from the
+/// check to the rename: of several saves from one revision exactly one wins,
+/// and the others get the conflict.
 pub fn write_note(
     notes_root: &Path,
     requested_path: &str,
@@ -158,6 +160,7 @@ pub fn write_note(
     options: ContentOptions<'_>,
 ) -> Result<WriteOutcome, ContentError> {
     let resolved = resolve_content_path(notes_root, requested_path, options)?;
+    let _lock = lock_note_paths(&[resolved.as_path()]);
 
     match fs::metadata(&resolved) {
         Ok(metadata) if metadata.is_file() => {
@@ -192,25 +195,26 @@ pub fn write_note(
     if let Some(parent) = resolved.parent() {
         fs::create_dir_all(parent).map_err(ContentError::Io)?;
     }
-    fs::write(&temp_path, content).map_err(ContentError::Io)?;
-    fs::rename(&temp_path, &resolved).map_err(ContentError::Io)?;
+    let written = fs::write(&temp_path, content).and_then(|()| fs::rename(&temp_path, &resolved));
+    if let Err(error) = written {
+        let _ = fs::remove_file(&temp_path);
+        return Err(ContentError::Io(error));
+    }
 
     let metadata = fs::metadata(&resolved).map_err(ContentError::Io)?;
     index_sync::file_changed(notes_root, &resolved);
     Ok(WriteOutcome::Written { mtime_ms: modified_millis(&metadata) })
 }
 
-/// `<resolved>.tmp`. On a selected root the concatenated name is re-checked,
-/// because the suffix is glued onto the string: if the target were a symlinked
-/// directory entry the sibling could land somewhere the original never could.
+/// A temporary sibling of `resolved` for this write alone. On a selected root
+/// it is re-checked like any path there, so a symlinked folder can't send it
+/// somewhere the note itself could never go.
 fn temp_sibling(
     notes_root: &Path,
     resolved: &Path,
     options: ContentOptions<'_>,
 ) -> Result<PathBuf, ContentError> {
-    let mut name = OsString::from(resolved.as_os_str());
-    name.push(".tmp");
-    let temp_path = PathBuf::from(name);
+    let temp_path = note_temp_path(resolved);
     if options.is_default_root {
         return Ok(temp_path);
     }

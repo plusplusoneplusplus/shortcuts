@@ -1,0 +1,158 @@
+//! One writer at a time for each note, and the temporary files writers use.
+//!
+//! A save checks the note's revision and then renames its text into place.
+//! Two saves that both pass the check before either renames would both be
+//! told "saved", and only one text would stay. So every writer of note files
+//! in this process — the save, restoring a version, rename and delete — holds
+//! [`lock_note_paths`] for the paths it changes, from its check to its rename.
+//!
+//! Two paths are in each other's way when one is the other or lies inside it:
+//! a folder rename or delete waits for saves below that folder and the other
+//! way round, while saves of other notes go on. The lock is a plain `std`
+//! mutex and condition variable: writers run on blocking threads and never
+//! hold it across an `.await`.
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+
+use super::path_safety::resolve_lexically;
+
+/// The ending of every temporary file a note writer makes. No note ends this
+/// way: the tree and the search index take only `.md` files, and the notes git
+/// commit leaves these names out.
+pub const NOTE_TEMP_SUFFIX: &str = ".coc-tmp";
+
+/// The paths writers hold now. A path can be in here twice: a guard takes
+/// all of its paths at once, and an empty list never waits.
+static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+static RELEASED: Condvar = Condvar::new();
+
+/// Paths held by one writer; dropping it lets the next writer in.
+#[must_use = "the paths are free again as soon as the guard is dropped"]
+pub struct NoteWriteGuard {
+    keys: Vec<PathBuf>,
+}
+
+/// Wait until no other writer holds any of `paths` (or a folder above or a
+/// path below one of them), then hold them all. Taking them all at once means
+/// two writers that need two paths each can't wait for each other.
+pub fn lock_note_paths(paths: &[&Path]) -> NoteWriteGuard {
+    let keys: Vec<PathBuf> = paths.iter().map(|path| lock_key(path)).collect();
+    let mut held = held();
+    while held.iter().any(|other| keys.iter().any(|key| in_the_way(other, key))) {
+        held = RELEASED.wait(held).unwrap_or_else(PoisonError::into_inner);
+    }
+    held.extend(keys.iter().cloned());
+    NoteWriteGuard { keys }
+}
+
+impl Drop for NoteWriteGuard {
+    fn drop(&mut self) {
+        let mut held = held();
+        for key in &self.keys {
+            if let Some(index) = held.iter().position(|other| other == key) {
+                held.swap_remove(index);
+            }
+        }
+        drop(held);
+        RELEASED.notify_all();
+    }
+}
+
+fn held() -> MutexGuard<'static, Vec<PathBuf>> {
+    HELD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn in_the_way(a: &Path, b: &Path) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// The path with its existing folders resolved, so two spellings of one note
+/// (a symlinked root, `..`) share a key. The last part stays as written: the
+/// note may not exist yet, or be a link the rename replaces.
+fn lock_key(path: &Path) -> PathBuf {
+    let path = resolve_lexically(path);
+    let mut rest: Vec<OsString> = Vec::new();
+    let mut folder = path.as_path();
+    while let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) {
+        rest.push(name.to_owned());
+        folder = parent;
+        if let Ok(real) = fs::canonicalize(folder) {
+            return rest.iter().rev().fold(real, |key, part| key.join(part));
+        }
+    }
+    path
+}
+
+/// A temporary file of its own for one write of `target`, in the same folder
+/// so the rename stays on one filesystem: `.<name>.<random>.coc-tmp`.
+pub fn note_temp_path(target: &Path) -> PathBuf {
+    let mut name = OsString::from(".");
+    name.push(target.file_name().unwrap_or_default());
+    name.push(format!(".{}{NOTE_TEMP_SUFFIX}", uuid::Uuid::new_v4().simple()));
+    target.with_file_name(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
+    use std::time::Duration;
+
+    #[test]
+    fn a_folder_and_the_notes_in_it_are_in_each_others_way() {
+        let root = Path::new("/notes");
+        assert!(in_the_way(&root.join("a.md"), &root.join("a.md")));
+        assert!(in_the_way(&root.join("f"), &root.join("f/a.md")));
+        assert!(in_the_way(&root.join("f/a.md"), &root.join("f")));
+        assert!(!in_the_way(&root.join("f/a.md"), &root.join("f/b.md")));
+        assert!(!in_the_way(&root.join("f"), &root.join("f2/a.md")));
+    }
+
+    #[test]
+    fn temp_files_are_unique_hidden_siblings() {
+        let target = Path::new("/notes/f/a.md");
+        let (one, two) = (note_temp_path(target), note_temp_path(target));
+        assert_ne!(one, two);
+        assert_eq!(one.parent(), target.parent());
+        let name = one.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with(".a.md.") && name.ends_with(NOTE_TEMP_SUFFIX), "{name}");
+    }
+
+    /// Writers of one note run one after another; writers of two notes don't
+    /// wait for each other.
+    #[test]
+    fn one_writer_per_note_at_a_time() {
+        fn most_at_once(paths: [&'static str; 4]) -> usize {
+            let running = Arc::new(AtomicUsize::new(0));
+            let most = Arc::new(AtomicUsize::new(0));
+            let start = Arc::new(Barrier::new(paths.len()));
+            let writers: Vec<_> = paths
+                .into_iter()
+                .map(|path| {
+                    let (running, most, start) = (running.clone(), most.clone(), start.clone());
+                    std::thread::spawn(move || {
+                        start.wait();
+                        let _guard = lock_note_paths(&[Path::new(path)]);
+                        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                        most.fetch_max(now, Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(50));
+                        running.fetch_sub(1, Ordering::SeqCst);
+                    })
+                })
+                .collect();
+            for writer in writers {
+                writer.join().unwrap();
+            }
+            most.load(Ordering::SeqCst)
+        }
+        let same = "/write-lock-test/same/a.md";
+        assert_eq!(most_at_once([same; 4]), 1);
+        assert_eq!(most_at_once(["/write-lock-test/f", same, same, "/write-lock-test/f/x.md"]), 2);
+        let apart = ["/write-lock-test/1.md", "/write-lock-test/2.md"];
+        assert_eq!(most_at_once([apart[0], apart[1], "/write-lock-test/3.md", "/write-lock-test/4.md"]), 4);
+    }
+}
