@@ -395,9 +395,10 @@ pub fn resolve_safe_notes_path(
         Err(_) => return Err(unresolvable()),
     };
     if !is_same_or_within_directory(&canonical_target, &canonical_root) {
-        return Err(PathSafetyError::new(
-            "Access denied: path escapes the selected Notes collection through a symbolic link",
-        ));
+        return Err(PathSafetyError::new(&format!(
+            "Access denied: path escapes the selected Notes collection through a symbolic link [{} -> {}]",
+            absolute_path.display(), canonical_target.display()
+        )));
     }
 
     let relative_path = relative_forward_slash(&lexical_root, &absolute_path);
