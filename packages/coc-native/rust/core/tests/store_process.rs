@@ -2,9 +2,7 @@
 //! forge's `SqliteProcessStore` suites cover the same behavior end to end
 //! through the addon.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::{Database, Error, Row, Value};
 use coc_native_core::store::process;

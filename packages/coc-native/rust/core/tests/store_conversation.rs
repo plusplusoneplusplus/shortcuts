@@ -1,9 +1,7 @@
 //! Conversation appends and truncation of `store::conversation`. forge's
 //! append and truncate suites cover the full flow through the addon.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::{conversation, process, schema};
 
