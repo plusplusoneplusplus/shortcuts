@@ -65,15 +65,10 @@ import {
     browserTabShortcutsMac
 } from './browserTabShortcuts';
 import { useContainerWidth } from '../../chat/hooks/useContainerWidth';
-import { DOCK_MIN_WIDTH, SearchIcon, setWorkspaceDockExpanded, setWorkspaceDockOpen, useWorkspaceDockExpanded, type DockTarget } from '../WorkspaceDockToggle';
+import { DOCK_MIN_WIDTH, setWorkspaceDockExpanded, setWorkspaceDockOpen, useWorkspaceDockExpanded, type DockTarget } from '../WorkspaceDockToggle';
 import type { WorkspaceDockController } from '../useWorkspaceDock';
 import { ExplorerCloseTabsDialog } from '../explorer/ExplorerCloseTabsDialog';
-import { ContentSearchPanel } from '../explorer/ContentSearchPanel';
-import { ExplorerPanel } from '../explorer/ExplorerPanel';
-import { QuickOpen, type QuickOpenResult } from '../explorer/QuickOpen';
-import { ExactOpen } from '../explorer/ExactOpen';
 import { WORKSPACE_PREVIEW_PREFIX } from '../../../shared/file-viewer/workspacePreview';
-import { UNIFIED_TREE_MIN_WIDTH, maxUnifiedTreeWidth } from './unifiedPanelTree';
 import { UnifiedPanelCloseConfirm } from './UnifiedPanelCloseConfirm';
 import { UnifiedPanelOpenMenu } from './UnifiedPanelOpenMenu';
 import { UnifiedPanelRepoPicker } from './UnifiedPanelRepoPicker';
@@ -82,8 +77,13 @@ import { UnifiedPanelTabStrip } from './UnifiedPanelTabStrip';
 import { UnifiedPanelToolbar } from './UnifiedPanelToolbar';
 import { cocPageKindOf } from './unifiedPanelAddresses';
 import { GitNavigatorOpenDetailContext } from './gitNavigatorContext';
+import { PanelNavigatorColumn } from './PanelNavigatorColumn';
+import { PanelNavigatorControls } from './PanelNavigatorControls';
+import { PanelQuickOpenDialogs } from './PanelQuickOpenDialogs';
+import { PanelSplitDivider } from './PanelSplitDivider';
+import { PanelSplitDropTarget } from './PanelSplitDropTarget';
+import { PanelSplitHeader } from './PanelSplitHeader';
 import { UnifiedFileHistory } from './UnifiedFileHistory';
-import { UnifiedPanelTreeToggle } from './UnifiedPanelTreeToggle';
 import { unifiedToolbarBreadcrumbs } from './unifiedPanelBreadcrumbs';
 import { UnifiedTabView } from './UnifiedTabView';
 import { useWorkspaceSettingsOwner } from '../../repo-settings/WorkspaceSettingsHost';
@@ -94,10 +94,8 @@ import { browserOpenInput, browserSessionKey, isSameCocPageTab } from './unified
 import { type BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { setBrowserDemoViewingChat } from '../../../shared/file-path/browser-demo';
 import { useUnifiedPanelTabs } from './useUnifiedPanelTabs';
-import { SOURCE_SPLIT_DIVIDER_WIDTH, SOURCE_SPLIT_RATIO_STEP } from './unifiedPanelSourceSplit';
 import { UnifiedSourceMirror } from './UnifiedSourceMirror';
 import { terminalCloseConfirmMessage } from './unifiedTerminalClose';
-import { dirtyCloseLabel } from './unifiedDirtyClose';
 import { type OpenUnifiedTabInput, type UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import { useChatAutomationChat } from './chatAutomationChats';
@@ -321,48 +319,8 @@ export function UnifiedRightPanel({
         if (commitTarget) openPanelGitCommit(appDispatch, commitTarget, hash);
     }, [appDispatch, workspaceId, chatId, routingRef]);
 
-    const explorerToggle = useCallback(
-        (placement: 'toolbar' | 'strip') => (
-            <UnifiedPanelTreeToggle
-                open={modeColumnVisible && mode === 'explorer'}
-                onToggle={() => toggleNavigator('explorer')}
-                placement={placement}
-            />
-        ),
-        [mode, modeColumnVisible, toggleNavigator],
-    );
-    const navigatorControls = useCallback(
-        (placement: 'toolbar' | 'strip') => {
-            const active = modeColumnVisible && mode === 'search';
-            const label = active ? tr('repoDetail.hideSearch') : tr('repoDetail.showSearch');
-            return (
-                <div className="flex flex-shrink-0 items-center" data-testid="unified-panel-navigator-controls">
-                    <button
-                        type="button"
-                        aria-label={label}
-                        aria-pressed={active}
-                        title={label}
-                        data-testid="unified-panel-search-toggle"
-                        data-placement={placement}
-                        onClick={() => toggleNavigator('search')}
-                        className={cn(
-                            'flex flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent p-0',
-                            'text-ink-soft hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1',
-                            'focus-visible:ring-inset focus-visible:ring-accent dark:text-ink-dark-muted dark:hover:text-white',
-                            'dark:focus-visible:ring-accent-dark',
-                            placement === 'strip'
-                                ? 'h-[35px] w-8 border-l border-[#e5e5e5] dark:border-[#333]'
-                                : 'tap-target h-5 w-5',
-                            active && 'text-accent dark:text-accent-dark',
-                        )}
-                    >
-                        <SearchIcon />
-                    </button>
-                    {explorerToggle(placement)}
-                </div>
-            );
-        },
-        [explorerToggle, mode, modeColumnVisible, toggleNavigator],
+    const navigatorControls = (placement: 'toolbar' | 'strip') => (
+        <PanelNavigatorControls placement={placement} mode={mode} modeColumnVisible={modeColumnVisible} toggleNavigator={toggleNavigator} />
     );
 
     // What the tree column should track. Breadcrumbs may browse through the active file's owner even when that is not
@@ -437,10 +395,7 @@ export function UnifiedRightPanel({
     const quickOpen = usePanelQuickOpen({
         routingRef, repoGroup, dock, targetRoutingRef, targetLabel, showExplorer, openTreeFile, openNavigationFile, openFileForOwner,
     });
-    const {
-        quickOpenVisible, setQuickOpenVisible, paletteMode, exactOpenVisible, setExactOpenVisible,
-        handleQuickOpenSelect, handlePanelFileSelect,
-    } = quickOpen;
+    const { quickOpenVisible, exactOpenVisible } = quickOpen;
 
     usePanelKeyboard({
         workspaceId, repoGroup, dock, panelRootRef, active, activeId, modeColumnVisible, requestClose, navigateFileHistory, ...quickOpen,
@@ -690,52 +645,8 @@ export function UnifiedRightPanel({
                         />
                     )}
                     {splitShown && split !== null && (
-                        <div
-                            className="flex h-[24px] flex-shrink-0 border-b border-[#e5e5e5] bg-[#f8f8f8] text-[11px] dark:border-[#333] dark:bg-panel-dark"
-                            data-testid="unified-panel-split-header"
-                        >
-                            {(['left', 'right'] as const).map(pane => {
-                                const paneTab = tabs.find(tab => tab.id === split[pane]);
-                                const focused = split.focus === pane;
-                                return (
-                                    <div
-                                        key={pane}
-                                        className={cn(
-                                            'flex min-w-0 items-center gap-1 border-t-2 px-2',
-                                            focused ? 'border-accent dark:border-accent-dark' : 'border-transparent',
-                                        )}
-                                        style={pane === 'left'
-                                            ? { flex: `0 0 ${splitLeftBasis}`, marginRight: SOURCE_SPLIT_DIVIDER_WIDTH }
-                                            : { flex: '1 1 0' }}
-                                        data-testid={`unified-panel-split-pane-header-${pane}`}
-                                        data-focused={focused ? 'true' : 'false'}
-                                    >
-                                        <button
-                                            type="button"
-                                            className="min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left text-[#3b3b3b] dark:text-ink-dark"
-                                            aria-pressed={focused}
-                                            title={paneTab ? dirtyCloseLabel(paneTab) : undefined}
-                                            onClick={() => focusSourcePane(pane)}
-                                            data-testid={`unified-panel-split-pane-label-${pane}`}
-                                        >
-                                            {paneTab?.label}
-                                            {paneTab?.repoLabel ? <span className="sr-only"> — {paneTab.repoLabel}</span> : null}
-                                            {paneTab && dirtyIds.has(paneTab.id) ? <span aria-label={tr('repoDetail.unsavedChanges')}> ●</span> : null}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            aria-label={tr('repoDetail.closePanePane', { pane })}
-                                            title={tr('repoDetail.closePanePane', { pane })}
-                                            className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border-none bg-transparent p-0 text-ink-soft hover:bg-black/10 dark:text-ink-dark-muted dark:hover:bg-white/10"
-                                            onClick={() => closeSourcePane(pane)}
-                                            data-testid={`unified-panel-split-close-${pane}`}
-                                        >
-                                            ×
-                                        </button>
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        <PanelSplitHeader split={split} splitLeftBasis={splitLeftBasis} tabs={tabs} dirtyIds={dirtyIds}
+                            focusSourcePane={focusSourcePane} closeSourcePane={closeSourcePane} />
                     )}
                     <div
                         ref={viewsRef}
@@ -859,28 +770,8 @@ export function UnifiedRightPanel({
                     )}
 
                     {splitShown && split !== null && (
-                        <div
-                            role="separator"
-                            aria-orientation="vertical"
-                            aria-label={tr('repoDetail.resizeSourcePanes')}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={Math.round(splitRatio * 100)}
-                            tabIndex={0}
-                            className="flex-shrink-0 cursor-col-resize bg-[#e5e5e5] hover:bg-accent/40 focus-visible:bg-accent/60 focus-visible:outline-none dark:bg-[#333]"
-                            style={{ order: 1, width: SOURCE_SPLIT_DIVIDER_WIDTH }}
-                            data-testid="unified-panel-split-divider"
-                            onMouseDown={startSourceSplitResize}
-                            onKeyDown={event => {
-                                const next = event.key === 'ArrowLeft' ? splitRatio - SOURCE_SPLIT_RATIO_STEP
-                                    : event.key === 'ArrowRight' ? splitRatio + SOURCE_SPLIT_RATIO_STEP
-                                        : event.key === 'Home' ? 0
-                                            : event.key === 'End' ? 1 : null;
-                                if (next === null) return;
-                                event.preventDefault();
-                                setSourceSplitRatio(next);
-                            }}
-                        />
+                        <PanelSplitDivider splitRatio={splitRatio} setSourceSplitRatio={setSourceSplitRatio}
+                            startSourceSplitResize={startSourceSplitResize} />
                     )}
                     {/* One file in both panes: the right pane is a second editor
                         on the left pane's model, never a second buffer. */}
@@ -911,35 +802,8 @@ export function UnifiedRightPanel({
                     {/* A source-file tab dragged from the strip can land on the
                         right half; other kinds never get a target. */}
                     {splitDropAvailable && (
-                        <div
-                            className={cn(
-                                'absolute inset-y-0 right-0 z-20 flex w-1/2 items-center justify-center border-2 border-dashed text-xs',
-                                splitDropHover
-                                    ? 'border-accent bg-accent/15 text-accent dark:border-accent-dark dark:text-accent-dark'
-                                    : 'border-transparent bg-accent/5 text-transparent',
-                            )}
-                            data-testid="unified-panel-split-drop-target"
-                            data-hover={splitDropHover ? 'true' : 'false'}
-                            onDragEnter={event => {
-                                event.preventDefault();
-                                setSplitDropHover(true);
-                            }}
-                            onDragOver={event => {
-                                event.preventDefault();
-                                if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-                                setSplitDropHover(true);
-                            }}
-                            onDragLeave={() => setSplitDropHover(false)}
-                            onDrop={event => {
-                                event.preventDefault();
-                                const tabId = draggedTabId;
-                                setDraggedTabId(null);
-                                setSplitDropHover(false);
-                                if (tabId !== null) openToSide(tabId);
-                            }}
-                        >
-                            {tr('repoDetail.openToTheRight')}
-                        </div>
+                        <PanelSplitDropTarget draggedTabId={draggedTabId} setDraggedTabId={setDraggedTabId}
+                            splitDropHover={splitDropHover} setSplitDropHover={setSplitDropHover} openToSide={openToSide} />
                     )}
                     </div>
                     </div>
@@ -947,120 +811,29 @@ export function UnifiedRightPanel({
                     {/* Search and Explorer share this one navigator slot and its persisted width. A mode mounts on
                         first use and then stays mounted so switching never loses Search or tree state. */}
                     {mountedModes.size > 0 && (
-                        <div
-                            className={cn('flex min-h-0', navigatorCoversPanel ? 'min-w-0 flex-1' : 'flex-shrink-0')}
-                            style={{ display: modeColumnVisible ? undefined : 'none' }}
-                            data-testid={navigatorOpen ? 'unified-panel-tree' : 'unified-panel-mode-column'}
-                            data-mode={mode}
-                        >
-                            {/* Right-anchored column: drag left to widen it. */}
-                            <div
-                                className={cn(
-                                    'group relative flex w-1.5 flex-shrink-0 cursor-col-resize items-center justify-center border-l border-line dark:border-[#333]',
-                                    'hover:bg-accent/15 active:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 transition-colors',
-                                    treeResize.isDragging && 'bg-accent/20',
-                                )}
-                                style={navigatorCoversPanel ? { display: 'none' } : undefined}
-                                onMouseDown={treeResize.handleMouseDown}
-                                onTouchStart={treeResize.handleTouchStart}
-                                data-testid="unified-panel-tree-resize-handle"
-                                role="separator"
-                                aria-orientation="vertical"
-                                aria-label={tr('repoDetail.resizeFileTree')}
-                                aria-valuemin={UNIFIED_TREE_MIN_WIDTH}
-                                aria-valuemax={maxUnifiedTreeWidth(width)}
-                                aria-valuenow={treeWidth}
-                                tabIndex={0}
-                            />
-                            <div
-                                className={cn('flex min-h-0 flex-col overflow-hidden', navigatorCoversPanel ? 'min-w-0 flex-1' : 'flex-shrink-0')}
-                                style={navigatorCoversPanel ? undefined : { width: treeWidth }}
-                                data-tree-width={treeWidth}
-                            >
-                                {filesPlaceholder ? (
-                                    <div className="flex min-h-0 flex-1 items-start p-3 text-[12.5px] text-ink-soft dark:text-ink-dark-soft" data-testid="unified-panel-no-files">
-                                        {filesPlaceholder}
-                                    </div>
-                                ) : <>
-                                {mountedModes.has('explorer') && (
-                                    <div
-                                        className="flex min-h-0 flex-1 flex-col"
-                                        style={{ display: mode === 'explorer' ? undefined : 'none' }}
-                                        data-testid="unified-panel-explorer-mode"
-                                    >
-                                        <ExplorerPanel
-                                            key={targetRoutingRef ?? target}
-                                            workspaceId={target}
-                                            routingRef={targetRoutingRef}
-                                            // Same rule as an Explorer tab: only a column pointed at the panel's own
-                                            // workspace may write the explorer deep-link hash, or a group member's
-                                            // file click would navigate out of the group.
-                                            deepLink={explorerDeepLink && target === workspaceId}
-                                            onRouteWrite={recordExplorerRoute}
-                                            mode="sidebar"
-                                            activeFilePath={trackedTreeFile}
-                                            revealRequest={
-                                                treeRevealRequest?.ownerWorkspaceId === target
-                                                    ? treeRevealRequest
-                                                    : undefined
-                                            }
-                                            onOpenFile={openTreeFile}
-                                        />
-                                    </div>
-                                )}
-                                {mountedModes.has('search') && (
-                                    <div
-                                        className="flex min-h-0 flex-1 flex-col"
-                                        style={{ display: mode === 'search' ? undefined : 'none' }}
-                                        data-testid="unified-panel-search-mode"
-                                    >
-                                        <ContentSearchPanel
-                                            key={targetRoutingRef ?? target}
-                                            workspaceId={target}
-                                            routingRef={targetRoutingRef}
-                                            stateKey={targetRoutingRef ?? target}
-                                            onOpenMatch={openSearchMatch}
-                                            narrow={!navigatorCoversPanel && treeWidth < 300}
-                                        />
-                                    </div>
-                                )}
-                                </>}
-                            </div>
-                        </div>
+                        <PanelNavigatorColumn
+                            workspaceId={workspaceId}
+                            filesPlaceholder={filesPlaceholder}
+                            explorerDeepLink={explorerDeepLink}
+                            dock={dock}
+                            width={width}
+                            mountedModes={mountedModes}
+                            navigatorOpen={navigatorOpen}
+                            navigatorCoversPanel={navigatorCoversPanel}
+                            modeColumnVisible={modeColumnVisible}
+                            treeResize={treeResize}
+                            treeWidth={treeWidth}
+                            targetRoutingRef={targetRoutingRef}
+                            treeRevealRequest={treeRevealRequest}
+                            trackedTreeFile={trackedTreeFile}
+                            recordExplorerRoute={recordExplorerRoute}
+                            openTreeFile={openTreeFile}
+                            openSearchMatch={openSearchMatch}
+                        />
                     )}
                 </div>
 
-                <QuickOpen
-                    scope={repoGroup
-                        ? {
-                            kind: 'repo-group',
-                            groupId: repoGroup.id,
-                            groupName: repoGroup.name,
-                            liveRepoCount: repoGroup.liveRepoCount,
-                            baseUrl: repoGroup.baseUrl,
-                        }
-                        : { kind: 'repo', workspaceId: target, routingRef: targetRoutingRef }}
-                    open={quickOpenVisible}
-                    mode={paletteMode}
-                    onClose={() => setQuickOpenVisible(false)}
-                    onFileSelect={handleQuickOpenSelect}
-                    onSymbolSelect={result => handleQuickOpenSelect(
-                        {
-                            path: result.path,
-                            ...(result.workspaceId
-                                ? { workspaceId: result.workspaceId, repoName: result.repoName ?? '' }
-                                : {}),
-                        } as QuickOpenResult,
-                        { line: result.line, column: result.col },
-                    )}
-                />
-                <ExactOpen
-                    workspaceId={target}
-                    routingRef={targetRoutingRef}
-                    open={exactOpenVisible}
-                    onClose={() => setExactOpenVisible(false)}
-                    onFileSelect={handlePanelFileSelect}
-                />
+                <PanelQuickOpenDialogs repoGroup={repoGroup} target={target} targetRoutingRef={targetRoutingRef} quickOpen={quickOpen} />
 
                 <ToastContainer toasts={toasts} removeToast={removeToast} />
 
