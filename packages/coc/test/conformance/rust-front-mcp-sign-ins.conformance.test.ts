@@ -124,7 +124,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
         const info = path.join(dir, 'front.json');
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
             env: {
-                ...process.env, FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
+                ...process.env, COC_SERVER_WITHOUT_NODE: '0', FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
             },
             stdio: ['ignore', 'ignore', 'pipe'],
         });

@@ -83,7 +83,7 @@ describe.skipIf(why !== undefined)(`ACP turns in coc-server${why ? ` [skipped: $
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'acp-remote-')));
         const info = path.join(dir, 'front.json');
         front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
-            env: { ...process.env, COC_TURN_OWNER_ACP: 'server', FRONT_INFO_FILE: info },
+            env: { ...process.env, COC_SERVER_WITHOUT_NODE: '0', COC_TURN_OWNER_ACP: 'server', FRONT_INFO_FILE: info },
             stdio: ['ignore', 'ignore', 'pipe'],
         });
         let stderr = '';
