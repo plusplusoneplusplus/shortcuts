@@ -373,7 +373,9 @@ fn the_global_runner_needs_no_repository() {
 
 #[test]
 fn the_global_runner_reports_the_args_it_was_given() {
-    let error = run_git_global(&args(&["not-a-subcommand"]), &GitCommandOptions::default())
+    // Git looks for a program of that name first, which a busy Windows machine does slowly.
+    let options = GitCommandOptions { timeout_ms: 60_000, ..GitCommandOptions::default() };
+    let error = run_git_global(&args(&["not-a-subcommand"]), &options)
         .expect_err("an unknown subcommand should fail");
 
     assert_eq!(error.kind, GitErrorKind::Exit(Some(1)));
