@@ -52,8 +52,16 @@ pub const SEEN_TTL_MS: i64 = peer_delivery::SEEN_TTL_MS as i64;
 pub const DEAD_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 const MAX_COMPACT_LIVE_BYTES: i64 = 8 * 1024 * 1024;
 const COMPACT_RESERVE_BYTES: i64 = 16 * 1024 * 1024;
+/// Free pages an incremental file hands back per step; the store's lock is
+/// released between steps, so a step never holds it for long.
+const SHRINK_STEP_PAGES: i64 = 2048;
+/// An incremental file is shrunk once this much of it is free.
+const SHRINK_FREE_BYTES: i64 = 1024 * 1024;
 
+// A new file shrinks in steps (incremental vacuum). An older file keeps
+// `auto_vacuum = NONE` until its next full VACUUM, which switches it.
 const SCHEMA: &str = r#"
+PRAGMA auto_vacuum = INCREMENTAL;
 PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -155,6 +163,11 @@ pub struct Store {
     max_maintenance_lock_us: AtomicU64,
     #[cfg(test)]
     after_maintenance_batch: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Full VACUUMs that switched an old file to incremental vacuum.
+    #[cfg(test)]
+    switches: AtomicU64,
+    #[cfg(test)]
+    switch_lock_us: AtomicU64,
 }
 
 /// Milliseconds for the proved rules, which count from 0.
@@ -221,6 +234,10 @@ impl Store {
             max_maintenance_lock_us: AtomicU64::new(0),
             #[cfg(test)]
             after_maintenance_batch: Mutex::new(None),
+            #[cfg(test)]
+            switches: AtomicU64::new(0),
+            #[cfg(test)]
+            switch_lock_us: AtomicU64::new(0),
         })
     }
 
@@ -519,8 +536,12 @@ impl Store {
         Ok((dead, changed))
     }
 
-    /// VACUUM copies only live pages. Never rewrite a large live database or
-    /// require disk space proportional to the old, mostly empty file.
+    /// Hand free pages back to the disk. A file in incremental vacuum mode
+    /// shrinks in steps of [`SHRINK_STEP_PAGES`], the store's lock released
+    /// between them. An older file (`auto_vacuum = NONE`) gets one full
+    /// VACUUM, which also switches it to incremental: only when it is mostly
+    /// free and its live data is small, so a large live database is never
+    /// rewritten and the disk space it needs stays proportional to the live data.
     pub fn compact(&self) -> Result<bool, String> {
         self.compact_with_space(|parent| {
             crate::sandbox_manager::free_space(parent).map_err(|e| e.to_string())
@@ -535,9 +556,12 @@ impl Store {
             return Ok(false);
         }
         let Some(path) = &self.path else { return Ok(false) };
+        let mode: i64 =
+            self.conn.lock().query_row("PRAGMA auto_vacuum", [], |r| r.get(0)).map_err(err)?;
+        if mode == 2 {
+            return self.shrink_in_steps();
+        }
         let conn = self.conn.lock();
-        #[cfg(test)]
-        let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
         if self.is_stopping() {
             return Ok(false);
         }
@@ -566,16 +590,58 @@ impl Store {
         if self.is_stopping() {
             return Ok(false);
         }
+        // Once per file: `auto_vacuum = INCREMENTAL` (set at open) takes
+        // effect with this VACUUM, so later shrinks go in steps.
+        #[cfg(test)]
+        let _timer = LockTimer { started, max: &self.switch_lock_us };
         conn.execute_batch("VACUUM").map_err(err)?;
+        #[cfg(test)]
+        self.switches.fetch_add(1, Ordering::Relaxed);
         // A busy reader can defer truncation; later cleanup passes retry it.
         conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(err)?;
         eprintln!(
-            "[peer-channel] compacted {} bytes ({} live bytes) in {:?}",
+            "[peer-channel] compacted {} bytes ({} live bytes) in {:?}; it shrinks in steps from now on",
             pages * page_size,
             live_bytes,
             started.elapsed()
         );
         Ok(true)
+    }
+
+    /// One step at a time, each a commit that hands back at most
+    /// [`SHRINK_STEP_PAGES`] free pages and a checkpoint that cuts them off
+    /// the file. A reader holding an old snapshot defers the cut; a later
+    /// pass finishes it.
+    fn shrink_in_steps(&self) -> Result<bool, String> {
+        let mut shrank = false;
+        loop {
+            let mut conn = self.conn.lock();
+            #[cfg(test)]
+            let _timer = LockTimer { started: Instant::now(), max: &self.max_maintenance_lock_us };
+            if self.is_stopping() {
+                return Ok(shrank);
+            }
+            let page_size: i64 =
+                conn.query_row("PRAGMA page_size", [], |r| r.get(0)).map_err(err)?;
+            let free: i64 =
+                conn.query_row("PRAGMA freelist_count", [], |r| r.get(0)).map_err(err)?;
+            if free == 0 || (!shrank && free * page_size < SHRINK_FREE_BYTES) {
+                conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(err)?;
+                return Ok(shrank);
+            }
+            // Free pages only: losing this commit to a power cut loses nothing.
+            with_sync(&mut conn, true, |conn| {
+                // The pragma frees one page per row it steps over: read them all.
+                let mut step = conn
+                    .prepare(&format!("PRAGMA incremental_vacuum({SHRINK_STEP_PAGES})"))
+                    .map_err(err)?;
+                let mut rows = step.query([]).map_err(err)?;
+                while rows.next().map_err(err)?.is_some() {}
+                Ok(())
+            })?;
+            conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)").map_err(err)?;
+            shrank = true;
+        }
     }
 
     /// Events given up on, newest first.
@@ -1147,7 +1213,9 @@ mod tests {
             let mut conn = Connection::open(&path).unwrap();
             let old_schema = SCHEMA
                 .lines()
-                .filter(|line| !line.starts_with("CREATE INDEX"))
+                .filter(|line| {
+                    !line.starts_with("CREATE INDEX") && !line.starts_with("PRAGMA auto_vacuum")
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             conn.execute_batch(&old_schema).unwrap();
@@ -1218,6 +1286,13 @@ mod tests {
         let vacuum_time = vacuum.elapsed();
         let after = std::fs::metadata(&path).unwrap().len();
         assert!(after < before / 4, "{before} -> {after}");
+        // The one full VACUUM switched the file; its time is the disk's, so
+        // it is checked by count, not by the clock.
+        assert_eq!(store.switches.load(Ordering::Relaxed), 1);
+        let mode: i64 =
+            store.conn.lock().query_row("PRAGMA auto_vacuum", [], |row| row.get(0)).unwrap();
+        assert_eq!(mode, 2, "the VACUUM must switch the file to incremental vacuum");
+        let switch_lock = Duration::from_micros(store.switch_lock_us.load(Ordering::Relaxed));
         assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
         assert_eq!(store.inbox("remote").unwrap(), ("before".into(), 9));
         for (id, answer) in [("changing", "first answer"), ("unclassified", "keep me")] {
@@ -1226,9 +1301,34 @@ mod tests {
                 Received::Duplicate(Some(answer.into()))
             );
         }
+        // From now on the file shrinks in steps, never by another full VACUUM.
+        let answer = "y".repeat(512 * 1024);
+        for id in 0..rows {
+            store.commit("remote", "", 0, &format!("later-{id}"), Some(&answer), now).unwrap();
+        }
+        store.conn.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+        let grown = std::fs::metadata(&path).unwrap().len();
+        store
+            .conn
+            .lock()
+            .execute("UPDATE seen SET seen_ms = 0 WHERE id LIKE 'later-%'", [])
+            .unwrap();
+        assert!(store.expire(now).unwrap().is_empty());
+        let steps = Instant::now();
+        assert!(store.compact().unwrap());
+        let steps_time = steps.elapsed();
+        let shrunk = std::fs::metadata(&path).unwrap().len();
+        assert!(shrunk < grown / 4, "{grown} -> {shrunk}");
+        assert_eq!(
+            store.switches.load(Ordering::Relaxed),
+            1,
+            "a switched file must not be vacuumed again"
+        );
+        assert!(!store.compact().unwrap(), "nothing is left to hand back");
+        assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
         let max_lock = Duration::from_micros(store.max_maintenance_lock_us.load(Ordering::Relaxed));
         eprintln!(
-            "peer-store benchmark: {rows} rows x 512 KiB; {before} -> {after} bytes; open={open_time:?}; indexes={index_time:?}; cleanup={cleanup_time:?}; vacuum_checkpoint={vacuum_time:?}; max cleanup lock held={max_lock:?}; max store lock including index build={:?}",
+            "peer-store benchmark: {rows} rows x 512 KiB; {before} -> {after} bytes; open={open_time:?}; indexes={index_time:?}; cleanup={cleanup_time:?}; switch vacuum_checkpoint={vacuum_time:?} (lock {switch_lock:?}); {grown} -> {shrunk} bytes in steps={steps_time:?}; max cleanup lock held={max_lock:?}; max store lock including index build={:?}",
             max_lock.max(index_lock)
         );
         assert!(max_lock < Duration::from_secs(1), "maintenance lock held {max_lock:?}");
@@ -1240,6 +1340,156 @@ mod tests {
             Received::Duplicate(Some("first answer".into()))
         );
         assert!(!reopened.compact().unwrap());
+    }
+
+    /// The schema as builds before incremental vacuum wrote it.
+    fn previous_schema() -> String {
+        SCHEMA
+            .lines()
+            .filter(|line| !line.starts_with("PRAGMA auto_vacuum"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// An old file (`auto_vacuum = NONE`): 64 expired answers of 512 KiB,
+    /// one waiting event and one live answer.
+    fn old_file_with_expired_answers(path: &Path, now: i64) {
+        let conn = Connection::open(path).unwrap();
+        conn.execute_batch(&previous_schema()).unwrap();
+        let answer = "x".repeat(512 * 1024);
+        for id in 0..64 {
+            conn.execute(
+                "INSERT INTO seen (sender, id, result, seen_ms) VALUES ('remote', ?1, ?2, 0)",
+                params![id.to_string(), answer],
+            )
+            .unwrap();
+        }
+        conn.execute(
+            "INSERT INTO seen (sender, id, result, seen_ms) VALUES ('remote', 'changing', 'first answer', ?1)",
+            [now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO outbox (peer, id, type, payload, created_at, created_ms) VALUES ('remote', 'waiting', 'thread.start', '{}', 'x', ?1)",
+            [now],
+        )
+        .unwrap();
+    }
+
+    fn keeps_waiting_event_and_live_answer(store: &Store) {
+        assert_eq!(store.pending("remote", 0, 10).unwrap()[0].id, "waiting");
+        assert_eq!(
+            store.admit("remote", "", 0, "changing").unwrap(),
+            Received::Duplicate(Some("first answer".into()))
+        );
+    }
+
+    fn auto_vacuum(conn: &Connection) -> i64 {
+        conn.query_row("PRAGMA auto_vacuum", [], |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn a_new_file_shrinks_in_steps_without_a_full_vacuum() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let store = Store::open(&path).unwrap();
+        assert_eq!(auto_vacuum(&store.conn.lock()), 2);
+        let answer = "x".repeat(512 * 1024);
+        for id in 0..64 {
+            store.commit("remote", "", 0, &id.to_string(), Some(&answer), 0).unwrap();
+        }
+        put(&store, "remote", "waiting", SEEN_TTL_MS + 1);
+        store.commit("remote", "", 0, "changing", Some("first answer"), SEEN_TTL_MS + 1).unwrap();
+        store.conn.lock().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+        let before = std::fs::metadata(&path).unwrap().len();
+        store.expire(SEEN_TTL_MS + 1).unwrap();
+        store.max_maintenance_lock_us.store(0, Ordering::Relaxed);
+        assert!(store.compact().unwrap());
+        assert!(std::fs::metadata(&path).unwrap().len() < before / 4);
+        assert_eq!(store.switches.load(Ordering::Relaxed), 0);
+        let max_lock = Duration::from_micros(store.max_maintenance_lock_us.load(Ordering::Relaxed));
+        assert!(max_lock < Duration::from_secs(1), "a step held the lock {max_lock:?}");
+        keeps_waiting_event_and_live_answer(&store);
+    }
+
+    #[test]
+    fn an_old_file_with_much_live_data_is_left_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let now = SEEN_TTL_MS + 1;
+        old_file_with_expired_answers(&path, now);
+        let store = Store::open(&path).unwrap();
+        assert!(!store.compact().unwrap(), "32 MB of live answers must not be rewritten");
+        assert_eq!(auto_vacuum(&store.conn.lock()), 0, "the file switches only with a VACUUM");
+        assert_eq!(store.switches.load(Ordering::Relaxed), 0);
+        keeps_waiting_event_and_live_answer(&store);
+        store.commit("remote", "", 0, "new", Some("answer"), now).unwrap();
+        store.expire(now).unwrap();
+        assert_eq!(
+            store.admit("remote", "", 0, "new").unwrap(),
+            Received::Duplicate(Some("answer".into()))
+        );
+    }
+
+    #[test]
+    fn a_switch_cut_off_halfway_leaves_the_old_file_usable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let now = SEEN_TTL_MS + 1;
+        old_file_with_expired_answers(&path, now);
+        let store = Store::open(&path).unwrap();
+        store.expire(now).unwrap();
+        // Stands for a kill or a full disk in the middle of the VACUUM.
+        store.conn.lock().progress_handler(100, Some(|| true)).unwrap();
+        assert!(store.compact().is_err());
+        store.conn.lock().progress_handler(0, None::<fn() -> bool>).unwrap();
+        assert_eq!(auto_vacuum(&store.conn.lock()), 0);
+        assert_eq!(store.switches.load(Ordering::Relaxed), 0);
+        keeps_waiting_event_and_live_answer(&store);
+        drop(store);
+        let integrity: String = Connection::open(&path)
+            .unwrap()
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(integrity, "ok");
+        let reopened = Store::open(&path).unwrap();
+        keeps_waiting_event_and_live_answer(&reopened);
+        assert!(reopened.compact().unwrap(), "the next pass switches it");
+        assert_eq!(auto_vacuum(&reopened.conn.lock()), 2);
+        keeps_waiting_event_and_live_answer(&reopened);
+    }
+
+    #[test]
+    fn the_previous_build_opens_a_switched_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        let now = SEEN_TTL_MS + 1;
+        old_file_with_expired_answers(&path, now);
+        let store = Store::open(&path).unwrap();
+        store.expire(now).unwrap();
+        assert!(store.compact().unwrap());
+        drop(store);
+        let previous = Connection::open(&path).unwrap();
+        previous.execute_batch(&previous_schema()).unwrap();
+        let integrity: String =
+            previous.query_row("PRAGMA integrity_check", [], |row| row.get(0)).unwrap();
+        assert_eq!(integrity, "ok");
+        let waiting: String =
+            previous.query_row("SELECT id FROM outbox", [], |row| row.get(0)).unwrap();
+        assert_eq!(waiting, "waiting");
+        let answer: String = previous
+            .query_row("SELECT result FROM seen WHERE id = 'changing'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(answer, "first answer");
+        // The previous build writes, frees and vacuums it as it always did.
+        previous
+            .execute("INSERT INTO seen (sender, id, result, seen_ms) VALUES ('remote', 'back', zeroblob(1048576), ?1)", [now])
+            .unwrap();
+        previous.execute("DELETE FROM seen WHERE id = 'back'", []).unwrap();
+        previous.execute_batch("VACUUM").unwrap();
+        drop(previous);
+        let store = Store::open(&path).unwrap();
+        keeps_waiting_event_and_live_answer(&store);
     }
 
     #[test]
