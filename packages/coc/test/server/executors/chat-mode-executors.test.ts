@@ -36,9 +36,8 @@ import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
 import { backgroundCommandsTracker, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 import { formatResidualTasksStatus, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
-import { saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
+import { processMessageAttachments, saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
 import * as imageStore from '../../../src/server/executors/image-store';
-import { prepareIncomingImages } from '../../../src/server/messaging/incoming-images';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../../src/agents/streaming-session';
 import type { SendMessageOptions } from '../../../src/agents';
@@ -179,9 +178,9 @@ describe('admitted first-turn image lifetime', () => {
             vi.mocked(imageStore.saveImagesToTempFiles).mockReturnValueOnce(saved);
             task.payload = { kind: 'chat', mode: 'ask', prompt: 'Describe this image', images: [dataUrl] };
         } else if (source === 'incoming') {
-            const prepared = await prepareIncomingImages(tempDir, 'image-workspace', [{
-                mimeType: 'image/png', download: async () => bytes,
-            }]);
+            const prepared = processMessageAttachments({
+                attachments: [{ name: 'image-1', mimeType: 'image/png', size: bytes.length, dataUrl }],
+            }, fs.mkdtempSync(path.join(tempDir, 'incoming-')));
             imagePath = prepared.sdkAttachments[0].path;
             fs.renameSync(documentPath, path.join(prepared.imageTempDir, 'context.txt'));
             task.payload = { kind: 'chat', mode: 'ask', prompt: 'Describe this image',

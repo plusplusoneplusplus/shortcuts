@@ -402,7 +402,7 @@ impl Reader {
         let (Some(folder), Some(name)) = (folder, self.region) else {
             return Err(Trouble::other("setup"));
         };
-        let (client, account) = self.sign_in(&name).await?;
+        let (client, account) = self.sign_in(name).await?;
         let round = Round { client, account, region: name, folder };
         self.read_changed(&round).await?;
         if !all {
