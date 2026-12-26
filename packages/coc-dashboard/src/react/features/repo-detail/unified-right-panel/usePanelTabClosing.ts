@@ -305,3 +305,5 @@ export function usePanelTabClosing({
         pendingDirty, dirtySaving, dirtyError, cancelDirtyClose, discardAndClose, saveAndClose,
     };
 }
+
+export type PanelTabClosing = ReturnType<typeof usePanelTabClosing>;
