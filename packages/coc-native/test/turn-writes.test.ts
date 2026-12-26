@@ -159,7 +159,7 @@ describe('TurnWrites', () => {
         expect(writes.owns('p')).toBe(true);
         const stored = await writes.finish('p', { role: 'assistant', content: 'a', timestamp: new Date(0), turnIndex: -1, extra: 1 }, { status: 'completed', bogus: 1 });
         expect(stored!.turnIndex).toBe(3);
-        expect(stored!.allTurns[0].timestamp).toBeInstanceOf(Date);
+        expect(stored).toEqual({ turnIndex: 3 });
         expect(front.calls[1]).toEqual(['finish', {
             processId: 'p', filterStreaming: true,
             turnJson: '{"turnIndex":-1,"role":"assistant","content":"a","timestamp":"1970-01-01T00:00:00.000Z"}',
@@ -195,7 +195,7 @@ describe('TurnWrites', () => {
             seen.push(current);
             return { status: current.status === 'cancelling' ? 'cancelled' : 'completed' };
         });
-        expect(stored).toEqual({ turnIndex: 1, allTurns: [] });
+        expect(stored).toEqual({ turnIndex: 1 });
         expect(seen.map(head => (head as { status: string }).status)).toEqual(['running', 'cancelling']);
         expect((seen[0] as { startTime: unknown }).startTime).toBeInstanceOf(Date);
         const finishes = front.calls.filter(([op]) => op === 'finish').map(([, body]) => [body.headJson, body.updatesJson]);

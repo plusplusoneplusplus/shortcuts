@@ -1016,6 +1016,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     (task.payload as any)?.workspaceId as string | undefined,
                 );
 
+                const replyTurns = (tokenUsage || !afterTurnInServer(task.id))
+                    ? (await this.store.getProcess(processId))?.conversationTurns
+                    : undefined;
+
                 if (tokenUsage) {
                     try {
                         const cumulativeTokenUsage = currentProc?.cumulativeTokenUsage;
@@ -1024,7 +1028,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             turnIndex: appendResult?.turn.turnIndex,
                             tokenUsage,
                             ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),
-                            ...(currentProc ? { conversationCostEstimate: buildLiveConversationCostEstimate(currentProc, appendResult?.allTurns) } : {}),
+                            ...(currentProc ? { conversationCostEstimate: buildLiveConversationCostEstimate(currentProc, replyTurns) } : {}),
                             sessionTokenLimit: tokenUsage.tokenLimit,
                             sessionCurrentTokens: tokenUsage.currentTokens,
                             ...(tokenUsage.systemTokens          != null ? { sessionSystemTokens:     tokenUsage.systemTokens }          : {}),
@@ -1036,8 +1040,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     }
                 }
 
-                const writtenTurns = written ? (await this.store.getProcess(processId))?.conversationTurns : undefined;
-                const combinedTurns = appendResult?.allTurns ?? writtenTurns ?? process.conversationTurns ?? initialTurns;
+                const combinedTurns = replyTurns ?? process.conversationTurns ?? initialTurns;
 
                 // Failed already: the task was force-failed while it ran.
                 const finalStatus = currentProc?.status === 'cancelled' || currentProc?.status === 'failed' ? currentProc.status : 'completed';

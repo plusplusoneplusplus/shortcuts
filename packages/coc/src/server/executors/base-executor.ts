@@ -556,7 +556,7 @@ export abstract class BaseExecutor {
         processId: string,
         makeTurn: (turnIndex: number) => ConversationTurn,
         options?: Parameters<ProcessStore['appendConversationTurn']>[2],
-    ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined> {
+    ): Promise<{ turn: ConversationTurn } | undefined> {
         return this.chainTurnWrite(processId, async () => {
             const streaming = this.sessions.getStreaming(processId);
             streaming.turnFinalized = true;

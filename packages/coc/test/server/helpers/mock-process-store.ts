@@ -149,7 +149,7 @@ export function createMockProcessStore(options?: MockProcessStoreOptions): MockP
                 ? options.additionalUpdates(existing)
                 : (options?.additionalUpdates ?? {});
             processes.set(processId, { ...existing, ...extraUpdates, conversationTurns: allTurns }, options?.filterStreaming);
-            return { turn, allTurns };
+            return { turn };
         }),
         removePendingMessage: vi.fn(async (processId: string, messageId: string) => {
             const current = processes.get(processId);

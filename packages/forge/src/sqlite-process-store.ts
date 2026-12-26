@@ -140,7 +140,7 @@ export interface ProcessTurnWriter {
         id: string,
         turn: ConversationTurn,
         updates: object | ((current: never) => object | undefined) | undefined,
-    ): Promise<{ turnIndex: number; allTurns: unknown[] } | undefined>;
+    ): Promise<{ turnIndex: number } | undefined>;
     /** How the approval gate settled a gated tool call; `true` when the chat is owned. */
     approval(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): boolean;
     /** A call a tool script made, for an owned chat's reply. */
@@ -657,12 +657,12 @@ export class SqliteProcessStore implements ProcessStore {
                 | Partial<Omit<AIProcess, 'conversationTurns'>>
                 | ((current: AIProcess) => Partial<Omit<AIProcess, 'conversationTurns'>>);
         }
-    ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined> {
+    ): Promise<{ turn: ConversationTurn } | undefined> {
         if (options?.filterStreaming && this.turnWriter?.owns(processId)) {
             const written = await this.appendWrittenTurn(processId, makeTurn, options);
             if (written !== false) return written;
         }
-        let appendResult: { turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined;
+        let appendResult: { turn: ConversationTurn } | undefined;
 
         // Keep JS callbacks on the writer's thread: they can synchronously re-enter
         // the database, and releasing the lock across an async handoff would let
@@ -696,10 +696,7 @@ export class SqliteProcessStore implements ProcessStore {
                 }
             }
 
-            // Read all turns for return value
-            const allTurns = this.native.getDomainTurns(processId) as ConversationTurn[];
-
-            appendResult = { turn, allTurns };
+            appendResult = { turn };
         });
 
         appendTxn();
@@ -719,7 +716,7 @@ export class SqliteProcessStore implements ProcessStore {
         processId: string,
         makeTurn: (turnIndex: number) => ConversationTurn,
         options: NonNullable<Parameters<SqliteProcessStore['appendConversationTurn']>[2]>,
-    ): Promise<{ turn: ConversationTurn; allTurns: ConversationTurn[] } | undefined | false> {
+    ): Promise<{ turn: ConversationTurn } | undefined | false> {
         // The writer claims the index; the turn only carries it.
         const turn = makeTurn(-1);
         if (turn.role !== 'assistant') return false;
@@ -728,7 +725,7 @@ export class SqliteProcessStore implements ProcessStore {
         if (!stored) return undefined;
         turn.turnIndex = stored.turnIndex;
         this.emitProcessUpdated(processId, turn);
-        return { turn, allTurns: stored.allTurns as ConversationTurn[] };
+        return { turn };
     }
 
     async appendPendingMessage(processId: string, message: PendingMessage): Promise<PendingMessage[] | undefined> {

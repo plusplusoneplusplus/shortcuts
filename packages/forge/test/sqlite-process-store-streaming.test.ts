@@ -71,7 +71,7 @@ describe('SqliteProcessStore — appendConversationTurn', () => {
         expect(result).toBeDefined();
         expect(result!.turn.turnIndex).toBe(0);
         expect(result!.turn.content).toBe('hello');
-        expect(result!.allTurns).toHaveLength(1);
+        expect((await store.getConversationTurns('at-1'))).toHaveLength(1);
 
         const updated = await store.getProcess('at-1');
         expect(updated!.conversationTurns).toHaveLength(1);
@@ -138,10 +138,10 @@ describe('SqliteProcessStore — appendConversationTurn', () => {
             { filterStreaming: true }
         );
 
-        expect(result!.allTurns).toHaveLength(2);
+        expect((await store.getConversationTurns('at-3'))).toHaveLength(2);
         expect(result!.turn.turnIndex).toBe(1);
-        expect(result!.allTurns[1].content).toBe('final answer');
-        expect(result!.allTurns[1].streaming).toBeUndefined();
+        expect((await store.getConversationTurns('at-3'))[1].content).toBe('final answer');
+        expect((await store.getConversationTurns('at-3'))[1].streaming).toBeUndefined();
 
         const updated = await store.getProcess('at-3');
         expect(updated!.conversationTurns).toHaveLength(2);
@@ -173,8 +173,8 @@ describe('SqliteProcessStore — appendConversationTurn', () => {
 
         // stableTurnIndex=3 is valid (> maxExistingIndex=2)
         expect(result!.turn.turnIndex).toBe(3);
-        expect(result!.allTurns).toHaveLength(4);
-        expect(result!.allTurns.map(t => t.turnIndex)).toEqual([0, 1, 2, 3]);
+        expect((await store.getConversationTurns('at-stable'))).toHaveLength(4);
+        expect((await store.getConversationTurns('at-stable')).map(t => t.turnIndex)).toEqual([0, 1, 2, 3]);
     });
 
     it('discards stale stableTurnIndex when user turn was appended after streaming turn', async () => {
@@ -203,8 +203,8 @@ describe('SqliteProcessStore — appendConversationTurn', () => {
 
         // stableTurnIndex=3 is discarded because user turn at idx=4 exists
         expect(result!.turn.turnIndex).toBe(5);
-        expect(result!.allTurns).toHaveLength(5);
-        expect(result!.allTurns.map(t => t.turnIndex)).toEqual([0, 1, 2, 4, 5]);
+        expect((await store.getConversationTurns('at-stale'))).toHaveLength(5);
+        expect((await store.getConversationTurns('at-stale')).map(t => t.turnIndex)).toEqual([0, 1, 2, 4, 5]);
     });
 
     it('with additionalUpdates as object — applies scalar updates atomically', async () => {

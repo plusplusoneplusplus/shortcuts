@@ -1090,7 +1090,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 }
             );
             assistantTurn = appendResult!.turn;
-            allTurns = appendResult!.allTurns;
+            allTurns = (result.tokenUsage || this.onTitleNeeded)
+                ? (await this.store.getProcess(processId))?.conversationTurns ?? []
+                : [];
 
             // Persist the provider-native id of the user message that produced
             // this exchange onto the preceding user turn. This is the durable

@@ -32,7 +32,7 @@ function writer(owned: Set<string>) {
         // The writer makes the updates from the head it reads.
         async finish(id, turn, updates) {
             calls.push(['finish', id, turn.turnIndex, typeof updates === 'function' ? updates({ promptPreview: 'head' } as never) : updates]);
-            return { turnIndex: 7, allTurns: ['all'] };
+            return { turnIndex: 7 };
         },
         approval(id, record) { if (!owned.has(id)) return false; calls.push(['approval', id, record]); return true; },
         nested(id, event) { if (owned.has(id)) calls.push(['nested', id, event]); },
@@ -92,7 +92,7 @@ it('routes an owned chat\'s turn to the writer and feeds the bus from it', async
     const result = await s.appendConversationTurn('owned', index => ({
         role: 'assistant', content: 'done', timestamp: new Date(0), turnIndex: index, timeline: [],
     }), { filterStreaming: true, additionalUpdates: current => ({ status: 'completed', result: current.promptPreview }) });
-    expect(result).toEqual({ turn: { role: 'assistant', content: 'done', timestamp: new Date(0), turnIndex: 7, timeline: [] }, allTurns: ['all'] });
+    expect(result).toEqual({ turn: { role: 'assistant', content: 'done', timestamp: new Date(0), turnIndex: 7, timeline: [] } });
     expect(changes).toBe(1);
     s.unregisterFlushHandler('owned');
     expect(calls).toEqual([
