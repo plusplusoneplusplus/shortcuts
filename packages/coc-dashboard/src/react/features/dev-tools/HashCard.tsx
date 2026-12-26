@@ -46,7 +46,7 @@ export function HashCard() {
                     const id = algorithm.toLowerCase();
                     return (
                         <div key={algorithm} className="flex items-center gap-2">
-                            <span className="w-16 flex-shrink-0 text-[10px] uppercase text-[#656d76] dark:text-[#999]">
+                            <span className="w-16 flex-shrink-0 text-[10px] uppercase text-gh-ink-soft dark:text-ink-dark-faint">
                                 {algorithm}
                             </span>
                             {result && !result.ok ? (

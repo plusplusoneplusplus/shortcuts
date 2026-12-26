@@ -1,5 +1,5 @@
 //! The networks one account of which can be connected to the Messages view: how
-//! each signs in and what it can do. coc's twin is `messaging/chat-networks.ts`.
+//! each signs in and what it can do.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

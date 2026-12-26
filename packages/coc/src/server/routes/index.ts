@@ -64,7 +64,7 @@ import { readRepoQueueSnapshot } from './queue-stats';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
-import { type ChatMode, type ChatProvider } from '../tasks/task-types';
+import { type ChatProvider } from '../tasks/task-types';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { FrontRemoteServers } from '../servers/front-remote-servers';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
@@ -91,7 +91,6 @@ import { WslSandboxLocation } from '../sandboxes/sandbox-wsl';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader } from '../sandboxes/sandbox-pr-state';
-import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import type { CronStore } from '../cron/cron-types';
 import type { WakeupStore } from '../cron/wakeup-types';
 import type { FrontPrWatches } from '../triggers/front-pr-watches';
@@ -99,6 +98,7 @@ import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, type McpOauthOpsCo
 import type { PendingSignIns } from '../mcp-oauth';
 import { fromProjectUsageResponse } from '../workspaces/project-usage-message';
 import type { ProjectFrontDeps } from '../workspaces/front-projects';
+import { createProjectOrchestratorLookup } from '../workspaces/project-orchestrator';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { AgentProvidersFrontDeps } from '../agent-providers/front-agent-providers';
 import type { SettingsFrontDeps } from '../preferences/front-registration';
@@ -111,33 +111,12 @@ import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
 import type { AutoProviderAvailabilityMap, AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
-import { ChatLayout, LOCAL_SANDBOX_SERVER_ID, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { ChatLayout, LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
-import { createTeamsMessaging } from '../messaging/teams-messaging-handler';
-import type { TeamsConnection } from '../messaging/teams-messaging-manager';
-import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
-import type { MessagingConnectionOps } from '../rpc/messaging-connections';
 import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-message-ops';
-import type { WhatsAppConnection } from '../messaging/whatsapp-messaging-manager';
 import type { FrontRegistration } from '../front-events';
 import { FrontMessaging } from '../messaging/front-messaging';
-import { connectWhatsAppBridge, type EnqueueWhatsAppChat, type WhatsAppChatRequest } from '../messaging/whatsapp-bridge';
-import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
-import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
-import type { MessagingCompactor } from '../messaging/messaging-commands';
-import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
-import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
-import { MessagingJobNotices, type ConnectorEcho, type JobNoticeCalls } from '../messaging/job-notices';
-import type { createAutoCompactionOrigins } from '../messaging/auto-compaction-origins';
-import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
-import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';
-import { createTeamsIc3OwnCommandsRuntime } from '../messaging/teams-ic3-own-commands-runtime';
-import { resolveTeamsReactionDispatcher } from '../messaging/teams-reaction-dispatcher';
-import { createTeamsReactionLaunch } from '../messaging/teams-reaction-launch';
-import { createTeamsReactionExecution } from '../messaging/teams-reaction-execution';
-import { createTeamsReactionRuntime } from '../messaging/teams-reaction-runtime';
-import { sendTeamsReactionResult } from '../messaging/teams-reaction-reply';
-import { resolveTeamsReactionOutcome } from '../messaging/teams-reaction-outcome';
+import type { AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
@@ -160,8 +139,6 @@ export interface RegisterRoutesOptions {
     configPath: string | undefined;
     globalWorkspaceRootPath: string;
     resolvedAiService: ISDKService;
-    /** Shared decision service (decision API + `system_one` tool). Defaults to one with no Copilot service, which answers 503. */
-    decisionService?: DecisionService;
     getWsServer: () => ProcessWebSocketServer;
     queuePersistence: SqliteQueuePersistence;
     resolvedConfig?: ResolvedCLIConfig;
@@ -232,12 +209,8 @@ export interface RpcRouteDeps {
     defaultAgent: () => Promise<ChatProvider>;
     /** What sign-ins to MCP servers share with coc-server; absent when MCP OAuth is off. */
     mcpSignIns?: McpOauthOpsContext;
-    /** Compacts a chat for somebody in a chat app. */
-    compactFromMessaging: MessagingCompactor;
     /** What `coc-server` asks while it answers the chat apps. */
-    messagingFront: FrontRegistration | undefined;
-    /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
-    messagingConnections: MessagingConnectionOps;
+    messagingFront: FrontRegistration;
     preferences: Omit<SettingsFrontDeps, 'runtimeConfig' | 'store'>;
     projects: ProjectFrontDeps;
     providers?: AgentProvidersFrontDeps;
@@ -252,8 +225,6 @@ export interface RpcRouteDeps {
 
 /** What registerAllRoutes hands back to server startup. One field per line. */
 export interface RegisteredRoutes {
-    teamsMessagingManager: TeamsConnection;
-    whatsappMessagingManager: WhatsAppConnection;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
     activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher;
@@ -261,8 +232,8 @@ export interface RegisteredRoutes {
     dreamsFront: FrontRegistration;
     repoTreeService: RepoTreeService;
     startupReady: Promise<void>;
-    teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
-    teamsReactions?: { dispose(): Promise<void> };
+    /** Puts the store back as it was when the server closes. */
+    releaseStore: () => void;
     canvasSaves: ReturnType<typeof registerCanvasRoutes>;
     handOffs: HandOffs;
     mcpConfig: McpConfigOps;
@@ -453,28 +424,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // ChatService.CreateChat (`task`) uses: provider/effort defaults resolution, then route +
     // enqueue via the per-repo queue manager.
     const delegatedJobs = new DelegatedJobStore(store.getDatabase(), dataDir);
-    const decisionService = opts.decisionService ?? createDecisionService(undefined);
     const previousRemoveWorkspace = store.removeWorkspace;
     const canvasRemoveWorkspace: ProcessStore['removeWorkspace'] = async id => opts.canvasExtensionRuntime
         ? opts.canvasExtensionRuntime.hosts.removeWorkspace(id, () => previousRemoveWorkspace.call(store, id))
         : previousRemoveWorkspace.call(store, id);
     store.removeWorkspace = canvasRemoveWorkspace;
-    // Bound after the WhatsApp connector is wired below.
-    let autoCompactionOrigins: ReturnType<typeof createAutoCompactionOrigins> | undefined;
-    // Either this process answers the chat apps, or `coc-server` does.
-    const frontMessaging = storeOwner('messaging') === 'server' ? new FrontMessaging({ store, queueStored: opts.queueStored }) : undefined;
-    const ownMessaging = frontMessaging ? undefined : {
-        jobNotices: new MessagingJobNotices({
-            dataDir, store, queue: queueFacade, delegatedJobs,
-            locateAutoCompactionOrigin: async (proc, turnIndex) => autoCompactionOrigins?.locate(proc, turnIndex),
-            authorizeAutoCompactionOrigin: async (origin, owner) => autoCompactionOrigins?.authorize(origin, owner) ?? 'wait',
-        }),
-        questions: new AskUserQuestionRelayHub({
-            store,
-            submitAnswers: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
-        }),
+    const releaseStore = () => {
+        if (store.removeWorkspace === canvasRemoveWorkspace) {store.removeWorkspace = previousRemoveWorkspace;}
     };
-    const jobNotices: JobNoticeCalls = frontMessaging ?? ownMessaging!.jobNotices;
+    const jobNotices = new FrontMessaging({ store, queueStored: opts.queueStored });
     // Messages between this server's projects and other servers' (needs the remote servers, below).
     let projectMessages: ProjectMessages | undefined;
     const handOffs = createHandOffs(job => projectMessages?.reply(job));
@@ -539,7 +497,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
     const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers, peers: opts.peerChannel });
-    const messagedProjectChat = createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message');
+    const messagedProjectChat = createProjectOrchestratorLookup(dataDir, store, queueFacade);
     if (opts.peerChannel) {
         projectMessages = createProjectMessages({
             channel: opts.peerChannel, jobs: delegatedJobs, store, remotes: remoteServers, ready: delegatedResultsRestored,
@@ -672,8 +630,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // What sign-ins to MCP servers need of this process (`mcpOauth.enabled`).
     const mcpSignIns: McpOauthOpsContext | undefined = opts.mcpOauthManager && {
-        cancelTeamsOAuth: requestId => teamsMessagingManager.cancelOAuth(requestId),
-        isTeamsOAuthPending: requestId => teamsMessagingManager.isOAuthPending(requestId),
         store,
         executeFollowUp: (processId, message) => bridge.executeFollowUp(processId, message),
         aiService: opts.resolvedConfig?.mcpOauth?.enabled === false ? undefined : resolvedAiService,
@@ -800,158 +756,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         onGroupRegistered: onProjectCreated,
     });
 
-    const resolveMessagingChatMode = createMessagingChatModeResolver(store, queueFacade);
-    const projectOrchestrator = createProjectOrchestratorLookup(dataDir, store, queueFacade);
-    const messagingChatInput = (workspaceId: string, message: string, taskId?: string, mediumEffort = false, mode: ChatMode = 'ask', requestedMode?: MessagingChatMode): CreateTaskInput => {
-        const context = projectOrchestratorContext(workspaceId, requestedMode);
-        const config: CreateTaskInput['config'] & { effortTier?: 'medium' } =
-            mediumEffort ? { effortTier: 'medium' } : {};
-        return {
-            ...(taskId ? { id: taskId } : {}),
-            ...(taskId ? { processId: toQueueProcessId(taskId) } : {}),
-            type: 'chat',
-            repoId: workspaceId,
-            payload: { kind: 'chat', mode, prompt: message, workspaceId, ...(context ? { context } : {}) },
-            config,
-            priority: 'normal',
-        };
-    };
-    // Teams threads start new chats in Ask unless a mode prefix says otherwise;
-    // in a project the first one becomes its orchestrator.
-    const enqueueTeamsChat = async (workspaceId: string, message: string, taskId?: string, mode?: MessagingChatMode, botControl?: CreateTaskInput['botControl'], images?: PreparedIncomingImages) => {
-        const input = messagingChatInput(workspaceId, message, taskId, true, await resolveMessagingChatMode(undefined, mode), mode);
-        return enqueueWithResolvedDefaults({
-            ...input, botControl,
-            payload: { ...input.payload, ...incomingImageTaskPayload(images) },
-        });
-    };
-    const enqueueTeamsFollowUp = async ({ workspaceId, text, mode, processId, taskId, images }: Omit<WhatsAppChatRequest, 'taskId'> & { taskId?: string }, admissionHeld = false, requestId = taskId) =>
-        (admissionHeld ? bridge.enqueueAdmitted : bridge.enqueue).call(bridge, {
-            id: taskId, type: 'chat', repoId: workspaceId, processId, priority: 'normal',
-            payload: {
-                kind: 'chat', mode: await resolveMessagingChatMode(processId, mode), processId, prompt: text,
-                workspaceId, relayRequestId: requestId, ...images,
-            },
-            config: {},
-        });
-    const compactFromMessaging: MessagingCompactor = (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
-        origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined);
-    const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
-
-    const isOwnDesktopMessagingPost = (message: ConnectorEcho) => ownMessaging?.jobNotices.isOwnDesktopResultMessage(message) ?? false;
-    opts.setAskUserQuestionRelay?.(frontMessaging ?? ownMessaging!.questions);
-    // Teams/WhatsApp connection ops MessagingService calls (rpc/messaging-connections.ts).
-    const { manager: teamsMessagingManager, ops: teamsMessagingOps } = createTeamsMessaging({
-        isOwnMirrorMessage: (message, teamId, accountKey, isSelf) => isOwnDesktopMessagingPost({
-            connector: 'teams', chatKey: `${teamId}\0${message.channelId}`,
-            threadId: message.replyToMessageId, text: message.text, accountKey, isSelf,
-        }),
-        dataDir,
-        answeredByFront: !!frontMessaging,
-        questionRelay: ownMessaging?.questions,
-        jobNotices: ownMessaging?.jobNotices,
-        getObservabilityEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsBridgeObservability === true,
-        getAnswerRelayEnabled: () => ((opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsAiAnswerRelay
-            ?? DEFAULT_CONFIG.features.teamsAiAnswerRelay) === true,
-        getBotManagedConversationsEnabled: () =>
-            (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.botManagedConversations === true,
-        getMessageReactionEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsMessageReaction === true,
-        onAnswerRelayConfigChanged: callback => opts.runtimeConfigService?.onChange(callback) ?? (() => {}),
-        relayQueue: queueFacade,
-        enqueueRelayChat: enqueueTeamsChat,
-        admitRelayFollowUp: async (proc, message, requestId, mode, taskId, images, admissionHeld = false) => {
-            const workspaceId = proc.metadata?.workspaceId;
-            if (typeof workspaceId !== 'string' || !workspaceId) throw new Error('Teams conversation workspace is unavailable');
-            return {
-                taskId: await enqueueTeamsFollowUp({ workspaceId, text: message, mode, processId: proc.id, taskId, images: incomingImageTaskPayload(images) }, admissionHeld, requestId),
-            };
-        },
-        enqueuePendingRelayFollowUp: (workspaceId, processId, message, requestId, mode, taskId, images) =>
-            enqueueTeamsFollowUp({ workspaceId, text: message, mode, processId, taskId, images: incomingImageTaskPayload(images) }, false, requestId),
-        store,
-        oauthAvailable: !!opts.mcpOauthManager && typeof (resolvedAiService as { createClient?: unknown }).createClient === 'function',
-        oauthManager: opts.mcpOauthManager,
-        enqueueChat: (workspaceId, message, mode, taskId, botControl, images) =>
-            enqueueTeamsChat(workspaceId, message, taskId, mode, botControl, images),
-        projectOrchestrator,
-        executeFollowUp: async (processId, message, mode) =>
-            bridge.executeFollowUp(processId, message, undefined, await resolveMessagingChatMode(processId, mode)),
-        getQuota: getMessagingQuota,
-        compact: compactFromMessaging,
-        remotes: workspaceDirectory,
-    });
-    const launchTeamsOwnCommand = createTeamsIc3OwnCommandLaunch({
-        bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
-        getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
-        getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
-    });
-    const teamsIc3OwnCommands = opts.runtimeConfigService && !frontMessaging ? createTeamsIc3OwnCommandsRuntime({
-        config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, decisionService,
-        launch: launchTeamsOwnCommand,
-    }) : undefined;
-    const reactionConfig = () => opts.runtimeConfigService?.config ?? {};
-    const launchTeamsReaction = createTeamsReactionLaunch({
-        bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
-        getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
-        getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
-    }, dataDir, reactionConfig);
-    const teamsReactions = opts.runtimeConfigService && !frontMessaging ? (() => {
-        const config = opts.runtimeConfigService!;
-        const execution = createTeamsReactionExecution({ queue: queueFacade, launch: launchTeamsReaction });
-        const runtime = createTeamsReactionRuntime({
-            config, teams: teamsMessagingManager, store, dataDir, execution, decisionService,
-            onResult: async (job, source, signal) => {
-                signal.throwIfAborted();
-                const result = await resolveTeamsReactionOutcome(store, job, signal);
-                await sendTeamsReactionResult(source, {
-                    sourceText: job.sourceText,
-                    result,
-                }, signal);
-            },
-        });
-        let disposal: Promise<void> | undefined;
-        return {
-            getStatus: () => runtime.getStatus(),
-            dispose() {
-                return disposal ??= runtime.dispose().finally(() => execution.dispose());
-            },
-        };
-    })() : undefined;
-    const { manager: whatsappMessagingManager, ops: whatsappMessagingOps } = createWhatsAppMessaging({ dataDir });
-    const enqueueWhatsAppChat: EnqueueWhatsAppChat = async ({ workspaceId, text, mode, processId, taskId, botControl, images }, admissionHeld = false) => {
-        const followUp = processId !== toQueueProcessId(taskId);
-        return enqueueWithResolvedDefaults({
-            ...messagingChatInput(workspaceId, text, taskId, true),
-            botControl,
-            processId,
-            payload: {
-                kind: 'chat',
-                mode: await resolveMessagingChatMode(followUp ? processId : undefined, mode),
-                prompt: text, workspaceId,
-                ...(followUp ? { processId } : {}),
-                ...(!followUp && projectOrchestratorContext(workspaceId, mode) ? { context: projectOrchestratorContext(workspaceId, mode) } : {}),
-                relayRequestId: taskId,
-                ...images,
-            },
-        }, admissionHeld);
-    };
-    const controlsChats = () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.botManagedConversations === true;
-    const whatsappBridge = ownMessaging && connectWhatsAppBridge({
-        dataDir, store, queue: queueFacade, connection: whatsappMessagingManager, jobNotices: ownMessaging.jobNotices, questions: ownMessaging.questions,
-        controlsChats, isOwnDesktopMessagingPost,
-        commands: { getQuota: getMessagingQuota, compact: compactFromMessaging, remotes: workspaceDirectory, projectOrchestrator },
-        enqueue: enqueueWhatsAppChat,
-    });
-    autoCompactionOrigins = whatsappBridge?.autoCompactionOrigins;
-    // Registered transports can now drain restored notices and recovered result receipts.
-    if (ownMessaging) {void delegatedResultsRestored.then(() => jobNotices.reconcile()).catch(error =>
-        console.error('[job-notices] Could not reconcile notices:', error));}
-    // Server shutdown: drop both queue subscriptions.
-    whatsappMessagingManager.setDisposeHandler(() => {
-        whatsappBridge?.dispose();
-        ownMessaging?.jobNotices.dispose();
-        if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
-    });
+    opts.setAskUserQuestionRelay?.(jobNotices);
 
     // Opt-in Git worktree execution feature flag getter (live when a runtime
     // config service is available, else from the resolved config snapshot).
@@ -1201,28 +1006,18 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
 
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
-    return { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamsFront, repoTreeService,
+    return { agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, sandboxOrigins,
+        releaseStore, canvasSaves, handOffs, mcpConfig, projectUpkeep, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
             admin: adminDataOps,
-            messagingFront: frontMessaging?.front({
-                controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
+            messagingFront: jobNotices.front({
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
-                launchTeamsOwnCommand, launchTeamsReaction,
-                teamsReactionDispatcher: () => resolveTeamsReactionDispatcher(store, dataDir, reactionConfig(), new AbortController().signal),
+                compact: (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
+                    origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined),
             }),
-            messagingConnections: {
-                teams: teamsMessagingOps,
-                whatsapp: whatsappMessagingOps,
-                teamsIc3OwnCommandsStatus: frontMessaging ? () => frontMessaging.ownCommandsStatus()
-                    : teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
-                teamsReactionsStatus: frontMessaging ? () => frontMessaging.reactionsStatus()
-                    : teamsReactions ? () => teamsReactions.getStatus() : undefined,
-            },
-            compactFromMessaging,
             workspaceDirectory,
             chatMessages,
             chatUpdates,

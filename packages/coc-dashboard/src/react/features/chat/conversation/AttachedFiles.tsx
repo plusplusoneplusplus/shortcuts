@@ -57,10 +57,10 @@ function AttachedFile({ file, chatId, turnIndex, attachmentIndex, sourceBaseUrl 
 
     return (
         <details className="max-w-full" onToggle={event => { if (event.currentTarget.open) void load(); }}>
-            <summary className="flex max-w-[240px] cursor-pointer items-center gap-1.5 rounded border border-[#d0d0d0] bg-[#f5f5f5] px-2 py-1 dark:border-[#3c3c3c] dark:bg-[#2d2d2d]" data-testid="sent-file-chip">
+            <summary className="flex max-w-[240px] cursor-pointer items-center gap-1.5 rounded border border-line-strong bg-[#f5f5f5] px-2 py-1 dark:border-line-dark dark:bg-raised-dark" data-testid="sent-file-chip">
                 <span>{getAttachmentIcon(category)}</span>
                 <span className="truncate text-xs">{file.name}</span>
-                {file.size >= 0 && <span className="shrink-0 text-[10px] text-[#848484]">{formatFileSize(file.size)}</span>}
+                {file.size >= 0 && <span className="shrink-0 text-[10px] text-ink-faint">{formatFileSize(file.size)}</span>}
             </summary>
             {loading && <div role="status">{tr('common.loading')}</div>}
             {error && <div role="alert">{tr('chat.attachmentNoLongerAvailable')}</div>}

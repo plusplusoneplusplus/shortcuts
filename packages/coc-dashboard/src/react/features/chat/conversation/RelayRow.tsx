@@ -51,14 +51,14 @@ function KindMark({ item }: { item: RelayItem }) {
         );
     }
     if (item.running) {
-        return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-mark="running" aria-hidden="true" />;
+        return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 animate-pulse rounded-full bg-accent dark:bg-accent-dark" data-mark="running" aria-hidden="true" />;
     }
     if (item.waiting) {
         return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 rounded-full bg-[#d97706] dark:bg-[#f0a43a]" data-mark="waiting" aria-hidden="true" />;
     }
     if (item.kind === 'result' || (item.error && !item.retried)) {
         const failed = !!item.error;
-        return <span className={`relay-mark h-[7px] w-[7px] flex-shrink-0 rounded-full ${failed ? 'bg-[#c4314b] dark:bg-[#f48771]' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]'}`}
+        return <span className={`relay-mark h-[7px] w-[7px] flex-shrink-0 rounded-full ${failed ? 'bg-[#c4314b] dark:bg-danger-dark' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]'}`}
             data-mark={failed ? 'failed' : 'done'} aria-hidden="true" />;
     }
     const path = item.kind === 'sent' ? 'M5 11l6-6M6.5 5H11v4.5'
@@ -88,7 +88,7 @@ function TargetName({ target, pr }: { target: RelayTarget; pr?: boolean }) {
         if (target.href) window.location.hash = target.href;
     };
     return (
-        <span className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-[#f2f1fb] px-1.5 align-bottom font-medium text-[#5b4bdb] dark:bg-[#2a2840] dark:text-[#a59bf8]${openable ? ' cursor-pointer hover:bg-[#e6e3f8] hover:underline dark:hover:bg-[#35324f]' : ''}`}
+        <span className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-[#f2f1fb] px-1.5 align-bottom font-medium text-accent dark:bg-[#2a2840] dark:text-[#a59bf8]${openable ? ' cursor-pointer hover:bg-[#e6e3f8] hover:underline dark:hover:bg-[#35324f]' : ''}`}
             title={text} data-testid={pr ? 'relay-pr-chip' : 'relay-thread-chip'}
             {...(openable ? {
                 role: 'link',
@@ -143,14 +143,14 @@ function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
         return () => observer.disconnect();
     }, [full, item.content]);
     return (
-        <div className="relay-item-body min-w-0 text-[13.5px] text-[#1e1e1e] dark:text-[#dedede] [&_.markdown-body>:first-child]:mt-0 [&_.markdown-body>:last-child]:mb-0">
+        <div className="relay-item-body min-w-0 text-[13.5px] text-ink dark:text-[#dedede] [&_.markdown-body>:first-child]:mt-0 [&_.markdown-body>:last-child]:mb-0">
             <div ref={ref} className={full ? '' : 'line-clamp-4'} data-testid="relay-item-text"
                 data-file-link-server={item.fileServerIdentity}>
                 <MarkdownView html={chatMarkdownToHtml(item.content ?? '', wsId)} />
             </div>
             {(overflows || full) && item.kind !== 'autofix' && (
                 <button type="button" onClick={() => setFull(value => !value)} data-testid="relay-show-more"
-                    className="mt-0.5 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
+                    className="mt-0.5 bg-transparent p-0 text-[12.5px] text-accent hover:underline dark:text-accent-dark">
                     {full ? tr('common.showLess') : tr('common.showMore')}
                 </button>
             )}
@@ -182,7 +182,7 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
     const summary = (
         <button
             type="button"
-            className={`flex ${autoFix ? 'min-w-0' : 'w-full'} max-w-full items-center gap-1.5 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]`}
+            className={`flex ${autoFix ? 'min-w-0' : 'w-full'} max-w-full items-center gap-1.5 bg-transparent p-0 text-left text-inherit hover:text-ink dark:hover:text-[#e0e0e0]`}
             aria-expanded={open}
             onClick={() => setOpen(value => !value)}
             data-testid="relay-row-summary"
@@ -202,7 +202,7 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
             )}
             {lone && items[0].error && !items[0].retried && (
                 // The error gives way (truncates, full text on hover) instead of widening the row past the chat column.
-                <span className="min-w-0 truncate text-[#c4314b] dark:text-[#f48771]" title={items[0].error} data-testid="relay-row-error">
+                <span className="min-w-0 truncate text-[#c4314b] dark:text-danger-dark" title={items[0].error} data-testid="relay-row-error">
                     <span aria-hidden="true">· </span>{items[0].error}
                 </span>
             )}
@@ -217,7 +217,7 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
         </button>
     );
     return (
-        <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="relay-row"
+        <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-ink-soft dark:text-[#9a9a9a]`} data-testid="relay-row"
             {...(autoFix ? { 'data-relay-kind': 'autofix' } : {})}>
             {autoFix ? (
                 // The PR link sits beside the toggle, never inside it, so it opens the PR without folding the row.
@@ -225,7 +225,7 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
                     {summary}
                     {autoFix.target.href && (
                         <a href={autoFix.target.href} target="_blank" rel="noopener noreferrer"
-                            className="flex-shrink-0 text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
+                            className="flex-shrink-0 text-[12px] text-accent hover:underline dark:text-accent-dark"
                             data-testid="relay-pr-link">
                             {relayViewLabel(autoFix.target, 'autofix')}
                         </a>
@@ -242,7 +242,7 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
 export function OrchestratorRunRow({ count, open, onToggle }: { count: number; open: boolean; onToggle: (row: HTMLElement) => void }) {
     return (
         <button type="button" aria-expanded={open} data-testid="orchestrator-run" onClick={event => onToggle(event.currentTarget)}
-            className="flex max-w-full items-center gap-1.5 bg-transparent p-0 py-1 text-left text-[13px] text-[#616161] hover:text-[#1e1e1e] dark:text-[#9a9a9a] dark:hover:text-[#e0e0e0]">
+            className="flex max-w-full items-center gap-1.5 bg-transparent p-0 py-1 text-left text-[13px] text-ink-soft hover:text-ink dark:text-[#9a9a9a] dark:hover:text-[#e0e0e0]">
             {tr('chat.countMessagesFromOrchestrator', { count })}
             <Chevron open={open} />
         </button>
@@ -265,19 +265,19 @@ function RelayItems({ items, lone, wsId }: { items: RelayItem[]; lone: boolean; 
                 <div key={item.key} className="min-w-0" data-testid="relay-item" data-relay-kind={item.kind}>
                     {/* The summary above already names a lone message (and its failure); only its state is added here. */}
                     {(!lone || item.running) && (
-                        <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-item-label">
+                        <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-ink-soft dark:text-[#9a9a9a]" data-testid="relay-item-label">
                             {!lone && <KindMark item={item} />}
                             {!lone && <ItemLabel item={item} first />}
-                            {item.running && <span className="text-[#848484]">{!lone ? tr('chat.sending2') : tr('chat.sending3')}</span>}
-                            {!lone && item.error && !item.retried && <span className="text-[#c4314b] dark:text-[#f48771]">· {item.error}</span>}
+                            {item.running && <span className="text-ink-faint">{!lone ? tr('chat.sending2') : tr('chat.sending3')}</span>}
+                            {!lone && item.error && !item.retried && <span className="text-[#c4314b] dark:text-danger-dark">· {item.error}</span>}
                             {!lone && item.waiting && <span className="text-[#b45309] dark:text-[#f0a43a]">· {WAITING_LABEL}</span>}
                         </div>
                     )}
-                    {item.retried && item.error && <p className="mb-1 text-[#616161] dark:text-[#9a9a9a]">{tr('chat.earlierAttemptError', { error: item.error })}</p>}
+                    {item.retried && item.error && <p className="mb-1 text-ink-soft dark:text-[#9a9a9a]">{tr('chat.earlierAttemptError', { error: item.error })}</p>}
                     {item.content && <RelayBody item={item} wsId={wsId} />}
                     {!!item.images?.length && <ImageGallery images={item.images} />}
                     {item.target.href && item.kind !== 'autofix' && (
-                        <a href={item.target.href} className="mt-1 inline-block text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
+                        <a href={item.target.href} className="mt-1 inline-block text-[12px] text-accent hover:underline dark:text-accent-dark"
                             data-testid="relay-view-link">
                             {relayViewLabel(item.target)}
                         </a>

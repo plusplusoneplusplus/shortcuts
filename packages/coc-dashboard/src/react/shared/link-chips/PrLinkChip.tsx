@@ -13,9 +13,9 @@ import { PrAutoFixRow, prAutoFixLine, prAutoFixState, usePrAutoFix, type PrAutoF
 import { tr } from '../../../i18n';
 
 const AUTO_FIX_ICON_TONE = {
-    on: 'text-[#1a7f37] dark:text-[#3fb950]',
+    on: 'text-[#1a7f37] dark:text-success-dark',
     fixing: 'text-[#9a6700] dark:text-[#d29922] animate-pulse',
-    'gave-up': 'text-[#cf222e] dark:text-[#f85149]',
+    'gave-up': 'text-gh-danger dark:text-[#f85149]',
     paused: 'text-[#8a8a8a]',
     off: '',
 } as const;
@@ -55,8 +55,8 @@ export function PrLinkChip({ url, name, testId, autoFix }: {
     const link = (
         <a href={url} target="_blank" rel="noreferrer" onClick={openInPanel} aria-label={ariaLabel} data-testid={testId} data-state={state ?? ''}
             data-hover-card={ref ? '' : undefined}
-            className="inline-flex max-w-[180px] flex-none items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[12px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:bg-[#f5f5f5] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:border-[#5a5a5a] dark:hover:bg-[#2a2a2a]">
-            <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-[#8b949e]'}`}><PrStateIcon state={state} /></span>
+            className="inline-flex max-w-[180px] flex-none items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[12px] text-ink no-underline hover:border-[#a0a0a0] hover:bg-[#f5f5f5] dark:border-line-dark dark:text-ink-dark dark:hover:border-[#5a5a5a] dark:hover:bg-hover-dark-soft">
+            <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-gh-ink-dark-soft'}`}><PrStateIcon state={state} /></span>
             <span className="truncate">{label}</span>
             {autoFix && fixState !== 'off' && (
                 <span title={prAutoFixLine(fix.watch).text} data-testid="pr-chip-autofix" data-state={fixState} className="inline-flex flex-none">

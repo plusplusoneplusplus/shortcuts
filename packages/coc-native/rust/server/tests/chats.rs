@@ -3,8 +3,7 @@
 //! there. That the answers equal Node's is checked by coc's
 //! `test/conformance/rust-front-chat*.conformance.test.ts`.
 
-mod common;
-
+use crate::common::{Front, NodeAnswer};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use bytes::Bytes;
 use coc_api::v1::{BackgroundCommand, Chat, ListChatsResponse};
@@ -17,7 +16,6 @@ use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
-use common::{Front, NodeAnswer};
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 

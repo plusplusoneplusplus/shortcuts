@@ -145,7 +145,7 @@ export function MarkdownReviewDialog({
         }
     };
 
-    const headerBtnClass = 'shrink-0 flex items-center justify-center w-8 h-8 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
+    const headerBtnClass = 'shrink-0 flex items-center justify-center w-8 h-8 rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
     if (isMobile) {
         return (
@@ -228,17 +228,17 @@ export function MarkdownReviewDialog({
             renderHeader={({ onMouseDown }) => (
                 /* Desktop: full header with title + subtitle + pop-out + minimize + close */
                 <div
-                    className="px-4 py-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526] flex items-start justify-between gap-2 cursor-move select-none"
+                    className="px-4 py-3 border-b border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark flex items-start justify-between gap-2 cursor-move select-none"
                     onMouseDown={onMouseDown}
                     data-testid="floating-dialog-drag-handle"
                 >
                     <div className="min-w-0">
-                        <div className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] select-text cursor-text"
+                        <div className="text-sm font-semibold text-ink dark:text-ink-dark select-text cursor-text"
                             onMouseDown={e => e.stopPropagation()}>
                             {title}
                         </div>
                         <div
-                            className="text-xs text-[#848484] truncate mt-0.5 select-text cursor-text"
+                            className="text-xs text-ink-faint truncate mt-0.5 select-text cursor-text"
                             title={displayPath || filePath}
                             onMouseDown={e => e.stopPropagation()}
                         >

@@ -1,25 +1,23 @@
-//! The chat apps people talk to CoC from, when this front owns the `messaging`
-//! store: it reads their messages, sends the answers and the questions of the
-//! chats they started, and tells how their jobs ended. For `node` all of this
-//! is coc's `server/messaging`; `front-messaging.ts` there is what Node keeps.
+//! The chat apps people talk to CoC from: it reads their messages, sends the
+//! answers and the questions of the chats they started, and tells how their
+//! jobs ended.
 //!
 //! Each bridge has its requests and its answers, WhatsApp in
 //! [`whatsapp_answers`](crate::whatsapp_answers) and the Teams channel in
 //! [`teams_answers`](crate::teams_answers). One [`QuestionRelay`] and one
 //! [`JobNotices`] serve them all, since they share the saved notices.
 //!
-//! What somebody asks for is queued here when this process owns
-//! `chat_delivery` too ([`crate::messaging_admission`]), and else by Node
-//! (`messaging-request`), which then lets one thing at a time happen to a
-//! chat. Node calls here for the questions of its turns and the jobs it starts.
+//! What somebody asks for is queued by [`crate::messaging_admission`]. The turn
+//! that Node runs calls here for its questions and the jobs it starts; coc's
+//! `front-messaging.ts` is that side.
 //!
-//! This starts in two steps, because Node's start waits for the first: Node
-//! calls `restore` once it has the chats and the queue, which settles what an
-//! earlier run left ([`Past`]). The rest needs Node to be up ([`Parts`]).
+//! This starts in two steps, because the start of the queues waits for the
+//! first: `restore` settles what an earlier run left ([`Past`]). The rest needs
+//! Node to be up ([`Parts`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use coc_base::store_owner::StoreId;
@@ -27,6 +25,8 @@ use coc_native_core::messaging::job_notices::JobResult;
 use coc_native_core::messaging::teams_receipts::TeamsReceipts;
 use coc_native_core::messaging::whatsapp_receipts::Receipts;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::file;
+use coc_native_core::repo_groups::values::is_group_id;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 
@@ -37,7 +37,7 @@ use crate::chat_messages::values::text;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::job_notices::{JobChats, JobNotices, NoticeTransport, Owner};
 use crate::live_config::LiveConfig;
-use crate::messaging_admission::Admission;
+use crate::messaging_admission::{Admission, BOT_MANAGED};
 use crate::messaging_commands::{Commands, OwnSources};
 use crate::project_replies;
 use crate::question_relay::{
@@ -45,6 +45,7 @@ use crate::question_relay::{
     Request,
 };
 use crate::rpc::{self, Upstream};
+use crate::running_work::head;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::task_queues::{Ended, RepoQueue, TaskEvent, TaskQueues};
 use crate::teams_answers::requests::{self as teams_requests, TeamsRequests};
@@ -72,9 +73,10 @@ pub struct Apps {
     pub settings: LiveConfig,
     /// For the decisions about what may be sent.
     pub transforms: Transforms,
-    /// The chats' locks Node shares, when this process owns `chat_delivery`
-    /// too: requests are then queued here ([`Admission`]), else by Node.
-    pub locks: Option<ChatLocks>,
+    /// Everything that happens to a chat takes its lock.
+    pub locks: ChatLocks,
+    /// The other servers (`/remotes`).
+    pub remotes: Directory,
 }
 
 struct Shared {
@@ -92,8 +94,6 @@ struct Shared {
     own_commands: OwnCommandsStatus,
     /// How following the Robot reactions goes.
     reactions: ReactionsStatus,
-    /// The other servers, when this process keeps them and the channel.
-    remotes: OnceLock<Directory>,
 }
 
 /// What is saved: the requests that wait for their answer, and the jobs whose
@@ -152,7 +152,7 @@ fn log(what: &str, done: Result<(), String>) {
 }
 
 /// The calls Node makes.
-const OPERATIONS: [&str; 10] = [
+const OPERATIONS: [&str; 8] = [
     "restore",
     "track",
     "queue-result",
@@ -161,8 +161,6 @@ const OPERATIONS: [&str; 10] = [
     "ask",
     "question-settled",
     "turn-ended",
-    "own-commands-status",
-    "reactions-status",
 ];
 
 impl Messaging {
@@ -187,17 +185,10 @@ impl Messaging {
             started,
             own_commands: OwnCommandsStatus::default(),
             reactions: ReactionsStatus::default(),
-            remotes: OnceLock::new(),
         }));
         let channel = TeamsFeed { messaging: messaging.clone(), answers: AtomicBool::default() };
         messaging.0.apps.teams.read_by(Arc::new(channel));
         messaging
-    }
-
-    /// Lists and reads the other servers in this process (`/remotes`), set
-    /// before it starts; without it Node does.
-    pub fn use_remotes(&self, remotes: Directory) {
-        let _ = self.0.remotes.set(remotes);
     }
 
     /// Settles what an earlier run left; the first call counts.
@@ -272,14 +263,13 @@ impl Messaging {
         let (chats, queues, catalog) = (chats.clone(), queues.clone(), catalog.clone());
         let asks = |source| {
             let chats = OwnChats { chats: chats.clone(), queues: queues.clone() };
-            let admission = admission(apps, &chats, &node);
-            Arc::new(NodeChats { source, node: node.clone(), chats, admission })
+            Arc::new(AppChats { source, admission: self.admission(&node), chats })
         };
         let (of_whatsapp, of_teams) = (asks("whatsapp"), asks("teams"));
         let transports: Vec<Arc<dyn QuestionTransport>> =
             vec![Arc::new(past.whatsapp.clone()), Arc::new(past.teams.clone())];
         let questions = QuestionRelay::new(transports, of_whatsapp.clone());
-        let remotes = self.0.remotes.get().cloned();
+        let remotes = apps.remotes.clone();
         let sources = OwnSources { chats, queues, catalog, node: node.clone(), remotes };
         let commands = Arc::new(Commands::new(Arc::new(sources)));
         let data_dir = self.data_dir()?;
@@ -327,11 +317,19 @@ impl Messaging {
         Arc::new(OwnChats { chats: self.0.chats.clone(), queues: self.0.queues.clone() })
     }
 
-    /// `None` while Node queues what starts in the user's own Teams chats.
-    fn launches(&self, node: &Upstream) -> Option<Launches> {
-        let chats = self.own_chats();
-        let admission = admission(&self.0.apps, &chats, node)?;
-        Some(Launches { chats, admission })
+    fn launches(&self, node: &Upstream) -> Launches {
+        Launches { chats: self.own_chats(), admission: self.admission(node) }
+    }
+
+    fn admission(&self, node: &Upstream) -> Admission {
+        let Shared { apps, chats, queues, .. } = &*self.0;
+        Admission {
+            chats: chats.clone(),
+            queues: queues.clone(),
+            locks: apps.locks.clone(),
+            settings: apps.settings.clone(),
+            node: node.clone(),
+        }
     }
 
     fn compliance(&self, node: Upstream) -> Compliance {
@@ -377,7 +375,7 @@ impl Messaging {
         self.0.own_commands.shown()
     }
 
-    pub(crate) fn reactions_status(&self) -> Value {
+    pub fn reactions_status(&self) -> Value {
         self.0.reactions.shown()
     }
 
@@ -411,8 +409,6 @@ impl Messaging {
 
     async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
         match op {
-            "own-commands-status" => return Ok(self.own_commands_status()),
-            "reactions-status" => return Ok(self.reactions_status()),
             "restore" => self.restore().await.map_err(internal)?,
             "track" | "queue-result" | "reconcile" => {
                 self.past().await.map_err(internal)?.call(op, input).await?;
@@ -435,7 +431,7 @@ fn optional(input: &Js, key: &str) -> Option<String> {
     Some(text(input, key).to_owned()).filter(|text| !text.is_empty())
 }
 
-/// The turn that asks, as Node's `QuestionRelayLocation` has it.
+/// The turn that asks.
 fn request(input: &Js) -> Request {
     Request {
         chat_id: text(input, "processId").into(),
@@ -740,77 +736,60 @@ impl HeldQuestions for HeldTurn {
     }
 }
 
-/// Node's side of the chats: it queues requests and hands in answers.
-struct NodeChats {
+/// The chats as one bridge sees them.
+pub struct AppChats {
     /// The bridge whose requests these are.
-    source: &'static str,
-    node: Upstream,
-    chats: OwnChats,
-    /// Queues requests here in place of Node.
-    admission: Option<Admission>,
-}
-
-fn admission(apps: &Apps, chats: &OwnChats, node: &Upstream) -> Option<Admission> {
-    apps.locks.clone().map(|locks| Admission {
-        chats: chats.chats.clone(),
-        queues: chats.queues.clone(),
-        locks,
-        settings: apps.settings.clone(),
-        node: node.clone(),
-    })
-}
-
-impl NodeChats {
-    async fn ask(&self, name: &str, input: Js) -> Result<Value, String> {
-        let body = json!({ "input": input.to_json() });
-        rpc::query_and_wait(&self.node, name, &body).await.map_err(|error| error.to_string())
-    }
+    pub source: &'static str,
+    pub admission: Admission,
+    pub chats: OwnChats,
 }
 
 #[async_trait]
-impl RequestQueue for NodeChats {
-    async fn controls_chats(&self) -> Result<bool, String> {
-        let controls = self.ask("messaging-controls-chats", Js::obj(vec![])).await?;
-        controls.as_bool().ok_or_else(|| "Node did not say who controls chats".into())
+impl RequestQueue for AppChats {
+    fn controls_chats(&self) -> bool {
+        self.admission.settings.feature(BOT_MANAGED)
     }
 
-    async fn project_chat(&self, workspace_id: &str) -> Result<Option<String>, String> {
-        let input = Js::obj(vec![("workspaceId", Js::str(workspace_id))]);
-        let chat = self.ask("messaging-project-chat", input).await?;
-        Ok(chat.as_str().map(str::to_owned))
+    async fn project_chat(&self, project: &str) -> Result<Option<String>, String> {
+        if !is_group_id(project) {
+            return Ok(None);
+        }
+        let OwnChats { chats, queues } = &self.chats;
+        let data_dir = chats.data_dir().ok_or("the chat database is not open")?;
+        let (data_dir, of) = (data_dir.to_string_lossy().into_owned(), project.to_owned());
+        let read = move |database: &_| {
+            let group = file::read(&data_dir, &of, false).unwrap_or_default();
+            let id = text(&group, "orchestratorProcessId").to_owned();
+            let chat = if id.is_empty() { None } else { head(database, &id)? };
+            Ok((id, chat))
+        };
+        let (id, chat) = chats.transaction(read).await?;
+        let is_there = match chat {
+            Some(chat) => {
+                text(&chat.prop("metadata"), "workspaceId") == project
+                    && !["failed", "cancelled"].contains(&text(&chat, "status"))
+            }
+            // A chat whose first task still waits is not stored yet.
+            None => id.strip_prefix(QUEUE_PREFIX).is_some_and(|task| {
+                let open = queues.read(None, |queue| {
+                    queue.tasks.task(task).is_some_and(|task| {
+                        text(task, "repoId") == project
+                            && ["queued", "running"].contains(&text(task, "status"))
+                    })
+                });
+                open.contains(&true)
+            }),
+        };
+        Ok(is_there.then_some(id))
     }
 
     async fn add(&self, request: &ChatRequest) -> Result<(), NotAdded> {
-        if let Some(admission) = &self.admission {
-            return admission.admit(self.source, request).await;
-        }
-        let input = Js::obj(vec![
-            ("kind", Js::str("admit")),
-            ("source", Js::str(self.source)),
-            ("taskId", Js::str(&request.id)),
-            ("workspaceId", Js::str(&request.workspace_id)),
-            ("processId", Js::str(&request.chat_id)),
-            ("followUp", Js::Bool(request.follow_up)),
-            ("text", Js::str(&request.text)),
-            ("mode", request.mode.as_ref().map_or(Js::Null, Js::str)),
-            ("images", Js::obj(request.images.clone())),
-        ]);
-        let answer = self.ask("messaging-request", input).await.map_err(|error| {
-            eprintln!("[messaging] Nobody knows whether a request was queued: {error}");
-            NotAdded::Unknown
-        })?;
-        match answer["outcome"].as_str() {
-            Some("admitted") => Ok(()),
-            Some("refused") => {
-                Err(NotAdded::Refused(answer["error"].as_str().unwrap_or_default().to_owned()))
-            }
-            _ => Err(NotAdded::Unknown),
-        }
+        self.admission.admit(self.source, request).await
     }
 }
 
 #[async_trait]
-impl AskingChats for NodeChats {
+impl AskingChats for AppChats {
     async fn open_questions(&self, chat_id: &str) -> Result<Vec<String>, String> {
         let chat = self.chats.chat(chat_id).await?.unwrap_or_default();
         Ok(match chat.prop("pendingAskUser") {
@@ -830,7 +809,9 @@ impl AskingChats for NodeChats {
             ("batchId", Js::str(batch_id)),
             ("answers", Js::Arr(answers)),
         ]);
-        Ok(self.ask("messaging-answers", input).await? == true)
+        let body = json!({ "input": input.to_json() });
+        let taken = rpc::query_and_wait(&self.admission.node, "messaging-answers", &body).await;
+        Ok(taken.map_err(|error| error.to_string())? == true)
     }
 }
 

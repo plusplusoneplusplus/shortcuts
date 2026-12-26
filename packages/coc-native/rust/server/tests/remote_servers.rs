@@ -4,18 +4,16 @@
 //! connection rules are tested in coc-native-core.
 #![cfg(unix)]
 
-mod common;
-
 use std::convert::Infallible;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::remote::Remote;
+use crate::common::Front;
 use bytes::Bytes;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::remote_servers::{Options, RemoteServers};
-use common::remote::Remote;
-use common::Front;
 use http_body_util::Full;
 use hyper::{Response, StatusCode};
 use hyper_util::rt::TokioIo;

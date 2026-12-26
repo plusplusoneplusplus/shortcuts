@@ -1,15 +1,17 @@
 //! The WhatsApp connection with a made-up WhatsApp behind it: nothing here
 //! reaches the real one, and the sign-in is a file in a temporary folder.
 
-mod common;
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::phone::{connection, inbound, Phone};
-use common::Front;
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::Front;
+use coc_native_core::ralph::json::Js;
+use coc_server::whatsapp_answers::requests::Message;
+use coc_server::whatsapp_connection::{Failure, Inbound, Patch, WhatsAppConnection};
 use serde_json::{json, Value};
+use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::Notify;
 use whatsapp::{ConnectorObserver, ConnectorStatus as Status, WhatsAppError};
 
@@ -32,30 +34,52 @@ fn status(name: &str) -> Status {
 
 struct Setup {
     phone: Arc<Mutex<Phone>>,
+    whatsapp: WhatsAppConnection,
+    heard: UnboundedReceiver<Inbound>,
     front: Front,
     dir: tempfile::TempDir,
 }
 
+/// What was heard of a connection.
+#[derive(Default)]
+struct Heard {
+    resets: usize,
+    connects: usize,
+    messages: Vec<Message>,
+}
+
 impl Setup {
     async fn new() -> Setup {
-        let phone = Arc::<Mutex<Phone>>::default();
-        let front = Front::with_whatsapp(&connection(&phone)).await;
-        let setup = Setup { phone, front, dir: tempfile::tempdir().unwrap() };
-        setup.configure().await;
-        setup
+        Self::over(Arc::default(), tempfile::tempdir().unwrap()).await
     }
 
-    async fn configure(&self) -> Value {
-        self.op("configure", json!({ "dataDir": self.dir.path().to_str().unwrap() })).await
+    async fn over(phone: Arc<Mutex<Phone>>, dir: tempfile::TempDir) -> Setup {
+        let whatsapp = connection(&phone);
+        let heard = whatsapp.hear();
+        whatsapp.configure(dir.path()).unwrap();
+        let front = Front::with_whatsapp(&whatsapp).await;
+        Setup { phone, whatsapp, heard, front, dir }
     }
 
-    async fn op(&self, op: &str, body: Value) -> Value {
-        self.front.store(&format!("whatsapp/{op}"), body).await["result"].take()
+    fn status(&self) -> Value {
+        plain(&self.whatsapp.status())
     }
 
-    /// The status and the counters, as Node is told them.
-    async fn state(&self) -> Value {
-        self.configure().await["state"].take()
+    async fn update(&self, patch: Value) -> Result<(), Failure> {
+        self.whatsapp.update(Patch::parse(&Js::from_value(&patch)).unwrap()).await
+    }
+
+    /// What was heard since the last look.
+    fn heard(&mut self) -> Heard {
+        let mut all = Heard::default();
+        while let Ok(heard) = self.heard.try_recv() {
+            match heard {
+                Inbound::Reset => all.resets += 1,
+                Inbound::Connected => all.connects += 1,
+                Inbound::Message(message, _) => all.messages.push(message),
+            }
+        }
+        all
     }
 
     fn folder(&self) -> std::path::PathBuf {
@@ -82,57 +106,23 @@ impl Setup {
         }
         panic!("never asked for {call}");
     }
-
-    /// What Node was told in events of `kind` (`message` or `state`).
-    fn told(&self, kind: &str) -> Vec<Value> {
-        let got = self.front.node_got().into_iter();
-        got.filter(|(path, _)| path.ends_with(&format!("/event/whatsapp-{kind}")))
-            .map(|(_, body)| {
-                let body: Value = serde_json::from_str(&body).unwrap();
-                serde_json::from_str(body[kind].as_str().unwrap()).unwrap()
-            })
-            .collect()
-    }
-
-    /// The next `count` messages Node is told, and any that come right after.
-    async fn messages(&self, count: usize) -> Vec<Value> {
-        let mut messages = Vec::new();
-        for _ in 0..500 {
-            messages.extend(self.told("message"));
-            if messages.len() >= count {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        tokio::time::sleep(Duration::from_millis(30)).await;
-        messages.extend(self.told("message"));
-        messages
-    }
 }
 
-/// What Node throws for a failure of the channel.
-fn thrown(failure: &Value) -> Value {
-    let text = |key: &str| failure[key].as_str().unwrap().to_owned();
-    json!({ "failure": match failure["kind"].as_str().unwrap() {
-        "not-connected" => "WhatsApp channel is unavailable".to_owned(),
-        "messaging" => format!("Messaging operation failed: {} ({}).", text("code"), text("delivery")),
-        _ => text("message"),
-    } })
+fn plain(value: &Js) -> Value {
+    serde_json::from_str(&value.to_json()).unwrap()
 }
 
-/// `fixtures/whatsapp-connection.json` is a script and what came of it in Node
-/// (coc's `test/server/messaging/whatsapp-connection-parity.test.ts` checks and
-/// records it).
+/// `fixtures/whatsapp-connection.json` is a script and what has to come of it.
 #[tokio::test(flavor = "multi_thread")]
-async fn runs_one_script_of_a_connection_as_node_does() {
+async fn runs_a_script_of_a_connection() {
     let file =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/whatsapp-connection.json");
     let script: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let mut setup = Setup::new().await;
-    let mut before = setup.state().await;
     let sign_in = setup.folder().join("auth");
     for entry in script["steps"].as_array().unwrap() {
         let step = &entry["step"];
+        let mut heard = Heard::default();
         let answer = if let Some(method) = step["call"].as_str() {
             let method = format!("MessagingService/{method}");
             setup.front.rpc(&method, step["request"].clone()).await
@@ -153,45 +143,52 @@ async fn runs_one_script_of_a_connection_as_node_does() {
             }
             Value::Null
         } else if step["savedAgain"] == true {
-            setup.op("disconnect", Value::Null).await;
-            before["resets"] = json!(-1);
-            before["connects"] = json!(0);
-            setup.front = Front::with_whatsapp(&connection(&setup.phone)).await;
+            setup.whatsapp.disconnect().await;
+            heard = setup.heard();
+            setup = Setup::over(setup.phone, setup.dir).await;
             Value::Null
         } else {
-            let op = step["do"].as_str().unwrap();
-            let body =
-                json!({ "text": step["text"], "replyTo": step["reply"], "messageId": step["id"] });
-            let mut answer = setup.op(op, body).await;
-            match answer.get("failure") {
-                Some(failure) => thrown(failure),
-                None => answer["result"].take(),
-            }
+            let whatsapp = &setup.whatsapp;
+            let id = step["id"].as_str().unwrap_or_default();
+            let done = match step["do"].as_str().unwrap() {
+                "connect" => whatsapp.connect(false).await.map(|()| Value::Null),
+                "disconnect" => {
+                    whatsapp.disconnect().await;
+                    Ok(Value::Null)
+                }
+                "react" => whatsapp.react(id).await.map(|()| Value::Null),
+                "send" => {
+                    let text = step["text"].as_str().unwrap();
+                    whatsapp.send(text, step["reply"].as_str()).await.map(Value::from)
+                }
+                other => panic!("nothing to do for {other}"),
+            };
+            done.unwrap_or_else(|failure| json!({ "failure": failure.to_string() }))
         };
-        let state = setup.state().await;
+        let state = setup.status();
         let shown = ["enabled", "deviceName", "groupJid", "groupName", "status", "error", "qr"];
         let status: Value =
             shown.iter().map(|key| ((*key).to_owned(), state[*key].clone())).collect();
-        let since = |key: &str| state[key].as_i64().unwrap() - before[key].as_i64().unwrap();
-        let mut got = Vec::new();
-        if step["bot"].get("message").is_some() {
-            got = setup.messages(entry["outcome"]["got"].as_array().unwrap().len()).await;
-        }
-        for message in &mut got {
-            let fields = message.as_object_mut().unwrap();
-            assert_eq!(fields.remove("resets"), Some(state["resets"].clone()));
-            assert_eq!(fields.remove("images"), Some(json!([])));
-        }
+        let since = setup.heard();
+        heard.resets += since.resets;
+        heard.connects += since.connects;
+        heard.messages.extend(since.messages);
+        let got = heard.messages.iter().map(|message| {
+            assert!(message.images.is_empty());
+            json!({
+                "chatJid": message.chat, "messageId": message.id, "text": message.text,
+                "fromMe": message.from_me, "quotedMessageId": message.quoted,
+            })
+        });
         let answer = if step["savedAgain"] == true { status.clone() } else { answer };
         let calls = std::mem::take(&mut setup.phone.lock().unwrap().calls);
         let outcome = json!({
-            "answer": answer, "status": status, "calls": calls, "got": got,
+            "answer": answer, "status": status, "calls": calls, "got": got.collect::<Value>(),
             "keys": std::fs::read_to_string(sign_in.join("whatsapp.db")).ok(),
             "saved": std::fs::read_to_string(setup.folder().join("config.json")).ok(),
-            "resets": since("resets"), "connects": since("connects"),
+            "resets": heard.resets, "connects": heard.connects,
         });
         assert_eq!(outcome, entry["outcome"], "{step}");
-        before = state;
     }
 }
 
@@ -202,53 +199,35 @@ fn connected(status: &Value) -> bool {
 /// A connection that is up, with group `1@g.us` chosen.
 async fn ready() -> Setup {
     let setup = Setup::new().await;
-    let config = json!({ "enabled": true, "groupJid": "1@g.us" });
-    let answer = setup.op("update", json!({ "config": config })).await;
-    assert!(connected(&answer["state"]), "{answer}");
+    setup.update(json!({ "enabled": true, "groupJid": "1@g.us" })).await.unwrap();
+    assert!(connected(&setup.status()));
     setup.phone.lock().unwrap().calls.clear();
     setup
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn node_is_told_the_newest_state() {
-    let setup = ready().await;
-    setup.observer().unwrap().on_qr("code");
-    let newest = setup.state().await;
-    assert_eq!((&newest["qr"], &newest["accountKey"]), (&json!("code"), &json!("account")));
-    for _ in 0..500 {
-        if setup.told("state").last() == Some(&newest) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("Node was not told");
 }
 
 /// A group that WhatsApp makes after the setup changed never replaces it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_group_made_too_late_is_not_chosen() {
-    let choose = json!({ "config": { "groupJid": "2@g.us" } });
-    let away = json!({ "config": { "enabled": false } });
-    for (op, body) in [
-        ("update", choose),
-        ("update", away),
-        ("connect", json!({ "repair": false })),
-        ("connect", json!({ "repair": true })),
-        ("disconnect", Value::Null),
-    ] {
+    for change in ["choose another", "turn off", "connect", "repair", "disconnect"] {
         let setup = ready().await;
         let made = setup.hold();
-        let creating = setup.op("create-group", json!({ "name": "Late" }));
+        let creating = setup.whatsapp.create_group("Late");
         let changing = async {
             setup.asked("create Late").await;
-            let changed = setup.op(op, body.clone()).await;
+            match change {
+                "choose another" => setup.update(json!({ "groupJid": "2@g.us" })).await.unwrap(),
+                "turn off" => setup.update(json!({ "enabled": false })).await.unwrap(),
+                "disconnect" => setup.whatsapp.disconnect().await,
+                _ => setup.whatsapp.connect(change == "repair").await.unwrap(),
+            }
             made.notify_one();
-            changed["state"]["groupJid"].clone()
+            setup.whatsapp.group()
         };
         let (created, group) = tokio::join!(creating, changing);
-        assert_eq!(created["failure"]["kind"], "messaging", "{op} {body}: {created}");
-        assert_eq!(created["failure"]["delivery"], "Unknown");
-        assert_eq!(setup.state().await["groupJid"], group, "{op} {body}");
+        let created = created.err();
+        let unknown = matches!(created, Some(Failure::Messaging { unknown: true, .. }));
+        assert!(unknown, "{change}: {created:?}");
+        assert_eq!(setup.whatsapp.group(), group, "{change}");
         let saved = std::fs::read_to_string(setup.folder().join("config.json")).unwrap();
         assert!(!saved.contains("Late"), "{saved}");
     }
@@ -263,15 +242,15 @@ async fn a_newer_connect_replaces_one_that_still_starts() {
     std::fs::create_dir_all(&sign_in).unwrap();
     std::fs::write(sign_in.join("whatsapp.db"), "x").unwrap();
     let _never = setup.hold();
-    let first = setup.op("update", json!({ "config": { "enabled": true } }));
+    let first = setup.update(json!({ "enabled": true }));
     let second = async {
         setup.asked("start").await;
         assert!(sign_in.join("whatsapp.db").exists());
-        setup.op("connect", json!({ "repair": true })).await
+        setup.whatsapp.connect(true).await
     };
     let (first, second) = tokio::join!(first, second);
-    assert_eq!((first.get("failure"), second.get("failure")), (None, None));
-    assert!(connected(&second["state"]), "{second}");
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert!(connected(&setup.status()));
     // The new one's only.
     assert_eq!(std::fs::read_to_string(sign_in.join("whatsapp.db")).unwrap(), "linked+");
     let calls = setup.phone.lock().unwrap().calls.clone();
@@ -281,14 +260,13 @@ async fn a_newer_connect_replaces_one_that_still_starts() {
     // Turned off while it starts, it stays off.
     let _never = setup.hold();
     setup.phone.lock().unwrap().calls.clear();
-    let connect = setup.op("connect", Value::Null);
+    let connect = setup.whatsapp.connect(false);
     let off = async {
         setup.asked("start").await;
-        setup.op("update", json!({ "config": { "enabled": false } })).await
+        setup.update(json!({ "enabled": false })).await
     };
-    let (connect, _) = tokio::join!(connect, off);
-    assert_eq!(connect.get("failure"), None);
-    assert_eq!(setup.state().await["status"], "disconnected");
+    assert_eq!(tokio::join!(connect, off), (Ok(()), Ok(())));
+    assert_eq!(setup.status()["status"], "disconnected");
 }
 
 #[cfg(unix)]
@@ -300,24 +278,21 @@ async fn a_repair_never_follows_a_link() {
     std::fs::write(elsewhere.join("keep"), "safe").unwrap();
     std::fs::remove_dir_all(setup.folder().join("auth")).unwrap();
     std::os::unix::fs::symlink(&elsewhere, setup.folder().join("auth")).unwrap();
-    let answer = setup.op("connect", json!({ "repair": true })).await;
-    assert_eq!(answer["failure"]["message"], "WhatsApp auth path is not a directory");
-    assert_eq!(answer["state"]["error"], "WhatsApp auth path is not a directory");
+    let refused = setup.whatsapp.connect(true).await.unwrap_err();
+    assert_eq!(refused.to_string(), "WhatsApp auth path is not a directory");
+    assert_eq!(setup.status()["error"], "WhatsApp auth path is not a directory");
     assert!(elsewhere.join("keep").exists());
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn settings_that_cannot_be_read_are_not_replaced() {
-    let setup = Setup::new().await;
+#[test]
+fn settings_that_cannot_be_read_are_not_replaced() {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("messaging/whatsapp/native");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("config.json"), "{\"enabled\":\"yes\"}").unwrap();
-    let front = Front::with_whatsapp(&connection(&setup.phone)).await;
-    let body = json!({ "dataDir": dir.path().to_str().unwrap() });
-    let answer = front.store("whatsapp/configure", body).await;
+    let refused = connection(&Arc::default()).configure(dir.path()).unwrap_err();
     let message = "Cannot read WhatsApp configuration: Invalid WhatsApp configuration";
-    assert_eq!(answer["result"]["failure"]["message"], message);
+    assert_eq!(refused.to_string(), message);
 }
 
 /// Node opens the keys through the SDK addon, with its own lock file. One of

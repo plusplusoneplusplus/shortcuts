@@ -11,11 +11,11 @@ import { useGlobalToast } from '../../contexts/ToastContext';
 import { startLiveRead } from '../../api/liveRead';
 import { locale, tr } from '../../../i18n';
 
-const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
+const labelClass = 'text-xs w-28 shrink-0 text-ink-soft dark:text-ink-dark-faint';
 const inputClass =
-    'flex-1 px-2 py-0.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]';
+    'flex-1 px-2 py-0.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark';
 const sectionHeadClass =
-    'text-xs font-semibold text-[#616161] dark:text-[#999] uppercase tracking-wide mb-2';
+    'text-xs font-semibold text-ink-soft dark:text-ink-dark-faint uppercase tracking-wide mb-2';
 const POLL_INTERVAL_MS = 30_000;
 
 interface SyncSettingsSectionProps {
@@ -142,7 +142,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                         style={{ width: 70 }}
                         data-testid="input-sync-interval"
                     />
-                    <span className="text-xs text-[#616161] dark:text-[#999]">{tr('repoSettings.min')}</span>
+                    <span className="text-xs text-ink-soft dark:text-ink-dark-faint">{tr('repoSettings.min')}</span>
                 </div>
             </div>
 
@@ -160,7 +160,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                     </button>
                     <button
                         type="button"
-                        className="px-3 py-1 text-xs font-medium rounded border border-[#d0d7de] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]"
+                        className="px-3 py-1 text-xs font-medium rounded border border-gh-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint hover:bg-gh-panel dark:hover:bg-hover-dark-soft"
                         onClick={handleCancel}
                         data-testid="btn-sync-cancel"
                     >
@@ -177,7 +177,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                         {status.enabled && (
                             <button
                                 type="button"
-                                className="px-2 py-0.5 text-xs font-medium rounded border border-[#d0d7de] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a] disabled:opacity-50"
+                                className="px-2 py-0.5 text-xs font-medium rounded border border-gh-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint hover:bg-gh-panel dark:hover:bg-hover-dark-soft disabled:opacity-50"
                                 onClick={handleTriggerSync}
                                 disabled={triggering || status.inProgress}
                                 data-testid="btn-sync-trigger"
@@ -193,7 +193,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
             {status?.lastSyncTime && (
                 <div className="flex items-start gap-2">
                     <span className={labelClass}>{tr('repoSettings.lastSync')}</span>
-                    <span className="text-xs text-[#656d76] dark:text-[#999]">
+                    <span className="text-xs text-gh-ink-soft dark:text-ink-dark-faint">
                         {timestampDate(status.lastSyncTime).toLocaleString(locale)}
                     </span>
                 </div>
@@ -201,7 +201,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
             {status?.lastError && (
                 <div className="flex items-start gap-2">
                     <span className={labelClass}>{tr('common.error')}</span>
-                    <span className="text-xs text-[#cf222e] dark:text-[#f85149]">{status.lastError}</span>
+                    <span className="text-xs text-gh-danger dark:text-[#f85149]">{status.lastError}</span>
                 </div>
             )}
             {status?.pushPending && status.lastPushError && (
@@ -254,7 +254,7 @@ function ReconcileReportRow({ report }: { report: NotesMirrorReconcile }) {
         <div className="flex items-start gap-2" data-testid="sync-reconcile-report">
             <span className={labelClass}>{tr('repoSettings.firstMerge')}</span>
             <div className="flex flex-col gap-1">
-                <span className="text-xs text-[#656d76] dark:text-[#999]" data-testid="sync-reconcile-summary">
+                <span className="text-xs text-gh-ink-soft dark:text-ink-dark-faint" data-testid="sync-reconcile-summary">
                     {reconcileSummaryText(report)}
                 </span>
                 {report.flagged.length > 0 && (
@@ -267,7 +267,7 @@ function ReconcileReportRow({ report }: { report: NotesMirrorReconcile }) {
                     </ul>
                 )}
                 {report.backupTag && (
-                    <span className="text-xs text-[#656d76] dark:text-[#999]" data-testid="sync-reconcile-backup">
+                    <span className="text-xs text-gh-ink-soft dark:text-ink-dark-faint" data-testid="sync-reconcile-backup">
                         {tr('repoSettings.theRemotesPreMergeStateIs', { backupTag: report.backupTag })}
                     </span>
                 )}
@@ -301,8 +301,8 @@ function ResolutionReportRow({ report }: { report: NotesMirrorResolution }) {
                         <li
                             key={f.path}
                             className={lossy
-                                ? 'text-xs text-[#cf222e] dark:text-[#f85149]'
-                                : 'text-xs text-[#656d76] dark:text-[#999]'}
+                                ? 'text-xs text-gh-danger dark:text-[#f85149]'
+                                : 'text-xs text-gh-ink-soft dark:text-ink-dark-faint'}
                         >
                             {f.path} — {resolutionStrategyText(f.strategy)}
                         </li>
@@ -323,7 +323,7 @@ function StatusPill({ status }: { status: NotesMirror }) {
         return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">{tr('repoSettings.syncing2')}</span>;
     }
     if (status.lastError) {
-        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#ffebe9] dark:bg-[#3d1c1c] text-[#cf222e] dark:text-[#f85149]" data-testid="sync-status-pill">{tr('repoSettings.error')}</span>;
+        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#ffebe9] dark:bg-[#3d1c1c] text-gh-danger dark:text-[#f85149]" data-testid="sync-status-pill">{tr('repoSettings.error')}</span>;
     }
     // Soft, retrying state: the local sync completed but the commit hasn't reached
     // the remote. Amber rather than red — sync isn't broken, the push just didn't
@@ -332,7 +332,7 @@ function StatusPill({ status }: { status: NotesMirror }) {
         return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#fff8c5] dark:bg-[#3d2e00] text-[#9a6700] dark:text-[#d29922]" data-testid="sync-status-pill">{tr('repoSettings.pushPending')}</span>;
     }
     if (status.enabled) {
-        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#dafbe1] dark:bg-[#1a3524] text-[#1a7f37] dark:text-[#3fb950]" data-testid="sync-status-pill">{tr('repoSettings.ok')}</span>;
+        return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#dafbe1] dark:bg-[#1a3524] text-[#1a7f37] dark:text-success-dark" data-testid="sync-status-pill">{tr('repoSettings.ok')}</span>;
     }
-    return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999]" data-testid="sync-status-pill">{tr('repoSettings.disabled')}</span>;
+    return <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-gh-panel dark:bg-hover-dark-soft text-gh-ink-soft dark:text-ink-dark-faint" data-testid="sync-status-pill">{tr('repoSettings.disabled')}</span>;
 }

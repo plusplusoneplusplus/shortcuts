@@ -190,7 +190,7 @@ export function useWorkingChangeRevert({ workspaceId, client, onReverted }: Work
         </>}>
         {target && <div className="space-y-2" data-testid="working-change-revert-message">
             {target.plan.lines.map(line => <p key={line}>{line}</p>)}
-            {error && <p role="alert" className="text-[#d32f2f]" data-testid="working-change-revert-error">{error}</p>}
+            {error && <p role="alert" className="text-danger" data-testid="working-change-revert-error">{error}</p>}
         </div>}
     </Dialog>;
 

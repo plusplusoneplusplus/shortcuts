@@ -298,7 +298,7 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                     aria-modal="true"
                     aria-labelledby={titleId}
                     tabIndex={-1}
-                    className="pointer-events-auto rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-xl p-3 flex flex-col gap-2 min-w-0 min-h-0 overflow-hidden"
+                    className="pointer-events-auto rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-xl p-3 flex flex-col gap-2 min-w-0 min-h-0 overflow-hidden"
                     style={{
                         width: `min(${SKILL_DETAIL_WIDTH}px, 100%)`,
                         height: `min(${SKILL_DETAIL_HEIGHT}px, 100%)`,
@@ -309,7 +309,7 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                 >
                     <div className="flex items-center gap-2">
                         <span className="shrink-0" aria-hidden="true">🛠</span>
-                        <span id={titleId} className="text-xs font-medium text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1" data-testid="skill-detail-name">
+                        <span id={titleId} className="text-xs font-medium text-ink dark:text-ink-dark truncate min-w-0 flex-1" data-testid="skill-detail-name">
                             {request.name}
                         </span>
                         {skill?.version && (
@@ -320,7 +320,7 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                         <button
                             ref={closeButtonRef}
                             type="button"
-                            className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                            className="shrink-0 inline-flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark"
                             onClick={onClose}
                             aria-label={tr('chat.closeSkillDetails')}
                             title={tr('common.close')}
@@ -331,20 +331,20 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                     </div>
 
                     {status === 'loading' && (
-                        <div className="text-xs text-[#848484]" data-testid="skill-detail-loading">{tr('common.loading')}</div>
+                        <div className="text-xs text-ink-faint" data-testid="skill-detail-loading">{tr('common.loading')}</div>
                     )}
                     {status === 'not-found' && (
-                        <div className="text-xs text-[#848484] italic" data-testid="skill-detail-not-found">{tr('chat.skillNotFound')}</div>
+                        <div className="text-xs text-ink-faint italic" data-testid="skill-detail-not-found">{tr('chat.skillNotFound')}</div>
                     )}
                     {skill && (
                         <>
                             {skill.description && (
-                                <div className="text-xs text-[#1e1e1e] dark:text-[#ccc]" data-testid="skill-detail-description">
+                                <div className="text-xs text-ink dark:text-ink-dark" data-testid="skill-detail-description">
                                     {skill.description}
                                 </div>
                             )}
                             {source && (
-                                <div className="text-[10px] text-[#848484] font-mono break-all" data-testid="skill-detail-source">
+                                <div className="text-[10px] text-ink-faint font-mono break-all" data-testid="skill-detail-source">
                                     {source}
                                 </div>
                             )}
@@ -352,8 +352,8 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                                 <pre
                                     className={cn(
                                         'm-0 flex-1 min-h-0 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-5',
-                                        'text-[#1e1e1e] dark:text-[#cccccc] font-mono bg-[#f9f9f9] dark:bg-[#1e1e1e]',
-                                        'border border-[#e0e0e0] dark:border-[#3c3c3c] rounded p-2',
+                                        'text-ink dark:text-ink-dark font-mono bg-[#f9f9f9] dark:bg-page-dark',
+                                        'border border-line dark:border-line-dark rounded p-2',
                                     )}
                                     data-testid="skill-detail-body"
                                 >

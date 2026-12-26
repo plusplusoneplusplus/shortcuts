@@ -234,10 +234,7 @@ mod tests {
     #[test]
     fn a_part_that_only_this_server_has_stays() {
         assert!(only_here(RUNS) && !only_here(QUEUE));
-        assert!(
-            only_here("COC_SERVICE_OWNER_COMMENT_SERVICE")
-                && !only_here("COC_SERVICE_OWNER_MESSAGING_SERVICE")
-        );
+        assert!(only_here("COC_SERVICE_OWNER_COMMENT_SERVICE"));
         assert!(with(&[(QUEUE, "node")]).contains(&RUNS.to_owned()));
     }
 

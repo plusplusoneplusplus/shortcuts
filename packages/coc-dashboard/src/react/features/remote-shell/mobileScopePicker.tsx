@@ -47,7 +47,7 @@ export function useMobileScopePicker(model: Model) {
                 onClick={e => { e.stopPropagation(); model.togglePin(ref); }}
                 className={
                     'flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded '
-                    + (pinned ? 'text-[#5b4bdb] dark:text-[#79c0ff]' : 'text-[#848484] dark:text-[#777] disabled:opacity-30')
+                    + (pinned ? 'text-accent dark:text-[#79c0ff]' : 'text-ink-faint dark:text-[#777] disabled:opacity-30')
                 }
             >
                 <PinGlyph filled={pinned} />
@@ -114,7 +114,7 @@ export function useMobileScopePicker(model: Model) {
                                         const rect = e.currentTarget.getBoundingClientRect();
                                         setGroupMenu({ workspace: row.workspace, x: rect.left, y: rect.bottom });
                                     }}
-                                    className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-[#848484] dark:text-[#777]"
+                                    className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-ink-faint dark:text-[#777]"
                                 >
                                     <KebabGlyph />
                                 </button>

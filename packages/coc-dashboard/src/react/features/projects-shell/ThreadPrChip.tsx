@@ -184,7 +184,7 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
         : `${pr.name ? `${pr.name} ${label}` : label} · ${status.label}${status.note ? ` (${status.note})` : ''}`;
     const body = (
         <>
-            <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-[#8b949e]'}`}><PrStateIcon state={state} /></span>
+            <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-gh-ink-dark-soft'}`}><PrStateIcon state={state} /></span>
             <span className="flex-none">{label}</span>
             <span data-testid="projects-thread-pr-state" data-source={status.source}
                 className={`flex-none rounded-full px-1.5 text-[10.5px] font-medium leading-4 ${statusPillClass(status)}`}>{status.label}</span>
@@ -192,7 +192,7 @@ export function ThreadPrChip({ pr }: { pr: ThreadPrRef }) {
             {ci && <span data-testid="projects-thread-pr-ci" data-tone={ci.tone} className={`truncate ${CI_TONE[ci.tone]}`}>{ci.text}</span>}
         </>
     );
-    const className = 'inline-flex min-w-0 max-w-full items-center gap-1 text-[11.5px] text-[#616161] no-underline hover:underline dark:text-[#a0a0a0]';
+    const className = 'inline-flex min-w-0 max-w-full items-center gap-1 text-[11.5px] text-ink-soft no-underline hover:underline dark:text-ink-dark-soft';
     const chip = href
         ? <a href={href} target="_blank" rel="noreferrer" aria-label={ariaLabel} data-testid="projects-thread-pr" data-state={state ?? ''} className={className}
             onClick={event => event.stopPropagation()}>{body}</a>
@@ -290,14 +290,14 @@ function MergedPrsChip({ entries }: { entries: ThreadPrEntry[] }) {
         <>
             <button ref={buttonRef} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} data-testid="projects-thread-merged-prs"
                 title={tr('projects.countMergedPullRequests', { count: entries.length })}
-                className="inline-flex items-center gap-1 text-[11.5px] text-[#616161] underline-offset-2 hover:underline dark:text-[#a0a0a0]">
+                className="inline-flex items-center gap-1 text-[11.5px] text-ink-soft underline-offset-2 hover:underline dark:text-ink-dark-soft">
                 <span className={PR_STATE_COLORS.merged}><PrStateIcon state="merged" /></span>
                 <span className="underline">{tr('projects.countMerged', { count: entries.length })}</span>
             </button>
             {open && (
                 <div ref={panelRef} role="dialog" aria-label={tr('projects.mergedPullRequests')} data-testid="projects-thread-merged-prs-list"
                     style={{ position: 'fixed', top: pos.top, left: pos.left, width: POPOVER_WIDTH }}
-                    className="z-[1002] max-h-[60vh] overflow-y-auto rounded-[10px] border border-[#d0d0d0] bg-white p-1 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    className="z-[1002] max-h-[60vh] overflow-y-auto rounded-[10px] border border-line-strong bg-white p-1 shadow-xl dark:border-line-dark dark:bg-panel-dark">
                     {entries.map(e => <MergedPrRow key={e.key} entry={e} />)}
                 </div>
             )}
@@ -313,17 +313,17 @@ function MergedPrRow({ entry }: { entry: ThreadPrEntry }) {
     const repo = prRepoLabel(href, ref.name);
     const body = (
         <>
-            <span className="block truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]">{title}</span>
+            <span className="block truncate text-[13px] text-ink dark:text-[#e0e0e0]">{title}</span>
             <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-[#8a8a8a]">
                 <span className={`inline-flex flex-none items-center gap-1 ${PR_STATE_COLORS.merged}`}><PrStateIcon state="merged" />{PR_CHIP_STATE_LABELS.merged}</span>
                 {repo && <><span aria-hidden="true">·</span><span className="min-w-0 truncate">{repo}</span></>}
                 {number && <span className="flex-none">#{number}</span>}
-                {data?.additions !== undefined && <span className="flex-none text-[#1a7f37] dark:text-[#3fb950]">+{data.additions.toLocaleString(locale)}</span>}
-                {data?.deletions !== undefined && <span className="flex-none text-[#cf222e] dark:text-[#f85149]">−{data.deletions.toLocaleString(locale)}</span>}
+                {data?.additions !== undefined && <span className="flex-none text-[#1a7f37] dark:text-success-dark">+{data.additions.toLocaleString(locale)}</span>}
+                {data?.deletions !== undefined && <span className="flex-none text-gh-danger dark:text-[#f85149]">−{data.deletions.toLocaleString(locale)}</span>}
             </span>
         </>
     );
-    const className = 'block rounded-md px-2.5 py-1.5 no-underline hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]';
+    const className = 'block rounded-md px-2.5 py-1.5 no-underline hover:bg-hover dark:hover:bg-[#37373d]';
     return href
         ? <a href={href} target="_blank" rel="noreferrer" data-testid="projects-thread-merged-pr" className={className} onClick={event => event.stopPropagation()}>{body}</a>
         : <div data-testid="projects-thread-merged-pr" className={className}>{body}</div>;

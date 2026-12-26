@@ -447,18 +447,18 @@ export function ConversationArea({
                 <>
                     <div ref={historyPaging.sentinelRef} data-testid="history-sentinel" style={{ overflowAnchor: 'none' }} />
                     <div role="status" aria-live="polite" data-testid="history-status"
-                        className="flex items-center justify-center gap-2 text-xs text-[#848484] dark:text-[#999]"
+                        className="flex items-center justify-center gap-2 text-xs text-ink-faint dark:text-ink-dark-faint"
                         style={{ height: 32, overflowAnchor: 'none' }}>
                         {historyPaging.loading ? <><Spinner size="sm" className="!h-[14px] !w-[14px]" />{tr('chat.loadingEarlierMessages')}</>
                             : historyPaging.error ? <>{tr('chat.couldntLoadEarlierMessages')}</>
                                 : null}
                     </div>
                     {historyPaging.target != null && (
-                        <div role="status" aria-live="polite" className="animate-pulse text-xs text-[#848484]"
+                        <div role="status" aria-live="polite" className="animate-pulse text-xs text-ink-faint"
                             data-testid="history-jump-placeholder">{tr('chat.loadingTurnTarget', { target: historyPaging.target })}</div>
                     )}
                     {historyPaging.pinsError && (
-                        <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-[#848484] dark:text-[#999]">
+                        <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-ink-faint dark:text-ink-dark-faint">
                             {tr('chat.couldntLoadPinnedMessages')}
                             <button type="button" className="underline hover:text-[#0078d4]" onClick={historyPaging.refreshPins}>{tr('common.retry')}</button>
                         </div>
@@ -468,7 +468,7 @@ export function ConversationArea({
                 {isPending ? (
                     <PendingTaskInfoPanel key={`${sourceSelectionId}:${sourceBaseUrl}:${workspaceId}:${taskId}`} workspaceId={workspaceId} sourceSelectionId={sourceSelectionId} sourceBaseUrl={sourceBaseUrl} task={fullTask || task} onCancel={onCancel} onMoveToTop={onMoveToTop} />
                 ) : loading ? (
-                    <div className="flex items-center gap-2 text-[#848484] text-sm">
+                    <div className="flex items-center gap-2 text-ink-faint text-sm">
                         <Spinner size="sm" />{' '}{tr('chat.loadingConversation')}
                     </div>
                 ) : turns.length === 0 ? (
@@ -478,16 +478,16 @@ export function ConversationArea({
                             data-testid="process-error-banner"
                             role="alert"
                         >
-                            <span className="text-[#d32f2f] dark:text-[#f48771] flex-shrink-0 text-base leading-5">⚠</span>
+                            <span className="text-danger dark:text-danger-dark flex-shrink-0 text-base leading-5">⚠</span>
                             <div className="min-w-0">
-                                <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">{tr('chat.taskFailed')}</div>
+                                <div className="text-sm font-semibold text-danger dark:text-danger-dark mb-1">{tr('chat.taskFailed')}</div>
                                 {unavailableModel && <div className="text-sm mb-1">{tr('chat.modelNoLongerAvailableOnCopilot', { model: unavailableModel })}</div>}
-                                <pre className="text-xs text-[#1f2328] dark:text-[#cccccc] whitespace-pre-wrap break-words font-mono">{processError}</pre>
+                                <pre className="text-xs text-gh-ink dark:text-ink-dark whitespace-pre-wrap break-words font-mono">{processError}</pre>
 {restartAction && <div className="mt-2" data-testid="process-error-restart">{restartAction}</div>}
                             </div>
                         </div>
                     ) : (
-                        <div className="text-[#848484] text-sm">{tr('chat.noConversationDataAvailable')}</div>
+                        <div className="text-ink-faint text-sm">{tr('chat.noConversationDataAvailable')}</div>
                     )
                 ) : (
                     <KustoEmbedGroupProvider>
@@ -501,13 +501,13 @@ export function ConversationArea({
                             if (pinnedTurns.length === 0) return null;
                             return (
                                 <details data-pinned-section className="border border-amber-300/30 dark:border-amber-500/20 rounded-lg p-2 mb-2">
-                                    <summary className="cursor-pointer text-xs font-semibold text-[#848484] dark:text-[#999] select-none">
+                                    <summary className="cursor-pointer text-xs font-semibold text-ink-faint dark:text-ink-dark-faint select-none">
                                         {tr('chat.pinnedMessagesCount', { count: pinnedTurns.length })}
                                     </summary>
                                     <div className="mt-2 space-y-2">
                                         {pinnedTurns.sort((a, b) => (b.pinnedAt ?? '').localeCompare(a.pinnedAt ?? '')).map((turn, i) => (
                                             <div key={`pinned-${turn.turnIndex ?? i}`}>
-                                            {historyPaging && <button type="button" className="text-xs text-[#848484]"
+                                            {historyPaging && <button type="button" className="text-xs text-ink-faint"
                                                 onClick={() => void historyPaging.navigateToTurn(turn.turnIndex ?? i)}>{tr('chat.goToTurnTurnIndex', { turnIndex: turn.turnIndex ?? i })}</button>}
                                             <ConversationTurnBubble
                                                 sourceSelectionId={sourceSelectionId}
@@ -545,7 +545,7 @@ export function ConversationArea({
                         {onArchiveTurn && turns.some(t => t.archived && !t.deletedAt) && (
                             <button
                                 onClick={() => setShowArchived(v => !v)}
-                                className="text-xs text-[#848484] hover:text-[#666] dark:hover:text-[#bbb] transition-colors"
+                                className="text-xs text-ink-faint hover:text-[#666] dark:hover:text-[#bbb] transition-colors"
                             >
                                 {showArchived ? tr('chat.hideArchivedMessages') : tr('chat.showArchivedMessagesCount', { count: turns.filter(t => t.archived && !t.deletedAt).length })}
                             </button>
@@ -600,9 +600,9 @@ export function ConversationArea({
                                         aria-label={tr('chat.continuedWithProvider', { provider: getProviderLabel(turn.provider) })}
                                         title={tr('chat.contextWasReconstructedAndMayNot')}
                                     >
-                                        <span className="provider-segment-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.continuedWithProvider2" vars={{ provider: getProviderLabel(turn.provider) }} tags={{ b: <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]" /> }} />
+                                        <span className="provider-segment-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.continuedWithProvider2" vars={{ provider: getProviderLabel(turn.provider) }} tags={{ b: <strong className="font-semibold text-gh-ink dark:text-ink-dark" /> }} />
                                         </span>
-                                        <div className="provider-segment-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
+                                        <div className="provider-segment-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-line-dark" />
                                     </div>
                                 ) : null;
 
@@ -613,9 +613,9 @@ export function ConversationArea({
                                         className="model-divider flex items-center gap-3 mt-3.5 mb-2"
                                         data-testid="model-change-divider"
                                     >
-                                        <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.switchedToSwitchedModel" vars={{ switchedModel }} tags={{ b: <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]" /> }} />
+                                        <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.switchedToSwitchedModel" vars={{ switchedModel }} tags={{ b: <strong className="font-semibold text-gh-ink dark:text-ink-dark" /> }} />
                                         </span>
-                                        <div className="model-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
+                                        <div className="model-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-line-dark" />
                                     </div>
                                 ) : null;
 
@@ -633,7 +633,7 @@ export function ConversationArea({
                                     if (mode && hasPriorTurns && prev !== mode) {
                                         const modeKey = mode as ChatMode;
                                         const icon = MODE_ICONS[modeKey] ?? '';
-                                        const accent = MODE_TEXT_COLORS[modeKey] ?? 'text-[#1f2328] dark:text-[#cccccc]';
+                                        const accent = MODE_TEXT_COLORS[modeKey] ?? 'text-gh-ink dark:text-ink-dark';
                                         modeDivider = (
                                             <div
                                                 className="mode-divider flex items-center gap-3 mt-3.5 mb-2"
@@ -641,7 +641,7 @@ export function ConversationArea({
                                             >
                                                 <span className="mode-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap"><Tr k="chat.switchedToValueMode" vars={{ value: icon ? `${icon} ` : '', mode }} tags={{ b: <strong className={cn('font-semibold', accent)} /> }} />
                                                 </span>
-                                                <div className="mode-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
+                                                <div className="mode-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-line-dark" />
                                             </div>
                                         );
                                     }
@@ -672,7 +672,7 @@ export function ConversationArea({
                                                 'flex items-start gap-2',
                                                 isSelecting && 'cursor-pointer',
                                                 run && 'pl-4',
-                                                isSelected && 'ring-2 ring-[#5b4bdb] ring-offset-1 rounded-lg',
+                                                isSelected && 'ring-2 ring-accent ring-offset-1 rounded-lg',
                                             )}
                                             onClick={isSelecting ? (e: React.MouseEvent) => onTurnClick?.(idx, e) : undefined}
                                         >
@@ -682,7 +682,7 @@ export function ConversationArea({
                                                         type="checkbox"
                                                         checked={isSelected ?? false}
                                                         readOnly
-                                                        className="w-4 h-4 accent-[#5b4bdb] pointer-events-none"
+                                                        className="w-4 h-4 accent-accent pointer-events-none"
                                                         aria-label={tr('chat.selectTurnIdx', { idx })}
                                                     />
                                                 </div>
@@ -764,11 +764,11 @@ export function ConversationArea({
                                 data-testid="process-error-banner"
                                 role="alert"
                             >
-                                <span className="text-[#d32f2f] dark:text-[#f48771] flex-shrink-0 text-base leading-5">⚠</span>
+                                <span className="text-danger dark:text-danger-dark flex-shrink-0 text-base leading-5">⚠</span>
                                 <div className="min-w-0">
-                                    <div className="text-sm font-semibold text-[#d32f2f] dark:text-[#f48771] mb-1">{tr('chat.taskFailed')}</div>
+                                    <div className="text-sm font-semibold text-danger dark:text-danger-dark mb-1">{tr('chat.taskFailed')}</div>
                                     {unavailableModel && <div className="text-sm mb-1">{tr('chat.modelNoLongerAvailableOnCopilot', { model: unavailableModel })}</div>}
-                                    <pre className="text-xs text-[#1f2328] dark:text-[#cccccc] whitespace-pre-wrap break-words font-mono">{processError}</pre>
+                                    <pre className="text-xs text-gh-ink dark:text-ink-dark whitespace-pre-wrap break-words font-mono">{processError}</pre>
 {restartAction && <div className="mt-2" data-testid="process-error-restart">{restartAction}</div>}
                                 </div>
                             </div>
@@ -793,7 +793,7 @@ export function ConversationArea({
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(
-                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-[#5b4bdb] text-white shadow-md hover:bg-[#4a3bcc] text-sm pointer-events-none opacity-0 transition-opacity',
+                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-accent text-white shadow-md hover:bg-accent-strong text-sm pointer-events-none opacity-0 transition-opacity',
                     isScrolledUp && 'visible pointer-events-auto opacity-100',
                 )}
                 onClick={onScrollToBottom}
@@ -805,20 +805,20 @@ export function ConversationArea({
             {isSelecting && selectedCount > 0 && (
                 <div
                     data-testid="selection-action-bar"
-                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#5b4bdb] text-white shadow-lg text-sm"
+                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-white shadow-lg text-sm"
                 >
                     <span className="font-medium">{tr('chat.countTurnsSelected', { count: selectedCount })}</span>
                     <button
                         data-testid="copy-selected-html-btn"
                         onClick={onCopySelected}
-                        className="px-3 py-1 rounded-full bg-white text-[#5b4bdb] font-medium hover:bg-[#f2f1fd] transition-colors"
+                        className="px-3 py-1 rounded-full bg-white text-accent font-medium hover:bg-[#f2f1fd] transition-colors"
                     >
                         {tr('chat.copyHtml')}
                     </button>
                     <button
                         data-testid="cancel-selection-btn"
                         onClick={onCancelSelection}
-                        className="px-2 py-1 rounded-full hover:bg-[#4a3bcc] transition-colors"
+                        className="px-2 py-1 rounded-full hover:bg-accent-strong transition-colors"
                     >
                         ✕
                     </button>

@@ -1,11 +1,11 @@
 //! Chats' crons and wake-ups with their timers in this process: what fires,
 //! what Node is asked and told, and what the rows say afterwards.
 
-mod common;
-
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::common::queue::Queue;
+use crate::common::{Answers, Front, NodeAnswer};
 use coc_api_core::thread_move::SourceCommand;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::iso_from_ms;
@@ -18,8 +18,6 @@ use coc_server::chat_timers::ChatTimers;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
-use common::queue::Queue;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const MINUTE: f64 = 60_000.0;

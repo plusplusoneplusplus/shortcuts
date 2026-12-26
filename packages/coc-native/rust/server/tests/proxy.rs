@@ -216,19 +216,6 @@ async fn client_front_header_is_replaced() {
     assert!(!body.contains("guessed"), "{body}");
     // The peer the front saw is last; the client's claim stays to its left.
     assert!(body.contains("x-forwarded-for: 127.0.0.1, 127.0.0.1\n"), "{body}");
-
-    let mut stream = TcpStream::connect(proxy).await.unwrap();
-    stream
-        .write_all(
-            b"GET /ws HTTP/1.1\r\nHost: front.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
-              Sec-WebSocket-Key: k\r\nX-Coc-Front: guessed\r\nX-Forwarded-For: 100.64.0.9\r\n\r\n",
-        )
-        .await
-        .unwrap();
-    let head = read_head(&mut stream).await;
-    assert!(head.starts_with("http/1.1 101"), "{head}");
-    assert!(head.contains(&format!("x-seen-front: {SECRET}\r\n")), "{head}");
-    assert!(head.contains("x-seen-forwarded-for: 100.64.0.9, 127.0.0.1\r\n"), "{head}");
 }
 
 #[tokio::test]

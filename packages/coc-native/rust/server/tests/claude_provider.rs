@@ -3,12 +3,11 @@
 //! The CLI is a script started directly, which Windows can't do.
 #![cfg(unix)]
 
-mod common;
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::{node_answering, NodeAnswer};
 use async_trait::async_trait;
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::chat_database::ChatDatabase;
@@ -22,7 +21,6 @@ use coc_server::internal::Registry;
 use coc_server::turn_guard::{Approvals, Approver, Decision, Guard};
 use coc_server::turns::Turn;
 use coc_server::wsl_agent::WslAgents;
-use common::{node_answering, NodeAnswer};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;

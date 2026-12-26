@@ -21,8 +21,8 @@ function createConversationDOM(): HTMLDivElement {
     container.innerHTML = `
         <div class="chat-message user" data-turn-index="0">
             <div class="group w-full max-w-[95%] rounded-lg border px-3 py-2 shadow-sm bg-[#f2f1fd]">
-                <div class="flex items-center gap-2 text-[11px] text-[#848484] mb-2">
-                    <span class="font-medium uppercase tracking-wide role-label text-[#4a3bcc]">You</span>
+                <div class="flex items-center gap-2 text-[11px] text-ink-faint mb-2">
+                    <span class="font-medium uppercase tracking-wide role-label text-accent-strong">You</span>
                     <button class="bubble-copy-btn">📋</button>
                     <button class="bubble-copy-html-btn">HTML</button>
                     <button class="bubble-raw-btn">&lt;/&gt;</button>
@@ -32,7 +32,7 @@ function createConversationDOM(): HTMLDivElement {
         </div>
         <div class="chat-message assistant" data-turn-index="1">
             <div class="group w-full max-w-[95%] rounded-lg border px-3 py-2 shadow-sm bg-[#f8f8f8]">
-                <div class="flex items-center gap-2 text-[11px] text-[#848484] mb-2">
+                <div class="flex items-center gap-2 text-[11px] text-ink-faint mb-2">
                     <span class="font-medium uppercase tracking-wide role-label text-[#5f6a7a]">Assistant</span>
                     <button class="bubble-retry-btn" data-testid="retry-turn-btn">↺ Retry</button>
                     <button class="bubble-json-toggle-btn" data-testid="json-toggle-btn">JSON</button>
@@ -54,7 +54,7 @@ function createConversationDOM(): HTMLDivElement {
         </div>
         <div class="chat-message assistant" data-turn-index="2">
             <div class="group w-full max-w-[95%] rounded-lg border px-3 py-2 shadow-sm bg-[#f8f8f8]">
-                <div class="flex items-center gap-2 text-[11px] text-[#848484] mb-2">
+                <div class="flex items-center gap-2 text-[11px] text-ink-faint mb-2">
                     <span class="font-medium uppercase tracking-wide role-label">Assistant</span>
                     <button class="section-copy-btn">Copy</button>
                     <button class="command-copy-btn">Copy</button>

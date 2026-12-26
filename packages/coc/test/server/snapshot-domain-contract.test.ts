@@ -34,9 +34,10 @@ import { createPreferencesDomain } from '../../src/server/storage/snapshot/prefe
 import { createScheduleDomain } from '../../src/server/storage/snapshot/schedule-domain';
 import { createGitOpsDomain } from '../../src/server/storage/snapshot/git-ops-domain';
 import { createSentinelMirrorOutboxDomain, createSentinelTodosDomain } from '../../src/server/storage/snapshot/delegated-jobs-domain';
-import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../src/server/messaging/teams-channel-binding';
 import { createDocumentsDomain } from '../../src/server/storage/snapshot/documents-domain';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
+
+const TEAMS_CHANNEL_BINDINGS_FILE = 'teams-channel-bindings.json';
 
 // ============================================================================
 // Helpers

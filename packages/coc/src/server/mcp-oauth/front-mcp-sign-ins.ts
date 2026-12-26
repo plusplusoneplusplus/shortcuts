@@ -1,8 +1,7 @@
 /**
  * What `coc-server` asks this process for when it answers the MCP sign-in calls
  * itself (`rust/server/src/services/mcp_auth.rs` in coc-native): how Copilot's
- * CLI starts, the Teams messaging's own sign-in, whose request is kept here, and
- * to tell a chat that its sign-in is done. No answer holds a token.
+ * CLI starts, and to tell a chat that its sign-in is done. No answer holds a token.
  */
 import * as os from 'os';
 import type { AgentLaunch } from '../../agents/server-agent-catalog';
@@ -25,13 +24,6 @@ export function mcpSignInFrontRegistration({ mcpSignIns: ctx }: { mcpSignIns: Mc
                 copilot: ai !== undefined,
                 ...(ai && launch === true ? { launch: { ...await ai.catalogLaunch().catch((error: unknown) => ({ error: messageOf(error) })) } } : {}),
             }),
-            /** The Teams messaging's own sign-in: `cancel` the request `id`, or whether it `isPending`. */
-            'mcp-teams-messaging-sign-in': async ({ op, id }) => {
-                if (op === 'isPending') {return ctx.isTeamsOAuthPending?.(String(id)) ?? false;}
-                if (op !== 'cancel') {return undefined;}
-                ctx.cancelTeamsOAuth?.(String(id));
-                return true;
-            },
             /** Answers whether the chat's message was sent again. */
             'mcp-sign-in-completed': async entry => completeSignIn(ctx, pendingSignIn(entry ?? {})),
         },

@@ -14,7 +14,7 @@ describe('ChatStatusPill', () => {
         expect(pill.getAttribute('title')).toBe('Job completed');
         expect(pill.getAttribute('aria-label')).toBe('Job execution: Job completed');
         expect(pill.getAttribute('data-status')).toBe('completed');
-        expect(pill.className).toContain('text-[#16825d]');
+        expect(pill.className).toContain('text-success');
     });
 
     it('renders the dot, label, and duration in expanded mode', () => {
@@ -64,7 +64,7 @@ describe('ChatStatusPill', () => {
         render(<ChatStatusPill status="mystery" data-testid="pill" />);
         const pill = screen.getByTestId('pill');
         // Falls back to the neutral fallback palette
-        expect(pill.className).toContain('bg-[#f3f3f3]');
+        expect(pill.className).toContain('bg-panel');
         expect(pill.textContent).toContain('mystery');
     });
 

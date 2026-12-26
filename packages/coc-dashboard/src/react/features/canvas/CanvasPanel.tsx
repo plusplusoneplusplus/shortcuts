@@ -244,8 +244,8 @@ function CanvasPanelBody({
     return (
         <div
             className={isFullscreen
-                ? 'fixed inset-0 z-50 flex flex-col min-h-0 bg-[#fafafa] dark:bg-[#1e1e1e]'
-                : 'flex flex-col h-full min-h-0 bg-[#fafafa] dark:bg-[#1e1e1e]'}
+                ? 'fixed inset-0 z-50 flex flex-col min-h-0 bg-[#fafafa] dark:bg-page-dark'
+                : 'flex flex-col h-full min-h-0 bg-[#fafafa] dark:bg-page-dark'}
             data-testid="canvas-panel"
             data-fullscreen={isFullscreen ? 'true' : 'false'}
         >

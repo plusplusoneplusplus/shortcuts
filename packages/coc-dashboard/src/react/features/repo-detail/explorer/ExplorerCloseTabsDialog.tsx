@@ -59,17 +59,17 @@ export function ExplorerCloseTabsDialog({
             }
         >
             <div className="flex flex-col gap-2" data-testid="explorer-close-tabs-prompt">
-                <p className="text-sm text-[#1e1e1e] dark:text-[#cccccc]">{title}</p>
+                <p className="text-sm text-ink dark:text-ink-dark">{title}</p>
                 <ul className="flex flex-col gap-0.5 max-h-40 overflow-auto">
                     {paths.map(path => (
-                        <li key={path} className="text-xs text-[#848484] truncate" title={path} data-testid="explorer-close-tabs-file">
+                        <li key={path} className="text-xs text-ink-faint truncate" title={path} data-testid="explorer-close-tabs-file">
                             {path}
                         </li>
                     ))}
                 </ul>
-                <p className="text-xs text-[#848484]">{tr('repoDetail.yourChangesWillBeLostIf')}</p>
+                <p className="text-xs text-ink-faint">{tr('repoDetail.yourChangesWillBeLostIf')}</p>
                 {error && (
-                    <span className="text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid="explorer-close-tabs-error">{error}</span>
+                    <span className="text-xs text-danger dark:text-danger-dark" data-testid="explorer-close-tabs-error">{error}</span>
                 )}
             </div>
         </Dialog>

@@ -48,7 +48,7 @@ describe('NoteEditorToolbar — comments panel toggle', () => {
             />,
         );
         const btn = screen.getByTestId('comments-panel-toggle');
-        expect(btn.className).toContain('bg-[#e8e8e8]');
+        expect(btn.className).toContain('bg-hover');
         expect(btn.getAttribute('aria-label')).toBe('Hide comments');
     });
 

@@ -86,7 +86,7 @@ function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'p
                 'file-path-link',
                 '!p-2 !rounded !no-underline',
                 'grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-[9px] w-full',
-                'hover:!bg-[#fafafa] dark:hover:!bg-[#2d2d2d]',
+                'hover:!bg-[#fafafa] dark:hover:!bg-raised-dark',
             )}
             data-full-path={normalized}
             title={normalized}
@@ -96,15 +96,15 @@ function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'p
                     'inline-flex items-center justify-center w-[22px] h-[22px] rounded border',
                     'font-mono text-[10px] font-semibold',
                     kind === 'plan'
-                        ? 'bg-[#eeecfc] border-[#cdc7f8] text-[#5b4bdb] dark:bg-[rgba(133,119,245,0.15)] dark:border-[rgba(133,119,245,0.4)] dark:text-[#8577f5]'
-                        : 'bg-[#f5f5f4] border-[#e0e0e0] text-[#1e1e1e] dark:bg-[#2d2d2d] dark:border-[#3c3c3c] dark:text-[#cccccc]',
+                        ? 'bg-accent-tint border-[#cdc7f8] text-accent dark:bg-[rgba(133,119,245,0.15)] dark:border-[rgba(133,119,245,0.4)] dark:text-accent-dark'
+                        : 'bg-[#f5f5f4] border-line text-ink dark:bg-raised-dark dark:border-line-dark dark:text-ink-dark',
                 )}
                 aria-hidden="true"
             >
                 {iconLabel}
             </span>
             <span className="min-w-0 flex flex-col">
-                <span className="block text-xs font-semibold font-sans text-[#1e1e1e] dark:text-[#cccccc] truncate">
+                <span className="block text-xs font-semibold font-sans text-ink dark:text-ink-dark truncate">
                     {fileName}
                 </span>
                 <span className="block mt-px text-[10.8px] font-mono text-[#6b7280] dark:text-[#9aa0a6] truncate">
@@ -116,8 +116,8 @@ function ReferenceItem({ filePath, kind }: { filePath: string; kind: 'plan' | 'p
                     className={cn(
                         'inline-flex items-center px-1.5 py-px rounded-full font-medium text-[10px]',
                         kind === 'plan'
-                            ? 'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[rgba(133,119,245,0.15)] dark:text-[#8577f5]'
-                            : 'bg-[#f5f5f4] text-[#6b7280] dark:bg-[#2d2d2d] dark:text-[#9aa0a6]',
+                            ? 'bg-accent-tint text-accent dark:bg-[rgba(133,119,245,0.15)] dark:text-accent-dark'
+                            : 'bg-[#f5f5f4] text-[#6b7280] dark:bg-raised-dark dark:text-[#9aa0a6]',
                     )}
                 >
                     {kind === 'plan' ? tr('ui.plan') : tr('ui.pinned')}

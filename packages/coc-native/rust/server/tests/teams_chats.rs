@@ -1,24 +1,25 @@
 //! The Teams chats against messaging-sdk's mock Teams server: nothing here
 //! reaches Teams, and the sign-in is a made-up token.
 
-mod common;
-
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::common::Front;
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use coc_api::v1::watch_messages_response::Event;
-use coc_server::account_chats::AccountChats;
+use coc_api::v1::WatchMessagesResponse;
+use coc_server::account_chats::networks::Addresses;
+use coc_server::account_chats::{AccountChats, Config};
 use coc_server::services::watch_messaging::WatchedMessaging;
 use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::{Network, TokenSource};
 use coc_server::teams_chats::{Pace, TeamsChats};
-use common::Front;
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockController, MockTeamsServer};
+use tokio::task::AbortHandle;
 
 const ME: &str = "00000000-0000-0000-0000-000000000001";
 const OTHER_ME: &str = "00000000-0000-0000-0000-000000000002";
@@ -54,6 +55,9 @@ struct Setup {
     chats: TeamsChats,
     front: Front,
     dir: tempfile::TempDir,
+    /// The live events since the last look, and the viewers who got them.
+    events: Arc<Mutex<Vec<Value>>>,
+    viewers: Mutex<Vec<AbortHandle>>,
 }
 
 impl Setup {
@@ -71,39 +75,52 @@ impl Setup {
             graph: Arc::new(StoredGraphTokens),
         };
         let chats = TeamsChats::new(Some(network), pace);
-        let front = Front::with_teams(&chats).await;
-        Setup { teams, sign_in, chats, front, dir: tempfile::tempdir().unwrap() }
+        let (events, viewers) = (Arc::default(), Mutex::default());
+        let dir = tempfile::tempdir().unwrap();
+        let accounts = AccountChats::default();
+        let addresses = Addresses::default();
+        let config = Config { data_dir: dir.path().to_owned(), os_store: false, addresses };
+        accounts.configure(config).unwrap();
+        let front = Front::with_teams(&chats, accounts).await;
+        Setup { teams, sign_in, chats, front, dir, events, viewers }
     }
 
     async fn ready(pace: Pace) -> Setup {
         let setup = Self::new(pace).await;
-        assert_eq!(setup.configure(json!("amer"), true).await, json!({ "result": null }));
+        setup.configure(Some("amer"), true);
         setup
     }
 
-    async fn configure(&self, region: Value, enabled: bool) -> Value {
-        let dir = self.dir.path().to_str().unwrap();
-        let body = json!({ "dataDir": dir, "region": region, "enabled": enabled });
-        self.front.store("teams_chats/configure", body).await
+    fn configure(&self, region: Option<&'static str>, enabled: bool) {
+        self.chats.configure(self.dir.path(), region, enabled).unwrap();
     }
 
-    async fn watch(&self, viewers: bool) -> Value {
-        self.front.store("teams_chats/watch", json!({ "viewers": viewers })).await
+    /// Somebody looks at the chats; answers the state they see first.
+    fn watch(&self) -> Value {
+        let mut teams = self.chats.follow();
+        let [state, _] = teams.first();
+        let events = self.events.clone();
+        let viewer = tokio::spawn(async move {
+            loop {
+                let event = teams.next().await;
+                events.lock().unwrap().push(shown(&event));
+            }
+        });
+        self.viewers.lock().unwrap().push(viewer.abort_handle());
+        shown(&state)
+    }
+
+    /// Nobody looks any more.
+    fn leave(&self) {
+        self.viewers.lock().unwrap().drain(..).for_each(|viewer| viewer.abort());
     }
 
     async fn rpc(&self, method: &str, request: Value) -> Value {
         self.front.rpc(&format!("MessagingService/{method}"), request).await
     }
 
-    /// The live events Node got since the last call.
     fn events(&self) -> Vec<Value> {
-        let got = self.front.node_got().into_iter();
-        got.filter(|(path, _)| path.ends_with("/event/teams-chats-event"))
-            .map(|(_, body)| {
-                let body: Value = serde_json::from_str(&body).unwrap();
-                serde_json::from_str(body["event"].as_str().unwrap()).unwrap()
-            })
-            .collect()
+        std::mem::take(&mut self.events.lock().unwrap())
     }
 
     /// Waits for a live event that has `text`; drops the ones before it.
@@ -111,6 +128,10 @@ impl Setup {
         let find = || async { self.events().into_iter().find(|e| e.to_string().contains(text)) };
         until(text, find).await
     }
+}
+
+fn shown(event: &WatchMessagesResponse) -> Value {
+    serde_json::from_str(&coc_server::json::encode(event)).unwrap()
 }
 
 async fn until<T, F: Future<Output = Option<T>>>(what: &str, mut check: impl FnMut() -> F) -> T {
@@ -139,11 +160,9 @@ fn named(value: &Value, ids: &[(String, String)]) -> Value {
     }
 }
 
-/// `fixtures/teams-chats.json` is one conversation and Node's answers to it
-/// (coc's `test/server/teams-chats-parity.test.ts` checks and records them).
-/// The requests go to the public port and to Node's channel in turn.
+/// `fixtures/teams-chats.json` is one conversation and the answers to it.
 #[tokio::test(flavor = "multi_thread")]
-async fn answers_one_teams_conversation_as_node_does() {
+async fn answers_one_teams_conversation() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/teams-chats.json");
     let script: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let setup = Setup::ready(IMMEDIATE).await;
@@ -181,7 +200,7 @@ async fn answers_one_teams_conversation_as_node_does() {
             teams.sign_out();
         }
         if step["watch"] == true {
-            setup.watch(true).await;
+            setup.watch();
             until("the live connection", || async { (teams.connections() > 0).then_some(()) })
                 .await;
         }
@@ -202,15 +221,7 @@ async fn answers_one_teams_conversation_as_node_does() {
             let request = real(&step["request"]);
             let ready = step.get("until").map(|part| real(part).as_str().unwrap().to_owned());
             let got = until(method, || async {
-                // Changes to the notification policy come through Node.
-                let direct = index % 2 == 0 && request.get("notifyPolicy").is_none();
-                let got = if direct {
-                    setup.rpc(method, request.clone()).await
-                } else {
-                    let body = json!({ "method": method, "request": request.to_string() });
-                    let got = setup.front.store("teams_chats/call", body).await["result"].take();
-                    got.as_str().map(|text| serde_json::from_str(text).unwrap()).unwrap_or(got)
-                };
+                let got = setup.rpc(method, request.clone()).await;
                 ready.as_ref().is_none_or(|part| got.to_string().contains(part)).then_some(got)
             });
             answer = Some(got.await);
@@ -229,20 +240,23 @@ async fn answers_one_teams_conversation_as_node_does() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn finds_the_region_only_when_the_status_is_read_and_node_saves_it() {
+async fn finds_the_region_only_when_the_status_is_read_and_has_it_saved() {
     let setup = Setup::new(IMMEDIATE).await;
-    setup.configure(Value::Null, true).await;
+    let found = Arc::new(Mutex::new(Vec::new()));
+    let saved = found.clone();
+    setup.chats.save_region_with(move |region| saved.lock().unwrap().push(region));
+    setup.configure(None, true);
     let listed = setup.rpc("ListConversations", json!({})).await;
     assert_eq!(listed["code"], "failed_precondition");
     assert_eq!(setup.teams.requests().len(), 0);
 
     // Off: nothing asks Teams.
-    setup.configure(Value::Null, false).await;
+    setup.configure(None, false);
     let status = setup.rpc("GetMessagingStatus", json!({})).await;
     assert_eq!(status["error"], "Messages is turned off in Admin > Teams.");
     assert_eq!(setup.teams.requests().len(), 0);
 
-    setup.configure(Value::Null, true).await;
+    setup.configure(None, true);
     *setup.sign_in.0.lock().unwrap() = None;
     let status = setup.rpc("GetMessagingStatus", json!({})).await;
     assert_eq!(status["state"], "MESSAGING_STATE_NOT_CONFIGURED");
@@ -251,12 +265,8 @@ async fn finds_the_region_only_when_the_status_is_read_and_node_saves_it() {
     *setup.sign_in.0.lock().unwrap() = Some(ME);
     // The first region fails, so the second one is the answer.
     setup.teams.fail_next(None, 500, None);
-    setup.front.node_got();
     setup.rpc("GetMessagingStatus", json!({})).await;
-    let told = setup.front.node_got();
-    let (path, body) = told.last().unwrap();
-    assert!(path.ends_with("/event/teams-region-found"), "{path}");
-    assert_eq!(body, r#"{"region":"emea"}"#);
+    assert_eq!(*found.lock().unwrap(), ["emea"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -337,14 +347,11 @@ async fn watches_only_for_viewers_and_starts_again_after_a_drop() {
     let connected = |count: usize| async move {
         until("the connections", || async { (teams.connections() == count).then_some(()) }).await
     };
-    let first = setup.watch(true).await;
-    assert_eq!(
-        first,
-        json!({ "result": { "statusChanged": { "state": "MESSAGING_STATE_READY" } } })
-    );
+    let first = setup.watch();
+    assert_eq!(first, json!({ "statusChanged": { "state": "MESSAGING_STATE_READY" } }));
     connected(1).await;
     // A second viewer shares the connection.
-    setup.watch(true).await;
+    setup.watch();
     teams.post_as(ANN, &chat, "<p>one</p>");
     setup.event("messageAdded").await;
 
@@ -356,14 +363,14 @@ async fn watches_only_for_viewers_and_starts_again_after_a_drop() {
     setup.event("after the drop").await;
 
     // Off and on again: the viewers stay, and get the live chats back.
-    setup.configure(json!("amer"), false).await;
+    setup.configure(Some("amer"), false);
     let status = setup.event("statusChanged").await;
     assert_eq!(status["statusChanged"], json!({ "state": "MESSAGING_STATE_NOT_CONFIGURED" }));
     connected(0).await;
-    setup.configure(json!("amer"), true).await;
+    setup.configure(Some("amer"), true);
     connected(1).await;
 
-    setup.watch(false).await;
+    setup.leave();
     connected(0).await;
     teams.post_as(ANN, &chat, "<p>nobody looks</p>");
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -373,10 +380,10 @@ async fn watches_only_for_viewers_and_starts_again_after_a_drop() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn node_gets_events_in_order_and_a_read_again_after_it_missed_one() {
+async fn a_viewer_gets_the_events_in_order() {
     let setup = Setup::ready(IMMEDIATE).await;
     let chat = setup.teams.create_chat(MockChatKind::OneOnOne, None, &[ANN]);
-    setup.watch(true).await;
+    setup.watch();
     let connected = || async { (setup.teams.connections() == 1).then_some(()) };
     until("the live connection", connected).await;
     let posted: Vec<String> =
@@ -393,18 +400,10 @@ async fn node_gets_events_in_order_and_a_read_again_after_it_missed_one() {
     })
     .await;
     assert_eq!(added, posted);
-
-    setup.front.set_node_down(true);
-    setup.teams.post_as(ANN, &chat, "<p>missed</p>");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    setup.front.set_node_down(false);
-    let event = setup.event("overflow").await;
-    assert_eq!(event["reconcile"], json!({ "reason": "overflow" }));
-    assert_eq!(event["totalUnread"], 21);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn keeps_settings_and_refuses_what_node_must_not_ask() {
+async fn keeps_the_settings_of_one_folder() {
     let setup = Setup::ready(IMMEDIATE).await;
     let chat = setup.teams.create_chat(MockChatKind::OneOnOne, None, &[ANN]);
     let update = json!({ "conversationId": chat, "updateMask": "muted", "muted": true });
@@ -413,27 +412,11 @@ async fn keeps_settings_and_refuses_what_node_must_not_ask() {
     let saved: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     assert_eq!(saved["muted"], json!([chat]));
 
-    let elsewhere = json!({ "dataDir": "/elsewhere", "region": "amer", "enabled": true });
-    let refusals = [
-        ("configure", elsewhere, "invalid_argument"),
-        (
-            "configure",
-            json!({ "dataDir": "/x", "region": "mars", "enabled": true }),
-            "invalid_argument",
-        ),
-        ("call", json!({ "method": "GetChannelBinding", "request": "{}" }), "not_found"),
-        ("call", json!({ "method": "SendTyping", "request": "[" }), "invalid_argument"),
-    ];
-    for (op, body, code) in refusals {
-        let answer = setup.front.store(&format!("teams_chats/{op}"), body).await;
-        assert_eq!(answer["error"]["code"], code, "{op} {answer}");
-    }
-    // What stays in Node.
-    assert_eq!(setup.rpc("GetChannelBinding", json!({})).await, "node");
+    assert!(setup.chats.configure("/elsewhere".as_ref(), Some("amer"), true).is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn accounts_and_the_shared_policy_are_nodes() {
+async fn accounts_and_the_shared_policy_are_not_teams_own() {
     let setup = Setup::ready(IMMEDIATE).await;
     let chat = setup.teams.create_chat(MockChatKind::OneOnOne, None, &[ANN]);
     let about = |id: &str| json!({ "conversationId": id, "messageId": "1", "text": "hi" });
@@ -441,21 +424,27 @@ async fn accounts_and_the_shared_policy_are_nodes() {
         "conversationId": chat, "updateMask": "muted,notifyPolicy", "muted": true,
         "notifyPolicy": { "doNotDisturb": true },
     });
-    let nodes = [
-        ("GetMessagingStatus", json!({ "provider": "MESSAGING_PROVIDER_SLACK" })),
+    let of_slack = [
         ("SearchMessages", json!({ "provider": "MESSAGING_PROVIDER_SLACK", "query": "hi" })),
         ("SearchMessages", json!({ "conversationId": "slack/T1/D1", "query": "hi" })),
         ("ListChatMessages", about("slack/T1/D1")),
         ("SendChatMessage", about("slack/T1/D1")),
         ("EditChatMessage", about("slack/T1/D1")),
         ("DeleteChatMessage", about("slack/T1/D1")),
-        ("UpdateConversation", policy),
     ];
-    for (method, request) in nodes {
-        assert_eq!(setup.rpc(method, request).await, "node", "{method}");
+    for (method, request) in of_slack {
+        // No account is signed in, so no conversation is its own.
+        let expected = match request["provider"] {
+            Value::Null => json!({ "code": "not_found", "message": "conversation not found" }),
+            _ => json!({ "code": "failed_precondition", "message": "Slack is not connected" }),
+        };
+        assert_eq!(setup.rpc(method, request).await, expected, "{method}");
     }
-    // Nothing was done here first.
     assert!(!setup.dir.path().join("messaging").join("teams-chats.json").exists());
+    setup.rpc("UpdateConversation", policy).await;
+    let file = setup.dir.path().join("messaging").join("teams-chats.json");
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    assert_eq!((&saved["muted"], &saved["doNotDisturb"]), (&json!([chat]), &json!(true)));
     let teams = json!({ "provider": "MESSAGING_PROVIDER_TEAMS" });
     assert_eq!(setup.rpc("GetMessagingStatus", teams).await["state"], "MESSAGING_STATE_READY");
 }
@@ -479,10 +468,9 @@ async fn networks_without_chats_here_are_not_answered_by_teams() {
     }
 }
 
-/// A stream made here, without Node: the connection runs for as long as
-/// anybody looks, here or in Node.
+/// The connection runs for as long as anybody looks.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_stream_made_here_follows_the_chats_beside_node() {
+async fn a_stream_follows_the_chats() {
     let setup = Setup::ready(IMMEDIATE).await;
     let teams = &setup.teams;
     let chat = teams.create_chat(MockChatKind::OneOnOne, None, &[ANN]);
@@ -513,14 +501,13 @@ async fn a_stream_made_here_follows_the_chats_beside_node() {
     };
     teams.post_as(ANN, &chat, "<p>one</p>");
     added(&mut watched, "one").await;
-    assert_eq!(setup.events(), Vec::<Value>::new(), "Node has no viewers");
 
-    // Node's viewers come and go beside it.
-    setup.watch(true).await;
+    // Other viewers come and go beside it.
+    setup.watch();
     teams.post_as(ANN, &chat, "<p>two</p>");
     added(&mut watched, "two").await;
     setup.event("two").await;
-    setup.watch(false).await;
+    setup.leave();
     teams.post_as(ANN, &chat, "<p>three</p>");
     added(&mut watched, "three").await;
 

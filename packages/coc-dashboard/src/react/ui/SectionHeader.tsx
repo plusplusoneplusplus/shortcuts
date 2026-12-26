@@ -15,7 +15,7 @@ export interface SectionHeaderProps {
 export function SectionHeader({ title, onRefresh, refreshing, actions, className }: SectionHeaderProps) {
     return (
         <div className={cn('flex items-center justify-between', className)}>
-            <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+            <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">
                 {title}
             </h3>
             <div className="flex items-center gap-2">

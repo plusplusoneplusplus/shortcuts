@@ -39,11 +39,11 @@ const themeEmoji: Record<string, string> = {
 };
 
 export const wsStatusConfig: Record<WsStatus, { color: string; label: string; pulse: boolean }> = {
-    open: { color: 'bg-[#16825d] dark:bg-[#89d185]', label: tr('common.connected'), pulse: false },
+    open: { color: 'bg-success dark:bg-[#89d185]', label: tr('common.connected'), pulse: false },
     connecting: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: tr('layout.connecting'), pulse: true },
     reconnecting: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: tr('layout.reconnecting'), pulse: true },
     closing: { color: 'bg-[#cca700] dark:bg-[#cca700]', label: tr('layout.disconnecting'), pulse: true },
-    closed: { color: 'bg-[#f14c4c] dark:bg-[#f48771]', label: tr('layout.disconnected'), pulse: false },
+    closed: { color: 'bg-danger-bright dark:bg-danger-dark', label: tr('layout.disconnected'), pulse: false },
 };
 
 /**
@@ -89,7 +89,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
     if (variant === 'sidebar') {
         return (
             <div
-                className="flex flex-shrink-0 items-center justify-between gap-1 px-2.5 py-1.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+                className="flex flex-shrink-0 items-center justify-between gap-1 px-2.5 py-1.5 border-t border-line dark:border-line-dark bg-panel dark:bg-panel-dark"
                 data-testid="sidebar-status-actions"
             >
                 <span className="flex items-center gap-1 flex-shrink-0">
@@ -98,7 +98,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                         data-tab="admin"
                         className={
                             `h-7 w-7 inline-flex items-center justify-center rounded touch-target text-base leading-none ` +
-                            (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
+                            (inAdminShell ? 'bg-accent text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                         }
                         aria-label={tr('layout.admin')}
                         title={tr('layout.admin')}
@@ -123,7 +123,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                             type="button"
                             className={
                                 `w-7 h-7 flex items-center justify-center rounded text-base leading-none ` +
-                                (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]')
+                                (inAdminShell ? 'bg-accent text-white' : 'hover:bg-hover dark:hover:bg-raised-dark')
                             }
                             aria-label={tr('layout.admin')}
                             title={tr('layout.admin')}
@@ -155,7 +155,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                     <DevToolsDialog open={devToolsOpen} onClose={() => setDevToolsOpen(false)} />
                 </span>
                 <span
-                    className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[11px] font-medium text-[#656d76] dark:text-[#999] min-w-0"
+                    className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full border border-gh-line dark:border-line-dark bg-white dark:bg-page-dark text-[11px] font-medium text-gh-ink-soft dark:text-ink-dark-faint min-w-0"
                     title={wsTooltip}
                     aria-label={tr('layout.connectionLabel', { label: wsConfig.label })}
                     data-testid="sidebar-ws-status-indicator"
@@ -176,7 +176,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
         <>
             {/* WS status — pill on desktop, bare dot on mobile to save space */}
             <span
-                className="hidden md:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs font-medium text-[#656d76] dark:text-[#999]"
+                className="hidden md:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-gh-line dark:border-line-dark bg-white dark:bg-page-dark text-xs font-medium text-gh-ink-soft dark:text-ink-dark-faint"
                 title={wsTooltip}
                 aria-label={tr('layout.connectionLabel', { label: wsConfig.label })}
                 data-testid="ws-status-indicator"
@@ -206,7 +206,7 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                 data-tab="admin"
                 className={
                     `h-7 w-7 inline-flex items-center justify-center rounded touch-target text-base leading-none ` +
-                    (inAdminShell ? 'bg-[#5b4bdb] text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
+                    (inAdminShell ? 'bg-accent text-white' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                 }
                 aria-label={tr('layout.admin')}
                 title={tr('layout.admin')}

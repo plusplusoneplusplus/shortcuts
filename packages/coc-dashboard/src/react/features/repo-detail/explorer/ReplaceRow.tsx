@@ -32,9 +32,9 @@ export interface ReplaceRowProps {
 }
 
 const FIELD_CLASS = cn(
-    'w-full pl-6 pr-7 py-2.5 lg:py-1.5 text-base lg:text-sm rounded border border-[#e0e0e0] bg-white',
-    'dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]',
-    'focus:outline-none focus:border-[#5b4bdb]',
+    'w-full pl-6 pr-7 py-2.5 lg:py-1.5 text-base lg:text-sm rounded border border-line bg-white',
+    'dark:border-line-dark dark:bg-line-dark dark:text-ink-dark',
+    'focus:outline-none focus:border-accent',
     'disabled:opacity-60 disabled:cursor-not-allowed',
 );
 
@@ -59,8 +59,8 @@ export function ReplaceRow({
                 aria-expanded={expanded}
                 className={cn(
                     'absolute left-2.5 top-[13px] lg:top-[9px] z-10 leading-none text-[10px]',
-                    'bg-transparent border-none p-0 cursor-pointer text-[#848484]',
-                    'hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                    'bg-transparent border-none p-0 cursor-pointer text-ink-faint',
+                    'hover:text-ink dark:hover:text-ink-dark',
                 )}
                 data-testid={`${testIdPrefix}-replace-toggle`}
             >
@@ -92,8 +92,8 @@ export function ReplaceRow({
                                     'absolute right-1 px-1 py-0.5 rounded text-[11px] leading-none font-mono border cursor-pointer transition-colors',
                                     'disabled:opacity-60 disabled:cursor-not-allowed',
                                     replace.preserveCase
-                                        ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
-                                        : 'bg-transparent text-[#848484] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                        ? 'bg-accent text-white border-accent'
+                                        : 'bg-transparent text-ink-faint border-transparent hover:text-ink dark:hover:text-ink-dark',
                                 )}
                                 data-testid={`${testIdPrefix}-preserve-case`}
                             >
@@ -102,7 +102,7 @@ export function ReplaceRow({
                         </div>
                         {disabledReason && (
                             <p
-                                className="mt-0.5 text-[11px] text-[#848484]"
+                                className="mt-0.5 text-[11px] text-ink-faint"
                                 data-testid={`${testIdPrefix}-replace-disabled`}
                             >
                                 {disabledReason}

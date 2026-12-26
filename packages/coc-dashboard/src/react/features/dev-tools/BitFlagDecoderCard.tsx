@@ -264,12 +264,12 @@ export function BitFlagDecoderCard() {
                                     )}
                                 </span>
                                 <span
-                                    className="flex-1 min-w-0 font-mono text-[#1e1e1e] dark:text-[#cccccc] break-all"
+                                    className="flex-1 min-w-0 font-mono text-ink dark:text-ink-dark break-all"
                                     data-testid={`bitflags-row-${entry.name}`}
                                 >
                                     {entry.name}
                                 </span>
-                                <code className="font-mono text-[#656d76] dark:text-[#999]">
+                                <code className="font-mono text-gh-ink-soft dark:text-ink-dark-faint">
                                     {toHexLiteral(truncate(entry.value, width), width)}
                                 </code>
                                 <span className={`${mutedClass} w-10 text-right flex-shrink-0`}>
@@ -386,7 +386,7 @@ function ToolbarButton({
             onClick={onClick}
             disabled={disabled}
             data-testid={testId}
-            className="h-8 px-2 rounded text-xs border border-[#d0d7de] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] hover:text-[#5b4bdb] hover:border-[#5b4bdb] disabled:opacity-40 disabled:hover:text-[#656d76] disabled:hover:border-[#d0d7de]"
+            className="h-8 px-2 rounded text-xs border border-gh-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint hover:text-accent hover:border-accent disabled:opacity-40 disabled:hover:text-gh-ink-soft disabled:hover:border-gh-line"
         >
             {label}
         </button>

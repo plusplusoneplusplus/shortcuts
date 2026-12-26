@@ -4,11 +4,21 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
+use coc_server::chat_database::ChatDatabase;
+use coc_server::peer_links::PeerLinks;
+use coc_server::remote_servers::RemoteServers;
+use coc_server::workspace_directory::Directory;
 use http_body_util::Full;
 use hyper::{Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde_json::json;
 use tokio::net::TcpListener;
+
+/// The remote servers of these chats, and no way to them.
+pub fn remotes(chats: &ChatDatabase) -> Directory {
+    let servers = RemoteServers::new(chats.clone(), Default::default());
+    Directory::new(servers, PeerLinks::default(), Default::default())
+}
 
 /// A CoC on a local port with this identity, which a test can change.
 pub struct Remote {

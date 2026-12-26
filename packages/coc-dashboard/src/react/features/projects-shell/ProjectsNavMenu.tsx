@@ -24,7 +24,7 @@ export function NavMenuButton({ menu }: { menu: ProjectsNavMenu }) {
     return (
         <button type="button" aria-label={tr('projects.openProjectsMenu')} aria-expanded={menu.open} data-testid="projects-menu-btn"
             onClick={event => menu.onOpen(event.currentTarget)}
-            className="flex h-10 w-10 flex-none items-center justify-center rounded-md text-[18px] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]">
+            className="flex h-10 w-10 flex-none items-center justify-center rounded-md text-[18px] hover:bg-hover dark:hover:bg-hover-dark">
             <span aria-hidden="true">☰</span>
             {menu.inboxCount > 0 && <span className="sr-only">{tr('projects.inboxCountInInbox', { inboxCount: menu.inboxCount })}</span>}
         </button>

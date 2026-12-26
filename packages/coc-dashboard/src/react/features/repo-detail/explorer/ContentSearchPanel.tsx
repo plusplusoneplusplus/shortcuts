@@ -508,7 +508,7 @@ export function ContentSearchPanel({
             </ReplaceRow>
             {replaceNotice && (
                 <p
-                    className="px-2 py-1 text-[11px] text-[#848484]"
+                    className="px-2 py-1 text-[11px] text-ink-faint"
                     data-testid="content-search-replace-status"
                     role="status"
                 >
@@ -523,14 +523,14 @@ export function ContentSearchPanel({
             />
 
             {state.status === 'idle' && (
-                <p className="px-2 py-2 text-xs text-[#848484]" data-testid="content-search-idle">
+                <p className="px-2 py-2 text-xs text-ink-faint" data-testid="content-search-idle">
                     {tr('repoDetail.searchTheTextOfEveryNon')}
                 </p>
             )}
 
             {state.status === 'loading' && (
                 <div
-                    className="flex items-center gap-2 px-2 py-2 text-xs text-[#848484]"
+                    className="flex items-center gap-2 px-2 py-2 text-xs text-ink-faint"
                     data-testid="content-search-loading"
                 >
                     <Spinner size="sm" />{' '}{tr('repoDetail.searching')}
@@ -539,7 +539,7 @@ export function ContentSearchPanel({
 
             {state.status === 'error' && (
                 <div
-                    className="px-2 py-2 text-xs text-[#d32f2f] dark:text-[#f48771]"
+                    className="px-2 py-2 text-xs text-danger dark:text-danger-dark"
                     data-testid={SEARCH_ERROR_TESTIDS[state.errorKind ?? 'request']}
                 >
                     {state.error}
@@ -547,7 +547,7 @@ export function ContentSearchPanel({
             )}
 
             {state.status === 'empty' && (
-                <p className="px-2 py-2 text-xs text-[#848484]" data-testid="content-search-empty">
+                <p className="px-2 py-2 text-xs text-ink-faint" data-testid="content-search-empty">
                     {tr('repoDetail.noResultsForQuery', { query: state.query })}
                 </p>
             )}
@@ -555,7 +555,7 @@ export function ContentSearchPanel({
             {state.status === 'success' && (
                 <>
                     <div
-                        className="px-2 py-1.5 text-[11px] text-[#6b7280] dark:text-[#9ca3af] border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                        className="px-2 py-1.5 text-[11px] text-[#6b7280] dark:text-[#9ca3af] border-b border-line dark:border-line-dark"
                         data-testid="content-search-summary"
                     >
                         <Tr k="repoDetail.countMatchesInFileCountValue" vars={{ count: state.matches.length, fileCount, value: fileCount === 1 ? tr('repoDetail.file') : tr('repoDetail.files') }} tags={{ b: <strong className="font-semibold text-[#374151] dark:text-[#d1d5db]" /> }} />
@@ -565,7 +565,7 @@ export function ContentSearchPanel({
                                 <button
                                     type="button"
                                     onClick={onRestoreDismissed}
-                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                                    className="text-accent dark:text-accent-dark hover:underline bg-transparent border-none p-0 cursor-pointer"
                                     data-testid="content-search-dismissed-count"
                                 >
                                     {tr('repoDetail.dismissedCountDismissed', { dismissedCount })}

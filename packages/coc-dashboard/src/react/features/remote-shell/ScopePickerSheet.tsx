@@ -42,7 +42,7 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
         <>
             <BottomSheet isOpen={open} onClose={onClose} title={tr('layout.workspaces')} height={80}>
                 <div data-testid="scope-picker-sheet" className="px-2 pb-4">
-                    <div className="flex items-center gap-1.5 px-2 py-2 mx-1 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526]">
+                    <div className="flex items-center gap-1.5 px-2 py-2 mx-1 rounded-md border border-gh-line dark:border-line-dark bg-gh-panel dark:bg-panel-dark">
                         <ScopeSearchIcon />
                         <input
                             data-testid="scope-picker-search"
@@ -50,7 +50,7 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
                             onChange={e => setQuery(e.target.value)}
                             placeholder={tr('layout.searchWorkspacesAndProjects')}
                             aria-label={tr('layout.searchWorkspacesAndProjects')}
-                            className="min-w-0 flex-1 bg-transparent outline-none text-[13px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
+                            className="min-w-0 flex-1 bg-transparent outline-none text-[13px] text-gh-ink dark:text-ink-dark placeholder:text-ink-faint"
                         />
                     </div>
 
@@ -87,7 +87,7 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
                                                 e.stopPropagation();
                                                 openRepoMenu(row.soleClone!, e.currentTarget);
                                             }}
-                                            className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-[#848484] dark:text-[#777]"
+                                            className="flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded text-ink-faint dark:text-[#777]"
                                         >
                                             <KebabGlyph />
                                         </button>
@@ -99,14 +99,14 @@ export function ScopePickerSheet({ open, onClose, repos, repo }: ScopePickerShee
                         <PickerEmpty>{tr('layout.noRemotesFound')}</PickerEmpty>
                     )}
 
-                    <div className="mt-2 pt-2 border-t border-[#eaeef2] dark:border-[#3c3c3c]">
-                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">{tr('layout.addRepository')}</div>
+                    <div className="mt-2 pt-2 border-t border-[#eaeef2] dark:border-line-dark">
+                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-ink-faint dark:text-[#777]">{tr('layout.addRepository')}</div>
                         {footerActions.map(action => (
                             <button
                                 key={action.key}
                                 data-testid={action.testId}
                                 role="menuitem"
-                                className="w-full flex items-center gap-2 text-left px-2 min-h-[44px] rounded-md text-[13px] text-[#1e1e1e] dark:text-[#cccccc]"
+                                className="w-full flex items-center gap-2 text-left px-2 min-h-[44px] rounded-md text-[13px] text-ink dark:text-ink-dark"
                                 onClick={action.onClick}
                             >
                                 <FooterActionIcon icon={action.icon} />

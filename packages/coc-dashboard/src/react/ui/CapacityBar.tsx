@@ -19,11 +19,11 @@ export function CapacityBar({ charCount, charLimit, className = '' }: CapacityBa
     const textColor =
         percent > 95 ? 'text-red-600 dark:text-red-400' :
         percent > 80 ? 'text-yellow-600 dark:text-yellow-400' :
-        'text-[#848484]';
+        'text-ink-faint';
 
     return (
         <div className={`flex items-center gap-2 ${className}`} data-testid="capacity-bar">
-            <div className="flex-1 h-1.5 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded-full overflow-hidden">
+            <div className="flex-1 h-1.5 bg-line dark:bg-line-dark rounded-full overflow-hidden">
                 <div
                     className={`h-full rounded-full transition-all ${barColor}`}
                     style={{ width: `${percent}%` }}

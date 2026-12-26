@@ -18,9 +18,10 @@ FrontServerBrowser.prototype.follow = function (...args) {
     return follow.apply(this, args);
 };
 
-const { attachConnectionHandler } = ProcessWebSocketServer.prototype;
-ProcessWebSocketServer.prototype.attachConnectionHandler = function () {
-    attachConnectionHandler.call(this);
+// The server listens for Git changes on it once, while it starts.
+const { onGitChanged } = ProcessWebSocketServer.prototype;
+ProcessWebSocketServer.prototype.onGitChanged = function (listener) {
+    onGitChanged.call(this, listener);
     const server = http.createServer(async (req, res) => {
         let body = '';
         for await (const chunk of req) {body += chunk;}

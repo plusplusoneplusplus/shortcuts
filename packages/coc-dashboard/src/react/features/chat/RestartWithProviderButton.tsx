@@ -139,7 +139,7 @@ export function RestartWithProviderButton({
         restartWithAuto && !isSwitch && provider === currentProvider
             ? tr('chat.restartWithAuto')
             : verb(getProviderLabel(provider));
-    const segment = 'px-2.5 py-1 text-[12px] font-medium leading-none text-white bg-[#4a3bcc] hover:bg-[#6a5ce0] disabled:opacity-50 disabled:cursor-not-allowed';
+    const segment = 'px-2.5 py-1 text-[12px] font-medium leading-none text-white bg-accent-strong hover:bg-[#6a5ce0] disabled:opacity-50 disabled:cursor-not-allowed';
 
     return (
         <div ref={rootRef} className={cn('relative inline-flex', className)} data-testid="restart-with-provider">
@@ -167,7 +167,7 @@ export function RestartWithProviderButton({
             {menuOpen && (
                 <div
                     role="menu"
-                    className="absolute left-0 top-full mt-1 z-30 min-w-[220px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-lg py-1"
+                    className="absolute left-0 top-full mt-1 z-30 min-w-[220px] rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark shadow-lg py-1"
                     data-testid="restart-with-provider-menu"
                 >
                     {options.map(option => {
@@ -182,14 +182,14 @@ export function RestartWithProviderButton({
                                 role="menuitem"
                                 disabled={option.disabled}
                                 onClick={() => choose(option.provider)}
-                                className="w-full text-left px-3 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.05] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="w-full text-left px-3 py-1.5 text-[12px] text-ink dark:text-ink-dark hover:bg-black/[0.05] dark:hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
                                 data-testid={`restart-with-provider-option-${option.provider}`}
                             >
                                 <div>
                                     {restartLabel(option.provider)}{option.isCurrent ? ` ${tr('chat.same')}` : ''}
-                                    {option.provider === defaultProvider && <span className="ml-1 text-[#848484]">{tr('chat.suggested')}</span>}
+                                    {option.provider === defaultProvider && <span className="ml-1 text-ink-faint">{tr('chat.suggested')}</span>}
                                 </div>
-                                {quotaText && <div className="text-[11px] text-[#848484]">{quotaText}</div>}
+                                {quotaText && <div className="text-[11px] text-ink-faint">{quotaText}</div>}
                             </button>
                         );
                     })}

@@ -2,12 +2,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { deleteStorageFiles, deleteStorageFilesIfPresent, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../messaging/teams-channel-binding';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';
 import { getErrorMessage, listRepoFiles } from './snapshot-fs';
 
 /** Per-repo ledger file from before the ledger moved to SQLite. Wipe still clears a leftover one. */
 const DELEGATED_JOBS_FILE = 'delegated-jobs.json';
+/** Which chat each Teams channel thread belongs to; `coc-server` keeps it. */
+const TEAMS_CHANNEL_BINDINGS_FILE = 'teams-channel-bindings.json';
 /** Journals of the removed polling delegation between servers. */
 const REMOTE_DELEGATION_FILES = ['remote-delegation-requests.json', 'remote-delegation-admissions.json'];
 

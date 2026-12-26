@@ -23,7 +23,7 @@ const MAX_REPLIES: usize = 5_000;
 const MAX_MESSAGES: usize = 10_000;
 const MAX_SEEN: usize = 1_000;
 
-/// What Node says when a poll asks: the settings, and the threads it has.
+/// What the reader says when a poll asks: the settings, and the threads it has.
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Threads {
@@ -33,13 +33,13 @@ pub struct Threads {
     pub roots: Vec<String>,
 }
 
-/// Node's side of a poll.
-pub trait Node {
-    /// Hands over the posts found; answers what Node has now.
+/// Where a poll learns what to read.
+pub trait Source {
+    /// Hands over the posts found; answers what to read now.
     async fn threads(&self, found: &[Message]) -> Result<Threads, Failure>;
 }
 
-/// Whether a new message is handed to Node, and why not.
+/// Whether a new message is handed over, and why not.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Verdict {
     New { replay: bool, selection: bool },
@@ -64,7 +64,7 @@ impl Verdict {
     }
 }
 
-/// Whose a reply is, as far as Node's thread records say.
+/// Whose a reply is, as far as the records say.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Known {
@@ -88,7 +88,7 @@ pub struct Reader {
     discovered: Vec<String>,
     /// Threads in `discovered` whose replies were never read.
     unread: HashSet<String>,
-    /// Posts Node was told about.
+    /// Posts the source was told about.
     told: HashSet<String>,
     seen: VecDeque<String>,
     /// Only what is written after this is new.
@@ -131,17 +131,17 @@ impl Reader {
         graph.page((&self.team, &self.channel), None, next, top).await
     }
 
-    /// Tells Node about posts it has not heard of.
+    /// Tells the source about posts it has not heard of.
     async fn tell(
         &mut self,
-        node: &impl Node,
+        source: &impl Source,
         posts: &[Message],
         threads: &mut Threads,
     ) -> Result<(), Failure> {
         let new = posts.iter().filter(|post| !self.told.contains(&post.message_id));
         let new: Vec<Message> = new.cloned().collect();
         if !new.is_empty() {
-            *threads = node.threads(&new).await?;
+            *threads = source.threads(&new).await?;
             self.told.extend(new.into_iter().map(|post| post.message_id));
         }
         Ok(())
@@ -151,7 +151,7 @@ impl Reader {
     pub async fn read(
         &mut self,
         graph: &Graph,
-        node: &impl Node,
+        source: &impl Source,
         threads: &mut Threads,
         hints: &Hints,
     ) -> Result<Vec<Message>, Failure> {
@@ -178,7 +178,7 @@ impl Reader {
             self.told.clear();
             return Ok(posts);
         }
-        self.tell(node, &posts, threads).await?;
+        self.tell(source, &posts, threads).await?;
         let mut messages = posts.clone();
         let mut following = next.clone();
         if !targeted {
@@ -190,7 +190,7 @@ impl Reader {
                 following = page.next_link;
                 let mut older = page.messages;
                 older.iter_mut().for_each(|post| post.initialization_replay = true);
-                self.tell(node, &older, threads).await?;
+                self.tell(source, &older, threads).await?;
                 for post in &older {
                     let id = &post.message_id;
                     if !self.discovered.contains(id) && !threads.roots.contains(id) {

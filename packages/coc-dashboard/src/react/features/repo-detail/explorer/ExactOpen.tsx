@@ -200,7 +200,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
             <div
                 className={cn(
                     'mt-[10vh] w-[90vw] max-w-[600px] h-fit max-h-[60vh] flex flex-col',
-                    'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
+                    'bg-white dark:bg-panel-dark border border-line dark:border-line-dark',
                     'rounded-md shadow-xl overflow-hidden',
                 )}
                 onClick={e => e.stopPropagation()}
@@ -208,11 +208,11 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
             >
                 {/* Header label */}
                 <div className="px-3 pt-2 pb-0">
-                    <span className="text-[10px] text-[#848484] uppercase tracking-wide">{tr('repoDetail.openFileExactMatch')}</span>
+                    <span className="text-[10px] text-ink-faint uppercase tracking-wide">{tr('repoDetail.openFileExactMatch')}</span>
                 </div>
 
                 {/* Search input */}
-                <div className="flex items-center px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center px-3 py-2 border-b border-line dark:border-line-dark">
                     <span className="text-[#999] dark:text-[#888] mr-2 text-sm">🎯</span>
                     <input
                         ref={inputRef}
@@ -222,7 +222,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                         onKeyDown={handleKeyDown}
                         placeholder={tr('repoDetail.typeExactFilename')}
                         className={cn(
-                            'flex-1 bg-transparent text-sm text-[#1e1e1e] dark:text-[#cccccc]',
+                            'flex-1 bg-transparent text-sm text-ink dark:text-ink-dark',
                             'outline-none border-none placeholder-[#999] dark:placeholder-[#888]',
                         )}
                         data-testid="exact-open-input"
@@ -242,7 +242,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                         </span>
                     )}
                     {isTrustedPath && results.length > 0 && (
-                        <span className="text-[10px] text-[#5b4bdb] ml-2" data-testid="exact-open-trusted-badge">
+                        <span className="text-[10px] text-accent ml-2" data-testid="exact-open-trusted-badge">
                             {tr('repoDetail.trustedFile')}
                         </span>
                     )}
@@ -255,11 +255,11 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                     data-testid="exact-open-results"
                 >
                     {loading ? (
-                        <div className="flex items-center justify-center py-4 text-sm text-[#848484]">
+                        <div className="flex items-center justify-center py-4 text-sm text-ink-faint">
                             {tr('repoDetail.loadingFiles')}
                         </div>
                     ) : results.length === 0 ? (
-                        <div className="flex items-center justify-center py-4 text-sm text-[#848484]" data-testid="exact-open-no-results">
+                        <div className="flex items-center justify-center py-4 text-sm text-ink-faint" data-testid="exact-open-no-results">
                             {isAbsolutePath(query.trim()) ? tr('repoDetail.fileNotFoundOrOutsideTrusted') : tr('repoDetail.noExactMatch')}
                         </div>
                     ) : (
@@ -273,8 +273,8 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                                     className={cn(
                                         'flex items-center px-3 py-1.5 cursor-pointer text-sm',
                                         idx === highlightIndex
-                                            ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/20'
-                                            : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]',
+                                            ? 'bg-accent/10 dark:bg-accent/20'
+                                            : 'hover:bg-[#f5f5f5] dark:hover:bg-hover-dark',
                                     )}
                                     onClick={() => handleSelect(filePath)}
                                     onMouseEnter={() => setHighlightIndex(idx)}
@@ -284,17 +284,17 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                                     <span className={cn(
                                         'font-medium truncate',
                                         isExact
-                                            ? 'text-[#5b4bdb] dark:text-[#8577f5]'
-                                            : 'text-[#1e1e1e] dark:text-[#cccccc]',
+                                            ? 'text-accent dark:text-accent-dark'
+                                            : 'text-ink dark:text-ink-dark',
                                     )}>
                                         {fileName(filePath)}
                                     </span>
                                     {isTrustedPath ? (
-                                        <span className="ml-2 text-xs text-[#848484] truncate flex-shrink-0">
+                                        <span className="ml-2 text-xs text-ink-faint truncate flex-shrink-0">
                                             {filePath}
                                         </span>
                                     ) : dirName(filePath) ? (
-                                        <span className="ml-2 text-xs text-[#848484] truncate flex-shrink-0">
+                                        <span className="ml-2 text-xs text-ink-faint truncate flex-shrink-0">
                                             {dirName(filePath)}
                                         </span>
                                     ) : null}
@@ -305,7 +305,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                 </div>
 
                 {/* Footer hint */}
-                <div className="flex items-center justify-between px-3 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-[10px] text-[#848484]">
+                <div className="flex items-center justify-between px-3 py-1 border-t border-line dark:border-line-dark text-[10px] text-ink-faint">
                     <span>{tr('repoDetail.navigateOpenEscClose')}</span>
                     {results.length > 0 && <span>{tr('repoDetail.countResults', { count: results.length })}</span>}
                 </div>

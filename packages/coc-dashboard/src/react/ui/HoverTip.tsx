@@ -98,11 +98,11 @@ export function HoverTip({ hover, heading, lines = [], ...rest }: HoverTipProps)
             style={{ position: 'fixed', top: position.top, left: position.left }}
             className={cn(
                 'z-[10004] pointer-events-none max-w-[280px] rounded-md px-2.5 py-1.5 shadow-lg',
-                'border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526]',
-                'text-[11.5px] leading-snug text-[#5a5a5a] dark:text-[#a0a0a0]',
+                'border border-line dark:border-line-dark bg-white dark:bg-panel-dark',
+                'text-[11.5px] leading-snug text-[#5a5a5a] dark:text-ink-dark-soft',
             )}
         >
-            <div className="font-semibold text-[12px] text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="hover-tip-heading">{heading}</div>
+            <div className="font-semibold text-[12px] text-ink dark:text-[#e0e0e0]" data-testid="hover-tip-heading">{heading}</div>
             {shown.map((line, i) => (
                 <div key={i} className="mt-0.5 break-words" data-testid="hover-tip-line">{line}</div>
             ))}

@@ -110,7 +110,7 @@ export function SandboxCloseConfirmDialog({ check, onConfirm, onCancel }: {
                         <p>{tr('projects.thisStaysOnlyOnTheSandboxs')}</p>
                     </div>
                 )}
-                <p className="text-[#616161] dark:text-[#a0a0a0]">{tr('projects.theThreadIsResolvedAndThe')}</p>
+                <p className="text-ink-soft dark:text-ink-dark-soft">{tr('projects.theThreadIsResolvedAndThe')}</p>
             </div>
         </Dialog>
     );

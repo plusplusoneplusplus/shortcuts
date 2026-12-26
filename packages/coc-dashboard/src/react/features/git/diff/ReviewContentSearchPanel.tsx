@@ -15,7 +15,7 @@ export interface ReviewContentSearchPanelProps {
     inputRef?: RefObject<HTMLInputElement>;
 }
 
-const FIELD_CLASS = 'w-full min-w-0 rounded border border-[#e0e0e0] bg-white px-2 py-1 dark:border-[#3c3c3c] dark:bg-[#3c3c3c]';
+const FIELD_CLASS = 'w-full min-w-0 rounded border border-line bg-white px-2 py-1 dark:border-line-dark dark:bg-line-dark';
 
 /** Limit only the displayed context, never the searchable contents or match count. */
 function MatchSnippet({ match }: { match: ReviewContentMatch }) {
@@ -91,7 +91,7 @@ export function ReviewContentSearchPanel({ controller, onOpenMatch, inputRef }: 
     }, [active]);
 
     return (
-        <section ref={sectionRef} aria-label={tr('git.reviewContentSearch')} className="flex min-h-0 flex-1 flex-col text-xs text-[#1e1e1e] dark:text-[#cccccc]">
+        <section ref={sectionRef} aria-label={tr('git.reviewContentSearch')} className="flex min-h-0 flex-1 flex-col text-xs text-ink dark:text-ink-dark">
             <SearchBar
                 value={query}
                 onChange={setQuery}
@@ -133,9 +133,9 @@ export function ReviewContentSearchPanel({ controller, onOpenMatch, inputRef }: 
             ) : !query && <p className="px-2 py-1">{tr('git.searchTheOldAndNewContents')}</p>}
             <div className="min-h-0 flex-1 overflow-auto">
                 {valid && matched.map(entry => (
-                    <details key={entry.file.id} open className="border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                    <details key={entry.file.id} open className="border-t border-line dark:border-line-dark">
                         <summary className="cursor-pointer break-all px-2 py-1 font-medium">
-                            {entry.file.path} ({entry.matches.length}){entry.file.label && <span className="text-[#848484]"> · {entry.file.label}</span>}
+                            {entry.file.path} ({entry.matches.length}){entry.file.label && <span className="text-ink-faint"> · {entry.file.label}</span>}
                         </summary>
                         {entry.matches.map((match, index) => (
                             <button
@@ -144,10 +144,10 @@ export function ReviewContentSearchPanel({ controller, onOpenMatch, inputRef }: 
                                 onClick={() => activate(entry.file, match)}
                                 aria-current={active === matchKey(entry.file, match) ? 'true' : undefined}
                                 aria-label={tr('git.pathSideLineLineColumnStartColumn', { path: entry.file.path, side: match.side.toUpperCase(), line: match.line, startColumn: match.startColumn })}
-                                className="flex w-full items-baseline gap-2 overflow-hidden px-2 py-1 text-left hover:bg-[#e8e8e8] focus:bg-[#e8e8e8] dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]"
+                                className="flex w-full items-baseline gap-2 overflow-hidden px-2 py-1 text-left hover:bg-hover focus:bg-hover dark:hover:bg-[#37373d] dark:focus:bg-[#37373d]"
                             >
                                 <span className="shrink-0 rounded border px-1 text-[10px]">{match.side.toUpperCase()}</span>
-                                <span className="shrink-0 text-[#848484]">{match.line}</span>
+                                <span className="shrink-0 text-ink-faint">{match.line}</span>
                                 <MatchSnippet match={match} />
                             </button>
                         ))}

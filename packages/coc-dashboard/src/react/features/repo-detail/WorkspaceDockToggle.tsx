@@ -326,10 +326,10 @@ export function WorkspaceDockToggle({ workspaceId }: { workspaceId: string }) {
             aria-keyshortcuts={mac ? 'Meta+\\' : 'Control+\\'}
             title={mac ? tr('repoDetail.labelShowsHidesRightPanel', { label }) : tr('repoDetail.labelCtrlShowsHidesRightPanel', { label })}
             className={cn(
-                'inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]',
+                'inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
                 isOpen
-                    ? 'border-[#5b4bdb]/40 bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#8577f5]/20 dark:text-[#79c0ff]'
-                    : 'border-[#d0d7de] bg-white text-[#656d76] hover:bg-[#f6f8fa] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#999] dark:hover:bg-[#2a2a2a]',
+                    ? 'border-accent/40 bg-accent-tint text-accent dark:bg-accent-dark/20 dark:text-[#79c0ff]'
+                    : 'border-gh-line bg-white text-gh-ink-soft hover:bg-gh-panel dark:border-line-dark dark:bg-page-dark dark:text-ink-dark-faint dark:hover:bg-hover-dark-soft',
             )}
         >
             {!isOpen ? <DockToggleIcon /> : (

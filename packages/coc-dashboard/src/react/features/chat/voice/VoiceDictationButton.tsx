@@ -76,10 +76,10 @@ export function VoiceDictationButton({ onTranscript, onPartial, getContext, getC
             disabled={(disabled && !recording) || transcribing}
             onClick={toggle}
             className={cn(
-                'ctool shrink-0 inline-flex items-center justify-center gap-1 h-[22px] min-w-[22px] rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors',
+                'ctool shrink-0 inline-flex items-center justify-center gap-1 h-[22px] min-w-[22px] rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors',
                 recording
-                    ? 'text-[#5b4bdb] bg-[#e5f0fb] hover:bg-[#d6e8f8] dark:text-[#4fb3ff] dark:bg-[#0e3a5c] dark:hover:bg-[#124a75]'
-                    : 'text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                    ? 'text-accent bg-[#e5f0fb] hover:bg-[#d6e8f8] dark:text-[#4fb3ff] dark:bg-[#0e3a5c] dark:hover:bg-[#124a75]'
+                    : 'text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark hover:text-ink dark:hover:text-ink-dark',
                 className,
             )}
             data-testid={`${testIdPrefix}-voice-btn`}

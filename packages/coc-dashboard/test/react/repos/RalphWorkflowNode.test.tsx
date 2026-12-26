@@ -53,7 +53,7 @@ describe('RalphWorkflowNode — selected', () => {
         render(<RalphWorkflowNode iteration={1} record={record} section={section} isSelected />);
         const node = screen.getByTestId('ralph-workflow-node-1');
         expect(node.getAttribute('aria-current')).toBe('true');
-        expect(node.className).toContain('border-[#5b4bdb]');
+        expect(node.className).toContain('border-accent');
     });
 
     it('is not marked when not selected', () => {

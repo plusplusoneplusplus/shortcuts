@@ -282,7 +282,7 @@ export function RepoGroupGitTab({
 
     if (members === undefined) {
         return (
-            <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-git-loading">
+            <div className="text-xs text-ink-faint px-3 py-2" data-testid="repo-group-git-loading">
                 {tr('repos.loadingMemberRepos')}
             </div>
         );
@@ -357,7 +357,7 @@ export function RepoGroupGitTab({
                     // The link names a repo this group cannot show. Keep the group open and the picker usable rather
                     // than silently resolving the commit against some other member's history.
                     <div
-                        className="text-xs text-[#848484] px-3 py-2"
+                        className="text-xs text-ink-faint px-3 py-2"
                         data-testid="repo-group-git-unavailable-member"
                         data-requested-member={unavailableMemberId}
                     >
@@ -366,7 +366,7 @@ export function RepoGroupGitTab({
                         </p>
                     </div>
                 ) : (
-                    <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-git-empty">
+                    <div className="text-xs text-ink-faint px-3 py-2" data-testid="repo-group-git-empty">
                         <p>{tr('repos.thisProjectHasNoUsableMember')}</p>
                     </div>
                 )}

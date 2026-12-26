@@ -57,7 +57,7 @@ function FileBannerDetails({ details }: { details: string }) {
         <>
             <button
                 type="button"
-                className="shrink-0 cursor-help select-none rounded text-[10px] leading-none text-[#8b949e] hover:text-[#57606a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-[#6e7681] dark:hover:text-[#8b949e]"
+                className="shrink-0 cursor-help select-none rounded text-[10px] leading-none text-[#8b949e] hover:text-gh-ink-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 dark:text-[#6e7681] dark:hover:text-gh-ink-dark-soft"
                 aria-label={tr('git.showGitFileDetails')}
                 aria-describedby={position ? tooltipId : undefined}
                 data-testid="diff-file-banner-details"
@@ -72,7 +72,7 @@ function FileBannerDetails({ details }: { details: string }) {
                 <div
                     id={tooltipId}
                     role="tooltip"
-                    className="pointer-events-none fixed z-[1000] max-w-[min(360px,calc(100vw-16px))] whitespace-pre-line rounded border border-[#d0d7de] bg-white px-2.5 py-2 font-mono text-[11px] leading-4 text-[#24292f] shadow-lg dark:border-[#30363d] dark:bg-[#161b22] dark:text-[#c9d1d9]"
+                    className="pointer-events-none fixed z-[1000] max-w-[min(360px,calc(100vw-16px))] whitespace-pre-line rounded border border-gh-line bg-white px-2.5 py-2 font-mono text-[11px] leading-4 text-[#24292f] shadow-lg dark:border-[#30363d] dark:bg-[#161b22] dark:text-[#c9d1d9]"
                     style={{
                         left: position.left,
                         top: position.top,
@@ -104,10 +104,10 @@ export function FileBannerRow({ banner, pinned = false, files = [], onSelectFile
                 aria-hidden="true"
                 data-testid="diff-file-banner-accent"
             />
-            <span className="shrink-0 text-base leading-none text-[#57606a] dark:text-[#8b949e]" aria-hidden="true">▤</span>
+            <span className="shrink-0 text-base leading-none text-gh-ink-strong dark:text-gh-ink-dark-soft" aria-hidden="true">▤</span>
             <DiffFilePicker key={banner.path} filePath={banner.path} files={files} onSelect={onSelectFile}
                 className="min-w-0 leading-tight" title={banner.path} data-testid="diff-file-banner-path">
-                {dir && <span className="block truncate text-[10px] text-[#6e7781] dark:text-[#8b949e]">{dir}</span>}
+                {dir && <span className="block truncate text-[10px] text-[#6e7781] dark:text-gh-ink-dark-soft">{dir}</span>}
                 <span className="block truncate text-xs font-semibold">{base}</span>
             </DiffFilePicker>
             <span
@@ -119,7 +119,7 @@ export function FileBannerRow({ banner, pinned = false, files = [], onSelectFile
             {banner.oldPath && (
                 // Hidden on narrow widths — the current path is the important part.
                 <span
-                    className="hidden min-w-0 truncate text-[10px] text-[#57606a] sm:inline dark:text-[#8b949e]"
+                    className="hidden min-w-0 truncate text-[10px] text-gh-ink-strong sm:inline dark:text-gh-ink-dark-soft"
                     title={banner.oldPath}
                     data-testid="diff-file-banner-oldpath"
                 >
@@ -127,7 +127,7 @@ export function FileBannerRow({ banner, pinned = false, files = [], onSelectFile
                 </span>
             )}
             {banner.binary && (
-                <span className="shrink-0 text-[10px] text-[#57606a] dark:text-[#8b949e]" data-testid="diff-file-banner-binary">
+                <span className="shrink-0 text-[10px] text-gh-ink-strong dark:text-gh-ink-dark-soft" data-testid="diff-file-banner-binary">
                     {tr('git.binary')}
                 </span>
             )}

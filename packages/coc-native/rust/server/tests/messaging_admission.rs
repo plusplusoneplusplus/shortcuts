@@ -1,13 +1,15 @@
 //! What somebody asks for in a chat app, queued by this process
-//! (`messaging_admission`): each rule of Node's `admit`, with a made-up Node
-//! that keeps the queue. And the bridges use it once `chat_delivery` is here.
-
-mod common;
+//! (`messaging_admission`), with a made-up Node that keeps the queue. And the
+//! bridges use it.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::queue::Queue;
+use crate::common::remote::remotes;
+use crate::common::{node_answering, Answers, Front, NodeAnswer, Seen};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{
@@ -26,9 +28,6 @@ use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::whatsapp_answers::requests::{ChatRequest, NotAdded};
-use common::phone::{connection, inbound, Phone};
-use common::queue::Queue;
-use common::{node_answering, Answers, Front, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
 const NOW: &str = "2100-01-01T00:00:00.000Z";
@@ -56,56 +55,34 @@ struct Setup {
     _data: tempfile::TempDir,
 }
 
-/// Node's queue: it puts what it is given in the queue here.
 fn queue_answers(queue: &Queue, taking: &Arc<Mutex<Taking>>, data: &Path) -> Answers {
     let (add_queue, taking) = (queue.clone(), Arc::clone(taking));
     let file = data.join("processes.db");
-    let add = NodeAnswer::reply(move |body| {
-        let body: Value = serde_json::from_str(body).unwrap();
-        let task: Value = serde_json::from_str(body["task"].as_str().unwrap()).unwrap();
-        let taking = *taking.lock().unwrap();
-        if matches!(taking, Taking::Yes | Taking::Fails(true)) {
-            add_queue.change_now("enqueue", json!([task]));
-        }
-        match taking {
-            Taking::Yes => json!({ "result": { "id": task["id"] } }),
-            Taking::Refuses => json!({ "result": { "refused": "Queue is full" } }),
+    queue.answers(move |task| {
+        let full = json!({ "result": { "refused": "Queue is full" } });
+        match *taking.lock().unwrap() {
+            Taking::Yes => None,
+            Taking::Refuses => Some(full),
             Taking::RefusesChanged => {
                 let database = Database::open(&file, false).unwrap();
-                let chat = body["task"].as_str().map(|task| Js::parse(task).unwrap()).unwrap();
-                let id = chat.prop("processId").js_string();
-                let head = get_process_head_json(&database, &id, true).unwrap().unwrap();
+                let id = task["processId"].as_str().unwrap();
+                let head = get_process_head_json(&database, id, true).unwrap().unwrap();
                 let mut metadata = Js::parse(&head).unwrap().prop("metadata");
                 let mut control = metadata.prop("botControl");
                 control.set("externalThreadUrl", Js::str("https://web.whatsapp.com/x"));
                 metadata.set("botControl", control);
                 let updates = Js::obj(vec![("metadata", metadata)]).to_json();
-                update_process_json(&database, &id, &updates, &["metadata".into()]).unwrap();
-                json!({ "result": { "refused": "Queue is full" } })
+                update_process_json(&database, id, &updates, &["metadata".into()]).unwrap();
+                Some(full)
             }
-            Taking::Fails(_) => json!({ "error": { "code": "internal", "message": "gone" } }),
+            Taking::Fails(added) => {
+                if added {
+                    add_queue.change_now("enqueue", json!([task]));
+                }
+                Some(json!({ "error": { "code": "internal", "message": "gone" } }))
+            }
         }
-        .to_string()
-    });
-    let change_queue = queue.clone();
-    let change = NodeAnswer::reply(move |body| {
-        let body: Value = serde_json::from_str(body).unwrap();
-        assert_eq!((&body["queue"], &body["op"]), (&json!(1), &json!("enqueue")));
-        let args: Value = serde_json::from_str(body["args"].as_str().unwrap()).unwrap();
-        change_queue.change_now("enqueue", args);
-        json!({ "result": { "results": [true] } }).to_string()
-    });
-    let settings = json!({
-        "autoRouting": false, "defaultProvider": "copilot", "browser": false, "tiers": null, "models": null,
-    });
-    Answers::from([
-        ("queue-add", add),
-        ("queue-change", change),
-        ("queue-context", json!({ "queue": 1 }).into()),
-        ("queue-new-chat", settings.into()),
-        // Asked only for a sandbox or a workspace with no folder.
-        (queue_place::QUERY, json!({ "cwd": "/srv", "sandbox": null }).into()),
-    ])
+    })
 }
 
 async fn setup(controlled: bool) -> Setup {
@@ -378,7 +355,7 @@ async fn a_chat_whose_first_task_waits_keeps_its_mode() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_bridges_queue_here_once_chat_delivery_is_here() {
+async fn the_bridges_queue_what_somebody_asks_for() {
     let data = tempfile::tempdir().unwrap();
     let folder = data.path().join("messaging/whatsapp/native");
     std::fs::create_dir_all(&folder).unwrap();
@@ -408,11 +385,12 @@ async fn the_bridges_queue_here_once_chat_delivery_is_here() {
         teams: teams.clone(),
         settings,
         transforms: Default::default(),
-        locks: Some(ChatLocks::default()),
+        locks: ChatLocks::default(),
+        remotes: remotes(&chats),
     };
     let messaging = Messaging::new(apps, chats.clone(), queues.clone(), AgentCatalog::default());
     let stores = Stores {
-        whatsapp: Some(whatsapp),
+        whatsapp: Some(whatsapp.clone()),
         teams_connection: Some(teams),
         chats: Some(chats),
         queue: Some(queues),
@@ -420,16 +398,13 @@ async fn the_bridges_queue_here_once_chat_delivery_is_here() {
         ..Stores::default()
     };
     let taking = Arc::new(Mutex::new(Taking::Yes));
-    let mut answers = queue_answers(&queue, &taking, data.path());
-    answers.insert("messaging-controls-chats", json!(false).into());
-    answers.insert("messaging-project-chat", Value::Null.into());
+    let answers = queue_answers(&queue, &taking, data.path());
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
     queue.change("open", json!([100])).await;
-    let data_dir = data.path().to_str().unwrap();
-    front.store("whatsapp/configure", json!({ "dataDir": data_dir })).await;
+    whatsapp.configure(data.path()).unwrap();
     let restore = front.store("messaging/restore", json!({ "input": "{}" })).await;
     assert!(restore.get("error").is_none(), "{restore}");
-    front.store("whatsapp/connect", json!({})).await;
+    whatsapp.connect(false).await.unwrap();
 
     let message = json!({
         "chatJid": "1@g.us", "senderJid": "1@g.us", "fromMe": true, "messageId": "M1", "text": "Run the tests",
@@ -445,7 +420,6 @@ async fn the_bridges_queue_here_once_chat_delivery_is_here() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert!(asked.iter().any(|path| path.ends_with("/queue-add")), "{asked:?}");
-    assert!(!asked.iter().any(|path| path.ends_with("/messaging-request")), "Node admits nothing");
     for _ in 0..500 {
         if phone.lock().unwrap().calls.iter().any(|call| call.contains("react 1@g.us M1")) {
             return;
@@ -455,12 +429,11 @@ async fn the_bridges_queue_here_once_chat_delivery_is_here() {
     panic!("not admitted: {:#?}", phone.lock().unwrap().calls);
 }
 
-/// The scenarios coc's `messaging-admission-scenarios.test.ts` runs through
-/// Node's `admit`: this process answers them alike.
+/// What becomes of a request in each state of its chat and of the queue.
 #[tokio::test(flavor = "multi_thread")]
-async fn node_and_this_process_admit_alike() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../coc/test/fixtures/messaging-admission/scenarios.json");
+async fn every_scenario_is_admitted_or_refused() {
+    let file =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/messaging-admission.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let scenarios = fixture["scenarios"].as_array().unwrap();
     assert!(scenarios.len() >= 10);

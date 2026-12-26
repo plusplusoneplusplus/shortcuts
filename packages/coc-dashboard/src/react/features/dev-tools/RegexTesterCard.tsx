@@ -47,8 +47,8 @@ export function RegexTesterCard() {
                             data-testid={`regex-flag-${option.flag}`}
                             className={`w-7 h-7 rounded text-[11px] font-mono border ${
                                 flags.includes(option.flag)
-                                    ? 'border-[#5b4bdb] text-[#5b4bdb]'
-                                    : 'border-[#e0e0e0] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999]'
+                                    ? 'border-accent text-accent'
+                                    : 'border-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint'
                             }`}
                         >
                             {option.flag}
@@ -80,14 +80,14 @@ export function RegexTesterCard() {
                     </p>
 
                     <p
-                        className="px-2 py-1 rounded bg-[#f6f8fa] dark:bg-[#252526] text-xs font-mono whitespace-pre-wrap break-all text-[#1e1e1e] dark:text-[#cccccc]"
+                        className="px-2 py-1 rounded bg-gh-panel dark:bg-panel-dark text-xs font-mono whitespace-pre-wrap break-all text-ink dark:text-ink-dark"
                         data-testid="regex-highlight"
                     >
                         {result.value.segments.map((segment, i) =>
                             segment.match ? (
                                 <mark
                                     key={i}
-                                    className="rounded bg-[#fff8c5] dark:bg-[#3f2e00] text-[#1e1e1e] dark:text-[#e3b341]"
+                                    className="rounded bg-[#fff8c5] dark:bg-[#3f2e00] text-ink dark:text-[#e3b341]"
                                 >
                                     {segment.text}
                                 </mark>
@@ -103,7 +103,7 @@ export function RegexTesterCard() {
                                 <div key={i} className="flex flex-wrap items-baseline gap-2 text-xs font-mono">
                                     <span className={mutedClass}>@{match.start}</span>
                                     <span
-                                        className="text-[#1e1e1e] dark:text-[#cccccc]"
+                                        className="text-ink dark:text-ink-dark"
                                         data-testid={`regex-match-${i}`}
                                     >
                                         {match.text}

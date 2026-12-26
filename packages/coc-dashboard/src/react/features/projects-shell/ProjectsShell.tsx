@@ -96,7 +96,7 @@ const NO_REMOTE_FAILURES: never[] = [];
 function PluginsPage() {
     const { addToast } = useGlobalToast();
     return <div className="flex h-full min-h-0 flex-col" data-testid="projects-plugins-view">
-        <header className="border-b border-[#e0e0e0] px-6 py-4 dark:border-[#3c3c3c]"><h1 className="m-0 text-[22px] font-bold">{tr('projects.pluginsSkills')}</h1></header>
+        <header className="border-b border-line px-6 py-4 dark:border-line-dark"><h1 className="m-0 text-[22px] font-bold">{tr('projects.pluginsSkills')}</h1></header>
         <div className="admin-redesign min-h-0 flex-1"><div className="h-full overflow-auto p-6"><PluginsPanel addToast={addToast} /></div></div>
     </div>;
 }
@@ -357,7 +357,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     let main: JSX.Element;
     if (route.kind === 'invalid') {
-        main = <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>;
+        main = <div role="alert" className="p-4 text-sm text-danger">{tr('layout.invalidLink')}</div>;
     } else if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
     } else if (route.kind === 'plugins') {
@@ -379,12 +379,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
     } else if (!scope && reposLoading) {
         // Opened straight from a link: the project list is still loading, so it is not "missing" yet.
-        main = <div className="flex h-full items-center justify-center text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-loading">{tr('common.loading')}</div>;
+        main = <div className="flex h-full items-center justify-center text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-loading">{tr('common.loading')}</div>;
     } else if (!scope) {
         main = (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-empty">
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-empty">
                 <div>{tr('projects.thisProjectIsNotAvailable')}</div>
-                <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white no-underline">{tr('projects.startANewChat')}</a>
+                <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white no-underline">{tr('projects.startANewChat')}</a>
             </div>
         );
     } else {
@@ -435,7 +435,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     return (
         <ProjectListStatusContext.Provider value={listStatus}>
         <ProjectsNavMenuContext.Provider value={navMenu}>
-        <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
+        <div className={cn('flex h-full min-h-0 bg-white text-ink dark:bg-page-dark dark:text-ink-dark', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
             {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportStatus} />)}
             <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
@@ -457,12 +457,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             )}
             <main className="flex min-w-0 flex-1 flex-col">
                 {navMenu && navHosts === 0 && (
-                    <div className="drag-region flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar"
+                    <div className="drag-region flex h-11 flex-none items-center gap-1 border-b border-line px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar"
                         style={macTitleBar ? { paddingLeft: '80px' } : undefined}>
                         <NavMenuButton menu={navMenu} />
                         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{mobileTitle}</span>
                         <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} onClick={requestNewChatFocus} data-testid="projects-mobile-new-thread"
-                            className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#5b4bdb] no-underline hover:bg-[#e8e8e8] dark:text-[#8577f5] dark:hover:bg-[#2a2d2e]">
+                            className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-accent no-underline hover:bg-hover dark:text-accent-dark dark:hover:bg-hover-dark">
                             {tr('projects.newChat')}
                         </a>
                     </div>
@@ -470,7 +470,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 {sidebarHidden && (
                     // Sidebar hidden: its title bar controls move to a slim top row
                     // here (clear of the traffic lights on macOS; the window drag area).
-                    <div className={cn('drag-region flex h-10 flex-none items-center border-b border-[#e0e0e0] pr-2 dark:border-[#2b2b2b]', macTitleBar ? 'pl-[84px]' : 'pl-2')}
+                    <div className={cn('drag-region flex h-10 flex-none items-center border-b border-line pr-2 dark:border-[#2b2b2b]', macTitleBar ? 'pl-[84px]' : 'pl-2')}
                         data-testid="projects-collapsed-bar">
                         <TitleBarNav collapsed onToggleSidebar={toggleSidebar} />
                     </div>

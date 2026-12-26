@@ -8,7 +8,7 @@ import type { ServerBrowserConnection } from './serverBrowser';
 const MOST_OUTPUT = 100_000;
 
 const DOT: Record<BrowserStreamApp['status'], string> = {
-    starting: 'bg-[#d29922] animate-pulse', running: 'bg-[#2da44e]', stopped: 'bg-[#8c8c8c]', failed: 'bg-[#cf222e]',
+    starting: 'bg-[#d29922] animate-pulse', running: 'bg-[#2da44e]', stopped: 'bg-[#8c8c8c]', failed: 'bg-gh-danger',
 };
 
 interface AppPreviewBarProps {
@@ -58,7 +58,7 @@ export function AppPreviewBar({ connection, viewId, app, onStart }: AppPreviewBa
                     ? <code className="min-w-0 flex-1 truncate" title={app?.command}>{app?.command}</code>
                     : (
                         <input
-                            className="min-w-0 flex-1 rounded border border-[#e0e0e0] bg-white px-2 py-1 font-mono focus-visible:border-[#5b4bdb] focus-visible:outline-none dark:border-[#3c3c3c] dark:bg-[#1e1e1e]"
+                            className="min-w-0 flex-1 rounded border border-line bg-white px-2 py-1 font-mono focus-visible:border-accent focus-visible:outline-none dark:border-line-dark dark:bg-page-dark"
                             aria-label={tr('repoDetail.appCommand')}
                             placeholder="npm run dev -- --port {port}"
                             spellCheck={false}
@@ -78,10 +78,10 @@ export function AppPreviewBar({ connection, viewId, app, onStart }: AppPreviewBa
                     : <button type="submit" className={nativeViewToolbarButton} disabled={!command.trim()}>{tr('repoDetail.appRun')}</button>}
             </form>
             {!live && command.trim() === '' && (
-                <p className="px-3 py-2 text-[11px] text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.appCommandHelp')}</p>
+                <p className="px-3 py-2 text-[11px] text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.appCommandHelp')}</p>
             )}
             {status === 'failed' && app?.error && (
-                <div role="alert" className="break-words px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-[#f48771]">{app.error}</div>
+                <div role="alert" className="break-words px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-danger-dark">{app.error}</div>
             )}
             {outputShown && (
                 <pre

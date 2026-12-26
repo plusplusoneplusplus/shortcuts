@@ -21,7 +21,7 @@ export function CommitInfoSummary({ commit, headerCollapsed, headerId, hashCopie
             <button
                 type="button"
                 data-testid="commit-info-summary"
-                className="git-review-title text-[#1e1e1e] dark:text-[#ddd]"
+                className="git-review-title text-ink dark:text-[#ddd]"
                 onClick={onToggle}
                 aria-expanded={!headerCollapsed}
                 aria-controls={headerId}
@@ -62,18 +62,18 @@ export function CommitInfoHeader({ commit, fileCount, headerCollapsed, headerId,
             <div
                 id={headerId}
                 hidden={headerCollapsed}
-                className="border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                className="border-b border-line dark:border-line-dark"
             >
-                <div className="px-4 py-3 bg-white dark:bg-[#252526]" data-testid="commit-info-header">
+                <div className="px-4 py-3 bg-white dark:bg-panel-dark" data-testid="commit-info-header">
                     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2" data-testid="commit-info-title-row">
-                        <div className="min-w-0 flex-1 text-base font-semibold leading-snug text-[#1e1e1e] dark:text-[#ddd] break-words" data-testid="commit-info-subject">
+                        <div className="min-w-0 flex-1 text-base font-semibold leading-snug text-ink dark:text-[#ddd] break-words" data-testid="commit-info-subject">
                             {commit.subject}
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                             <button
                                 type="button"
                                 onClick={onCopy}
-                                className="inline-flex items-center gap-2 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f7f8fa] dark:bg-[#2d2d30] px-1.5 py-0.5 min-h-7 font-mono text-[11px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-[#5b4bdb]"
+                                className="inline-flex items-center gap-2 rounded border border-line dark:border-line-dark bg-[#f7f8fa] dark:bg-[#2d2d30] px-1.5 py-0.5 min-h-7 font-mono text-[11px] text-accent dark:text-accent-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-accent"
                                 title={hashCopied ? tr('common.copiedExclaim') : tr('git.copyCommitHash')}
                                 aria-label={hashCopied ? tr('common.copiedExclaim') : tr('git.copyCommitHash')}
                                 data-testid="commit-info-copy-hash"
@@ -86,7 +86,7 @@ export function CommitInfoHeader({ commit, fileCount, headerCollapsed, headerId,
                                 type="button"
                                 data-testid="commit-info-collapse-btn"
                                 onClick={onToggle}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-[#5b4bdb]"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-accent"
                                 title={tr('git.hideCommitDetails')}
                                 aria-label={tr('git.hideCommitDetails')}
                                 aria-expanded={true}
@@ -96,14 +96,14 @@ export function CommitInfoHeader({ commit, fileCount, headerCollapsed, headerId,
                             </button>
                         </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#616161] dark:text-[#aaa]" data-testid="commit-info-meta-row">
-                        <span className="font-medium text-[#1e1e1e] dark:text-[#ccc]" data-testid="commit-info-author">{commit.author}</span>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-soft dark:text-[#aaa]" data-testid="commit-info-meta-row">
+                        <span className="font-medium text-ink dark:text-ink-dark" data-testid="commit-info-author">{commit.author}</span>
                         <span data-testid="commit-info-date">{formattedDate}</span>
                         {fileCount > 0 && <span data-testid="commit-info-file-count">{tr('git.countFilesChanged', { count: fileCount })}</span>}
                     </div>
                     {(commit.authorEmail || commit.parentHashes.length > 0 || commit.body) && (
-                        <div className="mt-3 border-t border-[#ececec] dark:border-[#3c3c3c] pt-2" data-testid="commit-info-details">
-                            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-[#616161] dark:text-[#999]">
+                        <div className="mt-3 border-t border-[#ececec] dark:border-line-dark pt-2" data-testid="commit-info-details">
+                            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-ink-soft dark:text-ink-dark-faint">
                                 {commit.authorEmail && <span className="break-all" data-testid="commit-info-email">{tr('git.authorAuthorEmail', { authorEmail: commit.authorEmail })}</span>}
                                 {commit.parentHashes.length > 0 && (
                                     <span data-testid="commit-info-parents">{commit.parentHashes.length === 1 ? tr('git.parent') : tr('git.parents')}: <span className="font-mono">{commit.parentHashes.map(p => p.slice(0, 7)).join(', ')}</span></span>
@@ -111,7 +111,7 @@ export function CommitInfoHeader({ commit, fileCount, headerCollapsed, headerId,
                             </div>
                             {commit.body && (
                                 <div className="mt-2" data-testid="commit-info-body">
-                                    <pre className="text-[11px] text-[#1e1e1e] dark:text-[#ccc] whitespace-pre-wrap break-words font-sans leading-relaxed m-0">{commit.body}</pre>
+                                    <pre className="text-[11px] text-ink dark:text-ink-dark whitespace-pre-wrap break-words font-sans leading-relaxed m-0">{commit.body}</pre>
                                 </div>
                             )}
                         </div>

@@ -36,10 +36,10 @@ export function PrStateIcon({ state }: { state: PrChipState | null }) {
 }
 
 export const PR_STATE_COLORS: Record<PrChipState, string> = {
-    open: 'text-[#1a7f37] dark:text-[#3fb950]',
-    draft: 'text-[#6e7781] dark:text-[#8b949e]',
+    open: 'text-[#1a7f37] dark:text-success-dark',
+    draft: 'text-[#6e7781] dark:text-gh-ink-dark-soft',
     merged: 'text-[#8250df] dark:text-[#a371f7]',
-    closed: 'text-[#cf222e] dark:text-[#f85149]',
+    closed: 'text-gh-danger dark:text-[#f85149]',
 };
 
 export const PR_BADGE_COLORS: Record<PrChipState, string> = {
@@ -52,18 +52,18 @@ export const PR_BADGE_COLORS: Record<PrChipState, string> = {
 export type CiTone = 'fail' | 'running' | 'pass';
 
 export const CI_TONE: Record<CiTone, string> = {
-    fail: 'text-[#cf222e] dark:text-[#f85149]',
+    fail: 'text-gh-danger dark:text-[#f85149]',
     running: 'text-[#9a6700] dark:text-[#d29922]',
-    pass: 'text-[#1a7f37] dark:text-[#3fb950]',
+    pass: 'text-[#1a7f37] dark:text-success-dark',
 };
 
 const CI_DOT: Record<CiTone, string> = {
-    fail: 'bg-[#cf222e] dark:bg-[#f85149]',
+    fail: 'bg-gh-danger dark:bg-[#f85149]',
     running: 'bg-[#d4a72c] dark:bg-[#d29922] animate-pulse',
-    pass: 'bg-[#1a7f37] dark:bg-[#3fb950]',
+    pass: 'bg-[#1a7f37] dark:bg-success-dark',
 };
 
-const STATUS_TEXT: Record<PrStatusTone, string> = { ...CI_TONE, neutral: 'text-[#6e6e6e] dark:text-[#a0a0a0]' };
+const STATUS_TEXT: Record<PrStatusTone, string> = { ...CI_TONE, neutral: 'text-[#6e6e6e] dark:text-ink-dark-soft' };
 const STATUS_DOT: Record<PrStatusTone, string> = {
     fail: CI_DOT.fail,
     running: 'bg-[#d4a72c] dark:bg-[#d29922]',
@@ -116,7 +116,7 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
             <span key="author" className="inline-flex min-w-0 items-center gap-1.5" data-testid="pr-card-author">
                 {author.avatarUrl
                     ? <img src={author.avatarUrl} alt="" className="h-[18px] w-[18px] flex-none rounded-full" />
-                    : <span aria-hidden="true" className="flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full bg-[#e8e6e1] text-[10px] font-medium text-[#555] dark:bg-[#3d3d3a] dark:text-[#ccc]">{author.name.slice(0, 1).toUpperCase()}</span>}
+                    : <span aria-hidden="true" className="flex h-[18px] w-[18px] flex-none items-center justify-center rounded-full bg-[#e8e6e1] text-[10px] font-medium text-[#555] dark:bg-[#3d3d3a] dark:text-ink-dark">{author.name.slice(0, 1).toUpperCase()}</span>}
                 <span className="max-w-[180px] truncate">{author.name}</span>
             </span>,
         );
@@ -127,8 +127,8 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
         <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px]" data-testid="pr-card-diff">
             {(additions !== undefined || deletions !== undefined) && (
                 <span className="inline-flex gap-1">
-                    <span className="text-[#1a7f37] dark:text-[#3fb950]">+{(additions ?? 0).toLocaleString()}</span>
-                    <span className="text-[#cf222e] dark:text-[#f85149]">−{(deletions ?? 0).toLocaleString()}</span>
+                    <span className="text-[#1a7f37] dark:text-success-dark">+{(additions ?? 0).toLocaleString()}</span>
+                    <span className="text-gh-danger dark:text-[#f85149]">−{(deletions ?? 0).toLocaleString()}</span>
                 </span>
             )}
             {changedFiles !== undefined && (additions !== undefined || deletions !== undefined) && <Dot />}
@@ -140,9 +140,9 @@ export function PrCardContent({ info }: { info: PrCardInfo }) {
         : '';
     return (
         <div className="w-[332px] max-w-[80vw]" data-testid="link-chip-pr-card">
-            {title && <div className="mb-0.5 text-[14px] font-medium leading-snug text-[#1e1e1e] dark:text-[#e8e6e1]" data-testid="pr-card-title">{title}</div>}
-            <div className="text-[12.5px] text-[#848484]">{info.repoLabel}</div>
-            {info.message && <div className="mt-1 text-[12.5px] text-[#848484]">{info.message}</div>}
+            {title && <div className="mb-0.5 text-[14px] font-medium leading-snug text-ink dark:text-[#e8e6e1]" data-testid="pr-card-title">{title}</div>}
+            <div className="text-[12.5px] text-ink-faint">{info.repoLabel}</div>
+            {info.message && <div className="mt-1 text-[12.5px] text-ink-faint">{info.message}</div>}
             {meta.length > 0 && (
                 <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5" data-testid="pr-card-meta">
                     {/* Each separator sticks to the item after it, so a wrapped line never starts with a dot. */}

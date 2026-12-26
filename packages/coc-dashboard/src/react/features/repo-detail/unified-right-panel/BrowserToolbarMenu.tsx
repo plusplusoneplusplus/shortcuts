@@ -118,7 +118,7 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                 tabIndex={-1}
                 data-native-view-overlay
                 style={position}
-                className="fixed z-50 w-56 max-w-[calc(100vw-8px)] max-h-[25vh] overflow-auto rounded border border-[#c8c8c8] bg-white p-1 text-xs text-[#1f1f1f] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]"
+                className="fixed z-50 w-56 max-w-[calc(100vw-8px)] max-h-[25vh] overflow-auto rounded border border-[#c8c8c8] bg-white p-1 text-xs text-[#1f1f1f] shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark"
                 onBlur={event => {
                     const next = event.relatedTarget as Node | null;
                     if (!event.currentTarget.contains(next) && !triggerRef.current?.contains(next)) onOpenChange(false);
@@ -143,11 +143,11 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                     onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onHistory(); }}>{tr('repoDetail.history')}</button>}
                 {onDownloads && <button type="button" role="menuitem" className={`w-full text-left ${nativeViewToolbarButton}`}
                     onClick={() => { onOpenChange(false); triggerRef.current?.focus(); onDownloads(); }}>{tr('repoDetail.downloads')}</button>}
-                {engine && <div role="presentation" className="px-2 py-1 text-[#616161] dark:text-[#9d9d9d]" title={tr('repoDetail.thisTabsBrowserEngine')} data-testid="browser-engine">
+                {engine && <div role="presentation" className="px-2 py-1 text-ink-soft dark:text-ink-dark-muted" title={tr('repoDetail.thisTabsBrowserEngine')} data-testid="browser-engine">
                     {tr('repoDetail.engineEngine', { engine: browserEngineName(engine) })}
                 </div>}
                 {gitZoom !== null && <div role="group" aria-label={gitZoom ? tr('repoDetail.gitReviewZoom') : tr('repoDetail.webPageZoom')} className="border-b border-[#e5e5e5] px-2 py-1 dark:border-[#333]">
-                    <div className="mb-1 text-[#616161] dark:text-[#9d9d9d]" title={gitZoom
+                    <div className="mb-1 text-ink-soft dark:text-ink-dark-muted" title={gitZoom
                         ? tr('repoDetail.onlyTheGitReviewInThis')
                         : tr('repoDetail.allEmbeddedWebPagesInEvery')}>
                         {gitZoom ? tr('repoDetail.gitReviewZoomThisTab') : tr('repoDetail.webPageZoomAllPages')}
@@ -164,7 +164,7 @@ export function BrowserToolbarMenu({ open, onOpenChange, engine, canOpenExternal
                             disabled={!zoomAvailable || (!gitZoom && zoomBusy) || zoom?.percent === 100}
                             onClick={() => void changeZoom(100)}>{tr('common.reset')}</button>
                     </div>
-                    {!gitZoom && zoomError && <div role="alert" className="mt-1 text-[#a1260d] dark:text-[#f48771]">{zoomError}</div>}
+                    {!gitZoom && zoomError && <div role="alert" className="mt-1 text-[#a1260d] dark:text-danger-dark">{zoomError}</div>}
                 </div>}
                 <button
                     type="button"

@@ -40,28 +40,28 @@ export function CustomInstructionsPanel({
 
     return (
         <div className="flex flex-col gap-3">
-            <p className="text-xs text-[#848484]"><Tr k="skills.storedInGithubCocCommittedTo" tags={{ code: <code className="font-mono bg-[#f3f3f3] dark:bg-[#333] px-1 rounded" /> }} /></p>
+            <p className="text-xs text-ink-faint"><Tr k="skills.storedInGithubCocCommittedTo" tags={{ code: <code className="font-mono bg-panel dark:bg-[#333] px-1 rounded" /> }} /></p>
 
             {instrLoading ? (
-                <div className="text-xs text-[#848484]">{tr('common.loadingDots')}</div>
+                <div className="text-xs text-ink-faint">{tr('common.loadingDots')}</div>
             ) : (
                 <>
                     {/* Tab bar */}
-                    <div className="flex gap-0 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                    <div className="flex gap-0 border-b border-line dark:border-line-dark">
                         {INSTRUCTION_MODES.map(mode => (
                             <button
                                 key={mode}
                                 onClick={() => setInstrActiveTab(mode)}
                                 className={`relative px-3 py-1.5 text-xs font-medium transition-colors ${
                                     instrActiveTab === mode
-                                        ? 'text-[#5b4bdb] border-b-2 border-[#5b4bdb] -mb-px'
-                                        : 'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]'
+                                        ? 'text-accent border-b-2 border-accent -mb-px'
+                                        : 'text-ink-faint hover:text-ink dark:hover:text-ink-dark'
                                 }`}
                                 data-testid={`instr-tab-${mode}`}
                             >
                                 {INSTRUCTION_MODE_LABELS[mode]}
                                 {instrContents[mode] !== null && instrContents[mode] !== '' && (
-                                    <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-[#5b4bdb] align-middle" />
+                                    <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-accent align-middle" />
                                 )}
                             </button>
                         ))}
@@ -77,12 +77,12 @@ export function CustomInstructionsPanel({
                         return (
                             <div className="flex flex-col gap-2">
                                 {instrContents[mode] === null && draft === '' && (
-                                    <p className="text-xs text-[#848484] italic">
+                                    <p className="text-xs text-ink-faint italic">
                                         {tr('skills.noInstructionsForThisModeInstructions')}
                                     </p>
                                 )}
                                 <textarea
-                                    className="w-full min-h-[160px] text-xs font-mono p-2 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-[#fafafa] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-y focus:outline-none focus:border-[#5b4bdb]"
+                                    className="w-full min-h-[160px] text-xs font-mono p-2 border border-line dark:border-line-dark rounded bg-[#fafafa] dark:bg-page-dark text-ink dark:text-ink-dark resize-y focus:outline-none focus:border-accent"
                                     value={draft}
                                     onChange={e => onDraftChange(mode, e.target.value)}
                                     placeholder={tr('skills.addValueInstructionsHere', { value: mode === 'base' ? tr('skills.global') : mode + ' mode' })}

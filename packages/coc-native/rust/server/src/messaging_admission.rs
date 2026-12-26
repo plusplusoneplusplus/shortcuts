@@ -1,14 +1,6 @@
-//! What somebody asks for in a chat app, queued by this process: coc's
-//! `admit` in `server/messaging/front-messaging.ts` (with
-//! `bot-control-admission.ts` and the `enqueue` it is given in
-//! `server/routes/index.ts`), which Node still runs while this process does
-//! not hold the chats' locks: change both.
-//!
-//! It runs here when `COC_STORE_OWNER_MESSAGING=server` (which needs the chat
-//! database and the task queues here) and `COC_STORE_OWNER_CHAT_DELIVERY=server`
-//! too: only then do Node's changes of a chat take the lock of the chat that
-//! this process keeps ([`ChatLocks`]), so a request and the chat's other
-//! senders still happen one at a time. Without it, Node admits as before.
+//! What somebody asks for in a chat app, queued. It takes the chat's lock
+//! ([`ChatLocks`]), so a request and the chat's other senders happen one at a
+//! time.
 //!
 //! The rules:
 //! - While chats belong to the bridge that started them
@@ -58,7 +50,7 @@ use crate::whatsapp_answers::requests::{ChatRequest, NotAdded};
 
 /// The feature switch that gives a chat to the bridge that started it.
 pub const BOT_MANAGED: &str = "botManagedConversations";
-/// Node's refusals, word for word.
+/// Why a request is refused.
 pub const UNAVAILABLE: &str = "Bot-controlled conversation is unavailable in this workspace";
 pub const CONTROLLED_ELSEWHERE: &str = "Conversation is already controlled by another integration";
 pub const NOT_ROLLED_BACK: &str = "Bot control admission failed and could not be rolled back";
@@ -263,7 +255,7 @@ impl Admission {
         }
     }
 
-    /// The task, as Node's `enqueue` of the bridge makes it.
+    /// The request as a new task.
     async fn task(
         &self,
         controller: Controller,
@@ -304,7 +296,7 @@ impl Admission {
         let (id, chat) = (Js::str(&request.id), Js::str(&request.chat_id));
         let (repo, normal) = (Js::str(&request.workspace_id), Js::str("normal"));
         if !whatsapp {
-            // Node's Teams `enqueue` takes no claim.
+            // A Teams request that goes on with a chat has no claim on its task.
             return Js::obj(vec![
                 ("id", id),
                 ("type", Js::str("chat")),

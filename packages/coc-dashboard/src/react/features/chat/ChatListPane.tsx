@@ -805,7 +805,7 @@ export function ChatListPane({
         const prev = root.querySelectorAll<HTMLElement>('[data-cursor="true"]');
         prev.forEach(el => {
             el.removeAttribute('data-cursor');
-            el.classList.remove('outline', 'outline-1', 'outline-[#5b4bdb]/60');
+            el.classList.remove('outline', 'outline-1', 'outline-accent/60');
         });
         if (!cursorTaskId) return;
         let target: HTMLElement | null = null;
@@ -816,7 +816,7 @@ export function ChatListPane({
         }
         if (!target) return;
         target.setAttribute('data-cursor', 'true');
-        target.classList.add('outline', 'outline-1', 'outline-[#5b4bdb]/60');
+        target.classList.add('outline', 'outline-1', 'outline-accent/60');
     }, [cursorTaskId, running, queued, history, searchResults]);
 
     // Ctrl+F opens the list search, routed by keyboard focus through the shared helper (yields to native find in the
@@ -2029,7 +2029,7 @@ export function ChatListPane({
                         isArchived && 'opacity-70',
                         isAwaitingInput && 'bg-amber-50/70 dark:bg-amber-500/[0.08] border-l-2 border-l-amber-400 dark:border-l-amber-500',
                         !isAwaitingInput && isPinned && !isQueued && 'border-l-2 border-l-amber-400 dark:border-l-amber-500',
-                        isHistorySelected && 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 outline outline-1 outline-[#5b4bdb]/40 dark:outline-[#8577f5]/40',
+                        isHistorySelected && 'bg-accent/10 dark:bg-accent-dark/10 outline outline-1 outline-accent/40 dark:outline-accent-dark/40',
                         !isHistorySelected && isRowSelected && CHAT_ROW_SELECTED_CLASSES,
                         selectedHistoryIds.size > 0 && 'select-none',
                     )}
@@ -2071,21 +2071,21 @@ export function ChatListPane({
                     <span className={modeBadgeClasses} title={modeTitle}>{modeLabel}</span>
                     <span className="min-w-0 flex items-center gap-1 overflow-hidden">
                         {isHistorySelected && (
-                            <span className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5] text-[10px]" data-testid="selection-checkbox">☑</span>
+                            <span className="shrink-0 text-accent dark:text-accent-dark text-[10px]" data-testid="selection-checkbox">☑</span>
                         )}
                         {isUnseen && (
-                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-testid="unseen-dot" />
+                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark" data-testid="unseen-dot" />
                         )}
                         {isPinned && !isQueued && (
                             <span className="shrink-0 text-[10px] text-amber-500 dark:text-amber-400" title={tr('chat.pinned')} aria-hidden="true">📌</span>
                         )}
                         {isFrozen && (
                             frozenRemaining
-                                ? <span className="shrink-0 text-[10px] text-[#848484]" title={tr('chat.frozenFrozenRemaining', { frozenRemaining })}>❄️ {frozenRemaining}</span>
-                                : <span className="shrink-0 text-[10px] text-[#848484]" title={tr('chat.frozen')} aria-hidden="true">❄️</span>
+                                ? <span className="shrink-0 text-[10px] text-ink-faint" title={tr('chat.frozenFrozenRemaining', { frozenRemaining })}>❄️ {frozenRemaining}</span>
+                                : <span className="shrink-0 text-[10px] text-ink-faint" title={tr('chat.frozen')} aria-hidden="true">❄️</span>
                         )}
                         <span
-                            className={cn('chat-title truncate text-[#1e1e1e] dark:text-[#cccccc] cursor-text select-none', isUnseen && 'font-semibold', isFailed && 'text-red-700 dark:text-red-400', isFrozen && 'text-[#848484]')}
+                            className={cn('chat-title truncate text-ink dark:text-ink-dark cursor-text select-none', isUnseen && 'font-semibold', isFailed && 'text-red-700 dark:text-red-400', isFrozen && 'text-ink-faint')}
                             title={isDesktopShell() ? tr('chat.doubleClickToOpenInA') : tr('chat.doubleClickToRename')}
                             onDoubleClick={(e) => {
                                 e.stopPropagation();
@@ -2106,7 +2106,7 @@ export function ChatListPane({
                             <span className="shrink-0 text-[10px] text-green-600 dark:text-green-400 font-medium" data-testid="admitted-badge">{tr('chat.scheduled')}</span>
                         )}
                         {hasDraft && (
-                            <span className="shrink-0 text-[10px] text-[#848484]" title={tr('chat.unsentDraft')} data-testid="draft-badge">✏️</span>
+                            <span className="shrink-0 text-[10px] text-ink-faint" title={tr('chat.unsentDraft')} data-testid="draft-badge">✏️</span>
                         )}
                         {(() => {
                             const cat = getSessionCategory(task);
@@ -2141,7 +2141,7 @@ export function ChatListPane({
                         an implicit second grid row at column 1 — outside the fixed-height row box. */}
                     <span className="flex items-center gap-2">
                         {rowFolder && <ChatFolderChip name={rowFolder.name} color={rowFolder.color} />}
-                        <span className={cn('flex items-center gap-1', isAwaitingInput ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-[#848484] dark:text-[#999]')}>
+                        <span className={cn('flex items-center gap-1', isAwaitingInput ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-ink-faint dark:text-ink-dark-faint')}>
                             <span className="chat-row-when text-[10.5px] font-mono tabular-nums whitespace-nowrap group-hover:hidden">
                                 {isRunning ? (
                                     isAwaitingInput ? (
@@ -2151,7 +2151,7 @@ export function ChatListPane({
                                         </span>
                                     ) : (
                                         <span className="inline-flex items-center gap-1" data-testid="thinking-indicator">
-                                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" />
+                                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark animate-pulse" />
                                             {statusLabel('running', task.type)}
                                         </span>
                                     )
@@ -2161,7 +2161,7 @@ export function ChatListPane({
                                 {!isQueued && (
                                     <button
                                         type="button"
-                                        className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
+                                        className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
                                         title={isPinned ? tr('chat.unpin') : tr('chat.pin')}
                                         aria-label={isPinned ? tr('chat.unpinChat') : tr('chat.pinChat')}
                                         data-testid="chat-row-pin"
@@ -2175,7 +2175,7 @@ export function ChatListPane({
                                 {!isRunning && !isQueued && (
                                     <button
                                         type="button"
-                                        className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
+                                        className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
                                         title={isArchived ? tr('chat.unarchive') : tr('common.archive')}
                                         aria-label={isArchived ? tr('chat.unarchiveChat') : tr('chat.archiveChat')}
                                         data-testid="chat-row-archive"
@@ -2189,7 +2189,7 @@ export function ChatListPane({
                                 )}
                                 <button
                                     type="button"
-                                    className="h-5 w-5 grid place-items-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
+                                    className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
                                     title={tr('common.more')}
                                     aria-label={tr('chat.moreActions')}
                                     data-testid="chat-row-more"
@@ -2441,7 +2441,7 @@ export function ChatListPane({
                     <div
                         aria-hidden="true"
                         className={cn(
-                            'absolute left-0 right-0 h-[2px] bg-[#5b4bdb] dark:bg-[#8577f5] pointer-events-none z-[3]',
+                            'absolute left-0 right-0 h-[2px] bg-accent dark:bg-accent-dark pointer-events-none z-[3]',
                             dropPosition === 'above' ? 'top-0' : 'bottom-0',
                         )}
                     />
@@ -2484,7 +2484,7 @@ export function ChatListPane({
                     <RepoGateBanner gate={repoGate} onRelease={onReleaseRepoGate} releasing={repoGateReleaseLoading} />
                 </div>
             )}
-            <div className="p-4 text-center text-sm text-[#848484]" data-testid="queue-empty-state">
+            <div className="p-4 text-center text-sm text-ink-faint" data-testid="queue-empty-state">
                 {isRefreshing && (
                     <div className="mb-2 animate-pulse" data-testid="queue-refreshing-indicator">{tr('chat.refreshing')}</div>
                 )}
@@ -2552,7 +2552,7 @@ export function ChatListPane({
                 {activeTab === 'chats' && chatGroups && (
                     <>
                         <div
-                            className="sticky top-0 z-10 -mx-2 md:-mx-4 px-2 md:px-4 py-1.5 md:py-2 flex flex-col gap-2 md:gap-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-white/[0.98] dark:bg-[#1e1e1e]/[0.98] backdrop-blur-md backdrop-saturate-150"
+                            className="sticky top-0 z-10 -mx-2 md:-mx-4 px-2 md:px-4 py-1.5 md:py-2 flex flex-col gap-2 md:gap-3 border-b border-line dark:border-line-dark bg-white/[0.98] dark:bg-page-dark/[0.98] backdrop-blur-md backdrop-saturate-150"
                             data-testid="chat-list-fixed-header"
                         >
                         <div className="flex items-center justify-between gap-2">
@@ -2564,7 +2564,7 @@ export function ChatListPane({
                         {/* Search bar — hidden by default; revealed with Ctrl+F / ⌘F (see the keydown handler). */}
                         {searchVisible && (
                         <div className="relative">
-                            <span className="absolute left-[7px] top-1/2 -translate-y-1/2 text-[#848484] dark:text-[#a0a0a0] pointer-events-none" aria-hidden="true">
+                            <span className="absolute left-[7px] top-1/2 -translate-y-1/2 text-ink-faint dark:text-ink-dark-soft pointer-events-none" aria-hidden="true">
                                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
                                     <circle cx="7" cy="7" r="4.5" />
                                     <path d="M10.5 10.5l3 3" />
@@ -2576,25 +2576,25 @@ export function ChatListPane({
                                 placeholder={tr('chat.search')}
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
-                                className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
+                                className="w-full h-7 rounded-md border border-line dark:border-[#474749] bg-[#f7f7f8] dark:bg-page-dark pl-[26px] pr-14 text-[12.5px] leading-none text-ink dark:text-ink-dark placeholder:text-ink-faint outline-none focus:border-accent dark:focus:border-accent-dark focus:bg-white dark:focus:bg-panel-dark focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
                                 data-testid="queue-search-input"
                                 aria-label={tr('chat.searchConversations')}
                             />
                             {searchLoading && (
-                                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[#848484] animate-pulse" data-testid="search-loading-indicator">⏳</span>
+                                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint animate-pulse" data-testid="search-loading-indicator">⏳</span>
                             )}
                             {!searchQuery && !searchLoading && (
-                                <kbd className="[@media(pointer:coarse)]:hidden absolute right-[6px] top-1/2 -translate-y-1/2 text-[10.5px] font-mono text-[#848484] dark:text-[#a0a0a0] border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#252526] rounded-[3px] px-1 py-px pointer-events-none select-none">
+                                <kbd className="[@media(pointer:coarse)]:hidden absolute right-[6px] top-1/2 -translate-y-1/2 text-[10.5px] font-mono text-ink-faint dark:text-ink-dark-soft border border-line dark:border-[#474749] bg-white dark:bg-panel-dark rounded-[3px] px-1 py-px pointer-events-none select-none">
                                     {kbdLabel}
                                 </kbd>
                             )}
                             {searchQuery && !searchLoading && (
                                 <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                                    <span className="text-[#848484] tabular-nums text-[10px]" data-testid="search-match-count">
+                                    <span className="text-ink-faint tabular-nums text-[10px]" data-testid="search-match-count">
                                         {isServerSearchActive ? searchTotal ?? 0 : chatAllItems.pinned.length + chatAllItems.unpinned.length + chatAllItems.archived.length}
                                     </span>
                                     <button
-                                        className="text-[#848484] hover:text-[#333] dark:hover:text-[#ccc] leading-none text-[12px]"
+                                        className="text-ink-faint hover:text-[#333] dark:hover:text-ink-dark leading-none text-[12px]"
                                         onClick={() => setSearchQuery('')}
                                         data-testid="chat-search-close"
                                         aria-label={tr('chat.clearSearch')}
@@ -2624,18 +2624,18 @@ export function ChatListPane({
                                             className={cn(
                                                 'inline-flex items-center gap-[5px] rounded-[5px] border px-[7px] py-[4px] text-[11.5px] leading-none transition-[background-color,color,border-color] duration-100',
                                                 isOn
-                                                    ? 'text-[#1e1e1e] dark:text-[#ffffff] bg-[#5b4bdb]/[0.10] dark:bg-[#8577f5]/[0.16] border-[#5b4bdb]/35 dark:border-[#8577f5]/40'
-                                                    : 'text-[#606060] dark:text-[#9d9d9d] border-transparent hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2b] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                                    ? 'text-ink dark:text-[#ffffff] bg-accent/[0.10] dark:bg-accent-dark/[0.16] border-accent/35 dark:border-accent-dark/40'
+                                                    : 'text-[#606060] dark:text-ink-dark-muted border-transparent hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2b] hover:text-ink dark:hover:text-ink-dark',
                                             )}
                                         >
                                             {chip.dot === 'running' && (
-                                                <span className="inline-block w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
+                                                <span className="inline-block w-[5px] h-[5px] rounded-full bg-accent dark:bg-accent-dark animate-pulse" aria-hidden="true" />
                                             )}
                                             {chip.dot === 'failed' && (
                                                 <span className="inline-block w-[5px] h-[5px] rounded-full bg-red-500" aria-hidden="true" />
                                             )}
                                             <span>{chip.label}</span>
-                                            <span className={cn('font-mono text-[10.5px] tabular-nums', isOn ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#9d9d9d] dark:text-[#7d7d7d]')}>
+                                            <span className={cn('font-mono text-[10.5px] tabular-nums', isOn ? 'text-accent dark:text-accent-dark' : 'text-[#9d9d9d] dark:text-[#7d7d7d]')}>
                                                 {chip.count}
                                             </span>
                                         </button>
@@ -2648,17 +2648,17 @@ export function ChatListPane({
                         {/* FTS5 server-side search results (replaces normal sections when active) */}
                         {isServerSearchActive ? (
                             <div data-testid="chat-search-results">
-                                <div className="flex items-center gap-1 text-[11px] uppercase text-[#848484] dark:text-[#a0a0a0] font-medium mb-1">
+                                <div className="flex items-center gap-1 text-[11px] uppercase text-ink-faint dark:text-ink-dark-soft font-medium mb-1">
                                     {tr('chat.searchResults')}
                                     <span className="text-[10px]">({searchResults!.length}{searchTotal != null && searchTotal > searchResults!.length ? ` ${tr('chat.ofSearchTotal', { searchTotal })}` : ''})</span>
                                 </div>
                                 {searchQuery.length === 1 && (
-                                    <div className="text-[10px] text-[#848484] dark:text-[#bbb] italic" data-testid="chat-search-min-chars-hint">
+                                    <div className="text-[10px] text-ink-faint dark:text-[#bbb] italic" data-testid="chat-search-min-chars-hint">
                                         {tr('chat.type2CharactersToSearchAll')}
                                     </div>
                                 )}
                                 {searchResults!.length === 0 && !searchLoading && (
-                                    <div className="text-[10px] text-[#848484] dark:text-[#bbb]" data-testid="chat-search-no-results">
+                                    <div className="text-[10px] text-ink-faint dark:text-[#bbb]" data-testid="chat-search-no-results">
                                         {tr('chat.noMatchingChatsFound')}
                                     </div>
                                 )}
@@ -2668,7 +2668,7 @@ export function ChatListPane({
                                             {renderChatListRow(task, searchResults!, { dataTestid: 'chat-search-result-item' })}
                                             {task._searchSnippet && (
                                                 <div
-                                                    className="px-3 pb-1 -mt-px text-[10px] truncate text-[#848484] dark:text-[#bbb] [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-700/50 [&_mark]:text-inherit [&_mark]:rounded-sm [&_mark]:px-px"
+                                                    className="px-3 pb-1 -mt-px text-[10px] truncate text-ink-faint dark:text-[#bbb] [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-700/50 [&_mark]:text-inherit [&_mark]:rounded-sm [&_mark]:px-px"
                                                     data-testid="chat-search-snippet"
                                                 >
                                                     <SnippetText snippet={task._searchSnippet} />
@@ -2682,7 +2682,7 @@ export function ChatListPane({
                                         <button
                                             onClick={onLoadMoreSearchResults}
                                             disabled={searchLoadingMore}
-                                            className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
+                                            className="w-full text-xs text-ink-faint dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-ink-dark disabled:opacity-50 disabled:cursor-not-allowed py-1"
                                             data-testid="chat-search-load-more-btn"
                                         >
                                             {searchLoadingMore ? tr('common.loading') : tr('chat.loadMoreResults')}
@@ -2717,28 +2717,28 @@ export function ChatListPane({
                                                 <div
                                                     className={cn(
                                                         'sticky top-0 z-[2] flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150',
-                                                        section.variant === 'running' && 'bg-[#5b4bdb]/[0.07] dark:bg-[#8577f5]/[0.10] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80',
-                                                        section.variant === 'pinned' && 'bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80',
-                                                        section.variant === 'plain' && 'bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80',
+                                                        section.variant === 'running' && 'bg-accent/[0.07] dark:bg-accent-dark/[0.10] border-line/80 dark:border-line-dark/80',
+                                                        section.variant === 'pinned' && 'bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80',
+                                                        section.variant === 'plain' && 'bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80',
                                                     )}
                                                 >
                                                     <span className={cn(
                                                         'inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em]',
-                                                        section.variant === 'running' && 'text-[#5b4bdb] dark:text-[#8577f5]',
-                                                        section.variant === 'pinned' && 'text-[#848484] dark:text-[#a0a0a0]',
-                                                        section.variant === 'plain' && 'text-[#848484] dark:text-[#a0a0a0]',
+                                                        section.variant === 'running' && 'text-accent dark:text-accent-dark',
+                                                        section.variant === 'pinned' && 'text-ink-faint dark:text-ink-dark-soft',
+                                                        section.variant === 'plain' && 'text-ink-faint dark:text-ink-dark-soft',
                                                     )}>
                                                         {section.variant === 'running' && (
-                                                            <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
+                                                            <span className="w-[5px] h-[5px] rounded-full bg-accent dark:bg-accent-dark animate-pulse" aria-hidden="true" />
                                                         )}
                                                         {section.variant === 'pinned' && (
-                                                            <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" aria-hidden="true" />
+                                                            <span className="w-[5px] h-[5px] rounded-full bg-accent dark:bg-accent-dark" aria-hidden="true" />
                                                         )}
                                                         {section.label}
                                                     </span>
                                                     <span className={cn(
                                                         'text-[10px] leading-none font-mono tabular-nums',
-                                                        section.variant === 'running' ? 'text-[#5b4bdb] dark:text-[#8577f5] font-semibold' : 'text-[#848484] dark:text-[#a0a0a0]',
+                                                        section.variant === 'running' ? 'text-accent dark:text-accent-dark font-semibold' : 'text-ink-faint dark:text-ink-dark-soft',
                                                     )}>{section.items.length}</span>
                                                  </div>
                                                  {section.variant === 'pinned' && section.items.map(entry => renderPinnedEntry(entry as PinnedListEntry, chatRangeRows))}
@@ -2763,12 +2763,12 @@ export function ChatListPane({
                                 })()}
 
                                 {chatGroups.flatVisible.length === 0 && !searchQuery && (
-                                    <div className="text-center text-xs text-[#848484] py-4 px-3">
+                                    <div className="text-center text-xs text-ink-faint py-4 px-3">
                                         {chatFilter === 'all' ? tr('chat.noChatSessionsYet') : tr('chat.noChatsMatchThisFilter')}
                                     </div>
                                 )}
                                 {chatGroups.flatVisible.length === 0 && searchQuery && (
-                                    <div className="text-center text-xs text-[#848484] py-4 px-3" data-testid="chat-search-empty-state">
+                                    <div className="text-center text-xs text-ink-faint py-4 px-3" data-testid="chat-search-empty-state">
                                         {tr('chat.noChatsMatchingSearchQuery', { searchQuery })}
                                     </div>
                                 )}
@@ -2785,15 +2785,15 @@ export function ChatListPane({
                                 {(chatGroups.archivedChats.length > 0 || chatGroups.archivedSpawnedTrees.length > 0) && (
                                     <div data-section="archived">
                                         <button
-                                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:bg-[#f5f5f5] dark:hover:bg-[#252526] transition-colors backdrop-blur-md backdrop-saturate-150"
+                                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80 hover:bg-[#f5f5f5] dark:hover:bg-panel-dark transition-colors backdrop-blur-md backdrop-saturate-150"
                                             onClick={() => setShowArchived(!showArchived)}
                                             data-testid="chat-archived-toggle"
                                         >
-                                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
+                                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft">
                                                 <span className="text-[10px]">{showArchived ? '▼' : '▶'}</span>
                                                 {tr('chat.archived')}
                                             </span>
-                                            <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{chatGroups.archivedChats.length + chatGroups.archivedSpawnedTrees.length}</span>
+                                            <span className="text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{chatGroups.archivedChats.length + chatGroups.archivedSpawnedTrees.length}</span>
                                         </button>
                                         {showArchived && (
                                             <div className="opacity-70">
@@ -2812,7 +2812,7 @@ export function ChatListPane({
                 {activeTab !== 'chats' && (
                     <React.Fragment>
                 <div
-                    className="scheduler-delay-toolbar sticky top-0 z-10 -mx-2 md:-mx-4 px-2 md:px-4 py-1.5 md:py-2 flex flex-col gap-2 md:gap-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-white/[0.98] dark:bg-[#1e1e1e]/[0.98] backdrop-blur-md backdrop-saturate-150"
+                    className="scheduler-delay-toolbar sticky top-0 z-10 -mx-2 md:-mx-4 px-2 md:px-4 py-1.5 md:py-2 flex flex-col gap-2 md:gap-3 border-b border-line dark:border-line-dark bg-white/[0.98] dark:bg-page-dark/[0.98] backdrop-blur-md backdrop-saturate-150"
                     data-testid="chat-list-fixed-header"
                 >
                 {repoGate && (
@@ -2868,8 +2868,8 @@ export function ChatListPane({
                         className={cn(
                             'flex-1 min-w-0 inline-flex items-center gap-1.5 h-7 pl-2 pr-2 rounded-md text-[12px] leading-none font-medium tracking-tight transition-colors active:translate-y-[0.5px]',
                             newChatDropActive
-                                ? 'bg-[#f2f1fd] dark:bg-[#06314f] text-[#4a3bcc] dark:text-[#9cdcfe] ring-2 ring-[#5b4bdb]/60 ring-inset'
-                                : 'bg-[#f3f3f3] hover:bg-[#e8e8e8] dark:bg-[#1e1e1e] dark:hover:bg-[#2a2a2a] text-[#1e1e1e] dark:text-white',
+                                ? 'bg-[#f2f1fd] dark:bg-[#06314f] text-accent-strong dark:text-[#9cdcfe] ring-2 ring-accent/60 ring-inset'
+                                : 'bg-panel hover:bg-hover dark:bg-page-dark dark:hover:bg-hover-dark-soft text-ink dark:text-white',
                         )}
                     >
                         <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" className="flex-shrink-0">
@@ -2879,7 +2879,7 @@ export function ChatListPane({
                             {newChatDropActive ? tr('chat.dropToStartANewChat') : tr('chat.newChat')}
                         </span>
                         {!newChatDropActive && (
-                            <kbd className="[@media(pointer:coarse)]:hidden font-mono text-[10px] tracking-wider rounded-[3px] px-1 py-px border border-[#1e1e1e]/30 dark:border-white/30 text-[#1e1e1e]/85 dark:text-white/85 select-none flex-shrink-0">{newChatKbdLabel}</kbd>
+                            <kbd className="[@media(pointer:coarse)]:hidden font-mono text-[10px] tracking-wider rounded-[3px] px-1 py-px border border-[#1e1e1e]/30 dark:border-white/30 text-ink/85 dark:text-white/85 select-none flex-shrink-0">{newChatKbdLabel}</kbd>
                         )}
                     </button>
 
@@ -2891,7 +2891,7 @@ export function ChatListPane({
                         onClick={onRefresh}
                         title={tr('chat.refreshQueue')}
                         data-testid="queue-refresh-btn"
-                        className="!h-7 !w-7 !p-0 !min-h-0 grid place-items-center bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#474749] rounded-md !text-[#606060] dark:!text-[#9d9d9d] hover:!bg-[#f5f5f5] dark:hover:!bg-[#252526] hover:!text-[#1e1e1e] dark:hover:!text-[#cccccc]"
+                        className="!h-7 !w-7 !p-0 !min-h-0 grid place-items-center bg-white dark:bg-page-dark border border-line dark:border-[#474749] rounded-md !text-[#606060] dark:!text-ink-dark-muted hover:!bg-[#f5f5f5] dark:hover:!bg-panel-dark hover:!text-ink dark:hover:!text-ink-dark"
                     >
                         {!isRefreshing && (
                             <span className={(isAdmitting || isTaskSubmitting) ? 'inline-block animate-spin' : 'inline-block'}>
@@ -2906,7 +2906,7 @@ export function ChatListPane({
                                 'inline-flex items-stretch h-7 rounded-md border overflow-hidden transition-colors',
                                 (isPaused || isAutopilotPaused)
                                     ? 'bg-amber-50 border-amber-300 dark:bg-amber-900/10 dark:border-amber-700/40'
-                                    : 'bg-white dark:bg-[#1e1e1e] border-[#e0e0e0] dark:border-[#474749]',
+                                    : 'bg-white dark:bg-page-dark border-line dark:border-[#474749]',
                             )}
                             data-testid="pause-toggle-group"
                         >
@@ -2979,7 +2979,7 @@ export function ChatListPane({
                                         'w-px self-stretch',
                                         (isPaused || isAutopilotPaused)
                                             ? 'bg-amber-300 dark:bg-amber-700/40'
-                                            : 'bg-[#e0e0e0] dark:bg-[#474749]',
+                                            : 'bg-line dark:bg-[#474749]',
                                     )} />
                                     <button
                                         ref={pauseAutopilotTriggerRef}
@@ -3080,7 +3080,7 @@ export function ChatListPane({
                     longest label ("Automations") instead of wrapping the count below. */}
                 {!activeTab && (
                     <div
-                        className={cn('grid gap-0 p-0.5 bg-[#f5f5f5] dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#474749] rounded-md', (cronEnabled || scopeCounts.hasScheduledRuns) ? 'grid-cols-4' : 'grid-cols-3')}
+                        className={cn('grid gap-0 p-0.5 bg-[#f5f5f5] dark:bg-panel-dark border border-line dark:border-[#474749] rounded-md', (cronEnabled || scopeCounts.hasScheduledRuns) ? 'grid-cols-4' : 'grid-cols-3')}
                         role="tablist"
                         aria-label={tr('chat.activityScope')}
                         data-testid="activity-scope-tabs"
@@ -3151,8 +3151,8 @@ export function ChatListPane({
                                     className={cn(
                                         'h-[26px] [@media(pointer:coarse)]:h-9 min-w-0 px-1 inline-flex items-center justify-center gap-1 text-[11.5px] leading-none font-medium rounded transition-[background-color,color,box-shadow] duration-100',
                                         on
-                                            ? 'bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] shadow-[0_1px_0_rgba(0,0,0,0.04),0_0_0_1px_rgba(224,224,224,0.7)] dark:shadow-[0_1px_0_rgba(0,0,0,0.20),0_0_0_1px_rgba(71,71,73,0.7)]'
-                                            : 'text-[#606060] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                            ? 'bg-white dark:bg-page-dark text-ink dark:text-ink-dark shadow-[0_1px_0_rgba(0,0,0,0.04),0_0_0_1px_rgba(224,224,224,0.7)] dark:shadow-[0_1px_0_rgba(0,0,0,0.20),0_0_0_1px_rgba(71,71,73,0.7)]'
+                                            : 'text-[#606060] dark:text-ink-dark-muted hover:text-ink dark:hover:text-ink-dark',
                                     )}
                                     data-testid={`activity-scope-tab-${scope.id}`}
                                     data-active={on || undefined}
@@ -3161,7 +3161,7 @@ export function ChatListPane({
                                     <span
                                         className={cn(
                                             'text-[10.5px] font-mono tabular-nums whitespace-nowrap flex-shrink-0',
-                                            on ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#9d9d9d] dark:text-[#7d7d7d]',
+                                            on ? 'text-accent dark:text-accent-dark' : 'text-[#9d9d9d] dark:text-[#7d7d7d]',
                                         )}
                                         data-testid={`activity-scope-count-${scope.id}`}
                                     >
@@ -3183,7 +3183,7 @@ export function ChatListPane({
                 {/* Search bar — hidden by default; revealed with Ctrl+F / ⌘F (see the keydown handler). */}
                 {searchVisible && (
                 <div className="relative">
-                    <span className="absolute left-[7px] top-1/2 -translate-y-1/2 text-[#848484] dark:text-[#a0a0a0] pointer-events-none" aria-hidden="true">
+                    <span className="absolute left-[7px] top-1/2 -translate-y-1/2 text-ink-faint dark:text-ink-dark-soft pointer-events-none" aria-hidden="true">
                         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
                             <circle cx="7" cy="7" r="4.5" />
                             <path d="M10.5 10.5l3 3" />
@@ -3195,19 +3195,19 @@ export function ChatListPane({
                         placeholder={tr('chat.searchAllConversations')}
                         value={searchQuery}
                         onChange={e => setSearchQuery(e.target.value)}
-                        className="w-full h-7 rounded-md border border-[#e0e0e0] dark:border-[#474749] bg-[#f7f7f8] dark:bg-[#1e1e1e] pl-[26px] pr-14 text-[12.5px] leading-none text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5] focus:bg-white dark:focus:bg-[#252526] focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
+                        className="w-full h-7 rounded-md border border-line dark:border-[#474749] bg-[#f7f7f8] dark:bg-page-dark pl-[26px] pr-14 text-[12.5px] leading-none text-ink dark:text-ink-dark placeholder:text-ink-faint outline-none focus:border-accent dark:focus:border-accent-dark focus:bg-white dark:focus:bg-panel-dark focus:shadow-[0_0_0_3px_rgba(91,75,219,0.22)]"
                         data-testid="queue-search-input"
                         aria-label={tr('chat.searchConversations')}
                     />
                     {searchLoading ? (
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[#848484] animate-pulse" data-testid="search-loading-indicator">⏳</span>
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint animate-pulse" data-testid="search-loading-indicator">⏳</span>
                     ) : !searchQuery ? (
-                        <kbd className="[@media(pointer:coarse)]:hidden absolute right-[6px] top-1/2 -translate-y-1/2 text-[10.5px] font-mono text-[#848484] dark:text-[#a0a0a0] border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#252526] rounded-[3px] px-1 py-px pointer-events-none select-none">
+                        <kbd className="[@media(pointer:coarse)]:hidden absolute right-[6px] top-1/2 -translate-y-1/2 text-[10.5px] font-mono text-ink-faint dark:text-ink-dark-soft border border-line dark:border-[#474749] bg-white dark:bg-panel-dark rounded-[3px] px-1 py-px pointer-events-none select-none">
                             {kbdLabel}
                         </kbd>
                     ) : (
                         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                            <span className="text-[#848484] tabular-nums text-[10px]">
+                            <span className="text-ink-faint tabular-nums text-[10px]">
                                 {isServerSearchActive
                                     ? searchTotal ?? 0
                                     : activityRunningEntries.length
@@ -3218,7 +3218,7 @@ export function ChatListPane({
                                         + archivedSpawnedTreeGroups.length}
                             </span>
                             <button
-                                className="text-[#848484] hover:text-[#333] dark:hover:text-[#ccc] leading-none text-[12px]"
+                                className="text-ink-faint hover:text-[#333] dark:hover:text-ink-dark leading-none text-[12px]"
                                 onClick={() => setSearchQuery('')}
                                 data-testid="queue-search-close"
                                 aria-label={tr('chat.clearSearch')}
@@ -3234,17 +3234,17 @@ export function ChatListPane({
                     <div data-section="running" className="-mx-2 md:-mx-4">
                         <button
                             type="button"
-                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-[#5b4bdb]/[0.07] dark:bg-[#8577f5]/[0.10] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:brightness-95 transition-[filter]"
+                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-accent/[0.07] dark:bg-accent-dark/[0.10] border-line/80 dark:border-line-dark/80 hover:brightness-95 transition-[filter]"
                             onClick={() => setShowRunning(!showRunning)}
                             data-testid="running-tasks-section-toggle"
                             aria-expanded={showRunning}
                         >
-                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#5b4bdb] dark:text-[#8577f5]">
+                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-accent dark:text-accent-dark">
                                 <span className="text-[10px]">{showRunning ? '▼' : '▶'}</span>
-                                <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
+                                <span className="w-[5px] h-[5px] rounded-full bg-accent dark:bg-accent-dark animate-pulse" aria-hidden="true" />
                                 {tr('chat.runningTasks')}
                             </span>
-                            <span className="text-[10px] leading-none font-mono tabular-nums text-[#5b4bdb] dark:text-[#8577f5] font-semibold">{activityRunningEntries.length}</span>
+                            <span className="text-[10px] leading-none font-mono tabular-nums text-accent dark:text-accent-dark font-semibold">{activityRunningEntries.length}</span>
                         </button>
                         {showRunning && (
                             <div className="flex flex-col">
@@ -3261,16 +3261,16 @@ export function ChatListPane({
                     <div data-section="queued" className="-mx-2 md:-mx-4">
                         <button
                             type="button"
-                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:bg-[#f5f5f5] dark:hover:bg-[#252526] transition-colors"
+                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80 hover:bg-[#f5f5f5] dark:hover:bg-panel-dark transition-colors"
                             onClick={() => setShowQueued(!showQueued)}
                             data-testid="queued-tasks-section-toggle"
                             aria-expanded={showQueued}
                         >
-                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
+                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft">
                                 <span className="text-[10px]">{showQueued ? '▼' : '▶'}</span>
                                 {tr('chat.queuedTasks')}
                             </span>
-                            <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{activeQueued.filter((t: any) => t.kind !== 'pause-marker').length}</span>
+                            <span className="text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{activeQueued.filter((t: any) => t.kind !== 'pause-marker').length}</span>
                         </button>
                         {showQueued && (
                             <div className="flex flex-col">
@@ -3349,17 +3349,17 @@ export function ChatListPane({
                     <div data-section="frozen" className="-mx-2 md:-mx-4">
                         <button
                             type="button"
-                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:bg-[#f5f5f5] dark:hover:bg-[#252526] transition-colors"
+                            className="sticky top-0 z-[2] w-full flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80 hover:bg-[#f5f5f5] dark:hover:bg-panel-dark transition-colors"
                             onClick={() => setShowFrozen(!showFrozen)}
                             data-testid="frozen-tasks-section-toggle"
                             aria-expanded={showFrozen}
                         >
-                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
+                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft">
                                 <span className="text-[10px]">{showFrozen ? '▼' : '▶'}</span>
                                 <span aria-hidden="true">❄️</span>
                                 {tr('chat.frozenTasks')}
                             </span>
-                            <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{frozenQueued.length}</span>
+                            <span className="text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{frozenQueued.length}</span>
                         </button>
                         {showFrozen && (
                             <div className="flex flex-col">
@@ -3376,21 +3376,21 @@ export function ChatListPane({
                 {isServerSearchActive ? (
                     /* ── Server-side search results ── */
                     <div data-section="search-results" className="-mx-2 md:-mx-4">
-                        <div className="sticky top-0 z-[2] flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
-                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
+                        <div className="sticky top-0 z-[2] flex items-center justify-between px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80">
+                            <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft">
                                 {tr('chat.searchResults')}
                             </span>
-                            <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">
+                            <span className="text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">
                                 {searchResults!.length}{searchTotal != null && searchTotal > searchResults!.length ? ` ${tr('chat.ofSearchTotal', { searchTotal })}` : ''}
                             </span>
                         </div>
                         {searchQuery.length === 1 && (
-                            <div className="text-[10px] text-[#848484] dark:text-[#bbb] italic px-3 py-1" data-testid="search-min-chars-hint">
+                            <div className="text-[10px] text-ink-faint dark:text-[#bbb] italic px-3 py-1" data-testid="search-min-chars-hint">
                                 {tr('chat.type2CharactersToSearchAll')}
                             </div>
                         )}
                         {searchResults!.length === 0 && !searchLoading && (
-                            <div className="text-[10px] text-[#848484] dark:text-[#bbb] px-3 py-1" data-testid="search-no-results">
+                            <div className="text-[10px] text-ink-faint dark:text-[#bbb] px-3 py-1" data-testid="search-no-results">
                                 {tr('chat.noMatchingConversationsFound')}
                             </div>
                         )}
@@ -3400,7 +3400,7 @@ export function ChatListPane({
                                     {renderChatListRow(task, searchResults!, { dataTestid: 'search-result-item' })}
                                     {task._searchSnippet && (
                                         <div
-                                            className="px-3 pb-1 -mt-px text-[10px] truncate text-[#848484] dark:text-[#bbb] [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-700/50 [&_mark]:text-inherit [&_mark]:rounded-sm [&_mark]:px-px"
+                                            className="px-3 pb-1 -mt-px text-[10px] truncate text-ink-faint dark:text-[#bbb] [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-700/50 [&_mark]:text-inherit [&_mark]:rounded-sm [&_mark]:px-px"
                                             data-testid="search-snippet"
                                         >
                                             <SnippetText snippet={task._searchSnippet} />
@@ -3414,7 +3414,7 @@ export function ChatListPane({
                                 <button
                                     onClick={onLoadMoreSearchResults}
                                     disabled={searchLoadingMore}
-                                    className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
+                                    className="w-full text-xs text-ink-faint dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-ink-dark disabled:opacity-50 disabled:cursor-not-allowed py-1"
                                     data-testid="search-load-more-btn"
                                 >
                                     {searchLoadingMore ? tr('common.loading') : tr('chat.loadMoreResults')}
@@ -3427,28 +3427,28 @@ export function ChatListPane({
                     <>
                 {(pinnedActivityEntries.length > 0 || pinnedRunningCount > 0) && (
                     <div data-section="pinned" className="-mx-2 md:-mx-4">
-                        <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
+                        <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80">
                             <button
                                 type="button"
-                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
+                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft hover:text-accent dark:hover:text-accent-dark transition-colors"
                                 onClick={() => setShowPinned(!showPinned)}
                                 data-testid="pinned-chats-section-toggle"
                                 aria-expanded={showPinned}
                             >
                                 <span className="text-[10px]">{showPinned ? '▼' : '▶'}</span>
-                                <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" aria-hidden="true" />
+                                <span className="w-[5px] h-[5px] rounded-full bg-accent dark:bg-accent-dark" aria-hidden="true" />
                                 {tr('chat.pinned')}
                                 {unseenProcessIds && (() => {
                                     const count = pinnedActivityEntries.filter(entry => entryHasUnseen(entry, unseenProcessIds)).length;
                                     return count > 0 ? (
-                                        <span className="ml-1 text-[9px] bg-[#5b4bdb] text-white px-1.5 py-px rounded-full" data-testid="unseen-pinned-count-badge">{count}</span>
+                                        <span className="ml-1 text-[9px] bg-accent text-white px-1.5 py-px rounded-full" data-testid="unseen-pinned-count-badge">{count}</span>
                                     ) : null;
                                 })()}
                             </button>
-                            <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{pinnedActivityEntries.length + pinnedRunningCount}</span>
+                            <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{pinnedActivityEntries.length + pinnedRunningCount}</span>
                             {onMarkAllRead && unseenProcessIds && pinnedActivityEntries.some(entry => entryHasUnseen(entry, unseenProcessIds)) && (
                                 <button
-                                    className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline transition-colors"
+                                    className="text-[10px] text-accent dark:text-accent-dark hover:underline transition-colors"
                                     onClick={() => onMarkAllRead(pinnedActivityMarkReadTasks)}
                                     data-testid="mark-all-read-pinned-btn"
                                 >
@@ -3468,10 +3468,10 @@ export function ChatListPane({
 
                 {activityCompletedEntries.length > 0 && (
                     <div data-section="completed" className="-mx-2 md:-mx-4" {...unfiledDropProps}>
-                        <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
+                        <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80">
                             <button
                                 type="button"
-                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
+                                className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft hover:text-accent dark:hover:text-accent-dark transition-colors"
                                 onClick={() => { setShowHistory(!showHistory); setSelectedHistoryIds(new Set()); setAnchorHistoryId(null); }}
                                 aria-expanded={showHistory}
                             >
@@ -3480,14 +3480,14 @@ export function ChatListPane({
                                 {unseenProcessIds && (() => {
                                     const count = activityCompletedEntries.filter(entry => entryHasUnseen(entry, unseenProcessIds)).length;
                                     return count > 0 ? (
-                                        <span className="ml-1 text-[9px] bg-[#5b4bdb] text-white px-1.5 py-px rounded-full" data-testid="unseen-count-badge">{count}</span>
+                                        <span className="ml-1 text-[9px] bg-accent text-white px-1.5 py-px rounded-full" data-testid="unseen-count-badge">{count}</span>
                                     ) : null;
                                 })()}
                             </button>
-                            <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{activityCompletedEntries.length}</span>
+                            <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{activityCompletedEntries.length}</span>
                             {onMarkAllRead && unseenProcessIds && activityCompletedEntries.some(entry => entryHasUnseen(entry, unseenProcessIds)) && (
                                 <button
-                                    className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline transition-colors"
+                                    className="text-[10px] text-accent dark:text-accent-dark hover:underline transition-colors"
                                     onClick={() => onMarkAllRead(activityCompletedMarkReadTasks)}
                                     data-testid="mark-all-read-btn"
                                 >
@@ -3495,7 +3495,7 @@ export function ChatListPane({
                                 </button>
                             )}
                             {selectedHistoryIds.size >= 2 && (
-                                <span className="inline-flex items-center gap-1 text-[10px] bg-[#5b4bdb]/15 text-[#5b4bdb] dark:bg-[#8577f5]/15 dark:text-[#8577f5] px-2 py-0.5 rounded-full" data-testid="selection-count-pill">
+                                <span className="inline-flex items-center gap-1 text-[10px] bg-accent/15 text-accent dark:bg-accent-dark/15 dark:text-accent-dark px-2 py-0.5 rounded-full" data-testid="selection-count-pill">
                                     {tr('chat.sizeSelected', { size: selectedHistoryIds.size })}
                                     <button className="leading-none hover:text-red-500" onClick={() => { setSelectedHistoryIds(new Set()); setAnchorHistoryId(null); }} data-testid="selection-clear-btn">✕</button>
                                 </span>
@@ -3538,7 +3538,7 @@ export function ChatListPane({
                                                     />
                                                     {expanded && (
                                                         <div
-                                                            className="flex flex-col ml-3 pl-2 border-l border-[#e0e0e0] dark:border-[#3c3c3c]"
+                                                            className="flex flex-col ml-3 pl-2 border-l border-line dark:border-line-dark"
                                                             data-testid="history-group-children"
                                                         >
                                                             {entry.children.map((task: any) => renderChatListRow(task, entry.children, { taskStatus: 'completed', isGroupChild: true }))}
@@ -3556,7 +3556,7 @@ export function ChatListPane({
                                     ].filter(s => s.items.length > 0);
                                     return dateSections.map(section => (
                                         <div key={section.id} data-section={`completed-${section.id}`}>
-                                            <div className="px-3 pt-1 pb-0.5 flex items-center justify-between text-[10px] leading-none font-mono uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
+                                            <div className="px-3 pt-1 pb-0.5 flex items-center justify-between text-[10px] leading-none font-mono uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft">
                                                 <span>{section.label}</span>
                                                 <span className="tabular-nums">{section.items.length}</span>
                                             </div>
@@ -3578,10 +3578,10 @@ export function ChatListPane({
             )}
             {(visibleFilteredArchived.length > 0 || archivedSpawnedTreeGroups.length > 0) && (
                 <div data-section="archived" className="-mx-2 md:-mx-4">
-                    <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
+                    <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80">
                         <button
                             type="button"
-                            className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors"
+                            className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft hover:text-accent dark:hover:text-accent-dark transition-colors"
                             onClick={() => setShowArchived(!showArchived)}
                             data-testid="archived-chats-section-toggle"
                             aria-expanded={showArchived}
@@ -3591,14 +3591,14 @@ export function ChatListPane({
                             {unseenProcessIds && (() => {
                                 const count = visibleFilteredArchived.filter(t => unseenProcessIds.has(t.id)).length;
                                 return count > 0 ? (
-                                    <span className="ml-1 text-[9px] bg-[#5b4bdb] text-white px-1.5 py-px rounded-full" data-testid="unseen-archived-count-badge">{count}</span>
+                                    <span className="ml-1 text-[9px] bg-accent text-white px-1.5 py-px rounded-full" data-testid="unseen-archived-count-badge">{count}</span>
                                 ) : null;
                             })()}
                         </button>
-                        <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{visibleFilteredArchived.length + archivedSpawnedTreeGroups.length}</span>
+                        <span className="ml-auto text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{visibleFilteredArchived.length + archivedSpawnedTreeGroups.length}</span>
                         {onMarkAllRead && unseenProcessIds && visibleFilteredArchived.some(t => unseenProcessIds.has(t.id)) && (
                             <button
-                                className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:underline transition-colors"
+                                className="text-[10px] text-accent dark:text-accent-dark hover:underline transition-colors"
                             onClick={() => onMarkAllRead(visibleFilteredArchived)}
                                 data-testid="mark-all-read-archived-btn"
                             >
@@ -3619,7 +3619,7 @@ export function ChatListPane({
                     <button
                         onClick={onLoadMore}
                         disabled={loadingMore}
-                        className="w-full text-xs text-[#848484] dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed py-1"
+                        className="w-full text-xs text-ink-faint dark:text-[#858585] hover:text-[#3c3c3c] dark:hover:text-ink-dark disabled:opacity-50 disabled:cursor-not-allowed py-1"
                         data-testid="activity-load-more-btn"
                     >
                         {loadingMore ? tr('common.loading') : tr('chat.loadMore')}

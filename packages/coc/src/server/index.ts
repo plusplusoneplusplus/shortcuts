@@ -85,14 +85,7 @@ import { getBundledSkillsPath, getMyWorkSkillsPath } from '@plusplusoneplusplus/
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
-import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
-import { FrontTeamsChats } from './messaging/front-teams-chats';
-import { FrontTeamsConnection } from './messaging/front-teams-connection';
-import { FrontWhatsApp } from './messaging/front-whatsapp';
-import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
-import { AccountChatsRuntime } from './messaging/account-chats-runtime';
-import { FrontAccountChats } from './messaging/front-account-chats';
-import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
+import { disposeTeamsOAuthCredentials } from './messaging/teams-native-auth';
 import { readCocVersion } from './core/build-metadata';
 import { createFrontLanguageServers } from './language-servers/front-language-servers';
 import { FrontPageSockets } from './streaming/front-page-sockets';
@@ -144,13 +137,8 @@ interface CloseHandlerDeps {
     /** Startup skill installs still running; settled before close returns. */
     skillInstalls?: Promise<unknown>[];
     mcpOauthDispose?: () => void;
-    teamsMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose?(): void };
-    teamsIc3OwnCommands?: { dispose(): Promise<void> };
-    teamsReactions?: { dispose(): Promise<void> };
-    teamsChats?: { dispose(): void };
-    teamsChannels?: { dispose(): void };
-    accountChats?: { dispose(): void }[];
-    whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
+    /** Puts the store back as it was. */
+    releaseStore?: () => void;
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
@@ -170,11 +158,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.recordRestartIntent?.();
 
         await deps.canvasExtensionsDispose?.();
-        await deps.teamsReactions?.dispose();
-        await deps.teamsIc3OwnCommands?.dispose();
-        deps.teamsChats?.dispose();
-        deps.teamsChannels?.dispose();
-        deps.accountChats?.forEach(chats => chats.dispose());
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
         taskWatcher.closeAll();
@@ -188,10 +171,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.backgroundScheduler.shutdown();
         await Promise.allSettled(deps.skillInstalls ?? []);
         deps.mcpOauthDispose?.();
-        await (deps.teamsMessagingManager?.disconnectForShutdown?.() ?? deps.teamsMessagingManager?.disconnect());
-        deps.teamsMessagingManager?.dispose?.();
-        await (deps.whatsappMessagingManager?.disconnectForShutdown?.() ?? deps.whatsappMessagingManager?.disconnect());
-        deps.whatsappMessagingManager?.dispose();
+        deps.releaseStore?.();
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
@@ -849,12 +829,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // peer-channel.db open (Windows then can't remove the data folder).
     const peerChannel = new PeerChannel(serverIdentity, dataDir);
     if (front) {await peerChannel.open();}
-    const { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamsFront, repoTreeService, startupReady, releaseStore, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel, prWatches: triggerInfra.frontWatches,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
         resolvedAiService, getWsServer: () => wsServer,
-        decisionService,
         queuePersistence,
         queueStored: queueLink && (() => queueLink.stored()),
         resolvedConfig,
@@ -905,19 +884,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         startProjectThread: sendToConversationRuntime?.projectThreads
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
-    const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
-    const teamsChats = new (storeOwner('teams_chats') === 'server' ? FrontTeamsChats : TeamsChatsRuntime)(
-        { teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
-    const frontTeamsChats = teamsChats instanceof FrontTeamsChats ? teamsChats : undefined;
-    runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
-    const teamsChannels = frontTeamsChats ? undefined : new TeamsChannelsRuntime({
-        credential: () => teamsMessagingManager.getMessagingCredential(),
-        enabled: teamsMessagesEnabled,
-    });
-    const accountChats = storeOwner('account_chats') === 'server'
-        ? new FrontAccountChats({ dataDir, slackApiUrl: options.slackApiUrl, telegramMockAddress: options.telegramMockAddress })
-        : [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)].map(network => new AccountChatsRuntime({ dataDir, network }));
-    const frontAccountChats = accountChats instanceof FrontAccountChats ? accountChats : undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
     const canvasExtensions = createCanvasExtensionOps(canvasExtensionRuntime);
@@ -928,10 +894,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         peers: peerChannel,
         store,
         canvasExtensions,
-        teamsChats,
-        teamsChannels,
-        accountChats,
-        deps: rpcDeps,
     };
     const handleRpc = createRpcHandler(router => {
         rpcMethods = () => servedMethods(router);
@@ -950,7 +912,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         projectReplies: handOffs.front,
         messaging: rpcDeps.messagingFront,
         workspaceDirectory: rpcDeps.workspaceDirectory,
-        compactFromMessaging: rpcDeps.compactFromMessaging,
         chatActs: rpcDeps,
         chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
@@ -965,11 +926,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         mcpConfig,
         mcpSignIns: rpcDeps.mcpSignIns,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
-        accountChats: frontAccountChats,
-        teamsChats: frontTeamsChats,
-        teamsConnection: teamsMessagingManager instanceof FrontTeamsConnection ? teamsMessagingManager : undefined,
-        messagingConnections: rpcDeps.messagingConnections,
-        whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         ralphSessions: rpcDeps.ralphSessions,
         queueConfig,
@@ -1099,14 +1055,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         await internalChannel().call('web_pages', 'open', { dataDir, dist: asarUnpackedPath(DASHBOARD_DIST_DIR), host: publicHost });
     }
     if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
-    void teamsMessagingManager.readStatus().then(({ enabled }) => enabled ? teamsMessagingManager.connect() : undefined).catch(err => {
-        process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
-    });
-    if (whatsappMessagingManager.getStatus().enabled) {
-        void whatsappMessagingManager.connect().catch(err => {
-            process.stderr.write(`[WhatsAppMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
-        });
-    }
     activateQueueProcessing();
     // Say which native search capabilities are active. All are required and
     // were validated before composition; reporting them separately is what
@@ -1178,10 +1126,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             triggerManager: triggerInfra?.triggerManager,
             triggerInfraDispose: triggerInfra?.dispose,
             backgroundScheduler,
-            mcpOauthDispose: mcpOauthInfra?.dispose,
-            teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats: [accountChats].flat(),
-            whatsappMessagingManager,
+            mcpOauthDispose: () => { mcpOauthInfra?.dispose(); disposeTeamsOAuthCredentials(dataDir); },
+            releaseStore,
             activeWorkspaceBackgroundRefresher,
             agentProvidersQuotaCache,
             quotaPauseWatcher,

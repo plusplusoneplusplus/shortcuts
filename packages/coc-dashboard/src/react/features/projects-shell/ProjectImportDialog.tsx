@@ -13,7 +13,7 @@ import { importProject, previewProjectImport } from './projectConfigService';
 import type { ShellProject } from './projectsModel';
 import { locale, tr } from '../../../i18n';
 
-const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
+const MUTED = 'text-[12px] text-ink-soft dark:text-ink-dark-soft';
 
 const LABELS: Record<string, string> = {
     name: tr('common.name'),
@@ -148,7 +148,7 @@ export function ProjectImportDialog({ file, project, onClose, onImported }: {
                 )}
                 {!!preview?.setupCommands.length && (
                     <Part title={tr('projects.commandsInNewSandboxes')}>
-                        <div className="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-lg bg-[#f5f5f7] px-3 py-2 dark:bg-[#1e1e1e]" data-testid="project-import-commands">
+                        <div className="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-lg bg-[#f5f5f7] px-3 py-2 dark:bg-page-dark" data-testid="project-import-commands">
                             {preview.setupCommands.map((setup, at) => (
                                 <div key={at}>
                                     <div className={MUTED}>{repoName(setup.repoUrl)}</div>

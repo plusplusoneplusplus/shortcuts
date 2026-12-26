@@ -81,8 +81,8 @@ export function PreviousMessageButton({ scrollRef, scrolledUp, firstTurnIndex }:
             data-testid="previous-message-btn"
             className={cn(
                 'absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full whitespace-nowrap',
-                'border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-xs font-medium text-[#1f2328] dark:text-[#cccccc]',
-                'shadow-md hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2d] transition-opacity',
+                'border border-line-strong dark:border-line-dark bg-white dark:bg-panel-dark text-xs font-medium text-gh-ink dark:text-ink-dark',
+                'shadow-md hover:bg-panel dark:hover:bg-raised-dark transition-opacity',
                 !shown && 'invisible pointer-events-none opacity-0',
             )}
             onClick={() => {

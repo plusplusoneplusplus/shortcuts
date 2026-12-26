@@ -82,7 +82,7 @@ export function UnifiedSourceMirror({ shared, onSave }: UnifiedSourceMirrorProps
                 />
             )}
             {!shared && (
-                <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]">
+                <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-ink-soft dark:text-ink-dark-muted">
                     {tr('repoDetail.thisFileIsShownInThe')}
                 </div>
             )}

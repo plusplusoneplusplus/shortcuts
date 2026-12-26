@@ -11,8 +11,8 @@ import { pluginsApi, type PluginsState } from '../../admin/plugins/pluginsApi';
 import { isGloballyOn, isPluginsState } from '../../admin/plugins/pluginsModel';
 import { tr } from '../../../i18n';
 
-const FIELD = 'rounded-lg border border-[#d4d4d4] bg-[#fafafa] text-[13px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
-const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
+const FIELD = 'rounded-lg border border-[#d4d4d4] bg-[#fafafa] text-[13px] dark:border-line-dark dark:bg-page-dark';
+const MUTED = 'text-[12px] text-ink-soft dark:text-ink-dark-soft';
 
 type Choice = 'default' | 'on' | 'off';
 

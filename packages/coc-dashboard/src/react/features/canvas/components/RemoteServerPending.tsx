@@ -30,7 +30,7 @@ export function RemoteServerPending({ serverId }: { serverId: string }) {
         return () => clearTimeout(timer);
     }, [serverId]);
     return (
-        <div className="flex h-full items-center justify-center p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="canvas-remote-pending" role="status">
+        <div className="flex h-full items-center justify-center p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="canvas-remote-pending" role="status">
             {gaveUp ? tr('canvas.labelCantBeReached', { label: label ?? tr('canvas.theServer') }) : tr('canvas.loadingFromName', { name })}
         </div>
     );

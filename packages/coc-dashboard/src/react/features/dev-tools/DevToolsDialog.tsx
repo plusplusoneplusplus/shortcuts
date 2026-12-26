@@ -34,10 +34,10 @@ export function DevToolsDialog({ open, onClose }: DevToolsDialogProps) {
 
     const renderHeader = () => (
         <div className="flex items-center gap-2">
-            <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('devTools.devTools')}</h2>
+            <h2 className="text-base font-semibold text-ink dark:text-ink-dark">{tr('devTools.devTools')}</h2>
             <button
                 data-testid="dev-tools-popout-btn"
-                className="ml-auto inline-flex items-center text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] leading-none px-1"
+                className="ml-auto inline-flex items-center text-ink-faint hover:text-ink dark:hover:text-ink-dark leading-none px-1"
                 onClick={handlePopOut}
                 aria-label={tr('devTools.openInNewWindow')}
                 title={tr('devTools.openInNewWindow')}
@@ -46,7 +46,7 @@ export function DevToolsDialog({ open, onClose }: DevToolsDialogProps) {
             </button>
             <button
                 data-testid="dialog-close-btn"
-                className="text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1"
+                className="text-ink-faint hover:text-ink dark:hover:text-ink-dark text-lg leading-none px-1"
                 onClick={onClose}
                 aria-label={tr('common.close')}
                 title={tr('common.close')}

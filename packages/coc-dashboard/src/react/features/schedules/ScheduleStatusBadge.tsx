@@ -15,11 +15,11 @@ export function StatusBadge({ status, isRunning }: { status: string; isRunning: 
     if (isRunning) {
         return (
             <span
-                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-[#eeecfc] dark:bg-blue-900/40 text-[#5b4bdb] dark:text-blue-300 border border-[#cdc7f8] dark:border-blue-700/60"
+                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-accent-tint dark:bg-blue-900/40 text-accent dark:text-blue-300 border border-[#cdc7f8] dark:border-blue-700/60"
                 aria-label={tr('schedules.statusRunning')}
                 data-testid="status-badge"
             >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-blue-400 animate-pulse inline-block" />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent dark:bg-blue-400 animate-pulse inline-block" />
                 {tr('schedules.running')}
             </span>
         );
@@ -39,7 +39,7 @@ export function StatusBadge({ status, isRunning }: { status: string; isRunning: 
     if (status === 'paused') {
         return (
             <span
-                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#848484] border border-[#d0d7de] dark:border-[#3c3c3c]"
+                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-gh-panel dark:bg-hover-dark-soft text-gh-ink-soft dark:text-ink-faint border border-gh-line dark:border-line-dark"
                 aria-label={tr('schedules.statusPaused')}
                 data-testid="status-badge"
             >
@@ -51,18 +51,18 @@ export function StatusBadge({ status, isRunning }: { status: string; isRunning: 
     if (status === 'failed' || status === 'stopped') {
         return (
             <span
-                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-[#ffebe9] dark:bg-red-900/40 text-[#cf222e] dark:text-red-300 border border-[#ffcecb] dark:border-red-700/60"
+                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-[#ffebe9] dark:bg-red-900/40 text-gh-danger dark:text-red-300 border border-[#ffcecb] dark:border-red-700/60"
                 aria-label={status === 'failed' ? tr('schedules.statusFailed') : tr('schedules.statusStopped')}
                 data-testid="status-badge"
             >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#cf222e] dark:bg-red-400 inline-block" />
+                <span className="w-1.5 h-1.5 rounded-full bg-gh-danger dark:bg-red-400 inline-block" />
                 {status === 'failed' ? tr('schedules.failed') : tr('schedules.stopped')}
             </span>
         );
     }
     return (
         <span
-            className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#848484] border border-[#d0d7de] dark:border-[#3c3c3c]"
+            className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-gh-panel dark:bg-hover-dark-soft text-gh-ink-soft dark:text-ink-faint border border-gh-line dark:border-line-dark"
             aria-label={tr('schedules.statusStatus', { status })}
             data-testid="status-badge"
         >

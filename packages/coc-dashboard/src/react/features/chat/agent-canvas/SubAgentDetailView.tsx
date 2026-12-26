@@ -78,7 +78,7 @@ export function SubAgentDetailView({
 
     return (
         <div className="flex flex-1 min-h-0 flex-col overflow-hidden min-w-0" data-testid="sub-agent-detail">
-            <div className="border-b border-[#e0e0e0] px-3 py-2 text-xs dark:border-[#3c3c3c]">
+            <div className="border-b border-line px-3 py-2 text-xs dark:border-line-dark">
                 <div className="flex flex-wrap items-center gap-1">
                     {path.map((n, i) => {
                         const last = i === path.length - 1;
@@ -94,8 +94,8 @@ export function SubAgentDetailView({
                                     className={cn(
                                         'inline-flex items-center gap-1 rounded px-1.5 py-0.5',
                                         last
-                                            ? 'cursor-default font-medium text-[#1e1e1e] dark:text-[#cccccc]'
-                                            : 'text-[#6b6b6b] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] dark:text-[#9d9d9d] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]',
+                                            ? 'cursor-default font-medium text-ink dark:text-ink-dark'
+                                            : 'text-[#6b6b6b] hover:bg-hover-soft hover:text-ink dark:text-ink-dark-muted dark:hover:bg-raised-dark dark:hover:text-ink-dark',
                                     )}
                                 >
                                     <Icon size={13} />
@@ -109,11 +109,11 @@ export function SubAgentDetailView({
                         {tr('chat.readOnly')}
                     </span>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#6b6b6b] dark:text-[#9d9d9d]">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#6b6b6b] dark:text-ink-dark-muted">
                     <span
                         data-testid="sub-agent-status"
                         data-status={node.status}
-                        className="inline-flex items-center gap-1 rounded-full bg-[#f3f3f3] px-2 py-0.5 font-medium text-[#444] dark:bg-[#2a2a2b] dark:text-[#cccccc]"
+                        className="inline-flex items-center gap-1 rounded-full bg-panel px-2 py-0.5 font-medium text-[#444] dark:bg-[#2a2a2b] dark:text-ink-dark"
                     >
                         <span className={cn('h-1.5 w-1.5 rounded-full', statusDot(node.status))} />
                         {STATUS_LABEL[node.status]}

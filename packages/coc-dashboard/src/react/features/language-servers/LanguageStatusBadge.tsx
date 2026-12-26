@@ -27,9 +27,9 @@ export interface LanguageStatusBadgeProps {
 
 const DOT_CLASS: Record<LanguageStatusTone, string> = {
     ready: 'bg-[#4ec9b0]',
-    pending: 'bg-[#5b4bdb] animate-pulse',
+    pending: 'bg-accent animate-pulse',
     warning: 'bg-[#f59e0b]',
-    error: 'bg-[#d32f2f] dark:bg-[#f48771]',
+    error: 'bg-danger dark:bg-danger-dark',
 };
 
 const CORNER_OPACITY_CLASS: Record<LanguageStatusTone, string> = {
@@ -56,9 +56,9 @@ export function LanguageStatusBadge({
         <span className="relative inline-flex pointer-events-auto">
             <span
                 className={[
-                    'flex items-center gap-1 text-[10px] text-[#848484]',
+                    'flex items-center gap-1 text-[10px] text-ink-faint',
                     isCorner
-                        ? `min-w-0 max-w-full rounded bg-white/85 dark:bg-[#1e1e1e]/85 backdrop-blur-sm shadow-sm px-1.5 py-0.5 transition-opacity ${CORNER_OPACITY_CLASS[status.tone]}`
+                        ? `min-w-0 max-w-full rounded bg-white/85 dark:bg-page-dark/85 backdrop-blur-sm shadow-sm px-1.5 py-0.5 transition-opacity ${CORNER_OPACITY_CLASS[status.tone]}`
                         : '',
                 ].join(' ')}
                 title={status.title}
@@ -80,7 +80,7 @@ export function LanguageStatusBadge({
                 {status.canRestart && (
                     <button
                         type="button"
-                        className="tap-target flex-shrink-0 px-1 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
+                        className="tap-target flex-shrink-0 px-1 rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
                         onClick={onRestart}
                         disabled={status.busy}
                         title={tr('languageServers.restartTheLanguageServer')}
@@ -92,17 +92,17 @@ export function LanguageStatusBadge({
             </span>
             {showDetails && open && (
                 <span
-                    className="absolute bottom-full right-0 mb-1 w-72 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] p-2 text-xs text-[#1e1e1e] dark:text-[#cccccc] shadow-lg"
+                    className="absolute bottom-full right-0 mb-1 w-72 rounded border border-line dark:border-line-dark bg-white dark:bg-panel-dark p-2 text-xs text-ink dark:text-ink-dark shadow-lg"
                     data-testid="language-status-details"
                 >
                     <strong className="block mb-1">{status.label}</strong>
-                    {status.runtime && <span className="block text-[#848484] mb-1">{status.runtime}</span>}
+                    {status.runtime && <span className="block text-ink-faint mb-1">{status.runtime}</span>}
                     {status.detail && <span className="block mb-2">{status.detail}</span>}
                     {offerInstall && install && (
                         <span className="block mb-2">
                             <button
                                 type="button"
-                                className="px-2 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white disabled:opacity-50"
+                                className="px-2 py-0.5 rounded border border-accent text-accent hover:bg-accent hover:text-white disabled:opacity-50"
                                 disabled={install.installing}
                                 onClick={() => { void install.install().then(ok => { if (ok) onRestart(); }); }}
                                 data-testid="language-install-btn"
@@ -110,7 +110,7 @@ export function LanguageStatusBadge({
                                 {install.installing ? tr('languageServers.installingThisCanTakeAFew') : tr('languageServers.install')}
                             </button>
                             {install.error && (
-                                <span className="block mt-1 whitespace-pre-wrap text-[#d32f2f] dark:text-[#f48771]" data-testid="language-install-error">{install.error}</span>
+                                <span className="block mt-1 whitespace-pre-wrap text-danger dark:text-danger-dark" data-testid="language-install-error">{install.error}</span>
                             )}
                         </span>
                     )}
@@ -119,7 +119,7 @@ export function LanguageStatusBadge({
                             <code className="block rounded bg-black/5 dark:bg-white/10 px-1.5 py-1 mb-1">{status.recoveryCommand}</code>
                             <button
                                 type="button"
-                                className="text-[#5b4bdb] hover:underline"
+                                className="text-accent hover:underline"
                                 onClick={() => { void copyText(status.recoveryCommand!); }}
                                 data-testid="language-copy-recovery"
                             >

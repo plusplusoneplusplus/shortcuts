@@ -1,4 +1,4 @@
-//! `git status` of every local repo: coc's `server/messaging/git-status.ts`.
+//! `git status` of every local repo.
 //! A project shows its repos, but only those that are in the list of
 //! workspaces itself. Reading changes nothing in a repo, not even its index.
 

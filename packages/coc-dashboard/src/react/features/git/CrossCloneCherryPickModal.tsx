@@ -223,7 +223,7 @@ export function CrossCloneCherryPickModal({
                 <>
                     <button
                         type="button"
-                        className="px-3 py-1.5 text-xs rounded border border-[#c8c8c8] dark:border-[#555] text-[#333] dark:text-[#ddd] hover:bg-[#f3f3f3] dark:hover:bg-[#333]"
+                        className="px-3 py-1.5 text-xs rounded border border-[#c8c8c8] dark:border-line-dark-strong text-[#333] dark:text-[#ddd] hover:bg-panel dark:hover:bg-[#333]"
                         onClick={onClose}
                         disabled={applying}
                     >
@@ -231,7 +231,7 @@ export function CrossCloneCherryPickModal({
                     </button>
                     <button
                         type="button"
-                        className="px-3 py-1.5 text-xs rounded bg-[#5b4bdb] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#4a3bcc]"
+                        className="px-3 py-1.5 text-xs rounded bg-accent text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-accent-strong"
                         onClick={() => { void handleApply(); }}
                         disabled={!canApply}
                     >
@@ -241,8 +241,8 @@ export function CrossCloneCherryPickModal({
             )}
         >
             <div className="flex flex-col gap-4" data-testid="cross-clone-cherry-pick-modal">
-                <section className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#1f1f1f] p-3">
-                    <div className="text-xs uppercase tracking-[0.07em] text-[#616161] dark:text-[#999] mb-2">{tr('git.source')}</div>
+                <section className="rounded border border-line dark:border-line-dark bg-[#fafafa] dark:bg-[#1f1f1f] p-3">
+                    <div className="text-xs uppercase tracking-[0.07em] text-ink-soft dark:text-ink-dark-faint mb-2">{tr('git.source')}</div>
                     <div className="grid gap-1 text-sm">
                         <div><span className="font-medium">{tr('git.workspace')}</span> {sourceName}</div>
                         <div><span className="font-medium">{tr('git.server')}</span> {LOCAL_COC_SERVER_LABEL}</div>
@@ -267,8 +267,8 @@ export function CrossCloneCherryPickModal({
                 <section>
                     <div className="flex items-center justify-between gap-3 mb-2">
                         <div>
-                            <div className="text-xs uppercase tracking-[0.07em] text-[#616161] dark:text-[#999]">{tr('git.targetWorkspace')}</div>
-                            <div className="text-xs text-[#616161] dark:text-[#999]">{tr('git.registeredWorkspacesOnTheCurrentCoC')}</div>
+                            <div className="text-xs uppercase tracking-[0.07em] text-ink-soft dark:text-ink-dark-faint">{tr('git.targetWorkspace')}</div>
+                            <div className="text-xs text-ink-soft dark:text-ink-dark-faint">{tr('git.registeredWorkspacesOnTheCurrentCoC')}</div>
                         </div>
                     </div>
 
@@ -279,20 +279,20 @@ export function CrossCloneCherryPickModal({
                     )}
 
                     {loadingTargets ? (
-                        <div className="text-sm text-[#616161] dark:text-[#999]">{tr('git.loadingRegisteredWorkspacesAndRemoteCoC')}</div>
+                        <div className="text-sm text-ink-soft dark:text-ink-dark-faint">{tr('git.loadingRegisteredWorkspacesAndRemoteCoC')}</div>
                     ) : loadError ? (
-                        <div className="rounded border border-[#f2c8c8] dark:border-[#5a2a2a] bg-[#fff5f5] dark:bg-[#2a1717] p-3 text-sm text-[#b00020] dark:text-[#f48771]">
+                        <div className="rounded border border-[#f2c8c8] dark:border-[#5a2a2a] bg-[#fff5f5] dark:bg-[#2a1717] p-3 text-sm text-[#b00020] dark:text-danger-dark">
                             {loadError}
                         </div>
                     ) : targets.length === 0 ? (
-                        <div className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] p-3 text-sm text-[#616161] dark:text-[#999]">
+                        <div className="rounded border border-line dark:border-line-dark p-3 text-sm text-ink-soft dark:text-ink-dark-faint">
                             {tr('git.noOtherClonesOfThisRepository')}
                         </div>
                     ) : (
-                        <div className="max-h-[320px] overflow-y-auto rounded border border-[#e0e0e0] dark:border-[#3c3c3c]" role="radiogroup" aria-label={tr('git.targetWorkspace')}>
+                        <div className="max-h-[320px] overflow-y-auto rounded border border-line dark:border-line-dark" role="radiogroup" aria-label={tr('git.targetWorkspace')}>
                             {targetGroups.map(group => (
                                 <div key={group.key}>
-                                    <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#252526] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-[#616161] dark:text-[#999]">
+                                    <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line dark:border-line-dark bg-[#f5f5f5] dark:bg-panel-dark px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-ink-soft dark:text-ink-dark-faint">
                                         <span>{group.label}</span>
                                         <span className={remoteBadgeClass(group.remoteStatus)}>{remoteStatusLabel(group.remoteStatus)}</span>
                                     </div>
@@ -312,21 +312,21 @@ export function CrossCloneCherryPickModal({
                                             />
                                             <span className="min-w-0 flex-1">
                                                 <span className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-medium text-[#1e1e1e] dark:text-[#ddd]">{target.workspace.name || target.workspace.id}</span>
-                                                    <span className="rounded bg-[#eeeeee] dark:bg-[#333] px-1.5 py-0.5 text-[10px] text-[#616161] dark:text-[#aaa]">{target.server.label}</span>
-                                                    {target.recommended && <span className="rounded bg-[#e6f4ea] dark:bg-[#183a24] px-1.5 py-0.5 text-[10px] text-[#16825d] dark:text-[#7ee787]">{tr('git.recommended')}</span>}
+                                                    <span className="font-medium text-ink dark:text-[#ddd]">{target.workspace.name || target.workspace.id}</span>
+                                                    <span className="rounded bg-[#eeeeee] dark:bg-[#333] px-1.5 py-0.5 text-[10px] text-ink-soft dark:text-[#aaa]">{target.server.label}</span>
+                                                    {target.recommended && <span className="rounded bg-[#e6f4ea] dark:bg-[#183a24] px-1.5 py-0.5 text-[10px] text-success dark:text-[#7ee787]">{tr('git.recommended')}</span>}
                                                     <span className={dirtyStateClass(target.gitInfo)}>
                                                         {dirtyStateLabel(target.gitInfo)}
                                                     </span>
                                                 </span>
-                                                <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
+                                                <span className="mt-0.5 block text-xs text-ink-soft dark:text-ink-dark-faint">
                                                     {tr('git.branchBranchWorkspace', { branch: target.gitInfo?.branch || tr('git.unknown'), workspace: getWorkspaceDisplayPath(target.workspace) })}
                                                 </span>
-                                                <span className="mt-0.5 block text-xs text-[#616161] dark:text-[#999]">
+                                                <span className="mt-0.5 block text-xs text-ink-soft dark:text-ink-dark-faint">
                                                     {tr('git.remoteNormalizedRemoteUrl', { normalizedRemoteUrl: target.normalizedRemoteUrl || tr('git.noRemoteDetected') })}
                                                 </span>
                                                 {target.disabledReason && (
-                                                    <span className="mt-1 block text-xs text-[#b00020] dark:text-[#f48771]">{target.disabledReason}</span>
+                                                    <span className="mt-1 block text-xs text-[#b00020] dark:text-danger-dark">{target.disabledReason}</span>
                                                 )}
                                             </span>
                                         </label>
@@ -338,9 +338,9 @@ export function CrossCloneCherryPickModal({
                 </section>
 
                 {selectedTarget && (
-                    <section className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] p-3 text-sm">
+                    <section className="rounded border border-line dark:border-line-dark p-3 text-sm">
                         <div className="font-medium mb-1">{tr('git.selectedTarget')}</div>
-                        <div className="grid gap-1 text-xs text-[#616161] dark:text-[#999]">
+                        <div className="grid gap-1 text-xs text-ink-soft dark:text-ink-dark-faint">
                             <div>{tr('git.serverLabel', { label: selectedTarget.server.label })}</div>
                             <div>{tr('git.workspaceName', { name: selectedTarget.workspace.name || selectedTarget.workspace.id })}</div>
                             <div>{tr('git.branchBranch', { branch: selectedTarget.gitInfo?.branch || tr('git.unknown') })}</div>
@@ -364,7 +364,7 @@ export function CrossCloneCherryPickModal({
                 )}
 
                 {applyError && (
-                    <div className="rounded border border-[#f2c8c8] dark:border-[#5a2a2a] bg-[#fff5f5] dark:bg-[#2a1717] p-3 text-sm text-[#b00020] dark:text-[#f48771]" data-testid="cross-clone-cherry-pick-error">
+                    <div className="rounded border border-[#f2c8c8] dark:border-[#5a2a2a] bg-[#fff5f5] dark:bg-[#2a1717] p-3 text-sm text-[#b00020] dark:text-danger-dark" data-testid="cross-clone-cherry-pick-error">
                         {applyError}
                     </div>
                 )}
@@ -384,8 +384,8 @@ function remoteStatusLabel(status: CrossCloneCherryPickTarget['remoteStatus']): 
 }
 
 function remoteBadgeClass(status: CrossCloneCherryPickTarget['remoteStatus']): string {
-    if (status === 'same-remote') return 'rounded bg-[#e6f4ea] dark:bg-[#183a24] px-1.5 py-0.5 text-[10px] text-[#16825d] dark:text-[#7ee787]';
-    return 'rounded bg-[#eeeeee] dark:bg-[#333] px-1.5 py-0.5 text-[10px] text-[#616161] dark:text-[#aaa]';
+    if (status === 'same-remote') return 'rounded bg-[#e6f4ea] dark:bg-[#183a24] px-1.5 py-0.5 text-[10px] text-success dark:text-[#7ee787]';
+    return 'rounded bg-[#eeeeee] dark:bg-[#333] px-1.5 py-0.5 text-[10px] text-ink-soft dark:text-[#aaa]';
 }
 
 function getWorkspaceDisplayPath(workspace: WorkspaceInfo): string {
@@ -398,10 +398,10 @@ function dirtyStateLabel(gitInfo: RepoGit | null): string {
 }
 
 function dirtyStateClass(gitInfo: RepoGit | null): string {
-    if (!gitInfo) return 'text-[11px] text-[#616161] dark:text-[#999]';
+    if (!gitInfo) return 'text-[11px] text-ink-soft dark:text-ink-dark-faint';
     return gitInfo.dirty
         ? 'text-[11px] text-[#b26a00] dark:text-[#ffb74d]'
-        : 'text-[11px] text-[#16825d] dark:text-[#7ee787]';
+        : 'text-[11px] text-success dark:text-[#7ee787]';
 }
 
 /** A target that refused the patch (dirty tree, conflicts, repo-mismatch), with its Run answer. */

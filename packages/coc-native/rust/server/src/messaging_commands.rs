@@ -1,7 +1,6 @@
 //! The commands that a person types in a chat app to look at this server and
 //! to choose where the messages go: help, `quota`, `git status`, `compact`, and
-//! the lists of repos, topics and remote servers. The Rust side of coc's
-//! `server/messaging/messaging-commands.ts`, shared by the bridges.
+//! the lists of repos, topics and remote servers. The bridges share them.
 //!
 //! [`Commands::reply`] answers one command. What the person chose is the
 //! bridge's ([`Selection`]), as are threads and sending the reply. The numbers

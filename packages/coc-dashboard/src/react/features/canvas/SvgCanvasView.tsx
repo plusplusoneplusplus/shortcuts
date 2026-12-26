@@ -84,18 +84,18 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
 
     return (
         <div className="flex h-full min-h-[200px] flex-col" data-testid="svg-canvas-view">
-            <div className="flex shrink-0 items-center justify-end gap-2 border-b border-[#e0e0e0] px-3 py-1.5 dark:border-[#474749]">
+            <div className="flex shrink-0 items-center justify-end gap-2 border-b border-line px-3 py-1.5 dark:border-[#474749]">
                 {surface === 'rendered' && sanitized.ok && (
-                    <div className="flex items-center text-[11px] text-[#616161] dark:text-[#cccccc]">
+                    <div className="flex items-center text-[11px] text-ink-soft dark:text-ink-dark">
                         <button type="button" className="px-1.5" onClick={zoomOut} aria-label={tr('canvas.zoomOut')} data-testid="svg-canvas-zoom-out">−</button>
                         <button type="button" className="min-w-[3.5em] px-1 tabular-nums" onClick={fitToView} title={tr('canvas.fitToView')} data-testid="svg-canvas-fit">{zoomLabel}</button>
                         <button type="button" className="px-1.5" onClick={zoomIn} aria-label={tr('canvas.zoomIn')} data-testid="svg-canvas-zoom-in">+</button>
                     </div>
                 )}
-                <div className="flex overflow-hidden rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex overflow-hidden rounded-md border border-line dark:border-line-dark">
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] ${surface === 'source' ? 'bg-[#5b4bdb] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
+                        className={`px-2 py-0.5 text-[11px] ${surface === 'source' ? 'bg-accent text-white' : 'text-ink-soft dark:text-ink-dark'}`}
                         onClick={() => setSurface('source')}
                         data-testid="svg-canvas-source"
                     >
@@ -103,7 +103,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                     </button>
                     <button
                         type="button"
-                        className={`px-2 py-0.5 text-[11px] ${surface === 'rendered' ? 'bg-[#5b4bdb] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
+                        className={`px-2 py-0.5 text-[11px] ${surface === 'rendered' ? 'bg-accent text-white' : 'text-ink-soft dark:text-ink-dark'}`}
                         onClick={() => setSurface('rendered')}
                         data-testid="svg-canvas-rendered"
                     >
@@ -114,7 +114,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
 
             <div
                 ref={containerRef}
-                className={`${surface === 'rendered' ? 'block' : 'hidden'} [&[hidden]]:hidden relative flex-1 min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e]`}
+                className={`${surface === 'rendered' ? 'block' : 'hidden'} [&[hidden]]:hidden relative flex-1 min-h-0 overflow-hidden bg-white dark:bg-page-dark`}
                 data-testid="svg-canvas-viewport"
                 data-scale={state.scale}
                 data-translate-x={state.translateX}
@@ -125,7 +125,7 @@ export function SvgCanvasView({ source, sourceHtml }: SvgCanvasViewProps) {
                 ) : (
                     <div className="h-full overflow-auto p-3 text-xs" data-no-drag data-testid="svg-canvas-error">
                         <div className="mb-2 text-red-500">{sanitized.error}</div>
-                        <pre className="whitespace-pre-wrap font-mono text-[#1e1e1e] dark:text-[#cccccc]">{source}</pre>
+                        <pre className="whitespace-pre-wrap font-mono text-ink dark:text-ink-dark">{source}</pre>
                     </div>
                 )}
             </div>

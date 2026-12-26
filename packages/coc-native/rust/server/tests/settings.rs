@@ -2,9 +2,7 @@
 //! The answers and files are kept in the snapshots of coc's
 //! `test/conformance/rust-front-settings.conformance.test.ts`.
 
-mod common;
-
-use common::Front;
+use crate::common::Front;
 use serde_json::{json, Value};
 
 const GET: &str = "SettingService/GetSettings";

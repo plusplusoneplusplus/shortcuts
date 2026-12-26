@@ -140,22 +140,22 @@ function KustoIcon({ name, size = 13, filled = false }: { name: IconName; size?:
     );
 }
 
-const BORDER = 'border-[#e0e0e0] dark:border-[#3c3c3c]';
-const CARD_CLASS = `rounded-lg border ${BORDER} bg-white dark:bg-[#252526] overflow-hidden`;
+const BORDER = 'border-line dark:border-line-dark';
+const CARD_CLASS = `rounded-lg border ${BORDER} bg-white dark:bg-panel-dark overflow-hidden`;
 const FIELD_INPUT_CLASS =
-    'flex-1 min-w-0 bg-transparent border-0 outline-none text-[12px] text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0]';
+    'flex-1 min-w-0 bg-transparent border-0 outline-none text-[12px] text-ink dark:text-ink-dark placeholder:text-[#a0a0a0]';
 const GHOST_BTN_CLASS =
-    'inline-flex items-center gap-1.5 h-7 px-2 rounded-md text-[12px] text-[#616161] dark:text-[#cccccc] '
-    + 'hover:bg-[#f0f0f0] dark:hover:bg-[#2d2d2d] disabled:opacity-50 disabled:cursor-not-allowed';
-const SEGMENT_GROUP_CLASS = `inline-flex p-0.5 rounded-md border ${BORDER} bg-[#f5f5f5] dark:bg-[#1e1e1e]`;
+    'inline-flex items-center gap-1.5 h-7 px-2 rounded-md text-[12px] text-ink-soft dark:text-ink-dark '
+    + 'hover:bg-hover-soft dark:hover:bg-raised-dark disabled:opacity-50 disabled:cursor-not-allowed';
+const SEGMENT_GROUP_CLASS = `inline-flex p-0.5 rounded-md border ${BORDER} bg-[#f5f5f5] dark:bg-page-dark`;
 const SELECT_CLASS =
-    `h-7 text-[12px] px-2 rounded-md border ${BORDER} bg-white dark:bg-[#1e1e1e] `
-    + 'text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]';
+    `h-7 text-[12px] px-2 rounded-md border ${BORDER} bg-white dark:bg-page-dark `
+    + 'text-ink dark:text-ink-dark outline-none focus:border-accent';
 
 function segmentClass(active: boolean): string {
     return active
-        ? 'bg-white dark:bg-[#37373d] text-[#1e1e1e] dark:text-white font-medium shadow-sm'
-        : 'text-[#616161] dark:text-[#a0a0a0] hover:text-[#1e1e1e] dark:hover:text-white';
+        ? 'bg-white dark:bg-[#37373d] text-ink dark:text-white font-medium shadow-sm'
+        : 'text-ink-soft dark:text-ink-dark-soft hover:text-ink dark:hover:text-white';
 }
 
 /** Shift+Enter or Ctrl/Cmd+Enter in the query editor runs the query. */
@@ -316,7 +316,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
 
     const connectionFields = (inHeader: boolean) => (
         <>
-            <label className={`flex flex-[3] items-center gap-2 min-w-0 ${inHeader ? '' : 'px-2.5'} text-[#848484]`} title={tr('canvas.clusterUrl')}>
+            <label className={`flex flex-[3] items-center gap-2 min-w-0 ${inHeader ? '' : 'px-2.5'} text-ink-faint`} title={tr('canvas.clusterUrl')}>
                 <KustoIcon name="server" />
                 <span className="sr-only">{tr('canvas.clusterUrl')}</span>
                 <input
@@ -330,8 +330,8 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                     data-testid="kusto-cluster"
                 />
             </label>
-            <span className={`w-px self-stretch ${inHeader ? 'my-1' : ''} bg-[#e0e0e0] dark:bg-[#3c3c3c]`} />
-            <label className={`flex flex-[2] items-center gap-2 min-w-0 ${inHeader ? '' : 'px-2.5'} text-[#848484]`} title={tr('canvas.database')}>
+            <span className={`w-px self-stretch ${inHeader ? 'my-1' : ''} bg-line dark:bg-line-dark`} />
+            <label className={`flex flex-[2] items-center gap-2 min-w-0 ${inHeader ? '' : 'px-2.5'} text-ink-faint`} title={tr('canvas.database')}>
                 <KustoIcon name="database" />
                 <span className="sr-only">{tr('canvas.database')}</span>
                 <input
@@ -351,7 +351,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
     // Body connection bar: cluster + database share one compact row.
     const inlineConnectionEditors = (
         <div
-            className={`flex items-center h-8 rounded-lg border ${BORDER} bg-[#f8f8f8] dark:bg-[#1e1e1e]`}
+            className={`flex items-center h-8 rounded-lg border ${BORDER} bg-[#f8f8f8] dark:bg-page-dark`}
             data-testid="kusto-connection"
         >
             {connectionFields(false)}
@@ -367,9 +367,9 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
 
     const statusBadge = (
         <span className="flex-1 min-w-0 truncate text-[11px]" data-testid="kusto-status">
-            {status === 'loading' && <span className="text-[#848484]">{tr('canvas.runningQuery')}</span>}
+            {status === 'loading' && <span className="text-ink-faint">{tr('canvas.runningQuery')}</span>}
             {status === 'success' && !running && (
-                <span className="inline-flex items-center gap-1.5 text-[#848484]">
+                <span className="inline-flex items-center gap-1.5 text-ink-faint">
                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-medium">
                         {tr('canvas.rowCountRowsValue', { count: rowCount, rowCount: rowCount.toLocaleString(), value: truncated ? ` ${tr('canvas.truncatedTo10000')}` : '' })}
                     </span>
@@ -381,12 +381,12 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                     {lastRun?.error ?? tr('canvas.queryFailed')}
                 </span>
             )}
-            {status === 'idle' && !running && <span className="text-[#848484]">{tr('canvas.notRunYet')}</span>}
+            {status === 'idle' && !running && <span className="text-ink-faint">{tr('canvas.notRunYet')}</span>}
         </span>
     );
 
     return (
-        <div className="flex flex-col h-full min-h-0 text-[#1e1e1e] dark:text-[#cccccc]" data-testid="kusto-view">
+        <div className="flex flex-col h-full min-h-0 text-ink dark:text-ink-dark" data-testid="kusto-view">
             {connectionInHeader && connectionSlot && createPortal(headerConnectionEditors, connectionSlot)}
             <div className={`shrink-0 flex flex-col ${compact ? 'gap-1.5 p-2' : 'gap-2.5 p-3'}`}>
                 {!connectionInHeader && inlineConnectionEditors}
@@ -394,7 +394,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                 {/* Query editor card with its toolbar underneath */}
                 <div className={CARD_CLASS}>
                     <textarea
-                        className={`block w-full px-3 py-2 font-mono text-[12px] leading-5 resize-y outline-none bg-[#fafafa] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#d4d4d4] ${compact ? 'min-h-[48px]' : 'min-h-[88px]'}`}
+                        className={`block w-full px-3 py-2 font-mono text-[12px] leading-5 resize-y outline-none bg-[#fafafa] dark:bg-page-dark text-ink dark:text-[#d4d4d4] ${compact ? 'min-h-[48px]' : 'min-h-[88px]'}`}
                         value={query}
                         onChange={e => setQuery(e.target.value)}
                         onKeyDown={e => {
@@ -413,7 +413,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                         {!readOnly && (
                             <button
                                 type="button"
-                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] bg-[#5b4bdb] text-white font-semibold hover:bg-[#4a3bcc] disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-[12px] bg-accent text-white font-semibold hover:bg-accent-strong disabled:opacity-50 disabled:cursor-not-allowed"
                                 onClick={() => void handleRun()}
                                 disabled={running || !query.trim()}
                                 title={tr('canvas.runShiftEnter')}
@@ -427,7 +427,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                         {canAskAi && (
                             <button
                                 type="button"
-                                className={`${GHOST_BTN_CLASS} ${askOpen ? 'bg-[#f0f0f0] dark:bg-[#2d2d2d]' : ''}`}
+                                className={`${GHOST_BTN_CLASS} ${askOpen ? 'bg-hover-soft dark:bg-raised-dark' : ''}`}
                                 onClick={() => setAskOpen(open => !open)}
                                 aria-expanded={askOpen}
                                 data-testid="kusto-ask-toggle"
@@ -440,7 +440,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
 
                     {/* AC-06 Ask-AI loop — only when the Kusto canvas is linked to a chat. */}
                     {canAskAi && askOpen && (
-                        <div className={`flex flex-col gap-1 px-2 py-1.5 border-t ${BORDER} bg-[#f8f8f8] dark:bg-[#1e1e1e]`} data-testid="kusto-ask-ai">
+                        <div className={`flex flex-col gap-1 px-2 py-1.5 border-t ${BORDER} bg-[#f8f8f8] dark:bg-page-dark`} data-testid="kusto-ask-ai">
                             <div className="flex items-center gap-2">
                                 <span className="text-[#8b5cf6] pl-1"><KustoIcon name="sparkle" /></span>
                                 <input
@@ -461,7 +461,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                                 />
                                 <button
                                     type="button"
-                                    className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-md bg-[#8b5cf6] text-white hover:bg-[#7c3aed] disabled:bg-[#d4d4d4] dark:disabled:bg-[#3c3c3c] disabled:cursor-not-allowed"
+                                    className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-md bg-[#8b5cf6] text-white hover:bg-[#7c3aed] disabled:bg-[#d4d4d4] dark:disabled:bg-line-dark disabled:cursor-not-allowed"
                                     onClick={() => void handleAskAi()}
                                     disabled={asking || !askInstruction.trim()}
                                     title={asking ? tr('canvas.asking') : tr('canvas.askAi')}
@@ -494,7 +494,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                     <div className={`shrink-0 flex items-center gap-2 pl-3 pr-1.5 py-1 border-b ${BORDER}`}>
                         <span className="text-[12px] font-semibold">{tr('canvas.results')}</span>
                         {hasResults && (
-                            <span className="text-[11px] text-[#848484]" data-testid="kusto-result-summary">
+                            <span className="text-[11px] text-ink-faint" data-testid="kusto-result-summary">
                                 {tr('canvas.nRows', { count: rows.length, n: rows.length.toLocaleString() })} · {tr('canvas.countColumns', { count: columns.length })}
                             </span>
                         )}
@@ -541,7 +541,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                         }
                     >
                         {!hasResults ? (
-                            <div className="text-[12px] text-[#848484] text-center py-8" data-testid="kusto-empty">
+                            <div className="text-[12px] text-ink-faint text-center py-8" data-testid="kusto-empty">
                                 {status === 'error' ? tr('canvas.runFailedSeeTheErrorAbove') : tr('canvas.runAQueryToSeeResults')}
                             </div>
                         ) : view === 'chart' ? (
@@ -558,7 +558,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
                                 {chartConfig ? (
                                     <KustoChart columns={columns} rows={rows} config={chartConfig} compact={compact} />
                                 ) : (
-                                    <div className="text-[12px] text-[#848484] text-center py-8" data-testid="kusto-chart-unconfigured">
+                                    <div className="text-[12px] text-ink-faint text-center py-8" data-testid="kusto-chart-unconfigured">
                                         {tr('canvas.pickAChartTypeAndA')}
                                     </div>
                                 )}
@@ -600,7 +600,7 @@ interface ChartControlsProps {
     onSeries: (s: string) => void;
 }
 
-const CONTROL_LABEL_CLASS = 'text-[11px] font-medium text-[#848484]';
+const CONTROL_LABEL_CLASS = 'text-[11px] font-medium text-ink-faint';
 
 function ChartControls({ columns, numericColumns, config, onType, onX, onToggleY, onSeries }: ChartControlsProps) {
     const selectedY = config?.y ?? [];
@@ -643,7 +643,7 @@ function ChartControls({ columns, numericColumns, config, onType, onX, onToggleY
             <div className="inline-flex flex-wrap items-center gap-1.5" data-testid="kusto-chart-y">
                 <span className={CONTROL_LABEL_CLASS}>Y</span>
                 {numericColumns.length === 0 ? (
-                    <span className="text-[11px] italic text-[#848484]">{tr('canvas.noNumericColumns')}</span>
+                    <span className="text-[11px] italic text-ink-faint">{tr('canvas.noNumericColumns')}</span>
                 ) : (
                     numericColumns.map(name => {
                         const on = selectedY.includes(name);
@@ -654,8 +654,8 @@ function ChartControls({ columns, numericColumns, config, onType, onX, onToggleY
                                 key={name}
                                 type="button"
                                 className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-[12px] ${on
-                                    ? 'border-[#5b4bdb]/50 bg-[#5b4bdb]/10 text-[#1e1e1e] dark:text-white'
-                                    : `${BORDER} text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white`}`}
+                                    ? 'border-accent/50 bg-accent/10 text-ink dark:text-white'
+                                    : `${BORDER} text-ink-faint hover:text-ink dark:hover:text-white`}`}
                                 onClick={() => onToggleY(name)}
                                 aria-pressed={on}
                                 data-testid={`kusto-chart-y-${name}`}

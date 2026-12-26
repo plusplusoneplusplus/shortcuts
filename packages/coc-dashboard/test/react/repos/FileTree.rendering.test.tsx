@@ -181,7 +181,7 @@ describe('FlatFileList — rendering', () => {
         );
 
         const row = screen.getByTestId('flat-file-row-src/a.ts');
-        expect(row.className).toContain('bg-[#5b4bdb]/10');
+        expect(row.className).toContain('bg-accent/10');
     });
 });
 
@@ -286,7 +286,7 @@ describe('FileTreeView — rendering', () => {
         );
 
         const row = screen.getByTestId('commit-file-src/a.ts');
-        expect(row.className).toContain('bg-[#5b4bdb]/10');
+        expect(row.className).toContain('bg-accent/10');
     });
 
     it('collapses and expands directory nodes', async () => {

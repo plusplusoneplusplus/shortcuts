@@ -157,7 +157,7 @@ export function ChatFolderNameEditor({
                                 title={preset}
                                 className={cn(
                                     'w-[10px] h-[10px] rounded-full shrink-0',
-                                    preset === color && 'ring-2 ring-offset-1 ring-[#5b4bdb] dark:ring-[#8577f5] ring-offset-white dark:ring-offset-[#1e1e1e]',
+                                    preset === color && 'ring-2 ring-offset-1 ring-accent dark:ring-accent-dark ring-offset-white dark:ring-offset-[#1e1e1e]',
                                 )}
                                 style={{ backgroundColor: chatFolderColorHex(preset) }}
                                 // mousedown would blur the input first and commit the row.
@@ -192,12 +192,12 @@ export function ChatFolderNameEditor({
                     }}
                     placeholder={tr('chat.folderName')}
                     aria-label={tr('chat.folderName')}
-                    className="min-w-0 flex-1 h-[20px] rounded-[3px] border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#252526] px-1.5 text-[12px] leading-none text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
+                    className="min-w-0 flex-1 h-[20px] rounded-[3px] border border-line dark:border-[#474749] bg-white dark:bg-panel-dark px-1.5 text-[12px] leading-none text-ink dark:text-ink-dark outline-none focus:border-accent dark:focus:border-accent-dark"
                     data-testid="chat-folder-name-input"
                 />
             </div>
             <div
-                className="pl-1 text-[10px] leading-none font-mono text-[#848484] dark:text-[#a0a0a0]"
+                className="pl-1 text-[10px] leading-none font-mono text-ink-faint dark:text-ink-dark-soft"
                 data-testid={duplicate ? 'chat-folder-duplicate-hint' : 'chat-folder-editor-hint'}
             >
                 {duplicate ? tr('chat.aFolderWithThisNameAlready') : tr('chat.enterToSaveEscToCancel')}
@@ -275,7 +275,7 @@ function FolderHeaderAction({ label, testId, onClick, disabled, children }: Fold
             type="button"
             className={cn(
                 'tap-target inline-flex items-center justify-center h-[18px] w-[22px] rounded-[3px] transition-opacity',
-                'text-[#848484] dark:text-[#a0a0a0] hover:bg-[#e8e8e8] dark:hover:bg-[#2f2f2f] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                'text-ink-faint dark:text-ink-dark-soft hover:bg-hover dark:hover:bg-[#2f2f2f] hover:text-ink dark:hover:text-ink-dark',
                 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:group-focus-within:opacity-100',
                 disabled && 'opacity-40 md:group-hover:opacity-40 hover:bg-transparent dark:hover:bg-transparent cursor-default',
             )}
@@ -349,7 +349,7 @@ export function ChatFolderSection({
 
     return (
         <div data-section="folders" className="-mx-2 md:-mx-4">
-            <div className="group sticky top-0 z-[2] w-full flex items-center gap-1 pr-3 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:bg-[#f5f5f5] dark:hover:bg-[#252526] transition-colors">
+            <div className="group sticky top-0 z-[2] w-full flex items-center gap-1 pr-3 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-page-dark/[0.94] border-line/80 dark:border-line-dark/80 hover:bg-[#f5f5f5] dark:hover:bg-panel-dark transition-colors">
                 <button
                     type="button"
                     className="tap-target flex-1 min-w-0 flex items-center text-left pl-3 py-1"
@@ -357,7 +357,7 @@ export function ChatFolderSection({
                     data-testid="chat-folders-section-toggle"
                     aria-expanded={expanded}
                 >
-                    <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0]">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-ink-faint dark:text-ink-dark-soft">
                         <span className="text-[10px]">{expanded ? '▼' : '▶'}</span>
                         {tr('chat.folders')}
                     </span>
@@ -377,7 +377,7 @@ export function ChatFolderSection({
                         <CollapseAllIcon />
                     </FolderHeaderAction>
                 )}
-                <span className="text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]">{rows.length}</span>
+                <span className="text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft">{rows.length}</span>
             </div>
             {expanded && (
                 <div className="flex flex-col">
@@ -480,13 +480,13 @@ function ChatFolderTreeRow({
                 role="button"
                 tabIndex={0}
                 className={cn(
-                    'group/folder h-[24px] flex items-center gap-1.5 px-3 cursor-pointer select-none hover:bg-[#f5f5f5] dark:hover:bg-[#252526] transition-colors',
+                    'group/folder h-[24px] flex items-center gap-1.5 px-3 cursor-pointer select-none hover:bg-[#f5f5f5] dark:hover:bg-panel-dark transition-colors',
                     dragging && 'opacity-40',
                     // Filing here: accent tint plus a dashed outline.
-                    dropMode === 'into' && 'bg-[#5b4bdb]/[0.10] dark:bg-[#8577f5]/[0.14] outline outline-1 outline-dashed outline-[#5b4bdb] dark:outline-[#8577f5]',
+                    dropMode === 'into' && 'bg-accent/[0.10] dark:bg-accent-dark/[0.14] outline outline-1 outline-dashed outline-accent dark:outline-accent-dark',
                     // Reordering: a 2px insertion line only, no row tint.
-                    dropMode === 'above' && 'border-t-2 border-t-[#5b4bdb] dark:border-t-[#8577f5]',
-                    dropMode === 'below' && 'border-b-2 border-b-[#5b4bdb] dark:border-b-[#8577f5]',
+                    dropMode === 'above' && 'border-t-2 border-t-accent dark:border-t-accent-dark',
+                    dropMode === 'below' && 'border-b-2 border-b-accent dark:border-b-accent-dark',
                 )}
                 draggable={dragEnabled}
                 onDragStart={dragEnabled ? event => onFolderDragStart?.(folder.id, event) : undefined}
@@ -508,7 +508,7 @@ function ChatFolderTreeRow({
                 data-testid="chat-folder-row"
                 title={folder.name}
             >
-                <span className="w-3 shrink-0 text-[10px] leading-none text-[#848484] dark:text-[#a0a0a0]" aria-hidden="true">
+                <span className="w-3 shrink-0 text-[10px] leading-none text-ink-faint dark:text-ink-dark-soft" aria-hidden="true">
                     {expanded ? '▼' : '▶'}
                 </span>
                 <FolderGlyph color={hex} open={expanded} />
@@ -534,7 +534,7 @@ function ChatFolderTreeRow({
                             'min-w-0 flex-1 truncate text-[12px] leading-none',
                             isEmpty
                                 ? 'text-[#a0a0a0] dark:text-[#6f6f6f]'
-                                : 'text-[#1e1e1e] dark:text-[#cccccc]',
+                                : 'text-ink dark:text-ink-dark',
                         )}
                         data-testid="chat-folder-name"
                         onDoubleClick={event => {
@@ -548,15 +548,15 @@ function ChatFolderTreeRow({
                 )}
                 {runningCount > 0 && (
                     <span
-                        className="shrink-0 inline-flex items-center gap-1 text-[10px] leading-none font-mono tabular-nums text-[#5b4bdb] dark:text-[#8577f5]"
+                        className="shrink-0 inline-flex items-center gap-1 text-[10px] leading-none font-mono tabular-nums text-accent dark:text-accent-dark"
                         data-testid="chat-folder-running-count"
                     >
-                        <span className="w-[5px] h-[5px] rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse" aria-hidden="true" />
+                        <span className="w-[5px] h-[5px] rounded-full bg-accent dark:bg-accent-dark animate-pulse" aria-hidden="true" />
                         {runningCount}
                     </span>
                 )}
                 <span
-                    className="shrink-0 text-[10px] leading-none font-mono tabular-nums text-[#848484] dark:text-[#a0a0a0]"
+                    className="shrink-0 text-[10px] leading-none font-mono tabular-nums text-ink-faint dark:text-ink-dark-soft"
                     data-testid="chat-folder-count"
                 >
                     {memberCount}
@@ -564,7 +564,7 @@ function ChatFolderTreeRow({
                 {onOpenFolderMenu && (
                     <button
                         type="button"
-                        className="shrink-0 w-3 text-[12px] leading-none text-[#848484] dark:text-[#a0a0a0] opacity-0 group-hover/folder:opacity-100 focus:opacity-100"
+                        className="shrink-0 w-3 text-[12px] leading-none text-ink-faint dark:text-ink-dark-soft opacity-0 group-hover/folder:opacity-100 focus:opacity-100"
                         onClick={event => { event.stopPropagation(); onOpenFolderMenu(folder.id, event); }}
                         data-testid="chat-folder-menu-btn"
                         aria-label={tr('chat.folderActionsForName', { name: folder.name })}
@@ -573,7 +573,7 @@ function ChatFolderTreeRow({
             </div>
             {dropMode === 'into' && (
                 <div
-                    className="px-3 py-0.5 text-[10px] leading-none font-mono text-[#5b4bdb] dark:text-[#8577f5]"
+                    className="px-3 py-0.5 text-[10px] leading-none font-mono text-accent dark:text-accent-dark"
                     data-testid="chat-folder-drop-hint"
                 >
                     {tr('chat.moveIntoName', { name: folder.name })}
@@ -581,7 +581,7 @@ function ChatFolderTreeRow({
             )}
             {expanded && members.length > 0 && (
                 <div
-                    className="flex flex-col ml-3 pl-2 border-l border-[#e0e0e0] dark:border-[#3c3c3c]"
+                    className="flex flex-col ml-3 pl-2 border-l border-line dark:border-line-dark"
                     data-testid="chat-folder-children"
                     {...bodyDropProps}
                 >
@@ -593,8 +593,8 @@ function ChatFolderTreeRow({
                     className={cn(
                         'mx-3 my-1 px-2 py-2 rounded-[4px] border border-dashed text-[10px] leading-tight',
                         dropMode === 'into'
-                            ? 'border-[#5b4bdb] dark:border-[#8577f5] bg-[#5b4bdb]/[0.08] dark:bg-[#8577f5]/[0.12] text-[#5b4bdb] dark:text-[#8577f5]'
-                            : 'border-[#e0e0e0] dark:border-[#3c3c3c] text-[#848484] dark:text-[#a0a0a0]',
+                            ? 'border-accent dark:border-accent-dark bg-accent/[0.08] dark:bg-accent-dark/[0.12] text-accent dark:text-accent-dark'
+                            : 'border-line dark:border-line-dark text-ink-faint dark:text-ink-dark-soft',
                     )}
                     data-testid="chat-folder-empty"
                     {...bodyDropProps}

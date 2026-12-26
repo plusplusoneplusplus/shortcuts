@@ -251,7 +251,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                     src={result}
                     alt={imageAlt}
                     className={
-                        'max-w-full max-h-64 rounded border border-[#e0e0e0] dark:border-[#3c3c3c]' +
+                        'max-w-full max-h-64 rounded border border-line dark:border-line-dark' +
                         (onImageClick ? ' cursor-zoom-in' : '')
                     }
                     data-testid="popover-image"
@@ -265,7 +265,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                 <div
                     ref={contentRef}
                     data-testid="popover-markdown"
-                    className="markdown-body md-document text-xs text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="markdown-body md-document text-xs text-ink dark:text-ink-dark"
                     dangerouslySetInnerHTML={{ __html: markdownHtml }}
                 />
             );
@@ -273,17 +273,17 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
 
         if (isView && hasLineNumbers) {
             return (
-                <div data-testid="popover-code" className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55]">
+                <div data-testid="popover-code" className="rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55]">
                     {codeLines.map((line, i) => (
                         <div key={i} className="flex hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
-                            <span className="select-none text-right pr-2 pl-1 text-[#848484] bg-[#f0f0f0] dark:bg-[#252526] min-w-[3ch] shrink-0">
+                            <span className="select-none text-right pr-2 pl-1 text-ink-faint bg-hover-soft dark:bg-panel-dark min-w-[3ch] shrink-0">
                                 {line.num ?? ''}
                             </span>
                             <span className="px-2 whitespace-pre-wrap break-words overflow-x-auto">{line.content}</span>
                         </div>
                     ))}
                     {truncated && (
-                        <div className="text-[10px] text-[#848484] px-2 py-1">{tr('chat.truncatedClickToSeeFull')}</div>
+                        <div className="text-[10px] text-ink-faint px-2 py-1">{tr('chat.truncatedClickToSeeFull')}</div>
                     )}
                 </div>
             );
@@ -292,7 +292,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isBash) {
             const cleaned = stripAnsi(visibleText);
             return (
-                <div data-testid="popover-terminal" className="rounded border border-[#2d2d2d] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55] bg-[#1e1e1e] text-[#cccccc] p-2">
+                <div data-testid="popover-terminal" className="rounded border border-[#2d2d2d] dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55] bg-[#1e1e1e] text-[#cccccc] p-2">
                     {bashCommand && (
                         <div className="text-[#4ec9b0] mb-1 select-text">$ {bashCommand}</div>
                     )}
@@ -300,7 +300,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                         <code>{cleaned}</code>
                     </pre>
                     {truncated && (
-                        <div className="text-[10px] text-[#848484] mt-1">{tr('chat.previewTruncated')}</div>
+                        <div className="text-[10px] text-ink-faint mt-1">{tr('chat.previewTruncated')}</div>
                     )}
                 </div>
             );
@@ -309,11 +309,11 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isGlob) {
             if (globPaths.length === 0) {
                 return (
-                    <div data-testid="popover-glob" className="text-[11px] text-[#848484] italic">{tr('chat.noMatchesFound')}</div>
+                    <div data-testid="popover-glob" className="text-[11px] text-ink-faint italic">{tr('chat.noMatchesFound')}</div>
                 );
             }
             return (
-                <div data-testid="popover-glob" className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55]">
+                <div data-testid="popover-glob" className="rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55]">
                     {globPaths.map((p, i) => (
                         <div key={i} className="flex items-center gap-1.5 px-2 py-0.5 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                             <span className="shrink-0">📄</span>
@@ -327,21 +327,21 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isGrep) {
             if (grepGroups.size === 0) {
                 return (
-                    <div data-testid="popover-grep" className="text-[11px] text-[#848484] italic">{tr('chat.noMatchesFound')}</div>
+                    <div data-testid="popover-grep" className="text-[11px] text-ink-faint italic">{tr('chat.noMatchesFound')}</div>
                 );
             }
             const grepPattern = args?.pattern;
             return (
-                <div data-testid="popover-grep" className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55]">
+                <div data-testid="popover-grep" className="rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55]">
                     {Array.from(grepGroups.entries()).map(([file, matches], gi) => (
                         <div key={gi}>
-                            <div className="bg-[#f0f0f0] dark:bg-[#252526] px-2 py-0.5 font-semibold text-[#1e1e1e] dark:text-[#cccccc] flex items-center gap-1.5">
+                            <div className="bg-hover-soft dark:bg-panel-dark px-2 py-0.5 font-semibold text-ink dark:text-ink-dark flex items-center gap-1.5">
                                 <span className="shrink-0">📄</span>
                                 {file}
                             </div>
                             {matches.map((m, mi) => (
                                 <div key={mi} className="flex hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
-                                    <span className="select-none text-right pr-2 pl-1 text-[#848484] bg-[#f0f0f0] dark:bg-[#252526] min-w-[3ch] shrink-0">
+                                    <span className="select-none text-right pr-2 pl-1 text-ink-faint bg-hover-soft dark:bg-panel-dark min-w-[3ch] shrink-0">
                                         {m.line}
                                     </span>
                                     <span className="px-2 whitespace-pre-wrap break-words overflow-x-auto">
@@ -358,19 +358,19 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isEdit) {
             if (!editOldStr && !editNewStr) {
                 return (
-                    <div data-testid="popover-edit" className="text-[11px] text-[#848484] italic">{tr('chat.noPreviewAvailable')}</div>
+                    <div data-testid="popover-edit" className="text-[11px] text-ink-faint italic">{tr('chat.noPreviewAvailable')}</div>
                 );
             }
             return (
                 <div data-testid="popover-edit" className="space-y-1.5">
                     {editFilePath && (
-                        <div className="flex items-center gap-1.5 text-[10px] text-[#848484]">
+                        <div className="flex items-center gap-1.5 text-[10px] text-ink-faint">
                             <span className="shrink-0">📄</span>
                             <span className="uppercase">{shortenPath(editFilePath)}</span>
                         </div>
                     )}
                     {editDiffLines ? (
-                        <div className="diff-container rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55]">
+                        <div className="diff-container rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55]">
                             {editDiffLines.map((line, i) => (
                                 <div
                                     key={i}
@@ -389,17 +389,17 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
                             ))}
                         </div>
                     ) : (
-                        <div className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55] p-2">
+                        <div className="rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55] p-2">
                             {editOldStr && (
                                 <div>
-                                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.old')}</div>
-                                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] m-0"><code>{editOldStr}</code></pre>
+                                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.old')}</div>
+                                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark m-0"><code>{editOldStr}</code></pre>
                                 </div>
                             )}
                             {editNewStr && (
                                 <div>
-                                    <div className="text-[10px] uppercase text-[#848484] mb-0.5">{tr('chat.new2')}</div>
-                                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc] m-0"><code>{editNewStr}</code></pre>
+                                    <div className="text-[10px] uppercase text-ink-faint mb-0.5">{tr('chat.new2')}</div>
+                                    <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words text-ink dark:text-ink-dark m-0"><code>{editNewStr}</code></pre>
                                 </div>
                             )}
                         </div>
@@ -410,7 +410,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
 
         if (isApplyPatch) {
             return (
-                <div data-testid="popover-apply-patch" className="diff-container rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55]">
+                <div data-testid="popover-apply-patch" className="diff-container rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55]">
                     {patchDiffLines.map((line, i) => (
                         <div
                             key={i}
@@ -434,19 +434,19 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
         if (isCreate) {
             if (!createFileText) {
                 return (
-                    <div data-testid="popover-create" className="text-[11px] text-[#848484] italic">{tr('chat.noPreviewAvailable')}</div>
+                    <div data-testid="popover-create" className="text-[11px] text-ink-faint italic">{tr('chat.noPreviewAvailable')}</div>
                 );
             }
             return (
                 <div data-testid="popover-create" className="space-y-1.5">
                     {createFilePath && (
-                        <div className="flex items-center gap-1.5 text-[10px] text-[#848484]">
+                        <div className="flex items-center gap-1.5 text-[10px] text-ink-faint">
                             <span className="shrink-0">📄</span>
                             <span className="uppercase">{shortenPath(createFilePath)}</span>
                         </div>
                     )}
-                    <div className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden font-mono text-[11px] leading-[1.55] max-h-[400px] overflow-y-auto">
-                        <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words p-2 m-0 text-[#1e1e1e] dark:text-[#cccccc]">
+                    <div className="rounded border border-line dark:border-line-dark overflow-hidden font-mono text-[11px] leading-[1.55] max-h-[400px] overflow-y-auto">
+                        <pre className="overflow-x-auto text-[11px] whitespace-pre-wrap break-words p-2 m-0 text-ink dark:text-ink-dark">
                             <code>{createFileText.length > MAX_PREVIEW_LENGTH ? createFileText.slice(0, MAX_PREVIEW_LENGTH) + ` ${tr('chat.truncatedClickToSeeFull')}` : createFileText}</code>
                         </pre>
                     </div>
@@ -456,7 +456,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
 
         // Default: raw text (task tool and fallback)
         return (
-            <pre className="text-[11px] whitespace-pre-wrap break-words font-mono text-[#1e1e1e] dark:text-[#cccccc]">
+            <pre className="text-[11px] whitespace-pre-wrap break-words font-mono text-ink dark:text-ink-dark">
                 <code>{visibleText}</code>
             </pre>
         );
@@ -464,9 +464,9 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
 
     const headerLabel = isView ? tr('chat.filePreview') : isBash ? tr('chat.shellOutput') : isGlob ? tr('chat.globMatchesCountFiles', { count: globPaths.length }) : isGrep ? tr('chat.grepMatchesGrepTotalMatchesMatchesInSize', { grepTotalMatches, size: grepGroups.size }) : isCreate ? tr('chat.createdFile') : isEdit ? tr('chat.editPreview') : isApplyPatch ? tr('chat.patchPreview') : tr('chat.resultPreview');
     const header = <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-        <div className="text-[10px] uppercase text-[#848484]">{headerLabel}</div>
+        <div className="text-[10px] uppercase text-ink-faint">{headerLabel}</div>
         {isBash && onShowShellOutput && <button type="button"
-            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] underline"
+            className="text-xs text-accent dark:text-accent-dark underline"
             onClick={onShowShellOutput}>{tr('chat.showAvailableCommandOutput')}</button>}
     </div>;
 
@@ -489,7 +489,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
             data-chat-id={chatId}
             data-ws-id={wsId}
             data-source-file={filePath || undefined}
-            className="fixed z-[10003] w-[900px] max-w-[calc(100vw-16px)] max-h-[300px] overflow-y-auto rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] p-3 shadow-lg select-text"
+            className="fixed z-[10003] w-[900px] max-w-[calc(100vw-16px)] max-h-[300px] overflow-y-auto rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark p-3 shadow-lg select-text"
             style={pos ? { top: pos.top, left: pos.left } : { top: anchorRect.bottom + 4, left: anchorRect.left, visibility: 'hidden' }}
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}

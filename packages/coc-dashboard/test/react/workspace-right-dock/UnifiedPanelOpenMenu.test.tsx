@@ -701,7 +701,7 @@ describe('icon contrast', () => {
     // theme foreground (a <button> otherwise falls back to black `buttontext`,
     // invisible on the dark popover) and the icon span inherits it via
     // currentColor rather than setting a color of its own.
-    const FOREGROUND = ['text-[#1f1f1f]', 'dark:text-[#cccccc]'];
+    const FOREGROUND = ['text-[#1f1f1f]', 'dark:text-ink-dark'];
     const MONOCHROME = ['terminal', 'work-items', 'pull-requests', 'settings'];
 
     function expectThemedRow(row: HTMLElement) {
@@ -722,7 +722,7 @@ describe('icon contrast', () => {
         // Hover moves the cursor; the selected row keeps the foreground too.
         const settings = screen.getByTestId('unified-panel-open-settings');
         fireEvent.mouseEnter(settings);
-        expect(settings.className).toContain('bg-[#5b4bdb]/10');
+        expect(settings.className).toContain('bg-accent/10');
         expectThemedRow(settings);
     });
 

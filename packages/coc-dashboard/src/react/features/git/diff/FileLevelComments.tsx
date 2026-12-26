@@ -19,8 +19,8 @@ export function FileLevelComments({ comments, renderCommentThread }: {
 }) {
     if (!comments.length) return null;
     return <section aria-label={tr('git.fileComments')} data-testid="file-level-comments"
-        className="mb-1 flex flex-col gap-1 border-b border-[#e0e0e0] pb-1 dark:border-[#3c3c3c]">
-        <span className="px-1 text-[11px] font-medium text-[#616161] dark:text-[#999]">{tr('git.fileCommentsCount', { count: comments.length })}</span>
+        className="mb-1 flex flex-col gap-1 border-b border-line pb-1 dark:border-line-dark">
+        <span className="px-1 text-[11px] font-medium text-ink-soft dark:text-ink-dark-faint">{tr('git.fileCommentsCount', { count: comments.length })}</span>
         {comments.map(comment => <div key={comment.id} data-file-comment-id={comment.id} className="rounded">{renderCommentThread(comment)}</div>)}
     </section>;
 }
