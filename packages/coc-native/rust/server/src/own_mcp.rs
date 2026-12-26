@@ -5,8 +5,11 @@
 //! coc's `test/server/mcp/own-mcp-golden.test.ts` writes it and `protocol.json`,
 //! which the tests here answer again.
 
+use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
 
+use axum::extract::State;
+use axum::Extension;
 use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
 use futures_util::future::join_all;
@@ -16,8 +19,8 @@ use hyper::{Method, Response, StatusCode};
 use serde_json::{json, Value};
 
 use crate::live_config::LiveConfig;
-use crate::proxy::{empty, ProxyBody};
-use crate::services::{from_this_machine, HttpCall, Registry};
+use crate::proxy::{empty, Asker, ProxyBody, Whole};
+use crate::services::{from_this_machine, Registry};
 use crate::web_pages;
 use crate::without_node::json_answer;
 
@@ -41,7 +44,7 @@ const INTERNAL_ERROR: i64 = -32603;
 /// Answer `/mcp` here. `forced` is `coc serve --mcp`, which has it on whatever
 /// the settings say.
 pub fn serve(registry: &mut Registry, tools: ChatTools, live: Option<LiveConfig>, forced: bool) {
-    let tools = Arc::new(tools);
+    let served = Served { tools: Arc::new(tools), live, forced };
     for method in [
         Method::GET,
         Method::HEAD,
@@ -51,13 +54,26 @@ pub fn serve(registry: &mut Registry, tools: ChatTools, live: Option<LiveConfig>
         Method::DELETE,
         Method::OPTIONS,
     ] {
-        let (tools, live, of) = (Arc::clone(&tools), live.clone(), method.clone());
-        registry.register_http(method, web_pages::MCP, move |call| {
-            let on = forced || live.as_ref().is_some_and(is_on);
-            let (tools, method) = (Arc::clone(&tools), of.clone());
-            async move { answer(&tools, on, &method, &call).await }
-        });
+        registry.serve_programs(method, web_pages::MCP, answered, served.clone());
     }
+}
+
+#[derive(Clone)]
+struct Served {
+    tools: Arc<ChatTools>,
+    live: Option<LiveConfig>,
+    forced: bool,
+}
+
+async fn answered(
+    State(Served { tools, live, forced }): State<Served>,
+    Extension(asker): Extension<Asker>,
+    method: Method,
+    headers: HeaderMap,
+    Whole(body): Whole,
+) -> Response<ProxyBody> {
+    let on = forced || live.as_ref().is_some_and(is_on);
+    answer(&tools, on, &method, asker.caller.peer, &headers, &body).await
 }
 
 /// On unless `features.mcpServer` is false, read for every request.
@@ -70,7 +86,9 @@ async fn answer(
     tools: &ChatTools,
     on: bool,
     method: &Method,
-    call: &HttpCall,
+    peer: SocketAddr,
+    headers: &HeaderMap,
+    body: &Bytes,
 ) -> Response<ProxyBody> {
     if !on {
         return refuse(
@@ -79,7 +97,7 @@ async fn answer(
             "The CoC MCP server is turned off. Enable it in CoC (features.mcpServer) or start with `coc serve --mcp`.",
         );
     }
-    if !from_this_machine(call.peer, &call.headers) {
+    if !from_this_machine(peer, headers) {
         let why = "The CoC MCP server accepts loopback clients only.";
         return refuse(StatusCode::FORBIDDEN, REFUSED, why);
     }
@@ -88,7 +106,7 @@ async fn answer(
         refusal.headers_mut().insert(header::ALLOW, HeaderValue::from_static("POST"));
         return refusal;
     }
-    match messages(&call.headers, &call.body) {
+    match messages(headers, body) {
         Ok((messages, batch)) => {
             let answers = join_all(messages.iter().map(|message| reply(tools, message))).await;
             let answers: Vec<String> = answers.into_iter().flatten().collect();

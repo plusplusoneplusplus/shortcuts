@@ -124,8 +124,8 @@ pub struct Front {
 
 /// Who sent a request, and through which phones' port.
 #[derive(Clone, Copy)]
-struct Asker {
-    caller: Caller,
+pub struct Asker {
+    pub caller: Caller,
     door: Option<Door>,
 }
 
@@ -300,11 +300,12 @@ async fn pass_gate(State(gate): State<Option<Gate>>, req: Request, next: Next) -
 }
 
 /// Leave to [`rest`] what isn't for our route at that address: requests Node's
-/// own gate checks, upgrades, and `HEAD`, which axum gives to a `GET` route.
+/// own gate checks, upgrades, and `HEAD`, which axum gives to a `GET` route and
+/// which only `/mcp` has.
 async fn only_ours(State(shared): State<Arc<Shared>>, req: Request, next: Next) -> AxumResponse {
     let Asker { caller, .. } = put_in(&req);
-    let ours =
-        caller.may_ask(req.headers()) && !is_upgrade(req.headers()) && req.method() != Method::HEAD;
+    let has_method = req.method() != Method::HEAD || req.uri().path() == web_pages::MCP;
+    let ours = caller.may_ask(req.headers()) && !is_upgrade(req.headers()) && has_method;
     match ours {
         true => next.run(req).await,
         false => rest(shared, req).await,
@@ -450,26 +451,12 @@ async fn answer_rest(shared: Arc<Shared>, req: Request) -> AxumResponse {
         drain_refused(req).await;
         return answer.into_response();
     }
-    let here = shared
+    let page = shared
         .local
         .get()
-        .and_then(|local| local.http(req.method(), req.uri(), req.headers(), caller));
-    if let Some(handler) = here {
-        let (parts, body) = req.into_parts();
-        let body = match read_local(body).await {
-            Ok(body) => body,
-            Err(refusal) => return refusal.into_response(),
-        };
-        let path = parts.uri.path().to_owned();
-        let query = parts.uri.query().map(str::to_owned);
-        // Only programs may read this one's answers, no web page.
-        let for_pages = path != web_pages::MCP;
-        let headers = parts.headers.clone();
-        let mut res = handler(services::HttpCall { peer, path, query, headers, body }).await;
-        if for_pages {
-            services::add_http_cors(res.headers_mut(), &parts.headers);
-        }
-        return res.into_response();
+        .and_then(|local| local.page(req.method(), req.uri(), req.headers(), caller));
+    if let Some(mut page) = page {
+        return page.call(req).await.into_response();
     }
     let (parts, body) = req.into_parts();
     forward(&shared, upstream, parts, body, peer).await.into_response()
