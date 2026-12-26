@@ -1,7 +1,5 @@
 /**
- * The MCP connections of tool scripts held by coc-server
- * (COC_STORE_OWNER_MCP_CLIENT=server) must do what Node's do: the suite of the
- * Node scope runs against a coc-server. Runs with
+ * The MCP connections of tool scripts, which coc-server holds. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -17,13 +15,16 @@ const FIXTURE = path.resolve('test/server/llm-tools/fixtures/fake-mcp-server.cjs
 
 describe.skipIf(why !== undefined)(`Rust front MCP client${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: StandInFront;
-    beforeAll(async () => { front = await startFrontBesideStandIn({ COC_STORE_OWNER_MCP_CLIENT: 'server' }); }, 30_000);
+    beforeAll(async () => {
+        front = await startFrontBesideStandIn({});
+        front.connect();
+    }, 30_000);
     afterAll(() => front.close());
 
     mcpScriptScopeSuite('the scope', () => front.channel);
 
     it('fails clearly when coc-server goes away, and takes the servers with it', async () => {
-        const own = await startFrontBesideStandIn({ COC_STORE_OWNER_MCP_CLIENT: 'server' });
+        const own = await startFrontBesideStandIn({});
         const servers = { fake: { command: process.execPath, args: [FIXTURE], tools: ['*'] } as MCPServerConfig };
         const scope = new FrontMcpScope({ servers, connectTimeoutMs: 15_000 }, own.channel);
         const pid = Number(await scope.callTool('fake', 'pid', {}));

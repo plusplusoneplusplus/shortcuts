@@ -1,7 +1,6 @@
 /**
  * A `run_tool_script` script run by `coc-server`
- * (`COC_STORE_OWNER_TOOL_SCRIPTS=server`, `rust/server/src/tool_scripts.rs` in
- * coc-native), which starts a Node process for it and holds its limits. The
+ * (`rust/server/src/tool_scripts.rs` in coc-native), which starts a Node process for it and holds its limits. The
  * script's tool calls come back here, to the turn's own runtime.
  */
 import * as crypto from 'crypto';

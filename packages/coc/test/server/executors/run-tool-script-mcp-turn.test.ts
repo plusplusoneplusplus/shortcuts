@@ -14,6 +14,9 @@ import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-bui
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import type { LlmToolApprovalRecord } from '../../../src/server/executors/llm-tool-approval-gate';
 import { withOwnerToolRuntime } from '../../../src/server/executors/owner-script-runner';
+import { behindCocServer } from '../../helpers/coc-server-channel';
+
+behindCocServer();
 
 const FIXTURE = path.join(__dirname, '..', 'llm-tools', 'fixtures', 'fake-mcp-server.cjs');
 const invocation = { sessionId: 's', toolCallId: 'script-call', toolName: 'run_tool_script', arguments: {} };

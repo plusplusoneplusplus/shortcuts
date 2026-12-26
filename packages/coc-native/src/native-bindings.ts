@@ -10765,9 +10765,6 @@ export interface ToolCallLike {
   status?: string
 }
 
-/** The program a `run_tool_script` script runs inside, for a worker thread. */
-export declare function toolScriptWorkerSource(): string
-
 export declare function toWslUncPath(p: string, distro?: string | undefined | null): string
 
 /** Which files one `list` call walks. */

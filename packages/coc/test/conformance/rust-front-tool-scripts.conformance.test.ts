@@ -1,7 +1,5 @@
 /**
- * Tool scripts run by coc-server (COC_STORE_OWNER_TOOL_SCRIPTS=server) must do
- * what they do in Node: the suite of the Node runner runs against a
- * coc-server. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * Tool scripts, which coc-server runs. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CocToolRuntime } from '../../src/agents/llm-tools/coc-tool-runtime';
@@ -15,13 +13,16 @@ const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : r
 
 describe.skipIf(why !== undefined)(`Rust front tool scripts${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: StandInFront;
-    beforeAll(async () => { front = await startFrontBesideStandIn({ COC_STORE_OWNER_TOOL_SCRIPTS: 'server' }); }, 30_000);
+    beforeAll(async () => {
+        front = await startFrontBesideStandIn({});
+        front.connect();
+    }, 30_000);
     afterAll(() => front.close());
 
     toolScriptSuite('a script', () => front.channel);
 
     it('fails, with its open calls, when coc-server goes away', async () => {
-        const own = await startFrontBesideStandIn({ COC_STORE_OWNER_TOOL_SCRIPTS: 'server' });
+        const own = await startFrontBesideStandIn({});
         const events: ToolEvent[] = [];
         let called = () => {};
         const calling = new Promise<void>(resolve => { called = resolve; });

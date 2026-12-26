@@ -16,6 +16,9 @@ vi.mock('../../../src/server/executors/prompt-builder', async importOriginal => 
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { safeRm } from '../../helpers/safe-rm';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
+import { behindCocServer } from '../../helpers/coc-server-channel';
+
+behindCocServer();
 
 const owner = { workspaceId: 'workspace-a', processId: 'chat-a' };
 const sibling = { workspaceId: 'workspace-b', processId: 'chat-b' };

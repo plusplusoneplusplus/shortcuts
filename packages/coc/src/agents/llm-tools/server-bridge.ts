@@ -14,7 +14,7 @@
  */
 
 import * as crypto from 'crypto';
-import { internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import { getSDKLogger } from '../logger';
 import { approvalOf, scriptToolsOf, servedToolOf, type ServedTool, type Tool } from '../types';
 import type { CocToolBridgeRegistration } from './bridge-server';
@@ -53,7 +53,7 @@ export function serveRustTurn(turn: string, chat: string, runtime: CocToolRuntim
     const tools = serveTurn(turn, runtime);
     const script = runtime.tool(RUN_TOOL_SCRIPT_TOOL_NAME);
     const callable = script && scriptToolsOf(script);
-    if (!callable || storeOwner('tool_scripts') !== 'server') {return tools;}
+    if (!callable) {return tools;}
     const scriptRuntime = new CocToolRuntime(callable, runtime.context);
     scriptTurns.set(turn, scriptRuntime);
     runtime.onDispose(() => {

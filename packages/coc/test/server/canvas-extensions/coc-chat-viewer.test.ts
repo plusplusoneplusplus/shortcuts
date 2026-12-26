@@ -9,6 +9,9 @@ import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { safeRm } from '../../helpers/safe-rm';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
+import { behindCocServer } from '../../helpers/coc-server-channel';
+
+behindCocServer();
 
 // The repository's own .github/extensions/coc-chat-viewer, run through the real host and owner runtime.
 const repoRoot = path.resolve(__dirname, '../../../../..');
