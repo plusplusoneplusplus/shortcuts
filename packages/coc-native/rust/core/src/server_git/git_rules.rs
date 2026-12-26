@@ -7,7 +7,7 @@ use url::Url;
 
 use super::auto_pull_state::{compute_first_tick_delay_ms, date_parse};
 use crate::executors::js_trim_end;
-use crate::forge_git::check_git_argument;
+use crate::forge_git::check_clone_url;
 use crate::language_servers::runtimes::npath::NodePath;
 use crate::ralph::json::Js;
 use crate::refusal::{bad_request, missing, Refusal};
@@ -111,7 +111,7 @@ fn commit_hash(value: &Js, field: &str) -> Result<Js, Refusal> {
 /// git derives from the URL.
 pub fn clone_args(url: &str, dir_name: &str) -> Result<Vec<String>, String> {
     let (url, dir_name) = (js_trim(url), js_trim(dir_name));
-    check_git_argument("The repository URL", url)?;
+    check_clone_url(url)?;
     let mut args = vec!["clone".to_owned(), "--".to_owned(), url.to_owned()];
     args.extend(Some(dir_name.to_owned()).filter(|name| !name.is_empty()));
     Ok(args)

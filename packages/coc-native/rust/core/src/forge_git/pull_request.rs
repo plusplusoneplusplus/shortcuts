@@ -9,8 +9,8 @@
 use crate::forge_git::repo::{first_token, ExecOptions, RepoGit, RepoGitError, RepoResult};
 use crate::forge_git::transport::merge_env;
 use crate::forge_git::{
-    check_git_argument, is_merge_tree_conflict, is_push_up_to_date, parse_git_version,
-    parse_symref_default_branch, push_failure_detail, split_whitespace_tokens,
+    check_commit, check_git_argument, check_ref, is_merge_tree_conflict, is_push_up_to_date,
+    parse_git_version, parse_symref_default_branch, push_failure_detail, split_whitespace_tokens,
 };
 use crate::forge_utils::js_trim;
 use crate::transcripts::json::Json;
@@ -300,6 +300,43 @@ impl<'a> PullRequestGit<'a> {
         Ok(first_token(&line))
     }
 
+    /// Refuse a ref, commit or branch name that git would read as an option,
+    /// and a new branch name git would refuse, before git runs.
+    fn check_values(
+        &self,
+        op: &str,
+        arg: &dyn Fn(&str) -> String,
+        list: &dyn Fn(&str) -> Vec<String>,
+    ) -> RepoResult<()> {
+        let refuse = |error: String| RepoGitError::Message(error);
+        for (key, kind) in [
+            ("range", "revision range"),
+            ("ref", "ref"),
+            ("base", "base branch"),
+            ("branch", "branch name"),
+            ("filePath", "worktree path"),
+        ] {
+            let value = arg(key);
+            if !value.is_empty() {
+                check_ref(kind, value.trim()).map_err(refuse)?;
+            }
+        }
+        let sha = arg("sha");
+        if !sha.is_empty() {
+            check_commit(sha.trim()).map_err(refuse)?;
+        }
+        for sha in list("shas").iter().chain(list("commits").iter()) {
+            check_commit(sha.trim()).map_err(refuse)?;
+        }
+        if matches!(op, "addWorktree" | "createBranch") {
+            let branch = arg("branch");
+            if self.run(&["check-ref-format", "--branch", &branch]).is_err() {
+                return Err(refuse(format!("{branch} is not a valid branch name")));
+            }
+        }
+        Ok(())
+    }
+
     /// Run one operation by its TypeScript method name, `input` holding its
     /// arguments by name; the answer is the method's resolved value.
     pub fn call(&self, op: &str, input: &Json) -> RepoResult<Json> {
@@ -315,6 +352,7 @@ impl<'a> PullRequestGit<'a> {
         };
         let text = |value: RepoResult<String>| value.map(Json::Str);
         let strs = |values: Vec<String>| Json::Arr(values.into_iter().map(Json::Str).collect());
+        self.check_values(op, &arg, &list)?;
         match op {
             "remoteUrl" => text(self.remote_url()),
             "defaultBranch" => Ok(Json::Str(self.default_branch())),

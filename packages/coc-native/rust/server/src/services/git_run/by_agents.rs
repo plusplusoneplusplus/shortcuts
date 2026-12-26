@@ -77,6 +77,10 @@ impl Repo {
         if shas.is_empty() {
             return Err(invalid("Missing required fields: commits"));
         }
+        for sha in &shas {
+            coc_native_core::forge_git::check_commit(js_trim(sha))
+                .map_err(|error| invalid(&error))?;
+        }
         if self.is_running(REORDER).await? {
             let message = "A rebase-reorder operation is already running";
             return Err(ConnectError::new(Code::Aborted, message).into());

@@ -36,6 +36,48 @@ pub fn check_git_argument(name: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Refuse an empty ref or branch name, and one that git would read as an
+/// option. `kind` names the value: "branch name", "merge source", "commit".
+pub fn check_ref(kind: &str, value: &str) -> Result<(), String> {
+    if value.is_empty() {
+        return Err(format!("A {kind} can't be empty"));
+    }
+    if value.starts_with('-') {
+        return Err(format!("A {kind} can't start with -"));
+    }
+    Ok(())
+}
+
+/// A commit: a hex id or a ref that passes [`check_ref`].
+pub fn check_commit(value: &str) -> Result<(), String> {
+    if is_valid_commit_hash(value) {
+        return Ok(());
+    }
+    check_ref("commit", value)
+}
+
+/// A remote must be one the repo has; the name then can't be an option.
+pub fn check_remote(known: &[String], value: &str) -> Result<(), String> {
+    check_ref("remote name", value)?;
+    if known.iter().any(|remote| remote == value) {
+        return Ok(());
+    }
+    Err(format!("The remote name {value} is not a remote of this repository"))
+}
+
+/// A clone URL that is not an option and not a transport that runs a program.
+pub fn check_clone_url(value: &str) -> Result<(), String> {
+    let value = js_trim(value);
+    if value.starts_with('-') {
+        return Err("A clone URL can't start with -".to_owned());
+    }
+    let lower = value.to_ascii_lowercase();
+    if lower.starts_with("ext::") || lower.starts_with("fd::") {
+        return Err("A clone URL can't use the ext:: or fd:: transport".to_owned());
+    }
+    Ok(())
+}
+
 /// `git version` output to `[major, minor]`: the first `digits.digits` in it.
 pub fn parse_git_version(text: &str) -> Option<[f64; 2]> {
     static VERSION: LazyLock<Regex> = LazyLock::new(|| re(r"(\d+)\.(\d+)"));
