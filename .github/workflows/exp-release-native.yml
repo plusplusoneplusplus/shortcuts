@@ -1,0 +1,206 @@
+# Scratch trial, never merge: release.yml's native jobs, run on this branch.
+name: exp-release-native
+on:
+  push:
+    branches: ['claude/exp-release-native-*']
+permissions:
+  contents: read
+jobs:
+  # AC-03 — macOS binary (.dmg).
+  # One N-API binary per shipped platform. Each runs its own Rust and boundary
+  # tests before uploading — a release binary that never executed its tests on
+  # its own platform does not ship.
+  #
+  # Blocking by design: production Notes search cannot start without a current
+  # native addon for the target platform.
+  #
+  # The Rust tests, the addons and coc-server build in three jobs per target
+  # (native-rust-tests, native-addon, native-server) that run side by side,
+  # since none needs another's output: one after another they took 85 to 127
+  # minutes (Dec 25 nightly, Windows: tests 41, addon 20, coc-server 38, SDK
+  # addon 16). The addon builds core with its `napi` feature and coc-server
+  # without it, so one compile can't serve both. This job waits for all three,
+  # then runs the N-API boundary tests on the release binaries and uploads them
+  # as one artifact, as before.
+  build-native:
+    needs: [native-rust-tests, native-addon, native-server]
+    runs-on: ${{ matrix.runner }}
+    # The linux binary is built inside the image we ship, not on the runner. The
+    # addon spawns processes now, and that pulls Rust std's `pidfd_spawnp` and
+    # `pidfd_getpid` in. They are weak symbols, but they still record a
+    # GLIBC_2.39 dependency for the whole file, and the runner's glibc is newer
+    # than bookworm's — the server refused to start with "version `GLIBC_2.39'
+    # not found". Building against the older glibc keeps one binary loadable on
+    # the image and on every distro from 2.36 on, which is what the published
+    # prebuilt needs too.
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    strategy: &native-targets
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            triple: linux-x64-gnu
+            container: node:24-bookworm
+          - runner: ubuntu-24.04-arm
+            triple: linux-arm64-gnu
+            container: node:24-bookworm
+          - runner: macos-latest
+            triple: darwin-arm64
+          - runner: windows-latest
+            triple: win32-x64-msvc
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download the addons
+        uses: actions/download-artifact@v4
+        with:
+          name: native-addon-${{ matrix.triple }}
+          path: packages/coc-native
+
+      - name: Download coc-server and the symbols language server
+        uses: actions/download-artifact@v4
+        with:
+          name: native-server-${{ matrix.triple }}
+          path: packages/coc-native
+
+      # A download drops the executable bit.
+      - name: Mark the binaries executable
+        if: runner.os != 'Windows'
+        shell: bash
+        working-directory: packages/coc-native
+        run: chmod +x coc-server.${{ matrix.triple }} coc-symbols-lsp.${{ matrix.triple }} $(ls skiff.${{ matrix.triple }} 2>/dev/null)
+
+      - name: Verify the binaries match the target triple
+        shell: bash
+        run: |
+          test -f "packages/coc-native/coc-native.${{ matrix.triple }}.node"
+          # The auth and messaging SDKs' addon.
+          test -f "packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node"
+          # The stdio symbol language server. A release missing it leaves
+          # C-family navigation with only clangd.
+          ls "packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}"* >/dev/null
+          # coc-server, the Rust front the desktop app starts the server through.
+          ls "packages/coc-native/coc-server.${{ matrix.triple }}"* >/dev/null
+          # The macOS WKWebView browser helper ships for both darwin targets.
+          case "${{ matrix.triple }}" in darwin-*) test -f "packages/coc-native/skiff.${{ matrix.triple }}" ;; esac
+
+      - name: Run N-API boundary and parity tests
+        run: npm run test:run -w packages/coc-native
+
+      # The release binary itself, not the test build: it must start here.
+      - name: Smoke the coc-server binary
+        shell: bash
+        run: |
+          bin="$(ls "packages/coc-native/coc-server.${{ matrix.triple }}"*)"
+          "$bin" --help | grep -F "Usage: coc-server"
+
+      - name: Upload the native binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: coc-native-${{ matrix.triple }}
+          path: |
+            packages/coc-native/coc-native.${{ matrix.triple }}.node
+            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
+            packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
+            packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}.exe
+            packages/coc-native/coc-server.${{ matrix.triple }}
+            packages/coc-native/coc-server.${{ matrix.triple }}.exe
+            packages/coc-native/skiff.${{ matrix.triple }}.exe
+            packages/coc-native/skiff.${{ matrix.triple }}
+          if-no-files-found: error
+          retention-days: 7
+
+  # The in-repo Rust suites, on each target. A release waits for them through
+  # build-native.
+  native-rust-tests:
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    strategy: *native-targets
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: ./.github/actions/native-release-build
+        with:
+          part: tests
+
+  # The CoC addon, the SDKs' addon and the browser helpers.
+  native-addon:
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    strategy: *native-targets
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: ./.github/actions/native-release-build
+        with:
+          part: addon
+
+      - name: Upload the addons
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-addon-${{ matrix.triple }}
+          path: |
+            packages/coc-native/coc-native.${{ matrix.triple }}.node
+            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
+            packages/coc-native/skiff.${{ matrix.triple }}.exe
+            packages/coc-native/skiff.${{ matrix.triple }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # coc-server and the symbols language server, from one cargo command.
+  native-server:
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    permissions:
+      contents: read
+    strategy: *native-targets
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: ./.github/actions/native-release-build
+        with:
+          part: server
+
+      - name: Upload coc-server and the symbols language server
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-server-${{ matrix.triple }}
+          path: |
+            packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
+            packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}.exe
+            packages/coc-native/coc-server.${{ matrix.triple }}
+            packages/coc-native/coc-server.${{ matrix.triple }}.exe
+          if-no-files-found: error
+          retention-days: 1
+
