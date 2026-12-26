@@ -103,7 +103,7 @@ export async function withAutoDetectedSourceTimeout<T>(operation: Promise<T>): P
  * CloudStorage folder is bounded and a failure other than a missing folder
  * is reported.
  */
-export async function resolveDefaultOneDriveSkillDirs(
+async function resolveDefaultOneDriveSkillDirs(
     homedir: string,
     onUnavailable?: (folder: string, error: unknown) => void,
 ): Promise<string[]> {

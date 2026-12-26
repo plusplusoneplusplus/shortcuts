@@ -8,7 +8,6 @@
 import type * as http from 'http';
 import { createChatSettingsOps, PadConflictError, type ChatSettingsDeps } from '../../../src/server/processes/chat-settings-ops';
 import { APIError } from '../../../src/server/errors';
-import { projectProcessBotControl } from '../../../src/server/processes/bot-control-read-model';
 import type { Route } from '../../../src/server/types';
 
 async function body(req: http.IncomingMessage): Promise<Record<string, unknown>> {
@@ -69,17 +68,17 @@ export function registerChatSettingsTestRoutes(routes: Route[], deps: ChatSettin
             if (!existing) {throw new APIError(404, 'Process not found', 'NOT_FOUND');}
             await deps.store.updateProcess(existing.id, raw as never);
             const updated = await deps.store.getProcess(existing.id);
-            return { process: updated ? projectProcessBotControl(updated, true) : undefined };
+            return { process: updated };
         }
         const patch = b.metadataPatch as { set?: Record<string, unknown>; unset?: string[] } | undefined;
         const metadata = patch ? { ...(patch.set ?? {}), ...Object.fromEntries((patch.unset ?? []).map(k => [k, null])) } : undefined;
-        return { process: projectProcessBotControl(await ops.patch(id, { ...(b.customTitle !== undefined ? { customTitle: b.customTitle as string | null } : {}), ...(metadata ? { metadata } : {}) }), true) };
+        return { process: await ops.patch(id, { ...(b.customTitle !== undefined ? { customTitle: b.customTitle as string | null } : {}), ...(metadata ? { metadata } : {}) }) };
     });
     route('DELETE', '', async id => { await ops.remove(id); return undefined; });
     route('POST', '/cancel', async id => {
         const result = await ops.cancel(id);
         const process = await deps.store.getProcess(result.processId);
-        return { ...result, process: process ? projectProcessBotControl(process, true) : undefined };
+        return { ...result, process };
     });
     route('POST', '/compact', async (id, req) => ops.compact(id, (await body(req)).customInstructions as string | undefined));
     route('DELETE', '/compact', async id => { await ops.cancelCompaction(id); return { cancelled: true }; });

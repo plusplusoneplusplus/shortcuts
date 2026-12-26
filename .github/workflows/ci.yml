@@ -1031,6 +1031,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
+          executables: 'coc-server.*'
 
       - name: Install rust-analyzer
         run: rustup component add rust-analyzer

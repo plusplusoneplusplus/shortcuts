@@ -395,51 +395,6 @@ describe('WebSocket Server', () => {
     });
 
     // ========================================================================
-    // Queue Event Broadcasting
-    // ========================================================================
-
-    describe('Queue Events', () => {
-        it('should publish queue-updated when a task is enqueued', async () => {
-            const srv = await startServer();
-            const messages = published(srv);
-
-            // Enqueue a task via ChatService.CreateChat
-            const res = await new Promise<string>((resolve, reject) => {
-                const reqBody = JSON.stringify({
-                    type: 'chat',
-                    priority: 'normal',
-                    payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' },
-                    displayName: 'WS test task',
-                });
-                const req = http.request({
-                    hostname: 'localhost',
-                    port: srv.port,
-                    path: '/rpc/coc.v1.ChatService/CreateChat',
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                }, (res) => {
-                    let body = '';
-                    res.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-                    res.on('end', () => resolve(body));
-                });
-                req.on('error', reject);
-                req.write(JSON.stringify({ task: JSON.parse(reqBody) }));
-                req.end();
-            });
-
-            // Wait for the queue-updated event
-            await waitForMessages(messages, 1, 3000);
-
-            const queueMsg = messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .find(m => m && m.type === 'queue-updated');
-
-            // Only a signal: clients read the queue again.
-            expect(queueMsg).toEqual({ type: 'queue-updated', repoId: expect.any(String) });
-        });
-    });
-
-    // ========================================================================
     // toProcessSummary
     // ========================================================================
 

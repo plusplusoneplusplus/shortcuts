@@ -9,9 +9,9 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 
 // ============================================================================
 // Helpers
@@ -76,7 +76,7 @@ async function enqueueForRepo(baseUrl: string, workingDirectory: string, display
 // ============================================================================
 
 describe('Queue Cross-Repo Pause Isolation', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(() => {
@@ -88,7 +88,7 @@ describe('Queue Cross-Repo Pause Isolation', () => {
             await server.close();
             server = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function startServer() {
@@ -175,7 +175,7 @@ describe('Queue Cross-Repo Pause Isolation', () => {
 // ============================================================================
 
 describe('Global Pause vs Per-Repo Pause', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(() => {
@@ -187,7 +187,7 @@ describe('Global Pause vs Per-Repo Pause', () => {
             await server.close();
             server = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function startServer() {

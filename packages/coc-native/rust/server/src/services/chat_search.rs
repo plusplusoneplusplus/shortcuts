@@ -1,6 +1,5 @@
 //! `SearchChats` of `chat_service`: the chats whose title, messages or preview
-//! match, or with `messages_only` every matching message. Node's are in coc's
-//! `server/rpc/chat-service.ts` and `chat-reads.ts`.
+//! match, or with `messages_only` every matching message.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

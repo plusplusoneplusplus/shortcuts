@@ -1,0 +1,19 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front CLI sessions > import a session as the same chat 1`] = `"listCopilotCliSessions {"repoId":"ws-a"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
+
+exports[`Rust front CLI sessions > import a session as the same chat 2`] = `"listCopilotCliSessions {"repoId":"ws-b"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
+
+exports[`Rust front CLI sessions > list the sessions of a repo 1`] = `"listCopilotCliSessions {"repoId":"ws-a"} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"},{"sessionId":"here","title":"List the files","folder":"<coc-cli-sessions>/ws-a/src","branch":"main","createdAt":"TIME","updatedAt":"TIME"}],"total":2}"`;
+
+exports[`Rust front CLI sessions > list the sessions of a repo 2`] = `"listCopilotCliSessions {"repoId":"ws-a","repoFolderOnly":true} | 200 {"sessions":[{"sessionId":"here","title":"List the files","folder":"<coc-cli-sessions>/ws-a/src","branch":"main","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
+
+exports[`Rust front CLI sessions > list the sessions of a repo 3`] = `"listCopilotCliSessions {"repoId":"ws-a","query":" OTHER "} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"}],"total":1}"`;
+
+exports[`Rust front CLI sessions > list the sessions of a repo 4`] = `"listCopilotCliSessions {"repoId":"ws-a","pageSize":1,"offset":1} | 200 {"sessions":[{"sessionId":"here","title":"List the files","folder":"<coc-cli-sessions>/ws-a/src","branch":"main","createdAt":"TIME","updatedAt":"TIME"}],"total":2}"`;
+
+exports[`Rust front CLI sessions > list the sessions of a repo 5`] = `"listCopilotCliSessions {"repoId":"ws-a","pageSize":-1,"offset":-1} | 200 {"sessions":[{"sessionId":"elsewhere","title":"Build fix","folder":"<coc-cli-sessions>/Other","createdAt":"TIME","updatedAt":"TIME"},{"sessionId":"here","title":"List the files","folder":"<coc-cli-sessions>/ws-a/src","branch":"main","createdAt":"TIME","updatedAt":"TIME"}],"total":2}"`;
+
+exports[`Rust front CLI sessions > list the sessions of a repo 6`] = `"listCopilotCliSessions {"repoId":"nope"} | 404 {"code":"not_found","message":"no repo nope"}"`;
+
+exports[`Rust front CLI sessions > list the sessions of a repo 7`] = `"listCopilotCliSessions {} | 400 {"code":"invalid_argument","message":"repo_id is required"}"`;

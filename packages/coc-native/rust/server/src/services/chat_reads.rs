@@ -4,9 +4,8 @@
 //! `server/rpc/chat-context.ts`; `chat_context` without Node). Whole records, one repo's list and the index
 //! of every workspace are in `chat_records`.
 //!
-//! Left to Node without the task queues here: a chat that is not stored, a
-//! queued task's own data (`chat_waiting` has both) and the project feed
-//! (`chat_feed`).
+//! A chat that is not stored and a queued task's own data are
+//! `chat_waiting`'s, the project feed is `chat_feed`'s.
 //!
 //! The streaming reply put over the stored turns (`live`) is Node's, except
 //! for a turn this process writes (`crate::turn_writes`): that one is taken
@@ -37,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::chat_service::{History, PAGE_SIZE};
+use super::project_service::not_open;
 use super::{failed, node_query_failed, page_offset, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
@@ -218,21 +218,9 @@ impl ChatReads {
     }
 
     pub fn store(&self) -> Read<Store> {
-        let database = self.chats.get().ok_or(Answer::Decline)?;
-        let data_dir = self.chats.data_dir().ok_or(Answer::Decline)?;
+        let database = self.chats.get().ok_or_else(not_open)?;
+        let data_dir = self.chats.data_dir().ok_or_else(not_open)?;
         Ok(Store { database, data_dir })
-    }
-
-    pub async fn get(self: Arc<Self>, req: GetChatRequest) -> Result<GetChatResponse, Answer> {
-        let of_queue = req.include_queue_images
-            || req.include_resolved_prompt
-            || req.include_queue_task
-            || req.include_queue_providers;
-        if of_queue {
-            return Err(Answer::Decline);
-        }
-        // Node looks for a chat that is not here in its queue.
-        self.find(req).await?.ok_or(Answer::Decline)
     }
 
     /// The chat as it is stored; `None` when it is not.

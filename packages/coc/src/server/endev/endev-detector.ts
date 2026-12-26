@@ -5,7 +5,6 @@ import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { normalizeExecutionPath, resolvePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
 
-export const ENDEV_XDPU_SKILL_NAME = 'EnDev-xDpu';
 export const ENDEV_STATUS_CACHE_FILE = path.join('endev', 'eligibility.json');
 
 const DEFAULT_DOCTOR_TIMEOUT_MS = 3000;

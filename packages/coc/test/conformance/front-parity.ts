@@ -8,6 +8,7 @@ import * as http from 'http';
 import { expect } from 'vitest';
 import { fromBinary, fromJsonString, toBinary, toJson, toJsonString, type DescMessage, type DescService } from '@bufbuild/protobuf';
 import { ChatService } from '@plusplusoneplusplus/coc-api';
+import { expectLogged, loggedAnswer } from './answer-log';
 
 export type ChatMethod = 'listMessages' | 'getChat' | 'listChats' | 'updateChat' | 'updateMessage'
     | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups' | 'getQueue' | 'updateQueue'
@@ -37,6 +38,11 @@ function post(baseUrl: string, service: DescService, method: string, request: ob
         req.end(body);
     });
 }
+
+/** Without the ids, times, page marks and folders of this run. */
+const unnamed = (text: string) => text.replaceAll(JSON.stringify(process.cwd()).slice(1, -1), '<cwd>').replace(/[^"\s]*\/(coc-[a-z-]+)-\w{6}(?=[/"\\])/g, '<$1>')
+    .replace(/1\d{12}-[a-z0-9]{4,}/g, 'TASK')
+    .replace(/("(?:nextP|p)ageToken":")[^"]+/g, '$1TOKEN').replace(/\b1[78]\d{11}\b/g, '0').replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/g, 'UUID');
 
 /** Whether the message, or one inside it, has a `map` field. */
 function hasMap(message: DescMessage, seen = new Set<DescMessage>()): boolean {
@@ -73,6 +79,7 @@ export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: st
         if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${asked}`).toEqual([byFront, false]);}
         answer = ours;
     }
+    if (service === ChatService && !except) {expectLogged(loggedAnswer(unnamed(asked), answer!.status, unnamed(answer!.body.toString())));}
     return JSON.parse(answer!.body.toString()) as T;
 }
 

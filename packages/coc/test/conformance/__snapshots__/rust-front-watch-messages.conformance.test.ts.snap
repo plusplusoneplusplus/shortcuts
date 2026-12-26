@@ -1,5 +1,11 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`a chat's messages watched in the Rust front > sends the same for a turn coc-server writes itself, and reads its reply there for GetChat and UpdateChat 1`] = `"getChat {"id":"written"} | 200 {"chat":{"id":"written","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Prompt of written","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"checklist":{"items":[{"text":"write a.txt","status":"CHECKLIST_ITEM_STATUS_DONE"},{"text":"test","status":"CHECKLIST_ITEM_STATUS_IN_PROGRESS"}]}}}"`;
+
+exports[`a chat's messages watched in the Rust front > sends the same for a turn coc-server writes itself, and reads its reply there for GetChat and UpdateChat 2`] = `"getChat {"id":"written"} | 200 {"chat":{"id":"written","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Prompt of written","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"checklist":{"items":[{"text":"write a.txt","status":"CHECKLIST_ITEM_STATUS_DONE"},{"text":"test","status":"CHECKLIST_ITEM_STATUS_IN_PROGRESS"}]}}}"`;
+
+exports[`a chat's messages watched in the Rust front > sends the same for a turn coc-server writes itself, and reads its reply there for GetChat and UpdateChat 3`] = `"getChat {"id":"written"} | 200 {"chat":{"id":"written","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Written","unread":true,"createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"chat","workspaceId":"global-workspace-00"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"checklist":{"items":[{"text":"write a.txt","status":"CHECKLIST_ITEM_STATUS_DONE"},{"text":"test","status":"CHECKLIST_ITEM_STATUS_IN_PROGRESS"}]}}}"`;
+
 exports[`a chat's messages watched in the Rust front > sends the same for every stored chat, and for one that is not there 1`] = `
 {
   "asking": [

@@ -9,10 +9,6 @@ import { repoHashBase } from '../../../src/react/layout/routePath';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Route } from '../../../../coc/src/server/types';
-import { registerChatReadTestRoutes } from '../../../../coc/test/helpers/chat-read-routes';
-import { createMockProcessStore } from '../../../../coc/test/server/helpers/mock-process-store';
 import { getOrCreateServerIdentity, WorkspacePreviews } from '@plusplusoneplusplus/coc-native';
 import { createWorkspaceDirectory } from '../../../../coc/test/helpers/fetch-directory';
 import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
@@ -232,39 +228,15 @@ describe('application-generated job links through the shared resolver', () => {
 });
 
 describe('exact dashboard chat destination verification', () => {
-    it.each(['local', 'remote'] as const)('resolves %s ownership from the real process detail serialization', async kind => {
-        const store = createMockProcessStore({ initialProcesses: [{
-            id: 'chat', type: 'chat', status: 'completed', promptPreview: 'Saved chat',
-            startTime: new Date(), metadata: { workspaceId: 'same', type: 'chat' },
-            conversationTurns: [], fullPrompt: 'Private prompt', result: 'Private result',
-        }] });
-        const routes: Route[] = [];
-        // The old GET /api/processes/:id wire over the same chat read ops GetChat uses.
-        registerChatReadTestRoutes(routes, { store });
-        const detail = routes.find(route => route.method === 'GET' && route.pattern instanceof RegExp
-            && route.pattern.test('/api/processes/chat'))!;
+    it.each(['local', 'remote'] as const)('resolves %s ownership', async kind => {
         const identity = kind === 'local' ? 'local-server' : 'destination';
         publishDashboardTopology('owner', [local, ...rows()], 'local-server');
-        const fetcher = serve(async url => {
-            if (url.pathname.endsWith('/GetServer')) return { server: { identity: identity } };
-            let body = '';
-            const response = { headersSent: false, writeHead: vi.fn(), end: (value: Buffer) => { body = value.toString(); } };
-            await detail.handler({ url: url.pathname + url.search } as IncomingMessage,
-                response as unknown as ServerResponse, url.pathname.match(detail.pattern as RegExp)!);
-            expect(response.writeHead).toHaveBeenCalledWith(200, expect.any(Object));
-            const payload = JSON.parse(body);
-            expect(payload).toMatchObject({ process: { id: 'chat', metadata: { workspaceId: 'same' } }, children: [], total: 0 });
-            expect(payload.process).not.toHaveProperty('workspaceId');
-            expect(payload.process).not.toHaveProperty('conversationTurns');
-            expect(payload.process).not.toHaveProperty('fullPrompt');
-            expect(payload.process).not.toHaveProperty('result');
-            return payload;
-        });
+        const fetcher = serve(url => url.pathname.endsWith('/GetServer') ? { server: { identity } }
+            : { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } });
         await expect(resolve({ ...reference, serverIdentity: identity })).resolves.toMatchObject({
             selectionId: kind === 'local' ? 'same' : buildRemoteCloneKey('ssh', 'same'), processId: 'chat',
         });
         expect(fetcher).toHaveBeenCalledTimes(3);
-        expect(store.getProcess).toHaveBeenCalledWith('chat', 'same');
     });
 
     it.each(['ssh', 'devtunnel'] as const)('uses the current %s endpoint and alias after offline reconnect and a port change', async kind => {

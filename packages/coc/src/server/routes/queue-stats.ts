@@ -24,7 +24,7 @@ export async function serializeReadTask(ctx: QueueReadContext, task: QueuedTask,
     return botControl ? { ...serialized, botControl } : serialized;
 }
 
-export function serializeReadItem(ctx: QueueReadContext, item: QueuedTask | PauseMarker, enabled: boolean): Promise<Record<string, unknown>> {
+function serializeReadItem(ctx: QueueReadContext, item: QueuedTask | PauseMarker, enabled: boolean): Promise<Record<string, unknown>> {
     return 'kind' in item
         ? Promise.resolve(serializeQueueItemSummary(item))
         : serializeReadTask(ctx, item, enabled);
@@ -65,7 +65,7 @@ export async function readRepoQueueSnapshot(
  * don't load full process rows + all conversation turns just to read a
  * single JSON-array length out of `metadata`.
  */
-export async function enrichPendingAskUserCounts(store: ProcessStore | undefined, running: Record<string, unknown>[]): Promise<void> {
+async function enrichPendingAskUserCounts(store: ProcessStore | undefined, running: Record<string, unknown>[]): Promise<void> {
     if (!store || running.length === 0) return;
     const storeWithCounts = store as unknown as {
         getPendingAskUserCounts?: (ids: readonly string[]) => Map<string, number>;

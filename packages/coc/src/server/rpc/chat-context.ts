@@ -1,9 +1,9 @@
 /**
  * The parts of a `Chat` only this process knows or keeps: running commands,
  * pull request badges, where the chat runs, its place in the queue, its
- * folder, checkouts and Chat Pad. ChatService fills its own chats from here,
- * and coc-server, which reads everything else from the chat database, asks for
- * them with the `chat-context` query (see `front-events.ts`).
+ * folder, checkouts and Chat Pad. coc-server, which reads everything else from
+ * the chat database, asks for them with the `chat-context` query (see
+ * `front-events.ts`).
  */
 import { create, toBinary } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
@@ -43,7 +43,7 @@ type WholePart = Pick<Chat, 'folderId' | 'queue' | 'workRepoIds'>;
 /** Most chats in one query. */
 const MAX_CHATS = 500;
 
-export function padOf(pad: StoredPad | undefined) {
+function padOf(pad: StoredPad | undefined) {
     const ts = (value: string) => {
         const date = new Date(value);
         return value && Number.isFinite(date.getTime()) ? timestampFromDate(date) : undefined;
@@ -134,5 +134,5 @@ export function createChatContext(deps: ChatContextDeps) {
         };
     }
 
-    return { running: (id: string) => commands.get(id).length > 0, row, whole, query };
+    return { query };
 }

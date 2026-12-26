@@ -1,6 +1,5 @@
 //! `SendMessage`, for `chat_queue`: a message to a chat that is there already.
-//! The rules are those of coc's `server/rpc/chat-service.ts`; the ones of the
-//! message itself are in core `queue_ops::message`.
+//! The rules of the message itself are in core `queue_ops::message`.
 //!
 //! The chat gets it from
 //! [`ChatDelivery::deliver`](crate::chat_delivery::ChatDelivery::deliver), when
@@ -9,8 +8,6 @@
 //! Otherwise Node does (`message-deliver`, coc's `processes/chat-message-ops.ts`):
 //! whether the message joins the running turn or waits behind it is decided
 //! under a lock per chat that all senders share, next to the turn itself.
-//!
-//! Left to Node: side notes, which it answers itself.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};

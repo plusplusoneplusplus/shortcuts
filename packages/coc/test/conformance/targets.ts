@@ -166,13 +166,13 @@ const mockServer: TargetFactory = {
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 export const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
-/** The coc-server to test, or an error that says what to build. */
-export function builtCocServer(): string {
+/** The coc-server to test, or an error that says what to build. `entry`: the Node server it is to start. */
+export function builtCocServer(entry = COC_ENTRY): string {
     const binary = findCocServerBinary();
     if (!binary) {
         throw new Error('rust-front: the coc-server binary is not built (npm run build:native:core -w packages/coc-native, or cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server), or COC_SERVER_BIN names no file');
     }
-    if (!fs.existsSync(COC_ENTRY)) {throw new Error('rust-front: packages/coc/dist/index.js is not built (npm run build -w packages/coc)');}
+    if (!fs.existsSync(entry)) {throw new Error('rust-front: packages/coc/dist/index.js is not built (npm run build -w packages/coc)');}
     return binary;
 }
 
@@ -306,7 +306,7 @@ export async function startRustFront(host = '127.0.0.1', env: Record<string, str
 }
 
 async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir: string | undefined, config: readonly string[], entry: string): Promise<RustFront> {
-    const binary = builtCocServer();
+    const binary = builtCocServer(entry);
     const dataDir = keptDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
     if (!keptDataDir) {fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
         'terminal:',

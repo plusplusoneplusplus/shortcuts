@@ -38,7 +38,9 @@ use crate::rpc::{self, Upstream};
 use crate::streams::{self, Item};
 use crate::teams_chats::TeamsChats;
 
+use super::chat_queue::ChatQueue;
 use super::chat_reads::ChatReads;
+use super::chat_send::Sends;
 use super::project_notifications::{ProjectNotifications, Subscription as Notified};
 use super::watch_chat::WatchedChat;
 use super::watch_chats::{Stopped, WatchedChats};
@@ -50,7 +52,7 @@ use super::{encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext}
 
 pub const SERVICE: &str = "EventService";
 /// The start refuses this service without them.
-pub const STORES: &[StoreId] = &[StoreId::Sqlite];
+pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::Queue];
 pub const WATCH: &str = "coc.v1.EventService/Watch";
 
 const MAX_SUBSCRIPTIONS: usize = 32;
@@ -60,14 +62,23 @@ const CHANGES_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
-    let Some(database) = context.stores.chats.clone() else { return };
+    let stores = &context.stores;
+    let (Some(database), Some(queues)) = (stores.chats.clone(), stores.queue.clone()) else { return };
     let node = context.node.clone();
     let chats = ChatReads::new(database.clone(), node.clone(), None);
+    // Only reads: what people send goes through `chat_service`'s.
+    let queue = ChatQueue {
+        reads: Arc::clone(&chats),
+        queues,
+        sends: Sends::default(),
+        delivery: None,
+    };
+    let queue = Arc::new(queue);
     let notifications = ProjectNotifications::follow(database.clone(), node.clone());
     let feed = ChangeFeed::follow(node.clone());
     let files = FileWatches::default();
-    let messaging = context.stores.teams_chats.clone().zip(context.stores.account_chats.clone());
-    let sources = Sources { node, feed, files, chats, database, notifications, messaging };
+    let messaging = stores.teams_chats.clone().zip(stores.account_chats.clone());
+    let sources = Sources { node, feed, files, chats, queue, database, notifications, messaging };
     registry.register_stream(WATCH, move |codec, request, out| {
         watch(sources.clone(), codec, request, out)
     });
@@ -80,6 +91,8 @@ struct Sources {
     feed: ChangeFeed,
     files: FileWatches,
     chats: Arc<ChatReads>,
+    /// The chats that still wait in a queue.
+    queue: Arc<ChatQueue>,
     /// The chat database, which has the projects too.
     database: ChatDatabase,
     notifications: ProjectNotifications,
@@ -124,7 +137,7 @@ async fn watch(
                 running.spawn(async move {
                     match request.activity {
                         true => watch_chat(sources.chats, request, events).await,
-                        false => watch_messages(sources.chats, request, events).await,
+                        false => watch_messages(sources.queue, request, events).await,
                     }
                 });
             }
@@ -338,8 +351,8 @@ async fn watch_chat(chats: Arc<ChatReads>, request: WatchChatRequest, events: Ta
 }
 
 /// A chat's row and messages.
-async fn watch_messages(chats: Arc<ChatReads>, request: WatchChatRequest, events: Tagged) {
-    let (mut watched, found) = match WatchedMessages::open(chats, request).await {
+async fn watch_messages(queue: Arc<ChatQueue>, request: WatchChatRequest, events: Tagged) {
+    let (mut watched, found) = match WatchedMessages::open(queue, request).await {
         Ok(opened) => opened,
         Err(stopped) => return stop(stopped, &events).await,
     };

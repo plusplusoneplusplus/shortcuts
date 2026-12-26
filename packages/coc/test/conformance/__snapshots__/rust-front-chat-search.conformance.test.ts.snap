@@ -1,0 +1,453 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front chat search > finds punctuation and quoted phrases through both servers 1`] = `"searchChats {"query":"node.js","messagesOnly":true,"workspaceId":"group-p"} | 200 {"results":[{"chat":{"id":"literal-search","title":"Prompt of literal-search","createdAt":"TIME","detail":{"type":"chat","status":"completed","promptPreview":"Prompt of literal-search","workspaceId":"group-p"}},"messageId":"t1","snippet":"Literal marker node.js 100% C++ and exact phrase","highlights":[{"start":15,"length":7}],"turnIndex":1,"role":"assistant","rank":-5.885334676047688,"rawSnippet":"Literal marker <mark>node.js</mark> 100% C++ and exact phrase"}],"total":1}"`;
+
+exports[`Rust front chat search > finds punctuation and quoted phrases through both servers 2`] = `"searchChats {"query":"100%","messagesOnly":true,"workspaceId":"group-p"} | 200 {"results":[{"chat":{"id":"literal-search","title":"Prompt of literal-search","createdAt":"TIME","detail":{"type":"chat","status":"completed","promptPreview":"Prompt of literal-search","workspaceId":"group-p"}},"messageId":"t1","snippet":"Literal marker node.js 100% C++ and exact phrase","highlights":[{"start":23,"length":3}],"turnIndex":1,"role":"assistant","rank":-5.885334676047688,"rawSnippet":"Literal marker node.js <mark>100</mark>% C++ and exact phrase"}],"total":1}"`;
+
+exports[`Rust front chat search > finds punctuation and quoted phrases through both servers 3`] = `"searchChats {"query":"C++","messagesOnly":true,"workspaceId":"group-p"} | 200 {"results":[{"chat":{"id":"literal-search","title":"Prompt of literal-search","createdAt":"TIME","detail":{"type":"chat","status":"completed","promptPreview":"Prompt of literal-search","workspaceId":"group-p"}},"messageId":"t1","snippet":"Literal marker node.js 100% C++ and exact phrase","highlights":[{"start":28,"length":1}],"turnIndex":1,"role":"assistant","rank":-5.885334676047688,"rawSnippet":"Literal marker node.js 100% <mark>C</mark>++ and exact phrase"}],"total":1}"`;
+
+exports[`Rust front chat search > finds punctuation and quoted phrases through both servers 4`] = `"searchChats {"query":"\\"exact phrase\\"","messagesOnly":true,"workspaceId":"group-p"} | 200 {"results":[{"chat":{"id":"literal-search","title":"Prompt of literal-search","createdAt":"TIME","detail":{"type":"chat","status":"completed","promptPreview":"Prompt of literal-search","workspaceId":"group-p"}},"messageId":"t1","snippet":"Literal marker node.js 100% C++ and exact phrase","highlights":[{"start":36,"length":12}],"turnIndex":1,"role":"assistant","rank":-5.885334676047688,"rawSnippet":"Literal marker node.js 100% C++ and <mark>exact phrase</mark>"}],"total":1}"`;
+
+exports[`Rust front chat search > finds punctuation and quoted phrases through both servers 5`] = `"searchChats {"query":"\\"phrase exact\\"","messagesOnly":true,"workspaceId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 1`] = `"searchChats {"query":"needle"} | 200 16996 characters, 3d3ec8a09035381fcbe54c20abb845ff85675472e6fc82dc673056d967f9601d"`;
+
+exports[`Rust front chat search > finds the same chats 2`] = `"searchChats {"query":"needle","limit":100} | 200 17668 characters, 0bb2551676bbfd43c3712c09b305c2aa2f6e2b00d09bbd3b209dd0d18135e9d3"`;
+
+exports[`Rust front chat search > finds the same chats 3`] = `"searchChats {"query":"  NEEDLE "} | 200 16996 characters, 3d3ec8a09035381fcbe54c20abb845ff85675472e6fc82dc673056d967f9601d"`;
+
+exports[`Rust front chat search > finds the same chats 4`] = `"searchChats {"query":"  NEEDLE ","projectId":"group-p"} | 200 8940 characters, 36fc312dfb7ff3fe2320f3ee8b256430a0f0fafd2e6ce67bd4fef70b0ebcd922"`;
+
+exports[`Rust front chat search > finds the same chats 5`] = `"searchChats {"query":"  NEEDLE ","limit":3} | 200 2209 characters, 7bb24d02657e9a481bb7a2221e1e9ed559dd89824621e1830d81d2cf2e19c7dd"`;
+
+exports[`Rust front chat search > finds the same chats 6`] = `"searchChats {"query":"  NEEDLE ","limit":500} | 200 17668 characters, 0bb2551676bbfd43c3712c09b305c2aa2f6e2b00d09bbd3b209dd0d18135e9d3"`;
+
+exports[`Rust front chat search > finds the same chats 7`] = `"searchChats {"query":"  NEEDLE ","limit":-1} | 200 16996 characters, 3d3ec8a09035381fcbe54c20abb845ff85675472e6fc82dc673056d967f9601d"`;
+
+exports[`Rust front chat search > finds the same chats 8`] = `"searchChats {"query":"  NEEDLE ","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 9`] = `"searchChats {"query":"needle other"} | 200 18573 characters, 84067c6839b1301b44e4433e4e813aada8ac0e0d8d7f6389553ec111b1c28733"`;
+
+exports[`Rust front chat search > finds the same chats 10`] = `"searchChats {"query":"needle other","projectId":"group-p"} | 200 9539 characters, fd18860f7024840bf822a525de564a0f9764e3965c3fd04e38cadaf10b7ceeec"`;
+
+exports[`Rust front chat search > finds the same chats 11`] = `"searchChats {"query":"needle other","limit":3} | 200 2251 characters, c06404c68c5dc28c260dc213f1528cd299c4c3ec4c07dbff23983f8d2aed8740"`;
+
+exports[`Rust front chat search > finds the same chats 12`] = `"searchChats {"query":"needle other","limit":500} | 200 18573 characters, 84067c6839b1301b44e4433e4e813aada8ac0e0d8d7f6389553ec111b1c28733"`;
+
+exports[`Rust front chat search > finds the same chats 13`] = `"searchChats {"query":"needle other","limit":-1} | 200 18573 characters, 84067c6839b1301b44e4433e4e813aada8ac0e0d8d7f6389553ec111b1c28733"`;
+
+exports[`Rust front chat search > finds the same chats 14`] = `"searchChats {"query":"needle other","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 15`] = `"searchChats {"query":"Prompt of"} | 200 6808 characters, d46b0d88dba58d9780618a2fb14180481f9250f843f43fa4efa6642aff6f31bc"`;
+
+exports[`Rust front chat search > finds the same chats 16`] = `"searchChats {"query":"Prompt of","projectId":"group-p"} | 200 5713 characters, 58cad4c94ca66e7864708eb11e0b5439015552ecd4e29809f2790f84c22bff02"`;
+
+exports[`Rust front chat search > finds the same chats 17`] = `"searchChats {"query":"Prompt of","limit":3} | 200 {"results":[{"chat":{"id":"running","kind":"CHAT_KIND_THREAD","state":"CHAT_STATE_WORKING","title":"Prompt of running","projectId":"group-p","pinned":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Prompt of running","highlights":[{"length":9}]},{"chat":{"id":"random-1","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of random-1","pinned":true,"unread":true,"preview":"Needle x\\n- item needle İstanbul İstanbul \`code\` x\\n- item words İstanbul snake_needle_case other **needle** words \`code\` 😀 näedle Needle","createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"},"compaction":{"state":"completed","taskId":"t","priorStatus":"completed","startedAt":"TIME","completedAt":"TIME","messagesRemoved":12,"tokensRemoved":3400.5,"summary":"S"}},"snippet":"Prompt of random-1","highlights":[{"length":9}]},{"chat":{"id":"long","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Prompt of long","pinned":true,"unread":true,"preview":"wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wörld wö","createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Prompt of long","highlights":[{"length":9}]}]}"`;
+
+exports[`Rust front chat search > finds the same chats 18`] = `"searchChats {"query":"Prompt of","limit":500} | 200 10528 characters, bb46cff8b8abe5630a42aeae633caaf48c63a0d7484c4f686b76ec460b101f39"`;
+
+exports[`Rust front chat search > finds the same chats 19`] = `"searchChats {"query":"Prompt of","limit":-1} | 200 6808 characters, d46b0d88dba58d9780618a2fb14180481f9250f843f43fa4efa6642aff6f31bc"`;
+
+exports[`Rust front chat search > finds the same chats 20`] = `"searchChats {"query":"Prompt of","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 21`] = `"searchChats {"query":"näedle"} | 200 13679 characters, 68384ff2ff739de9f4ae803830ee3d269139c0615ade7b38307faeebc4495d2d"`;
+
+exports[`Rust front chat search > finds the same chats 22`] = `"searchChats {"query":"näedle","projectId":"group-p"} | 200 7365 characters, fe2e3bd8c8cb78b3be3c83ffb97a2532e6012ff988f1bafc5d25bd9afedc3c41"`;
+
+exports[`Rust front chat search > finds the same chats 23`] = `"searchChats {"query":"näedle","limit":3} | 200 2122 characters, 27b4aa714a9622db6fcaa60d6f15a3c70020ae1e0b6ee70d617a9366bf403713"`;
+
+exports[`Rust front chat search > finds the same chats 24`] = `"searchChats {"query":"näedle","limit":500} | 200 14288 characters, f3bdbb08ff4b4729832f12dc9a797e35675023215e5468de6fcb3bf0a647327c"`;
+
+exports[`Rust front chat search > finds the same chats 25`] = `"searchChats {"query":"näedle","limit":-1} | 200 13679 characters, 68384ff2ff739de9f4ae803830ee3d269139c0615ade7b38307faeebc4495d2d"`;
+
+exports[`Rust front chat search > finds the same chats 26`] = `"searchChats {"query":"näedle","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 27`] = `"searchChats {"query":"😀"} | 200 9738 characters, 08068a86e9e4bbc64ec08c443bf63b461411f673457ca59246585d3de577384b"`;
+
+exports[`Rust front chat search > finds the same chats 28`] = `"searchChats {"query":"😀","projectId":"group-p"} | 200 4905 characters, afaf9b565e1e0e479ba7c12e35e1167a4cb03f74630ddb208b9f8e6677a2fdfc"`;
+
+exports[`Rust front chat search > finds the same chats 29`] = `"searchChats {"query":"😀","limit":3} | 200 2125 characters, aa8c95cf51b53ca6f517dca1daf909be64b4e325249a499af5e8e97a74501a3b"`;
+
+exports[`Rust front chat search > finds the same chats 30`] = `"searchChats {"query":"😀","limit":500} | 200 9738 characters, 08068a86e9e4bbc64ec08c443bf63b461411f673457ca59246585d3de577384b"`;
+
+exports[`Rust front chat search > finds the same chats 31`] = `"searchChats {"query":"😀","limit":-1} | 200 9738 characters, 08068a86e9e4bbc64ec08c443bf63b461411f673457ca59246585d3de577384b"`;
+
+exports[`Rust front chat search > finds the same chats 32`] = `"searchChats {"query":"😀","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 33`] = `"searchChats {"query":"i̇stanbul"} | 200 12846 characters, 497ec5c50d1b0847067d483cec2144d0cf8cca0596564b9d4b3b6860bebdcb57"`;
+
+exports[`Rust front chat search > finds the same chats 34`] = `"searchChats {"query":"i̇stanbul","projectId":"group-p"} | 200 5892 characters, 7872f7c9254c15bb2bba67e74356683c30259bcfb7739734e88389bfaeabcdce"`;
+
+exports[`Rust front chat search > finds the same chats 35`] = `"searchChats {"query":"i̇stanbul","limit":3} | 200 2681 characters, 80209fcfa611c4873c42dc08e17f9cec1afc162f68971e078d96071eb7089361"`;
+
+exports[`Rust front chat search > finds the same chats 36`] = `"searchChats {"query":"i̇stanbul","limit":500} | 200 12846 characters, 497ec5c50d1b0847067d483cec2144d0cf8cca0596564b9d4b3b6860bebdcb57"`;
+
+exports[`Rust front chat search > finds the same chats 37`] = `"searchChats {"query":"i̇stanbul","limit":-1} | 200 12846 characters, 497ec5c50d1b0847067d483cec2144d0cf8cca0596564b9d4b3b6860bebdcb57"`;
+
+exports[`Rust front chat search > finds the same chats 38`] = `"searchChats {"query":"i̇stanbul","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 39`] = `"searchChats {"query":"İSTANBUL"} | 200 12846 characters, 497ec5c50d1b0847067d483cec2144d0cf8cca0596564b9d4b3b6860bebdcb57"`;
+
+exports[`Rust front chat search > finds the same chats 40`] = `"searchChats {"query":"İSTANBUL","projectId":"group-p"} | 200 5892 characters, 7872f7c9254c15bb2bba67e74356683c30259bcfb7739734e88389bfaeabcdce"`;
+
+exports[`Rust front chat search > finds the same chats 41`] = `"searchChats {"query":"İSTANBUL","limit":3} | 200 2681 characters, 80209fcfa611c4873c42dc08e17f9cec1afc162f68971e078d96071eb7089361"`;
+
+exports[`Rust front chat search > finds the same chats 42`] = `"searchChats {"query":"İSTANBUL","limit":500} | 200 12846 characters, 497ec5c50d1b0847067d483cec2144d0cf8cca0596564b9d4b3b6860bebdcb57"`;
+
+exports[`Rust front chat search > finds the same chats 43`] = `"searchChats {"query":"İSTANBUL","limit":-1} | 200 12846 characters, 497ec5c50d1b0847067d483cec2144d0cf8cca0596564b9d4b3b6860bebdcb57"`;
+
+exports[`Rust front chat search > finds the same chats 44`] = `"searchChats {"query":"İSTANBUL","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 45`] = `"searchChats {"query":"code"} | 200 14552 characters, c4084680e791cf3ee880c7fdce07d38e4e367ec97f8eeb9dafe246bf59dcde83"`;
+
+exports[`Rust front chat search > finds the same chats 46`] = `"searchChats {"query":"code","projectId":"group-p"} | 200 8067 characters, be59727f2ed7e0e411e10f9a01f944d3c7452e3e15dece911b26345bd99f7129"`;
+
+exports[`Rust front chat search > finds the same chats 47`] = `"searchChats {"query":"code","limit":3} | 200 2171 characters, 87c02c0b31061c2c557277c9b00256397ec9b71fc2f0dc7bdb3fa88b517c7068"`;
+
+exports[`Rust front chat search > finds the same chats 48`] = `"searchChats {"query":"code","limit":500} | 200 15159 characters, 691fd124b9885c6180fddde62bafde5847b92bdb024cf9b0d2fbc80fbd83026a"`;
+
+exports[`Rust front chat search > finds the same chats 49`] = `"searchChats {"query":"code","limit":-1} | 200 14552 characters, c4084680e791cf3ee880c7fdce07d38e4e367ec97f8eeb9dafe246bf59dcde83"`;
+
+exports[`Rust front chat search > finds the same chats 50`] = `"searchChats {"query":"code","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 51`] = `"searchChats {"query":"item"} | 200 13583 characters, f73a8b32dd6a601b56ae89300328d3cf0ef7fc83f9683db49d66d7ebb50fa60f"`;
+
+exports[`Rust front chat search > finds the same chats 52`] = `"searchChats {"query":"item","projectId":"group-p"} | 200 6925 characters, b1eccadb453008f89d56331ba9251b770f6537231c9f44f264655fb2f8bc51e2"`;
+
+exports[`Rust front chat search > finds the same chats 53`] = `"searchChats {"query":"item","limit":3} | 200 2137 characters, b8082efd74a35652c746bcf610b2e2d057355af6ae1b947b362a2b2f38ed9416"`;
+
+exports[`Rust front chat search > finds the same chats 54`] = `"searchChats {"query":"item","limit":500} | 200 13583 characters, f73a8b32dd6a601b56ae89300328d3cf0ef7fc83f9683db49d66d7ebb50fa60f"`;
+
+exports[`Rust front chat search > finds the same chats 55`] = `"searchChats {"query":"item","limit":-1} | 200 13583 characters, f73a8b32dd6a601b56ae89300328d3cf0ef7fc83f9683db49d66d7ebb50fa60f"`;
+
+exports[`Rust front chat search > finds the same chats 56`] = `"searchChats {"query":"item","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 57`] = `"searchChats {"query":"case"} | 200 14192 characters, aee235754e943426bd95d452aad7ce0350507baa7f98740628c1e3537e82bce6"`;
+
+exports[`Rust front chat search > finds the same chats 58`] = `"searchChats {"query":"case","projectId":"group-p"} | 200 7822 characters, 7917444c842b849d7f9d08b4d96d0b913a32555e83d0d90086698386412f9878"`;
+
+exports[`Rust front chat search > finds the same chats 59`] = `"searchChats {"query":"case","limit":3} | 200 2134 characters, 1f9d72717d990d43ba402425a63a9dbb83e9abc90eaad5927c1e9681eb87d61e"`;
+
+exports[`Rust front chat search > finds the same chats 60`] = `"searchChats {"query":"case","limit":500} | 200 14841 characters, c25e64a802117dd82274f357efbc27d353f4aa84275008cc7c3face8fa515d4b"`;
+
+exports[`Rust front chat search > finds the same chats 61`] = `"searchChats {"query":"case","limit":-1} | 200 14192 characters, aee235754e943426bd95d452aad7ce0350507baa7f98740628c1e3537e82bce6"`;
+
+exports[`Rust front chat search > finds the same chats 62`] = `"searchChats {"query":"case","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 63`] = `"searchChats {"query":"Mine"} | 200 {"results":[{"chat":{"id":"failed","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-38","kind":"CHAT_KIND_THREAD","state":"CHAT_STATE_IDLE","title":"Mine","projectId":"group-p","unread":true,"preview":"words [needle](http://x) words x\\n- item other İstanbul näedle words [needle](http://x) snake_needle_case İstanbul other # Head \`code\` # Head [needle](http://x) x\\n- item [needle](http://x) x\\n- item # H","createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-9","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]}]}"`;
+
+exports[`Rust front chat search > finds the same chats 64`] = `"searchChats {"query":"Mine","projectId":"group-p"} | 200 {"results":[{"chat":{"id":"random-38","kind":"CHAT_KIND_THREAD","state":"CHAT_STATE_IDLE","title":"Mine","projectId":"group-p","unread":true,"preview":"words [needle](http://x) words x\\n- item other İstanbul näedle words [needle](http://x) snake_needle_case İstanbul other # Head \`code\` # Head [needle](http://x) x\\n- item [needle](http://x) x\\n- item # H","createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]}]}"`;
+
+exports[`Rust front chat search > finds the same chats 65`] = `"searchChats {"query":"Mine","limit":3} | 200 {"results":[{"chat":{"id":"failed","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-38","kind":"CHAT_KIND_THREAD","state":"CHAT_STATE_IDLE","title":"Mine","projectId":"group-p","unread":true,"preview":"words [needle](http://x) words x\\n- item other İstanbul näedle words [needle](http://x) snake_needle_case İstanbul other # Head \`code\` # Head [needle](http://x) x\\n- item [needle](http://x) x\\n- item # H","createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-9","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]}]}"`;
+
+exports[`Rust front chat search > finds the same chats 66`] = `"searchChats {"query":"Mine","limit":500} | 200 {"results":[{"chat":{"id":"failed","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-38","kind":"CHAT_KIND_THREAD","state":"CHAT_STATE_IDLE","title":"Mine","projectId":"group-p","unread":true,"preview":"words [needle](http://x) words x\\n- item other İstanbul näedle words [needle](http://x) snake_needle_case İstanbul other # Head \`code\` # Head [needle](http://x) x\\n- item [needle](http://x) x\\n- item # H","createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-9","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]}]}"`;
+
+exports[`Rust front chat search > finds the same chats 67`] = `"searchChats {"query":"Mine","limit":-1} | 200 {"results":[{"chat":{"id":"failed","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-38","kind":"CHAT_KIND_THREAD","state":"CHAT_STATE_IDLE","title":"Mine","projectId":"group-p","unread":true,"preview":"words [needle](http://x) words x\\n- item other İstanbul näedle words [needle](http://x) snake_needle_case İstanbul other # Head \`code\` # Head [needle](http://x) x\\n- item [needle](http://x) x\\n- item # H","createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]},{"chat":{"id":"random-9","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Mine","unread":true,"createdAt":"TIME","updatedAt":"TIME","runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}},"snippet":"Mine","highlights":[{"length":4}]}]}"`;
+
+exports[`Rust front chat search > finds the same chats 68`] = `"searchChats {"query":"Mine","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 69`] = `"searchChats {"query":"needle*"} | 200 17679 characters, 81821c6eafcfc189fb5acfd8947de6949c81731ef7e837f9756efe99ed56ada5"`;
+
+exports[`Rust front chat search > finds the same chats 70`] = `"searchChats {"query":"needle*","projectId":"group-p"} | 200 8094 characters, 83ac12dddf32f5c003a861a6f7edb9513e56c96e5d93cd0c727b3085fb0c9dfa"`;
+
+exports[`Rust front chat search > finds the same chats 71`] = `"searchChats {"query":"needle*","limit":3} | 200 3454 characters, 88e8090b6e51de85fd2917971b41a3474e1212c9f459246c5552b8241b672618"`;
+
+exports[`Rust front chat search > finds the same chats 72`] = `"searchChats {"query":"needle*","limit":500} | 200 17679 characters, 81821c6eafcfc189fb5acfd8947de6949c81731ef7e837f9756efe99ed56ada5"`;
+
+exports[`Rust front chat search > finds the same chats 73`] = `"searchChats {"query":"needle*","limit":-1} | 200 17679 characters, 81821c6eafcfc189fb5acfd8947de6949c81731ef7e837f9756efe99ed56ada5"`;
+
+exports[`Rust front chat search > finds the same chats 74`] = `"searchChats {"query":"needle*","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 75`] = `"searchChats {"query":"\\"needle"} | 200 17679 characters, 81821c6eafcfc189fb5acfd8947de6949c81731ef7e837f9756efe99ed56ada5"`;
+
+exports[`Rust front chat search > finds the same chats 76`] = `"searchChats {"query":"\\"needle","projectId":"group-p"} | 200 8094 characters, 83ac12dddf32f5c003a861a6f7edb9513e56c96e5d93cd0c727b3085fb0c9dfa"`;
+
+exports[`Rust front chat search > finds the same chats 77`] = `"searchChats {"query":"\\"needle","limit":3} | 200 3454 characters, 88e8090b6e51de85fd2917971b41a3474e1212c9f459246c5552b8241b672618"`;
+
+exports[`Rust front chat search > finds the same chats 78`] = `"searchChats {"query":"\\"needle","limit":500} | 200 17679 characters, 81821c6eafcfc189fb5acfd8947de6949c81731ef7e837f9756efe99ed56ada5"`;
+
+exports[`Rust front chat search > finds the same chats 79`] = `"searchChats {"query":"\\"needle","limit":-1} | 200 17679 characters, 81821c6eafcfc189fb5acfd8947de6949c81731ef7e837f9756efe99ed56ada5"`;
+
+exports[`Rust front chat search > finds the same chats 80`] = `"searchChats {"query":"\\"needle","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 81`] = `"searchChats {"query":"nee-dle"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 82`] = `"searchChats {"query":"nee-dle","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 83`] = `"searchChats {"query":"nee-dle","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 84`] = `"searchChats {"query":"nee-dle","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 85`] = `"searchChats {"query":"nee-dle","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 86`] = `"searchChats {"query":"nee-dle","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 87`] = `"searchChats {"query":"nothing at all"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 88`] = `"searchChats {"query":"nothing at all","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 89`] = `"searchChats {"query":"nothing at all","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 90`] = `"searchChats {"query":"nothing at all","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 91`] = `"searchChats {"query":"nothing at all","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 92`] = `"searchChats {"query":"nothing at all","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 93`] = `"searchChats {"query":""} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 94`] = `"searchChats {"query":"","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 95`] = `"searchChats {"query":"","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 96`] = `"searchChats {"query":"","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 97`] = `"searchChats {"query":"","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 98`] = `"searchChats {"query":"","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 99`] = `"searchChats {"query":" "} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 100`] = `"searchChats {"query":" ","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 101`] = `"searchChats {"query":" ","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 102`] = `"searchChats {"query":" ","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 103`] = `"searchChats {"query":" ","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 104`] = `"searchChats {"query":" ","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 105`] = `"searchChats {"query":"*"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 106`] = `"searchChats {"query":"*","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 107`] = `"searchChats {"query":"*","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 108`] = `"searchChats {"query":"*","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 109`] = `"searchChats {"query":"*","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 110`] = `"searchChats {"query":"*","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 111`] = `"searchChats {"query":"it's"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 112`] = `"searchChats {"query":"it's","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 113`] = `"searchChats {"query":"it's","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 114`] = `"searchChats {"query":"it's","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 115`] = `"searchChats {"query":"it's","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 116`] = `"searchChats {"query":"it's","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 117`] = `"searchChats {"query":"a.b"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 118`] = `"searchChats {"query":"a.b","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 119`] = `"searchChats {"query":"a.b","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 120`] = `"searchChats {"query":"a.b","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 121`] = `"searchChats {"query":"a.b","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 122`] = `"searchChats {"query":"a.b","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 123`] = `"searchChats {"query":"needle AND"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 124`] = `"searchChats {"query":"needle AND","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 125`] = `"searchChats {"query":"needle AND","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 126`] = `"searchChats {"query":"needle AND","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 127`] = `"searchChats {"query":"needle AND","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 128`] = `"searchChats {"query":"needle AND","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 129`] = `"searchChats {"query":"NEAR"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 130`] = `"searchChats {"query":"NEAR","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 131`] = `"searchChats {"query":"NEAR","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 132`] = `"searchChats {"query":"NEAR","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 133`] = `"searchChats {"query":"NEAR","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 134`] = `"searchChats {"query":"NEAR","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 135`] = `"searchChats {"query":"OR needle"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 136`] = `"searchChats {"query":"OR needle","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 137`] = `"searchChats {"query":"OR needle","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 138`] = `"searchChats {"query":"OR needle","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 139`] = `"searchChats {"query":"OR needle","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 140`] = `"searchChats {"query":"OR needle","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 141`] = `"searchChats {"query":"needle/other"} | 200 9373 characters, 73493099891fcdbcbd1e8a88eae95b2133ec1748d50e8c8f2a25890f31526acf"`;
+
+exports[`Rust front chat search > finds the same chats 142`] = `"searchChats {"query":"needle/other","projectId":"group-p"} | 200 4675 characters, 75bc4c805a8589907dcb925b372d0fa688b672d572a9904c21e9deced30c21c2"`;
+
+exports[`Rust front chat search > finds the same chats 143`] = `"searchChats {"query":"needle/other","limit":3} | 200 2418 characters, 67a889bea8198d9b654ec4d9318bce2a7783d403da0a1ebd99657245fdea1861"`;
+
+exports[`Rust front chat search > finds the same chats 144`] = `"searchChats {"query":"needle/other","limit":500} | 200 9373 characters, 73493099891fcdbcbd1e8a88eae95b2133ec1748d50e8c8f2a25890f31526acf"`;
+
+exports[`Rust front chat search > finds the same chats 145`] = `"searchChats {"query":"needle/other","limit":-1} | 200 9373 characters, 73493099891fcdbcbd1e8a88eae95b2133ec1748d50e8c8f2a25890f31526acf"`;
+
+exports[`Rust front chat search > finds the same chats 146`] = `"searchChats {"query":"needle/other","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 147`] = `"searchChats {"query":"a,b"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 148`] = `"searchChats {"query":"a,b","projectId":"group-p"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 149`] = `"searchChats {"query":"a,b","limit":3} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 150`] = `"searchChats {"query":"a,b","limit":500} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 151`] = `"searchChats {"query":"a,b","limit":-1} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 152`] = `"searchChats {"query":"a,b","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 153`] = `"searchChats {"query":"words + other"} | 200 13534 characters, 33519bbb877b9742ad207ed9eb65c4983872d7c60d06a2ed8ef2d72512d2b619"`;
+
+exports[`Rust front chat search > finds the same chats 154`] = `"searchChats {"query":"words + other","projectId":"group-p"} | 200 6656 characters, c8e4e355fed219cda9c5a87d455f27c2a0cea32a03a276133bd4a07c40796bc8"`;
+
+exports[`Rust front chat search > finds the same chats 155`] = `"searchChats {"query":"words + other","limit":3} | 200 3221 characters, 917a1d656201b3cc1efa92a4df71c46f581c07b86a95f9fb772fff99fa2d1f5d"`;
+
+exports[`Rust front chat search > finds the same chats 156`] = `"searchChats {"query":"words + other","limit":500} | 200 13534 characters, 33519bbb877b9742ad207ed9eb65c4983872d7c60d06a2ed8ef2d72512d2b619"`;
+
+exports[`Rust front chat search > finds the same chats 157`] = `"searchChats {"query":"words + other","limit":-1} | 200 13534 characters, 33519bbb877b9742ad207ed9eb65c4983872d7c60d06a2ed8ef2d72512d2b619"`;
+
+exports[`Rust front chat search > finds the same chats 158`] = `"searchChats {"query":"words + other","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same chats 159`] = `"searchChats {"query":"#"} | 200 9480 characters, b44d3357e4f63410b1718d94d7b0c6a0863f0d83619088d262c033516f02a60b"`;
+
+exports[`Rust front chat search > finds the same chats 160`] = `"searchChats {"query":"#","projectId":"group-p"} | 200 5641 characters, 0edf6cb018507cdc6e4263d83e8275e43b555fd29cbdcc68f78c11cdfc2d8a55"`;
+
+exports[`Rust front chat search > finds the same chats 161`] = `"searchChats {"query":"#","limit":3} | 200 2269 characters, c02a3567297ea6439c30bcb1f0be81bb312e64dc8239cf0ff8937bf06e9d2560"`;
+
+exports[`Rust front chat search > finds the same chats 162`] = `"searchChats {"query":"#","limit":500} | 200 9480 characters, b44d3357e4f63410b1718d94d7b0c6a0863f0d83619088d262c033516f02a60b"`;
+
+exports[`Rust front chat search > finds the same chats 163`] = `"searchChats {"query":"#","limit":-1} | 200 9480 characters, b44d3357e4f63410b1718d94d7b0c6a0863f0d83619088d262c033516f02a60b"`;
+
+exports[`Rust front chat search > finds the same chats 164`] = `"searchChats {"query":"#","projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same messages 1`] = `"searchChats {"query":"needle","messagesOnly":true,"limit":200} | 200 72100 characters, 419d9c67740b4c1117f4411e8df83c287d6132fb02826501400e0e3e4541214e"`;
+
+exports[`Rust front chat search > finds the same messages 2`] = `"searchChats {"query":"needle","messagesOnly":true} | 200 72100 characters, 419d9c67740b4c1117f4411e8df83c287d6132fb02826501400e0e3e4541214e"`;
+
+exports[`Rust front chat search > finds the same messages 3`] = `"searchChats {"query":"needle","messagesOnly":true,"limit":4} | 200 7092 characters, 56fc0bd718f90d4387db5e0875b95e51a8b299dee7c535997c846640d1433750"`;
+
+exports[`Rust front chat search > finds the same messages 4`] = `"searchChats {"query":"needle","messagesOnly":true,"limit":4,"offset":6} | 200 7108 characters, 343e0f4b650f38fd3275710556e3ac8e650709b0ddb6cfed2c8c716036edc86d"`;
+
+exports[`Rust front chat search > finds the same messages 5`] = `"searchChats {"query":"needle","messagesOnly":true,"offset":-2} | 200 72100 characters, 419d9c67740b4c1117f4411e8df83c287d6132fb02826501400e0e3e4541214e"`;
+
+exports[`Rust front chat search > finds the same messages 6`] = `"searchChats {"query":"needle","messagesOnly":true,"limit":900} | 200 72100 characters, 419d9c67740b4c1117f4411e8df83c287d6132fb02826501400e0e3e4541214e"`;
+
+exports[`Rust front chat search > finds the same messages 7`] = `"searchChats {"query":"needle","messagesOnly":true,"offset":9000} | 200 {"total":50}"`;
+
+exports[`Rust front chat search > finds the same messages 8`] = `"searchChats {"query":"needle","messagesOnly":true,"workspaceId":"ws-repo"} | 200 19902 characters, 587fdfb0d102780bb3be93d4af964c32cafa8b76fbbbee6376ac0e80f04cd1df"`;
+
+exports[`Rust front chat search > finds the same messages 9`] = `"searchChats {"query":"needle","messagesOnly":true,"workspaceId":"group-p","statusIn":["completed","odd"]} | 200 10966 characters, 64ebea9e6be813044115a8daa7dc84ce24cf559396a2e977a54f883f953715bc"`;
+
+exports[`Rust front chat search > finds the same messages 10`] = `"searchChats {"query":"needle","messagesOnly":true,"statusIn":["odd"]} | 200 72100 characters, 419d9c67740b4c1117f4411e8df83c287d6132fb02826501400e0e3e4541214e"`;
+
+exports[`Rust front chat search > finds the same messages 11`] = `"searchChats {"query":"needle","messagesOnly":true,"type":"chat"} | 200 72100 characters, 419d9c67740b4c1117f4411e8df83c287d6132fb02826501400e0e3e4541214e"`;
+
+exports[`Rust front chat search > finds the same messages 12`] = `"searchChats {"query":"needle","messagesOnly":true,"type":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same messages 13`] = `"searchChats {"query":"needle","messagesOnly":true,"since":"TIME"} | 200 37126 characters, edd229dd4371b35cdf18a2dfe60c03270b1fe551aa000d66e4911305f50c1604"`;
+
+exports[`Rust front chat search > finds the same messages 14`] = `"searchChats {"query":"needle","messagesOnly":true,"until":"TIME"} | 200 52440 characters, f345115610f485833b40bdef0e1b4f410d957c5456c4555d18b4a6bbd51225d7"`;
+
+exports[`Rust front chat search > finds the same messages 15`] = `"searchChats {"query":"needle","messagesOnly":true,"since":"TIME","until":"TIME"} | 200 42189 characters, 8bbc7bad6c3b3b8ec3185fbad84678feef3b11da238b2491de12f2770cbef388"`;
+
+exports[`Rust front chat search > finds the same messages 16`] = `"searchChats {"query":"","messagesOnly":true} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same messages 17`] = `"searchChats {"query":"  ","messagesOnly":true} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same messages 18`] = `"searchChats {"query":"needle other","messagesOnly":true} | 200 65266 characters, 6ce2134e88e8e378367dafe9359299e340485e5585173d09233e3b1eecdfea92"`;
+
+exports[`Rust front chat search > finds the same messages 19`] = `"searchChats {"query":"it's","messagesOnly":true} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same messages 20`] = `"searchChats {"query":"needle AND","messagesOnly":true} | 200 {}"`;
+
+exports[`Rust front chat search > finds the same messages 21`] = `"searchChats {"query":"*","messagesOnly":true} | 200 {}"`;
+
+exports[`Rust front chat search > lists the same chat groups 1`] = `"listChatGroups {"projectId":"group-p","includeHidden":true} | 200 {"groups":[{"id":"g2","projectId":"group-p","type":"dream","status":"completed","hidden":true,"createdAt":"TIME","updatedAt":"TIME","completedAt":"TIME"},{"id":"g3","projectId":"group-p","type":"dream","status":"running","createdAt":"TIME","updatedAt":"TIME"},{"id":"g1","projectId":"group-p","type":"ralph","title":"Loop","status":"running","originChatId":"main","createdAt":"TIME","updatedAt":"TIME","memberCount":3,"members":[{"role":"generation","chatId":"p3","linkedAt":"TIME"},{"role":"iteration","taskId":"t2","memberIndex":0,"linkedAt":"TIME"},{"role":"iteration","chatId":"p1","taskId":"t1","itemKey":"0","memberIndex":1,"linkedAt":"TIME"}],"extra":{"2":"two","10":"ten","z":1,"a":{"y":[1,null,"x"],"b":true}}}]}"`;
+
+exports[`Rust front chat search > lists the same chat groups 2`] = `"listChatGroups {} | 200 {"groups":[{"id":"g4","projectId":"global-workspace-00","type":"ralph","status":"running","createdAt":"TIME","updatedAt":"TIME"}]}"`;
+
+exports[`Rust front chat search > lists the same chat groups 3`] = `"listChatGroups {"projectId":"group-p"} | 200 {"groups":[{"id":"g3","projectId":"group-p","type":"dream","status":"running","createdAt":"TIME","updatedAt":"TIME"},{"id":"g1","projectId":"group-p","type":"ralph","title":"Loop","status":"running","originChatId":"main","createdAt":"TIME","updatedAt":"TIME","memberCount":3,"members":[{"role":"generation","chatId":"p3","linkedAt":"TIME"},{"role":"iteration","taskId":"t2","memberIndex":0,"linkedAt":"TIME"},{"role":"iteration","chatId":"p1","taskId":"t1","itemKey":"0","memberIndex":1,"linkedAt":"TIME"}],"extra":{"2":"two","10":"ten","z":1,"a":{"y":[1,null,"x"],"b":true}}}]}"`;
+
+exports[`Rust front chat search > lists the same chat groups 4`] = `"listChatGroups {"projectId":"group-p","type":" dream "} | 200 {"groups":[{"id":"g3","projectId":"group-p","type":"dream","status":"running","createdAt":"TIME","updatedAt":"TIME"}]}"`;
+
+exports[`Rust front chat search > lists the same chat groups 5`] = `"listChatGroups {"projectId":"group-p","type":"dream","includeHidden":true} | 200 {"groups":[{"id":"g2","projectId":"group-p","type":"dream","status":"completed","hidden":true,"createdAt":"TIME","updatedAt":"TIME","completedAt":"TIME"},{"id":"g3","projectId":"group-p","type":"dream","status":"running","createdAt":"TIME","updatedAt":"TIME"}]}"`;
+
+exports[`Rust front chat search > lists the same chat groups 6`] = `"listChatGroups {"projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > lists the same chat groups 7`] = `"listChatGroups {"projectId":"odd"} | 200 {"groups":[{"id":"g5","projectId":"odd","type":"ralph","status":"running","updatedAt":"TIME"}]}"`;
+
+exports[`Rust front chat search > lists the same recent prompts 1`] = `"listRecentPrompts {"projectId":"group-p"} | 200 {"prompts":["See\\n\\n<attached_file name=\\"a &amp; b.txt\\" type=\\"text/markdown\\">\\n# hé 😀\\n</attached_file>\\n<attached_file name=\\"s.bin\\" path=\\"<coc-conformance-rust>/saved.bin\\" type=\\"application/zip\\" size=\\"4\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"gone\\" path=\\"/none/x\\" size=\\"5\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"dir\\" path=\\"<coc-conformance-rust>\\" size=\\"5\\">\\nSaved\\n</attached_file>","random-27","movedOn","random-4","random-34","random-14","running","settings","oddSettings","usageLimit","restarted","overfull","posted","resolved","reopened","tasks","storedCalls","literal-search","attached","random-35","random-8","random-32","random-11","random-38","random-0","random-28","queued","untitled","waiting","Hi"]}"`;
+
+exports[`Rust front chat search > lists the same recent prompts 2`] = `"listRecentPrompts {} | 200 {}"`;
+
+exports[`Rust front chat search > lists the same recent prompts 3`] = `"listRecentPrompts {"projectId":"none"} | 200 {}"`;
+
+exports[`Rust front chat search > lists the same recent prompts 4`] = `"listRecentPrompts {"projectId":"group-p","limit":2} | 200 {"prompts":["See\\n\\n<attached_file name=\\"a &amp; b.txt\\" type=\\"text/markdown\\">\\n# hé 😀\\n</attached_file>\\n<attached_file name=\\"s.bin\\" path=\\"<coc-conformance-rust>/saved.bin\\" type=\\"application/zip\\" size=\\"4\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"gone\\" path=\\"/none/x\\" size=\\"5\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"dir\\" path=\\"<coc-conformance-rust>\\" size=\\"5\\">\\nSaved\\n</attached_file>","random-27"]}"`;
+
+exports[`Rust front chat search > lists the same recent prompts 5`] = `"listRecentPrompts {"projectId":"group-p","limit":900} | 200 {"prompts":["See\\n\\n<attached_file name=\\"a &amp; b.txt\\" type=\\"text/markdown\\">\\n# hé 😀\\n</attached_file>\\n<attached_file name=\\"s.bin\\" path=\\"<coc-conformance-rust>/saved.bin\\" type=\\"application/zip\\" size=\\"4\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"gone\\" path=\\"/none/x\\" size=\\"5\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"dir\\" path=\\"<coc-conformance-rust>\\" size=\\"5\\">\\nSaved\\n</attached_file>","random-27","movedOn","random-4","random-34","random-14","running","settings","oddSettings","usageLimit","restarted","overfull","posted","resolved","reopened","tasks","storedCalls","literal-search","attached","random-35","random-8","random-32","random-11","random-38","random-0","random-28","queued","untitled","waiting","Hi"]}"`;
+
+exports[`Rust front chat search > lists the same recent prompts 6`] = `"listRecentPrompts {"projectId":"group-p","limit":-3} | 200 {"prompts":["See\\n\\n<attached_file name=\\"a &amp; b.txt\\" type=\\"text/markdown\\">\\n# hé 😀\\n</attached_file>\\n<attached_file name=\\"s.bin\\" path=\\"<coc-conformance-rust>/saved.bin\\" type=\\"application/zip\\" size=\\"4\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"gone\\" path=\\"/none/x\\" size=\\"5\\">\\nSaved\\n</attached_file>\\n<attached_file name=\\"dir\\" path=\\"<coc-conformance-rust>\\" size=\\"5\\">\\nSaved\\n</attached_file>","random-27","movedOn","random-4","random-34","random-14","running","settings","oddSettings","usageLimit","restarted","overfull","posted","resolved","reopened","tasks","storedCalls","literal-search","attached","random-35","random-8","random-32","random-11","random-38","random-0","random-28","queued","untitled","waiting","Hi"]}"`;
+
+exports[`Rust front chat search > lists the same recent prompts 7`] = `"listRecentPrompts {"projectId":"global-workspace-00"} | 200 {"prompts":["random-33","random-1","random-7","finished","failed","long","context","leftover","deciding","checklist","random-17","random-21","random-12","random-20","random-10","random-5","random-16","random-37","bare","asking","random-9","Hi"]}"`;
+
+exports[`Rust front chat search > reads the same attachments 1`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a4"} | 200 {"attachment":{"name":"s.bin","mimeType":"application/zip","sizeBytes":"4","data":"AP8KDQ==","id":"a4"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 2`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a1"} | 200 {"attachment":{"name":"image-1.png","mimeType":"image/png","sizeBytes":"8","data":"iVBORw0KGgo=","id":"a1"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 3`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a2"} | 200 {"attachment":{"name":"image-3.png","mimeType":"image/png","sizeBytes":"8","data":"iVBORw0KGgo=","id":"a2"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 4`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a3"} | 200 {"attachment":{"name":"a & b.txt","mimeType":"text/markdown","sizeBytes":"10","data":"IyBow6kg8J+YgA==","id":"a3"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 5`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a5"} | 200 {"attachment":{"name":"gone","mimeType":"text/plain","sizeBytes":"5","id":"a5"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 6`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a6"} | 200 {"attachment":{"name":"dir","mimeType":"text/plain","sizeBytes":"5","id":"a6"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 7`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a7"} | 404 {"code":"not_found","message":"attachment a7 of message t1 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 8`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a0"} | 404 {"code":"not_found","message":"attachment a0 of message t1 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 9`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"a01"} | 404 {"code":"not_found","message":"attachment a01 of message t1 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 10`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":""} | 404 {"code":"not_found","message":"attachment  of message t1 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 11`] = `"getAttachment {"chatId":"attached","messageId":"t1","attachmentId":"x"} | 404 {"code":"not_found","message":"attachment x of message t1 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 12`] = `"getAttachment {"chatId":"attached","messageId":"t3","attachmentId":"a1"} | 200 {"attachment":{"name":"image-1.png","mimeType":"image/png","sizeBytes":"8","data":"iVBORw0KGgo=","id":"a1"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 13`] = `"getAttachment {"chatId":"attached","messageId":"t1.2","attachmentId":"a1"} | 200 {"attachment":{"name":"image-1.png","mimeType":"image/png","sizeBytes":"8","data":"iVBORw0KGgo=","id":"a1"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 14`] = `"getAttachment {"chatId":"attached","messageId":"t0","attachmentId":"a1"} | 404 {"code":"not_found","message":"attachment a1 of message t0 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 15`] = `"getAttachment {"chatId":"attached","messageId":"t2","attachmentId":"a1"} | 404 {"code":"not_found","message":"attachment a1 of message t2 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 16`] = `"getAttachment {"chatId":"attached","messageId":"t9","attachmentId":"a1"} | 404 {"code":"not_found","message":"attachment a1 of message t9 not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 17`] = `"getAttachment {"chatId":"attached","messageId":"x","attachmentId":"a1"} | 404 {"code":"not_found","message":"message x not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 18`] = `"getAttachment {"chatId":"attached","messageId":"","attachmentId":"a1"} | 404 {"code":"not_found","message":"message  not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 19`] = `"getAttachment {"chatId":"attached","messageId":"t1.","attachmentId":"a1"} | 404 {"code":"not_found","message":"message t1. not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 20`] = `"getAttachment {"chatId":"attached","messageId":"t01","attachmentId":"a1"} | 200 {"attachment":{"name":"image-1.png","mimeType":"image/png","sizeBytes":"8","data":"iVBORw0KGgo=","id":"a1"}}"`;
+
+exports[`Rust front chat search > reads the same attachments 21`] = `"getAttachment {"chatId":"none","messageId":"t1","attachmentId":"a1"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front chat search > reads the same attachments 22`] = `"getAttachment {"chatId":"queue_attached","messageId":"t1","attachmentId":"a1"} | 404 {"code":"not_found","message":"chat queue_attached not found"}"`;

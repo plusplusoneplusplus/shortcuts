@@ -16,7 +16,6 @@ import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { backgroundCommandsTracker, BackgroundCommandsTracker, BackgroundTasksRegistry, isPidAlive } from '../../../src/server/streaming/background-tasks-registry';
 import { cancelConversation } from '../../../src/server/processes/cancel-conversation';
 import { clearStaleBackgroundCommandStatus, syncBackgroundCommandStatus, watchBackgroundCommandStatus } from '../../../src/server/processes/background-command-status';
-import { countRunningWork, readRunningProcessIds } from '../../../src/server/processes/running-work';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
 
 function trackerWith(alive: Set<number>) {
@@ -299,23 +298,5 @@ describe('background command status line', () => {
         expect(await clearStaleBackgroundCommandStatus(store)).toBe(1);
         expect(await liveText(store, 'stale')).toBeUndefined();
         expect(await liveText(store, 'run')).toBe(residual);
-    });
-});
-
-describe('running work counts chats with commands left running', () => {
-    it('adds tracked chats to the running ids, each once, scoped to a workspace when asked', async () => {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        await store.addProcess(chat('busy', 'running'));
-        await store.addProcess(chat('idle-cmd', 'completed'));
-        await store.addProcess(chat('other-ws', 'completed', {}, 'ws-2'));
-        const tracker = trackerWith(new Set([1]));
-        tracker.set('idle-cmd', [{ id: 's', pid: 1 }]);
-        tracker.set('busy', [{ id: 's', pid: 1 }]);
-        tracker.set('other-ws', [{ id: 's', pid: 1 }]);
-
-        const all = await readRunningProcessIds(store, undefined, tracker);
-        expect(all.sort()).toEqual(['busy', 'idle-cmd', 'other-ws']);
-        expect(countRunningWork([], all)).toBe(3);
-        expect((await readRunningProcessIds(store, 'ws-1', tracker)).sort()).toEqual(['busy', 'idle-cmd']);
     });
 });

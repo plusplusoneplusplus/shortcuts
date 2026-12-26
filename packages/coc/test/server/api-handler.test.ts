@@ -6,20 +6,17 @@
  * Uses port 0 (OS-assigned) for test isolation.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
-import * as childProcess from 'child_process';
-import { sendJSON, sendError, parseQueryParams, stripExcludedFields } from '@plusplusoneplusplus/coc-server';
+import { parseQueryParams, stripExcludedFields } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../helpers/chat-message-rpc-request';
 
@@ -98,7 +95,7 @@ function makeProcess(overrides: Record<string, any> = {}) {
 // ============================================================================
 
 describe('API Handler', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(() => {
@@ -114,10 +111,9 @@ describe('API Handler', () => {
         safeRmSync(dataDir);
     });
 
-    async function startServer(): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
-        const { service: mockAiService } = createMockSDKService();
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, aiService: mockAiService as any });
+    async function startServer(): Promise<RustServer> {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
 
@@ -137,10 +133,10 @@ describe('API Handler', () => {
         it('should send error envelope with correct shape', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/workspaces/nope/schedules/nope/fire`, { method: 'POST', body: '{}' });
-            expect(res.status).toBe(503);
+            expect(res.status, res.body).toBe(401);
             const body = JSON.parse(res.body);
             expect(body).toHaveProperty('error');
-            expect(body.error).toBe('The schedules are not available');
+            expect(body.error).toBe('Invalid or missing API token');
         });
     });
 
@@ -527,7 +523,8 @@ describe('API Handler', () => {
 
         it('should return 202 and append user turn', async () => {
             const srv = await startServer();
-            const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed' });
+            await srv.store.registerWorkspace({ id: 'ws-message', name: 'Message', rootPath: dataDir });
+            const proc = makeProcess({ sdkSessionId: 'sess-abc', status: 'completed', workspaceId: 'ws-message' });
             await seedProcess(srv.store, proc);
 
             const res = await postJSON(`${srv.url}/api/processes/${proc.id}/message`, { content: 'Follow up question' });
@@ -722,35 +719,14 @@ describe('API Handler', () => {
     // ========================================================================
 
     describe('Request logs', () => {
-        let stderrOutput: string[];
-        let originalWrite: typeof process.stderr.write;
-
-        beforeEach(() => {
-            stderrOutput = [];
-            originalWrite = process.stderr.write;
-            process.stderr.write = function (chunk: any, ...args: any[]): boolean {
-                if (typeof chunk === 'string') {
-                    stderrOutput.push(chunk);
-                } else if (Buffer.isBuffer(chunk)) {
-                    stderrOutput.push(chunk.toString());
-                }
-                return true;
-            } as any;
-        });
-
-        afterEach(() => {
-            process.stderr.write = originalWrite;
-        });
-
         it('should log [Process] cancel on POST /api/processes/:id/cancel', async () => {
             const srv = await startServer();
             const proc = makeProcess({ id: 'log-cancel-1', status: 'running' });
             await seedProcess(srv.store, proc);
-            stderrOutput = [];
 
             const cancelRes = await request(`${srv.url}/api/processes/log-cancel-1/cancel`, { method: 'POST' });
             expect(cancelRes.status).toBe(200);
-            expect(stderrOutput.some(l => l.includes('[Process] cancel id=log-cancel-1 prevStatus=running'))).toBe(true);
+            await vi.waitFor(() => expect(srv.log()).toContain('[Process] cancel id=log-cancel-1 prevStatus=running'));
         });
     });
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */

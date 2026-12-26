@@ -13,8 +13,6 @@
 import { getProcessInfo, type ProcessDecision, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { callNativeToolSync, callServedOperation, nativeTool, type NativeToolBinding } from './native-tool';
 
-export const DECISION_ID_PREFIX = 'dec_';
-
 type DecisionStore = Pick<ProcessStore, 'getProcess' | 'getProcessInfo' | 'updateProcess'>;
 
 export interface DecisionToolDeps {

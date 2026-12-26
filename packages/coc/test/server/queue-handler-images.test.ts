@@ -7,14 +7,13 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
-import * as crypto from 'crypto';
 import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 
 // ============================================================================
 // Helpers
@@ -80,7 +79,7 @@ function makeTask(overrides: Record<string, any> = {}) {
 
 function removeDirSafe(dir: string): void {
     try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        safeRmSync(dir);
     } catch (error: any) {
         if (error?.code !== 'ENOENT' && error?.code !== 'ENOTEMPTY') {
             throw error;
@@ -88,25 +87,16 @@ function removeDirSafe(dir: string): void {
     }
 }
 
-/** Seed a task into the SQLite DB so the server loads a pre-existing task on startup.
- *  Returns the repoId. Uses `rootPath` as the workspace root. */
-function seedPersistence(dataDir: string, task: Record<string, unknown>, rootPath?: string): string {
-    const cwd = rootPath ?? process.cwd();
-    const repoId = crypto.createHash('sha256')
-        .update(path.resolve(cwd))
-        .digest('hex')
-        .substring(0, 16);
-
-    const dbPath = path.join(dataDir, 'processes.db');
-    const store = new SqliteProcessStore({ dbPath });
+/** Seed a task of the repo `ws-cwd` at `rootPath` into the SQLite DB so the server loads a pre-existing task on startup. */
+async function seedPersistence(dataDir: string, task: Record<string, unknown>, rootPath: string): Promise<void> {
+    const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+    await store.registerWorkspace({ id: 'ws-cwd', name: 'cwd', rootPath });
     const db = store.getDatabase();
     const queueStore = new SqliteQueueStore(db);
-
-    // Ensure repo path mapping table exists and insert mapping
     db.exec('CREATE TABLE IF NOT EXISTS queue_repo_paths (repo_id TEXT PRIMARY KEY, root_path TEXT NOT NULL)');
-    db.prepare('INSERT OR REPLACE INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)').run(repoId, cwd);
+    db.prepare('INSERT INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)').run('ws-cwd', rootPath);
 
-    // Insert the task
+    queueStore.setQueueControlState('ws-cwd', { queuePaused: true, autopilotPaused: false });
     queueStore.upsertQueueTask({
         id: task.id as string,
         type: (task.type as string) ?? 'chat',
@@ -116,11 +106,10 @@ function seedPersistence(dataDir: string, task: Record<string, unknown>, rootPat
         payload: task.payload as any,
         config: task.config as any ?? {},
         displayName: task.displayName as string,
-        repoId,
+        repoId: 'ws-cwd',
     } as any);
 
     store.close();
-    return repoId;
 }
 
 // ============================================================================
@@ -128,7 +117,7 @@ function seedPersistence(dataDir: string, task: Record<string, unknown>, rootPat
 // ============================================================================
 
 describe('Queue Handler — image promotion', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(() => {
@@ -143,8 +132,8 @@ describe('Queue Handler — image promotion', () => {
         removeDirSafe(dataDir);
     });
 
-    async function startServer(): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+    async function startServer(): Promise<RustServer> {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
@@ -212,7 +201,7 @@ describe('Queue Handler — image promotion', () => {
 });
 
 describe('GET /api/queue/:id/images', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
     let activeStore: SqliteProcessStore | undefined;
 
@@ -232,7 +221,7 @@ describe('GET /api/queue/:id/images', () => {
         removeDirSafe(dataDir);
     });
 
-    async function startServer(opts?: { autoStart?: boolean }): Promise<ExecutionServer> {
+    async function startServer(opts?: { autoStart?: boolean }): Promise<RustServer> {
         const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         activeStore = store;
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, queue: { autoStart: opts?.autoStart } });
@@ -259,7 +248,7 @@ describe('GET /api/queue/:id/images', () => {
         fs.mkdirSync(workspaceRoot, { recursive: true });
 
         // Pre-seed persistence with a task that has imagesFilePath
-        seedPersistence(dataDir, {
+        await seedPersistence(dataDir, {
             id: 'seeded-task',
             type: 'chat',
             priority: 'normal',
@@ -271,8 +260,6 @@ describe('GET /api/queue/:id/images', () => {
         }, workspaceRoot);
 
         const srv = await startServer({ autoStart: false });
-        // Register workspace so we can query by workspace ID
-        await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-cwd', name: 'cwd', rootPath: workspaceRoot });
         // Restored task gets a new ID; find it via the list endpoint
         const taskId = await getFirstQueuedTaskId(srv.url, 'ws-cwd');
 
@@ -308,7 +295,7 @@ describe('GET /api/queue/:id/images', () => {
         fs.mkdirSync(workspaceRoot, { recursive: true });
 
         // Pre-seed with imagesFilePath pointing to a non-existent file
-        seedPersistence(dataDir, {
+        await seedPersistence(dataDir, {
             id: 'missing-blob-task',
             type: 'chat',
             priority: 'normal',
@@ -320,7 +307,6 @@ describe('GET /api/queue/:id/images', () => {
         }, workspaceRoot);
 
         const srv = await startServer({ autoStart: false });
-        await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-cwd', name: 'cwd', rootPath: workspaceRoot });
         const taskId = await getFirstQueuedTaskId(srv.url, 'ws-cwd');
 
         const imgRes = await request(`${srv.url}/api/queue/${taskId}/images`);
@@ -331,7 +317,7 @@ describe('GET /api/queue/:id/images', () => {
 });
 
 describe('Queue Handler — canonical enqueue image forwarding', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(() => {
@@ -348,8 +334,8 @@ describe('Queue Handler — canonical enqueue image forwarding', () => {
 
     // The queue stays paused, as in the suites above: a started queue can take
     // the task out of `queued` before the list below reads it (Windows, Dec 25).
-    async function startServer(): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+    async function startServer(): Promise<RustServer> {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, queue: { autoStart: false } });
         return server;
     }
@@ -380,7 +366,7 @@ describe('Queue Handler — canonical enqueue image forwarding', () => {
 });
 
 describe('serializeTask — image stripping', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
     let activeStore: SqliteProcessStore | undefined;
 
@@ -400,7 +386,7 @@ describe('serializeTask — image stripping', () => {
         removeDirSafe(dataDir);
     });
 
-    async function startServer(opts?: { autoStart?: boolean }): Promise<ExecutionServer> {
+    async function startServer(opts?: { autoStart?: boolean }): Promise<RustServer> {
         const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         activeStore = store;
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, queue: { autoStart: opts?.autoStart } });
@@ -430,7 +416,7 @@ describe('serializeTask — image stripping', () => {
         fs.mkdirSync(workspaceRoot, { recursive: true });
 
         // Pre-seed with imagesFilePath set on the task
-        seedPersistence(dataDir, {
+        await seedPersistence(dataDir, {
             id: 'leak-check',
             type: 'chat',
             priority: 'normal',
@@ -442,8 +428,6 @@ describe('serializeTask — image stripping', () => {
         }, workspaceRoot);
 
         const srv = await startServer({ autoStart: false });
-        // Register workspace so we can query by workspace ID
-        await postJSON(`${srv.url}/api/workspaces`, { id: 'ws-cwd', name: 'cwd', rootPath: workspaceRoot });
         // Get restored task ID from list
         const listRes = await request(`${srv.url}/api/queue?repoId=ws-cwd`);
         const taskId = JSON.parse(listRes.body).queued[0].id;

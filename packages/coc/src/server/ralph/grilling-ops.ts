@@ -4,7 +4,6 @@ import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import {
     admitRalphGrilling,
     getRalphContext,
-    projectRalphGrillingState,
     RalphGrillingStore,
     RalphSessionStore,
     reconcileRalphGrillingGoal,
@@ -77,11 +76,3 @@ export async function reconcileRalphGoal(initialProcess: AIProcess, deps: {
     });
 }
 
-/** Read-only projection: refresh never creates readiness or restarts a child. */
-export async function projectRalphGrillingMetadata(process: AIProcess, dataDir: string): Promise<AIProcess> {
-    const ctx = getRalphContext(process);
-    const workspaceId = process.metadata?.workspaceId;
-    if (ctx?.phase !== 'grilling' || !ctx.sessionId || typeof workspaceId !== 'string') return process;
-    const patch = await projectRalphGrillingState(dataDir, { workspaceId, sessionId: ctx.sessionId, process });
-    return patch ? { ...process, metadata: { ...process.metadata!, ...patch } } : process;
-}

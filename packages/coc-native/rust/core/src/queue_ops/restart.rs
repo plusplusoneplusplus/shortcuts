@@ -1,8 +1,5 @@
 //! The tasks `CreateChat` makes from other chats: a failed one started again
 //! ([`restart`]) and a summary of several ([`summary`]).
-//!
-//! Same rules as `retry` and `summarize` in coc's `routes/queue-enqueue.ts`,
-//! which Node still answers when its queue is its own: change both.
 
 use super::create::{apply_tier, auto_requested, provider, Settings, PROVIDERS};
 use super::input::OpError;

@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use coc_api::v1::{
-    Chat, GetChatRequest, GetChatResponse, GetServerRequest, GetServerResponse, GetStatusRequest,
-    GetStatusResponse, ListReposRequest, ListReposResponse, Repo, Server,
+    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, ListReposRequest,
+    ListReposResponse, Repo, Server,
 };
 use coc_api::{Message, Name};
 use coc_native_core::ralph::json::Js;
@@ -405,17 +405,6 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
     let response: GetServerResponse =
         unary(addr, "ServerService", "GetServer", &GetServerRequest::default()).await?;
     response.server.ok_or_else(|| RpcError::Decode("GetServerResponse has no server".into()))
-}
-
-/// `ChatService.GetChat` of a chat still in Node's queue; `None` when Node
-/// does not have it either.
-pub async fn get_chat(addr: SocketAddr, id: &str) -> Result<Option<Chat>, RpcError> {
-    let request = GetChatRequest { id: id.to_owned(), ..Default::default() };
-    match unary::<_, GetChatResponse>(addr, "ChatService", "GetChat", &request).await {
-        Ok(response) => Ok(response.chat),
-        Err(RpcError::Status(StatusCode::NOT_FOUND, _)) => Ok(None),
-        Err(error) => Err(error),
-    }
 }
 
 /// `method` (`coc.v1.Service/Method`) of the Node server, for a handler that

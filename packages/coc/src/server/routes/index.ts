@@ -3,7 +3,6 @@
  * `createExecutionServer` only deals with infrastructure setup.
  */
 
-import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
@@ -49,15 +48,12 @@ import { createFrontVoiceOps } from '../voice/front-voice';
 import { createMissingVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { setPageCommentListener } from '../comments/page-comments';
-import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
-import { createSkillOps, type SkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps, type McpConfigOps } from './mcp-config-ops';
 import type { ChangeFeed } from '../rpc/change-feed';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
-import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { registerNotesImageRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
@@ -73,7 +69,7 @@ import { createTurnActions, type TurnActions } from '../processes/turn-actions-o
 import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import type { NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
-import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
+import { tryDeleteHistoryEntry } from '../processes/repo-chat-history-ops';
 import { createFrontTerminalOps } from '../terminal/front-terminals';
 import { createMissingTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
@@ -257,19 +253,14 @@ export interface RegisterRoutesOptions {
 export interface RpcRouteDeps {
     admin: AdminDataOps;
     chatActions: ChatActions;
-    chatGroups: TaskGroupService;
-    /** Follow-up message and note retarget ops (rpc/chat-service.ts). */
+    /** Follow-up message and note retarget ops. */
     chatMessages: ChatMessageOps;
     /** PR badges for chats, shared by the chat list and project usage. */
     chatPullRequests?: ChatPullRequests;
-    chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
-    chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ChatProvider>;
-    /** The skills among a chat's slash commands. */
-    chatSkills: Pick<SkillOps, 'list'>;
     /** What sign-ins to MCP servers share with coc-server; absent when MCP OAuth is off. */
     mcpSignIns?: McpOauthOpsContext;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
@@ -289,9 +280,7 @@ export interface RpcRouteDeps {
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
     remoteServers: RemoteServers;
-    repoChatHistory: RepoChatHistoryOps;
     sandboxes: SandboxServiceDeps;
-    sideNotes: SideNoteOps;
     stats: StatsOps;
     tasks: TasksFileOps;
     terminals: TerminalOps;
@@ -675,9 +664,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
-    const chatTerminal = createChatTerminalLauncher(undefined, {
-        getProvider: resolveConcreteDefaultProvider,
-    });
     const terminalOps = storeOwner('terminals') === 'server' ? createFrontTerminalOps() : createMissingTerminalOps();
 
     // Queue routes receive the bridge directly for per-repo routing
@@ -742,7 +728,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         store, getWsServer,
         answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
     });
-    const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     setPageCommentListener(dataDir, (workspaceId, processId) =>
         getWsServer?.()?.broadcastProcessEvent({ type: 'page-comment-updated', workspaceId, processId }));
     const canvasSaves = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled);
@@ -1384,13 +1369,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         .then(workspaces => projectPause.reapply(workspaces.map(w => w.id).filter(isRepoGroupWorkspaceId)))
         .catch(() => undefined);
 
-    // ChatService Quick Ask RPCs: side-notes on chat turns and the stateless
-    // answer for note/PDF selections.
-    const sideNotes = createSideNoteOps({
-        store,
-        dataDir,
-    });
-
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
     const { dreamIdleScheduler, dreamsFront } = registerDreamArea({
@@ -1442,7 +1420,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
-            chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             messagingFront: frontMessaging?.front({
@@ -1468,12 +1445,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatActions,
             ralphSessions,
             chatSettings,
-            chatTerminal,
             defaultAgent: resolveConcreteDefaultProvider,
-            sideNotes,
             turnActions,
             remoteServers,
-            repoChatHistory,
             notesMirror,
             projectActivity: createProjectActivityOps({
                 store,
@@ -1491,9 +1465,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             terminals: terminalOps,
             voice: voiceOps,
             queue: queueOps,
-            chatGroups: taskGroupService,
             sandboxes: sandboxRpc,
-            chatSkills: createSkillOps({ store, dataDir }),
             mcpSignIns,
             projects: {
                 store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,

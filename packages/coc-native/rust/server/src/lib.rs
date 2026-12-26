@@ -1228,7 +1228,10 @@ mod tests {
             needs(services::automation_service::SERVICE),
             Some(services::automation_service::STORES.to_vec())
         );
-        assert_eq!(needs(services::chat_service::SERVICE), Some(vec![StoreId::Sqlite]));
+        assert_eq!(
+            needs(services::chat_service::SERVICE),
+            Some(vec![StoreId::Sqlite, StoreId::Queue])
+        );
         assert_eq!(
             needs(services::project_service::SERVICE),
             Some(vec![StoreId::Sqlite, StoreId::GitStatus, StoreId::Sandboxes])

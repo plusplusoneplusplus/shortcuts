@@ -1,8 +1,5 @@
 //! Stored conversation turns as the messages `ChatService` answers with: text
-//! and tool calls in timeline order, with stable part ids. Was the mapping in
-//! coc's `server/rpc/chat-service.ts` (`turnsToMessages`, `turnToMessage`),
-//! which Node still uses for its streams, and its helpers there and in
-//! coc-api. A stored value that can't be read is an error that names it.
+//! and tool calls in timeline order, with stable part ids. A stored value that can't be read is an error that names it.
 
 mod file_edits;
 mod steer;

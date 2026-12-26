@@ -18,7 +18,7 @@ import {
     ChatSchema, ChatView, GetChatResponseSchema, ListChatsResponseSchema, ListMessagesResponseSchema, MessageSchema, Role,
     turnToProto, type TurnInput,
 } from '@plusplusoneplusplus/coc-api';
-import { chatDetailToProto, chatMetadataToProto } from '../../src/server/rpc/chat-detail';
+import { chatDetailToProto, chatMetadataToProto } from './chat-to-proto';
 
 type FetchLike = (input: any, init?: any) => Promise<any>;
 type Rec = Record<string, any>;

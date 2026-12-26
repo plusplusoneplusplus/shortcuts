@@ -1,8 +1,7 @@
 //! `ForkChat`, `DeleteMessage`, `UpdateMessage` of a message's text and every
 //! field of `UpdateChat` that `chat_updates` and `chat_queue` do not write
-//! alone, for `chat_queue`. The rules are those of coc's
-//! `server/rpc/chat-service.ts`; Node does what changes a chat (`chat-act`,
-//! see `chat_acts`).
+//! alone, for `chat_queue`. Node does what changes a chat (`chat-act`, see
+//! `chat_acts`).
 
 use std::sync::Arc;
 
@@ -294,11 +293,7 @@ impl ChatQueue {
         self.apply_settings(&chat, req.pad_revision, has).await?;
         if !record.is_empty() {
             // It comes last, so its answer is the chat with every change.
-            let changed = Arc::clone(&self.reads).update(update(&chat, record)).await;
-            return changed.map_err(|answer| match answer {
-                Answer::Decline => no_chat(&chat.id),
-                answer => answer,
-            });
+            return Arc::clone(&self.reads).update(update(&chat, record)).await;
         }
         let light = self.reads.light(chat.id.clone()).await?.ok_or_else(|| no_chat(&chat.id))?;
         Ok(UpdateChatResponse { chat: Some(light.chat) })

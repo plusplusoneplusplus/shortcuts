@@ -11,12 +11,10 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { safeRm, safeRmSync } from '../helpers/safe-rm';
+import { safeRmSync } from '../helpers/safe-rm';
 import { patchProcess, seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { createMockSDKService } from '../helpers/mock-sdk-service';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
@@ -80,8 +78,8 @@ function makeWorkspaceBody(id: string, name: string): string {
 // ============================================================================
 
 describe('Server Integration', () => {
-    let server: ExecutionServer;
-    let stubServer: ExecutionServer;
+    let server: RustServer;
+    let stubServer: RustServer;
     let store: SqliteProcessStore;
     let baseUrl: string;
     let stubBaseUrl: string;
@@ -90,15 +88,13 @@ describe('Server Integration', () => {
 
     beforeAll(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-'));
-        store = new SqliteProcessStore({ dbPath: ':memory:' });
-        const { service: mockAiService } = createMockSDKService();
-        server = await createExecutionServer({ store, port: 0, host: '127.0.0.1', dataDir: tmpDir, fileConfig: {}, aiService: mockAiService as any });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
+        server = await createExecutionServer({ store, port: 0, host: '127.0.0.1', dataDir: tmpDir });
         baseUrl = server.url;
 
         // Create a second server using the default stub store (no store option)
         stubTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'integ-stub-'));
-        const { service: stubMockAiService } = createMockSDKService();
-        stubServer = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir: stubTmpDir, fileConfig: {}, aiService: stubMockAiService as any });
+        stubServer = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir: stubTmpDir });
         stubBaseUrl = stubServer.url;
     });
 
@@ -258,8 +254,7 @@ describe('Server Integration', () => {
             // --- First server lifecycle ---
             const dbPath = path.join(restartDir, 'processes.db');
             const store1 = new SqliteProcessStore({ dbPath });
-            const { service: s1MockAi } = createMockSDKService();
-            const server1 = await createExecutionServer({ store: store1, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s1MockAi as any });
+            const server1 = await createExecutionServer({ store: store1, port: 0, host: '127.0.0.1', dataDir: restartDir });
 
             await seedProcess(store1, JSON.parse(makeProcessBody('restart-1', { status: 'completed', result: 'done' })));
             await seedProcess(store1, JSON.parse(makeProcessBody('restart-2', { status: 'running' })));
@@ -269,8 +264,7 @@ describe('Server Integration', () => {
 
             // --- Second server lifecycle (same database) ---
             const store2 = new SqliteProcessStore({ dbPath });
-            const { service: s2MockAi } = createMockSDKService();
-            const server2 = await createExecutionServer({ store: store2, port: 0, host: '127.0.0.1', dataDir: restartDir, fileConfig: {}, aiService: s2MockAi as any });
+            const server2 = await createExecutionServer({ store: store2, port: 0, host: '127.0.0.1', dataDir: restartDir });
 
             try {
                 const listRes = await request(`${server2.url}/api/processes`);
