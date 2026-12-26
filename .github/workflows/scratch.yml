@@ -1,0 +1,82 @@
+name: scratch
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ps:
+    runs-on: ${{ matrix.os }}
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-latest] } }
+    steps:
+      - shell: bash
+        run: |
+          set +e
+          sw_vers -productVersion; me=$$
+          sleep 0 & dead=$!; wait $dead
+          for list in $me $dead $me,$dead $dead,$me $me,99999 $me,99998 $me,100000 $me,2147483646; do
+            ps -p $list -o pid=,lstart= > out.txt 2> err.txt; echo "RESULT [$list] me=$me dead=$dead exit=$? lines=$(wc -l < out.txt) err=$(head -1 err.txt)"
+          done
+          for g in 1 $me 2147483646; do ps -g $g -o pid= >o 2>e; echo "RESULT -g $g exit=$? $(wc -l <o) $(head -1 e)"; done
+  archive:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, triple: linux-x64-gnu }
+          - { runner: ubuntu-24.04-arm, triple: linux-arm64-gnu }
+          - { runner: windows-latest, triple: win32-x64-msvc }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive, ref: 09dd78b92a021c449500c2872059295a32f57290 }
+      - uses: actions/download-artifact@v4
+        with: { name: 'coc-native-${{ matrix.triple }}', path: packages/coc-native/artifacts, run-id: 51815018088, github-token: '${{ github.token }}' }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24.x, cache: npm }
+      - run: npm ci
+      - run: node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
+      - run: npm run build -w packages/coc
+      - run: node scripts/build-server-archive.mjs ${{ matrix.triple }} server-archive
+      - shell: bash
+        run: node scripts/smoke-server-archive.mjs server-archive/coc-server-*.tar.gz
+      - if: startsWith(matrix.triple, 'linux-')
+        run: bash scripts/ci/smoke-server-image.sh server-archive
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    strategy: { matrix: { triple: [darwin-arm64] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: ./.github/actions/native-release-build
+        with: { triple: darwin-arm64, run-tests: 'false' }
+      - run: npm run test:run -w packages/coc-native
+        continue-on-error: true
+      - run: mkdir -p packages/coc-native/artifacts && cp packages/coc-native/*.darwin-arm64* packages/coc-native/artifacts/
+      - uses: actions/setup-node@v5
+        with: { node-version: 24.x, cache: npm }
+      - run: npm ci
+      - run: node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
+      - run: npm run build -w packages/coc
+      - run: node scripts/build-server-archive.mjs ${{ matrix.triple }} server-archive
+      - shell: bash
+        run: node scripts/smoke-server-archive.mjs server-archive/coc-server-*.tar.gz
+      - if: startsWith(matrix.triple, 'linux-')
+        run: bash scripts/ci/smoke-server-image.sh server-archive
+
+  mac-tests:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: 1.100.1 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: "packages/coc-native/rust\npackages/coc-native/sdks/addon", key: darwin-arm64, save-if: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24.x, cache: npm }
+      - run: npm ci
+      - run: cargo test --locked --no-fail-fast --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core -p coc-server
