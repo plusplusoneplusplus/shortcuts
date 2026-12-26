@@ -19,7 +19,7 @@ use rayon::prelude::*;
 use super::claude::{ClaudeMetadataCollector, ClaudeParser};
 use super::codex::{CodexMetadataCollector, CodexParser};
 use super::for_each_json_line;
-use super::json::{as_record, field_str, truthy};
+use super::json::{as_record, field_str, non_empty};
 use super::turns::{is_js_space, js_trim, Conversation};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -276,7 +276,7 @@ fn parse_metadata(
             let meta = collector.meta.as_ref();
             let payload = as_record(meta.and_then(|m| m.get("payload")));
             let (Some(id), Some(cwd)) =
-                (truthy(field_str(payload, "id")), truthy(field_str(payload, "cwd")))
+                (non_empty(field_str(payload, "id")), non_empty(field_str(payload, "cwd")))
             else {
                 return Ok(None);
             };

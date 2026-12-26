@@ -18,7 +18,7 @@ use std::sync::LazyLock;
 
 use regress::Regex;
 
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 
 fn re(pattern: &str) -> Regex {
     re_flags(pattern, "")
@@ -99,7 +99,7 @@ pub fn parse_git_version(text: &str) -> Option<[f64; 2]> {
 
 /// A failed `merge-tree --write-tree` with nothing after `failed:` is a conflict.
 pub fn is_merge_tree_conflict(message: &str) -> bool {
-    message.trim_end_matches(is_js_whitespace).ends_with("failed:")
+    message.trim_end_matches(is_js_space).ends_with("failed:")
 }
 
 static PUSH_NOISE: LazyLock<Vec<Regex>> = LazyLock::new(|| {
@@ -151,8 +151,7 @@ pub fn push_failure_detail(text: &str) -> String {
 pub fn is_push_up_to_date(text: &str) -> bool {
     // JS `m` flag: `\n`, `\r`, U+2028 and U+2029 all end a line.
     text.split(['\n', '\r', '\u{2028}', '\u{2029}']).any(|line| {
-        line.strip_prefix("Everything up-to-date")
-            .is_some_and(|rest| rest.chars().all(is_js_whitespace))
+        line.strip_prefix("Everything up-to-date").is_some_and(|rest| rest.chars().all(is_js_space))
     })
 }
 
@@ -166,7 +165,7 @@ pub fn parse_symref_default_branch(output: &str) -> Option<String> {
 
 /// Non-empty pieces of `text` split on JS whitespace (`/\s+/` plus `filter(Boolean)`).
 pub fn split_whitespace_tokens(text: &str) -> Vec<String> {
-    text.split(is_js_whitespace).filter(|token| !token.is_empty()).map(str::to_string).collect()
+    text.split(is_js_space).filter(|token| !token.is_empty()).map(str::to_string).collect()
 }
 
 /// Non-blank, trimmed lines of `git config --get-all` output.
@@ -203,7 +202,7 @@ pub fn parse_count(token: &str) -> f64 {
 /// `rev-list --left-right --count` output `"<behind>\t<ahead>"` to `[behind, ahead]`.
 pub fn parse_behind_ahead(output: &str) -> [f64; 2] {
     let trimmed = js_trim(output);
-    let mut parts = trimmed.split(is_js_whitespace);
+    let mut parts = trimmed.split(is_js_space);
     let behind = parts.next().unwrap_or("");
     let ahead = parts.next().unwrap_or("");
     [parse_count(behind), parse_count(ahead)]

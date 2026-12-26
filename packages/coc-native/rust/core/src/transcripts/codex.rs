@@ -1,7 +1,7 @@
 //! OpenAI Codex CLI `~/.codex/sessions/**/rollout-*.jsonl` (port of
 //! `codex-rollout-parser.ts` and the Codex list metadata).
 
-use super::json::{as_record, field_str, truthy, Json};
+use super::json::{as_record, field_str, non_empty, Json};
 use super::turns::{
     data_url_from_image_block, extract_text_from_blocks, is_data_image_url, js_trim,
     parse_maybe_json, Conversation, ResultValue, Role,
@@ -32,7 +32,7 @@ impl CodexParser {
         if envelope == Some("event_msg") && field_str(p, "type") == Some("user_message") {
             let message = field_str(p, "message");
             let (images, local_images) = extract_event_images(payload);
-            let message = truthy(message);
+            let message = non_empty(message);
             if message.is_none() && images.is_empty() && local_images.is_empty() {
                 return;
             }
@@ -110,14 +110,14 @@ impl CodexParser {
                     c.append_thinking(turn, thinking);
                 }
                 let has_thinking = c.turns[turn].thinking.as_deref().is_some_and(|t| !t.is_empty());
-                if !has_thinking && truthy(field_str(p, "encrypted_content")).is_some() {
+                if !has_thinking && non_empty(field_str(p, "encrypted_content")).is_some() {
                     c.append_thinking(turn, "[encrypted reasoning]");
                 }
             }
             Some("function_call") => {
                 let turn = self.ensure_assistant(timestamp);
                 let c = &mut self.conversation;
-                let Some(id) = truthy(call_id(p)) else { return };
+                let Some(id) = non_empty(call_id(p)) else { return };
                 let name = field_str(p, "name").unwrap_or("unknown");
                 let args = parse_maybe_json(payload.get("arguments"));
                 let tool = c.add_tool_start(turn, id, name, args, timestamp);
@@ -125,7 +125,7 @@ impl CodexParser {
                 c.tool_owners.insert(id, turn);
             }
             Some("function_call_output") => {
-                let id = truthy(call_id(p));
+                let id = non_empty(call_id(p));
                 let tool = id.and_then(|id| c.tool_ids.get(id).copied());
                 let owner =
                     id.and_then(|id| c.tool_owners.get(id).copied()).or(self.current_assistant);
@@ -140,7 +140,7 @@ impl CodexParser {
 
     fn start_assistant(&mut self, timestamp: Option<&str>) -> usize {
         let turn = self.conversation.new_turn(Role::Assistant, timestamp);
-        if let Some(model) = truthy(self.current_model.as_deref()) {
+        if let Some(model) = non_empty(self.current_model.as_deref()) {
             self.conversation.turns[turn].model = Some(model.to_owned());
         }
         self.current_assistant = Some(turn);

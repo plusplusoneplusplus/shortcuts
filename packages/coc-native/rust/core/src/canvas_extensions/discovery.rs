@@ -6,6 +6,7 @@
 use std::fs;
 use std::io::{self, ErrorKind};
 
+pub use coc_base::js_text::is_js_space;
 use sha2::{Digest, Sha256};
 
 use super::paths::{self, Flavor};
@@ -29,11 +30,6 @@ pub struct DiscoveredExtension {
 
 fn is_missing(error: &io::Error) -> bool {
     error.kind() == ErrorKind::NotFound || error.kind() == ErrorKind::NotADirectory
-}
-
-/// `String.prototype.trim`'s whitespace (Rust's adds U+0085, lacks U+FEFF).
-pub fn is_js_whitespace(c: char) -> bool {
-    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
 fn read_file(path: &str) -> io::Result<Vec<u8>> {
@@ -68,7 +64,7 @@ fn read_entry(flavor: Flavor, folder: &str) -> Result<Option<(String, Vec<u8>)>,
 
 fn description(metadata: &[u8]) -> Option<String> {
     let parsed = Json::parse(&String::from_utf8_lossy(metadata))?;
-    let text = parsed.get("description")?.as_str()?.trim_matches(is_js_whitespace);
+    let text = parsed.get("description")?.as_str()?.trim_matches(is_js_space);
     (!text.is_empty()).then(|| text.to_owned())
 }
 

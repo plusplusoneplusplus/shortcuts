@@ -1,6 +1,7 @@
 //! Shared foundation for CoC's Rust crates, mirroring what
 //! `@plusplusoneplusplus/coc-core` gives the TypeScript packages:
 //!
+//! - [`js_text`]: JavaScript's white space, trimming and text length.
 //! - [`lines`]: plain log lines, and who keeps them.
 //! - [`logging`]: a `tracing` layer that writes pino-compatible JSON lines.
 //! - [`errors`]: the `ErrorCode` / `WorkflowErrorCode` sets and [`CocError`].
@@ -23,6 +24,7 @@ pub mod cancellation;
 pub mod claude_proxy;
 pub mod errors;
 pub mod exec;
+pub mod js_text;
 pub mod lines;
 pub mod logging;
 pub mod paths;

@@ -47,17 +47,12 @@ pub mod turn_context;
 pub mod turn_perf;
 pub mod turn_policy;
 
+pub use coc_base::js_text::{is_js_space, js_trim, js_trim_end};
 use serde_json::Value as Json;
 
-/// JavaScript truthiness of an optional value (absent is `undefined`).
+/// `Boolean(value)`, with `None` for `undefined`.
 pub fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(Json::String(s)) => !s.is_empty(),
-        Some(Json::Array(_) | Json::Object(_)) => true,
-    }
+    value.is_some_and(crate::js_value::truthy)
 }
 
 /// `value?.[key]`: the member of an object, absent for anything else.
@@ -96,36 +91,6 @@ pub fn js_string(value: Option<&Json>) -> String {
             .join(","),
         Some(Json::Object(_)) => "[object Object]".into(),
     }
-}
-
-/// JavaScript white space and line terminators (`\s`, what `trim` removes).
-pub fn is_js_whitespace(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n'
-            | '\u{0B}'
-            | '\u{0C}'
-            | '\r'
-            | ' '
-            | '\u{A0}'
-            | '\u{1680}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202F}'
-            | '\u{205F}'
-            | '\u{3000}'
-            | '\u{FEFF}'
-    ) || ('\u{2000}'..='\u{200A}').contains(&c)
-}
-
-/// `String.prototype.trim`.
-pub fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_whitespace)
-}
-
-/// `text.replace(/\s+$/, '')`.
-pub fn js_trim_end(text: &str) -> &str {
-    text.trim_end_matches(is_js_whitespace)
 }
 
 /// The chat modes a persisted or wire value normalizes to (`normalizeChatMode`).

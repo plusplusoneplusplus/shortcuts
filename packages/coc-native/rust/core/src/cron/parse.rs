@@ -1,5 +1,7 @@
 //! The TypeScript `parseCron`, with JavaScript's string and number rules.
 
+pub(super) use coc_base::js_text::is_js_space;
+
 use super::check::with_names;
 use super::CronError;
 
@@ -20,22 +22,6 @@ impl CronFields {
     pub(super) fn has(mask: u64, value: i64) -> bool {
         (0..64).contains(&value) && mask & (1 << value) != 0
     }
-}
-
-/// JavaScript's `\s` (and `String.prototype.trim`) set: WhiteSpace plus
-/// LineTerminator. Unlike `char::is_whitespace`, it has U+FEFF and not U+0085.
-pub(super) fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
 }
 
 /// `expr.trim().split(/\s+/)`: an empty or blank expression is one empty field.

@@ -16,6 +16,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use crate::transcripts::json::truthy;
 use coc_base::workspace::{node_path_join, node_path_resolve, win32_normalize};
 
 use crate::forge_git::branch_service::{mkdtemp, node_fs_error, node_is_absolute};
@@ -24,7 +25,7 @@ use crate::forge_git::local_patch::{
     parse_full_diff_json, LocalPatchOptions, LocalPatchSource,
 };
 use crate::forge_git::repo::{ExecOptions, RepoGit};
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 use crate::git::patch::PatchResult;
 use crate::git::range::BaseMode;
 use crate::repo_files::locale_compare;
@@ -90,16 +91,6 @@ fn number(input: Option<&Json>, key: &str) -> Option<f64> {
     match input.and_then(|i| field(i, key)) {
         Some(Json::Num(value)) => Some(*value),
         _ => None,
-    }
-}
-
-fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(_) => true,
     }
 }
 
@@ -177,7 +168,7 @@ fn js_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// JS `text.replace(/\s+$/, '')`.
 fn trim_end_js(text: &str) -> &str {
-    text.trim_end_matches(is_js_whitespace)
+    text.trim_end_matches(is_js_space)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

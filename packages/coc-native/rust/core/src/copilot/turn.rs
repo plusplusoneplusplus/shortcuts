@@ -24,6 +24,8 @@
 //!
 //! The first settle or failure wins; anything after it is ignored.
 
+use coc_base::js_text::js_trim;
+
 use crate::agent_turn::text_blocks::{is_blank, separate_text_block};
 use crate::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
 use crate::forge_utils::final_reply::EPILOGUE_TOOLS;
@@ -857,10 +859,6 @@ fn push_num(out: &mut Vec<(String, Json)>, key: &str, value: Option<f64>) {
     if let Some(value) = value {
         out.push((key.to_owned(), Json::Num(value)));
     }
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(crate::forge_utils::is_js_whitespace)
 }
 
 #[cfg(test)]

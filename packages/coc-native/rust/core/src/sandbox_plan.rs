@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use coc_base::js_text::{js_trim, utf16_len};
 use serde_json::Value;
 
 use crate::sandbox_cache::repo_key;
@@ -19,18 +20,6 @@ pub struct PlannedRepo {
     pub base_ref: Option<String>,
     pub read_only: bool,
     pub setup_command: Option<String>,
-}
-
-fn is_js_space(ch: char) -> bool {
-    ch == '\u{feff}' || (ch.is_whitespace() && ch != '\u{85}')
-}
-
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 fn parse_url(repo: &Value) -> Result<ParsedRepoUrl, String> {
