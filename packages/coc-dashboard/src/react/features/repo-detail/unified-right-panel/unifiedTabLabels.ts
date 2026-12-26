@@ -7,3 +7,8 @@ export function unifiedTabRepoLabel(
 ): string | undefined {
     return hideBrowserRepoLabels && tab.kind === 'browser' ? undefined : tab.repoLabel;
 }
+
+/** Basename of a workspace-relative path. */
+export function fileNameOf(path: string): string {
+    return path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
+}
