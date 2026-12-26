@@ -289,7 +289,8 @@ impl Started {
     #[cfg(windows)]
     fn of(child: &Child) -> Self {
         use std::os::windows::io::AsRawHandle;
-        let job = crate::process_job::Job::of(child.as_raw_handle());
+        // SAFETY: the child is not yet waited on, so its handle is open.
+        let job = unsafe { crate::process_job::Job::of(child.as_raw_handle()) };
         let job = job
             .inspect_err(|error| eprintln!("[git] a Git call has no job to stop it by: {error}"))
             .ok();

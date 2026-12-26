@@ -243,7 +243,8 @@ impl Started {
             // One that has ended has no job, and nothing to end.
             #[cfg(windows)]
             job: child.raw_handle().and_then(|handle| {
-                let job = job::Job::of(handle);
+                // SAFETY: the child is not yet waited on, so its handle is open.
+                let job = unsafe { job::Job::of(handle) };
                 job.inspect_err(|error| eprintln!("[coc-server] a script has no job: {error}")).ok()
             }),
         }

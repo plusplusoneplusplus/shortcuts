@@ -33,7 +33,10 @@ impl Job {
     /// A job with the process of `handle`, and all that it starts from now on.
     /// No process may leave it: Git's shell takes what it starts out of a job
     /// that allows that.
-    pub fn of(handle: Handle) -> io::Result<Self> {
+    ///
+    /// # Safety
+    /// `handle` must be an open handle to a process, valid for this call.
+    pub unsafe fn of(handle: Handle) -> io::Result<Self> {
         // SAFETY: both arguments may be null.
         let job = Self(unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) });
         if job.0.is_null() {
