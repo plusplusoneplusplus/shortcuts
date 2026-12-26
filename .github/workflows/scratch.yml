@@ -1,0 +1,41 @@
+# Scratch: measures the server archives of a release trial. Publishes nothing, never merged.
+name: scratch-archive-size
+on:
+  push:
+    branches: ['claude/scratch-size-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  size:
+    runs-on: ${{ matrix.triple == 'darwin-arm64' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        triple: [linux-x64-gnu, linux-arm64-gnu, darwin-arm64, win32-x64-msvc]
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: coc-server-${{ matrix.triple }}
+          run-id: 52006124927
+          github-token: ${{ github.token }}
+          path: a
+      - run: |
+          cd a; mkdir x; T=$(ls *.tar.gz); time tar -xzf $T -C x; cd x/*
+          gz() { tar -czf - "$@" | wc -c; }
+          echo "TOTAL raw gz $(wc -c < ../../$T)"
+          for f in coc coc-symbols-lsp; do [ -f $f ] || continue; b=$(gzip -c $f | wc -c); r=$(wc -c < $f)
+            if [ "$(uname)" = Darwin ]; then strip -x $f 2>/dev/null; codesign -f -s - $f; else case "${{ matrix.triple }}" in linux-x64*) strip $f;; linux-arm64*) sudo apt-get install -y -q binutils-aarch64-linux-gnu >/dev/null 2>&1; aarch64-linux-gnu-strip $f;; esac; fi
+            echo "STRIP $f raw $r -> $(wc -c < $f) gz $b -> $(gzip -c $f | wc -c)"; done
+          for d in $(find . -type d -path '*codex-resources/voice'); do echo "VOICE raw $(du -sk $d | cut -f1)k gz $(gz $d)"; rm -rf $d; done
+          for d in node_modules/@github/copilot-sdk-linux-arm64/{tgrep,ripgrep}/bin/linux-x64; do [ -d $d ] && { echo "OTHER $d gz $(gz $d)"; rm -rf $d; }; done
+          find . \( -name '*.d.ts' -o -name '*.d.cts' -o -name '*.d.mts' \) > /tmp/l; echo "DTS $(wc -l < /tmp/l) files gz $(tar -czf - -T /tmp/l | wc -c)"
+          echo "SRC gz $(gz node_modules/zod/src node_modules/koffi/src node_modules/koffi/vendor node_modules/koffi/doc)"
+          xargs rm -f < /tmp/l; rm -rf node_modules/zod/src node_modules/koffi/{src,vendor,doc}
+          find node_modules/@github/copilot-sdk-*/ -maxdepth 1 | head -40
+          echo "AFTER gz $(gz .)"
+          tar -cf ../../t.tar .; cd ../..; ls -l t.tar
+          for l in 6 9; do time xz -T0 -$l -k -c t.tar > t.$l.xz; echo "AFTER xz-$l $(wc -c < t.$l.xz)"; done
+          echo unxz; time xz -dc t.6.xz | wc -c; echo gunzip; gzip -kf t.tar; time gzip -dc t.tar.gz | wc -c
+          tar --version | head -1
