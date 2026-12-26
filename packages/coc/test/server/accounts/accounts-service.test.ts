@@ -111,7 +111,7 @@ describe('AccountsService', () => {
     it('names the Azure CLI account of each org', async () => {
         save({
             accounts: [azure('alice@contoso.test', 'a'), azure('bob@fabrikam.test', 'b')],
-            defaults: { 'dev.azure.com': 'alice@contoso.test' }, rules: [{ pattern: 'fabrikam.visualstudio.com', login: 'bob@fabrikam.test' }],
+            defaults: { 'dev.azure.com': 'alice@contoso.test' }, rules: [{ pattern: 'dev.azure.com/fabrikam', login: 'bob@fabrikam.test' }],
         });
         expect(await service().credentialsFor({ remoteUrl: 'https://dev.azure.com/contoso/p/_git/r' }))
             .toMatchObject({ adoAccount: { upn: 'alice@contoso.test', tenant: 'a', subscription: 'sub-a' } });

@@ -17,7 +17,7 @@ exports[`Rust front prompt completion > a server that runs on claude > asks its 
       [
         "",
         {
-          "entrypoint": "remote_projects",
+          "entrypoint": "sdk-ts",
           "method": "start",
           "params": [
             "--model=sonnet",
@@ -111,7 +111,7 @@ Prefix: "Fix the login please"",
       [
         "",
         {
-          "entrypoint": "remote_projects",
+          "entrypoint": "sdk-ts",
           "method": "start",
           "params": [
             "--model=sonnet",

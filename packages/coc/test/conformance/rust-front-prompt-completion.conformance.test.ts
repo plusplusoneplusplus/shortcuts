@@ -97,6 +97,8 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         fs.mkdirSync(dataDir);
         // No sign-in of this machine is read.
         process.env.COPILOT_HOME = path.join(dir, 'copilot');
+        // Set where Claude Code runs the tests.
+        delete process.env.CLAUDE_CODE_ENTRYPOINT;
         prefer({ enabled: true });
 
         const env = { ...process.env, FAKE_COPILOT_LOG: cliLog(), FAKE_COPILOT_LOG_CLI: '1' } as Record<string, string>;
