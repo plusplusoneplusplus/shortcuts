@@ -1,7 +1,8 @@
 //! Chats' crons and wake-ups with their timers in this process: what fires,
 //! what Node is asked and told, and what the rows say afterwards.
 
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::common::queue::Queue;
@@ -18,6 +19,7 @@ use coc_server::chat_timers::ChatTimers;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
+use coc_server::timer_lane::HANDOVER_LIMIT;
 use serde_json::{json, Value};
 
 const MINUTE: f64 = 60_000.0;
@@ -85,6 +87,20 @@ fn chat(database: &Database, id: &str, status: &str, metadata: Value) {
 /// message it queues gets a turn that ends well, but for the chat `chat-both`,
 /// whose turn goes on.
 async fn start_with(on: bool, rows: impl FnOnce(&Database)) -> Server {
+    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
+    start_timers(on, HANDOVER_LIMIT, context.into(), Arc::default(), rows).await
+}
+
+/// [`start_with`], with due timers keeping their order while each hand-over
+/// takes up to `limit`, Node answering `queue-context` with `context`, and
+/// `queued` counting the messages Node queued.
+async fn start_timers(
+    on: bool,
+    limit: Duration,
+    context: NodeAnswer,
+    queued: Arc<AtomicUsize>,
+    rows: impl FnOnce(&Database),
+) -> Server {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
@@ -110,21 +126,21 @@ async fn start_with(on: bool, rows: impl FnOnce(&Database)) -> Server {
         let task: Value = serde_json::from_str(body["args"].as_str().unwrap()).unwrap();
         let (id, ends) = (json!([task[0]["id"], null]), task[0]["processId"] != "chat-both");
         queue.change_now("enqueue", task);
+        queued.fetch_add(1, Ordering::SeqCst);
         queue.change_now("markStarted", id.clone());
         if ends {
             queue.change_now("markCompleted", id);
         }
         json!({ "result": { "results": ["made"] } }).to_string()
     };
-    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
     let answers = Answers::from([
         ("chat-timers-on", json!(on).into()),
-        ("queue-context", context.into()),
+        ("queue-context", context),
         ("queue-change", NodeAnswer::reply(runs)),
     ]);
     let delivery = ChatDelivery::new(chats.clone(), queues.clone());
     let stores = Stores {
-        chat_timers: Some(ChatTimers::new(chats.clone(), delivery.clone())),
+        chat_timers: Some(ChatTimers::with_handover_limit(chats.clone(), delivery.clone(), limit)),
         chat_delivery: Some(delivery),
         queue: Some(queues),
         chats: Some(chats),
@@ -221,20 +237,53 @@ async fn a_due_cron_sends_its_message_and_waits_for_its_next_time() {
     assert!(next > 0.9 * MINUTE && next <= MINUTE, "next in {next}");
 }
 
+/// Five timers due at the start, written in another order than they are due,
+/// crons and wake-ups mixed.
+fn five_due(database: &Database) {
+    cron::insert_cron(database, &cron("c3", -MINUTE)).unwrap();
+    cron::insert_wakeup(database, &wakeup("w2", -3.0 * MINUTE)).unwrap();
+    cron::insert_cron(database, &cron("c5", -0.1 * MINUTE)).unwrap();
+    cron::insert_cron(database, &cron("c1", -9.0 * MINUTE)).unwrap();
+    cron::insert_wakeup(database, &wakeup("w4", -0.5 * MINUTE)).unwrap();
+    cron::insert_cron(database, &cron("later", 30.0 * MINUTE)).unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn timers_due_at_the_start_send_their_messages_earliest_due_first() {
-    // Written in another order than they are due, crons and wake-ups mixed.
-    let server = start(|database| {
-        cron::insert_cron(database, &cron("c3", -MINUTE)).unwrap();
-        cron::insert_wakeup(database, &wakeup("w2", -3.0 * MINUTE)).unwrap();
-        cron::insert_cron(database, &cron("c5", -0.1 * MINUTE)).unwrap();
-        cron::insert_cron(database, &cron("c1", -9.0 * MINUTE)).unwrap();
-        cron::insert_wakeup(database, &wakeup("w4", -0.5 * MINUTE)).unwrap();
-        cron::insert_cron(database, &cron("later", 30.0 * MINUTE)).unwrap();
-    })
-    .await;
+    // The order holds while each hand-over is within the limit, which a busy
+    // machine can pass by seconds; how the limit works is the next test's.
+    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
+    let limit = Duration::from_secs(600);
+    let server = start_timers(true, limit, context.into(), Arc::default(), five_due).await;
     server.until("five messages", || server.fired().len() == 5).await;
     assert_eq!(server.fired_ids(), ["c1", "w2", "c3", "w4", "c5"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hand_over_past_the_limit_lets_the_next_timers_go() {
+    // Node is slow to answer the first hand-over, c1's, until it has queued
+    // the four others: they get there only once c1 gives up its turn.
+    let queued = Arc::new(AtomicUsize::new(0));
+    let (calls, others) = (AtomicUsize::new(0), queued.clone());
+    let context = NodeAnswer::reply(move |_| {
+        if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            // Off the runtime's own threads, which go on with the others.
+            tokio::task::block_in_place(|| {
+                let start = std::time::Instant::now();
+                while others.load(Ordering::SeqCst) < 4 {
+                    assert!(start.elapsed() < Duration::from_secs(60), "the others never went");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            });
+        }
+        json!({ "result": { "queue": 1, "global": {}, "commands": [], "botControl": false } })
+            .to_string()
+    });
+    let started = std::time::Instant::now();
+    let server = start_timers(true, HANDOVER_LIMIT, context, queued, five_due).await;
+    server.until("five messages", || server.fired().len() == 5).await;
+    assert_eq!(server.fired_ids(), ["w2", "c3", "w4", "c5", "c1"]);
+    assert!(started.elapsed() >= HANDOVER_LIMIT);
 }
 
 #[tokio::test(flavor = "multi_thread")]
