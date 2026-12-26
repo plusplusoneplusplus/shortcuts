@@ -217,6 +217,12 @@ describe('ArtifactsView', () => {
         expect(screen.getByTestId('projects-artifacts-viewer').textContent).toContain('Shop');
     });
 
+    it('names the open artifact in the viewer bar, with its source beneath', async () => {
+        list.mockImplementation(async (req: { root: { id: string } }) => req.root.id === 'group-a' ? [artifact('p', '2026-01-02T00:00:00Z', { title: 'Notes: three linked PRs' })] : []);
+        render(<ArtifactsView sources={[GLOBAL_ARTIFACT_SOURCE, project]} open={{ selectionId: 'group-a', artifactId: 'p' }} />);
+        await waitFor(() => expect(screen.getByTestId('projects-artifacts-viewer-name').textContent).toBe('Notes: three linked PRsShop'));
+    });
+
     it('shows an empty state', async () => {
         list.mockResolvedValue([]);
         render(<ArtifactsView sources={[GLOBAL_ARTIFACT_SOURCE]} />);

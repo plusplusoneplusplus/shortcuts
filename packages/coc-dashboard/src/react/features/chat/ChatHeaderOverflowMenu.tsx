@@ -36,6 +36,8 @@ interface ChatHeaderOverflowMenuProps {
     /** Optional row whose native context-menu gestures open these same actions. */
     contextTargetRef?: RefObject<HTMLElement | null>;
     ariaLabel?: string;
+    /** Extra classes for the trigger button, e.g. a larger tap size. */
+    triggerClassName?: string;
     /** Workspace ID stamped on the portal div so DOM traversal in file-path-preview.ts can resolve it. */
     wsId?: string;
 }
@@ -55,7 +57,7 @@ function focusMenuItem(menu: HTMLElement | null, which: 'first' | 'last' | 'next
     items[index].focus();
 }
 
-export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabel = tr('chat.conversationActions') }: ChatHeaderOverflowMenuProps) {
+export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabel = tr('chat.conversationActions'), triggerClassName }: ChatHeaderOverflowMenuProps) {
     const [open, setOpen] = useState(false);
     const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
     const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -198,6 +200,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                     'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors flex-shrink-0',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/60',
                     open && 'text-[#1e1e1e] dark:text-[#cccccc] bg-[#e8e8e8] dark:bg-[#2d2d2d]',
+                    triggerClassName,
                 )}
             >
                 {/* Horizontal three-dot glyph matches the redesign mockup `⋯` overflow trigger; horizontal dots read
