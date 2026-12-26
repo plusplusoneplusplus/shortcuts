@@ -321,10 +321,6 @@ fn a_bad_service_owner_stops_the_start() {
         (("COC_SERVICE_OWNER_SETTING_SERVICE", "rust"), "is not a service owner"),
         (("COC_SERVICE_OWNER_PEER_SERVICE", "server"), "has no handler for that service"),
         (("COC_SERVICE_OWNER_COMMENT_SERVICE", "node"), "only coc-server has this service"),
-        (
-            ("COC_SERVICE_OWNER_MESSAGING_SERVICE", "server"),
-            "needs COC_STORE_OWNER_TEAMS_CHATS=server",
-        ),
         (("COC_STORE_OWNER_COMMENTS", "rust"), "is not a store owner"),
     ] {
         let mut front = Front::start_with_env(&node, &[], &[], &[value]);

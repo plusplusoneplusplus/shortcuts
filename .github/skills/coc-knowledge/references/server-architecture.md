@@ -55,7 +55,7 @@ Startup restores queues in a stopped state and starts them only after all servic
 
 ## Messaging
 
-`messaging/` connects Microsoft Teams and WhatsApp to chats. The native SDK owns the connections; CoC owns binding a group or thread to a workspace, commands, question relay and answer delivery. The Messages view (`MessagingService`) also reads and writes the person's own Teams chats and one account each of Slack and Telegram, which run in Node: `chat-networks.ts` holds what differs between the networks, `account-chats-runtime.ts` runs an account and `rpc/messaging-accounts.ts` answers for it. Their conversation and team ids start with `slack/` or `telegram/`. No agent gets these chats: Telegram's terms forbid it.
+`coc-server` connects Microsoft Teams and WhatsApp to chats (`messaging*.rs`, `teams_*`, `whatsapp_*` in coc-native's `rust/server/src`). The native SDK owns the connections; CoC owns binding a group or thread to a workspace, commands, question relay and answer delivery. `messaging/` in coc only hands over the questions and jobs of the turns that Node runs. The Messages view (`MessagingService`) also reads and writes the person's own Teams chats and one account each of Slack and Telegram (`account_chats/`: `networks.rs` holds what differs between the networks). Their conversation and team ids start with `slack/` or `telegram/`. No agent gets these chats: Telegram's terms forbid it.
 
 - Sends are account-pinned and receipted. An uncertain send is never retried, and never falls back to another backend or account.
 - Admission rechecks workspace ownership and authorization before anything runs.
