@@ -217,10 +217,18 @@ async fn keeps_saved_environments_without_showing_a_secret() {
 
 /// A front that owns project upkeep, with these chats queued in the project.
 async fn upkeep(data: &std::path::Path, queued: Value) -> (ProjectUpkeep, Seen, Database) {
+    upkeep_with(data, queued, json!({ "enabled": true, "days": 30 })).await
+}
+
+async fn upkeep_with(
+    data: &std::path::Path,
+    queued: Value,
+    archive: Value,
+) -> (ProjectUpkeep, Seen, Database) {
     let chats = ChatDatabase::default();
     chats.open(data.to_str().unwrap()).unwrap();
     let (node, seen) = node_answering([
-        ("thread-archive-settings", json!({ "enabled": true, "days": 30 }).into()),
+        ("thread-archive-settings", archive.into()),
         ("active-chats", queued.into()),
     ])
     .await;
@@ -336,6 +344,93 @@ async fn archives_threads_resolved_long_ago_and_tells_node() {
         .filter(|(path, _)| path.ends_with("/event/chat-changed"))
         .count();
     assert_eq!(events, 205);
+}
+
+#[tokio::test]
+async fn moves_only_chats_whose_repo_belongs_to_one_project_that_wants_them() {
+    let data = tempfile::tempdir().unwrap();
+    let (upkeep, _, node_side) = upkeep(data.path(), json!([])).await;
+    node_side
+        .exec("INSERT INTO workspaces (id, name, root_path, virtual) VALUES ('group-b', 'b', 'b', 1), ('outside', 'o', 'o', 0)")
+        .unwrap();
+    save_project(data.path(), json!({ "name": "A", "members": ["ws"] }));
+    add_chat(&node_side, "ws", "bot", "completed", json!({ "botControl": { "owner": "x" } }));
+    add_chat(&node_side, "ws", "idle", "completed", json!({}));
+    add_chat(&node_side, "outside", "other", "completed", json!({}));
+    add_chat(&node_side, "group-a", "own", "completed", json!({}));
+    let here = ["bot ws", "idle group-a", "other outside", "own group-a"];
+    let back = ["bot ws", "idle ws", "other outside", "own group-a"];
+
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((1, 0)));
+    assert_eq!(column(&node_side, "workspace_id"), here);
+    let turned_off = json!({ "name": "A", "members": ["ws"], "memberChatsInRepos": true });
+    save_project(data.path(), turned_off);
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((0, 1)));
+    assert_eq!(column(&node_side, "workspace_id"), back);
+
+    save_project(data.path(), json!({ "name": "A", "members": ["ws"] }));
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((1, 0)));
+    let second = data.path().join("repos/group-b");
+    std::fs::create_dir_all(&second).unwrap();
+    std::fs::write(second.join("group.json"), r#"{ "name": "B", "members": ["ws"] }"#).unwrap();
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((0, 1)), "in two projects");
+    assert_eq!(column(&node_side, "workspace_id"), back);
+}
+
+#[tokio::test]
+async fn archives_no_thread_that_is_open_pinned_or_waits_for_the_user() {
+    let data = tempfile::tempdir().unwrap();
+    let (upkeep, _, node_side) = upkeep(data.path(), json!([])).await;
+    save_project(
+        data.path(),
+        json!({
+            "name": "A", "members": [], "adoptedAt": "2026-10-15T00:00:00.000Z",
+            "threadMarks": {
+                "marked": { "resolved": true, "at": "2026-10-20T00:00:00.000Z" },
+                "marked-open": { "resolved": false, "at": "2026-10-20T00:00:00.000Z" },
+            },
+        }),
+    );
+    let mark = |resolved: bool, at: &str| json!({ "threadResolution": { "resolved": resolved, "at": at } });
+    let old = "2026-10-20T00:00:00.000Z";
+    for (id, status, more) in [
+        ("adopted", "completed", json!({})),
+        ("adopted-failed", "failed", json!({})),
+        ("asking", "cancelled", json!({ "__pendingAskUser": [{ "id": "q", "detached": true }] })),
+        ("bot", "cancelled", json!({ "botControl": { "enabled": true } })),
+        ("deciding", "cancelled", json!({ "__decisions": [{ "state": "open" }] })),
+        ("marked", "completed", json!({})),
+        ("marked-open", "completed", json!({})),
+        ("pinned", "cancelled", json!({})),
+        ("reopened", "completed", mark(false, old)),
+        ("resolved-lately", "completed", mark(true, "2026-12-01T00:00:00.000Z")),
+        ("running", "running", mark(true, old)),
+    ] {
+        add_chat(&node_side, "group-a", id, status, more);
+    }
+    node_side
+        .exec("UPDATE processes SET pinned_at = '2026-10-01T00:00:00.000Z' WHERE id = 'pinned'")
+        .unwrap();
+
+    // 2026-12-14.
+    assert_eq!(upkeep.archive_threads(1_797_206_400_000).await.ok(), Some(3));
+    let archived = column(&node_side, "archived");
+    let gone: Vec<_> = archived.iter().filter_map(|chat| chat.strip_suffix(" 1")).collect();
+    assert_eq!(gone, ["adopted", "adopted-failed", "marked"]);
+}
+
+#[tokio::test]
+async fn archives_as_the_settings_say() {
+    // The chat ended on 2026-10-01, and now it is ten days later.
+    let now = 1_791_676_800_000;
+    for (enabled, days, archived) in [(true, 9, 1), (true, 11, 0), (false, 9, 0)] {
+        let data = tempfile::tempdir().unwrap();
+        let settings = json!({ "enabled": enabled, "days": days });
+        let (upkeep, _, node_side) = upkeep_with(data.path(), json!([]), settings).await;
+        save_project(data.path(), json!({ "name": "A", "members": [] }));
+        add_chat(&node_side, "group-a", "old", "cancelled", json!({}));
+        assert_eq!(upkeep.archive_threads(now).await.ok(), Some(archived), "{enabled} {days}");
+    }
 }
 
 #[tokio::test]

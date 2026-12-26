@@ -1,6 +1,4 @@
-//! What keeps projects tidy without anyone asking, while this process owns it
-//! (`COC_STORE_OWNER_PROJECTS=server`); for `node` it is coc's
-//! `server/workspaces/project-upkeep.ts`, which runs the same jobs:
+//! What keeps projects tidy without anyone asking:
 //!
 //! - every chat of a repo that belongs to one project moves into it, and back
 //!   once that no longer holds ([`ProjectUpkeep::reconcile_chats`]): when Node
@@ -12,9 +10,10 @@
 //! - threads that asked to be resolved are, once their pull requests merged
 //!   ([`ThreadResolves`]): every minute.
 //!
-//! The rules are `coc_native_core`'s, the ones Node runs. Node is asked for the
-//! archive settings and for the chats in its queues, and hears of each chat
-//! archived and each thread that came back.
+//! The rules are `coc_native_core`'s. Node (coc's
+//! `server/workspaces/project-upkeep.ts`) is asked for the archive settings and
+//! for the chats in its queues, and hears of each chat archived and each thread
+//! that came back.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;

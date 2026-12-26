@@ -124,13 +124,13 @@ describe('sandbox auto-release', () => {
             const sandbox = await make([URL_APP]);
             expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
             await chat('c1', sandbox.workspaceId);
-            backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+            backgroundCommandsTracker.show('c1', [{ id: 'command', pid: process.pid }]);
             now += 31 * 60 * 1000;
 
             expect(await service.releaseFinished()).toEqual([]);
             expect(fs.existsSync(sandbox.rootPath)).toBe(true);
             expect(await service.sweepIdle(0)).toEqual([]);
-            backgroundCommandsTracker.set('c1', []);
+            backgroundCommandsTracker.show('c1', []);
             expect(await service.releaseFinished()).toEqual([sandbox.id]);
         });
 

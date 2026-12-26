@@ -27,7 +27,7 @@ import { AutopilotExecutor } from '../../../src/server/executors/autopilot-execu
 import { CommitChatExecutor } from '../../../src/server/executors/commit-chat-executor';
 import { NoteChatExecutor } from '../../../src/server/executors/note-chat-executor';
 import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
-import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
+import { executorPromptConstants, internalChannel } from '@plusplusoneplusplus/coc-native';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import type { InFlightTurn } from '../../../src/server/executors/executor-runtime-contracts';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -2164,6 +2164,8 @@ describe('background-task snapshot teardown', () => {
             });
             return { success: true, response: 'Started the uninstall; approve the next step.', sessionId: 'sess-1', toolCalls: [] };
         });
+        // coc-server takes it over.
+        const follow = vi.spyOn(internalChannel(), 'call').mockResolvedValue(null);
         try {
             const pid = toQueueProcessId('task-bg-after');
             await store.addProcess({
@@ -2183,7 +2185,9 @@ describe('background-task snapshot teardown', () => {
                 .filter(([id, e]: [string, { type: string }]) => id === pid && e.type === 'background-tasks');
             expect(bgEvents).toEqual([]);
             expect(backgroundTasksRegistry.get(pid)).toBeUndefined();
+            expect(follow).toHaveBeenCalledWith('running_work', 'set', expect.objectContaining({ processId: pid }));
         } finally {
+            follow.mockRestore();
             backgroundCommandsTracker.dispose();
         }
     });

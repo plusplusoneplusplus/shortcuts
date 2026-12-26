@@ -1472,11 +1472,10 @@ describe.skipIf(why).each([
 });
 
 describe.skipIf(why !== undefined).each([
-    ['Node', 'node', {}],
-    ['coc-server', 'node', { COC_STORE_OWNER_RUNNING_WORK: 'server' }],
-    ['coc-server, which runs the turns too,', 'server', { COC_STORE_OWNER_RUNNING_WORK: 'server' }],
-] as ['Node' | 'coc-server', 'node' | 'server', Record<string, string>][])(`work nobody waits for, looked after by %s${why ? ` [skipped: ${why}]` : ''}`, (_, owner, env) => {
-    const host = new Host(owner, env);
+    ['Node', 'node'],
+    ['coc-server', 'server'],
+] as const)(`work nobody waits for after a turn of %s${why ? ` [skipped: ${why}]` : ''}`, (_, owner) => {
+    const host = new Host(owner);
     beforeAll(() => host.start(), 60_000);
     afterAll(() => host.close());
 

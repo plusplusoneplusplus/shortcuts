@@ -39,7 +39,6 @@ import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
 import { DocumentCollection, ThreadResolveRequests } from '@plusplusoneplusplus/coc-native';
 import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';
-import { resolveRequestedThreads } from '../../../src/server/processes/thread-auto-resolve';
 import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
 import { serverMachineName } from '../../../src/server/sandboxes/machine-name';
 
@@ -1856,11 +1855,11 @@ describe('remote project chats', () => {
                 await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
                 await reporting.report();
 
-                const now = Date.now();
-                new ThreadResolveRequests(hostStore.getDatabase()).request('queue_task-1', new Date(now - 60_000).toISOString());
-                const freshPrs = vi.fn(async () => [create(PullRequestSchema, { url: PR, number: 12, state: PullRequestState.MERGED })]);
-                expect(await resolveRequestedThreads({ store: hostStore, pullRequests: freshPrs, now: () => now })).toBe(1);
-                expect(freshPrs).toHaveBeenCalledWith('queue_task-1');
+                // As coc-server resolves a thread that asked for it.
+                const thread = (await hostStore.getProcess('queue_task-1'))!;
+                await hostStore.updateProcess('queue_task-1', {
+                    metadata: { ...thread.metadata!, threadResolution: { resolved: true, at: new Date().toISOString() } } as never,
+                });
                 // The independent sandbox listing has not observed the merge yet.
                 await reporting.report();
                 expect(reportRun).toHaveBeenCalledOnce();

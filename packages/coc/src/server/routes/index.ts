@@ -9,7 +9,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { startProjectUpkeep, type ProjectUpkeep } from '../workspaces/project-upkeep';
-import { CanvasStore } from '../canvas/canvas-store';
 import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -85,7 +84,6 @@ import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createRouterTransport } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, SandboxService as SandboxServiceDef } from '@plusplusoneplusplus/coc-api';
 import { registerInCocServer } from '../rpc/in-coc-server';
-import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
 import { frontThreadStarts } from '../sandboxes/front-thread-starts';
@@ -790,10 +788,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // and set-aside threads come back (unread) when their reminder is due.
     const projectChatsLog = getServerLogger();
     const projectUpkeep = startProjectUpkeep({
-        dataDir,
-        store,
-        canvasStore: new CanvasStore(dataDir),
-        scheduler: opts.backgroundScheduler,
         archiveSettings: () => ({
             ...DEFAULT_CONFIG.chat.resolvedThreadArchive,
             ...(opts.runtimeConfigService?.config.chat?.resolvedThreadArchive ?? opts.resolvedConfig?.chat?.resolvedThreadArchive),
@@ -1276,14 +1270,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         log: message => process.stderr.write(`${message}\n`),
     });
     const chatPullRequests = createChatPullRequests({ store, dataDir });
-    // Project threads that asked to resolve (set_thread_resolved) do once their PRs merge.
-    opts.backgroundScheduler?.register({
-        id: 'threads:auto-resolve',
-        when: { every: THREAD_RESOLVE_POLL_MS },
-        // Otherwise coc-server does it (`thread_resolves.rs`).
-        enabled: () => storeOwner('projects') === 'node',
-        run: async () => { await resolveRequestedThreads({ store, pullRequests: chatId => chatPullRequests.current(chatId) }); },
-    });
     const projectUsage = createProjectUsageOps({
         pullRequests: chatPullRequests,
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])

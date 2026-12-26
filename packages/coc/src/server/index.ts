@@ -58,8 +58,7 @@ import { createProcessWorkspaceResolver } from './processes/process-workspace-re
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
 import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } from './processes/finalize-orphaned-turn';
-import { clearStaleBackgroundCommandStatus, watchBackgroundCommandStatus } from './processes/background-command-status';
-import { backgroundCommandsTracker } from './streaming/background-tasks-registry';
+import { clearStaleBackgroundCommandStatus } from './processes/background-command-status';
 import { FrontServerBrowser } from './server-browser/front-server-browser';
 import { ServerBrowserRuntime } from './server-browser/server-browser-runtime';
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from '@plusplusoneplusplus/coc-native';
@@ -141,7 +140,6 @@ interface CloseHandlerDeps {
     canvasExtensionsDispose?: () => Promise<void>;
     /** Writes the restart intent (runs this shutdown cuts off); first thing on close. */
     recordRestartIntent?: () => void;
-    staleDetector: { dispose(): void };
     outputPruner: { stopListening(): void };
     heapMonitor: { dispose(): void };
     taskWatcher: { closeAll(): void };
@@ -182,7 +180,7 @@ interface CloseHandlerDeps {
 
 function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }> {
     return async (closeOptions) => {
-        const { staleDetector, outputPruner, taskWatcher, notesWatcher,
+        const { outputPruner, taskWatcher, notesWatcher,
                 schedules, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
 
         // Before anything stops: a provider child can get the same SIGTERM and
@@ -195,7 +193,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.teamsChats?.dispose();
         deps.teamsChannels?.dispose();
         deps.accountChats?.forEach(chats => chats.dispose());
-        staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
         taskWatcher.closeAll();
@@ -604,9 +601,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // Non-fatal — startup must not be blocked by sweep failures.
     }
 
-    // Commands chats left running after their turns are tracked in memory, so
-    // after a restart none is: drop their status lines, then keep the lines in
-    // step as tracked commands exit (checked every few seconds).
+    // The commands chats left running ended with the server: drop their status lines.
     try {
         const cleared = await clearStaleBackgroundCommandStatus(store);
         if (cleared > 0) {
@@ -615,14 +610,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     } catch {
         // Non-fatal.
     }
-    if (storeOwner('running_work') === 'server') {backgroundCommandsTracker.handOver(internalChannel());}
-    else {watchBackgroundCommandStatus(store);}
-    backgroundScheduler.register({
-        id: 'background-commands:sweep',
-        when: { every: 5_000 },
-        enabled: () => storeOwner('running_work') === 'node' && backgroundCommandsTracker.total() > 0,
-        run: () => backgroundCommandsTracker.sweep(),
-    });
 
     // Runs the last shutdown recorded as in flight: a turn its SIGTERM failed
     // before the server exited is a restart interruption, not a provider
@@ -871,8 +858,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
-    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
-    const { outputPruner, staleDetector } = cleanupInfra;
+    cleanupInfra = createCleanupInfrastructure(store, dataDir);
+    const { outputPruner } = cleanupInfra;
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
         type: 'server-topology-changed', serverId, action, timestamp: Date.now(),
     });
@@ -1289,7 +1276,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 return canvasExtensionHosts.dispose();
             },
             adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); stopGitRoots(); },
-            staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
+            outputPruner, heapMonitor, taskWatcher, notesWatcher,
             watchService,
             schedules, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalWs,
@@ -1432,8 +1419,6 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 // ============================================================================
 
 /** @internal */ export { OutputPruner } from './processes/output-pruner';
-/** @internal */ export { StaleTaskDetector } from './processes/stale-task-detector';
-/** @internal */ export type { StaleTaskDetectorOptions } from './processes/stale-task-detector';
 /** @internal */ export { TaskWatcher } from './tasks/task-watcher';
 /** @internal */ export type { TasksChangedCallback } from './tasks/task-watcher';
 
