@@ -447,7 +447,10 @@ fn record_choices(
         _ => Js::Undef,
     };
     let asked = if model.is_nullish() { own.clone() } else { model.clone() };
-    let resolved = match models::resolve_for_provider(&Js::str(provider), &asked) {
+    // The model of this message is a choice; the chat's own is not.
+    let resolve =
+        if model.is_nullish() { models::resolve_for_provider } else { models::resolve_chosen };
+    let resolved = match resolve(&Js::str(provider), &asked) {
         Ok(resolved) => resolved,
         Err(error) => return Ok(Err(error)),
     };

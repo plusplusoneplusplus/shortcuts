@@ -139,3 +139,18 @@ fn waiting_messages_are_taken_up_only_from_a_chat_that_does_nothing_else() {
         assert!(!chat(busy.clone()), "{busy}");
     }
 }
+
+#[test]
+fn a_waiting_message_keeps_a_model_its_agent_cannot_run_to_fail_when_it_runs() {
+    let chat = js(serde_json::json!({ "id": "c", "metadata": { "provider": "claude" } }));
+    let message = |model: &str| js(serde_json::json!({ "model": model }));
+    assert_eq!(
+        waiting_model(&chat, &message("no-such-model-xyz")).unwrap(),
+        Js::str("no-such-model-xyz")
+    );
+    assert_eq!(
+        waiting_model(&chat, &message("claude-something-new")).unwrap(),
+        Js::str("claude-something-new")
+    );
+    assert_eq!(waiting_model(&chat, &message("default")).unwrap(), Js::Undef);
+}
