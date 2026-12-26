@@ -25,10 +25,9 @@ import { getServerLogger } from './logging/server-logger';
 import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
-import { createRpcWebSocketServer } from './rpc/rpc-websocket';
 import { asarUnpackedPath, getOrCreateServerIdentity, internalChannel, PageCommentStore, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
-import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
+import { ProcessWebSocketServer } from './streaming/websocket';
 import { DASHBOARD_DIST_DIR, getDashboardBuildId } from './spa/dashboard-dist';
 import type { ExecutionServerOptions, ExecutionServer, ServerCloseOptions } from './types';
 import type { Route } from './types';
@@ -76,7 +75,6 @@ import { createCleanupInfrastructure } from './infrastructure/cleanup-infrastruc
 import { createWebSocketInfrastructure } from './infrastructure/websocket-infrastructure';
 import { createWatcherInfrastructure } from './infrastructure/watcher-infrastructure';
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
-import { createMissingTerminalSockets } from './terminal/missing-terminal-sockets';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
 import { openRuntimeConfig } from '../config/front-runtime-config';
@@ -98,7 +96,6 @@ import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
 import { createFrontLanguageServers } from './language-servers/front-language-servers';
 import { FrontPageSockets } from './streaming/front-page-sockets';
-import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
@@ -106,13 +103,11 @@ import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { FrontRemoteServers, type RemoteServerTopologyAction } from './servers/front-remote-servers';
-import { installRemoteProxy } from './servers/remote-proxy';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
-import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
@@ -140,11 +135,7 @@ interface CloseHandlerDeps {
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
     queueLink?: { close(): Promise<void> };
-    wsServer: ProcessWebSocketServer;
-    terminalWsServer?: { closeAll(): void };
-    serverBrowser?: { closeAll(): void };
-    rpcWsServer?: { close(): void };
-    languageServerInfra?: { dispose(): Promise<void> };
+    languageServerInfra?: { dispose(): void };
     cronExecutor?: { shutdownAll(): void };
     turnPerformanceInfraDispose?: () => void;
     triggerManager?: { shutdownAll(): void };
@@ -172,7 +163,7 @@ interface CloseHandlerDeps {
 function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }> {
     return async (closeOptions) => {
         const { outputPruner, taskWatcher, notesWatcher,
-                schedules, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
+                schedules, bridge, queuePersistence, activeSockets, server } = deps;
 
         // Before anything stops: a provider child can get the same SIGTERM and
         // fail its turn while this closes. Startup resumes those runs.
@@ -219,11 +210,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.kustoDispose?.();
         deps.adoDispose?.();
 
-        deps.serverBrowser?.closeAll();
-        deps.terminalWsServer?.closeAll();
-        deps.rpcWsServer?.close();
-        await deps.languageServerInfra?.dispose();
-        wsServer.closeAll();
+        deps.languageServerInfra?.dispose();
         deps.stopPeerTraffic();
         for (const socket of activeSockets) {
             socket.destroy();
@@ -318,8 +305,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Forward declaration — bridge captures this via closure before wsServer is assigned
     let wsServer!: ProcessWebSocketServer;
-
-    // Forward declaration — terminal infra is created after the HTTP server
 
     // Forward declaration — language-server infra is created after the HTTP server
     let languageServerInfra: ReturnType<typeof createFrontLanguageServers> | undefined;
@@ -1021,28 +1006,19 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // coc-server closes the connections it no longer needs. After a busy moment
     // Node would close one before it reads the request already waiting on it.
     server.keepAliveTimeout = 0;
-    installRemoteProxy(server, () => remoteServers.list());
     installRequestBoundary(server);
     server.once('close', stopWatchdog);
-
-    const terminalWs = !resolvedConfig.terminal.enabled ? undefined
-        : storeOwner('terminals') === 'server' ? createFrontSockets('terminal') : createMissingTerminalSockets();
 
     // Language-server infrastructure. Always composed: nothing spawns until a
     // browser attaches a document in a workspace that enabled language support.
     languageServerInfra = createFrontLanguageServers();
 
-    // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
-    const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
-    const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
     await pageCommentStore.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the comments store'));
     await getAccountsService(dataDir).store.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the accounts store'));
     wsServer = createWebSocketInfrastructure(
-        server, store, bridge, registry,
-        terminalWs,
-        languageServerInfra.languageServerWsServer,
+        new FrontPageSockets(dataDir), store, bridge, registry,
         () => runtimeConfigService.config.features.botManagedConversations === true,
         undefined,
         process => {
@@ -1059,10 +1035,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             canvasExtensionHosts.onProcessChange(event);
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
-        rpcWsServer,
-        serverBrowser,
-        storeOwner('page_sockets') === 'server' ? new FrontPageSockets(dataDir) : undefined,
-        () => runtimeConfigService.config.serve.webSocketOrigins,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);
@@ -1104,7 +1076,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);
     wsServer.browserControl.setCursorOverlayEnabledGetter(() => runtimeConfigService.config.browserControl.cursorOverlayEnabled !== false);
-    wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => {
         wsServer.browserControl.syncPolicies();
         serverBrowser.syncEnabled();
@@ -1200,10 +1171,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); stopGitRoots(); },
             outputPruner, heapMonitor, taskWatcher, notesWatcher,
             watchService,
-            schedules, bridge, queuePersistence, queueLink, wsServer,
-            terminalWsServer: terminalWs,
-            rpcWsServer,
-            serverBrowser,
+            schedules, bridge, queuePersistence, queueLink,
             languageServerInfra,
             cronExecutor: cronInfra?.cronExecutor,
             turnPerformanceInfraDispose: turnPerformanceInfra?.dispose,
@@ -1248,8 +1216,8 @@ export { sendJSON, parseBody, parseQueryParams, stripExcludedFields } from './co
 export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
-export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ProcessSummary, MarkdownCommentSummary, ServerMessage, ClientMessage } from './streaming/websocket';
+export { ProcessWebSocketServer, toProcessSummary, toCommentSummary } from './streaming/websocket';
+export type { ProcessSummary, MarkdownCommentSummary, ServerMessage } from './streaming/websocket';
 
 // Terminal
 export type { TerminalServerMessage, TerminalSessionInfo } from './terminal/types';

@@ -1,46 +1,24 @@
 /**
- * WebSocket Server for Process Events
- *
- * Uses the `ws` library for WebSocket protocol handling (RFC 6455).
- *
- * Features:
- * - Welcome message on connect
- * - Heartbeat using ws-level ping/pong with dead-connection pruning
- * - Workspace-scoped subscription filtering
- * - Process event broadcasting
+ * The events of this server that clients see: the change feed behind
+ * EventService.Watch, and what `coc-server` sends the dashboard's `/ws`
+ * connections, which it owns (`front-page-sockets.ts`).
  */
 
-import * as http from 'http';
-import * as crypto from 'crypto';
-import type { Duplex } from 'stream';
-import { WebSocketServer, WebSocket } from 'ws';
 import type { AIProcess, ProcessCompactionState } from '@plusplusoneplusplus/forge';
 import type { MarkdownComment } from '@plusplusoneplusplus/coc-shared';
-import { getServerLogger } from '../logging/server-logger';
-import { protectWebSocketMessage } from '../shared/websocket-message';
-import { clientAddress } from '../front';
 import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
-import { BrowserControlRelay } from './browser-control-relay';
+import type { BrowserControlRelay } from './browser-control-relay';
 import type { FrontPageSockets } from './front-page-sockets';
-import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
-import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
-import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
+import type { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
+import type { DashboardDiscoveryServerEvent } from '@plusplusoneplusplus/coc-shared/coc';
+import type { BrowserCommandRequest, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
 import { openAskUserCount } from '../llm-tools/ask-user-resume';
-import { attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './websocket-upgrade';
-export { attachWebSocketUpgradeHandler, isWebSocketOriginAllowed };
 
 // ============================================================================
 // Types
 // ============================================================================
 
-export interface WSClient {
-    socket: WebSocket;
-    id: string;
-    send: (data: string) => void;
-    close: () => void;
-    lastSeen: number;
-}
 /** Lightweight comment projection for WebSocket messages. */
 export interface MarkdownCommentSummary {
     id: string;
@@ -142,136 +120,28 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'trigger-created' | 'trigger-updated' | 'trigger-fired' | 'trigger-disarmed' | 'trigger-expired' | 'trigger-paused'; triggerId: string; processId: string; status: string; workspaceId?: string; timestamp: number }
     | { type: 'wakeup-scheduled' | 'wakeup-fired' | 'wakeup-failed' | 'wakeup-cancelled'; wakeupId: string; processId: string; status: string; workspaceId?: string; timestamp: number };
 
-/** Client → Server message types */
-export type ClientMessage = DashboardDiscoveryClientEvent
-    | { type: 'browser-capability'; workspaceId: string; focused: boolean; background?: string[]; humanTakeoverSupported?: boolean }
-    | { type: 'browser-capability-clear'; background?: string[] }
-    | { type: 'browser-takeover-state'; state: unknown }
-    | { type: 'browser-command-result'; reply: BrowserCommandReply }
-    | { type: 'browser-command-waiting'; id: string; waiting: boolean }
-    | { type: 'browser-navigation-check'; checkId: string; workspaceId: string; processId: string; turnId: string; url: string }
-    | { type: 'browser-navigation-answer'; checkId: string; answer: string }
-    | { type: 'ping' };
-
 // ============================================================================
 // ProcessWebSocketServer
 // ============================================================================
 
-const HEARTBEAT_INTERVAL_MS = 60_000;
-
 /**
- * The `/ws` WebSocket server. It carries the two-way browser-control and
- * dashboard-discovery relays (and `process-updated`, which the dashboard's
- * browser-control relay reads to settle a finished turn). Every other live
- * update reaches clients through EventService.Watch: the events passed to
- * {@link ProcessWebSocketServer.broadcastProcessEvent} and friends feed the
- * server's change feed through {@link ProcessWebSocketServer.onProcessEvent}.
+ * Publishes this server's live updates. `/ws` carries the two-way
+ * browser-control and dashboard-discovery relays (and `process-updated`, which
+ * the dashboard's browser-control relay reads to settle a finished turn). Every
+ * other live update reaches clients through EventService.Watch: the events
+ * passed to {@link ProcessWebSocketServer.broadcastProcessEvent} and friends
+ * feed the server's change feed through
+ * {@link ProcessWebSocketServer.onProcessEvent}.
  */
 export class ProcessWebSocketServer {
     readonly browserControl: BrowserControlRelay;
     readonly dashboardDiscovery: DashboardDiscoveryRelay;
-    private clients: Set<WSClient> = new Set();
-    private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-    private wss: WebSocketServer;
     private gitChangedListeners: Array<(workspaceId: string) => void> = [];
     private processEventListeners: Array<(message: ServerMessage, workspaceId: string | undefined) => void> = [];
 
-    /** `frontPages` when `coc-server` owns the sockets; this server then only checks who asks. */
-    constructor(readonly frontPages?: FrontPageSockets) {
-        this.browserControl = frontPages?.browserControl ?? new BrowserControlRelay();
-        this.dashboardDiscovery = frontPages?.dashboardDiscovery ?? new DashboardDiscoveryRelay();
-        this.wss = new WebSocketServer({ noServer: true });
-    }
-
-    get clientCount(): number {
-        return this.clients.size;
-    }
-
-    /**
-     * Attach the WebSocket server to an HTTP server.
-     * Backward-compat shim — registers its own upgrade listener and
-     * connection handler.  Production code should prefer calling
-     * `attachConnectionHandler()` + `attachWebSocketUpgradeHandler()`.
-     */
-    attach(server: http.Server): void {
-        attachWebSocketUpgradeHandler(server, this);
-        this.attachConnectionHandler();
-    }
-
-    /**
-     * Handle a WebSocket upgrade for this server.
-     * Called by the upgrade dispatch function.
-     */
-    handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
-        if (this.frontPages) {return this.frontPages.sockets.handleUpgrade(req, socket, head);}
-        this.wss.handleUpgrade(req, socket, head, (ws) => {
-            this.wss.emit('connection', ws, req);
-        });
-    }
-
-    /**
-     * Register the `connection` handler on the internal WebSocketServer
-     * and start the heartbeat timer.  Does not touch the HTTP server.
-     */
-    attachConnectionHandler(): void {
-        this.wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
-            const clientId = crypto.randomUUID();
-            const remoteAddress = clientAddress(req);
-            (ws as any).isAlive = true;
-
-            const client: WSClient = {
-                socket: ws,
-                id: clientId,
-                lastSeen: Date.now(),
-                send: (data: string) => {
-                    if (ws.readyState === WebSocket.OPEN) {
-                        ws.send(data);
-                    }
-                },
-                close: () => {
-                    this.disconnectClient(client);
-                    try { ws.close(); } catch { /* ignore */ }
-                },
-            };
-
-            this.clients.add(client);
-            getServerLogger().info({ clientId, remoteAddress }, 'WebSocket connected');
-
-            client.send(JSON.stringify({
-                type: 'welcome',
-                clientId,
-                timestamp: Date.now(),
-            }));
-
-            ws.on('pong', () => { (ws as any).isAlive = true; });
-
-            ws.on('message', protectWebSocketMessage(ws, (data: Buffer | string) => {
-                let parsed: ClientMessage;
-                try {
-                    const text = typeof data === 'string' ? data : data.toString('utf-8');
-                    parsed = JSON.parse(text) as ClientMessage;
-                } catch {
-                    getServerLogger().debug({ clientId }, 'WebSocket message parse error');
-                    return;
-                }
-                try {
-                    return this.handleClientMessage(client, parsed);
-                } catch (err) {
-                    getServerLogger().warn({ clientId, err }, 'WebSocket message failed');
-                }
-            }));
-
-            ws.on('close', (code: number, reason: Buffer) => {
-                this.disconnectClient(client);
-                getServerLogger().debug({ clientId, reason: reason.toString() }, 'WebSocket disconnected');
-            });
-            ws.on('error', (err: Error) => {
-                this.disconnectClient(client);
-                getServerLogger().warn({ clientId, err }, 'WebSocket error');
-            });
-        });
-
-        this.startHeartbeat();
+    constructor(readonly frontPages: FrontPageSockets) {
+        this.browserControl = frontPages.browserControl;
+        this.dashboardDiscovery = frontPages.dashboardDiscovery;
     }
 
     /**
@@ -284,9 +154,7 @@ export class ProcessWebSocketServer {
         }
         const eventWorkspaceId = this.getMessageWorkspaceId(message);
         if (message.type === 'process-updated') {
-            const data = JSON.stringify(message);
-            for (const client of this.clients) client.send(data);
-            this.frontPages?.tell({ all: data });
+            this.frontPages.tell({ all: JSON.stringify(message) });
         }
         for (const listener of this.processEventListeners) {
             try { listener(message, eventWorkspaceId); } catch { /* listener errors are non-fatal */ }
@@ -359,100 +227,6 @@ export class ProcessWebSocketServer {
         const event = { ...message, filePath } as ServerMessage;
         for (const listener of this.processEventListeners) {
             try { listener(event, undefined); } catch { /* listener errors are non-fatal */ }
-        }
-    }
-
-    /**
-     * Close all connections and clear the heartbeat interval.
-     */
-    closeAll(): void {
-        if (this.heartbeatTimer) {
-            clearInterval(this.heartbeatTimer);
-            this.heartbeatTimer = null;
-        }
-        for (const client of this.clients) {
-            client.close();
-        }
-        this.clients.clear();
-        this.frontPages?.sockets.closeAll();
-        try { this.wss.close(); } catch { /* ignore double-close */ }
-    }
-
-    // ========================================================================
-    // Private
-    // ========================================================================
-
-    private handleClientMessage(client: WSClient, message: ClientMessage): void {
-        client.lastSeen = Date.now();
-        switch (message.type) {
-            case 'dashboard-discovery-capability':
-                this.dashboardDiscovery.advertise(client, message.workspaceId, message.revision, message.focused);
-                break;
-            case 'dashboard-discovery-clear':
-                this.dashboardDiscovery.disconnect(client);
-                break;
-            case 'dashboard-workspaces-result':
-                this.dashboardDiscovery.reply(client, message.reply);
-                break;
-            case 'dashboard-chats-result':
-                this.dashboardDiscovery.reply(client, message.reply, 'chats');
-                break;
-            case 'browser-capability':
-                this.browserControl.advertise(client, message.workspaceId, message.focused, message.background, message.humanTakeoverSupported);
-                break;
-            case 'browser-capability-clear':
-                this.browserControl.clear(client, message.background);
-                break;
-            case 'browser-takeover-state':
-                this.browserControl.takeoverState(client, message.state);
-                break;
-            case 'browser-command-result':
-                this.browserControl.reply(client, message.reply);
-                break;
-            case 'browser-command-waiting':
-                this.browserControl.waiting(client, message.id, message.waiting);
-                break;
-            case 'browser-navigation-check':
-                this.browserControl.navigationCheck(client, message);
-                break;
-            case 'browser-navigation-answer':
-                this.browserControl.navigationAnswer(client, message.checkId, message.answer);
-                break;
-            case 'ping':
-                client.send(JSON.stringify({ type: 'pong' }));
-                break;
-        }
-    }
-
-    /** Idempotent: every disconnect path (close, error, server close) ends here. */
-    private disconnectClient(client: WSClient): void {
-        this.browserControl.disconnect(client);
-        this.dashboardDiscovery.disconnect(client);
-        this.clients.delete(client);
-    }
-
-    private startHeartbeat(): void {
-        this.heartbeatTimer = setInterval(() => {
-            let prunedCount = 0;
-            for (const client of this.clients) {
-                const ws = client.socket;
-                if (!(ws as any).isAlive) {
-                    client.close();
-                    ws.terminate();
-                    prunedCount++;
-                    continue;
-                }
-                (ws as any).isAlive = false;
-                ws.ping();
-            }
-            if (prunedCount > 0) {
-                getServerLogger().debug({ prunedCount }, 'Heartbeat pruned dead connections');
-            }
-        }, HEARTBEAT_INTERVAL_MS);
-
-        // Don't prevent Node.js from exiting
-        if (this.heartbeatTimer.unref) {
-            this.heartbeatTimer.unref();
         }
     }
 

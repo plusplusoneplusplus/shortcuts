@@ -1,9 +1,6 @@
 import * as http from 'http';
 import * as url from 'url';
-import type { Duplex } from 'stream';
 import { getServerLogger } from '../logging/server-logger';
-
-const guardedUpgradeSockets = new WeakSet<Duplex>();
 
 export class InvalidRequestAddress extends Error {
     constructor() {
@@ -53,40 +50,17 @@ export function protectRequest(
     };
 }
 
-export function respondToUpgradeError(req: http.IncomingMessage, socket: Duplex, error: unknown): void {
-    const invalid = error instanceof InvalidRequestAddress || error instanceof URIError;
-    getServerLogger().error({ method: req.method, url: req.url?.split('?')[0], err: error }, 'Upgrade handler error');
-    if (!socket.destroyed) {
-        socket.end(`HTTP/1.1 ${invalid ? '400 Bad Request' : '500 Internal Server Error'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-    }
-}
-
-/** Wrap dispatch outside the phone gate and proxy, including upgrade requests. */
+/** Wrap dispatch, so that a request with an invalid address never reaches it. */
 export function installRequestBoundary(server: http.Server): void {
     const emit = server.emit.bind(server) as (event: string | symbol, ...args: unknown[]) => boolean;
     server.emit = ((event: string | symbol, ...args: unknown[]) => {
-        if (event !== 'request' && event !== 'upgrade') {return emit(event, ...args);}
+        if (event !== 'request') {return emit(event, ...args);}
         const req = args[0] as http.IncomingMessage;
-        if (event === 'upgrade') {
-            const socket = args[1] as Duplex;
-            if (!guardedUpgradeSockets.has(socket)) {
-                guardedUpgradeSockets.add(socket);
-                // Node removes its socket error listener before handing off an upgrade.
-                socket.on('error', err => {
-                    getServerLogger().warn({ method: req.method, url: req.url?.split('?')[0], err }, 'Upgrade socket error');
-                    socket.destroy();
-                });
-            }
-        }
         try {
             parseRequestPath(req.url);
             return emit(event, ...args);
         } catch (error) {
-            if (event === 'request') {
-                respondToRequestError(req, args[1] as http.ServerResponse, error);
-            } else {
-                respondToUpgradeError(req, args[1] as Duplex, error);
-            }
+            respondToRequestError(req, args[1] as http.ServerResponse, error);
             return true;
         }
     }) as typeof server.emit;

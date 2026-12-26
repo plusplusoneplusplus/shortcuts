@@ -18,22 +18,12 @@ use tokio_tungstenite::WebSocketStream;
 struct Page(WebSocketStream<TcpStream>);
 
 impl Page {
-    async fn open(
-        front: &Front,
-        on_channel: bool,
-        headers: &[(&str, &str)],
-    ) -> Result<Page, Error> {
-        let path = if on_channel { "/__coc_internal/v1/terminal" } else { "/ws/terminal" };
-        Self::open_path(front, on_channel, &format!("{path}?workspaceId=ws"), headers).await
+    async fn open(front: &Front, headers: &[(&str, &str)]) -> Result<Page, Error> {
+        Self::open_path(front, "/ws/terminal?workspaceId=ws", headers).await
     }
 
-    async fn open_path(
-        front: &Front,
-        on_channel: bool,
-        path: &str,
-        headers: &[(&str, &str)],
-    ) -> Result<Page, Error> {
-        let mut request = front.socket(on_channel, path).into_client_request().unwrap();
+    async fn open_path(front: &Front, path: &str, headers: &[(&str, &str)]) -> Result<Page, Error> {
+        let mut request = front.socket(path).into_client_request().unwrap();
         for (name, value) in headers {
             let name = hyper::header::HeaderName::from_bytes(name.as_bytes()).unwrap();
             request.headers_mut().insert(name, value.parse().unwrap());
@@ -99,7 +89,7 @@ async fn runs_a_shell_that_outlives_its_page() {
     let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let front = Front::with_terminals(Terminals::default(), context(&data, &root)).await;
     let origin = [("origin", "http://localhost:3000")];
-    let mut page = Page::open(&front, false, &origin).await.unwrap();
+    let mut page = Page::open(&front, &origin).await.unwrap();
     let id = page.create().await;
     page.input(&id, "echo \"sum $((40 + 2)) $TERM\"\n").await;
     page.shows("sum 42 xterm-256color").await;
@@ -108,9 +98,8 @@ async fn runs_a_shell_that_outlives_its_page() {
     page.shows("30 100").await;
     drop(page);
 
-    // Another page finds it as it was, handed on by Node.
-    let secret = [("x-coc-front", "s")];
-    let mut page = Page::open(&front, true, &secret).await.unwrap();
+    // Another page finds it as it was.
+    let mut page = Page::open(&front, &[]).await.unwrap();
     page.send(json!({ "type": "terminal-attach", "sessionId": id })).await;
     assert_eq!(page.json().await["session"]["cols"], 100);
     let replay = page.json().await;
@@ -136,7 +125,7 @@ async fn restarts_and_deletes_what_a_stop_left() {
     let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let terminals = Terminals::default();
     let front = Front::with_terminals(terminals.clone(), context(&data, &root)).await;
-    let mut page = Page::open(&front, false, &[]).await.unwrap();
+    let mut page = Page::open(&front, &[]).await.unwrap();
     let id = page.create().await;
     page.input(&id, "echo $((40 + 2))\n").await;
     page.shows("42").await;
@@ -174,7 +163,7 @@ async fn restarts_and_deletes_what_a_stop_left() {
 async fn refuses_what_node_refuses() {
     let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let front = Front::with_terminals(Terminals::default(), context(&data, &root)).await;
-    let mut page = Page::open(&front, false, &[]).await.unwrap();
+    let mut page = Page::open(&front, &[]).await.unwrap();
     page.send(json!({ "type": "terminal-create", "cols": 0, "rows": 5 })).await;
     let message = "resizing must be done using positive cols and rows";
     let refused = json!({ "type": "terminal-error", "sessionId": null, "message": message });
@@ -195,14 +184,14 @@ async fn refuses_what_node_refuses() {
         assert_eq!(page.json().await, refused);
     }
 
-    let mut page = Page::open_path(&front, false, "/ws/terminal", &[]).await.unwrap();
+    let mut page = Page::open_path(&front, "/ws/terminal", &[]).await.unwrap();
     assert_eq!(page.json().await["message"], "Missing workspaceId parameter");
     let Message::Close(Some(close)) = page.next().await else { panic!("not closed") };
     assert_eq!((u16::from(close.code), close.reason.as_str()), (4001, "Missing workspaceId"));
 
     let unknown = json!({ "enabled": true, "dataDir": data.path() });
     let front = Front::with_terminals(Terminals::default(), unknown).await;
-    let mut page = Page::open(&front, false, &[]).await.unwrap();
+    let mut page = Page::open(&front, &[]).await.unwrap();
     assert_eq!(page.json().await["message"], "Unknown workspace");
     let listed = front.rpc("ServerService/ListTerminals", json!({ "repoId": "ws" })).await;
     assert_eq!(listed, json!({ "code": "not_found", "message": "Repo ws not found" }));
@@ -212,24 +201,22 @@ async fn refuses_what_node_refuses() {
     let listed = front.rpc("ServerService/ListTerminals", json!({ "repoId": "ws" })).await;
     assert_eq!(listed, json!({}));
     front.set_node_down(true);
-    let mut page = Page::open(&front, false, &[]).await.unwrap();
+    let mut page = Page::open(&front, &[]).await.unwrap();
     assert_eq!(page.json().await["message"], "Failed to validate workspace");
 }
 
-/// Only this computer's own pages skip Node's checks, and only Node gets in
-/// through the channel.
+/// Only this computer's own pages get in, and no request reaches Node.
 #[tokio::test]
-async fn leaves_other_pages_and_phones_to_node() {
+async fn refuses_other_pages_and_unknown_phones() {
     let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let front = Front::with_terminals(Terminals::default(), context(&data, &root)).await;
     for header in [("origin", "http://evil.example"), ("x-coc-phone", "1"), ("x-coc-device", "d")] {
-        assert!(Page::open(&front, false, &[header]).await.is_err(), "{header:?}");
-        assert!(front.node_got().iter().any(|(path, _)| path == "/ws/terminal"), "{header:?}");
+        let refused = Page::open(&front, &[header]).await.err();
+        let Some(Error::Http(answer)) = refused else { panic!("{header:?}: let in") };
+        assert_eq!(answer.status(), StatusCode::FORBIDDEN);
     }
-    let forwarded = [("x-coc-front", "s"), ("x-forwarded-for", "10.0.0.1")];
-    for headers in [&[][..], &[("x-coc-front", "wrong")], &forwarded] {
-        let refused = Page::open(&front, true, headers).await.err();
-        let Some(Error::Http(answer)) = refused else { panic!("{headers:?}: let in") };
-        assert_eq!(answer.status(), StatusCode::UNAUTHORIZED);
-    }
+    let unknown = Page::open_path(&front, "/ws/none", &[]).await.err();
+    let Some(Error::Http(answer)) = unknown else { panic!("a socket that is not there") };
+    assert_eq!(answer.status(), StatusCode::NOT_FOUND);
+    assert!(!front.node_got().iter().any(|(path, _)| path.starts_with("/ws/")));
 }

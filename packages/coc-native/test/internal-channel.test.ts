@@ -8,7 +8,6 @@
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
-import * as net from 'net';
 import type { AddressInfo } from 'net';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -128,59 +127,6 @@ describe('InternalChannelClient framing', () => {
         expect(() => new InternalChannelClient({ port: 0, secret: SECRET })).toThrow(TypeError);
         expect(() => new InternalChannelClient({ port: 70000, secret: SECRET })).toThrow(TypeError);
         expect(() => new InternalChannelClient({ port: 4000, secret: '' })).toThrow(TypeError);
-    });
-});
-
-describe('InternalChannelClient.upgrade', () => {
-    /** Opens a WebSocket on a server that hands every one to `client`; what the browser's side gets until it closes. */
-    async function handOver(client: InternalChannelClient): Promise<string> {
-        const server = http.createServer();
-        server.on('upgrade', (req, socket, head) => client.upgrade('terminal', req, socket, head));
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        closers.push(() => new Promise(resolve => { server.close(() => resolve()); }));
-        const browser = net.connect((server.address() as AddressInfo).port, '127.0.0.1');
-        browser.write('GET /ws/terminal?workspaceId=a%26b HTTP/1.1\r\nHost: x\r\nOrigin: http://localhost\r\nX-Forwarded-For: 10.0.0.1\r\n'
-            + 'Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: key\r\n\r\nearly');
-        let got = '';
-        browser.on('data', chunk => {
-            got += chunk;
-            if (got.endsWith('hello')) {browser.write(' bye');}
-        });
-        await new Promise(resolve => { browser.on('close', resolve); browser.on('error', () => {}); });
-        return got;
-    }
-
-    it('joins the browser\'s socket to the front\'s, both ways', async () => {
-        const front = http.createServer();
-        let asked: http.IncomingMessage | undefined;
-        let sent = '';
-        front.on('upgrade', (req, socket, head) => {
-            asked = req;
-            sent += head;
-            socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: yes\r\n\r\nhello');
-            socket.on('data', chunk => {
-                sent += chunk;
-                if (sent.endsWith('bye')) {socket.end();}
-            });
-        });
-        await new Promise<void>(resolve => front.listen(0, '127.0.0.1', resolve));
-        closers.push(() => new Promise(resolve => { front.close(() => resolve()); }));
-        const got = await handOver(new InternalChannelClient({ port: (front.address() as AddressInfo).port, secret: SECRET }));
-        expect(got).toMatch(/^HTTP\/1\.1 101 .*sec-websocket-accept: yes\r\n\r\nhello$/s);
-        expect(sent).toBe('early bye');
-        expect(asked?.url).toBe('/__coc_internal/v1/terminal?workspaceId=a%26b');
-        expect(asked?.headers).toMatchObject({ 'x-coc-front': SECRET, 'sec-websocket-key': 'key' });
-        // The front refuses what was forwarded, and Node has checked the origin.
-        expect(asked?.headers).not.toHaveProperty('x-forwarded-for');
-        expect(asked?.headers).not.toHaveProperty('origin');
-    });
-
-    it('ends the browser\'s socket when the front refuses or is not there', async () => {
-        const front = await fakeFront((_, res) => json(res, 401, {}));
-        closers.push(front.close);
-        expect(await handOver(new InternalChannelClient({ port: front.port, secret: SECRET }))).toBe('');
-        expect(await handOver(new InternalChannelClient({ port: await closedPort(), secret: SECRET }))).toBe('');
-        expect(await handOver(new InternalChannelClient(undefined))).toBe('');
     });
 });
 
@@ -331,8 +277,6 @@ describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why
         expect(fs.existsSync(fixture)).toBe(true);
         front = spawn(binary!, ['--port', '0', '--node', process.execPath, '--entry', fixture], {
             stdio: ['ignore', 'ignore', 'pipe'],
-            // The tests ask the stand-in child on paths that are web pages here.
-            env: { ...process.env, COC_STORE_OWNER_WEB_PAGES: 'node' },
         });
         exited = new Promise(resolve => front!.on('exit', code => resolve(code)));
         let stderr = '';
@@ -355,7 +299,7 @@ describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why
     });
 
     it('answers ping with the secret, refuses without it, serves no store yet, and is unavailable once gone', async () => {
-        const { body } = await get(publicPort, '/front');
+        const { body } = await get(publicPort, '/api/front');
         const { secret, internalPort } = JSON.parse(body) as { secret: string; internalPort: number };
         expect(internalPort).toBeGreaterThan(0);
         expect(internalPort).not.toBe(publicPort);
@@ -370,13 +314,13 @@ describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why
         expect(refused.status).toBe(401);
 
         // The child exits, coc-server with it; the channel goes away.
-        expect((await get(publicPort, '/exit')).status).toBe(200);
+        expect((await get(publicPort, '/api/exit')).status).toBe(200);
         expect(await exited).toBe(0);
         expect((await failure(internalChannel().ping())).code).toBe('unavailable');
     }, 60_000);
 
     it('is seen to be gone when it is killed', async () => {
-        const { pid, secret, internalPort } = JSON.parse((await get(publicPort, '/front')).body) as { pid: number; secret: string; internalPort: number };
+        const { pid, secret, internalPort } = JSON.parse((await get(publicPort, '/api/front')).body) as { pid: number; secret: string; internalPort: number };
         let gone = false;
         const watched = new InternalChannelClient({ port: internalPort, secret }).gone().then(() => { gone = true; });
         try {
