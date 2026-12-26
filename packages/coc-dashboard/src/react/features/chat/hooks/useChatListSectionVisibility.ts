@@ -31,6 +31,8 @@ export function useChatListSectionVisibility() {
     };
 }
 
+export type ChatListSectionVisibility = ReturnType<typeof useChatListSectionVisibility>;
+
 /** Platform-aware shortcut label, e.g. `⌘F` on macOS and `Ctrl+F` elsewhere. */
 export function platformShortcutLabel(key: string): string {
     if (typeof navigator === 'undefined') return `⌘${key}`;
