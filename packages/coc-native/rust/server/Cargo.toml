@@ -120,8 +120,8 @@ whatsapp = { path = "../../sdks/messaging-sdk/crates/whatsapp" }
 libc = "0.2"
 
 [dev-dependencies]
-# Stand-in servers are an axum app on `axum::serve` (`tests/services.rs`).
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+# Stand-in servers are an axum app (`serve` in `tests/common`).
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 mock-onedrive = { path = "../mock-onedrive" }
 # Signs the made-up Microsoft account (`tests/common/microsoft.rs`).
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }

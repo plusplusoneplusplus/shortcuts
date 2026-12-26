@@ -264,6 +264,36 @@ async fn starts_with_the_first_registration_and_stops_after_the_last() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_running_call_still_answers_after_the_last_registration_is_gone() {
+    let bridge = McpBridge::default();
+    let (asked, answer) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let (running, gate) = (asked.clone(), answer.clone());
+    let reg = bridge
+        .register(Arc::new(move |_| {
+            let (running, gate) = (running.clone(), gate.clone());
+            Box::pin(async move {
+                running.notify_one();
+                gate.notified().await;
+                Ok(json!({ "content": [] }))
+            })
+        }))
+        .unwrap();
+    let (endpoint, token) = (reg.endpoint.clone(), reg.token.clone());
+    let call = tokio::spawn(async move {
+        send(&endpoint, "POST", "/call", Some(&token), r#"{"name":"ask_user"}"#).await
+    });
+    asked.notified().await;
+    assert!(bridge.unregister(&reg.token));
+    while TcpStream::connect(reg.endpoint.trim_start_matches("http://")).await.is_ok() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    answer.notify_one();
+    let reply = call.await.unwrap();
+    assert_eq!(reply.status, 200);
+    assert_eq!(json_body(&reply), json!({ "content": [] }));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_host_failure_is_a_500_on_the_stdio_routes() {
     let calls = Arc::new(AtomicUsize::new(0));
     let seen = calls.clone();

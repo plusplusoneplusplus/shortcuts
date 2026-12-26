@@ -3,25 +3,21 @@
 //! says which account they use (none) and hears of the change. That coc hands
 //! the timers over is checked by its `test/server/auto-pull-service.test.ts`.
 
-use std::convert::Infallible;
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common;
+use axum::http::{HeaderValue, StatusCode, Uri};
+use axum::Router;
 use bytes::Bytes;
 use coc_base::store_owner::StoreOwners;
 use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_server::rpc::Upstream;
 use coc_server::stores::Stores;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::header::HeaderValue;
-use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 /// The bodies of the `git-changed` events.
 type Events = Arc<Mutex<Vec<Value>>>;
@@ -36,56 +32,33 @@ async fn fake_node_failing(
     repos: Arc<Mutex<Value>>,
     failures: usize,
 ) -> (Upstream, Events, Arc<AtomicUsize>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let events = Events::default();
     let (record, data_dir) = (events.clone(), data_dir.to_owned());
     let attempts = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&attempts);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (record, repos, data_dir) = (record.clone(), repos.clone(), data_dir.clone());
-            let count = Arc::clone(&count);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let (record, repos, data_dir) = (record.clone(), repos.clone(), data_dir.clone());
-                let count = Arc::clone(&count);
-                async move {
-                    let path = req.uri().path().to_owned();
-                    let body = req.into_body().collect().await.unwrap().to_bytes();
-                    let result = match path.trim_start_matches("/__coc_internal/v1/") {
-                        "query/auto-pull-repos" => {
-                            if count.fetch_add(1, Ordering::SeqCst) < failures {
-                                return Ok::<_, Infallible>(
-                                    Response::builder()
-                                        .status(StatusCode::SERVICE_UNAVAILABLE)
-                                        .body(Full::default())
-                                        .unwrap(),
-                                );
-                            }
-                            json!({"dataDir": data_dir, "repos": *repos.lock().unwrap()})
-                        }
-                        "query/account-context" => json!({"dataDir": "", "context": null,
-                            "tokenStore": {"namespace": "", "file": "", "coordinationDirectory": "", "osStore": false}}),
-                        "event/git-changed" => {
-                            record.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
-                            Value::Null
-                        }
-                        _ => {
-                            let refused = Response::builder().status(StatusCode::NOT_FOUND);
-                            return Ok(refused.body(Full::default()).unwrap());
-                        }
-                    };
-                    let answer = json!({ "result": result }).to_string();
-                    Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
+    let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+        let path = uri.path().to_owned();
+        let result = match path.trim_start_matches("/__coc_internal/v1/") {
+            "query/auto-pull-repos" => {
+                if count.fetch_add(1, Ordering::SeqCst) < failures {
+                    return Err(StatusCode::SERVICE_UNAVAILABLE);
                 }
-            });
-            tokio::spawn(
-                hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service),
-            );
-        }
+                json!({"dataDir": data_dir, "repos": *repos.lock().unwrap()})
+            }
+            "query/account-context" => json!({"dataDir": "", "context": null,
+                "tokenStore": {"namespace": "", "file": "", "coordinationDirectory": "", "osStore": false}}),
+            "event/git-changed" => {
+                record.lock().unwrap().push(serde_json::from_slice(&body).unwrap());
+                Value::Null
+            }
+            _ => {
+                return Err(StatusCode::NOT_FOUND);
+            }
+        };
+        let answer = json!({ "result": result }).to_string();
+        Ok(answer)
     });
+    let addr = common::serve(app).await;
     (Upstream { addr, secret: HeaderValue::from_static("s") }, events, attempts)
 }
 

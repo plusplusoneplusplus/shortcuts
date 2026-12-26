@@ -9,15 +9,17 @@
 //! granted, ends, and is renewed with a refresh token that works once.
 
 use std::collections::HashMap;
-use std::convert::Infallible;
+use std::future::IntoFuture;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aws_lc_rs::rsa::{KeyPair, KeySize};
+use axum::extract::rejection::BytesRejection;
+use axum::extract::DefaultBodyLimit;
+use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
+use axum::Router;
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
-use hyper::{header, Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use parking_lot::{Mutex, MutexGuard};
 use serde_json::Value;
 
@@ -203,18 +205,11 @@ impl MockOneDrive {
             made: 0,
         }));
         let mock = Self { address, state };
-        let served = mock.clone();
-        tokio::spawn(async move {
-            while let Ok((stream, _)) = listener.accept().await {
-                let mock = served.clone();
-                tokio::spawn(async move {
-                    let service = hyper::service::service_fn(move |req| mock.clone().serve(req));
-                    let _ = hyper::server::conn::http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), service)
-                        .await;
-                });
-            }
-        });
+        let app = Router::new()
+            .fallback(serve)
+            .layer(DefaultBodyLimit::disable())
+            .with_state(mock.clone());
+        tokio::spawn(axum::serve(listener, app).into_future());
         Ok(mock)
     }
 
@@ -225,40 +220,41 @@ impl MockOneDrive {
     pub fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock()
     }
+}
 
-    async fn serve(
-        self,
-        req: Request<hyper::body::Incoming>,
-    ) -> Result<Response<Full<Bytes>>, Infallible> {
-        let (parts, body) = req.into_parts();
-        let Ok(body) = body.collect().await else {
-            return Ok(Reply::text(400, "The request broke off").response());
-        };
-        let header = |name| parts.headers.get(name).and_then(|value| value.to_str().ok());
-        let call = Call {
-            method: parts.method,
-            path: parts.uri.path().to_owned(),
-            query: parts.uri.query().unwrap_or_default().to_owned(),
-            token: header(header::AUTHORIZATION)
-                .and_then(|value| value.strip_prefix("Bearer "))
-                .map(str::to_owned),
-            content_type: header(header::CONTENT_TYPE).unwrap_or_default().to_owned(),
-            body: body.to_bytes(),
-        };
-        let mut state = self.state();
-        let reply = if let Some(path) = call.path.strip_prefix("/v1.0") {
-            graph::answer(&mut state, &self.address, &call, path)
-        } else if let Some(path) = call.path.strip_prefix("/common") {
-            login::answer(&mut state, &call, path)
-        } else {
-            pages::answer(&mut state, &call)
-        };
-        let reply = reply.unwrap_or_else(|| {
-            eprintln!("[mock-onedrive] not known here: {} {}", call.method, call.path);
-            Reply::text(404, "The mock doesn't know this address")
-        });
-        Ok(reply.response())
-    }
+/// Not routes of the router: the file names and links in the addresses are
+/// taken apart by the part that answers.
+async fn serve(
+    axum::extract::State(mock): axum::extract::State<MockOneDrive>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Result<Bytes, BytesRejection>,
+) -> Reply {
+    let Ok(body) = body else { return Reply::text(400, "The request broke off") };
+    let header = |name| headers.get(name).and_then(|value| value.to_str().ok());
+    let call = Call {
+        method,
+        path: uri.path().to_owned(),
+        query: uri.query().unwrap_or_default().to_owned(),
+        token: header(header::AUTHORIZATION)
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .map(str::to_owned),
+        content_type: header(header::CONTENT_TYPE).unwrap_or_default().to_owned(),
+        body,
+    };
+    let mut state = mock.state();
+    let reply = if let Some(path) = call.path.strip_prefix("/v1.0") {
+        graph::answer(&mut state, &mock.address, &call, path)
+    } else if let Some(path) = call.path.strip_prefix("/common") {
+        login::answer(&mut state, &call, path)
+    } else {
+        pages::answer(&mut state, &call)
+    };
+    reply.unwrap_or_else(|| {
+        eprintln!("[mock-onedrive] not known here: {} {}", call.method, call.path);
+        Reply::text(404, "The mock doesn't know this address")
+    })
 }
 
 struct Call {
@@ -308,9 +304,11 @@ impl Reply {
         self.headers.push((name, value.into()));
         self
     }
+}
 
-    fn response(self) -> Response<Full<Bytes>> {
-        let mut response = Response::new(Full::new(self.body));
+impl IntoResponse for Reply {
+    fn into_response(self) -> Response {
+        let mut response = Response::new(self.body.into());
         *response.status_mut() =
             StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         for (name, value) in self.headers {

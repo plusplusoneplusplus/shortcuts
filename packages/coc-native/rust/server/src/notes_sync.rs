@@ -675,15 +675,11 @@ impl SyncHost for Host {
 
 #[cfg(test)]
 mod tests {
-    use std::convert::Infallible;
+    use std::future::IntoFuture;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use bytes::Bytes;
-    use http_body_util::{BodyExt, Full};
-    use hyper::body::Incoming;
-    use hyper::header::HeaderValue;
-    use hyper::{Request, Response, StatusCode};
-    use hyper_util::rt::TokioIo;
+    use axum::http::{HeaderValue, StatusCode, Uri};
+    use axum::Router;
     use tokio::net::TcpListener;
     use tokio::sync::{mpsc, Notify};
 
@@ -696,51 +692,26 @@ mod tests {
         let release = Arc::new(Notify::new());
         let gate = Arc::clone(&release);
         let attempts = Arc::new(AtomicUsize::new(0));
-        tokio::spawn(async move {
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let (asked, gate, attempts, data_dir) =
-                    (asked.clone(), Arc::clone(&gate), Arc::clone(&attempts), data_dir.clone());
-                let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let (asked, gate, attempts, data_dir) =
-                        (asked.clone(), Arc::clone(&gate), Arc::clone(&attempts), data_dir.clone());
-                    async move {
-                        let path = req.uri().path().to_owned();
-                        let _ = req.into_body().collect().await;
-                        if path != "/__coc_internal/v1/query/auto-pull-repos" {
-                            return Ok::<_, Infallible>(
-                                Response::builder()
-                                    .status(StatusCode::NOT_FOUND)
-                                    .body(Full::default())
-                                    .unwrap(),
-                            );
-                        }
-                        let attempt = attempts.fetch_add(1, Ordering::SeqCst) + 1;
-                        let _ = asked.send(attempt);
-                        if attempt < 3 {
-                            return Ok::<_, Infallible>(
-                                Response::builder()
-                                    .status(StatusCode::SERVICE_UNAVAILABLE)
-                                    .body(Full::default())
-                                    .unwrap(),
-                            );
-                        }
-                        gate.notified().await;
-                        let result = json!({
-                            "result": {
-                                "dataDir": data_dir,
-                                "repos": [{"id": "one"}, {"id": MY_WORK}],
-                            }
-                        });
-                        Ok(Response::new(Full::new(Bytes::from(result.to_string()))))
-                    }
-                });
-                tokio::spawn(
-                    hyper::server::conn::http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), service),
-                );
+        let app = Router::new().fallback(move |uri: Uri| async move {
+            let path = uri.path().to_owned();
+            if path != "/__coc_internal/v1/query/auto-pull-repos" {
+                return Err(StatusCode::NOT_FOUND);
             }
+            let attempt = attempts.fetch_add(1, Ordering::SeqCst) + 1;
+            let _ = asked.send(attempt);
+            if attempt < 3 {
+                return Err(StatusCode::SERVICE_UNAVAILABLE);
+            }
+            gate.notified().await;
+            let result = json!({
+                "result": {
+                    "dataDir": data_dir,
+                    "repos": [{"id": "one"}, {"id": MY_WORK}],
+                }
+            });
+            Ok(result.to_string())
         });
+        tokio::spawn(axum::serve(listener, app).into_future());
         (Upstream { addr, secret: HeaderValue::from_static("s") }, received, release)
     }
 

@@ -1,19 +1,18 @@
 //! The phones' ports and their gate (`phone_ports`) in front of a stand-in Node
 //! server that names what reached it.
 
-use std::convert::Infallible;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::atomic::{AtomicU16, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::common;
+use axum::http::{HeaderMap, HeaderValue, Uri};
+use axum::Router;
+use bytes::Bytes;
 use coc_server::phone_ports::PhonePorts;
 use coc_server::proxy::{Front, Readiness};
-use http_body_util::{BodyExt, Full};
-use hyper::header::HeaderValue;
-use hyper::{HeaderMap, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -26,24 +25,12 @@ const SERVICE: &str = "/rpc/coc.v1.ServerService";
 
 /// Answers `Node: <path> <what marks a phone>` once it has the whole request.
 async fn node() -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let service = hyper::service::service_fn(|req| async move {
-                let (req, body) = hyper::Request::<hyper::body::Incoming>::into_parts(req);
-                let _ = body.collect().await;
-                let mark = |name: &str| req.headers.get(name).map(|v| v.to_str().unwrap());
-                let (device, relayed) = (mark("x-coc-device"), mark("x-coc-phone"));
-                let text = format!("Node: {} {device:?} {relayed:?}", req.uri);
-                Ok::<_, Infallible>(Response::new(Full::new(bytes::Bytes::from(text))))
-            });
-            let http = hyper::server::conn::http1::Builder::new();
-            tokio::spawn(http.serve_connection(TokioIo::new(stream), service));
-        }
+    let app = Router::new().fallback(|uri: Uri, headers: HeaderMap, _: Bytes| async move {
+        let mark = |name: &str| headers.get(name).map(|v| v.to_str().unwrap());
+        let (device, relayed) = (mark("x-coc-device"), mark("x-coc-phone"));
+        format!("Node: {uri} {device:?} {relayed:?}")
     });
-    address
+    common::serve(app).await
 }
 
 /// A free port with free ones after it, below those that systems hand out, so

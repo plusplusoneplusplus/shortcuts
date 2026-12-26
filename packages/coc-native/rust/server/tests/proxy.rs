@@ -9,11 +9,16 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use crate::common;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::Router;
 use bytes::Bytes;
 use coc_server::proxy::{self, Readiness};
-use http_body_util::{combinators::BoxBody, BodyExt, Full};
+use http_body_util::BodyExt;
 use hyper::body::{Frame, Incoming};
-use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -21,38 +26,14 @@ use tokio::sync::{mpsc, watch, Notify};
 
 const STEP: Duration = Duration::from_secs(10);
 
-type Body = BoxBody<Bytes, Infallible>;
-
-fn full(text: impl Into<Bytes>) -> Body {
-    Full::new(text.into()).boxed()
-}
-
 /// The fake upstream. `/stream` sends one chunk, waits for `release`, then
 /// sends the last one; `/ws` upgrades and echoes; anything else echoes the
 /// request line, selected headers and the body.
 async fn upstream(release: Arc<Notify>) -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let release = Arc::clone(&release);
-            tokio::spawn(async move {
-                let service = hyper::service::service_fn(move |req| {
-                    let release = Arc::clone(&release);
-                    async move { Ok::<_, Infallible>(respond(req, release).await) }
-                });
-                let _ = hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service)
-                    .with_upgrades()
-                    .await;
-            });
-        }
-    });
-    addr
+    common::serve(Router::new().fallback(move |req| respond(req, release))).await
 }
 
-async fn respond(mut req: Request<Incoming>, release: Arc<Notify>) -> Response<Body> {
+async fn respond(mut req: Request, release: Arc<Notify>) -> Response {
     match req.uri().path() {
         "/stream" => {
             let (tx, rx) = mpsc::channel::<Bytes>(4);
@@ -63,7 +44,7 @@ async fn respond(mut req: Request<Incoming>, release: Arc<Notify>) -> Response<B
             });
             Response::builder()
                 .header("content-type", "application/connect+json")
-                .body(ChannelBody(rx).boxed())
+                .body(Body::new(ChannelBody(rx)))
                 .unwrap()
         }
         "/ws" => {
@@ -93,10 +74,10 @@ async fn respond(mut req: Request<Incoming>, release: Arc<Notify>) -> Response<B
                 .header("sec-websocket-accept", format!("accept-{key}"))
                 .header("x-seen-front", front.join("|"))
                 .header("x-seen-forwarded-for", forwarded_for)
-                .body(full(""))
+                .body(Body::empty())
                 .unwrap()
         }
-        "/not-ws" => Response::builder().status(400).body(full("no upgrade here")).unwrap(),
+        "/not-ws" => Response::builder().status(400).body(Body::from("no upgrade here")).unwrap(),
         _ => {
             let mut text = format!("{} {}\n", req.method(), req.uri());
             for name in [
@@ -116,7 +97,7 @@ async fn respond(mut req: Request<Incoming>, release: Arc<Notify>) -> Response<B
             let body = req.into_body().collect().await.unwrap().to_bytes();
             text.push('\n');
             text.push_str(std::str::from_utf8(&body).unwrap());
-            Response::builder().header("x-upstream", "yes").body(full(text)).unwrap()
+            Response::builder().header("x-upstream", "yes").body(Body::from(text)).unwrap()
         }
     }
 }
@@ -168,7 +149,7 @@ async fn text(res: Response<Incoming>) -> String {
 }
 
 fn get(path: &str) -> Request<Body> {
-    Request::get(path).header("host", "front.example:4000").body(full("")).unwrap()
+    Request::get(path).header("host", "front.example:4000").body(Body::empty()).unwrap()
 }
 
 #[tokio::test]
@@ -181,7 +162,7 @@ async fn get_with_query_and_forwarded_headers() {
         .header("x-forwarded-for", "10.1.2.3")
         .header("connection", "keep-alive")
         .header("keep-alive", "timeout=5")
-        .body(full(""))
+        .body(Body::empty())
         .unwrap();
     let res = sender.send_request(req).await.unwrap();
     assert_eq!(res.status(), 200);
@@ -208,7 +189,7 @@ async fn client_front_header_is_replaced() {
         .header("x-coc-front", "guessed")
         .header("x-coc-front", SECRET)
         .header("x-forwarded-for", "127.0.0.1")
-        .body(full(""))
+        .body(Body::empty())
         .unwrap();
     let body = text(sender.send_request(req).await.unwrap()).await;
     assert_eq!(body.matches("x-coc-front: ").count(), 1, "{body}");
@@ -227,7 +208,7 @@ async fn post_bodies_and_keep_alive() {
         let req = Request::post("/rpc/coc.v1.Svc/Method")
             .header("host", "front.example")
             .header("content-type", "application/json")
-            .body(full(payload.clone()))
+            .body(Body::from(payload.clone()))
             .unwrap();
         sender.ready().await.unwrap();
         let res = sender.send_request(req).await.unwrap();
@@ -263,7 +244,7 @@ async fn streamed_request_body() {
     let (tx, rx) = mpsc::channel::<Bytes>(4);
     let req = Request::post("/upload")
         .header("host", "front.example")
-        .body(ChannelBody(rx).boxed())
+        .body(Body::new(ChannelBody(rx)))
         .unwrap();
     let pending = tokio::spawn(async move { sender.send_request(req).await });
     for part in ["one,", "two,", "three"] {
@@ -336,7 +317,7 @@ async fn head_answers_pass_with_the_length_they_have() {
         });
         let (_ready, rx) = watch::channel(Readiness::Ready(addr));
         let mut sender = connect(start_proxy(rx).await).await;
-        let req = Request::head("/page").header("host", "h").body(full("")).unwrap();
+        let req = Request::head("/page").header("host", "h").body(Body::empty()).unwrap();
         let res = sender.send_request(req).await.unwrap();
         let passed = res.headers().get("content-length").map(|v| v.to_str().unwrap());
         assert_eq!(passed, length, "{head}");

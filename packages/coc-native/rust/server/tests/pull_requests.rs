@@ -4,19 +4,15 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 
-use bytes::Bytes;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, Uri};
+use axum::Router;
 use coc_native_core::sqlite::{Database, Parameters, Value as SqlValue};
 use coc_native_core::store::process_ops::insert_process_json;
 use common::{Front, NodeAnswer};
-use http_body_util::Full;
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 const SCOPE: &str = "/__coc_internal/v1/query/pull-request-scope";
 
@@ -55,59 +51,43 @@ async fn front(data_dir: &str) -> Front {
 
 /// GitHub with one open pull request; answers its address and its calls.
 async fn github() -> (String, Calls) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let calls = Calls::default();
     let record = Arc::clone(&calls);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let record = Arc::clone(&record);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let accept = req.headers().get("accept").map(|v| v.to_str().unwrap().to_owned());
-                let wants_diff = accept.unwrap_or_default().contains("diff");
-                let path = req.uri().path().to_owned();
-                let signed_in = req
-                    .headers()
-                    .get("authorization")
-                    .is_some_and(|value| value.to_str().unwrap().ends_with("fake-token"));
-                assert!(signed_in);
-                let pull = json!({
-                    "id": 1, "number": 7, "title": "Seven", "state": "open", "user": { "id": 1, "login": "me" },
-                    "head": { "sha": "bbb", "ref": "topic" }, "base": { "sha": "aaa", "ref": "main" },
-                    "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
-                });
-                let body = match path.as_str() {
-                    "/user" => json!({ "id": 1, "login": "me" }).to_string(),
-                    "/repos/acme/app/pulls" => json!([pull]).to_string(),
-                    "/repos/acme/app/pulls/7" if wants_diff => {
-                        "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n".to_owned()
-                    }
-                    "/repos/acme/app/pulls/7" => pull.to_string(),
-                    path if path.ends_with("/status") => {
-                        json!({ "state": "success", "statuses": [] }).to_string()
-                    }
-                    path if path.ends_with("/check-runs") => {
-                        json!({ "total_count": 0, "check_runs": [] }).to_string()
-                    }
-                    _ => "[]".to_owned(),
-                };
-                record
-                    .lock()
-                    .unwrap()
-                    .push(format!("{path}{}", if wants_diff { ".diff" } else { "" }));
-                async move {
-                    let response = Response::builder().header("content-type", "application/json");
-                    Ok::<_, Infallible>(response.body(Full::new(Bytes::from(body))).unwrap())
-                }
-            });
-            tokio::spawn(async move {
-                let io = TokioIo::new(stream);
-                let _ =
-                    hyper::server::conn::http1::Builder::new().serve_connection(io, service).await;
-            });
-        }
+    let app = Router::new().fallback(move |uri: Uri, headers: HeaderMap| async move {
+        let accept = headers.get("accept").map(|v| v.to_str().unwrap().to_owned());
+        let wants_diff = accept.unwrap_or_default().contains("diff");
+        let path = uri.path().to_owned();
+        let signed_in = headers
+            .get("authorization")
+            .is_some_and(|value| value.to_str().unwrap().ends_with("fake-token"));
+        assert!(signed_in);
+        let pull = json!({
+            "id": 1, "number": 7, "title": "Seven", "state": "open", "user": { "id": 1, "login": "me" },
+            "head": { "sha": "bbb", "ref": "topic" }, "base": { "sha": "aaa", "ref": "main" },
+            "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+        });
+        let body = match path.as_str() {
+            "/user" => json!({ "id": 1, "login": "me" }).to_string(),
+            "/repos/acme/app/pulls" => json!([pull]).to_string(),
+            "/repos/acme/app/pulls/7" if wants_diff => {
+                "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n".to_owned()
+            }
+            "/repos/acme/app/pulls/7" => pull.to_string(),
+            path if path.ends_with("/status") => {
+                json!({ "state": "success", "statuses": [] }).to_string()
+            }
+            path if path.ends_with("/check-runs") => {
+                json!({ "total_count": 0, "check_runs": [] }).to_string()
+            }
+            _ => "[]".to_owned(),
+        };
+        record
+            .lock()
+            .unwrap()
+            .push(format!("{path}{}", if wants_diff { ".diff" } else { "" }));
+        ([(CONTENT_TYPE, "application/json")], body)
     });
+    let url = format!("http://{}", common::serve(app).await);
     (url, calls)
 }
 

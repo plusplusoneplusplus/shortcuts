@@ -4,19 +4,15 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::{Json, Router};
 use bytes::Bytes;
 use common::{Front, NodeAnswer};
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 const GITHUB: &str = "https://github.com/acme/app.git";
 
@@ -25,62 +21,45 @@ type Calls = Arc<Mutex<Vec<String>>>;
 /// GitHub without a pull request. A new one becomes number 7, unless its title
 /// is `Refused`.
 async fn github() -> (String, Calls) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let calls = Calls::default();
     let record = Arc::clone(&calls);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let record = Arc::clone(&record);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let record = Arc::clone(&record);
-                async move {
-                    let token = req.headers()["authorization"].to_str().unwrap().to_owned();
-                    assert!(token.ends_with("fake-token"), "signed in as the connected account");
-                    let call = format!("{} {}", req.method(), req.uri().path());
-                    let body = req.into_body().collect().await.unwrap().to_bytes();
-                    let asked: Value = serde_json::from_slice(&body).unwrap_or_default();
-                    record.lock().unwrap().push(call.clone());
-                    let (status, answer) = match call.as_str() {
-                        "POST /repos/acme/app/pulls" if asked["title"] == "Refused" => {
-                            (403, json!({ "message": "Resource not accessible by integration" }))
-                        }
-                        "POST /repos/acme/app/pulls" => {
-                            let at = "2026-01-01T00:00:00Z";
-                            let head = json!({ "sha": "bbb", "ref": asked["head"] });
-                            (
-                                201,
-                                json!({
-                                    "id": 1, "number": 7, "title": asked["title"], "state": "open",
-                                    "html_url": "https://github.com/acme/app/pull/7",
-                                    "user": { "id": 1, "login": "me" }, "head": head,
-                                    "base": { "sha": "aaa", "ref": asked["base"] },
-                                    "created_at": at, "updated_at": at,
-                                }),
-                            )
-                        }
-                        "POST /graphql" => {
-                            let page = json!({ "hasNextPage": false, "endCursor": null });
-                            let search = json!({ "pageInfo": page, "nodes": [] });
-                            (200, json!({ "data": { "search": search } }))
-                        }
-                        _ => (200, json!([])),
-                    };
-                    let response = Response::builder()
-                        .status(status)
-                        .header("content-type", "application/json")
-                        .body(Full::new(Bytes::from(answer.to_string())));
-                    Ok::<_, Infallible>(response.unwrap())
+    let app = Router::new().fallback(
+        move |method: Method, uri: Uri, headers: HeaderMap, body: Bytes| async move {
+            let token = headers["authorization"].to_str().unwrap().to_owned();
+            assert!(token.ends_with("fake-token"), "signed in as the connected account");
+            let call = format!("{method} {}", uri.path());
+            let asked: Value = serde_json::from_slice(&body).unwrap_or_default();
+            record.lock().unwrap().push(call.clone());
+            let (status, answer) = match call.as_str() {
+                "POST /repos/acme/app/pulls" if asked["title"] == "Refused" => (
+                    StatusCode::FORBIDDEN,
+                    json!({ "message": "Resource not accessible by integration" }),
+                ),
+                "POST /repos/acme/app/pulls" => {
+                    let at = "2026-01-01T00:00:00Z";
+                    let head = json!({ "sha": "bbb", "ref": asked["head"] });
+                    (
+                        StatusCode::CREATED,
+                        json!({
+                            "id": 1, "number": 7, "title": asked["title"], "state": "open",
+                            "html_url": "https://github.com/acme/app/pull/7",
+                            "user": { "id": 1, "login": "me" }, "head": head,
+                            "base": { "sha": "aaa", "ref": asked["base"] },
+                            "created_at": at, "updated_at": at,
+                        }),
+                    )
                 }
-            });
-            tokio::spawn(async move {
-                let io = TokioIo::new(stream);
-                let _ =
-                    hyper::server::conn::http1::Builder::new().serve_connection(io, service).await;
-            });
-        }
-    });
+                "POST /graphql" => {
+                    let page = json!({ "hasNextPage": false, "endCursor": null });
+                    let search = json!({ "pageInfo": page, "nodes": [] });
+                    (StatusCode::OK, json!({ "data": { "search": search } }))
+                }
+                _ => (StatusCode::OK, json!([])),
+            };
+            (status, Json(answer))
+        },
+    );
+    let url = format!("http://{}", common::serve(app).await);
     (url, calls)
 }
 

@@ -170,35 +170,23 @@ struct Node(Arc<StdMutex<Vec<(String, Value)>>>);
 
 impl Node {
     async fn serve(&self) -> Upstream {
-        use http_body_util::BodyExt;
+        use std::future::IntoFuture;
+
+        use axum::http::Uri;
+        use axum::Router;
+        use bytes::Bytes;
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let told = Arc::clone(&self.0);
-        tokio::spawn(async move {
-            loop {
-                let Ok((stream, _)) = listener.accept().await else { return };
-                let told = Arc::clone(&told);
-                let service = hyper::service::service_fn(
-                    move |request: hyper::Request<hyper::body::Incoming>| {
-                        let told = Arc::clone(&told);
-                        async move {
-                            let path = request.uri().path().to_owned();
-                            let body = request.into_body().collect().await.unwrap().to_bytes();
-                            let body: Value = serde_json::from_slice(&body).unwrap();
-                            let name = path.rsplit('/').next().unwrap().to_owned();
-                            told.lock().unwrap().push((name, body));
-                            let answer = json!({ "result": null }).to_string();
-                            let answer = http_body_util::Full::new(bytes::Bytes::from(answer));
-                            hyper::Response::builder().status(200).body(answer)
-                        }
-                    },
-                );
-                let stream = hyper_util::rt::TokioIo::new(stream);
-                tokio::spawn(
-                    hyper::server::conn::http1::Builder::new().serve_connection(stream, service),
-                );
-            }
+        let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+            let path = uri.path();
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            let name = path.rsplit('/').next().unwrap().to_owned();
+            told.lock().unwrap().push((name, body));
+            json!({ "result": null }).to_string()
         });
+        tokio::spawn(axum::serve(listener, app).into_future());
         Upstream { addr, secret: hyper::header::HeaderValue::from_static("secret") }
     }
 
