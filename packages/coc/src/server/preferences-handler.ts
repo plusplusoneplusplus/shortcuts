@@ -55,7 +55,6 @@ export type {
     SkillMode,
     SkillTemplateEntry,
 } from '@plusplusoneplusplus/coc-native';
-export * from './preferences/live-effects';
 
 /** backward-compat alias */
 export type UserPreferences = PerRepoPreferences;

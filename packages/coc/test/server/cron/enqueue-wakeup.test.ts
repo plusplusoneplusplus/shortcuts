@@ -2,37 +2,29 @@
  * createEnqueueWakeup command tests.
  *
  * The command must persist a durable pending record (with an absolute firesAt)
- * *before* handing the entry to the executor to arm — that ordering is what
+ * *before* handing the entry to the timers to arm — that ordering is what
  * makes a wakeup recoverable across restarts.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { BackgroundScheduler } from '../../../src/server/schedule/background-scheduler';
 import { NativeWakeupStore as WakeupStore } from '@plusplusoneplusplus/coc-native';
-import { WakeupExecutor } from '../../../src/server/cron/wakeup-executor';
+import type { WakeupTimers } from '../../../src/server/cron/wakeup-types';
 import { createEnqueueWakeup } from '../../../src/server/cron/enqueue-wakeup';
-import { createMockProcessStore } from '../helpers/mock-process-store';
 
 const BASE = Date.UTC(2026, 0, 1, 0, 0, 0);
 
 describe('createEnqueueWakeup', () => {
     let db: Database;
     let store: WakeupStore;
-    let executor: WakeupExecutor;
-    let armSpy: ReturnType<typeof vi.spyOn>;
+    let arm: ReturnType<typeof vi.fn<WakeupTimers['arm']>>;
+    let executor: Pick<WakeupTimers, 'arm'>;
 
     beforeEach(() => {
         db = new Database(':memory:');
         store = new WakeupStore(db);
-        executor = new WakeupExecutor({
-            store,
-            processStore: createMockProcessStore(),
-            scheduler: new BackgroundScheduler(),
-            executeFollowUp: vi.fn().mockResolvedValue(undefined),
-            now: () => BASE,
-        });
-        armSpy = vi.spyOn(executor, 'arm');
+        arm = vi.fn();
+        executor = { arm };
     });
 
     afterEach(() => {
@@ -60,14 +52,14 @@ describe('createEnqueueWakeup', () => {
         expect(got.createdAt).toBe(new Date(BASE).toISOString());
         expect(got.firesAt).toBe(new Date(BASE + 90_000).toISOString());
 
-        // The executor was asked to arm the persisted entry.
-        expect(armSpy).toHaveBeenCalledTimes(1);
-        expect(armSpy.mock.calls[0][0]).toMatchObject({ id: 'w1', status: 'pending' });
+        // The timers were asked to arm the persisted entry.
+        expect(arm).toHaveBeenCalledTimes(1);
+        expect(arm.mock.calls[0][0]).toMatchObject({ id: 'w1', status: 'pending' });
     });
 
     it('persists before arming so the record exists when arm runs', () => {
         let statusAtArm: string | undefined;
-        vi.spyOn(executor, 'arm').mockImplementation((entry) => {
+        arm.mockImplementation((entry) => {
             // The row must already be readable from the store at arm time.
             statusAtArm = store.getById(entry.id)?.status;
         });

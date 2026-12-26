@@ -1,9 +1,7 @@
 //! The git worktrees CoC made for a repo's isolated runs: `GitService/ListWorktrees`
-//! and `Run {remove_worktree}`, over `coc_native_core::worktrees`, which the
-//! Node server runs through the addon.
+//! and `Run {remove_worktree}`, over `coc_native_core::worktrees`.
 //!
-//! Answered here while this front owns the chat database, which has the
-//! records. Whether the `gitWorktreeExecution` setting is on is Node's to say:
+//! The records are in the chat database. Whether the `gitWorktreeExecution` setting is on is Node's to say:
 //! its config can change while it runs.
 
 use coc_api::v1::{ListWorktreesRequest, ListWorktreesResponse, RunResponse, Worktree};
@@ -16,15 +14,15 @@ use coc_native_core::worktrees::Worktrees;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::git_service::{invalid, time};
+use super::git_run;
+use super::git_service::{invalid, time, Repos};
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
-use crate::chat_database::ChatDatabase;
-use crate::rpc::{query_as, repo_root, Upstream};
+use crate::rpc::{query_as, Upstream};
 
-pub fn register(registry: &mut Registry, chats: &ChatDatabase, node: &Upstream) {
-    let (chats, node) = (chats.clone(), node.clone());
+pub fn register(registry: &mut Registry, repos: &Repos, node: &Upstream) {
+    let (repos, node) = (repos.clone(), node.clone());
     registry.register_unary("coc.v1.GitService/ListWorktrees", move |req| {
-        list(chats.clone(), node.clone(), req)
+        list(repos.clone(), node.clone(), req)
     });
 }
 
@@ -53,12 +51,12 @@ pub(super) async fn open(
 
 /// Newest first; empty while the setting is off.
 async fn list(
-    chats: ChatDatabase,
+    repos: Repos,
     node: Upstream,
     req: ListWorktreesRequest,
 ) -> Result<ListWorktreesResponse, Answer> {
-    repo_root(node.addr, &req.repo_id).await?;
-    let Some(worktrees) = open(chats.get().ok_or(Answer::Decline)?, &node).await? else {
+    repos.root(&req.repo_id).await?;
+    let Some(worktrees) = open(git_run::open(&repos.chats)?, &node).await? else {
         return Ok(ListWorktreesResponse::default());
     };
     let records = tokio::task::spawn_blocking(move || worktrees.list(&req.repo_id));
@@ -71,16 +69,16 @@ async fn list(
 
 /// Remove a worktree's checkout, never forced; its branch stays.
 pub(super) async fn remove(
-    chats: &ChatDatabase,
+    repos: &Repos,
     node: &Upstream,
     repo_id: String,
     id: String,
 ) -> Result<RunResponse, Answer> {
-    let root = repo_root(node.addr, &repo_id).await?;
+    let root = repos.root(&repo_id).await?;
     if id.is_empty() {
         return Err(invalid("Missing worktree ID"));
     }
-    let Some(worktrees) = open(chats.get().ok_or(Answer::Decline)?, node).await? else {
+    let Some(worktrees) = open(git_run::open(&repos.chats)?, node).await? else {
         return Err(invalid("Git worktree execution is not enabled"));
     };
     let safe_directory = safe_directory::entry_for(&root).await;

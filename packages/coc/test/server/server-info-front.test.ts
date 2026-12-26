@@ -17,6 +17,6 @@ it('says what only this process knows, with the commands chats left running afte
     };
     expect(await ask({})).toMatchObject(facts);
     expect(await ask({})).not.toHaveProperty('runningBackgroundCommands');
-    backgroundCommandsTracker.set('chat-a', [{ id: 'sh1', pid: process.pid }, { id: 'sh2', pid: process.pid }]);
+    backgroundCommandsTracker.show('chat-a', [{ id: 'sh1', pid: process.pid }, { id: 'sh2', pid: process.pid }]);
     expect(await ask({})).toMatchObject({ ...facts, runningBackgroundCommands: 2 });
 });

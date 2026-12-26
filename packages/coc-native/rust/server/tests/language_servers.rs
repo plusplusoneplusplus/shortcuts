@@ -1,5 +1,4 @@
-//! With `COC_STORE_OWNER_LANGUAGE_SERVERS=server` the front runs the language
-//! servers: their sessions, `/ws/language-server`, and the same operations for
+//! The front runs the language servers: their sessions, `/ws/language-server`, and the same operations for
 //! Node and for ExtensionService. What the host itself does is tested in coc
 //! (`test/server/language-servers`).
 

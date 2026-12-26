@@ -81,8 +81,8 @@ async function checkAddresses(url: string): Promise<void> {
     }
 }
 
-async function checkFrames(url: string): Promise<void> {
-    for (const target of ['/ws/terminal', '/ws/language-server']) {
+async function checkFrames(url: string, targets: string[]): Promise<void> {
+    for (const target of targets) {
         for (const query of ['', '?workspaceId=missing&editingSessionId=missing']) {
             for (const [name, frame] of damagedFrames) {
                 await sendDamagedFrame(url, target + query, frame);
@@ -153,7 +153,7 @@ describe('malformed addresses on real servers', () => {
         try {
             server = await startNodeServer(dir);
             await checkAddresses(server.url);
-            await checkFrames(server.url);
+            await checkFrames(server.url, ['/ws/terminal']);
         } finally {
             await server?.close();
             fs.rmSync(dir, { recursive: true, force: true });
@@ -164,7 +164,7 @@ describe('malformed addresses on real servers', () => {
         const front = await startRustFront('127.0.0.1', {}, true);
         try {
             await checkAddresses(front.url);
-            await checkFrames(front.url);
+            await checkFrames(front.url, ['/ws/terminal', '/ws/language-server']);
             await checkTerminalMessages(front.url, front.dataDir);
         } finally {
             await front.close();

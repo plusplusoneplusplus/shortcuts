@@ -86,7 +86,16 @@ export interface WakeupChangeEvent {
  * rows older than this are pruned at startup to keep `processes.db` compact.
  * 7 days.
  */
-export const WAKEUP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Wakeups in the shared `processes.db` (coc-native's store). */
 export type WakeupStore = NativeWakeupStore<WakeupEntry>;
+
+export type WakeupEventEmit = (event: WakeupChangeEvent) => void;
+
+/** The clocks of the wake-ups, which coc-server keeps (`front-chat-timers.ts`). */
+export interface WakeupTimers {
+    arm(wakeup: WakeupEntry): void;
+    cancel(wakeupId: string): boolean;
+    /** Runs a pending wake-up now, with `note` before its prompt. */
+    fireNow(wakeupId: string, note?: string): boolean;
+}

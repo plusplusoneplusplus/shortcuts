@@ -1,8 +1,8 @@
 /**
  * Thread reminders: "Remind me" stores remindAt on an open thread's mark;
- * the sweep clears due ones, marks the chat unread and reports the project.
+ * due ones are cleared (coc-server's sweep: `rust/server/tests/projects.rs`).
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -13,7 +13,6 @@ import {
     updateRepoGroupThreads,
     clearDueThreadReminders,
 } from '../../src/server/workspaces/repo-group-workspace';
-import { sweepThreadReminders } from '../../src/server/workspaces/thread-reminders';
 import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../../src/server/llm-tools/thread-reminder-tool';
 
 describe('thread reminders', () => {
@@ -57,23 +56,6 @@ describe('thread reminders', () => {
         expect(marks?.due).toEqual({ resolved: false, at: '2026-12-15T06:00:00.000Z' });
         expect(marks?.later?.remindAt).toBe('2026-12-20T00:00:00.000Z');
         expect(await clearDueThreadReminders(tmpDir, groupId, new Date('2026-12-16T00:00:02Z'))).toEqual([]);
-    });
-
-    it('sweeps every project, marks local chats unread and reports each project once', async () => {
-        await updateRepoGroupThreads(tmpDir, groupId, { mark: { threadId: 'queue_1', resolved: false, remindAt: '2026-12-16T00:00:00.000Z' } });
-        await updateRepoGroupThreads(tmpDir, groupId, { mark: { threadId: 'sandbox:abc', resolved: false, remindAt: '2026-12-16T00:00:00.000Z' } });
-        const markUnseen = vi.fn();
-        const onDue = vi.fn();
-        const result = await sweepThreadReminders({
-            dataDir: tmpDir,
-            store: { getWorkspaces: () => store.getWorkspaces(), markUnseen },
-            onDue,
-            now: () => new Date('2026-12-17T00:00:00Z'),
-        });
-        expect(result).toEqual({ [groupId]: ['queue_1', 'sandbox:abc'] });
-        expect(markUnseen).toHaveBeenCalledTimes(1);
-        expect(markUnseen).toHaveBeenCalledWith('queue_1');
-        expect(onDue).toHaveBeenCalledWith(groupId, ['queue_1', 'sandbox:abc']);
     });
 
     describe('set_thread_reminder tool', () => {

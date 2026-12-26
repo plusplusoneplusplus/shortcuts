@@ -1,6 +1,6 @@
 # Language server host
 
-The Node end of a language-neutral LSP host that runs natively in `coc-native` (`LanguageServerHost` in `language-server-host.ts`, `rust/core/src/language_servers/`): sessions, attachments, URI mapping, configuration and installs. Language behavior stays in a definition and its adapter there. This folder owns the sockets (`ws-bridge.ts`) and the process-wide handle on the running host (`active.ts`); coc-server alone answers the settings calls. Overview: [language servers](../../../../../.github/skills/coc-knowledge/references/language-servers.md).
+Node's way to the language-neutral LSP host that runs in coc-server (`rust/server/src/language_servers.rs` in coc-native, on `rust/core/src/language_servers/`): sessions, attachments, URI mapping, configuration and installs. Language behavior stays in a definition and its adapter there. `front-language-servers.ts` calls that host, passes on the sockets that Node checks first, and says where a repo is; `active.ts` is the process-wide handle on it. Overview: [language servers](../../../../../.github/skills/coc-knowledge/references/language-servers.md).
 
 - Definitions run an executable with an argument list, never a shell string. Reject shell metacharacters.
 - Workspaces turn servers off through the `disabled` list. Presets cannot be deleted.

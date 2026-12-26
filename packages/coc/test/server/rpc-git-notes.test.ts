@@ -3,17 +3,15 @@
  * repo under a temp data dir, served over Connect.
  */
 import * as fs from 'fs';
-import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChangeStage, FileStatus, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { getRepoDataPath } from '@plusplusoneplusplus/forge';
 import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerGitService } from '../../src/server/rpc/git-service';
+import { closeGitServers, gitServer } from './helpers/git-server';
+import type { RustServer } from '../helpers/rust-server';
 import { readRepoPreferences, writeRepoPreferences } from '../../src/server/preferences-handler';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { safeRm } from '../helpers/safe-rm';
@@ -27,27 +25,22 @@ async function code(p: Promise<unknown>): Promise<Code | undefined> {
 describe('Connect RPC: GitService on notes', { timeout: 60_000 }, () => {
     let dataDir: string;
     let originDir = '';
-    let rpcServer: http.Server;
-    let baseUrl: string;
+    let served: RustServer;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-git-notes-'));
         const store = createMockProcessStore();
         (store.getWorkspaces as any).mockResolvedValue([{ id: WS, name: 'Repo', rootPath: dataDir }]);
-        const handleRpc = createRpcHandler(router => registerGitService(router, { store, dataDir }));
-        rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
-        await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
+        served = await gitServer({ store, dataDir });
     });
 
     afterEach(async () => {
-        rpcServer.closeAllConnections();
-        await new Promise<void>(resolve => rpcServer.close(() => resolve()));
+        await closeGitServers();
         await safeRm(dataDir);
         if (originDir) { await safeRm(originDir); originDir = ''; }
     });
 
-    const client = () => createCocClient(GitService, createCocTransport({ baseUrl }));
+    const client = () => createCocClient(GitService, createCocTransport({ baseUrl: served.url }));
     const notesRoot = () => getRepoDataPath(dataDir, WS, 'notes');
     const writeNote = (rel: string, content: string) => {
         const file = path.join(notesRoot(), rel);

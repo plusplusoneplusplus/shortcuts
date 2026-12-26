@@ -54,6 +54,7 @@ use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
 use crate::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use crate::services::thread_moves::{self, ThreadMoves};
+use crate::services::{Code, ConnectError};
 use crate::shell_scripts::ShellScripts;
 use crate::storage_accounts;
 use crate::storage_accounts::provider::StorageApp;
@@ -181,14 +182,17 @@ impl Stores {
             }
             _ => None,
         };
-        let chat_timers = (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
-            .map(|chats| ChatTimers::new(chats, chat_delivery.clone()));
-        let pr_watches = (chats.clone().filter(|_| owned(StoreId::PrWatches)))
-            .map(|chats| PrWatches::new(chats, chat_delivery.clone()));
+        // `unmet_needs` refuses the parts that need these without them.
+        let sending = chats.clone().zip(chat_delivery.clone());
+        let chat_timers = (sending.clone().filter(|_| owned(StoreId::ChatTimers)))
+            .map(|(chats, delivery)| ChatTimers::new(chats, delivery));
+        let pr_watches = (sending.clone().filter(|_| owned(StoreId::PrWatches)))
+            .map(|(chats, delivery)| PrWatches::new(chats, delivery));
         let kusto = Kusto::default();
-        let project_replies = match (&chats, &queue) {
-            (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
-                Some(ProjectReplies::new(chats.clone(), queue.clone(), chat_delivery.clone()))
+        // `unmet_needs` refuses this one without the others.
+        let project_replies = match (&chats, &queue, &chat_delivery) {
+            (Some(chats), Some(queue), Some(delivery)) if owned(StoreId::ProjectReplies) => {
+                Some(ProjectReplies::new(chats.clone(), queue.clone(), delivery.clone()))
             }
             _ => None,
         };
@@ -201,17 +205,17 @@ impl Stores {
         let running_work = (chats.clone().zip(queue.clone()))
             .filter(|_| owned(StoreId::RunningWork))
             .map(|(chats, queue)| RunningWork::new(chats, queue));
-        let turn_after = match (&chats, &queue, &chat_delivery, &chat_timers, &pr_watches) {
-            (Some(chats), Some(queue), Some(delivery), Some(timers), Some(watches))
+        let turn_after = match (&chats, &queue, &chat_delivery, &pr_watches) {
+            (Some(chats), Some(queue), Some(delivery), Some(watches))
                 if owned(StoreId::TurnAfter) =>
             {
                 let (chats, queue) = (chats.clone(), queue.clone());
-                Some(TurnAfter::new(chats, queue, delivery, timers.clone(), watches.clone()))
+                Some(TurnAfter::new(chats, queue, delivery, watches.clone()))
             }
             _ => None,
         };
-        let thread_results = (chats.clone().zip(chat_delivery.clone()))
-            .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
+        let thread_results =
+            sending.clone().map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         // `unmet_needs` refuses this one without the agent catalog.
         let notes_sync =
@@ -239,9 +243,8 @@ impl Stores {
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
-        // `lib.rs` refuses this one without the database, which says whose a chat is.
-        let canvas_extensions = (chats.clone().filter(|_| owned(StoreId::CanvasExtensions)))
-            .map(|chats| CanvasExtensions::new(chats, chat_delivery.clone()));
+        let canvas_extensions = (sending.filter(|_| owned(StoreId::CanvasExtensions)))
+            .map(|(chats, delivery)| CanvasExtensions::new(chats, delivery));
         // All of them, or Node starts the threads.
         let thread_starts = match (&chats, &sandboxes, &queue, &remote_servers, &peer_channel) {
             (Some(chats), Some(sandboxes), Some(queues), Some(servers), Some(links)) => {
@@ -580,6 +583,12 @@ impl GitOps {
     pub fn store(&self) -> Option<Arc<GitOpsStore>> {
         let open = self.open.lock().unwrap_or_else(|p| p.into_inner());
         open.as_ref().map(|(_, store)| Arc::clone(store))
+    }
+
+    /// [`Self::store`], or the refusal of a call that came before it.
+    pub fn opened(&self) -> Result<Arc<GitOpsStore>, ConnectError> {
+        let early = || ConnectError::new(Code::Unavailable, "the Git operations are not open yet");
+        self.store().ok_or_else(early)
     }
 
     /// Open the store without Node, with as many jobs as Node keeps (coc-native's

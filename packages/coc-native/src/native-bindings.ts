@@ -1858,15 +1858,6 @@ export declare class NativeThreadResolveRequests {
   list(): Array<ThreadResolveRequest>
 }
 
-/** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
-export declare class NativeThreadRunReporter {
-  constructor()
-  /** Hands one finished run to the chat that started the thread. */
-  report(reportJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
-  /** Posts the held results that are ready. */
-  endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
-}
-
 /** Each chat's latest tool inventory; creating it creates the table. */
 export declare class NativeToolInventoryHandle {
   constructor(database: NativeDatabaseHandle)

@@ -5,16 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotClient, RuntimeConnection, type SessionConfig } from '@github/copilot-sdk';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { RequestRunner } from '../../../src/agents/request-runner';
 import { SessionManager } from '../../../src/agents/session-manager';
 import { findCopilotSdkRuntimePath } from '../../../src/agents/sdk-client-factory';
 import { CopilotCliClient } from '../../../src/agents';
-import { CanvasStore } from '../../../src/server/canvas/canvas-store';
-import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
-import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
-import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
+import { startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../../../src/server/llm-tools/llm-tool-registry';
 import recorded from '../../fixtures/canvas-extensions/copilot-cli-1.0.78-tools.json';
 
@@ -40,12 +35,11 @@ const actions = [
 
 describe('Copilot native canvas loader ownership', () => {
     let root: string, repo: string, home: string, starts: string;
-    let hosts: CanvasExtensionHostRegistry;
-    let tools: ReturnType<typeof createCanvasExtensionTools>;
-    let startHost: ReturnType<typeof vi.fn>;
+    let running: RunningCanvasExtensions;
+    let tools: ReturnType<RunningCanvasExtensions['hosts']['tools']>;
     let clients: Array<{ stop(): Promise<unknown> }>;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         root = fs.mkdtempSync(path.resolve('.canvas-cli-'));
         repo = path.join(root, 'repo');
         home = path.join(root, 'home');
@@ -57,27 +51,18 @@ describe('Copilot native canvas loader ownership', () => {
         fs.writeFileSync(path.join(folder, 'extension.mjs'),
             `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ pid: process.pid }) + '\\n');\n${fixture}`);
         vi.mocked(os.homedir).mockReturnValue(home);
-        const config = () => ({ canvasExtensions: { enabled: true } });
-        const store = {
-            getWorkspaces: vi.fn(async () => [{ id: owner.workspaceId, rootPath: repo }]),
-            getProcess: vi.fn(async (id, workspaceId) => ({ id, metadata: { workspaceId } })),
-            emitProcessEvent: vi.fn(),
-        } as unknown as ProcessStore;
-        startHost = vi.fn(CanvasExtensionHost.start);
-        hosts = new CanvasExtensionHostRegistry({ config, store, dataDir: root, startHost, log: vi.fn() });
-        tools = createCanvasExtensionTools({
-            ...owner, config, processStore: store, dataDir: root, hosts, canvasStore: new CanvasStore(root),
-            notifier: createCanvasUpdateNotifier({ processStore: store }),
-        });
+        running = await startCanvasExtensions({ dataDir: root, workspaces: [{ id: owner.workspaceId, rootPath: repo }] });
+        await running.addChat(owner.processId, owner.workspaceId);
+        tools = running.hosts.tools(owner);
         clients = [];
-    });
+    }, 60_000);
 
     afterEach(async () => {
         const pids = fs.existsSync(starts)
             ? fs.readFileSync(starts, 'utf8').trim().split('\n').map(line => JSON.parse(line).pid as number)
             : [];
         await Promise.all(clients.map(client => client.stop()));
-        await hosts.dispose();
+        await running.close();
         try {
             await vi.waitFor(() => {
                 for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow();
@@ -184,7 +169,7 @@ describe('Copilot native canvas loader ownership', () => {
             send: vi.fn(async () => {
                 void (async () => {
                     for (const action of actions) {
-                        const result = await tools.find(tool => tool.name === action.name)!.handler(action.arguments) as any;
+                        const result = await tools.find(tool => tool.name === action.name)!.handler(action.arguments, {} as never) as any;
                         expect(result.success).toBe(true);
                     }
                 })().then(
@@ -214,7 +199,6 @@ describe('Copilot native canvas loader ownership', () => {
             workingDirectory: repo, loadDefaultMcpConfig: false, onToolInventory: assertInventory,
         });
         expect(result, result.error).toMatchObject({ success: true, response: 'Canvas ready' });
-        expect(startHost).toHaveBeenCalledOnce();
         expect(fs.readFileSync(starts, 'utf8').trim().split('\n')).toHaveLength(1);
     });
 
@@ -272,8 +256,7 @@ describe('Copilot native canvas loader ownership', () => {
                 for (const name of names) expect(advertised.filter(tool => tool === `coc_llm_tools-${name}`)).toHaveLength(1);
                 expect(advertised.some(name => name.startsWith('extensions_') || name === 'open_canvas')).toBe(false);
             }
-            expect(startHost).toHaveBeenCalledOnce();
-            expect(fs.readFileSync(starts, 'utf8').trim().split('\n')).toHaveLength(1);
+                expect(fs.readFileSync(starts, 'utf8').trim().split('\n')).toHaveLength(1);
         } finally {
             server.closeAllConnections();
             await new Promise<void>(resolve => server.close(() => resolve()));
@@ -316,7 +299,6 @@ describe('Copilot native canvas loader ownership', () => {
                 expect(metadata.tools.some(tool => tool.name === 'list_canvas_capabilities')).toBe(renderer);
                 expect(metadata.tools.some(tool => tool.name === 'open_canvas')).toBe(renderer);
             }, { timeout: 10000 });
-            expect(startHost).not.toHaveBeenCalled();
             expect(fs.readFileSync(starts, 'utf8').trim().split('\n')).toHaveLength(1);
         } finally {
             await session.disconnect();

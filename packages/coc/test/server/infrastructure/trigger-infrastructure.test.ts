@@ -1,7 +1,7 @@
 /**
  * The trigger infrastructure over an in-memory `SqliteProcessStore` whose
  * database it shares: watches that coc-server keeps are created, reconciled at
- * the start and delivered to their chat here, and a server without coc-server
+ * the start here, and a server without coc-server
  * says so instead of keeping a watch that never looks.
  */
 
@@ -135,55 +135,6 @@ describe('createTriggerInfrastructure', () => {
             expect(next.triggerStore.getAll()).toEqual(rows);
             expect(warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('1 pull request watch(es) are not running'));
             infra.dispose();
-        });
-    });
-
-    describe('PR repair owner resolution after restart (owner absent from the queue)', () => {
-        const OWNER = 'queue_owner-1';
-
-        beforeEach(async () => {
-            // A completed owner persisted with a queue-prefixed id; the restarted
-            // queue does not hold its task. The PR binding uses the bare task id.
-            await store.addProcess({ id: OWNER, type: 'chat', status: 'completed', promptPreview: 'PR owner',
-                startTime: new Date(BASE), metadata: { workspaceId: 'ws_a', mode: 'autopilot' } });
-            new PullRequestChatBindingStore(store.getDatabase()).bind('origin_1', '43', 'owner-1');
-        });
-
-        const repair = (overrides: Partial<Trigger> = {}) => makeTrigger({
-            id: 'repair', processId: OWNER, inFlight: true,
-            event: { ...makeTrigger().event, prId: '43', repairDelivery: {
-                id: 'fix-1', prompt: 'Fix the CI of #43', state: 'pending', attempts: 1,
-            } } as Trigger['event'],
-            action: { ...makeTrigger().action, processId: OWNER }, ...overrides,
-        });
-
-        it('admits the repair through the persisted owner exactly once, even when it is sent again', async () => {
-            const { frontWatches, queueFacade } = await build();
-            await frontWatches!.deliver(repair());
-            // E.g. coc-server stopped before it stored that the chat has the fix.
-            await frontWatches!.deliver(repair());
-            expect(queueFacade.enqueue).toHaveBeenCalledTimes(1);
-            expect(queueFacade.enqueue.mock.calls[0][0]).toMatchObject({ payload: {
-                processId: OWNER, prompt: 'Fix the CI of #43', mode: 'autopilot',
-                context: { triggerId: 'repair', source: 'trigger', deliveryId: 'fix-1' },
-            } });
-        });
-
-        it.each([
-            ['the trigger workspace differs from the owner', { workspaceId: 'ws_b' }],
-            ['the owner conversation is missing', { processId: 'queue_missing',
-                action: { type: 'send-message', processId: 'queue_missing', prompt: 'fix', mode: 'autopilot' } }],
-        ] as Array<[string, Partial<Trigger>]>)('rejects without admission when %s', async (_label, overrides) => {
-            const { frontWatches, queueFacade } = await build();
-            await expect(frontWatches!.deliver(repair(overrides))).rejects.toThrow('owner workspace is missing or changed');
-            expect(queueFacade.enqueue).not.toHaveBeenCalled();
-        });
-
-        it('rejects without admission when the PR is bound to a different conversation', async () => {
-            new PullRequestChatBindingStore(store.getDatabase()).bind('origin_1', '43', 'other-task');
-            const { frontWatches, queueFacade } = await build();
-            await expect(frontWatches!.deliver(repair())).rejects.toThrow();
-            expect(queueFacade.enqueue).not.toHaveBeenCalled();
         });
     });
 });

@@ -811,10 +811,11 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             ['type with a charset', { 'content-type': 'application/connect+json; charset=utf-8' }, mixed],
         ];
         try {
+            // A listing names its parent too: the temp folder, which is longer on macOS.
             for (const [name, headers, body] of cases) {
                 const answer = await send(rust, headers, body);
                 if (name.startsWith('mixed')) {expect(answer.body).toHaveLength(14);}
-                log.push(loggedAnswer(name, answer.status, JSON.stringify([answer.headers, answer.body]).replaceAll(JSON.stringify(JSON.stringify(dir).slice(1, -1)).slice(1, -1), 'DIR'), { [dir]: 'DIR' }));
+                log.push(loggedAnswer(name, answer.status, JSON.stringify([answer.headers, answer.body]).replaceAll(JSON.stringify(JSON.stringify(dir).slice(1, -1)).slice(1, -1), 'DIR'), { [dir]: 'DIR', [path.dirname(dir)]: 'TMP' }));
             }
             expectLogged(log);
         } finally {

@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vm from 'vm';
-import { CanvasExtensionHost, type CanvasExtensionHostOptions } from '../../../src/server/canvas-extensions/extension-host';
+import { CanvasExtensionHost, type CanvasExtensionHostOptions } from '../../helpers/canvas-extension-host';
 import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
 
 // The repository's own .github/extensions/coc-log-tail, run through the real SDK host.
@@ -34,7 +34,6 @@ describe('coc-log-tail canvas extension', () => {
         desktopLog = path.join(logDir, 'coc-desktop.log');
         vi.stubEnv('COC_LOG_TAIL_POLL_MS', '25');
         options = {
-            config: { canvasExtensions: { enabled: true } },
             extension: { extensionKey: 'ws:coc-log-tail', name: 'coc-log-tail', ownerWorkspaceId: 'ws',
                 extensionPath, cwd: repoRoot, contentHash: 'test' },
             workspaceId: 'ws', processId: 'conversation-1', dataDir, log: vi.fn(),

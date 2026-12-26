@@ -10,12 +10,11 @@ import {
     type MessageConnection,
 } from 'vscode-jsonrpc/node';
 import { setHomeDirectoryOverride } from '../../../src/agents';
-import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import type { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRuntimeToolInventory } from '../../../src/agents';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
+import { canvasAgent, installExtension, startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
 import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
-import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 
 // The repository's own .github/extensions/mcp-server-list, run against a fake Copilot CLI parent and the CoC host.
 const repoRoot = path.resolve(__dirname, '../../../../..');
@@ -112,11 +111,10 @@ describe('mcp-server-list canvas extension', () => {
 
     describe('under the CoC host', () => {
         const owner = { workspaceId: 'workspace-a', processId: 'mcp-list-chat' };
-        const extension: DiscoveredCanvasExtension = { extensionKey: 'workspace-a:mcp-server-list', ownerWorkspaceId: owner.workspaceId,
-            name: 'mcp-server-list', extensionPath, cwd: repoRoot, contentHash: 'test' };
         let root: string;
         let store: SqliteProcessStore;
-        let hosts: CanvasExtensionHostRegistry;
+        let running: RunningCanvasExtensions;
+        let agent: ReturnType<typeof canvasAgent>;
         let inventory: ConversationToolInventoryStore;
 
         beforeEach(async () => {
@@ -134,15 +132,8 @@ describe('mcp-server-list canvas extension', () => {
                 repoTool: { type: 'http', url: 'https://example.test/mcp', headers: { Authorization: 'secret-header' } },
             } }));
             setHomeDirectoryOverride(home);
-            store = new SqliteProcessStore({ dbPath: ':memory:' });
-            await store.registerWorkspace({ id: owner.workspaceId, name: owner.workspaceId, rootPath: repo,
-                enabledMcpServers: ['globalTool', 'repoTool'] });
-            await store.addProcess({ id: owner.processId, type: 'chat', status: 'completed', startTime: new Date(),
-                promptPreview: 'MCP list', workingDirectory: repo,
-                metadata: { workspaceId: owner.workspaceId, mode: 'ask', provider: 'copilot' } });
-            inventory = new ConversationToolInventoryStore(store.getDatabase());
-            hosts = new CanvasExtensionHostRegistry({
-                config: () => ({ canvasExtensions: { enabled: true } }), store, dataDir: root, log: vi.fn(),
+            running = await startCanvasExtensions({
+                dataDir: root,
                 listMcpServers: owner => listCanvasMcpServers({ store, dataDir: root, workspaceId: owner.workspaceId }),
                 getOwnerScriptRunner: () => async request => ({
                     ok: true, logs: [], calls: [], callCount: 0,
@@ -151,11 +142,19 @@ describe('mcp-server-list canvas extension', () => {
                         : JSON.stringify({ tools: [{ name: 'echo', description: 'Echo' }] }),
                 }),
             });
+            ({ store } = running);
+            agent = canvasAgent(running);
+            installExtension(repo, 'mcp-server-list', path.dirname(extensionPath));
+            await store.registerWorkspace({ id: owner.workspaceId, name: owner.workspaceId, rootPath: repo,
+                enabledMcpServers: ['globalTool', 'repoTool'] });
+            await store.addProcess({ id: owner.processId, type: 'chat', status: 'completed', startTime: new Date(),
+                promptPreview: 'MCP list', workingDirectory: repo,
+                metadata: { workspaceId: owner.workspaceId, mode: 'ask', provider: 'copilot' } });
+            inventory = new ConversationToolInventoryStore(store.getDatabase());
         });
 
         afterEach(async () => {
-            await hosts.dispose();
-            store.close();
+            await running.close();
             setHomeDirectoryOverride(null);
             await rm(root, { recursive: true, force: true });
         });
@@ -167,7 +166,7 @@ describe('mcp-server-list canvas extension', () => {
         ] };
 
         it('answers session.mcp.list from the owner workspace config without leaking it', async () => {
-            const opened = await hosts.open(owner, extension, instance) as { url: string };
+            const opened = await agent.open(owner, 'workspace-a:mcp-server-list', instance);
             const html = await (await fetch(opened.url)).text();
             expect(() => new vm.Script(/<script>([\s\S]*)<\/script>/.exec(html)![1])).not.toThrow();
 
@@ -176,13 +175,13 @@ describe('mcp-server-list canvas extension', () => {
             const body = await response.text();
             expect(JSON.parse(body)).toEqual(expected);
             expect(body).not.toMatch(/secret|global-bin|example\.test/);
-            await expect(hosts.invoke(owner, extension, { instanceId: instance.instanceId, actionName: 'list_servers' }))
+            await expect(agent.invoke(owner, { instanceId: instance.instanceId, actionName: 'list_servers' }))
                 .resolves.toEqual(expected);
         });
 
         it('groups executable owner tools before a turn and ignores captured provider built-ins', async () => {
-            await hosts.open(owner, extension, instance);
-            const listTools = () => hosts.invoke(owner, extension, { instanceId: instance.instanceId, actionName: 'list_tools' });
+            await agent.open(owner, 'workspace-a:mcp-server-list', instance);
+            const listTools = () => agent.invoke(owner, { instanceId: instance.instanceId, actionName: 'list_tools' });
             const executable = { initialized: true,
                 builtin: [{ name: 'get_conversation', description: 'Read a conversation' }],
                 mcp: { globalTool: [{ name: 'globalTool-echo', description: 'Echo' }],
@@ -202,10 +201,9 @@ describe('mcp-server-list canvas extension', () => {
         });
 
         it('rejects the list once the owner conversation is archived', async () => {
-            await hosts.open(owner, extension, instance);
-            const archived = { ...(await store.getProcess(owner.processId, owner.workspaceId))!, archived: true };
-            vi.spyOn(store, 'getProcess').mockResolvedValue(archived);
-            await expect(hosts.invoke(owner, extension, { instanceId: instance.instanceId, actionName: 'list_servers' }))
+            await agent.open(owner, 'workspace-a:mcp-server-list', instance);
+            store.archiveProcess(owner.processId);
+            await expect(agent.invoke(owner, { instanceId: instance.instanceId, actionName: 'list_servers' }))
                 .rejects.toThrow('archived');
         });
     });

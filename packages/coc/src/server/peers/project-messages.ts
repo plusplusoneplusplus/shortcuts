@@ -17,11 +17,11 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { DelegationShapeError, internalChannel, storeOwner, type StoreOwner, type DelegatedJob, type DelegatedJobResult } from '@plusplusoneplusplus/coc-native';
+import { DelegationShapeError, internalChannel, type DelegatedJob, type DelegatedJobResult } from '@plusplusoneplusplus/coc-native';
 import type { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { getServerLogger } from '../logging/server-logger';
 import {
-    emitDeliveryEvents, RemoteFollowUpRejectedError, ReviewDeliveryRejectedError, type ProcessMessageDeliveryService,
+    RemoteFollowUpRejectedError, ReviewDeliveryRejectedError,
 } from '../processes/process-message-delivery-service';
 import { RemoteChatAdmissionError, type RemoteServerSource } from '../servers/workspace-directory';
 import type { PeerChannel } from './peer-channel';
@@ -94,23 +94,11 @@ export interface ProjectMessages {
     reply(job: DelegatedJob): Promise<void>;
 }
 
-/**
- * Posts a received message into its chat: `delivery` does, or `coc-server` with
- * `COC_STORE_OWNER_CHAT_DELIVERY=server` (`rust/server/src/chat_delivery.rs`).
- */
-export function createProjectMessageDelivery(
-    store: ProcessStore, delivery: Pick<ProcessMessageDeliveryService, 'deliverRemoteFollowUpOnce'>,
-    owner: StoreOwner = storeOwner('chat_delivery'),
-): ProjectMessageDeps['deliver'] {
-    if (owner === 'server') return async (workspaceId, chatId, receipt, content) => {
-        const { refused } = await internalChannel().call<{ refused: string | null }>('chat_delivery', 'receive', { workspaceId, chatId, receipt, content });
-        if (refused) throw new RemoteFollowUpRejectedError(refused);
-    };
-    return async (workspaceId, chatId, receipt, content) => {
-        const { events } = await delivery.deliverRemoteFollowUpOnce(workspaceId, chatId, receipt, { content });
-        emitDeliveryEvents(store, chatId, events);
-    };
-}
+/** Has coc-server post a received message into its chat (`rust/server/src/chat_delivery.rs`). */
+export const deliverProjectMessage: ProjectMessageDeps['deliver'] = async (workspaceId, chatId, receipt, content) => {
+    const { refused } = await internalChannel().call<{ refused: string | null }>('chat_delivery', 'receive', { workspaceId, chatId, receipt, content });
+    if (refused) throw new RemoteFollowUpRejectedError(refused);
+};
 
 const receivedJobId = (from: string, jobId: string) => `peer:${from}:${jobId}`;
 const resultEventId = (jobId: string) => `${jobId}:result`;

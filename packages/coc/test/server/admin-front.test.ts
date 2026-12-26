@@ -12,7 +12,7 @@ function setup() {
             broadcast: event => { steps.push(String(event.type)); },
             restart: () => { steps.push('restart'); },
             importSteps: {
-                closeCanvases: async () => { steps.push('close'); return () => { steps.push('open'); }; },
+                closeCanvases: async () => { steps.push('close'); return async () => { steps.push('open'); }; },
                 resetQueue: vi.fn(async () => { steps.push('reset'); }),
                 restoreQueue: vi.fn(),
             },
@@ -23,19 +23,16 @@ function setup() {
 }
 
 describe('what coc-server asks of this server around a wipe and a restart', () => {
-    it('keeps the canvases closed during a wipe, leaves the queue, then tells the pages', async () => {
+    it('tells the pages about a wipe, and keeps the queue', async () => {
         const { steps, ask } = setup();
-        await ask('wipe-begin');
-        expect(steps).toEqual(['close']);
         await ask('wipe-end', { wiped: true });
-        expect(steps).toEqual(['close', 'open', 'processes-cleared', 'data-wiped']);
+        expect(steps).toEqual(['processes-cleared', 'data-wiped']);
     });
 
-    it('opens the canvases again after a failed wipe, and announces nothing', async () => {
+    it('announces nothing after a failed wipe', async () => {
         const { steps, ask } = setup();
-        await ask('wipe-begin');
         await ask('wipe-end', { wiped: false });
-        expect(steps).toEqual(['close', 'open']);
+        expect(steps).toEqual([]);
     });
 
     it('restarts', async () => {

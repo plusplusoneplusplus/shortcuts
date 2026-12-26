@@ -52,7 +52,7 @@ async fn start() -> Server {
              ('group-p', 'P', '{there}', NULL, 1)"
         ))
         .unwrap();
-    let watches = PrWatches::new(chats.clone(), None);
+    let watches = PrWatches::new(chats.clone(), common::delivery(&chats));
     let stores = Stores { chats: Some(chats), pr_watches: Some(watches), ..Stores::default() };
     let front = Front::start_with("CHAT_SERVICE", stores, Answers::default(), None).await;
     Server { front, database, data }

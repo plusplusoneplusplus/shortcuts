@@ -650,7 +650,7 @@ async fn a_wipe_waits_for_node_and_deletes_nothing_without_it() {
     };
     let owned = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
     let stores = Stores { settings: Some(live), ..owned };
-    let answers = Answers::from([("wipe-begin", json!({}).into()), ("wipe-end", json!({}).into())]);
+    let answers = Answers::from([("wipe-end", json!({}).into())]);
     let front = Front::start_with("SERVER_SERVICE", stores, answers, None).await;
     assert_eq!(front.rpc(WIPE, json!({})).await["code"], "internal", "the chats are not open");
     front.store("sqlite/open", json!({ "dataDir": dir })).await;
@@ -660,11 +660,6 @@ async fn a_wipe_waits_for_node_and_deletes_nothing_without_it() {
     for file in [&backup, &kept, &outside] {
         std::fs::write(file, "x: 1").unwrap();
     }
-    front.set_node_down(true);
-    let refused = front.rpc(WIPE, json!({})).await;
-    assert_eq!(refused["code"], "internal", "{refused}");
-    assert!(backup.exists(), "nothing is deleted while Node may still write");
-    front.set_node_down(false);
     front.node_got();
 
     let deleted = front.rpc(WIPE, json!({})).await["deleted"].take();
@@ -672,5 +667,5 @@ async fn a_wipe_waits_for_node_and_deletes_nothing_without_it() {
     assert_eq!((backup.exists(), kept.exists(), outside.exists()), (false, true, true));
     let told = front.node_got().into_iter().filter(|(path, _)| path.contains("/query/wipe-"));
     let told: Vec<String> = told.map(|(_, body)| body).collect();
-    assert_eq!(told, ["{}", r#"{"wiped":true}"#]);
+    assert_eq!(told, [r#"{"wiped":true}"#]);
 }

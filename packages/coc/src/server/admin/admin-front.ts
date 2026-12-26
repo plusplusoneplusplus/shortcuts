@@ -22,14 +22,11 @@ const texts = (value: unknown): string[] => Array.isArray(value) ? value.filter(
 export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps): FrontRegistration {
     const { importSteps } = admin;
     /** Lets canvases open again. */
-    let release: (() => void) | undefined;
-    const releaseCanvases = () => {
-        release?.();
+    let release: (() => Promise<void>) | undefined;
+    const releaseCanvases = async () => {
+        const held = release;
         release = undefined;
-    };
-    const hold = (held: (() => void) | undefined) => {
-        releaseCanvases();
-        release = held;
+        await held?.();
     };
     return {
         queries: {
@@ -39,21 +36,22 @@ export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps
                 try {
                     await importSteps.resetQueue();
                 } catch (error) {
-                    held?.();
+                    await held?.();
                     throw error;
                 }
-                hold(held);
+                await releaseCanvases();
+                release = held;
                 return {};
             },
             /** The front deleted all data. */
             'import-wiped': async () => {
-                releaseCanvases();
+                await releaseCanvases();
                 store.onProcessChange?.({ type: 'processes-cleared' });
                 return {};
             },
             /** The front put the data back; `queueError`: why the queue could not be read again. */
             'import-end': async ({ mode, chatIds, repoIds }) => {
-                releaseCanvases();
+                await releaseCanvases();
                 let queueError: string | null = null;
                 if (mode === 'replace') {
                     try {
@@ -70,14 +68,8 @@ export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps
                 admin.broadcast({ type: 'data-imported', timestamp: Date.now(), mode });
                 return { queueError };
             },
-            /** Before the front deletes all data for good, unless it runs the canvases itself: close them. The queue stays. */
-            'wipe-begin': async () => {
-                hold(await importSteps.closeCanvases());
-                return {};
-            },
             /** `wiped`: the front deleted all data. */
             'wipe-end': async ({ wiped }) => {
-                releaseCanvases();
                 if (wiped === true) {
                     store.onProcessChange?.({ type: 'processes-cleared' });
                     admin.broadcast({ type: 'data-wiped', timestamp: Date.now() });

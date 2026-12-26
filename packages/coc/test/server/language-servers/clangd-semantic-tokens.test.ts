@@ -19,7 +19,7 @@ import { pathToFileURL } from 'url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveClangdRuntime } from '@plusplusoneplusplus/coc-native';
 import { HostSession, parseExternalResourceUri } from './host-harness';
-import { LanguageServerWebSocketServer } from '../../../src/server/language-servers/ws-bridge';
+import { LanguageServerWebSocketServer } from '../../helpers/language-server-sockets';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import {
     COC_SEMANTIC_TOKENS_LEGEND,

@@ -1566,7 +1566,7 @@ describe('gitDiffNoIndex', () => {
             gitAddon.gitDiffNoIndex({ before: 'one\n', after: 'two\n', ...labels }, {
                 maxBuffer: 8,
             }),
-        ).rejects.toThrow(/^git diff --no-ext-diff --no-index --no-prefix -- .* failed:/);
+        ).rejects.toThrow(/^git diff --no-ext-diff --abbrev=7 --no-index --no-prefix -- .* failed:/);
     });
 
     it('does not block the event loop', async () => {

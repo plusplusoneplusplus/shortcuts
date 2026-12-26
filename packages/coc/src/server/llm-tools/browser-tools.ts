@@ -16,7 +16,7 @@ import { getServerLogger } from '../logging/server-logger';
 import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { callNativeToolSync, callServedOperation, nativeTool } from './native-tool';
 
-export const browserToolsRunInCocServer = (): boolean => (['agent_tools', 'page_sockets', 'server_browser'] as const).every(store => storeOwner(store) === 'server');
+export const browserToolsRunInCocServer = (): boolean => (['agent_tools', 'page_sockets'] as const).every(store => storeOwner(store) === 'server');
 
 /** The browser data of every conversation, shared across turns, never provider sessions. */
 export class BrowserToolStateStore {

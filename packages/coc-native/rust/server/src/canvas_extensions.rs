@@ -1,7 +1,6 @@
-//! The canvas extensions of the chats (`COC_STORE_OWNER_CANVAS_EXTENSIONS=server`,
-//! which needs `COC_STORE_OWNER_SQLITE=server`): Copilot extensions, each a
-//! Node process that joined CoC as if it were the Copilot CLI
-//! (`coc_native_core::canvas_extensions::host`).
+//! The canvas extensions of the chats, which only this server runs: Copilot
+//! extensions, each a Node process that joined CoC as if it were the Copilot
+//! CLI (`coc_native_core::canvas_extensions::host`). Needs the chat database.
 //!
 //! - [`registry`]: which of them run, for which chat, and until when.
 //! - [`canvases`]: the canvases a chat has open, their saved records, and
@@ -11,8 +10,8 @@
 //!
 //! What an extension asks about its chat is Node's to answer: it holds the
 //! chat's live output and its tools. Only what an extension says to its chat
-//! (`session.send`) goes there from here, when this process sends the chats
-//! their messages ([`crate::chat_delivery`]). Node's side is coc's
+//! (`session.send`) goes there from here ([`crate::chat_delivery`]). Node's
+//! side is coc's
 //! `server/canvas-extensions/front-canvas-extensions.ts`:
 //!
 //! - stream `canvas-extension-host` `{host, workspaceId, chatId, extensionKey}`:
@@ -186,7 +185,7 @@ async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static
 struct Inner {
     chats: ChatDatabase,
     /// `None` while Node sends the chats their messages.
-    delivery: Option<ChatDelivery>,
+    delivery: ChatDelivery,
     node: OnceLock<Upstream>,
     idle: Duration,
     state: Mutex<State>,
@@ -210,7 +209,7 @@ impl Drop for WipeHold {
 pub struct CanvasExtensions(Arc<Inner>);
 
 impl CanvasExtensions {
-    pub fn new(chats: ChatDatabase, delivery: Option<ChatDelivery>) -> Self {
+    pub fn new(chats: ChatDatabase, delivery: ChatDelivery) -> Self {
         Self(Arc::new(Inner {
             chats,
             delivery,

@@ -846,11 +846,6 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 onDrainPendingMessages: (processId, taskId) => this.drainPendingMessages(processId, taskId),
                 onResponseCompleted: (processId) => this.checkAutoCompact(processId),
                 onRalphNext: (processId, completedTask, responseText) => this.enqueueRalphNextIteration(processId, completedTask, responseText),
-                onCronTickComplete: (cronId, success) => {
-                    const infra = this.runtime.getCronInfra?.();
-                    if (!infra) return;
-                    return infra.executor.onTickComplete(cronId, success);
-                },
                 onTriggerActionComplete: (triggerId, success, deliveryId) => {
                     const infra = this.runtime.getTriggerInfra?.();
                     if (!infra) return;

@@ -11,13 +11,12 @@
 
 import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, PullRequestService, SandboxService, ServerService, SettingService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, GitService, ProjectService, PullRequestService, SandboxService, ServerService, SettingService, WorkItemService } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RpcRouteDeps } from '../routes';
 import { createBatchReads } from './batch-reads';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { registerInCocServer, watchInCocServer } from './in-coc-server';
-import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
 import { accountChatsOf, withAccountEvents } from './messaging-accounts';
@@ -41,9 +40,6 @@ export interface RpcServerContext {
     accountChats: AccountChatsRuntime[] | FrontAccountChats;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
     teamsChannels?: MessagingChannelsDeps;
-    getWsServer: GitServiceDeps['getWsServer'];
-    notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
-    autoPullManager: GitServiceDeps['autoPullManager'];
     /** Told of what the services here change. */
     changes?: ChangeFeed;
     /** The server-to-server event channel; absent leaves PeerService unimplemented. */
@@ -66,16 +62,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         runCanvas: openExtensionCanvas({ store: ctx.store, canvasExtensions: ctx.canvasExtensions }),
     });
 
-    registerGitService(router, {
-        store: ctx.store,
-        dataDir: ctx.dataDir,
-        getWsServer: ctx.getWsServer,
-        notesGitTimerManager: ctx.notesGitTimerManager,
-        autoPullManager: ctx.autoPullManager,
-        notesMirror: deps.notesMirror,
-        projectActivity: deps.projectActivity,
-        ...deps.gitWrites,
-    });
+    registerInCocServer(router, GitService, 'Git needs');
 
     const [accountChats, connections] = ctx.accountChats instanceof FrontAccountChats
         ? [[ctx.accountChats], { frontAccounts: ctx.accountChats }]

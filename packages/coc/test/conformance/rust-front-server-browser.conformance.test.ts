@@ -1,8 +1,6 @@
 /**
- * The server's own browser run by the Rust front (COC_STORE_OWNER_SERVER_BROWSER=server).
- * The same agent commands and viewers run against a server whose Chromium is
- * Node's and one whose Chromium is coc-server's; every caller and viewer must
- * get the same. Runs with COC_CONFORMANCE_TARGET=rust-front where Chromium and
+ * The server's own browser, which coc-server runs: what agents' commands and
+ * viewers get. The answers are kept as a snapshot. Runs with COC_CONFORMANCE_TARGET=rust-front where Chromium and
  * openssl are installed. Containers and CI runners usually cannot run
  * Chromium's sandbox, so a wrapper script turns it off; the product never does.
  */
@@ -140,11 +138,10 @@ interface Server {
     close(): Promise<void>;
 }
 
-async function start(owner: 'node' | 'server', browser: string): Promise<Server> {
+async function start(browser: string): Promise<Server> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-browser-'));
     const portFile = path.join(dir, 'port');
     const front: RustFront = await startRustFront('127.0.0.1', {
-        COC_STORE_OWNER_SERVER_BROWSER: owner,
         COC_BROWSER_PATH: browser,
         COC_BROWSER_CONTROL: portFile,
         NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'browser-control.mjs')).href}`,
@@ -204,7 +201,7 @@ function normalized(value: unknown): unknown {
 
 describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped: ${why}]` : ''}`, () => {
     const SECRET = '0123456789abcdef0123456789abcdef';
-    let servers: Server[];
+    let server: Server;
     let dir: string;
     let base: string;
     const sites: (http.Server | https.Server)[] = [];
@@ -228,23 +225,29 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-chromium-'));
         const browser = path.join(dir, 'chromium');
         fs.writeFileSync(browser, `#!/bin/sh\necho $$ > "$COC_BROWSER_CONTROL.pid"\nexec '${executable}' --no-sandbox --no-proxy-server --ignore-certificate-errors '--host-resolver-rules=MAP *.test 127.0.0.1:${site}' "$@"\n`, { mode: 0o755 });
-        servers = await Promise.all([start('node', browser), start('server', browser)]);
+        server = await start(browser);
     }, 180_000);
     afterAll(async () => {
-        await Promise.all((servers ?? []).map(server => server.close()));
+        await server?.close();
         for (const site of sites) { site.closeAllConnections(); site.close(); }
         fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    /** Runs a scenario on both servers; what it returns must be the same. */
-    async function both(scenario: (server: Server) => Promise<unknown>): Promise<any> {
-        const [node, rust] = await Promise.all(servers.map(async server => normalized(await scenario(server))));
-        expect(rust).toEqual(node);
-        return rust;
+    /** What a snapshot keeps: elements by role and name, the start of a long text or list, and no reference numbers. */
+    const brief = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (key, field) => {
+        if (['ref', 'document', 'frame', 'nextOffset'].includes(key)) {return undefined;}
+        if (Array.isArray(field) && field[0]?.role) {return [`${field.length} elements`, ...field.slice(0, 10).map((element: Message) => `${element.role} ${element.name}`)];}
+        return typeof field === 'string' && field.length > 300 ? `${field.slice(0, 300)}... ${field.length} characters` : field;
+    }).replaceAll(`:${new URL(base).port}`, ':PORT'));
+    /** Runs a scenario; what it returns must match the snapshot. */
+    async function logged(scenario: () => Promise<unknown>): Promise<any> {
+        const seen = normalized(await scenario());
+        expect(brief(seen)).toMatchSnapshot();
+        return seen;
     }
 
     it('turns viewers away while the browser is off, and refuses unknown chats', async () => {
-        const closed = await both(async server => {
+        const closed = await logged(async () => {
             const viewer = server.view('viewer');
             await expect.poll(() => viewer.closed).toBeDefined();
             const refused = await server.run({ action: 'tabs' });
@@ -268,7 +271,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 120_000);
 
     it('runs an agent\'s commands', async () => {
-        const results = await both(async server => {
+        const results = await logged(async () => {
             const out: Message[] = [];
             let tab: string | undefined;
             const run = async (command: BrowserCommand, options = {}) => {
@@ -351,7 +354,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 180_000);
 
     it('works in frames, also of another site, and reads long pages in parts', async () => {
-        const results = await both(async server => {
+        const results = await logged(async () => {
             const out: Message[] = [];
             const opened = await server.run({ action: 'open', url: `${base}/frames` }, { chat: 'other' });
             const { tab } = opened.value;
@@ -386,7 +389,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 180_000);
 
     it('shows and drives a page', async () => {
-        const seen = await both(async server => {
+        const seen = await logged(async () => {
             const out: unknown[] = [];
             const viewer = server.view('viewer');
             await viewer.shows([]);
@@ -394,7 +397,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
             out.push(await viewer.shows(['Form']));
             viewer.send({ type: 'watch', seq: 263, tab: 'v', width: 400, height: 300, scale: 2 });
             await expect.poll(() => viewer.frames.map(frame => frame.size), { timeout: 20_000 }).toContain('800x600');
-            // Chromium may send a frame between the old size and the new one first, which both servers pass on.
+            // Chromium may send a frame between the old size and the new one first, which is passed on.
             out.push([...new Set(viewer.frames.map(frame => `${frame.seq} ${frame.size}`))].slice(-2));
             viewer.mouse('v', 50, 20);
             await viewer.shows(['Clicked']);
@@ -437,7 +440,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 180_000);
 
     it('takes comments and shows pins', async () => {
-        const got = await both(async server => {
+        const got = await logged(async () => {
             const viewer = server.view('comments');
             await viewer.shows([]);
             viewer.send({ type: 'open', tab: 'v', url: `${base}/tall` });
@@ -490,7 +493,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 180_000);
 
     it('shares pages with the agent', async () => {
-        await both(async server => {
+        await logged(async () => {
             const [viewer, other] = [server.view('both'), server.view('other')];
             await viewer.shows([]);
             const { value: { tab } } = await server.run({ action: 'open', url: `${base}/form` }, { chat: 'both' });
@@ -509,7 +512,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
 
     it('keeps a shared sign-in to the viewer that shared it', async () => {
         const cookie = (name: string, extra: Message = {}) => ({ name, value: 'yes', domain: 'example.test', path: '/', secure: true, httpOnly: true, sameSite: 'Lax', ...extra });
-        const got = await both(async server => {
+        const got = await logged(async () => {
             const out: unknown[] = [];
             const [viewer, stranger] = [server.view('shared'), server.view('shared')];
             await Promise.all([viewer.shows([]), stranger.shows([])]);
@@ -555,7 +558,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 180_000);
 
     it('starts a new browser after a crash', async () => {
-        const crashed = await both(async server => {
+        const crashed = await logged(async () => {
             const viewer = server.view('viewer');
             const { value: { tab } } = await server.run({ action: 'open', url: `${base}/second` }, { chat: 'viewer' });
             await viewer.shows(['Second', 'Second']);
@@ -572,7 +575,7 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 120_000);
 
     it('disconnects viewers and ends the browser when it is turned off', async () => {
-        const closed = await both(async server => {
+        const closed = await logged(async () => {
             const viewer = server.view('viewer');
             await viewer.shows(['Second']);
             await server.configure({ 'browserControl.serverBrowserEnabled': false });
@@ -588,8 +591,6 @@ describe.skipIf(why !== undefined)(`Rust front server browser${why ? ` [skipped:
     }, 120_000);
 
     it('runs a chat\'s app and shows it to its viewers and its agent', async () => {
-        const [node, server] = servers;
-        await expect(node.app({ action: 'start', command: 'x' })).resolves.toEqual({ error: expect.stringContaining('COC_STORE_OWNER_SERVER_BROWSER=server') });
         await expect(server.app({ action: 'start', command: 'x' })).resolves.toEqual({ error: expect.stringContaining('turned off') });
         await server.configure({ 'browserControl.appPreviewEnabled': true });
         const says = (viewer: Viewer) => viewer.got.filter(message => message.type === 'app');

@@ -1,14 +1,15 @@
 /**
- * The canvas extensions when `coc-server` runs them
- * (`COC_STORE_OWNER_CANVAS_EXTENSIONS=server`, `rust/server/src/canvas_extensions.rs`
- * in coc-native): what the {@link CanvasExtensionHostRegistry} and the instance
- * service do here is done there. This side passes on what happens to chats and
- * workspaces, and answers what an extension asks about its conversation.
+ * The canvas extensions, which `coc-server` runs
+ * (`rust/server/src/canvas_extensions.rs` in coc-native). This side passes on
+ * what happens to chats and workspaces, and answers what an extension asks
+ * about its conversation.
  */
+import { createRequire } from 'module';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 import {
     answerCanvasExtensionCall, followConversation, internalChannel, llmToolDefinition,
-    type ExtensionCommandDeclaration, type ExtensionToolDeclaration, type InternalChannelClient,
+    type CanvasExtensionRuntime as ExtensionSdk, type ExtensionCommandDeclaration, type ExtensionToolDeclaration, type InternalChannelClient,
 } from '@plusplusoneplusplus/coc-native';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -16,13 +17,26 @@ import { defineTool, servedByCocServer, type Tool } from '../../agents/types';
 import type { CanvasStore } from '../canvas/canvas-store';
 import type { CanvasUpdateNotifier } from '../canvas/canvas-update-notifier';
 import type { FrontRegistration, FrontStream } from '../front-events';
-import { canvasExtensionSdk } from './extension-host';
-import { generatedSourceContext } from './generated-packages';
+import { generatedSourceContext } from './generated-source';
 import { assertCanvasConversation, canvasExtensionCallbacks, type CanvasExtensionCallbackDeps, type CanvasExtensionOwner } from './host-callbacks';
 
 /** Stopping extensions waits for their processes. */
 const STOP_TIMEOUT_MS = 120_000;
 const TOOLS = ['extension_canvas', 'list_canvas_capabilities', 'manage_canvas', 'invoke_canvas_action'] as const;
+
+const bundledRequire = createRequire(__filename);
+
+/** This internal module is read from the exact installed SDK, keeping its pin authoritative. */
+function sdkProtocolVersion(): number {
+    const sdkDirectory = path.dirname(bundledRequire.resolve('@github/copilot-sdk'));
+    return bundledRequire(path.join(sdkDirectory, 'sdkProtocolVersion.js')).getSdkProtocolVersion();
+}
+
+/** Runs extensions with CoC's copy of the Copilot SDK. */
+export const canvasExtensionSdk = (): ExtensionSdk => ({
+    sdkResolverUrl: pathToFileURL(path.join(__dirname, 'coc-sdk-resolver.mjs')).href,
+    protocolVersion: sdkProtocolVersion(),
+});
 
 export interface FrontCanvasExtensionDeps extends CanvasExtensionCallbackDeps {
     config: () => Pick<CLIConfig, 'canvasExtensions'>;
@@ -30,6 +44,11 @@ export interface FrontCanvasExtensionDeps extends CanvasExtensionCallbackDeps {
     store: ProcessStore;
     canvasStore: CanvasStore;
     notifier: CanvasUpdateNotifier;
+}
+
+/** What services and turns need of the extensions. */
+export interface CanvasExtensionRuntime extends Pick<FrontCanvasExtensionDeps, 'config' | 'canvasStore' | 'notifier'> {
+    hosts: FrontCanvasExtensions;
 }
 
 /** What an opened canvas is to the services. */
@@ -103,14 +122,14 @@ export class FrontCanvasExtensions {
         return removed;
     }
 
-    /** No extension starts until the answer is called. */
-    async prepareDataWipe(): Promise<() => void> {
+    /** No extension starts until the answer is called and has settled. */
+    async prepareDataWipe(): Promise<() => Promise<void>> {
         await this.call('prepare-wipe', null);
         let released = false;
-        return () => {
+        return async () => {
             if (released) {return;}
             released = true;
-            void this.call('wiped', null).catch(error => this.deps.log(`Canvas extensions stay off after the wipe: ${error}`));
+            await this.call('wiped', null).catch(error => this.deps.log(`Canvas extensions stay off after the wipe: ${error}`));
         };
     }
 
@@ -144,8 +163,9 @@ export class FrontCanvasExtensions {
         return servedByCocServer(tool, { context: () => ({ ...owner, canvasExtension: extensionKey }), host: () => ({}) });
     }
 
-    /** The agent's canvas tools. */
+    /** The agent's canvas tools; none while extensions are off. */
     tools({ workspaceId, processId }: CanvasExtensionOwner): Tool<unknown>[] {
+        if (!this.enabled()) {return [];}
         return TOOLS.map(name => servedByCocServer(defineTool(name, {
             ...llmToolDefinition(name),
             handler: (args, invocation) =>

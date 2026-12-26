@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Menu, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, session, shell, webContents } = require('electron');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const fs = require('node:fs');
@@ -182,12 +182,34 @@ app.whenReady().then(async () => {
             if (dprExcludesZoom && !width) return null;
             const scale = report => dprExcludesZoom ? width / report.viewportWidth : report.pixelRatio / baseline;
             reports.delete(key);
-            return scale(await waitFor(() => {
-                command(key, 'report');
-                const report = reports.get(key);
-                return report && (expected === undefined || Math.abs(scale(report) - expected) < 0.005) ? report : null;
-            }, key + ' zoom report'));
+            try {
+                return scale(await waitFor(() => {
+                    command(key, 'report');
+                    const report = reports.get(key);
+                    return report && (expected === undefined || Math.abs(scale(report) - expected) < 0.005) ? report : null;
+                }, key + ' zoom report'));
+            } catch (error) {
+                // Whether Electron itself holds the page at another zoom, or the page did not take it.
+                const pages = engine === 'electron' ? webContents.getAllWebContents()
+                    .filter(page => !page.isDestroyed() && page.getURL().includes('tab='))
+                    .map(page => ({ url: page.getURL(), zoomFactor: page.getZoomFactor() })) : [];
+                error.message += `; expected=${expected}; zoomEvents=${JSON.stringify(zoomEvents)}; electronZoom=${JSON.stringify(pages)}`;
+                throw error;
+            }
         };
+        // When each page navigated and was ready, and the zoom Electron held then.
+        const zoomEvents = [];
+        if (engine === 'electron') {
+            const watch = page => {
+                for (const name of ['did-navigate', 'dom-ready', 'did-finish-load']) {
+                    page.on(name, () => {
+                        if (!page.isDestroyed()) zoomEvents.push([Date.now() % 100000, name, page.getURL(), page.getZoomFactor()]);
+                    });
+                }
+            };
+            webContents.getAllWebContents().forEach(watch);
+            app.on('web-contents-created', (_, page) => watch(page));
+        }
         const baseline = await ratio('main');
         const other = await makeWindow();
         await call(other, 'open', 'other', base + '/?tab=other', 'remote-workspace');

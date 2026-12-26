@@ -349,8 +349,8 @@ async fn a_chats_own_automations_are_answered_here_with_their_timers() {
     cron::insert_wakeup(&database, &wakeup("usage-retry_1")).unwrap();
     trigger::insert(&database, &watch("t1")).unwrap();
     let stores = Stores {
-        chat_timers: Some(ChatTimers::new(chats.clone(), None)),
-        pr_watches: Some(PrWatches::new(chats.clone(), None)),
+        chat_timers: Some(ChatTimers::new(chats.clone(), common::delivery(&chats))),
+        pr_watches: Some(PrWatches::new(chats.clone(), common::delivery(&chats))),
         chats: Some(chats),
         ..Stores::default()
     };
@@ -439,8 +439,8 @@ async fn timers_answering(on: NodeAnswer) -> (Front, tempfile::TempDir) {
     cron::insert_cron(&database, &cron("c1")).unwrap();
     trigger::insert(&database, &watch("t1")).unwrap();
     let stores = Stores {
-        chat_timers: Some(ChatTimers::new(chats.clone(), None)),
-        pr_watches: Some(PrWatches::new(chats.clone(), None)),
+        chat_timers: Some(ChatTimers::new(chats.clone(), common::delivery(&chats))),
+        pr_watches: Some(PrWatches::new(chats.clone(), common::delivery(&chats))),
         chats: Some(chats),
         ..Stores::default()
     };
@@ -514,8 +514,8 @@ async fn only_the_chat_that_owns_a_pull_request_can_watch_it() {
     chat(&database, "bystander", "ws", None);
     chat(&database, "guest", "sandbox-s1", None);
     let stores = Stores {
-        chat_timers: Some(ChatTimers::new(chats.clone(), None)),
-        pr_watches: Some(PrWatches::new(chats.clone(), None)),
+        chat_timers: Some(ChatTimers::new(chats.clone(), common::delivery(&chats))),
+        pr_watches: Some(PrWatches::new(chats.clone(), common::delivery(&chats))),
         chats: Some(chats),
         ..Stores::default()
     };

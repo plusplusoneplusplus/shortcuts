@@ -7,31 +7,15 @@
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { triggerStaleRepairCheck } from '@plusplusoneplusplus/coc-native';
-import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import { needsRustServer } from '../shared/needs-rust-server';
 import type { TriggerStore } from './trigger-store';
-import type { Trigger, TriggerAction, TriggerChangeEvent } from './trigger-types';
-
-/**
- * Delivers a trigger's action. The default implementation enqueues a follow-up
- * via the `TaskQueueManager`; completion is reported back asynchronously
- * through {@link TriggerWatches.onActionComplete}.
- */
-export interface ActionExecutor {
-    execute(trigger: Trigger, action: TriggerAction, prompt: string, prAutoFix?: PrAutoFixSource): Promise<void>;
-}
+import type { Trigger, TriggerChangeEvent } from './trigger-types';
 
 export type TriggerEventEmit = (event: TriggerChangeEvent) => void;
 
 export interface TriggerWatchesDeps {
     store: TriggerStore;
-    actionExecutor: ActionExecutor;
     emit?: TriggerEventEmit;
-    /**
-     * Post a display-only note in the trigger's owner chat, once per receipt.
-     * Resolves true when delivered, false when deferred (chat busy).
-     */
-    notify?: (trigger: Trigger, receiptId: string, text: string) => Promise<boolean>;
     /**
      * Read a ci-failure trigger's PR state and head now. Lets a fix request that
      * waited (buffered behind a running turn) be dropped when it no longer

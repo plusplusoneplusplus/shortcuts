@@ -1472,11 +1472,10 @@ describe.skipIf(why).each([
 });
 
 describe.skipIf(why !== undefined).each([
-    ['Node', 'node', {}],
-    ['coc-server', 'node', { COC_STORE_OWNER_RUNNING_WORK: 'server' }],
-    ['coc-server, which runs the turns too,', 'server', { COC_STORE_OWNER_RUNNING_WORK: 'server' }],
-] as ['Node' | 'coc-server', 'node' | 'server', Record<string, string>][])(`work nobody waits for, looked after by %s${why ? ` [skipped: ${why}]` : ''}`, (_, owner, env) => {
-    const host = new Host(owner, env);
+    ['Node', 'node'],
+    ['coc-server', 'server'],
+] as const)(`work nobody waits for after a turn of %s${why ? ` [skipped: ${why}]` : ''}`, (_, owner) => {
+    const host = new Host(owner);
     beforeAll(() => host.start(), 60_000);
     afterAll(() => host.close());
 
@@ -1519,7 +1518,7 @@ describe.skipIf(why !== undefined).each([
 });
 
 describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages coc-server sends itself, turns by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
-    const host = new Host(owner, { COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' });
+    const host = new Host(owner);
 
     beforeAll(() => host.start(), 180_000);
     afterAll(() => host.close());
@@ -1598,36 +1597,31 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
 });
 
 describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages a person sends, turns by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
-    const [node, server] = (['node', 'server'] as const).map(delivery =>
-        new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: delivery }));
+    const server = new Host(owner, { COC_SERVICE_OWNER_CHAT_SERVICE: 'server' });
 
-    beforeAll(async () => { await Promise.all([node.start(), server.start()]); }, 180_000);
-    afterAll(async () => { await Promise.all([node.close(), server.close()]); });
+    beforeAll(() => server.start(), 180_000);
+    afterAll(() => server.close());
 
-    it('start the next turn the same from coc-server and from Node', async () => {
-        const play = async (host: Host) => {
-            const id = await host.create('hello');
-            await host.settled(id, 'completed', 2);
-            const chats = host.client(ChatService);
-            const text = { name: 'notes.txt', mimeType: 'text/plain', data: new TextEncoder().encode('what the file says') };
-            const { message, delivery } = await chats.sendMessage({
-                chatId: id, workspaceId: REPO, text: 'and now?', mode: ChatMode.ASK, attachments: [text], options: { chatStyle: 'terse' },
-            });
-            await host.settled(id, 'completed', 4);
-            const refused = await chats.sendMessage({ chatId: id, workspaceId: REPO, text: 'x', mode: ChatMode.AUTOPILOT, options: { modeBoundary: 'yes', chatStyle: 'odd' } })
-                .then(() => undefined, (error: unknown) => String(error));
-            // Only coc-server's messages have a receipt.
-            const stored = host.plain(host.stored(id)) as Record<string, unknown>[];
-            return host.plain({
-                message: { id: message!.id, role: message!.role }, delivery, refused,
-                stored: stored.map(row => ({ ...row, relay_request_id: undefined })),
-                told: host.sent().filter(({ method }) => method === 'session.send'),
-            });
-        };
-        const [fromNode, fromServer] = await Promise.all([play(node), play(server)]);
-        expect(fromServer).toEqual(fromNode);
-        expect(fromServer.message.id).toBe('t2');
-        expect(JSON.stringify(fromServer.told.at(-1))).toContain('what the file says');
+    it('start the next turn', async () => {
+        const id = await server.create('hello');
+        await server.settled(id, 'completed', 2);
+        const chats = server.client(ChatService);
+        const text = { name: 'notes.txt', mimeType: 'text/plain', data: new TextEncoder().encode('what the file says') };
+        const { message, delivery } = await chats.sendMessage({
+            chatId: id, workspaceId: REPO, text: 'and now?', mode: ChatMode.ASK, attachments: [text], options: { chatStyle: 'terse' },
+        });
+        await server.settled(id, 'completed', 4);
+        await expect(chats.sendMessage({ chatId: id, workspaceId: REPO, text: 'x', mode: ChatMode.AUTOPILOT, options: { modeBoundary: 'yes', chatStyle: 'odd' } }))
+            .rejects.toThrow('chatStyle');
+        const told = server.sent().filter(({ method }) => method === 'session.send');
+        expect(delivery).toMatchObject({ processId: id, turnIndex: 2, delivery: 'queued' });
+        expect(message!.attachments).toMatchObject([{ name: 'notes.txt', mimeType: 'text/plain', sizeBytes: 18n }]);
+        expect(server.turns(id).map(({ role, mode }) => [role, mode])).toEqual([['user', 'autopilot'], ['assistant', null], ['user', 'ask'], ['assistant', null]]);
+        expect(JSON.parse(String(server.chat(id).metadata))).toMatchObject({ mode: 'ask', previousMode: 'autopilot', chatStyle: 'terse' });
+        expect(told).toHaveLength(2);
+        expect(JSON.stringify(told[1])).toContain('Selected style: Terse.');
+        expect(message!.id).toBe('t2');
+        expect(JSON.stringify(told.at(-1))).toContain('what the file says');
     }, 60_000);
 
     it('get their turns in the order they were sent', async () => {
@@ -1667,12 +1661,12 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages a
 
 describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
     /**
-     * A chat whose pull request fails, watched by coc-server; `sender` sends it the fix.
+     * A chat whose pull request fails, watched by coc-server.
      * `kills`: after how many ms each run is cut off, or by which query once it finds a row.
      */
-    async function fixed(sender: 'node' | 'server', kills: readonly (number | string)[]) {
+    async function fixed(kills: readonly (number | string)[]) {
         const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
-        const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender, COC_TEST_GITHUB_API: github.url });
+        const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_TEST_GITHUB_API: github.url });
         try {
             await host.start();
             const id = await host.create('hello');
@@ -1724,9 +1718,10 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
         }
     }
 
-    it('come the same from coc-server and from Node', async () => {
-        const [node, server] = await Promise.all([fixed('node', []), fixed('server', [])]);
-        expect(server).toEqual(node);
+    it('come once, ahead of other work, and are followed to their end', async () => {
+        const server = await fixed([]);
+        expect(server.inFlight).toBe(0);
+        expect(server.event).toMatchObject({ repairStatus: expect.stringContaining('Repair completed') });
         expect(server.said).toHaveLength(2);
         expect(server.said[1]).toMatchObject({ content: expect.stringContaining('CI for PR #4 is failing'), source: { source: 'trigger', triggerId: 'watch' } });
         expect(server.tasks).toEqual([{ priority: 'high', status: 'completed' }]);
@@ -1737,7 +1732,7 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
         // The watch looks again only in an hour.
         { cutOff: 'when the servers are killed before the chat has it', kills: [`SELECT 1 FROM triggers WHERE event LIKE '%"state":"pending"%'`] },
     ])('come once $cutOff', async ({ kills }) => {
-        const { said } = await fixed('server', kills);
+        const { said } = await fixed(kills);
         expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
     }, 180_000);
 });
@@ -1753,8 +1748,6 @@ describe.skipIf(why !== undefined)(`what follows a turn${why ? ` [skipped: ${why
         hosts = ['node', 'server'].map(owner => new Host('server', {
             COC_STORE_OWNER_TURN_AFTER: owner,
             COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
-            COC_STORE_OWNER_CHAT_DELIVERY: 'server',
-            COC_STORE_OWNER_CHAT_TIMERS: 'server',
             COC_STORE_OWNER_PR_WATCHES: 'server',
             COC_TEST_GITHUB_API: github.url,
         }));
@@ -1881,9 +1874,9 @@ describe.skipIf(why !== undefined)(`what follows a turn${why ? ` [skipped: ${why
 describe.skipIf(why !== undefined)(`results of project threads${why ? ` [skipped: ${why}]` : ''}`, () => {
     const FAR = '22222222-2222-4222-8222-222222222222';
 
-    /** Two chats whose threads ended while nothing ran; `sender` puts the results into them. */
-    async function told(sender: 'node' | 'server', kills: readonly number[]) {
-        const host = new Host('server', { COC_STORE_OWNER_CHAT_DELIVERY: sender });
+    /** Two chats whose threads ended while nothing ran. */
+    async function told(kills: readonly number[] = []) {
+        const host = new Host('server');
         try {
             await host.start();
             const chats = [await host.create('first'), await host.create('second')];
@@ -1935,31 +1928,29 @@ describe.skipIf(why !== undefined)(`results of project threads${why ? ` [skipped
         }
     }
 
-    it('come the same from coc-server and from Node', async () => {
-        const [node, server] = await Promise.all([told('node', []), told('server', [])]);
-        expect(server).toEqual(node);
-        const [first, second] = server;
+    it('come as one message, or as a notice when a run was stopped', async () => {
+        const [first, second] = await told();
         expect(first).toHaveLength(1);
         expect(first[0].content).toMatch(/broken says[^]*fine says/);
         expect(second).toEqual([{ role: 'assistant', receipt: 'RECEIPT-notice', content: expect.stringContaining('stopped') }]);
     }, 180_000);
 
     it('come once however often the servers are killed', async () => {
-        const [first, second] = await told('server', [0, 0, 30, 100]);
+        const [first, second] = await told([0, 0, 30, 100]);
         expect(first.map(({ content }) => ['fine says', 'broken says'].filter(text => content.includes(text)))).toEqual([['fine says', 'broken says']]);
         expect(second).toHaveLength(1);
     }, 240_000);
 });
 
 describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** A host whose turns, and the messages of their agents, are `sender`'s. */
-    const hostOf = (sender: 'node' | 'server') => new Host(sender, { COC_STORE_OWNER_AGENT_TOOLS: sender, COC_STORE_OWNER_CHAT_DELIVERY: sender });
+    /** A host whose turns, and the tools of their agents, are `sender`'s. */
+    const hostOf = (sender: 'node' | 'server') => new Host(sender, { COC_STORE_OWNER_AGENT_TOOLS: sender });
     /** The messages in a chat that it got from others, with who sent them. */
     const got = (host: Host, id: string) => host.turns(id).filter(turn => turn.role === 'user' && turn.turn_index !== 0)
         .map(turn => ({ content: String(turn.content), from: JSON.parse(String(turn.turn_source ?? 'null')) as unknown }))
         .filter(({ content }) => !content.startsWith('Continue where you left off'));
 
-    it('arrive the same from coc-server and from Node', async () => {
+    it('arrive the same from turns in coc-server and in Node', async () => {
         const play = async (sender: 'node' | 'server') => {
             const host = hostOf(sender);
             try {
@@ -2068,9 +2059,9 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
     });
     const settings = 'dreams:\n  enabled: true\n  minIdleMs: 1\n';
     const hosts = [
-        ...(['node', 'server'] as const).map(owner => new Host(owner, { COC_STORE_OWNER_DREAMS: owner, FAKE_COPILOT_SAYS: FOUND }, settings)),
+        new Host('server', { FAKE_COPILOT_SAYS: FOUND }, settings),
         // No Node server: coc-server says when a dream is due, queues it and runs it.
-        new Host('server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1', COC_STORE_OWNER_DREAMS: 'server', FAKE_COPILOT_SAYS: FOUND }, settings),
+        new Host('server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1', FAKE_COPILOT_SAYS: FOUND }, settings),
     ];
 
     beforeAll(async () => {
@@ -2105,9 +2096,9 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
     const plain = <T>(host: Host, value: T): T => host.plain(JSON.parse(JSON.stringify(value)
         .replace(/dream-(run|card)-\d+-[a-z0-9]+(-[0-9a-f]{8})?/g, '<$1>')) as T);
 
-    /** Wait for the dream that `start` starts on both servers, and compare all it left. */
+    /** Wait for the dream that `start` starts on both hosts, and compare all it left. */
     async function dreams(start: (host: Host) => Promise<unknown>, status: string): Promise<{ chats: Record<string, unknown>[][]; documents: string[] }> {
-        const [node, ...others] = await Promise.all(hosts.map(async host => {
+        const [first, other] = await Promise.all(hosts.map(async host => {
             const known = new Set(host.chats());
             const asked = host.sent().length;
             await start(host);
@@ -2127,14 +2118,12 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
                 sent: host.sent().slice(asked).filter(({ method }) => /^session\.(create|send)$/.test(method ?? '')),
             });
         }));
-        for (const other of others) {
-            expect(other.chats).toEqual(node.chats);
-            expect(other.documents).toEqual(node.documents);
-            expect(other.groups).toEqual(node.groups);
-            expect(other.members).toEqual(node.members);
-            expect(other.sent).toEqual(node.sent);
-        }
-        return node;
+        expect(other.chats).toEqual(first.chats);
+        expect(other.documents).toEqual(first.documents);
+        expect(other.groups).toEqual(first.groups);
+        expect(other.members).toEqual(first.members);
+        expect(other.sent).toEqual(first.sent);
+        return first;
     }
 
     const run = (provider: string) => (host: Host) => host.client(ChatService).createChat({ task: {

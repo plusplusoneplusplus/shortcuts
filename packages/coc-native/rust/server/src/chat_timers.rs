@@ -1,7 +1,4 @@
-//! The timers of chats, when this front owns them
-//! (`COC_STORE_OWNER_CHAT_TIMERS=server`): repeating messages (crons) and
-//! one-shot wake-ups. For `node` they are coc's `server/cron/cron-executor.ts`
-//! and `wakeup-executor.ts`.
+//! The timers of chats: repeating messages (crons) and one-shot wake-ups.
 //!
 //! Both processes write the rows (`store::cron`): each adds, pauses, resumes
 //! and cancels them for the requests it answers, and Node then says which one
@@ -10,14 +7,10 @@
 //! that comes late or twice is harmless.
 //!
 //! This process decides what a due timer does, and Node tells the open pages
-//! (the `chat-timer-changed` event). Who sends the message is who owns that:
-//!
-//! - [`ChatDelivery`]: this process, once for each time a timer is due, also
-//!   when it or Node went away in between. A cron's receipt names the time it
-//!   was due, which its row keeps until the turn has ended.
-//! - else Node (the `cron-fire` and `wakeup-fire` queries), which says when a
-//!   cron's turn ended (`chat_timers/cron_done`). A wake-up whose turn a restart
-//!   cuts off is sent again.
+//! (the `chat-timer-changed` event). [`ChatDelivery`] sends the message, once
+//! for each time a timer is due, also when this process or Node went away in
+//! between. A cron's receipt names the time it was due, which its row keeps
+//! until the turn has ended.
 //!
 //! The clocks start once Node is healthy ([`ChatTimers::start`]) and stop when
 //! it closes (`chat_timers/stop`).
@@ -49,7 +42,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::{ChatDelivery, Message, Outcome};
 use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
-use crate::rpc::{self, RpcError, Upstream};
+use crate::rpc::{self, Upstream};
 use crate::services::pull_request_cache::now_ms;
 use crate::startup_retry;
 use crate::timer_lane::{Handover, Lane, Place};
@@ -70,7 +63,7 @@ pub struct ChatTimers(Arc<Shared>);
 struct Shared {
     chats: ChatDatabase,
     /// Sends the messages; Node does when `None`.
-    delivery: Option<ChatDelivery>,
+    delivery: ChatDelivery,
     /// Set once Node is healthy and has chat timers on; no clock runs before.
     node: OnceLock<Upstream>,
     /// Whether chat timers are on: `None` until Node said.
@@ -110,13 +103,6 @@ enum Tick {
     Send(Box<CronRecord>),
 }
 
-/// Node's answer to `wakeup-fire`, once the turn has ended.
-#[derive(Deserialize)]
-struct Fired {
-    /// Why the turn failed.
-    error: Option<String>,
-}
-
 /// What a person does with a cron.
 #[derive(Clone, Copy, Debug)]
 pub enum CronChange {
@@ -134,7 +120,7 @@ fn moving(database: &Database, process_id: &str) -> Result<bool, Error> {
 }
 
 impl ChatTimers {
-    pub fn new(chats: ChatDatabase, delivery: Option<ChatDelivery>) -> Self {
+    pub fn new(chats: ChatDatabase, delivery: ChatDelivery) -> Self {
         Self(Arc::new(Shared {
             chats,
             delivery,
@@ -156,19 +142,6 @@ impl ChatTimers {
             async move {
                 let timer = argument::<Timer>(body)?;
                 timers.changed(timer).await.map(|()| Value::Null).map_err(failed)
-            }
-        });
-        let timers = self.clone();
-        registry.register(store, "cron_done", move |body| {
-            let timers = timers.clone();
-            async move {
-                #[derive(Deserialize)]
-                struct Done {
-                    id: String,
-                    success: bool,
-                }
-                let Done { id, success } = argument(body)?;
-                timers.turn_done(id, success).await.map(|()| Value::Null).map_err(failed)
             }
         });
         let timers = self.clone();
@@ -501,44 +474,32 @@ impl ChatTimers {
             }
         };
         *self.state().ticks.entry(cron.process_id.clone()).or_default() += 1.0;
-        if let Some(delivery) = &self.0.delivery {
-            let what = filled(Some(&cron.description)).map(str::to_owned);
-            let what = what.unwrap_or_else(|| start_of(&cron.prompt, NAME_LENGTH));
-            let message = Message {
-                chat: &cron.process_id,
-                note: Note {
-                    receipt: &cron_receipt(&cron),
-                    text: &cron.prompt,
-                    model: filled(cron.model.as_deref()),
-                    source: source("cron", "cronId", &id),
-                    kind: Kind::Timer,
-                },
-                name: Some(&format!("[Cron] {what}")),
-            };
-            let sent = delivery.send_then(node, &message, || handover.done()).await;
-            let done = match sent {
-                // Someone who takes the message back is not a failure.
-                Ok(outcome) => {
-                    let good = matches!(outcome, Outcome::Completed | Outcome::Removed);
-                    self.cron_done(id.clone(), good).await
-                }
-                Err(error) => Err(error),
-            };
-            if let Err(error) = done {
-                eprintln!("[coc-server] cron {id} could not send its message: {error}");
-                self.state().ticking.remove(&cron.process_id);
-                self.arm(Timer::Cron(id), now_ms() + TRY_AGAIN_MS);
+        let what = filled(Some(&cron.description)).map(str::to_owned);
+        let what = what.unwrap_or_else(|| start_of(&cron.prompt, NAME_LENGTH));
+        let message = Message {
+            chat: &cron.process_id,
+            note: Note {
+                receipt: &cron_receipt(&cron),
+                text: &cron.prompt,
+                model: filled(cron.model.as_deref()),
+                source: source("cron", "cronId", &id),
+                kind: Kind::Timer,
+            },
+            name: Some(&format!("[Cron] {what}")),
+        };
+        let sent = self.0.delivery.send_then(node, &message, || handover.done()).await;
+        let done = match sent {
+            // Someone who takes the message back is not a failure.
+            Ok(outcome) => {
+                let good = matches!(outcome, Outcome::Completed | Outcome::Removed);
+                self.cron_done(id.clone(), good).await
             }
-            return;
-        }
-        let fired = rpc::slow_query(node, "cron-fire", &json!({ "id": id })).await;
-        drop(handover);
-        if let Err(error) = fired {
+            Err(error) => Err(error),
+        };
+        if let Err(error) = done {
             eprintln!("[coc-server] cron {id} could not send its message: {error}");
-            if let Err(error) = self.cron_done(id.clone(), false).await {
-                eprintln!("[coc-server] cron {id} could not record that: {error}");
-                self.arm(Timer::Cron(id), now_ms() + TRY_AGAIN_MS);
-            }
+            self.state().ticking.remove(&cron.process_id);
+            self.arm(Timer::Cron(id), now_ms() + TRY_AGAIN_MS);
         }
     }
 
@@ -582,16 +543,6 @@ impl ChatTimers {
         };
         cron::update_cron(database, &cron)?;
         Ok(tick)
-    }
-
-    /// What Node's `cron_done` says: the turn of a cron's message ended
-    /// ([`crate::turn_after`] says so for a turn that ran here).
-    pub(crate) async fn turn_done(&self, id: String, success: bool) -> Result<(), String> {
-        if self.0.delivery.is_some() {
-            // The message is followed here.
-            return Ok(());
-        }
-        self.cron_done(id, success).await
     }
 
     /// The turn of a cron's message ended.
@@ -684,39 +635,22 @@ impl ChatTimers {
             Some(None) => return Ok(Some("wakeup-cancelled")),
             Some(Some(wakeup)) => wakeup,
         };
-        let failure = if let Some(delivery) = &self.0.delivery {
-            let text = match note.as_deref().filter(|note| !note.is_empty()) {
-                Some(note) => format!("{note}\n\n{}", wakeup.prompt),
-                None => wakeup.prompt.clone(),
-            };
-            let message = Message {
-                chat: &wakeup.process_id,
-                note: Note {
-                    receipt: &format!("wakeup:{id}"),
-                    text: &text,
-                    model: filled(wakeup.model.as_deref()),
-                    source: source("wakeup", "wakeupId", id),
-                    kind: Kind::Timer,
-                },
-                name: None,
-            };
-            delivery.send_then(node, &message, handed_over).await?.failure()
-        } else {
-            let body = json!({ "id": id, "note": note });
-            match rpc::query_and_wait(node, "wakeup-fire", &body).await {
-                Ok(answer) => match serde_json::from_value::<Fired>(answer) {
-                    Ok(fired) => fired.error,
-                    Err(error) => Some(format!("undecodable response: {error}")),
-                },
-                Err(RpcError::Transport(error)) => {
-                    eprintln!(
-                        "[coc-server] lost the Node server during the turn of wake-up {id}: {error}"
-                    );
-                    return Ok(None);
-                }
-                Err(error) => Some(error.to_string()),
-            }
+        let text = match note.as_deref().filter(|note| !note.is_empty()) {
+            Some(note) => format!("{note}\n\n{}", wakeup.prompt),
+            None => wakeup.prompt.clone(),
         };
+        let message = Message {
+            chat: &wakeup.process_id,
+            note: Note {
+                receipt: &format!("wakeup:{id}"),
+                text: &text,
+                model: filled(wakeup.model.as_deref()),
+                source: source("wakeup", "wakeupId", id),
+                kind: Kind::Timer,
+            },
+            name: None,
+        };
+        let failure = self.0.delivery.send_then(node, &message, handed_over).await?.failure();
         let wakeup_id = id.to_owned();
         let recorded = self.0.chats.transaction(move |database| {
             let now = iso(now_ms())?;

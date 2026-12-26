@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Rust front extensions, language servers in node > read and save a configuration 1`] = `
+exports[`Rust front extensions > read and save a configuration 1`] = `
 [
   "{"languageServers":{"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}},"initializationOptions":{"second":2,"first":[]}}],"searchPaths":["~/bin"],"disabled":["rust","nope"]}} | 200 {"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"initializationOptions":{"second":2,"first":[]},"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}}}],"searchPaths":["~/bin"],"disabled":["rust","nope"]}",
   "{"languageServers":{"disabled":["go"]},"updateMask":"disabled"} | 200 {"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"initializationOptions":{"second":2,"first":[]},"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}}}],"searchPaths":["~/bin"],"disabled":["go"]}",
@@ -16,18 +16,88 @@ exports[`Rust front extensions, language servers in node > read and save a confi
 ]
 `;
 
-exports[`Rust front extensions, language servers in server > read and save a configuration 1`] = `
+exports[`Rust front extensions > serve editors the same, whichever server lets them in 1`] = `
 [
-  "{"languageServers":{"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}},"initializationOptions":{"second":2,"first":[]}}],"searchPaths":["~/bin"],"disabled":["rust","nope"]}} | 200 {"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"initializationOptions":{"second":2,"first":[]},"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}}}],"searchPaths":["~/bin"],"disabled":["rust","nope"]}",
-  "{"languageServers":{"disabled":["go"]},"updateMask":"disabled"} | 200 {"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"initializationOptions":{"second":2,"first":[]},"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}}}],"searchPaths":["~/bin"],"disabled":["go"]}",
-  "{"languageServers":{"searchPaths":["/opt/x"],"disabled":["rust"]},"updateMask":"searchPaths"} | 200 {"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"initializationOptions":{"second":2,"first":[]},"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}}}],"searchPaths":["/opt/x"],"disabled":["go"]}",
-  "{"updateMask":"definitions"} | 200 {"searchPaths":["/opt/x"],"disabled":["go"]}",
-  "{"languageServers":{"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}},"initializationOptions":{"second":2,"first":[]}},{"id":"go","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"my-gopls","args":["ECHO"],"rootMarkers":[]}]},"updateMask":"definitions,disabled"} | 200 {"definitions":[{"id":"fixture","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"NODE","args":["ECHO"],"rootMarkers":[],"initializationOptions":{"second":2,"first":[]},"settings":{"9":true,"10":"ten","z":{"b":1,"a":[{"d":null,"c":1.5}]},"y":"é \\"x\\"","a":{}}},{"id":"go","displayName":"Fixture","languageIds":["fixture"],"filePatterns":["**/*.fixture"],"command":"my-gopls","args":["ECHO"],"rootMarkers":[]}],"searchPaths":["/opt/x"]}",
-  "{"languageServers":{"definitions":[{"id":"BAD ID"},{}],"searchPaths":["relative"],"disabled":["a b"]}} | 400 2135 characters, fa9ffe0792b2701a74e96f746b759e4b8feb83c29bfaf259e6ab4bb4b781a6d7",
-  "{"updateMask":"status,sessions"} | 400 {"code":"invalid_argument","message":"cannot update status, sessions"}",
-  "{"updateMask":"status","repoId":""} | 400 {"code":"invalid_argument","message":"cannot update status"}",
-  "{"repoId":""} | 400 {"code":"invalid_argument","message":"repo_id is required"}",
-  "{"languageServers":{"disabled":["go"]},"updateMask":"disabled"} | 200 {"disabled":["go"]}",
-  "{} | 200 {}",
+  {
+    "end": undefined,
+    "got": [
+      {
+        "clientId": "id0",
+        "editingSessionId": "tab",
+        "type": "lsp-welcome",
+        "workspaceId": "repo",
+      },
+      {
+        "type": "pong",
+      },
+      {
+        "attachmentId": "id1",
+        "complete": true,
+        "definitionId": "fixture",
+        "displayName": "Fixture",
+        "documentUri": "coc-file://repo/c.fixture",
+        "languageId": "fixture",
+        "requestId": "r",
+        "sessionKey": "repo|tab|fixture|%2Ftmp%2Fdir%2Frepo",
+        "state": {
+          "definitionId": "fixture",
+          "displayName": "Fixture",
+          "generation": 0,
+          "restarts": 0,
+          "status": "disabled",
+        },
+        "type": "lsp-attached",
+      },
+      {
+        "attachmentId": "id1",
+        "id": "one",
+        "result": {
+          "a": [
+            "é",
+          ],
+        },
+        "type": "lsp-response",
+      },
+      {
+        "attachmentId": "id1",
+        "error": {
+          "code": "server-error",
+          "message": "echo server failed on purpose",
+        },
+        "id": "two",
+        "type": "lsp-response",
+      },
+      {
+        "detail": "That path is outside the workspace.",
+        "reason": "invalid-path",
+        "requestId": "out",
+        "type": "lsp-unavailable",
+      },
+    ],
+  },
+  {
+    "end": {
+      "code": 4001,
+      "reason": "Missing parameters",
+    },
+    "got": [
+      {
+        "message": "Missing workspaceId or editingSessionId parameter",
+        "type": "lsp-error",
+      },
+    ],
+  },
+  {
+    "end": {
+      "code": 4001,
+      "reason": "Unknown workspace",
+    },
+    "got": [
+      {
+        "message": "Unknown workspace",
+        "type": "lsp-error",
+      },
+    ],
+  },
 ]
 `;

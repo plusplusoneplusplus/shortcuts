@@ -1,5 +1,5 @@
 /**
- * The server's own browser when `coc-server` runs it (`COC_STORE_OWNER_SERVER_BROWSER=server`):
+ * The server's own browser, which `coc-server` runs:
  * Chromium, its pages and their viewers are there (`rust/server/src/server_browser/` in coc-native).
  * Here is what the rest of this server calls, and what tells coc-server the settings.
  */
@@ -55,7 +55,7 @@ export class FrontServerBrowser {
 }
 
 export function serverBrowserFrontRegistration({ serverBrowser, store, dataDir }: {
-    serverBrowser: FrontServerBrowser | undefined; store: Pick<ProcessStore, 'getProcess' | 'getWorkspaces'>; dataDir: string;
+    serverBrowser: FrontServerBrowser; store: Pick<ProcessStore, 'getProcess' | 'getWorkspaces'>; dataDir: string;
 }): FrontRegistration {
     return {
         queries: {
@@ -63,14 +63,14 @@ export function serverBrowserFrontRegistration({ serverBrowser, store, dataDir }
             'browser-chat': async ({ workspaceId, processId }) => {
                 if (typeof workspaceId !== 'string' || typeof processId !== 'string') {return undefined;}
                 const process = await store.getProcess(processId, workspaceId).catch(() => undefined);
-                if (process?.metadata?.workspaceId !== workspaceId) {return { known: false, settings: serverBrowser?.settings() };}
+                if (process?.metadata?.workspaceId !== workspaceId) {return { known: false, settings: serverBrowser.settings() };}
                 const { threadResolution } = process.metadata as { threadResolution?: { resolved?: boolean } };
                 const folder = process.workingDirectory ?? (await store.getWorkspaces()).find(({ id }) => id === workspaceId)?.rootPath;
-                return { known: true, done: threadResolution?.resolved === true || process.archived === true, folder, dataDir, settings: serverBrowser?.settings() };
+                return { known: true, done: threadResolution?.resolved === true || process.archived === true, folder, dataDir, settings: serverBrowser.settings() };
             },
         },
         streams: {
-            'browser-updates': (_body, send) => serverBrowser?.follow(send),
+            'browser-updates': (_body, send) => serverBrowser.follow(send),
         },
     };
 }

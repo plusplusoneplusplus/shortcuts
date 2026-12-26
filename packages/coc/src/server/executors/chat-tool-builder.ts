@@ -1,4 +1,4 @@
-import { createCanvasExtensionTools, type CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
+import type { CanvasExtensionRuntime } from '../canvas-extensions/front-canvas-extensions';
 import type { OwnerScriptRunner } from './owner-script-runner';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -248,10 +248,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
     }
 
     if (options.canvasExtensionRuntime && options.dataDir && options.workspaceId && options.processId) {
-        addons.push({ tools: createCanvasExtensionTools({
-            ...options.canvasExtensionRuntime, dataDir: options.dataDir, processStore: options.store,
-            workspaceId: options.workspaceId, processId: options.processId,
-        }), suffix: '' });
+        addons.push({ tools: options.canvasExtensionRuntime.hosts.tools({ workspaceId: options.workspaceId, processId: options.processId }), suffix: '' });
     }
 
     if (options.includeKustoTools !== false) {

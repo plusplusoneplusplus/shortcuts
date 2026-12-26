@@ -305,6 +305,18 @@ describe('InternalChannelClient.stream', () => {
         while (!closed) {await new Promise(resolve => setTimeout(resolve, 5));}
     });
 
+    it('sends nothing for a call that is already aborted, and leaves no error behind', async () => {
+        const front = await fakeFront((_, res) => ndjson(res, [{ n: 1 }], false));
+        closers.push(front.close);
+        const client = new InternalChannelClient({ port: front.port, secret: SECRET });
+        const lines: unknown[] = [];
+        const error = await failure(client.stream('codex_turns', 'run', {}, line => lines.push(line), AbortSignal.abort()));
+        expect(error.code).toBe('unavailable');
+        // An error of the request without a listener would end the process here.
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(lines).toEqual([]);
+    });
+
     it('fails with unavailable when no channel is configured', async () => {
         expect((await failure(internalChannel().stream('codex_turns', 'run', {}, () => undefined))).code).toBe('unavailable');
     });

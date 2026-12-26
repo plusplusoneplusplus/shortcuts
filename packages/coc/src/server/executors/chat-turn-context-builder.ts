@@ -27,7 +27,7 @@ import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
 import { linkedPullRequestTools } from '../llm-tools/linked-pull-requests-tool';
 import { moveThreadTools } from '../llm-tools/move-thread-tool';
 import { createWorkspaceDirectory } from '../servers/workspace-directory';
-import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
+import type { CanvasExtensionRuntime } from '../canvas-extensions/front-canvas-extensions';
 import { discoverCanvasExtensions } from '../canvas-extensions/discovery';
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../llm-tools/llm-tool-registry';
 import { createExtensionSessionTools } from '../llm-tools/extension-session-tools';
@@ -455,7 +455,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         try {
             toolBundle.tools.push(...await createExtensionSessionTools({
                 config: input.canvasExtensionRuntime.config, hosts: input.canvasExtensionRuntime.hosts,
-                dataDir: input.dataDir, processStore: input.store, workspaceId: input.workspaceId, processId: input.processId,
+                workspaceId: input.workspaceId, processId: input.processId,
             }, new Set([...toolBundle.tools.map(tool => tool.name), ...excludedTools]),
             message => getLogger().warn(LogCategory.AI, message)));
         } catch (error) {

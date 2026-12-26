@@ -1,10 +1,9 @@
 /**
  * Canvas extensions and the tools of their chats on a coc-server without a Node server
  * (`COC_SERVER_WITHOUT_NODE`): the agent gets the canvas tools and those the extensions bring, and an
- * extension lists, calls and scripts the tools of its chat, as the agent does with `run_tool_script`. What an
- * extension gets is what
- * `canvas-extensions/tools.test.ts` and `tool-script-bridge.test.ts` have Node answer. The CLI is the
- * fake one of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * extension lists, calls and scripts the tools of its chat, as the agent does with `run_tool_script`. With a
+ * Node server that answers, see `canvas-extensions/tools.test.ts` and `tool-script-bridge.test.ts`. The CLI is
+ * the fake one of other tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';

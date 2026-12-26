@@ -98,7 +98,7 @@ export function createQueueInfrastructure(
         ? new QueueLink(registry, { maxHistorySize, repoIdOf: rootPath => bridge.getRepoIdForPath(rootPath) })
         : undefined;
     // Before anything changes a chat: coc-server sends messages to chats too.
-    if (storeOwner('chat_delivery') === 'server') {processOperationAdmission.alsoHold(frontChatLock());}
+    processOperationAdmission.alsoHold(frontChatLock());
 
     // The one place the late-bound capability set is assembled. Every layer
     // below (router → CLITaskExecutor → ExecutorRegistry → chat executors)

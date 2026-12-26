@@ -1,7 +1,6 @@
 /**
  * Creates and wires up the trigger-related objects (`TriggerStore`, the pull
- * request watches that coc-server runs, the queue-backed
- * `QueueActionExecutor`) used by the execution server.
+ * request watches that coc-server runs) used by the execution server.
  *
  * Reuses the process store's shared SQLite database and exposes a `dispose()`
  * for shutdown. Reading a pull request is injected (see
@@ -16,7 +15,6 @@ import { TriggerStore } from '../triggers/trigger-store';
 import { FrontPrWatches, type FrontPrWatchesDeps } from '../triggers/front-pr-watches';
 import { createMissingTriggerWatches, type TriggerEventEmit, type TriggerWatches, type TriggerWatchesDeps } from '../triggers/trigger-watches';
 import type { CiChecksFetcher } from '../triggers/ci-checks-fetcher';
-import { QueueActionExecutor } from '../triggers/queue-action-executor';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
@@ -42,7 +40,7 @@ export interface TriggerInfrastructure {
 export interface TriggerInfrastructureOptions {
     /** Root data directory (e.g. `~/.coc/`). */
     dataDir: string;
-    /** Aggregate queue facade for follow-up delivery (the action executor). */
+    /** The queue, to see which fixes a restart cut off. */
     queueFacade: TaskQueueManager;
     /** Owner-routed queue admission; enqueueAdmitted is used under the shared process lock. */
     deliveryBridge: QueueExecutorBridge;
@@ -75,7 +73,7 @@ export interface TriggerInfrastructureOptions {
 export async function createTriggerInfrastructure(
     options: TriggerInfrastructureOptions,
 ): Promise<TriggerInfrastructure> {
-    const { dataDir, queueFacade, store, emit, ciChecksFetcher } = options;
+    const { queueFacade, store, emit, ciChecksFetcher } = options;
     // Owner workspace for multi-repo routing: live queue, then persisted process
     // (completed owners are absent from the queue after a restart).
     const resolveWorkspaceId = createProcessWorkspaceResolver(options.deliveryBridge, store);
@@ -84,27 +82,10 @@ export async function createTriggerInfrastructure(
 
     const triggerStore = new TriggerStore(db);
 
-    const messageDelivery = new ProcessMessageDeliveryService({
-        store, bridge: options.deliveryBridge, listTasks: () => queueFacade.getAll(),
-    });
-    // The single action executor: queue-backed send-message into a conversation.
-    const actionExecutor = new QueueActionExecutor({
-        processStore: store,
-        queueManager: queueFacade,
-        resolveWorkspaceId,
-        messageDelivery,
-        recoverPendingMessages: options.recoverPendingMessages,
-        validatePrOwner: createPrRepairOwnerValidator(store, resolveWorkspaceId),
-    });
-
+    const messageDelivery = new ProcessMessageDeliveryService({ store, bridge: options.deliveryBridge });
     const watchDeps: TriggerWatchesDeps = {
         store: triggerStore,
-        actionExecutor,
         emit,
-        // A display-only note in the owner thread (e.g. conflict repair gave up);
-        // deferred while that chat is running, so the next tick retries.
-        notify: async (trigger, receiptId, text) => await messageDelivery.deliverNoticeOnce(
-            trigger.workspaceId, trigger.action.processId, receiptId, text) === 'delivered',
         // A conflict that appeared while the owner's turn runs (its push, or the
         // base moved) is steered into that turn instead of waiting for its end.
         steer: async (trigger, receiptId, text) => await messageDelivery.steerNoticeOnce(

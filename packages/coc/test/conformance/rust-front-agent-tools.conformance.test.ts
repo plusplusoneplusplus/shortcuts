@@ -101,8 +101,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         fs.writeFileSync(path.join(dir, 'chromium'), `#!/bin/sh\nexec '${chromium}' --no-sandbox --no-proxy-server "$@"\n`, { mode: 0o755 });
         github = await startFakeGitHub([]);
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner, COC_STORE_OWNER_CANVAS_EXTENSIONS: owner,
-            COC_STORE_OWNER_PAGE_SOCKETS: owner, COC_STORE_OWNER_SERVER_BROWSER: owner, COC_BROWSER_PATH: path.join(dir, 'chromium'),
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner, COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server',
+            COC_STORE_OWNER_PAGE_SOCKETS: owner, COC_BROWSER_PATH: path.join(dir, 'chromium'),
             COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_COMMENTS: 'server',
             COC_TEST_GITHUB_API: github.url, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
         }, false, data);

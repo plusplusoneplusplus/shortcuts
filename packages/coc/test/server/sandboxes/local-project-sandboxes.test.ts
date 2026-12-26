@@ -24,11 +24,8 @@ import { LOCAL_SANDBOX_LABEL, RemoteProjectChats, projectCopySource } from '../.
 import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { TaskQueueManager, type CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
-import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
-import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
-import { createThreadRunReporter } from '../../../src/server/sandboxes/thread-run-reports';
+import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
+import { buildThreadResult } from '../../helpers/thread-results';
 import { serverMachineName } from '../../../src/server/sandboxes/machine-name';
 
 function git(cwd: string, ...args: string[]): string {
@@ -260,16 +257,13 @@ describe('local project sandboxes', () => {
     });
 
     it('hands a finished local sandbox thread back to the orchestrator that started it, once per run', async () => {
-        // The same pieces the server wires: this computer's sandboxes, the reporter and the real delivery service.
-        const queue = new TaskQueueManager();
-        const bridge = { enqueue: vi.fn(async (input: CreateTaskInput) => queue.enqueue(input)), getTask: (id: string) => queue.getTask(id),
-            findTaskByProcessId: (id: string) => queue.getAll().find(task => task.processId === id) } as unknown as QueueExecutorBridge;
+        const reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
         await store.addProcess({ id: 'queue_orch', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Orchestrate',
             workingDirectory: tmp, metadata: { workspaceId: groupId, type: 'chat', mode: 'ask', orchestrator: true } } as never);
         const reporting = new RemoteProjectChats({
             dataDir, store, remoteServers: { list: () => [] }, directory: { startRemoteChat: vi.fn() },
             serverIdentity: 'local-identity', sandboxes: service, enqueueLocalChat,
-            reportRun: createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }) }),
+            reportRun,
         });
         const thread = await reporting.start(groupId, { content: 'Fix the login bug', parentProcessId: 'queue_orch' });
         await service.waitForPrepared(thread.sandboxId);
@@ -286,11 +280,10 @@ describe('local project sandboxes', () => {
 
         await reporting.report();
         await reporting.report();
-        const tasks = queue.getAll().filter(task => task.processId === 'queue_orch');
-        expect(tasks).toHaveLength(1);
-        const prompt = tasks[0].payload.prompt as string;
-        const json = JSON.parse(prompt.slice(prompt.indexOf(THREAD_RESULT_PREFIX) + THREAD_RESULT_PREFIX.length));
-        expect(json).toMatchObject({
+        expect(reportRun).toHaveBeenCalledOnce();
+        const [report] = reportRun.mock.calls[0];
+        expect(report).toMatchObject({ projectId: groupId, parentProcessId: 'queue_orch' });
+        expect(buildThreadResult(report)).toMatchObject({
             title: 'Fix the login bug', outcome: 'completed', summary: 'Fixed it; tests pass.', branch: sandbox.branch,
             thread: { serverIdentity: 'local-identity', workspaceId: sandbox.workspaceId, processId, threadId: thread.id, server: LOCAL_SANDBOX_LABEL },
             links: [`#chat-references/local-identity/${sandbox.workspaceId}/${processId}`],

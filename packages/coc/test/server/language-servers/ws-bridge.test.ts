@@ -17,7 +17,7 @@ import * as http from 'http';
 import { AddressInfo } from 'net';
 import { pathToFileURL } from 'url';
 import { WebSocket } from 'ws';
-import { LanguageServerWebSocketServer } from '../../../src/server/language-servers/ws-bridge';
+import { LanguageServerWebSocketServer } from '../../helpers/language-server-sockets';
 import { attachWebSocketUpgradeHandler, ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { safeRm } from '../../helpers/safe-rm';
 import { browserDocumentUri, echoDefinition, FIXTURE_SERVER, parseExternalResourceUri, type Message } from './host-harness';

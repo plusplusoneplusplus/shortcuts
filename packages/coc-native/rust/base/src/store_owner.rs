@@ -320,6 +320,17 @@ pub const ONLY_IN_SERVER: &[StoreId] = &[
     StoreId::Schedules,
     StoreId::ScheduleRuns,
     StoreId::RemoteServers,
+    StoreId::GitOps,
+    StoreId::NotesSync,
+    StoreId::ChatTimers,
+    StoreId::ServerBrowser,
+    StoreId::LanguageServers,
+    StoreId::Dreams,
+    StoreId::CanvasExtensions,
+    StoreId::Projects,
+    StoreId::RunningWork,
+    StoreId::ProjectReplies,
+    StoreId::ChatDelivery,
 ];
 
 /// A bad `COC_STORE_OWNER_*` value.

@@ -13,6 +13,7 @@ describe('front registrations', () => {
         admin: { broadcast: () => undefined, importSteps: {} as FrontRegistrationDeps['admin']['importSteps'] },
         dataDir: '/data', store,
         schedules: new FrontSchedules(new EventEmitter() as never, '/data', { configured: false } as never),
+        canvasExtensionHosts: { registration: () => ({}) } as FrontRegistrationDeps['canvasExtensionHosts'],
         repoTreeService: { resolveRepoRecord: async () => undefined },
         getWsServer: () => undefined,
         config: () => ({}) as ResolvedCLIConfig,

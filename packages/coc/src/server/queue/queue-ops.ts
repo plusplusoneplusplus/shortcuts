@@ -118,7 +118,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
                 count += mgr.forceFailRunning(reason);
             }
             process.stderr.write(`[Queue] force-fail-running count=${count}\n`);
-            await Promise.all(tasks.map(task => endForceFailed(bridge, store, task, reason)));
+            await Promise.all(tasks.map(task => endForceFailed(task, reason)));
             return { forceFailed: count, stats: getAggregateStats(bridge, state) };
         },
 
@@ -128,7 +128,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
             const task = mgr?.getTask(taskId);
             if (!task || !mgr!.forceFailTask(taskId, reason)) {throw new QueueOpError(404, 'Task not found or not running');}
             process.stderr.write(`[Queue] force-fail task=${taskId}\n`);
-            await endForceFailed(bridge, store, task, reason);
+            await endForceFailed(task, reason);
             return { forceFailed: true, stats: getAggregateStats(bridge, state) };
         },
 

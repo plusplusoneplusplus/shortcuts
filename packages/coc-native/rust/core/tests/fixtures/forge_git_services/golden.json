@@ -350,7 +350,7 @@
       "error",
       "Git",
       "getFileDiff failed: <plain>/x",
-      "git --literal-pathspecs diff -M -C --no-color --src-prefix=a/ --dst-prefix=b/ -U99999 --end-of-options -- <plain>/x failed: error: Could not access '--'"
+      "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ -U99999 --end-of-options -- <plain>/x failed: error: Could not access '--'"
      ]
     ]
    }
@@ -958,7 +958,7 @@
     "scope": "all"
    },
    "expected": {
-    "throws": "git --literal-pathspecs diff --cached -M -C --no-color --src-prefix=a/ --dst-prefix=b/ --end-of-options -- failed: error: unknown option `cached'",
+    "throws": "git --literal-pathspecs diff --cached -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options -- failed: error: unknown option `cached'",
     "logs": []
    }
   },
@@ -2468,7 +2468,7 @@
       "error",
       "Git",
       "Failed to get range metadata for nope...HEAD",
-      "git --literal-pathspecs diff -M -C --no-color --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'"
+      "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'"
      ]
     ]
    }
@@ -2709,7 +2709,7 @@
       "error",
       "Git",
       "Failed to get file diff for a.txt",
-      "git --literal-pathspecs diff -M -C --no-color --src-prefix=a/ --dst-prefix=b/ -U99999 --end-of-options nope...HEAD -- a.txt failed: fatal: bad revision 'nope...HEAD'"
+      "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ -U99999 --end-of-options nope...HEAD -- a.txt failed: fatal: bad revision 'nope...HEAD'"
      ]
     ]
    }
@@ -2782,7 +2782,7 @@
       "error",
       "Git",
       "Failed to get range diff for nope...HEAD",
-      "git --literal-pathspecs diff -M -C --no-color --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'"
+      "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'"
      ]
     ]
    }
@@ -3312,7 +3312,7 @@
     "head": "HEAD"
    },
    "expected": {
-    "throws": "git --literal-pathspecs diff -M -C --no-color --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'",
+    "throws": "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope...HEAD -- failed: fatal: bad revision 'nope...HEAD'",
     "logs": []
    }
   },
@@ -3460,7 +3460,7 @@
     "head": "feature"
    },
    "expected": {
-    "throws": "git --literal-pathspecs diff -M -C --no-color --src-prefix=a/ --dst-prefix=b/ --end-of-options nope feature -- failed: fatal: bad revision 'nope'",
+    "throws": "git --literal-pathspecs diff -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope feature -- failed: fatal: bad revision 'nope'",
     "logs": []
    }
   },
@@ -3649,7 +3649,7 @@
     "commit": "nope"
    },
    "expected": {
-    "throws": "git --literal-pathspecs show --format= --patch --diff-merges=first-parent -M -C --no-color --src-prefix=a/ --dst-prefix=b/ --end-of-options nope -- failed: fatal: bad revision 'nope'",
+    "throws": "git --literal-pathspecs show --format= --patch --diff-merges=first-parent -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope -- failed: fatal: bad revision 'nope'",
     "logs": []
    }
   },
@@ -3722,7 +3722,7 @@
     "commit": "nope"
    },
    "expected": {
-    "throws": "git --literal-pathspecs diff-tree --name-status -z --root --diff-merges=first-parent -r --no-commit-id -M -C --no-color --src-prefix=a/ --dst-prefix=b/ --end-of-options nope -- failed: fatal: bad revision 'nope'",
+    "throws": "git --literal-pathspecs diff-tree --name-status -z --root --diff-merges=first-parent -r --no-commit-id -M -C --no-color --abbrev=7 --src-prefix=a/ --dst-prefix=b/ --end-of-options nope -- failed: fatal: bad revision 'nope'",
     "logs": []
    }
   },

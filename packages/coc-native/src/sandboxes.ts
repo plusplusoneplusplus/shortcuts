@@ -16,7 +16,6 @@ export { answerRequests, NativeCallError, type NativeHost };
 export interface NativeSandboxesAddon {
     runSandboxOp: typeof Bindings.runSandboxOp;
     runSandboxOpSync: typeof Bindings.runSandboxOpSync;
-    NativeThreadRunReporter: typeof Bindings.NativeThreadRunReporter;
     NativeSandboxEngine: typeof Bindings.NativeSandboxEngine;
 }
 
@@ -27,7 +26,7 @@ export function loadNativeSandboxes(): NativeSandboxesAddon {
     if (cached) return cached;
     const addon = loadNativeAddon() as Partial<NativeSandboxesAddon> | null;
     if (typeof addon?.runSandboxOp === 'function' && typeof addon.runSandboxOpSync === 'function'
-        && typeof addon.NativeThreadRunReporter === 'function' && typeof addon.NativeSandboxEngine === 'function') {
+        && typeof addon.NativeSandboxEngine === 'function') {
         return (cached = addon as NativeSandboxesAddon);
     }
     throw new NativeAddonLoadError(
@@ -46,23 +45,6 @@ export function runSandboxOp<T>(op: string, args: object, host: NativeHost = {},
 export function runSandboxOpSync<T>(op: string, args: object, context: object = {}, host: NativeHost = {}): T {
     return callWithHostSync<T>(host, (toJson, callHost) =>
         loadNativeSandboxes().runSandboxOpSync(op, toJson(args), toJson(context), callHost));
-}
-
-/** Holds the finished runs of project threads and posts them to the chats that started them. */
-export class ThreadRunReports {
-    private readonly native = new (loadNativeSandboxes().NativeThreadRunReporter)();
-
-    constructor(private readonly host: NativeHost) {}
-
-    /** Hand over one finished run. */
-    report<T>(report: object, context: object): Promise<T> {
-        return callWithHost<T>(this.host, (toJson, callHost) => this.native.report(toJson(report), toJson(context), callHost));
-    }
-
-    /** Post the held results that are ready. */
-    endPass(context: object): Promise<void> {
-        return callWithHost<void>(this.host, (toJson, callHost) => this.native.endPass(toJson(context), callHost));
-    }
 }
 
 /** One answer of the sandbox engine; `status` is the HTTP status of a refusal. */
