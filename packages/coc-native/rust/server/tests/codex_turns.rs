@@ -674,6 +674,42 @@ async fn a_quiet_turn_ends_at_its_idle_window_or_wall_clock_cap() {
     assert_eq!(answer["error"]["message"], "`idleTimeoutMs` must be a number");
 }
 
+/// Codex adds a message to a turn that still runs on its thread, so one sent
+/// after a timeout would end with the interrupted turn.
+#[tokio::test]
+async fn the_turn_after_a_timeout_gets_a_process_of_its_own() {
+    let running = ("FAKE_INTERRUPT_MS", "400");
+    let starting = ("FAKE_TURN_START_MS", "1200");
+    for slow in [running, starting] {
+        let fake = fake!();
+        let channel = channel().await;
+        let mut body = run_body(&fake, "c1", "r1", None, "please wait");
+        body["spawn"] = fake.spawn_with(&[slow]);
+        body["timeoutMs"] = json!(800);
+        let (lines, _) = channel.run(body).await;
+        assert_eq!(lines.last().unwrap()["timeout"], "wallClock", "{slow:?}: {lines:?}");
+        let (lines, _) = channel.run(run_body(&fake, "c1", "r2", Some("thread-1"), "hello")).await;
+        assert_eq!(lines.last().unwrap()["response"], "echo: hello", "{slow:?}: {lines:?}");
+        assert_eq!(
+            fake.log(),
+            [
+                "spawn",
+                "initialize",
+                "initialized",
+                "thread/start",
+                "turn/start",
+                "turn/interrupt",
+                "spawn",
+                "initialize",
+                "initialized",
+                "thread/resume",
+                "turn/start",
+            ],
+            "{slow:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn an_unanswered_approval_is_not_idle() {
     // The idle window has to cover what is activity-free but not blocked: the
