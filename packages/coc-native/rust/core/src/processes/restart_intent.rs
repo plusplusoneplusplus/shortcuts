@@ -22,6 +22,7 @@ use super::non_blank;
 use crate::canvas::js;
 use crate::forge_queue::to_queue_process_id;
 use crate::repo_groups::values::date_parse;
+use crate::store::queue_persistence::NOT_CONTINUED;
 use crate::terminal_sessions::iso_string;
 use crate::transcripts::json::Json;
 
@@ -425,6 +426,9 @@ pub fn classify_restart_run(
         "queued" => return RestartVerdict::Skip("queued"),
         "failed" => {}
         _ => return RestartVerdict::Skip("not-interrupted"),
+    }
+    if proc.error.as_deref().is_some_and(|error| error.starts_with(NOT_CONTINUED)) {
+        return RestartVerdict::Skip("not-continued");
     }
     let interrupted_at = js::str_of(run.get("interruptedAt"));
     if !failed_by_shutdown(&proc.end_time, proc.error.as_deref(), interrupted_at, requested_at) {
