@@ -2,7 +2,8 @@
  * The WhatsApp connection must act the same whichever process has it.
  * `rust/server/tests/fixtures/whatsapp-connection.json` in coc-native is a
  * script of requests and of what a made-up WhatsApp does, with what came of
- * each step; this runs it on Node's connection, and coc-server's
+ * each step, its keys on disk included, so either can go on where the other
+ * stopped; this runs it on Node's connection, and coc-server's
  * `tests/whatsapp.rs` runs it on coc-server's. `COC_RECORD_WHATSAPP=1` writes
  * the outcomes from here. Nothing here reaches WhatsApp.
  */
@@ -34,6 +35,8 @@ it('runs one script of a WhatsApp connection as coc-server does', async () => {
     const script: { steps: any[] } = JSON.parse(fs.readFileSync(FILE, 'utf8'));
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-whatsapp-parity-'));
     const directory = path.join(dataDir, 'messaging', 'whatsapp', 'native');
+    const keysFile = path.join(directory, 'auth', 'whatsapp.db');
+    const keys = () => fs.existsSync(keysFile) ? fs.readFileSync(keysFile, 'utf8') : null;
     let calls: string[] = [], got: unknown[] = [], sent = 0, groups = 0, resets = 0, connects = 0;
     let options: BotOptions | undefined;
     const failures: { op: string; code: string }[] = [];
@@ -49,6 +52,9 @@ it('runs one script of a WhatsApp connection as coc-server does', async () => {
             start: async () => {
                 calls.push('start');
                 status('connecting');
+                // Like WhatsApp's keys, these change with every use, and without the old ones the phone has to link again.
+                fs.mkdirSync(made.sessionDir, { recursive: true });
+                fs.writeFileSync(keysFile, `${keys() ?? 'linked'}+`);
                 try { check('start', false); } catch (error) { status('disconnected'); throw error; }
                 status('connected');
             },
@@ -100,9 +106,6 @@ it('runs one script of a WhatsApp connection as coc-server does', async () => {
             if (message && passes(message)) {await options?.onMessage(message);}
             return null;
         }
-        const auth = path.join(directory, 'auth');
-        if (step.signIn === 'write') {fs.mkdirSync(auth, { recursive: true }); fs.writeFileSync(path.join(auth, 'whatsapp.db'), 'x'); return null;}
-        if (step.signIn) {return fs.existsSync(path.join(auth, 'whatsapp.db'));}
         if (step.savedAgain) {
             await manager.disconnectForShutdown();
             ({ manager, transport } = start());
@@ -125,7 +128,7 @@ it('runs one script of a WhatsApp connection as coc-server does', async () => {
             await new Promise(resolve => setTimeout(resolve, 0));
             const file = path.join(directory, 'config.json');
             const saved = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-            const outcome = JSON.parse(JSON.stringify({ answer, status: manager.getStatus(), saved, calls, got, resets, connects }));
+            const outcome = JSON.parse(JSON.stringify({ answer, status: manager.getStatus(), saved, keys: keys(), calls, got, resets, connects }));
             if (RECORD) {entry.outcome = outcome;} else {expect(outcome, JSON.stringify(entry.step)).toEqual(entry.outcome);}
         }
         if (RECORD) {fs.writeFileSync(FILE, `{"steps": [\n${script.steps.map(s => `  ${JSON.stringify(s)}`).join(',\n')}\n]}\n`);}

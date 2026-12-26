@@ -1015,6 +1015,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     };
     proxy.abort();
     internal.abort();
+    stores.close_chat_apps().await;
     if let Some(pairings) = &stores.pairings {
         pairings.close_all();
     }

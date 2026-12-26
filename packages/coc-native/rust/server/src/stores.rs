@@ -375,6 +375,23 @@ impl Stores {
         }
     }
 
+    /// Ends the connections of the chat apps, which stay signed in. WhatsApp
+    /// first saves its session, without which it can't read what follows.
+    pub async fn close_chat_apps(&self) {
+        if let Some(chats) = &self.teams_chats {
+            chats.close();
+        }
+        if let Some(chats) = &self.account_chats {
+            chats.close();
+        }
+        if let Some(teams) = &self.teams_connection {
+            teams.close();
+        }
+        if let Some(whatsapp) = &self.whatsapp {
+            whatsapp.disconnect().await;
+        }
+    }
+
     /// The operations Node calls on these stores.
     pub fn channel(&self) -> Registry {
         let mut registry = Registry::default();

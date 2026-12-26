@@ -152,12 +152,6 @@ async fn runs_one_script_of_a_connection_as_node_does() {
                 observer.on_message(inbound(&happens["message"])).await;
             }
             Value::Null
-        } else if step["signIn"] == "write" {
-            std::fs::create_dir_all(&sign_in).unwrap();
-            std::fs::write(sign_in.join("whatsapp.db"), "x").unwrap();
-            Value::Null
-        } else if step["signIn"] == "look" {
-            sign_in.join("whatsapp.db").exists().into()
         } else if step["savedAgain"] == true {
             setup.op("disconnect", Value::Null).await;
             before["resets"] = json!(-1);
@@ -192,6 +186,7 @@ async fn runs_one_script_of_a_connection_as_node_does() {
         let calls = std::mem::take(&mut setup.phone.lock().unwrap().calls);
         let outcome = json!({
             "answer": answer, "status": status, "calls": calls, "got": got,
+            "keys": std::fs::read_to_string(sign_in.join("whatsapp.db")).ok(),
             "saved": std::fs::read_to_string(setup.folder().join("config.json")).ok(),
             "resets": since("resets"), "connects": since("connects"),
         });
@@ -277,7 +272,8 @@ async fn a_newer_connect_replaces_one_that_still_starts() {
     let (first, second) = tokio::join!(first, second);
     assert_eq!((first.get("failure"), second.get("failure")), (None, None));
     assert!(connected(&second["state"]), "{second}");
-    assert!(!sign_in.exists());
+    // The new one's only.
+    assert_eq!(std::fs::read_to_string(sign_in.join("whatsapp.db")).unwrap(), "linked+");
     let calls = setup.phone.lock().unwrap().calls.clone();
     let bot = "bot CoC auth images=true";
     assert_eq!(calls, [bot, "start", "stop", bot, "start"]);
@@ -302,6 +298,7 @@ async fn a_repair_never_follows_a_link() {
     let elsewhere = setup.dir.path().join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     std::fs::write(elsewhere.join("keep"), "safe").unwrap();
+    std::fs::remove_dir_all(setup.folder().join("auth")).unwrap();
     std::os::unix::fs::symlink(&elsewhere, setup.folder().join("auth")).unwrap();
     let answer = setup.op("connect", json!({ "repair": true })).await;
     assert_eq!(answer["failure"]["message"], "WhatsApp auth path is not a directory");
@@ -321,4 +318,22 @@ async fn settings_that_cannot_be_read_are_not_replaced() {
     let answer = front.store("whatsapp/configure", body).await;
     let message = "Cannot read WhatsApp configuration: Invalid WhatsApp configuration";
     assert_eq!(answer["result"]["failure"]["message"], message);
+}
+
+/// Node opens the keys through the SDK addon, with its own lock file. One of
+/// them may not write what the other can't read.
+#[test]
+fn node_opens_the_keys_with_the_same_library() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let locked = |file: &str| {
+        let lock = std::fs::read_to_string(root.join(file)).unwrap().replace('\r', "");
+        let packages = lock.split("[[package]]\n").map(str::to_owned);
+        let found = packages.filter(|package| package.starts_with("name = \"whatsapp-rust"));
+        found
+            .map(|package| package.lines().take(2).collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+    };
+    let here = locked("rust/Cargo.lock");
+    assert!(here.iter().any(|package| package.contains("sqlite-storage")), "{here:?}");
+    assert_eq!(here, locked("sdks/addon/Cargo.lock"));
 }

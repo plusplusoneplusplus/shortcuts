@@ -257,6 +257,20 @@ impl AccountChats {
         Arc::clone(found.expect("every network has its account"))
     }
 
+    /// Ends the sessions for good. The accounts stay signed in.
+    pub fn close(&self) {
+        for account in &self.accounts {
+            let session = {
+                let mut state = account.state();
+                state.planned = state.number();
+                state.session.take()
+            };
+            if let Some((_, session)) = session {
+                session.close();
+            }
+        }
+    }
+
     /// Serve what Node calls on the internal channel.
     pub fn register(&self, registry: &mut Registry) {
         let store = StoreId::AccountChats.as_str();
