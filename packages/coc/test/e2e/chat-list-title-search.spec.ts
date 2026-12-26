@@ -14,7 +14,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedConversationTurns, seedProcess, seedWorkspace } from './fixtures/seed';
+import { seedProcess, seedWorkspace } from './fixtures/seed';
 import { nowRelativeIso } from './fixtures/chat-groups-seed';
 import { gotoActivity } from './fixtures/chat-folders-seed';
 import type { Page } from '@playwright/test';
@@ -26,7 +26,10 @@ async function makeWorkspace(serverUrl: string, slug: string): Promise<{ wsId: s
     return { wsId, cleanup: () => safeRmSync(rootPath) };
 }
 
-/** A completed chat with its own title and, optionally, one user message. */
+/**
+ * A completed chat with its own title and, optionally, one user message. The message comes with the chat: the store
+ * inserts it into conversation_turns, whose insert trigger adds it to the full-text index the search reads.
+ */
 async function seedChat(serverUrl: string, wsId: string, id: string, title: string, message?: string): Promise<void> {
     const at = nowRelativeIso(-5);
     await seedProcess(serverUrl, id, {
@@ -38,10 +41,8 @@ async function seedChat(serverUrl: string, wsId: string, id: string, title: stri
         startTime: at,
         endTime: at,
         metadata: { type: 'chat', workspaceId: wsId, mode: 'ask' },
+        conversationTurns: message ? [{ role: 'user', content: message, timestamp: at, turnIndex: 0, timeline: [] }] : [],
     });
-    if (message) {
-        await seedConversationTurns(serverUrl, id, [{ type: 'user', content: message, timestamp: at }]);
-    }
 }
 
 const results = (page: Page) => page.locator('[data-section="search-results"] [data-testid="search-result-item"]');
