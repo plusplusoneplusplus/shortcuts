@@ -8,7 +8,7 @@ import type {
     ProviderPullRequestStatus,
 } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceOriginId } from '../repos/origin-scope';
-import { fetchOriginPullRequestChecksHeadless } from '../repos/pr-routes';
+import { fetchPullRequestChecks } from '../repos/pull-request-checks';
 import { recordImplementationPrAnnotation } from './implement-plan-pr-record';
 
 export const IMPLEMENT_PLAN_PR_MERGE_POLL_INTERVAL_MS = 60_000;
@@ -148,7 +148,7 @@ export function createImplementPlanPrMergeStatusFetcher(
             throw new Error(`Workspace ${workspaceId} not found`);
         }
         const originId = await resolveWorkspaceOriginId(workspace, store);
-        return fetchOriginPullRequestChecksHeadless({
+        return fetchPullRequestChecks({
             dataDir,
             workspaceId,
             originId,

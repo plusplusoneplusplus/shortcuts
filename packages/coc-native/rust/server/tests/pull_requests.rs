@@ -1,6 +1,6 @@
 //! `PullRequestService` in this process, with a fake Node server and a fake
-//! GitHub: which calls each request makes to either. That the answers are
-//! Node's is checked in coc's `test/conformance`.
+//! GitHub: which calls each request makes to either. The answers are checked
+//! in coc's `test/conformance`.
 
 mod common;
 

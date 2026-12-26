@@ -1,6 +1,6 @@
 /**
- * Verifies the production CI-checks fetcher adapts the headless server-side
- * checks snapshot (`fetchOriginPullRequestChecksHeadless`) into the evaluator's
+ * Verifies the production CI-checks fetcher adapts coc-server's
+ * checks snapshot (`fetchPullRequestChecks`) into the evaluator's
  * `CiPrChecksSnapshot` shape: field projection only, identical status vocab,
  * and that the workspace/origin/PR scope is forwarded verbatim.
  */
@@ -9,8 +9,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const fetchHeadless = vi.fn();
 
-vi.mock('../../../src/server/repos/pr-routes', () => ({
-    fetchOriginPullRequestChecksHeadless: (...args: unknown[]) => fetchHeadless(...args),
+vi.mock('../../../src/server/repos/pull-request-checks', () => ({
+    fetchPullRequestChecks: (...args: unknown[]) => fetchHeadless(...args),
 }));
 
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';

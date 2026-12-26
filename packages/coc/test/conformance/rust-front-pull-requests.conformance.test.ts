@@ -1,17 +1,17 @@
 /**
- * PullRequestService answered by the Rust front (COC_SERVICE_OWNER_PULL_REQUEST_SERVICE=server)
- * must match the Node server: the same answers byte for byte, and the same
- * calls to GitHub, so what is cached and what a write drops match too. Each
- * front has its own fake GitHub in the same state. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * PullRequestService asked directly and through the Node server, which passes
+ * it on: the same answers and the same calls to GitHub, so what is cached and
+ * what a write drops too, as in the snapshots. Each server has its own fake
+ * GitHub in the same state. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub, type FakePull } from '../helpers/fake-github';
+import { expectLogged, loggedAnswer, loggedUpdates } from './answer-log';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -26,8 +26,10 @@ const REMOTE_DIFF = [
 ].join('\n');
 
 describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** Asked through its Node server, and directly. */
     let node: Side;
     let rust: Side;
+    let log: unknown[];
     let dir: string;
     let local: { base: string; head: string; diff: string };
 
@@ -36,7 +38,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         fs.mkdirSync(root, { recursive: true });
         const git = (...args: string[]) => execFileSync('git', [
             '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args,
-        ], { cwd: root, encoding: 'utf8' });
+        ], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } });
         const commit = (text: string) => {
             fs.writeFileSync(path.join(root, 'a.txt'), text);
             git('add', '-A');
@@ -51,7 +53,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         const head = commit(`${lines.join('\n')}\n`);
         return { root, base, head, diff: git('diff', base, head) };
     };
-    const start = async (owner: string): Promise<Side> => {
+    const start = async (): Promise<Side> => {
         const pulls: FakePull[] = [
             { number: 1, title: 'First change', head: local.head, base: local.base, diff: local.diff, createdAt: '2026-03-01T00:00:00Z' },
             { number: 2, title: 'A draft', draft: true, login: 'me', ...ELSEWHERE, diff: REMOTE_DIFF, createdAt: '2026-03-03T00:00:00Z' },
@@ -63,7 +65,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
             [`src/x.ts@${ELSEWHERE.base}`]: 'one\ntwo\nthree\n', [`src/x.ts@${ELSEWHERE.head}`]: 'one\ntwo\nTHREE\n',
             [`src/new.ts@${ELSEWHERE.head}`]: 'export {};\n',
         });
-        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_SERVICE_OWNER_PULL_REQUEST_SERVICE: owner, COC_STORE_OWNER_SQLITE: 'server' });
+        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_STORE_OWNER_SQLITE: 'server' });
         return { front, github, ids: new Map() };
     };
     const token = (value: string | undefined) => {
@@ -74,7 +76,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
     const call = async (side: Side, method: string, { repoId, ...rest }: Body) => {
         const id = side.ids.get(String(repoId)) ?? repoId;
         const body = { ...rest, ...(id ? { repoId: id } : {}) };
-        const res = await fetch(`${side.front.url}/rpc/coc.v1.PullRequestService/${method}`, {
+        const res = await fetch(`${side.front.url}/rpc/coc.v1.PullRequestService/${method}${side === node ? '?node' : ''}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
         // When this server saved a chat, progress or a recent one: its own time.
@@ -82,11 +84,16 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         const text = (await res.text()).replace(saved, '"$1":"then"').replaceAll(JSON.stringify(id ?? ''), '"<repo>"');
         return { status: res.status, type: res.headers.get('content-type'), text, github: side.github.takeRequests() };
     };
-    /** Asks both servers, which must answer and call GitHub alike. */
+    const keep = (method: string, body: Body, { status, text, github }: Awaited<ReturnType<typeof call>>) => {
+        const repos = Object.fromEntries([...rust.ids].map(([name, id]) => [id, `<${name}>`]));
+        log.push([loggedAnswer(`${method} ${JSON.stringify(body)}`, status, text, repos), ...loggedUpdates(github)]);
+    };
+    /** Asks both, which must answer and call GitHub alike. */
     const same = async (method: string, body: Body, status = 200) => {
         const [fromNode, fromRust] = [await call(node, method, body), await call(rust, method, body)];
         expect(fromRust, `${method} ${JSON.stringify(body)}`).toEqual(fromNode);
         expect(fromNode.status, fromNode.text).toBe(status);
+        keep(method, body, fromRust);
         return { ...fromNode, json: JSON.parse(fromNode.text) };
     };
 
@@ -97,7 +104,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         const copy = makeRepo('copy', 'https://github.com/acme/app');
         const plain = makeRepo('plain');
         const gitlab = makeRepo('gitlab', 'https://gitlab.com/acme/app.git');
-        [node, rust] = await Promise.all([start('node'), start('server')]);
+        [node, rust] = await Promise.all([start(), start()]);
         token(GITHUB_TOKEN);
         for (const { front, ids } of [node, rust]) {
             const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
@@ -110,6 +117,9 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         await Promise.all([node, rust].flatMap(side => side ? [side.front.close(), side.github.close()] : []));
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
+
+    beforeEach(() => { log = []; });
+    afterEach(() => expectLogged(log));
 
     it('lists pull requests', async () => {
         const list = (body: Body = {}) => same('ListPullRequests', { repoId: 'app', ...body });
@@ -158,6 +168,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
             for (const { github } of [node, rust]) {github.fail.set('/commits/', { status, message });}
             const [fromNode, fromRust] = await Promise.all([node, rust].map(side => call(side, 'ListCommitPullRequests', { repoId: 'app', sha: local.head })));
             expect(fromRust, String(status)).toEqual(fromNode);
+            keep('ListCommitPullRequests', { status }, fromRust);
             expect(fromRust.status).not.toBe(200);
         }
         for (const { github } of [node, rust]) {github.fail.clear();}
@@ -209,11 +220,10 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         await same('MergePullRequest', { ...on, expectedHeadSha: 'a'.repeat(40) }, 400);
         await same('MergePullRequest', { ...on, mergeMethod: 'squash', commitTitle: 'T', commitMessage: 'M', deleteSourceBranch: true, expectedHeadSha: local.head });
         expect((await same('GetPullRequest', on)).json.pullRequest.state).toBe('PULL_REQUEST_STATE_MERGED');
-        // Node also reads every diff again here; Rust keeps those of unchanged commits.
-        const [fromNode, fromRust] = await Promise.all([node, rust].map(side => call(side, 'ListPullRequests', { repoId: 'app' })));
-        expect(fromRust.text).toBe(fromNode.text);
-        expect(JSON.parse(fromRust.text).pullRequests.length).toBe(2);
-        expect(fromRust.github.length).toBe(1);
+        // The diffs of unchanged commits are not read again.
+        const left = await same('ListPullRequests', { repoId: 'app' });
+        expect(left.json.pullRequests.length).toBe(2);
+        expect(left.github.length).toBe(1);
         await same('MergePullRequest', on, 400);
     });
 
@@ -239,6 +249,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
             const plain = (answer: typeof fromNode, side: Side) => ({ ...answer, text: answer.text.replaceAll(side.ids.get(String(body.repoId)) ?? '<none>', '<repo>') });
             expect(plain(fromRust, rust)).toEqual(plain(fromNode, node));
             expect(fromNode.status, fromNode.text).toBe(status ?? 200);
+            keep('UpdateReviewProgress', body, plain(fromRust, rust));
         };
         await save(progress);
         expect((await same('GetReviewProgress', { repoId: 'copy', number: 1, headSha: 'h1' })).json.progress.reviewedFiles).toEqual(['a', 'b']);
@@ -299,6 +310,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
                 const both = [node, rust].map(side => call(side, method, { repoId: 'app', number: 3, refresh: true, ...(method === 'SubmitReview' ? { event: 'REVIEW_EVENT_APPROVE' } : {}) }));
                 const [fromNode, fromRust] = await Promise.all(both);
                 expect(fromRust, `${method} ${status}`).toEqual(fromNode);
+                keep(method, { status }, fromRust);
             }
         }
         for (const { github } of [node, rust]) {github.fail.clear();}

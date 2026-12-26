@@ -50,7 +50,7 @@ import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createMcpConfigOps, type McpConfigOps } from './mcp-config-ops';
 import type { ChangeFeed } from '../rpc/change-feed';
-import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
+import { refreshPullRequestList } from '../repos/pull-request-checks';
 import { RepoTreeService } from '../repos/tree-service';
 import { registerNotesImageRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
@@ -262,7 +262,6 @@ export interface RpcRouteDeps {
     projects: ProjectFrontDeps;
     promptSuggestions: PromptSuggestionOps;
     providers?: AgentProvidersFrontDeps;
-    pullRequestActions: PullRequestActions;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
     sandboxes: SandboxServiceDeps;
@@ -572,7 +571,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // The follow-up message and note retarget ops ChatService calls.
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
     const repoTreeService = new RepoTreeService(dataDir, store);
-    const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
     const { remoteServers } = opts;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
@@ -1349,15 +1347,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
         tracker: activeWorkspaceTracker,
-        refreshWorkspace: async (workspaceId) => {
-            await warmPullRequestWorkspaceCache({
-                dataDir,
-                workspaceId,
-                repoId: workspaceId,
-                store,
-                service: repoTreeService,
-            });
-        },
+        refreshWorkspace: refreshPullRequestList,
     });
 
     // Notes mirror of virtual workspaces (GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror})
@@ -1420,7 +1410,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
             }),
             tasks: taskOps,
-            pullRequestActions,
             queue: queueOps,
             sandboxes: sandboxRpc,
             mcpSignIns,

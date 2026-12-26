@@ -1,7 +1,7 @@
 //! The in-memory read cache of `PullRequestService`: an entry with a lifetime
 //! per key, and one provider read at a time per key that every concurrent
-//! caller shares (coc's `repos/pr-read-cache.ts`). When an entry may be served
-//! is decided by `coc_native_core::repos::rules`, as in Node.
+//! caller shares. When an entry may be served is decided by
+//! `coc_native_core::repos::rules`.
 
 use std::collections::HashMap;
 use std::future::Future;

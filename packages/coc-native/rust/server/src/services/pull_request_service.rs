@@ -1,8 +1,7 @@
 //! `coc.v1.PullRequestService` calls that GitHub or Azure DevOps answers:
 //! lists, details, diffs, checks and reviews, and the writes that change them.
-//! The requests are checked and the answers built as in coc's
-//! `server/rpc/pull-request-service.ts`; [`Actions`] does the work and owns
-//! the caches, so reads and writes move together.
+//! The requests are checked and the answers built here; [`Actions`] does the
+//! work and owns the caches.
 //!
 //! Chats, review progress and recently opened pull requests are answered by
 //! `pull_request_state`.
@@ -51,7 +50,7 @@ const THREAD_STATUSES: [&str; 6] =
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let actions = Actions::new(context.node.clone());
-    // Node keeps the lists of the repos that open pages show up to date.
+    // Node asks for new lists of the repos that open pages show.
     let _ = context.stores.pull_requests.set(actions.clone());
     method(registry, &actions, "ListPullRequests", list);
     method(registry, &actions, "GetPullRequest", get);
@@ -348,14 +347,13 @@ async fn submit_review(
 ) -> Result<SubmitReviewResponse, Answer> {
     let number = needed_pull_request(&req.repo_id, req.number)?;
     let event = match ReviewEvent::try_from(req.event) {
-        Ok(ReviewEvent::Unspecified) => return Err(invalid("event is required")),
+        Ok(ReviewEvent::Unspecified) | Err(_) => return Err(invalid("event is required")),
         Ok(ReviewEvent::Approve) => "approve",
         Ok(ReviewEvent::RequestChanges) => "request-changes",
         Ok(ReviewEvent::Comment) => "comment",
         Ok(ReviewEvent::ApproveWithSuggestions) => "approve-with-suggestions",
         Ok(ReviewEvent::Reject) => "reject",
         Ok(ReviewEvent::ResetVote) => "reset-vote",
-        Err(_) => return Err(Answer::Decline),
     };
     if event == "comment" && js_trim(&req.body).is_empty() && req.comments.is_empty() {
         return Err(invalid("a comment review needs a body or comments"));

@@ -1,8 +1,8 @@
 /**
  * What coc-server's PullRequestService asks this server on every call
  * (`rust/server/src/services/pull_request_actions.rs`): the registered repo a
- * pull request call names, the account it uses and its cache key, as
- * `pr-routes.ts` resolves them. Never a token.
+ * pull request call names, the account it uses and its cache key. Never a
+ * token.
  */
 import * as path from 'path';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
