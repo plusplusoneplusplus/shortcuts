@@ -188,7 +188,7 @@ describe('devtunnel glue — profile/runtime wiring', () => {
     it('uses custom preferences and preserves an explicitly injected default suffix on missing or corrupt config', async () => {
         const profile: DevTunnelProfile = { ...COC_DEVTUNNEL_PROFILE, id: 'alternate', preferenceFileName: 'alternate-tunnel.json', defaultTunnelSuffix: 'alternate', pairing: { capability: 'sample' } };
         const { store, files } = memStore(undefined);
-        const pairingAdapters = { sample: { create: vi.fn(), mintAccess: vi.fn() } };
+        const pairingAdapters = { sample: {} };
         const { glue } = makeGlue(store, { profile, pairingAdapters });
         expect(glue.readConfigSafe().tunnelId).toMatch(/-alternate$/);
         await glue.stop();
@@ -217,8 +217,8 @@ describe('devtunnel glue — profile/runtime wiring', () => {
         const runner = vi.fn(async () => ({ exitCode: 0, stdout: JSON.stringify([{ port: 4000, protocol: 'http', portUri: STABLE }]), stderr: '' }));
         const cliPath = path.join(DATA_DIR, 'alternate-cli');
         const runtime = createDevTunnelRuntime({
-            profile, pairingAdapters: { sample: { create: vi.fn(), mintAccess: vi.fn() } },
-            store, dataDir: () => dataDir, getPort: () => port, cliPath, runner,
+            profile, pairingAdapters: { sample: {} },
+            store, dataDir: () => dataDir, cliPath, runner,
         });
         runtime.setTunnelId('alternate-id');
         const readPublicUrl = vi.spyOn(runtime, 'readPublicUrl');
@@ -259,7 +259,7 @@ describe('devtunnel glue — profile/runtime wiring', () => {
 
     it('keeps the existing readPublicUrl injection ahead of the runtime lookup', async () => {
         const { store } = memStore({ tunnelId: 'box-coc', enabled: false, version: 1 });
-        const runtime = createDevTunnelRuntime({ store, dataDir: DATA_DIR, getPort: () => 4000 });
+        const runtime = createDevTunnelRuntime({ store, dataDir: DATA_DIR });
         const lookup = vi.spyOn(runtime, 'readPublicUrl');
         const readPublicUrl = vi.fn(async () => STABLE);
         const { glue } = makeGlue(store, { runtime, readPublicUrl });

@@ -1,11 +1,10 @@
-//! `coc.v1.ServerService`, which only this front answers, but for the methods
-//! that pair phones: `ListTokenUsage` and `ListTurnPerformance`, the usage
+//! `coc.v1.ServerService`, which only this front answers: `ListTokenUsage` and `ListTurnPerformance`, the usage
 //! aggregates, are read from the chat database. Any database error is answered
 //! with `failed`. The reading and the encoding are in `server_stats`.
 //!
 //! `GetServer` is in `server_info`, the remote servers with `TransferCommits`
 //! in `remote_servers`, `WatchLogs` in `server_logs`, the terminals in
-//! `terminals` and voice in `voice`.
+//! `terminals`, voice in `voice` and the phones in `pairings`.
 //!
 //! `WipeData`, and the export and import of all data, are in `data_transfer`.
 //!
@@ -15,8 +14,6 @@
 //! this process passes on.
 //!
 //! Left to Node:
-//! - The device methods, unless this process owns the paired phones
-//!   (`pairings`, `COC_STORE_OWNER_PAIRINGS=server`).
 //! - `BatchReads` of a caller Node lets in: it is split there. The others are
 //!   split by `batch.rs`.
 
@@ -55,7 +52,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         }
     });
     if let Some(pairings) = &context.stores.pairings {
-        pairings::register(registry, &context.node, pairings);
+        pairings::register(registry, pairings);
     }
     if let Some(voice) = &context.stores.voice {
         voice::register(registry, &context.node, voice, context.stores.transforms.clone());

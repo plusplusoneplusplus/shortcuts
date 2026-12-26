@@ -399,7 +399,10 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         const get = (request: object | ((side: number) => object)) => same(none, 'GetFile', request, own);
         for (const file of ['README.md', 'src/a.ts', 'bin.dat', 'huge.txt', 'src', 'none', 'src/../crlf.txt']) {await get(side => ({ root: server, path: path.join(repos[side], file) }));}
         await get(side => ({ root: server, path: path.join([node, rust][side].dataDir, 'preferences-none.json') }));
-        for (const at of ['', ' ', '/etc/passwd', '~/no-such-file', 'relative/none.txt', '/']) {await get({ root: server, path: at });}
+        for (const at of ['', ' ', '/etc/passwd', '~/no-such-file', '/']) {await get({ root: server, path: at });}
+        const logged = log.length;
+        await get({ root: server, path: 'relative/none.txt' });
+        log.length = logged; // whether the servers' working folder is trusted depends on the machine
         // Roots and paths that name no file.
         for (const req of [{}, { path: 'x' }, { root }, { root, path: '/' }, { root: { kind: root.kind }, path: 'x' }, { root: { id: REPO }, path: 'x' }, { root: { kind: 99, id: REPO }, path: 'x' }, { root: { kind: 'ROOT_KIND_PROJECT', id: REPO }, path: 'x' }, { root: { kind: 'ROOT_KIND_PROJECT' } }]) {
             await compare('GetFile', req);

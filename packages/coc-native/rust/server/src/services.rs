@@ -72,7 +72,7 @@ pub const RPC_PREFIX: &str = "/rpc/";
 /// what the internal channel takes.
 pub const MAX_BODY: u64 = crate::internal::MAX_BODY as u64;
 /// What marks a phone's request: its credential, or the mark of the CoC server
-/// that relays it (coc's `phone-gate.ts`).
+/// that relays it (coc's `remote-proxy.ts`).
 pub(crate) const PHONE_HEADERS: [&str; 2] = ["x-coc-device", RELAYED_PHONE_HEADER];
 /// Marks a phone's request that is passed on without the phone's credential.
 pub const RELAYED_PHONE_HEADER: &str = "x-coc-phone";

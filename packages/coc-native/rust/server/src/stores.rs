@@ -38,6 +38,7 @@ use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
 use crate::phone_ports::PhonePorts;
+use crate::phones::Phones;
 use crate::pr_watches::PrWatches;
 use crate::project_replies::ProjectReplies;
 use crate::prompt_completion::PromptCompletion;
@@ -413,11 +414,8 @@ impl Stores {
         if let Some(whatsapp) = &self.whatsapp {
             whatsapp.register(&mut registry);
         }
-        if let Some(pairings) = &self.pairings {
-            pairings.register(&mut registry);
-        }
-        if let Some(ports) = &self.phone_ports {
-            ports.register(&mut registry);
+        if let Some(phones) = Phones::of(self) {
+            phones.register(&mut registry);
         }
         if let Some(pages) = &self.web_pages {
             pages.register(&mut registry);

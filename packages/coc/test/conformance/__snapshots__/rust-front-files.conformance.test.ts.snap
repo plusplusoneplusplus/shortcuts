@@ -1128,7 +1128,6 @@ exports[`Rust front FileService writes > reads files by their server path the sa
   "GetFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":" "} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"File not found\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"/etc/passwd"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Path is outside trusted directories\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"~/no-such-file"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Path is outside trusted directories\\"}"",
-  "GetFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"relative/none.txt"} | 404 "{\\"code\\":\\"not_found\\",\\"message\\":\\"File not found\\"}"",
   "GetFile {"root":{"kind":"ROOT_KIND_SERVER"},"path":"/"} | 403 "{\\"code\\":\\"permission_denied\\",\\"message\\":\\"Path is outside trusted directories\\"}"",
   "GetFile {} | 400 {"code":"invalid_argument","message":"root.id is required"}",
   "ListFiles {} | 400 {"code":"invalid_argument","message":"root.id is required"}",
