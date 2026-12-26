@@ -378,7 +378,11 @@ async fn leaves_phones_to_node_without_the_gate() {
 #[tokio::test]
 async fn a_server_that_is_gone_is_an_error() {
     let setup = Setup::new().await;
-    let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    // Bound but not listening: it refuses connections, and no other test can
+    // take the port while it is held (a dropped listener's port could be).
+    let gone = tokio::net::TcpSocket::new_v4().unwrap();
+    gone.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let gone = gone.local_addr().unwrap().port();
     let addresses = [format!("http://127.0.0.1:{gone}"), format!("https://{}", setup.remote)];
     *setup.known.lock().unwrap() = addresses.to_vec();
     for address in addresses {
