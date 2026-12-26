@@ -215,7 +215,8 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
             socket.close();
             const names = new Map<string, string>();
             const text = JSON.stringify(got.filter(m => m.type !== 'lsp-status' && m.type !== 'lsp-notification'))
-                .replaceAll(repoId, 'repo').replaceAll(path.basename(dir), 'dir').replace(/\b(first|other)\b/g, 'tab')
+                // The temp folder is longer on macOS; a session key names it URL-encoded.
+                .replaceAll(repoId, 'repo').replaceAll(encodeURIComponent(path.dirname(dir)), 'TMP').replaceAll(path.basename(dir), 'dir').replace(/\b(first|other)\b/g, 'tab')
                 .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, id => names.get(id) ?? names.set(id, `id${names.size}`).get(id)!)
                 .replace(/"lastAttemptAt":"[^"]+"/g, '"lastAttemptAt":"then"');
             return { got: JSON.parse(text), end };
