@@ -73,6 +73,8 @@ struct Shared {
     delivery: Option<ChatDelivery>,
     /// Set once Node is healthy and has chat timers on; no clock runs before.
     node: OnceLock<Upstream>,
+    /// Whether chat timers are on: `None` until Node said.
+    known: tokio::sync::watch::Sender<Option<bool>>,
     clocks: Clocks<Timer>,
     stop: CancellationToken,
     /// Due timers hand their messages over earliest due first.
@@ -137,6 +139,7 @@ impl ChatTimers {
             chats,
             delivery,
             node: OnceLock::new(),
+            known: tokio::sync::watch::Sender::new(None),
             clocks: Clocks::new(now_ms),
             stop: CancellationToken::new(),
             lane: Arc::default(),
@@ -203,11 +206,18 @@ impl ChatTimers {
                 || async { rpc::query_as::<bool>(&node, "chat-timers-on", &json!({})).await },
             ) => enabled,
         };
-        if enabled != Some(true) {
-            return;
+        match enabled {
+            Some(true) => {}
+            Some(false) => {
+                self.0.known.send_replace(Some(false));
+                return;
+            }
+            // Stopped before Node said.
+            None => return,
         }
         // Before the rows are read: a change from now on sets its own clock.
         let _ = self.0.node.set(node);
+        self.0.known.send_replace(Some(true));
         let read = self.0.chats.transaction(|database| {
             cron::ensure_crons_table(database)?;
             cron::ensure_wakeups_table(database)?;
@@ -267,6 +277,15 @@ impl ChatTimers {
     /// Whether Node said that crons are on.
     pub fn on(&self) -> bool {
         self.0.node.get().is_some()
+    }
+
+    /// Whether crons and wake-ups are on, once Node said; waits up to `limit`
+    /// for that after a start. `None`: Node has not said within it.
+    pub async fn known_on(&self, limit: std::time::Duration) -> Option<bool> {
+        let mut known = self.0.known.subscribe();
+        let said = known.wait_for(Option::is_some);
+        let said = tokio::time::timeout(limit, async { said.await.map(|on| *on) }).await;
+        said.ok()?.ok().flatten()
     }
 
     pub async fn add_cron(&self, cron: CronRecord) -> Result<(), String> {
