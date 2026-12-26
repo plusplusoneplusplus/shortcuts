@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_STANDARD};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_turns::{
@@ -23,6 +24,7 @@ use coc_server::claude_turns::ClaudeTurns;
 use coc_server::codex_provider::{CodexLaunch, CodexProvider};
 use coc_server::copilot_clis::{CliSettings, CopilotClis};
 use coc_server::copilot_provider::CopilotProvider;
+use coc_server::sandbox_wsl::SandboxWsl;
 use coc_server::turn_guard::{Approvals, Guard};
 use coc_server::turns::Turn;
 use coc_server::wsl_agent::{WslAgents, WslSettings};
@@ -302,7 +304,13 @@ impl Distro {
 
     /// Whether the process the CLI left behind still runs.
     fn left_runs(&self, name: &str) -> bool {
-        let pid = self.read(&format!("{name}.left"));
+        self.runs(&format!("{name}.left"))
+    }
+
+    /// Whether the process whose id is in the file still runs. One that ended
+    /// stays a zombie where nothing waits for it, as in a container.
+    fn runs(&self, file: &str) -> bool {
+        let pid = self.read(file);
         let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
         stat.is_ok_and(|stat| !stat.contains(") Z "))
     }
@@ -595,4 +603,48 @@ async fn the_bridge_answers_with_cocs_tools() {
     assert_eq!(answer["result"]["tools"][0]["name"], "ask_user");
     drop(input);
     assert!(tokio::time::timeout(WAIT, bridge.wait()).await.unwrap().unwrap().success());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sandbox_gets_its_folder_and_its_setup_there() {
+    let distro = distro!();
+    let wsl = SandboxWsl::new(Ok(distro.wsl.clone()));
+    let config = |on: bool, location: &str| {
+        let config = json!({ "wslEnabled": on, "wslDistro": "Test", "location": location });
+        Js::from_value(&config)
+    };
+    let (off, home) = (config(false, ""), config(true, "D:\\sandboxes"));
+    wsl.prepare(&off).await.unwrap();
+    assert_eq!((wsl.location(&off), wsl.location(&home)), (None, None));
+
+    std::fs::write(distro.path("broken"), "").unwrap();
+    let error = wsl.prepare(&home).await.unwrap_err();
+    assert_eq!(error, "WSL distribution \"Test\" could not start: it is broken");
+    std::fs::remove_file(distro.path("broken")).unwrap();
+    wsl.prepare(&home).await.unwrap();
+    let folder = distro.path("home/.coc/sandboxes").to_str().unwrap().replace('/', "\\");
+    assert!(wsl.location(&home).unwrap().ends_with(&format!(r"\Test{folder}")));
+    let chosen = config(true, "/srv/sandboxes");
+    assert_eq!(wsl.location(&chosen), None);
+    wsl.prepare(&chosen).await.unwrap();
+    assert!(wsl.location(&chosen).unwrap().ends_with(r"\Test\srv\sandboxes"));
+
+    let (cwd, app) = (distro.folder(), distro.path("app"));
+    let env = vec![("SAVED".to_owned(), "a b".to_owned())];
+    let ran = tokio::task::spawn_blocking(move || {
+        let runtime = tokio::runtime::Handle::current();
+        let run =
+            |script: &str, cwd: &str, limit| wsl.run_setup(script, cwd, &env, limit, &runtime);
+        assert!(run("true", "/srv", WAIT).is_none());
+        let good = run(r#"pwd; echo "$SAVED|$SERVER_ONLY""#, &cwd, WAIT).unwrap();
+        let bad = run("echo no such tool >&2; exit 3", &cwd, WAIT).unwrap();
+        let script = "echo begun; setsid sh -c 'echo $$ > left; exec sleep 300' & sleep 300";
+        (good, bad, run(script, &cwd, Duration::from_secs(3)).unwrap())
+    });
+    let (good, bad, long) = ran.await.unwrap();
+    let app = app.canonicalize().unwrap();
+    assert_eq!(good, Ok((true, format!("{}\na b|\n", app.display()))));
+    assert_eq!(bad, Ok((false, "no such tool\n".to_owned())));
+    assert_eq!(long, Ok((false, "begun\n\nStopped after 0.05 minutes".to_owned())));
+    distro.until("what the setup started has ended", || !distro.runs("app/left")).await;
 }
