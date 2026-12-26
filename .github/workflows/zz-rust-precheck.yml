@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: dbd4af00805b5ba9ec2a8451e2b35d8b82121eec
+          ref: 6f87ffc72532b2002a2c797aa82a1a480f50d13d
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -61,8 +61,8 @@ jobs:
           PY
           python3 /tmp/diag.py
           cd packages/coc-native/rust
-          cargo test --locked -p coc-server --test own_turn_tools --no-run 2>&1 | tee /tmp/built | tail -3
-          BIN=$(sed -nE 's/.*Executable .*\((.*)\)$/\1/p' /tmp/built); ls -la "$BIN"; cd server
+          cargo test --locked -p coc-server --test own_turn_tools --no-run
+          BIN=$(find "$PWD/target/debug" -type f -perm -u+x -name 'own_turn_tools-*' ! -name '*.d' | head -1); ls -la "$BIN"; cd server
           for t in every_end_of_a_secret the_setting_decides a_secret_and_a_question a_second_answer_to_a_settled stopping_the_server_settles a_value_sent_for_a_secret; do
-            echo "##### $t"; timeout -k 5 45 "../$BIN" --nocapture --test-threads=1 "$t" > /tmp/out 2>&1 || true; tail -40 /tmp/out
+            echo "##### $t"; timeout -k 5 45 "$BIN" --nocapture --test-threads=1 "$t" > /tmp/out 2>&1 || true; tail -40 /tmp/out
           done
