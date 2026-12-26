@@ -14,7 +14,7 @@ import {
     getManagerByRepoIdentifier, getOrCreateManagerByRepoIdentifier, normalizeGlobalQueueState,
     type QueueGlobalState, type QueueRouteContext,
 } from '../routes/queue-shared';
-import { allowsBrowserMode, type QueueEnqueueOps } from '../routes/queue-enqueue';
+import { allowsBrowserMode, prepareTaskForEnqueue, type QueueEnqueueOps } from '../routes/queue-enqueue';
 import { resolveChatProvider } from '../tasks/task-types';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { QueueOpError, type createQueueOps } from './queue-ops';
@@ -82,6 +82,18 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
                     ? await Promise.resolve().then(() => sdkServiceRegistry.getOrThrow(provider).listModels()).catch(() => null)
                     : null,
             };
+        },
+
+        /** A dream's task (its JSON text) with the provider Auto picks from the live quotas, or the model of its tier. */
+        async newDream({ task }: Record<string, unknown>): Promise<object | undefined> {
+            if (typeof task !== 'string') {return undefined;}
+            const input = JSON.parse(task) as CreateTaskInput;
+            try {
+                await prepareTaskForEnqueue(input, ctx);
+                return { task: JSON.stringify(input) };
+            } catch (error) {
+                return { refused: error instanceof Error ? error.message : String(error) };
+            }
         },
 
         /** Why a chat can't move to `provider` now, or null when it can. */
@@ -163,6 +175,7 @@ export function queueFrontRegistration({ queueLink: link, queue }: {
             'queue-start': body => link.startNext(body),
             'queue-context': async body => queue?.context(link, body),
             'queue-new-chat': async body => queue?.newChat(body),
+            'queue-new-dream': async body => queue?.newDream(body),
             'queue-provider': async body => queue?.provider(body),
             'queue-add': async body => queue?.add(link, body),
             'queue-workspace': async body => queue?.workspace(body),

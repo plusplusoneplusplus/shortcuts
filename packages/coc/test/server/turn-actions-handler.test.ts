@@ -10,8 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { Code } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 
@@ -51,16 +50,12 @@ function request(
     });
 }
 
-function getJSON(url: string) {
-    return request(url);
-}
-
 // ============================================================================
 // Tests
 // ============================================================================
 
 describe('Turn Actions REST API', () => {
-    let server: ExecutionServer;
+    let server: RustServer;
     let baseUrl: string;
     let tmpDir: string;
     let store: SqliteProcessStore;
@@ -69,7 +64,7 @@ describe('Turn Actions REST API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-turn-actions-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
 
         await store.registerWorkspace({
             id: wsId,

@@ -1,8 +1,7 @@
 //! ChatService's sessions of the GitHub Copilot CLI on this machine: the list
 //! for a repo, and the import of one as a chat. Reading `~/.copilot` and
-//! building the chat are `coc_native_core::cli_sessions`; the checks and the
-//! sessions that already are chats follow coc's
-//! `server/copilot-cli-sessions/index.ts`.
+//! building the chat are `coc_native_core::cli_sessions`; the checks and
+//! which sessions already are chats are here.
 //!
 //! Node hears of an imported chat after it is stored (`chat-changed`).
 

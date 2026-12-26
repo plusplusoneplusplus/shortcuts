@@ -1,0 +1,845 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rust front queue calls > changes every queue together 1`] = `"getQueue {"includeRepos":true} | 200 6745 characters, 0edce0c11df8e62d7d29091208c191cc816fd703e8801fe15c945ccb95c23246"`;
+
+exports[`Rust front queue calls > changes every queue together 2`] = `"getQueue {"includeRepos":true} | 200 6745 characters, 0edce0c11df8e62d7d29091208c191cc816fd703e8801fe15c945ccb95c23246"`;
+
+exports[`Rust front queue calls > changes every queue together 3`] = `"getQueue {"includeRepos":true} | 200 6839 characters, 916e89e65ed369a6e70bba64a5ed0c15451a3bd4c0170777e028bc0002982acd"`;
+
+exports[`Rust front queue calls > changes every queue together 4`] = `"getQueue {"includeRepos":true} | 200 6839 characters, 916e89e65ed369a6e70bba64a5ed0c15451a3bd4c0170777e028bc0002982acd"`;
+
+exports[`Rust front queue calls > compacts chats and tries them again alike 1`] = `"compactChat {"chatId":"unknown"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > compacts chats and tries them again alike 2`] = `"compactChat {"chatId":"unknown","cancel":true} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > compacts chats and tries them again alike 3`] = `"retryNow {"chatId":"unknown"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > deletes the same messages 1`] = `"deleteMessage {"chatId":"unknown","messageId":"t0"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > deletes the same messages 2`] = `"deleteMessage {"messageId":"t0"} | 400 {"code":"invalid_argument","message":"chat_id and message_id are required"}"`;
+
+exports[`Rust front queue calls > edits the same messages 1`] = `"updateMessage {"message":{"id":"t0","chatId":"unknown","parts":[{"text":"Hi"}]},"updateMask":"text"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > edits the same messages 2`] = `"updateMessage {"message":{"id":"t0","chatId":"unknown"},"updateMask":"role"} | 400 {"code":"invalid_argument","message":"can't update role"}"`;
+
+exports[`Rust front queue calls > ends the running tasks alike 1`] = `"updateQueue {"repoId":"ws-ours","failRunning":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"running":23,"cancelled":48,"total":71,"repoGate":{"chainId":"UUID","implementTaskId":"TASK"}}}}"`;
+
+exports[`Rust front queue calls > forks the same chats 1`] = `"forkChat {"chatId":"unknown"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 1`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3499 characters, 3ec63d84f05340eee338a9c484511e106db29793fc3ad34bab829814c6f215e8"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 2`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3499 characters, 09d088b5ec629cecc9780e43d36b3e7944ab13fc9b8d78b8058816dcb4a60f1d"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 3`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3499 characters, 5675b0965f330a37c92b8bb8b3bf6e821edf54f7d2c6fc011377ac0d35111e21"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 4`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3499 characters, 4e4f4b17ff72107268ea9f25227ede4e6ac549f88c65cb71f13da1ef971be8f3"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 5`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3527 characters, 860f198086956fb3ec030313794eb3a485168896352f3844f430af72842aca05"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 6`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3527 characters, 815be937ab7903b6714b3a9fe9f8b8b11feae22f061f4512a4a011bddef3dc84"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 7`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3592 characters, 13f9aac5ed0ce7b977dccac535aa264c78d80d1337d395b3b13d4f18914b5bc1"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 8`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3592 characters, 72b1d117210207d5703b25f5dccc3ec04d086f5edd7ec3204fae64f0f9a1013a"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 9`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3579 characters, e918a383ad9efa3d1e2d577b7fb271d072142720419dc5a3bd3f706273570574"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 10`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3579 characters, 2947e50f9020862ccf2e75baca7b62360ddc2d70b09a459a2acc2b18b0aba1c5"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 11`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3611 characters, e8179863da61c517c532765250ad547fbd3682e3d7154bef58f2beaa7c512cac"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 12`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3611 characters, 4ea080f884b79b8bfe0406cb4ca6a3eab3f4ba6f8885bc48986cadffb70d4523"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 13`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3596 characters, 1efa0d7ed7dee33d40cf260d3212c446e9d4c79d3e3e30c82478513b69b593f4"`;
+
+exports[`Rust front queue calls > moves, freezes and admits a waiting chat 14`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3596 characters, d50549c17822abed1b8deda90ee6ba3c7b78ccdbea35fc9d2b2aa412e92906fd"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 1`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"paused":true}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 2`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 {"queue":{"repoId":"ws-node","stats":{"paused":true}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 3`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"paused":true,"pausedUntil":"TIME","autopilotPaused":true,"autopilotPausedUntil":"TIME"}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 4`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 {"queue":{"repoId":"ws-node","stats":{"paused":true,"pausedUntil":"TIME","autopilotPaused":true,"autopilotPausedUntil":"TIME"}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 5`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"paused":true,"pausedUntil":"TIME","autopilotPaused":true,"autopilotPausedUntil":"TIME","taskDelayMinutes":5,"autopilotTaskDelayMinutes":15}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 6`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 {"queue":{"repoId":"ws-node","stats":{"paused":true,"pausedUntil":"TIME","autopilotPaused":true,"autopilotPausedUntil":"TIME","taskDelayMinutes":5,"autopilotTaskDelayMinutes":15}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 7`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"paused":true,"pausedUntil":"TIME","autopilotPaused":true,"autopilotPausedUntil":"TIME","taskDelayMinutes":5,"autopilotTaskDelayMinutes":15}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 8`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 {"queue":{"repoId":"ws-node","stats":{"paused":true,"pausedUntil":"TIME","autopilotPaused":true,"autopilotPausedUntil":"TIME","taskDelayMinutes":5,"autopilotTaskDelayMinutes":15}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 9`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"paused":true,"pausedUntil":"TIME"}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 10`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 {"queue":{"repoId":"ws-node","stats":{"paused":true,"pausedUntil":"TIME"}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 11`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"paused":true}}}"`;
+
+exports[`Rust front queue calls > pauses and delays a queue 12`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 {"queue":{"repoId":"ws-node","stats":{"paused":true}}}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 1`] = `"getQueue {} | 200 {"queue":{"stats":{}}}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 2`] = `"getQueue {"statsOnly":true,"includeRepos":true} | 200 {"queue":{"stats":{}}}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 3`] = `"getQueue {"repoId":"unknown"} | 200 {"queue":{"repoId":"unknown","stats":{}}}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 4`] = `"getQueue {"repoId":"unknown","includeHistory":true} | 200 {"queue":{"repoId":"unknown","stats":{}}}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 5`] = `"getQueue {"repoId":"unknown","statsOnly":true} | 404 {"code":"not_found","message":"No queue found for repoId: unknown"}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 6`] = `"updateQueue {"repoId":"unknown","addPauseMarker":{"afterIndex":0}} | 404 {"code":"not_found","message":"No queue found for repoId: unknown"}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 7`] = `"updateQueue {"repoId":"unknown","releaseRepoGate":true} | 404 {"code":"not_found","message":"No queue found for repoId: unknown"}"`;
+
+exports[`Rust front queue calls > reads empty queues, and refuses a repo it does not know 8`] = `"updateQueue {"repoId":"unknown","clearQueued":true,"clearHistory":true} | 200 {"queue":{"repoId":"unknown","stats":{}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 1`] = `"getChat {"id":"queue_TASK"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"What is this?","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 2`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"detail":{"type":"chat","status":"queued","promptPreview":"What is this?","lastMessagePreview":"What is this?","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads","fullPrompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 3`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"detail":{"type":"chat","status":"queued","promptPreview":"What is this?","lastMessagePreview":"What is this?","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 4`] = `"getChat {"id":"queue_TASK","includeChildren":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"queued","promptPreview":"What is this?","lastMessagePreview":"What is this?","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 5`] = `"getChat {"id":"queue_TASK","workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"queued","promptPreview":"What is this?","lastMessagePreview":"What is this?","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 6`] = `"getChat {"id":"queue_TASK","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 7`] = `"getChat {"id":"queue_TASK","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 8`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"chat","status":"queued","workspaceId":"ws-reads","jobPreview":{"source":"empty"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 9`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 10`] = `"getChat {"id":"queue_TASK","includeQueueTask":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"ask","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"retryOnFailure":false},"displayName":"What is this?","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 11`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","position":-1,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"ask","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"retryOnFailure":false},"displayName":"What is this?","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"detail":{"type":"chat","status":"queued","promptPreview":"What is this?","lastMessagePreview":"What is this?","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 12`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_TASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","position":-1,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"ask","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"retryOnFailure":false},"displayName":"What is this?","retryCount":0}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 13`] = `"getChat {"id":"queue_TASK","includeQueueImages":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"What is this?","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 14`] = `"getChat {"id":"queue_TASK","includeResolvedPrompt":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"What is this?","retryCount":0},"resolvedPrompt":{"taskId":"TASK","type":"chat","resolvedPrompt":"=== Prompt ===\\nWhat is this?"}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 15`] = `"getChat {"id":"queue_TASK","includeQueueProviders":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"What is this?","retryCount":0},"providerChoices":["copilot"]},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 16`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"ask","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"retryOnFailure":false},"displayName":"What is this?","retryCount":0},"resolvedPrompt":{"taskId":"TASK","type":"chat","resolvedPrompt":"=== Prompt ===\\nWhat is this?"},"providerChoices":["copilot"]},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 17`] = `"listMessages {"chatId":"queue_TASK"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"What is this?"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 18`] = `"listMessages {"chatId":"queue_TASK","view":"MESSAGE_VIEW_FULL"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"What is this?"}],"createdAt":"TIME","turn":{"role":"TURN_ROLE_USER","content":"What is this?","timestamp":"TIME"}}],"oldestTurnIndex":0,"totalTurns":1}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 19`] = `"listMessages {"chatId":"queue_TASK","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 20`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"ws-reads"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"What is this?"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 21`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"elsewhere"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 22`] = `"listMessages {"chatId":"queue_TASK","pageToken":"TOKEN"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"What is this?"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 23`] = `"getChat {"id":"queue_TASK"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":2,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"autopilot","kind":"chat","prompt":"Do it","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","workspaceId":"ws-reads","imagesCount":0,"hasImages":false},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 24`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"detail":{"type":"chat","status":"queued","promptPreview":"Do it","lastMessagePreview":"Do it","mode":"autopilot","lastEventAt":"TIME","workspaceId":"ws-reads","fullPrompt":"Do it","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 25`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"detail":{"type":"chat","status":"queued","promptPreview":"Do it","lastMessagePreview":"Do it","mode":"autopilot","lastEventAt":"TIME","workspaceId":"ws-reads","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 26`] = `"getChat {"id":"queue_TASK","includeChildren":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","detail":{"type":"chat","status":"queued","promptPreview":"Do it","lastMessagePreview":"Do it","mode":"autopilot","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 27`] = `"getChat {"id":"queue_TASK","workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","detail":{"type":"chat","status":"queued","promptPreview":"Do it","lastMessagePreview":"Do it","mode":"autopilot","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 28`] = `"getChat {"id":"queue_TASK","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 29`] = `"getChat {"id":"queue_TASK","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 30`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"chat","status":"queued","workspaceId":"ws-reads","jobPreview":{"source":"empty"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 31`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 32`] = `"getChat {"id":"queue_TASK","includeQueueTask":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":2,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"autopilot","prompt":"Do it","workspaceId":"ws-reads","context":{},"workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5","retryOnFailure":false,"reasoningEffort":"high"},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 33`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":-1,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"autopilot","prompt":"Do it","workspaceId":"ws-reads","context":{},"workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5","retryOnFailure":false,"reasoningEffort":"high"},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"detail":{"type":"chat","status":"queued","promptPreview":"Do it","lastMessagePreview":"Do it","mode":"autopilot","lastEventAt":"TIME","workspaceId":"ws-reads","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 34`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_TASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":-1,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"autopilot","prompt":"Do it","workspaceId":"ws-reads","context":{},"workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5","retryOnFailure":false,"reasoningEffort":"high"},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 35`] = `"getChat {"id":"queue_TASK","includeQueueImages":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":2,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"autopilot","kind":"chat","prompt":"Do it","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","workspaceId":"ws-reads","imagesCount":0,"hasImages":false},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 36`] = `"getChat {"id":"queue_TASK","includeResolvedPrompt":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":2,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"autopilot","kind":"chat","prompt":"Do it","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","workspaceId":"ws-reads","imagesCount":0,"hasImages":false},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0},"resolvedPrompt":{"taskId":"TASK","type":"chat","resolvedPrompt":"=== Prompt ===\\nDo it"}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 37`] = `"getChat {"id":"queue_TASK","includeQueueProviders":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":2,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"autopilot","kind":"chat","prompt":"Do it","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","workspaceId":"ws-reads","imagesCount":0,"hasImages":false},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0},"providerChoices":["copilot"]},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 38`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Do it","repoId":"ws-reads","model":{"provider":"copilot","model":"gpt-5"},"preview":"Do it","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_AUTOPILOT","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Named","position":2,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"autopilot","prompt":"Do it","workspaceId":"ws-reads","context":{},"workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5","retryOnFailure":false,"reasoningEffort":"high"},"displayName":"Named","model":"gpt-5","reasoningEffort":"high","retryCount":0},"resolvedPrompt":{"taskId":"TASK","type":"chat","resolvedPrompt":"=== Prompt ===\\nDo it"},"providerChoices":["copilot"]},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"autopilot","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 39`] = `"listMessages {"chatId":"queue_TASK"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Do it"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 40`] = `"listMessages {"chatId":"queue_TASK","view":"MESSAGE_VIEW_FULL"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Do it"}],"createdAt":"TIME","turn":{"role":"TURN_ROLE_USER","content":"Do it","timestamp":"TIME"}}],"oldestTurnIndex":0,"totalTurns":1}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 41`] = `"listMessages {"chatId":"queue_TASK","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 42`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"ws-reads"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Do it"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 43`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"elsewhere"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 44`] = `"listMessages {"chatId":"queue_TASK","pageToken":"TOKEN"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Do it"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 45`] = `"getChat {"id":"queue_TASK"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","queue":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":3,"details":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"A script","retryCount":0}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 46`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"run-script","queueTaskId":"TASK"},"detail":{"type":"run-script","status":"queued","promptPreview":"A script","generatedTitle":"A script","fullPrompt":"A script","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 47`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","createdAt":"TIME","updatedAt":"TIME","metadata":{"type":"run-script","queueTaskId":"TASK"},"detail":{"type":"run-script","status":"queued","promptPreview":"A script","generatedTitle":"A script","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 48`] = `"getChat {"id":"queue_TASK","includeChildren":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"run-script","status":"queued","promptPreview":"A script","generatedTitle":"A script"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 49`] = `"getChat {"id":"queue_TASK","workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"run-script","status":"queued","promptPreview":"A script","generatedTitle":"A script"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 50`] = `"getChat {"id":"queue_TASK","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 51`] = `"getChat {"id":"queue_TASK","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 52`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"run-script","status":"queued","jobPreview":{"source":"empty"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 53`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 54`] = `"getChat {"id":"queue_TASK","includeQueueTask":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","queue":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":3,"details":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","script":"echo hi","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"retryOnFailure":false},"displayName":"A script","retryCount":0}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 55`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","createdAt":"TIME","updatedAt":"TIME","queue":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":-1,"details":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","script":"echo hi","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"retryOnFailure":false},"displayName":"A script","retryCount":0}},"metadata":{"type":"run-script","queueTaskId":"TASK"},"detail":{"type":"run-script","status":"queued","promptPreview":"A script","generatedTitle":"A script","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 56`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_TASK","queue":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":-1,"details":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","script":"echo hi","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"config":{"retryOnFailure":false},"displayName":"A script","retryCount":0}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 57`] = `"getChat {"id":"queue_TASK","includeQueueImages":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","queue":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":3,"details":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"A script","retryCount":0}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 58`] = `"getChat {"id":"queue_TASK","includeResolvedPrompt":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"A script","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","queue":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":3,"details":{"id":"TASK","repoId":"ws-reads","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"A script","retryCount":0},"resolvedPrompt":{"taskId":"TASK","type":"run-script"}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 59`] = `"getChat {"id":"queue_TASK","includeQueueProviders":true} | 400 {"code":"failed_precondition","message":"Only queued independent Ask/Autopilot chats can change provider"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 60`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 400 {"code":"failed_precondition","message":"Only queued independent Ask/Autopilot chats can change provider"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 61`] = `"listMessages {"chatId":"queue_TASK"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 62`] = `"listMessages {"chatId":"queue_TASK","view":"MESSAGE_VIEW_FULL"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 63`] = `"listMessages {"chatId":"queue_TASK","pinnedOnly":true} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 64`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"ws-reads"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 65`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"elsewhere"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 66`] = `"listMessages {"chatId":"queue_TASK","pageToken":"TOKEN"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 67`] = `"getChat {"id":"queue_TASK"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Look at these, a long prompt a long prompt a long prompt ...","position":1,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","workspaceId":"ws-reads","imagesCount":0,"hasImages":true},"displayName":"Look at these, a long prompt a long prompt a long prompt ...","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","chatStyle":"terse","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 68`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","chatStyle":"terse","initialTurnPending":true,"priority":"normal","provider":"copilot"},"detail":{"type":"chat","status":"queued","promptPreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","lastMessagePreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads","fullPrompt":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 69`] = `"getChat {"id":"queue_TASK","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","chatStyle":"terse","initialTurnPending":true,"priority":"normal","provider":"copilot"},"detail":{"type":"chat","status":"queued","promptPreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","lastMessagePreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads","workingDirectory":"<coc-conformance-queue-calls>/ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 70`] = `"getChat {"id":"queue_TASK","includeChildren":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"queued","promptPreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","lastMessagePreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 71`] = `"getChat {"id":"queue_TASK","workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"queued","promptPreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","lastMessagePreview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","mode":"ask","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 72`] = `"getChat {"id":"queue_TASK","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 73`] = `"getChat {"id":"queue_TASK","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 74`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"chat","status":"queued","workspaceId":"ws-reads","jobPreview":{"source":"empty"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 75`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_TASK not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 76`] = `"getChat {"id":"queue_TASK","includeQueueTask":true} | 200 1524 characters, eb14eedff632e74ae534da3ed562be0f6ca015f89c1aaf338d5b58cfce5dd43f"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 77`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 1954 characters, 1ffe480f21d50fb0b5dc6649c7d6e64920b778073d340a9efc6c7f5906497364"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 78`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_TASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Look at these, a long prompt a long prompt a long prompt ...","position":-1,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"chat","mode":"ask","prompt":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","workspaceId":"ws-reads","chatStyle":"terse","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":true},"config":{"retryOnFailure":false},"displayName":"Look at these, a long prompt a long prompt a long prompt ...","retryCount":0}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 79`] = `"getChat {"id":"queue_TASK","includeQueueImages":true} | 200 1510 characters, 4bf2c92b271c3af584f5e8baf4ecc66dcbd444bbd88c6bb12c73be8e7b7a8565"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 80`] = `"getChat {"id":"queue_TASK","includeResolvedPrompt":true} | 200 1696 characters, 3d9ccf8a294b5c2b26faa006e85f9ca95047b042433f4a95c78a8e09fc0aa7aa"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 81`] = `"getChat {"id":"queue_TASK","includeQueueProviders":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"Look at these, a long prompt a long prompt a long prompt ...","position":1,"details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","workspaceId":"ws-reads","imagesCount":0,"hasImages":true},"displayName":"Look at these, a long prompt a long prompt a long prompt ...","retryCount":0},"providerChoices":["copilot"]},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","chatStyle":"terse","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 82`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 200 1820 characters, b90ad562d0ac6ba8626bf7757067ab9cc671487f941ac51109e58dde01c4a417"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 83`] = `"listMessages {"chatId":"queue_TASK"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 84`] = `"listMessages {"chatId":"queue_TASK","view":"MESSAGE_VIEW_FULL"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt"}],"createdAt":"TIME","turn":{"role":"TURN_ROLE_USER","content":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt ","timestamp":"TIME"}}],"oldestTurnIndex":0,"totalTurns":1}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 85`] = `"listMessages {"chatId":"queue_TASK","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 86`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"ws-reads"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 87`] = `"listMessages {"chatId":"queue_TASK","workspaceId":"elsewhere"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 88`] = `"listMessages {"chatId":"queue_TASK","pageToken":"TOKEN"} | 200 {"messages":[{"id":"t0","chatId":"queue_TASK","role":"ROLE_USER","parts":[{"id":"text-1","text":"Look at these, a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt a long prompt"}],"createdAt":"TIME"}]}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 89`] = `"getChat {"id":"queue_ended"} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 90`] = `"getChat {"id":"queue_ended","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"queue_ended","customTitle":"Mine","mode":"ask","generatedTitle":"Title of queue_ended","lastEventAt":"TIME","workspaceId":"ws-reads","fullPrompt":"queue_ended","result":"The result"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 91`] = `"getChat {"id":"queue_ended","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"queue_ended","customTitle":"Mine","mode":"ask","generatedTitle":"Title of queue_ended","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 92`] = `"getChat {"id":"queue_ended","includeChildren":true} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"queue_ended","customTitle":"Mine","mode":"ask","generatedTitle":"Title of queue_ended","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 93`] = `"getChat {"id":"queue_ended","workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"queue_ended","customTitle":"Mine","mode":"ask","generatedTitle":"Title of queue_ended","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 94`] = `"getChat {"id":"queue_ended","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_ended not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 95`] = `"getChat {"id":"queue_ended","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 96`] = `"getChat {"id":"queue_ended","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"chat","status":"completed","workspaceId":"ws-reads","jobPreview":{"excerpt":"The result","source":"result","updatedAt":"TIME"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 97`] = `"getChat {"id":"queue_ended","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_ended not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 98`] = `"getChat {"id":"queue_ended","includeQueueTask":true} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"ended","chatId":"queue_ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":"TIME","displayName":"Mine","position":-1,"details":{"id":"ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"queue_ended","processId":"queue_ended","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5"},"displayName":"Mine","customTitle":"Mine","title":"Title of queue_ended","model":"gpt-5","processId":"queue_ended"}},"metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 99`] = `"getChat {"id":"queue_ended","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"ended","chatId":"queue_ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":"TIME","displayName":"Mine","position":-1,"details":{"id":"ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"queue_ended","processId":"queue_ended","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5"},"displayName":"Mine","customTitle":"Mine","title":"Title of queue_ended","model":"gpt-5","processId":"queue_ended"}},"metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"queue_ended","customTitle":"Mine","mode":"ask","generatedTitle":"Title of queue_ended","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 100`] = `"getChat {"id":"queue_ended","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_ended","queue":{"id":"ended","chatId":"queue_ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":"TIME","displayName":"Mine","position":-1,"details":{"id":"ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"queue_ended","processId":"queue_ended","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5"},"displayName":"Mine","customTitle":"Mine","title":"Title of queue_ended","model":"gpt-5","processId":"queue_ended"}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 101`] = `"getChat {"id":"queue_ended","includeQueueImages":true} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 102`] = `"getChat {"id":"queue_ended","includeResolvedPrompt":true} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 103`] = `"getChat {"id":"queue_ended","includeQueueProviders":true} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 104`] = `"getChat {"id":"queue_ended","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 404 {"code":"not_found","message":"Task not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 105`] = `"listMessages {"chatId":"queue_ended"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 106`] = `"listMessages {"chatId":"queue_ended","view":"MESSAGE_VIEW_FULL"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 107`] = `"listMessages {"chatId":"queue_ended","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 108`] = `"listMessages {"chatId":"queue_ended","workspaceId":"ws-reads"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 109`] = `"listMessages {"chatId":"queue_ended","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_ended not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 110`] = `"listMessages {"chatId":"queue_ended","pageToken":"TOKEN"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 111`] = `"getChat {"id":"queue_broken"} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 112`] = `"getChat {"id":"queue_broken","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"detail":{"type":"run-script","status":"failed","endedAt":"TIME","error":"It broke","promptPreview":"queue_broken","mode":"ask","generatedTitle":"Title of queue_broken","lastEventAt":"TIME","workspaceId":"ws-reads","fullPrompt":"queue_broken"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 113`] = `"getChat {"id":"queue_broken","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"detail":{"type":"run-script","status":"failed","endedAt":"TIME","error":"It broke","promptPreview":"queue_broken","mode":"ask","generatedTitle":"Title of queue_broken","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 114`] = `"getChat {"id":"queue_broken","includeChildren":true} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"run-script","status":"failed","endedAt":"TIME","error":"It broke","promptPreview":"queue_broken","mode":"ask","generatedTitle":"Title of queue_broken","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 115`] = `"getChat {"id":"queue_broken","workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"run-script","status":"failed","endedAt":"TIME","error":"It broke","promptPreview":"queue_broken","mode":"ask","generatedTitle":"Title of queue_broken","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 116`] = `"getChat {"id":"queue_broken","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_broken not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 117`] = `"getChat {"id":"queue_broken","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 118`] = `"getChat {"id":"queue_broken","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"run-script","status":"failed","workspaceId":"ws-reads","jobPreview":{"excerpt":"It broke","source":"error","updatedAt":"TIME"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 119`] = `"getChat {"id":"queue_broken","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_broken not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 120`] = `"getChat {"id":"queue_broken","includeQueueTask":true} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"broken","chatId":"queue_broken","repoId":"ws-reads","type":"run-script","status":"failed","createdAt":"TIME","displayName":"Title of queue_broken","position":-1,"details":{"id":"broken","repoId":"ws-reads","type":"run-script","status":"failed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"queue_broken","processId":"queue_broken","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of queue_broken","title":"Title of queue_broken","processId":"queue_broken","error":"It broke"}},"metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 121`] = `"getChat {"id":"queue_broken","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"broken","chatId":"queue_broken","repoId":"ws-reads","type":"run-script","status":"failed","createdAt":"TIME","displayName":"Title of queue_broken","position":-1,"details":{"id":"broken","repoId":"ws-reads","type":"run-script","status":"failed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"queue_broken","processId":"queue_broken","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of queue_broken","title":"Title of queue_broken","processId":"queue_broken","error":"It broke"}},"metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"detail":{"type":"run-script","status":"failed","endedAt":"TIME","error":"It broke","promptPreview":"queue_broken","mode":"ask","generatedTitle":"Title of queue_broken","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 122`] = `"getChat {"id":"queue_broken","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_broken","queue":{"id":"broken","chatId":"queue_broken","repoId":"ws-reads","type":"run-script","status":"failed","createdAt":"TIME","displayName":"Title of queue_broken","position":-1,"details":{"id":"broken","repoId":"ws-reads","type":"run-script","status":"failed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"queue_broken","processId":"queue_broken","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of queue_broken","title":"Title of queue_broken","processId":"queue_broken","error":"It broke"}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 123`] = `"getChat {"id":"queue_broken","includeQueueImages":true} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 124`] = `"getChat {"id":"queue_broken","includeResolvedPrompt":true} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 125`] = `"getChat {"id":"queue_broken","includeQueueProviders":true} | 200 {"chat":{"id":"queue_broken","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_FAILED","title":"Title of queue_broken","repoId":"ws-reads","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"run-script","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 126`] = `"getChat {"id":"queue_broken","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 404 {"code":"not_found","message":"Task not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 127`] = `"listMessages {"chatId":"queue_broken"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 128`] = `"listMessages {"chatId":"queue_broken","view":"MESSAGE_VIEW_FULL"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 129`] = `"listMessages {"chatId":"queue_broken","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 130`] = `"listMessages {"chatId":"queue_broken","workspaceId":"ws-reads"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 131`] = `"listMessages {"chatId":"queue_broken","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_broken not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 132`] = `"listMessages {"chatId":"queue_broken","pageToken":"TOKEN"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 133`] = `"getChat {"id":"queue_running"} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 134`] = `"getChat {"id":"queue_running","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"detail":{"type":"chat","status":"running","promptPreview":"queue_running","mode":"ask","generatedTitle":"Title of queue_running","lastEventAt":"TIME","workspaceId":"ws-reads","fullPrompt":"queue_running"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 135`] = `"getChat {"id":"queue_running","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"detail":{"type":"chat","status":"running","promptPreview":"queue_running","mode":"ask","generatedTitle":"Title of queue_running","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 136`] = `"getChat {"id":"queue_running","includeChildren":true} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"running","promptPreview":"queue_running","mode":"ask","generatedTitle":"Title of queue_running","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 137`] = `"getChat {"id":"queue_running","workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"running","promptPreview":"queue_running","mode":"ask","generatedTitle":"Title of queue_running","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 138`] = `"getChat {"id":"queue_running","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_running not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 139`] = `"getChat {"id":"queue_running","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 140`] = `"getChat {"id":"queue_running","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"chat","status":"running","workspaceId":"ws-reads","jobPreview":{"source":"empty"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 141`] = `"getChat {"id":"queue_running","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_running not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 142`] = `"getChat {"id":"queue_running","includeQueueTask":true} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"running","chatId":"queue_running","repoId":"ws-reads","type":"chat","status":"running","createdAt":"TIME","displayName":"Title of queue_running","position":-1,"details":{"id":"running","repoId":"ws-reads","type":"chat","status":"running","createdAt":0,"startedAt":0,"payload":{"prompt":"queue_running","processId":"queue_running","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of queue_running","title":"Title of queue_running","processId":"queue_running"}},"metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 143`] = `"getChat {"id":"queue_running","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"running","chatId":"queue_running","repoId":"ws-reads","type":"chat","status":"running","createdAt":"TIME","displayName":"Title of queue_running","position":-1,"details":{"id":"running","repoId":"ws-reads","type":"chat","status":"running","createdAt":0,"startedAt":0,"payload":{"prompt":"queue_running","processId":"queue_running","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of queue_running","title":"Title of queue_running","processId":"queue_running"}},"metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"detail":{"type":"chat","status":"running","promptPreview":"queue_running","mode":"ask","generatedTitle":"Title of queue_running","lastEventAt":"TIME","workspaceId":"ws-reads"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 144`] = `"getChat {"id":"queue_running","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_running","queue":{"id":"running","chatId":"queue_running","repoId":"ws-reads","type":"chat","status":"running","createdAt":"TIME","displayName":"Title of queue_running","position":-1,"details":{"id":"running","repoId":"ws-reads","type":"chat","status":"running","createdAt":0,"startedAt":0,"payload":{"prompt":"queue_running","processId":"queue_running","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of queue_running","title":"Title of queue_running","processId":"queue_running"}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 145`] = `"getChat {"id":"queue_running","includeQueueImages":true} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 146`] = `"getChat {"id":"queue_running","includeResolvedPrompt":true} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 147`] = `"getChat {"id":"queue_running","includeQueueProviders":true} | 200 {"chat":{"id":"queue_running","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Title of queue_running","repoId":"ws-reads","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 148`] = `"getChat {"id":"queue_running","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 404 {"code":"not_found","message":"Task not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 149`] = `"listMessages {"chatId":"queue_running"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 150`] = `"listMessages {"chatId":"queue_running","view":"MESSAGE_VIEW_FULL"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 151`] = `"listMessages {"chatId":"queue_running","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 152`] = `"listMessages {"chatId":"queue_running","workspaceId":"ws-reads"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 153`] = `"listMessages {"chatId":"queue_running","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_running not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 154`] = `"listMessages {"chatId":"queue_running","pageToken":"TOKEN"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 155`] = `"getChat {"id":"done-ws-ours"} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"pad":{},"workRepoIds":["ws-ours"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 156`] = `"getChat {"id":"done-ws-ours","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours","fullPrompt":"done-ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 157`] = `"getChat {"id":"done-ws-ours","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 158`] = `"getChat {"id":"done-ws-ours","includeChildren":true} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 159`] = `"getChat {"id":"done-ws-ours","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 160`] = `"getChat {"id":"done-ws-ours","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 161`] = `"getChat {"id":"done-ws-ours","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 162`] = `"getChat {"id":"done-ws-ours","jobPreview":true,"workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 163`] = `"getChat {"id":"done-ws-ours","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 164`] = `"getChat {"id":"done-ws-ours","includeQueueTask":true} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"pad":{},"workRepoIds":["ws-ours"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 165`] = `"getChat {"id":"done-ws-ours","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 166`] = `"getChat {"id":"done-ws-ours","includeQueueTask":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 167`] = `"getChat {"id":"done-ws-ours","includeQueueImages":true} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"pad":{},"workRepoIds":["ws-ours"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 168`] = `"getChat {"id":"done-ws-ours","includeResolvedPrompt":true} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"pad":{},"workRepoIds":["ws-ours"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 169`] = `"getChat {"id":"done-ws-ours","includeQueueProviders":true} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"pad":{},"workRepoIds":["ws-ours"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 170`] = `"getChat {"id":"done-ws-ours","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"pad":{},"workRepoIds":["ws-ours"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 171`] = `"listMessages {"chatId":"done-ws-ours"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 172`] = `"listMessages {"chatId":"done-ws-ours","view":"MESSAGE_VIEW_FULL"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 173`] = `"listMessages {"chatId":"done-ws-ours","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 174`] = `"listMessages {"chatId":"done-ws-ours","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 175`] = `"listMessages {"chatId":"done-ws-ours","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 176`] = `"listMessages {"chatId":"done-ws-ours","pageToken":"TOKEN"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 177`] = `"getChat {"id":"queue_done-ws-ours"} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 178`] = `"getChat {"id":"queue_done-ws-ours","view":"CHAT_VIEW_FULL"} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours","fullPrompt":"done-ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 179`] = `"getChat {"id":"queue_done-ws-ours","view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 180`] = `"getChat {"id":"queue_done-ws-ours","includeChildren":true} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 181`] = `"getChat {"id":"queue_done-ws-ours","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 182`] = `"getChat {"id":"queue_done-ws-ours","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 183`] = `"getChat {"id":"queue_done-ws-ours","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 184`] = `"getChat {"id":"queue_done-ws-ours","jobPreview":true,"workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 185`] = `"getChat {"id":"queue_done-ws-ours","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 186`] = `"getChat {"id":"queue_done-ws-ours","includeQueueTask":true} | 200 {"chat":{"id":"queue_done-ws-ours","queue":{"id":"done-ws-ours","chatId":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":"TIME","displayName":"Title of done-ws-ours","position":-1,"details":{"id":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"done-ws-ours","processId":"done-ws-ours","workspaceId":"ws-ours","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of done-ws-ours","title":"Title of done-ws-ours","processId":"done-ws-ours"}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 187`] = `"getChat {"id":"queue_done-ws-ours","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 200 {"chat":{"id":"done-ws-ours","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Title of done-ws-ours","repoId":"ws-ours","unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"done-ws-ours","chatId":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":"TIME","displayName":"Title of done-ws-ours","position":-1,"details":{"id":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"done-ws-ours","processId":"done-ws-ours","workspaceId":"ws-ours","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of done-ws-ours","title":"Title of done-ws-ours","processId":"done-ws-ours"}},"metadata":{"type":"chat","workspaceId":"ws-ours","mode":"ask"},"detail":{"type":"chat","status":"completed","endedAt":"TIME","promptPreview":"done-ws-ours","mode":"ask","generatedTitle":"Title of done-ws-ours","lastEventAt":"TIME","workspaceId":"ws-ours"},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 188`] = `"getChat {"id":"queue_done-ws-ours","includeQueueTask":true,"workspaceId":"elsewhere"} | 200 {"chat":{"id":"queue_done-ws-ours","queue":{"id":"done-ws-ours","chatId":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":"TIME","displayName":"Title of done-ws-ours","position":-1,"details":{"id":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"done-ws-ours","processId":"done-ws-ours","workspaceId":"ws-ours","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of done-ws-ours","title":"Title of done-ws-ours","processId":"done-ws-ours"}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 189`] = `"getChat {"id":"queue_done-ws-ours","includeQueueImages":true} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 190`] = `"getChat {"id":"queue_done-ws-ours","includeResolvedPrompt":true} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 191`] = `"getChat {"id":"queue_done-ws-ours","includeQueueProviders":true} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 192`] = `"getChat {"id":"queue_done-ws-ours","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 200 {"chat":{"id":"queue_done-ws-ours","queue":{"id":"done-ws-ours","chatId":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":"TIME","displayName":"Title of done-ws-ours","position":-1,"details":{"id":"done-ws-ours","repoId":"ws-ours","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"done-ws-ours","processId":"done-ws-ours","workspaceId":"ws-ours","mode":"ask","imagesCount":0,"hasImages":false},"config":{},"displayName":"Title of done-ws-ours","title":"Title of done-ws-ours","processId":"done-ws-ours"}}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 193`] = `"listMessages {"chatId":"queue_done-ws-ours"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 194`] = `"listMessages {"chatId":"queue_done-ws-ours","view":"MESSAGE_VIEW_FULL"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 195`] = `"listMessages {"chatId":"queue_done-ws-ours","pinnedOnly":true} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 196`] = `"listMessages {"chatId":"queue_done-ws-ours","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 197`] = `"listMessages {"chatId":"queue_done-ws-ours","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_done-ws-ours not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 198`] = `"listMessages {"chatId":"queue_done-ws-ours","pageToken":"TOKEN"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 199`] = `"getChat {"id":"queue_none"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 200`] = `"getChat {"id":"queue_none","view":"CHAT_VIEW_FULL"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 201`] = `"getChat {"id":"queue_none","view":"CHAT_VIEW_RECORD"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 202`] = `"getChat {"id":"queue_none","includeChildren":true} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 203`] = `"getChat {"id":"queue_none","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 204`] = `"getChat {"id":"queue_none","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 205`] = `"getChat {"id":"queue_none","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 206`] = `"getChat {"id":"queue_none","jobPreview":true,"workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 207`] = `"getChat {"id":"queue_none","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 208`] = `"getChat {"id":"queue_none","includeQueueTask":true} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 209`] = `"getChat {"id":"queue_none","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 210`] = `"getChat {"id":"queue_none","includeQueueTask":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 211`] = `"getChat {"id":"queue_none","includeQueueImages":true} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 212`] = `"getChat {"id":"queue_none","includeResolvedPrompt":true} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 213`] = `"getChat {"id":"queue_none","includeQueueProviders":true} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 214`] = `"getChat {"id":"queue_none","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 215`] = `"listMessages {"chatId":"queue_none"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 216`] = `"listMessages {"chatId":"queue_none","view":"MESSAGE_VIEW_FULL"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 217`] = `"listMessages {"chatId":"queue_none","pinnedOnly":true} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 218`] = `"listMessages {"chatId":"queue_none","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 219`] = `"listMessages {"chatId":"queue_none","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 220`] = `"listMessages {"chatId":"queue_none","pageToken":"TOKEN"} | 404 {"code":"not_found","message":"chat queue_none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 221`] = `"getChat {"id":"none"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 222`] = `"getChat {"id":"none","view":"CHAT_VIEW_FULL"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 223`] = `"getChat {"id":"none","view":"CHAT_VIEW_RECORD"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 224`] = `"getChat {"id":"none","includeChildren":true} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 225`] = `"getChat {"id":"none","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 226`] = `"getChat {"id":"none","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 227`] = `"getChat {"id":"none","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 228`] = `"getChat {"id":"none","jobPreview":true,"workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 229`] = `"getChat {"id":"none","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 230`] = `"getChat {"id":"none","includeQueueTask":true} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 231`] = `"getChat {"id":"none","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 232`] = `"getChat {"id":"none","includeQueueTask":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 233`] = `"getChat {"id":"none","includeQueueImages":true} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 234`] = `"getChat {"id":"none","includeResolvedPrompt":true} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 235`] = `"getChat {"id":"none","includeQueueProviders":true} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 236`] = `"getChat {"id":"none","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 237`] = `"listMessages {"chatId":"none"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 238`] = `"listMessages {"chatId":"none","view":"MESSAGE_VIEW_FULL"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 239`] = `"listMessages {"chatId":"none","pinnedOnly":true} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 240`] = `"listMessages {"chatId":"none","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 241`] = `"listMessages {"chatId":"none","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 242`] = `"listMessages {"chatId":"none","pageToken":"TOKEN"} | 404 {"code":"not_found","message":"chat none not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 243`] = `"getChat {"id":""} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 244`] = `"getChat {"id":"","view":"CHAT_VIEW_FULL"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 245`] = `"getChat {"id":"","view":"CHAT_VIEW_RECORD"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 246`] = `"getChat {"id":"","includeChildren":true} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 247`] = `"getChat {"id":"","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 248`] = `"getChat {"id":"","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 249`] = `"getChat {"id":"","jobPreview":true} | 400 {"code":"invalid_argument","message":"workspace is required for job previews"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 250`] = `"getChat {"id":"","jobPreview":true,"workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 251`] = `"getChat {"id":"","jobPreview":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 252`] = `"getChat {"id":"","includeQueueTask":true} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 253`] = `"getChat {"id":"","includeQueueTask":true,"view":"CHAT_VIEW_RECORD"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 254`] = `"getChat {"id":"","includeQueueTask":true,"workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 255`] = `"getChat {"id":"","includeQueueImages":true} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 256`] = `"getChat {"id":"","includeResolvedPrompt":true} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 257`] = `"getChat {"id":"","includeQueueProviders":true} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 258`] = `"getChat {"id":"","includeQueueTask":true,"includeQueueImages":true,"includeResolvedPrompt":true,"includeQueueProviders":true} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 259`] = `"listMessages {"chatId":""} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 260`] = `"listMessages {"chatId":"","view":"MESSAGE_VIEW_FULL"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 261`] = `"listMessages {"chatId":"","pinnedOnly":true} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 262`] = `"listMessages {"chatId":"","workspaceId":"ws-reads"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 263`] = `"listMessages {"chatId":"","workspaceId":"elsewhere"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 264`] = `"listMessages {"chatId":"","pageToken":"TOKEN"} | 404 {"code":"not_found","message":"chat  not found"}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 265`] = `"listMessages {"chatId":"queue_TASK"} | 200 {}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 266`] = `"getChat {"id":"queue_TASK","includeQueueTask":true,"includeQueueImages":true} | 200 1564 characters, 32d9374c77dc60170a7b1b04d1dffb2c982d72a643581ecac49d6609258fcf34"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 267`] = `"getChat {"id":"queue_TASK","includeResolvedPrompt":true} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"What is this?","repoId":"ws-reads","model":{"provider":"copilot"},"preview":"What is this?","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":"TIME","displayName":"What is this?","details":{"id":"TASK","repoId":"ws-reads","type":"chat","priority":"normal","status":"queued","createdAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"What is this?","workingDirectory":"<coc-conformance-queue-calls>/ws-reads","imagesCount":0,"hasImages":false},"displayName":"What is this?","retryCount":0},"resolvedPrompt":{"taskId":"TASK","type":"chat","resolvedPrompt":"=== Prompt ===\\nWhat is this?"}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-reads","initialTurnPending":true,"priority":"normal","provider":"copilot"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 268`] = `"getChat {"id":"queue_ended","includeQueueTask":true} | 200 {"chat":{"id":"queue_ended","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Mine","repoId":"ws-reads","model":{"model":"gpt-5"},"unread":true,"createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"ended","chatId":"queue_ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":"TIME","displayName":"Mine","position":-1,"details":{"id":"ended","repoId":"ws-reads","type":"chat","status":"completed","createdAt":0,"startedAt":0,"completedAt":0,"payload":{"prompt":"queue_ended","processId":"queue_ended","workspaceId":"ws-reads","mode":"ask","imagesCount":0,"hasImages":false},"config":{"model":"gpt-5"},"displayName":"Mine","customTitle":"Mine","title":"Title of queue_ended","model":"gpt-5","processId":"queue_ended"}},"metadata":{"type":"chat","workspaceId":"ws-reads","mode":"ask","model":"gpt-5"},"pad":{},"workRepoIds":["ws-reads"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads one chat with what the queue knows of it 269`] = `"getChat {"id":"queue_TASK","jobPreview":true,"workspaceId":"ws-reads"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_WORKING","title":"Untitled chat","createdAt":"TIME","updatedAt":"TIME","detail":{"type":"chat","status":"queued","workspaceId":"ws-reads","jobPreview":{"source":"empty"}},"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 1`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3503 characters, 4cb012975a6556379255741bdadee195e190542e9de8639ecebef14f77be3cab"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 2`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3503 characters, c02da669dc631591bc55a0e4c6b3ca64ea9b1f507005f8b00035fc04cb849280"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 3`] = `"getQueue {"repoId":""} | 200 3993 characters, ae6f5b455dbbae62230fdaeccdf67f386c18f17372097700adfb08ca37de9954"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 4`] = `"getQueue {"repoId":"ws-ours"} | 200 2126 characters, 877ddb6a7d36224e2605600c8930fc3b9f003b583c22e63f07f9de96bdf05420"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 5`] = `"getQueue {"repoId":"","type":"chat"} | 200 3119 characters, 5992e9b0a3c28f3bb85efaf46a268d6e4c8f0428386266b0fc05c73be9bc2c31"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 6`] = `"getQueue {"repoId":"ws-ours","type":"chat"} | 200 1689 characters, dc3494dea03364347445183da12948674541a634fe0e51657aa11a8485cf0e5e"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 7`] = `"getQueue {"repoId":"","type":"run-script"} | 200 {"queue":{"stats":{"queued":8,"running":2,"total":10,"paused":true},"queued":[{"pauseMarker":{"id":"TASK","createdAt":"TIME","afterIndex":-1,"durationHours":2,"scope":"QUEUE_SCOPE_AUTOPILOT"}},{"task":{"id":"TASK","repoId":"ws-ours","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":1,"details":{"id":"TASK","repoId":"ws-ours","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","workingDirectory":"<coc-conformance-queue-calls>/ws-ours","imagesCount":0,"hasImages":false},"displayName":"A script","retryCount":0}}},{"pauseMarker":{"id":"TASK","createdAt":"TIME","afterIndex":-1,"durationHours":2,"scope":"QUEUE_SCOPE_AUTOPILOT"}},{"task":{"id":"TASK","repoId":"ws-node","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":3,"details":{"id":"TASK","repoId":"ws-node","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","workingDirectory":"<coc-conformance-queue-calls>/ws-node","imagesCount":0,"hasImages":false},"displayName":"A script","retryCount":0}}}]}}"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 8`] = `"getQueue {"repoId":"ws-ours","type":"run-script"} | 200 {"queue":{"repoId":"ws-ours","stats":{"queued":4,"running":1,"total":5,"paused":true},"queued":[{"pauseMarker":{"id":"TASK","createdAt":"TIME","afterIndex":-1,"durationHours":2,"scope":"QUEUE_SCOPE_AUTOPILOT"}},{"task":{"id":"TASK","repoId":"ws-ours","type":"run-script","priority":"normal","status":"queued","createdAt":"TIME","displayName":"A script","position":1,"details":{"id":"TASK","repoId":"ws-ours","type":"run-script","priority":"normal","status":"queued","createdAt":0,"payload":{"kind":"run-script","workingDirectory":"<coc-conformance-queue-calls>/ws-ours","imagesCount":0,"hasImages":false},"displayName":"A script","retryCount":0}}}]}}"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 9`] = `"getQueue {"repoId":"","statsOnly":true} | 200 {"queue":{"stats":{"queued":8,"running":2,"total":10,"paused":true}}}"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 10`] = `"getQueue {"repoId":"ws-ours","statsOnly":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"queued":4,"running":1,"total":5,"paused":true}}}"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 11`] = `"getQueue {"repoId":"","includeRepos":true} | 200 4207 characters, 42520021cffcbb33fcbbb46373e20e066d4f2d8def306f77fe252eb1a06d5eff"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 12`] = `"getQueue {"repoId":"ws-ours","includeRepos":true} | 200 2340 characters, 4d63e47a478f52ff34744795837f916e56ce0ebdf49a42ead2bb6da57ca62eb3"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 13`] = `"getQueue {"repoId":"","includeHistory":true} | 200 6735 characters, 1140283600cdf29c972dff5f42e2677d62093b52f3ae69cdd43c89cfc27fa7f5"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 14`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3503 characters, 4cb012975a6556379255741bdadee195e190542e9de8639ecebef14f77be3cab"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 15`] = `"getQueue {"repoId":"","includeHistory":true,"type":"chat","historyLimit":1} | 200 3599 characters, 173a5db25121ae92607ff77efbed76ada34e1f26080c7701b2109bc96e886827"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 16`] = `"getQueue {"repoId":"ws-ours","includeHistory":true,"type":"chat","historyLimit":1} | 200 2169 characters, f70468e652f72f66777f9bb1308d06cfc6921901700e1bfe4fe8fd3be1c7a288"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 17`] = `"getQueue {"repoId":"","includeHistory":true,"historyStatuses":["failed","cancelled"]} | 200 5879 characters, 82cc5124648a53451aa45ab7f1de60326bafa71b0da01f443ff89ca5d4efda46"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 18`] = `"getQueue {"repoId":"ws-ours","includeHistory":true,"historyStatuses":["failed","cancelled"]} | 200 3075 characters, 4a0b8a7a258bfe5fa48e4fa71678a5d71188d54f6f93c04de844b5532a162fe7"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 19`] = `"getQueue {"repoId":"","type":"no such type"} | 400 {"code":"invalid_argument","message":"Invalid type filter: no such type. Valid types: chat, run-workflow, run-script, dream-run, custom"}"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 20`] = `"getQueue {"repoId":"ws-ours","type":"no such type"} | 400 {"code":"invalid_argument","message":"Invalid type filter: no such type. Valid types: chat, run-workflow, run-script, dream-run, custom"}"`;
+
+exports[`Rust front queue calls > reads waiting tasks, markers and finished chats 21`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3503 characters, 4cb012975a6556379255741bdadee195e190542e9de8639ecebef14f77be3cab"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 1`] = `"updateChat {"chat":{},"updateMask":"title"} | 400 {"code":"invalid_argument","message":"chat.id is required"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 2`] = `"updateChat {"chat":{"id":"queue_settings-ws-ours"},"updateMask":""} | 400 {"code":"invalid_argument","message":"can't update nothing"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 3`] = `"updateChat {"chat":{"id":"queue_settings-ws-ours"},"updateMask":"title,kind,preview"} | 400 {"code":"invalid_argument","message":"can't update kind, preview"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 4`] = `"updateChat {"chat":{"id":"queue_settings-ws-ours"},"updateMask":"queue.nothing"} | 400 {"code":"invalid_argument","message":"can't update queue.nothing"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 5`] = `"updateChat {"chat":{"id":"queue_settings-ws-ours"},"updateMask":"note"} | 400 {"code":"invalid_argument","message":"note.path is required"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 6`] = `"updateChat {"chat":{"id":"queue_settings-ws-ours","state":"CHAT_STATE_WORKING"},"updateMask":"state,pad"} | 400 {"code":"invalid_argument","message":"state can only be set to DONE or IDLE"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 7`] = `"updateChat {"chat":{"id":"queue_settings-ws-ours"},"updateMask":"projectId,repoId"} | 400 {"code":"invalid_argument","message":"move to a project or a repo, not both"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 8`] = `"updateChat {"chat":{"id":"unknown"},"updateMask":"pad"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 9`] = `"updateChat {"chat":{"id":"unknown"},"updateMask":"title"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 10`] = `"updateChat {"chat":{"id":"unknown"},"updateMask":"queue.provider"} | 400 {"code":"failed_precondition","message":"chat unknown is not in a queue"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 11`] = `"updateChat {"chat":{"id":"queue_settings-ws-ours"},"updateMask":"queue.provider,title"} | 400 {"code":"invalid_argument","message":"queue.provider is required"}"`;
+
+exports[`Rust front queue calls > refuses the same changes of a chat with the same words 12`] = `"updateChat {} | 400 {"code":"invalid_argument","message":"chat.id is required"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 1`] = `"updateChat {"chat":{"id":"queue_TASK","queue":{"priority":"high","position":1}},"updateMask":"queue.priority,queue.position"} | 400 {"code":"invalid_argument","message":"queue.priority only takes \\"high\\" with queue.position 0 (move to top)"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 2`] = `"updateChat {"chat":{"id":"queue_TASK","queue":{"priority":"high"}},"updateMask":"queue.priority"} | 400 {"code":"invalid_argument","message":"queue.priority only takes \\"high\\" with queue.position 0 (move to top)"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 3`] = `"updateChat {"chat":{"id":"queue_TASK"},"updateMask":"queue.position"} | 400 {"code":"invalid_argument","message":"position must be a whole number, 0 or more"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 4`] = `"updateChat {"chat":{"id":"queue_TASK","queue":{"position":-5}},"updateMask":"queue.position"} | 400 {"code":"invalid_argument","message":"position must be a whole number, 0 or more"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 5`] = `"updateChat {"chat":{"id":"queue_TASK","queue":{}},"updateMask":"queue.frozen"} | 404 {"code":"not_found","message":"Task not found in queue or not frozen"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 6`] = `"updateChat {"chat":{"id":"queue_TASK","queue":{}},"updateMask":"queue.admitted"} | 404 {"code":"not_found","message":"Task not found in queue or not admitted"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 7`] = `"updateChat {"chat":{"id":"queue_TASK","queue":{"frozen":true,"frozenUntil":"TIME"}},"updateMask":"queue.frozen"} | 400 {"code":"invalid_argument","message":"durationHours must be a number greater than 0 and at most 24"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 8`] = `"updateChat {"chat":{"id":"queue_gone","queue":{"position":0}},"updateMask":"queue.position"} | 404 {"code":"not_found","message":"Task not found in queue"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 9`] = `"updateChat {"chat":{"id":"plain","queue":{"position":0}},"updateMask":"queue.position"} | 400 {"code":"failed_precondition","message":"chat plain is not in a queue"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 10`] = `"updateChat {"chat":{},"updateMask":"queue.position"} | 400 {"code":"invalid_argument","message":"chat.id is required"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 11`] = `"updateQueue {"repoId":"ws-ours","controls":{},"updateMask":"paused,draining"} | 400 {"code":"invalid_argument","message":"can't update draining"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 12`] = `"updateQueue {"repoId":"ws-ours","controls":{"paused":true,"pausedUntil":"TIME"},"updateMask":"paused"} | 400 {"code":"invalid_argument","message":"until must be a future timestamp"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 13`] = `"updateQueue {"repoId":"ws-ours","controls":{"taskDelayMinutes":7},"updateMask":"taskDelayMinutes"} | 200 {"queue":{"repoId":"ws-ours","stats":{"queued":4,"running":1,"total":5,"paused":true,"taskDelayMinutes":7}}}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 14`] = `"updateQueue {"repoId":"ws-ours","addPauseMarker":{"durationHours":-1}} | 400 {"code":"invalid_argument","message":"durationHours must be a number greater than 0 and at most 24"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 15`] = `"updateQueue {"repoId":"ws-ours","removePauseMarkerId":"gone"} | 404 {"code":"not_found","message":"Pause marker not found"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 16`] = `"updateQueue {"repoId":"ws-ours","releaseRepoGate":true} | 400 {"code":"failed_precondition","message":"No active repo gate for repoId: ws-ours"}"`;
+
+exports[`Rust front queue calls > refuses the same changes with the same words 17`] = `"updateQueue {"releaseRepoGate":true} | 400 {"code":"invalid_argument","message":"repoId or workspace is required"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 1`] = `"createChat {} | 400 {"code":"invalid_argument","message":"text or an attachment is required"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 2`] = `"createChat {"text":"  "} | 400 {"code":"invalid_argument","message":"text or an attachment is required"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 3`] = `"createChat {"text":"Hi","projectId":"unknown"} | 404 {"code":"not_found","message":"project unknown not found"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 4`] = `"createChat {"text":"Hi","projectId":"ws-ours"} | 404 {"code":"not_found","message":"project ws-ours not found"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 5`] = `"createChat {"text":"Hi","attachments":[{"data":"AAAA"}]} | 400 {"code":"invalid_argument","message":"an attachment needs a name"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 6`] = `"createChat {"text":"Hi","attachments":[{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"},{"name":"a"}]} | 400 {"code":"invalid_argument","message":"at most 10 attachments per message"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 7`] = `"createChat {"text":"Hi","model":{"auto":true}} | 400 {"code":"invalid_argument","message":"Auto provider routing requires features.autoAgentProviderRouting: true."}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 8`] = `"createChat {"text":"Hi","model":{"provider":"nobody"}} | 400 {"code":"invalid_argument","message":"Invalid provider: 'nobody'. Valid providers: copilot, codex, claude, freehand"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 9`] = `"createChat {"task":{}} | 400 {"code":"invalid_argument","message":"Missing required field: type"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 10`] = `"createChat {"task":{"type":"nothing"}} | 400 {"code":"invalid_argument","message":"Invalid task type: nothing. Valid types: chat, run-workflow, run-script, dream-run, custom"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 11`] = `"createChat {"task":{"type":"chat","payload":{"kind":"chat","prompt":"Hi","mode":"fast"}}} | 400 {"code":"invalid_argument","message":"Invalid chat mode: fast. Valid modes: ask, autopilot, ralph"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 12`] = `"createChat {"task":{"type":"chat","payload":{"kind":"chat","prompt":"Hi","chatStyle":"loud"}}} | 400 {"code":"invalid_argument","message":"Invalid chatStyle: 'loud'. Valid styles: default, human, direct, terse, structured"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 13`] = `"createChat {"task":{"type":"chat","payload":{"kind":"chat","prompt":"Hi"},"config":{"effortTier":"most"}}} | 400 {"code":"invalid_argument","message":"Invalid effortTier: 'most'. Valid tiers: very-low, low, medium, high"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 14`] = `"createChat {"task":{"type":"chat","payload":{"kind":"chat","prompt":"Hi"},"config":{"prGate":true}}} | 400 {"code":"invalid_argument","message":"Invalid prGate: expected { autoMerge: true }"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 15`] = `"createChat {"retryChatId":"unknown"} | 404 {"code":"not_found","message":"Task not found"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 16`] = `"createChat {"retryChatId":"queue_plain-ws-ours","model":{"provider":"nobody"}} | 400 {"code":"invalid_argument","message":"Invalid provider: must be one of copilot, codex, claude, freehand"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 17`] = `"createChat {"retryChatId":"queue_TASK"} | 400 {"code":"failed_precondition","message":"Cannot retry task in status 'queued'; only failed or cancelled tasks can be retried"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 18`] = `"createChat {"retryChatId":"own-id-ws-ours","model":{"provider":"codex"}} | 400 {"code":"failed_precondition","message":"Chats in 'ralph' mode can't be restarted on another provider"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 19`] = `"createChat {"retryChatId":"queue_plain-ws-ours","model":{"provider":"codex"}} | 400 {"code":"invalid_argument","message":"Codex provider is disabled."}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 20`] = `"createChat {"retryChatId":"queue_talk-ws-ours"} | 400 {"code":"failed_precondition","message":"Cannot retry task in status 'completed'; only failed or cancelled tasks can be retried"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 21`] = `"createChat {"summarizeChatIds":["unknown"],"projectId":"ws-ours"} | 404 {"code":"not_found","message":"None of the requested processes were found"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 22`] = `"createChat {"summarizeChatIds":["a"]} | 400 {"code":"invalid_argument","message":"Missing required field: workspaceId"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 23`] = `"createChat {"summarizeChatIds":[" "],"projectId":"ws-ours"} | 400 {"code":"invalid_argument","message":"Each processId must be a non-empty string"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 24`] = `"createChat {"summarizeChatIds":["a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a"],"projectId":"ws-ours"} | 400 {"code":"invalid_argument","message":"processIds cannot exceed 20 items"}"`;
+
+exports[`Rust front queue calls > refuses the same new chats with the same words 25`] = `"createChat {"task":{"type":"dream-run","payload":{"workspaceId":"ws-ours","trigger":"manual","provider":"nobody"}}} | 400 {"code":"invalid_argument","message":"Invalid provider: 'nobody'. Valid providers: copilot, codex, claude, freehand"}"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 1`] = `"getQueue {"repoId":"ws-ours"} | 200 2270 characters, 222b98d5124b476659488b5e87f86aa8a06aa5f41e7bc98c6c23d606bbbfa305"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 2`] = `"getQueue {"repoId":"ws-node"} | 200 2270 characters, 5e58fdfddd1d673d58dc8e33595b8bcabf51fb5c4644e31d75afb0717110c8a5"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 3`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3532 characters, 69326b822584144c029e595ca5406b0db7d66afa6a9f212375722aa8d1642919"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 4`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3532 characters, 6bf518fdf30d3f08b242c4dec375414e8596f0a367651759905c8b4e7ff6fd3b"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 5`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3515 characters, 3eee25a113e12febbe33bb3013c544d19e5a0a56aa8234dab36f367098b1a73f"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 6`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3515 characters, d95daba753d2f635bf7740a4bc0c7a3e787e3bc050d53270e2f69057da0867d6"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 7`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"running":1,"total":1,"paused":true}}}"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 8`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 {"queue":{"repoId":"ws-node","stats":{"running":1,"total":1,"paused":true}}}"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 9`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 {"queue":{"repoId":"ws-ours","stats":{"running":1,"total":1,"paused":true}}}"`;
+
+exports[`Rust front queue calls > removes markers, waiting tasks and finished chats 10`] = `"getQueue {"includeHistory":true,"includeRepos":true} | 200 3441 characters, d565ae9b1f2cf3d8f5c1b477ac4f972f5c2743df9e17b69071371ad73f5e360a"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 1`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 6027 characters, 6035ce660b0437efa41ef739b55e6fca6ccb4dcaf9a22abdecaef8a0d4af9d6e"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 2`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 6027 characters, e371455b4c7afb6ef0b1629f1d18870e57a61f85c55c70dffdb1832b056c60fc"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 3`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 6033 characters, a08e34df2d144dbe09f1ddcaadebd2f91d7fe9a40ffeecadf1454b7be3146b8a"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 4`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 6033 characters, 40c934499c578eaf13c46f5cc19142498a03fac9445057ffb57a94469c0e4d75"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 5`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 6033 characters, a08e34df2d144dbe09f1ddcaadebd2f91d7fe9a40ffeecadf1454b7be3146b8a"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 6`] = `"stopChat {"id":"queue_TASK"} | 200 {"chat":{"id":"queue_TASK","kind":"CHAT_KIND_CHAT","state":"CHAT_STATE_IDLE","title":"Never runs","repoId":"ws-ours","model":{"provider":"copilot"},"preview":"Never runs","createdAt":"TIME","updatedAt":"TIME","mode":"CHAT_MODE_ASK","queue":{"id":"TASK","repoId":"ws-ours","type":"chat","priority":"normal","status":"cancelled","createdAt":"TIME","displayName":"Never runs","position":-1,"details":{"id":"TASK","repoId":"ws-ours","type":"chat","priority":"normal","status":"cancelled","createdAt":0,"completedAt":0,"payload":{"mode":"ask","kind":"chat","prompt":"Never runs","workingDirectory":"<coc-conformance-queue-calls>/ws-ours","imagesCount":0,"hasImages":false},"displayName":"Never runs","retryCount":0}},"metadata":{"type":"chat","queueTaskId":"TASK","mode":"ask","workspaceId":"ws-ours","initialTurnPending":true,"priority":"normal","provider":"copilot"},"workRepoIds":["ws-ours"],"runLocation":{"kind":"RUN_LOCATION_KIND_SERVER","machine":"MACHINE"}}}"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 7`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 5547 characters, efaf57f2732223b4a91ce77d4dad42a8e12ea5c4826fa489b5e8e15e69211830"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 8`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 5547 characters, 7bb80e1e009bdd234de3fda05c02b4cab09d39e7abca34780fc8dd163d33ea43"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 9`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 5547 characters, efaf57f2732223b4a91ce77d4dad42a8e12ea5c4826fa489b5e8e15e69211830"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 10`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 5547 characters, 7bb80e1e009bdd234de3fda05c02b4cab09d39e7abca34780fc8dd163d33ea43"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 11`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 5003 characters, ecbd8499104ea5d3c7fc0947d6598aa88f80f80906369deca72e025b8e2956be"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 12`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 5003 characters, e877a0294a6501c147c37418c8fd1b83174fd907460268fd7e0e884634e6ef31"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 13`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 5003 characters, ecbd8499104ea5d3c7fc0947d6598aa88f80f80906369deca72e025b8e2956be"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 14`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 5003 characters, e877a0294a6501c147c37418c8fd1b83174fd907460268fd7e0e884634e6ef31"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 15`] = `"getQueue {"repoId":"ws-ours","includeHistory":true} | 200 3647 characters, ad57cf61ef7e6192cf3473c95296456ba1f9e2219f21261f4528725fb50a29f5"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 16`] = `"getQueue {"repoId":"ws-node","includeHistory":true} | 200 3647 characters, bc492ff69c64e61963a3ebdde868d1f89eb6823bada9c70cdc16032be8bc16c7"`;
+
+exports[`Rust front queue calls > stops a waiting chat and deletes chats with those started from them 17`] = `"deleteChat {"id":"unknown"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > stops the same chats 1`] = `"stopChat {"id":"unknown"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;
+
+exports[`Rust front queue calls > stops the same chats 2`] = `"stopChat {"id":"queue_unknown"} | 404 {"code":"not_found","message":"chat queue_unknown not found"}"`;
+
+exports[`Rust front queue calls > stops the same chats 3`] = `"stopChat {"id":"unknown","forceFail":true} | 400 {"code":"failed_precondition","message":"chat unknown is not a queued task"}"`;
+
+exports[`Rust front queue calls > takes the same answers to questions 1`] = `"answerQuestion {"chatId":"unknown","questionId":"sure","answer":"yes"} | 404 {"code":"not_found","message":"chat unknown not found"}"`;

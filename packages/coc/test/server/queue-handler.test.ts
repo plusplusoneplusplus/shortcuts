@@ -8,19 +8,16 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
-import { buildSummarizePrompt, registerQueueRoutes, serializeConversationForSummary } from '../../src/server/queue/queue-handler';
-import { createRouter } from '../../src/server/shared/router';
+import { buildSummarizePrompt, serializeConversationForSummary } from '../../src/server/queue/queue-handler';
 import type { SummarizeConversation } from '../../src/server/queue/queue-handler';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 
 // ============================================================================
 // Helpers
@@ -89,7 +86,7 @@ function makeTask(overrides: Record<string, any> = {}) {
 // ============================================================================
 
 describe('Queue Handler', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
     let sqliteStoreRef: SqliteProcessStore | undefined;
 
@@ -115,12 +112,8 @@ describe('Queue Handler', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    function testConfigPath(): string {
-        return path.join(dataDir, 'config.yaml');
-    }
-
-    async function startServer(fileConfig: CLIConfig = {}): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+    async function startServer(fileConfig: CLIConfig = {}): Promise<RustServer> {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         server = await createExecutionServer({
             port: 0,
             host: 'localhost',
@@ -129,12 +122,11 @@ describe('Queue Handler', () => {
             fileConfig,
             // REST tests inspect queued state without racing background execution.
             queue: { autoStart: false },
-            configPath: testConfigPath(),
         });
         return server;
     }
 
-    async function startServerWith(store: SqliteProcessStore): Promise<ExecutionServer> {
+    async function startServerWith(store: SqliteProcessStore): Promise<RustServer> {
         server = await createExecutionServer({
             port: 0,
             host: 'localhost',
@@ -142,7 +134,6 @@ describe('Queue Handler', () => {
             dataDir,
             fileConfig: {},
             queue: { autoStart: false },
-            configPath: testConfigPath(),
         });
         return server;
     }
@@ -154,17 +145,6 @@ describe('Queue Handler', () => {
         return store;
     }
 
-    /** Seed queue history entries into the SQLite DB so restore() picks them up. */
-    function seedQueueHistory(store: SqliteProcessStore, repoId: string, repoRoot: string, entries: Partial<QueuedTask>[]): void {
-        const db = store.getDatabase();
-        const queueStore = new SqliteQueueStore(db);
-        // Ensure the repo paths table exists so restore() can map repoId → rootPath
-        db.exec(`CREATE TABLE IF NOT EXISTS queue_repo_paths (repo_id TEXT PRIMARY KEY, root_path TEXT NOT NULL)`);
-        db.prepare(`INSERT OR REPLACE INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)`).run(repoId, repoRoot);
-        for (const entry of entries) {
-            queueStore.upsertQueueTask(entry as QueuedTask);
-        }
-    }
 
     // ========================================================================
     // Enqueue
@@ -1535,8 +1515,8 @@ describe('Queue Handler', () => {
     // ========================================================================
 
     describe('GET /api/queue/stats — Stats', () => {
-        it.each(['file', 'sqlite'] as const)('should return correct queue statistics with %s storage', async storage => {
-            const srv = storage === 'file' ? await startServer() : await startServerWith(createSqliteStore());
+        it('should return correct queue statistics', async () => {
+            const srv = await startServer();
 
             for (const displayName of ['Task 1', 'Task 2']) {
                 const created = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName }));
@@ -1549,7 +1529,7 @@ describe('Queue Handler', () => {
             const body = JSON.parse(res.body);
             expect(body.stats.queued).toBe(2);
             expect(body.stats.running).toBe(0);
-            expect(body.stats.isPaused).toBe(false);
+            expect(body.stats.isPaused).toBe(true);
         });
 
         it('should return zeros when queue is empty', async () => {
@@ -2008,7 +1988,7 @@ describe('Queue Handler', () => {
         });
 
         /** Enqueue a paused task, cancel it, and return its id (a retryable source). */
-        async function cancelledTask(srv: ExecutionServer, overrides: Record<string, any> = {}): Promise<string> {
+        async function cancelledTask(srv: RustServer, overrides: Record<string, any> = {}): Promise<string> {
             await postJSON(`${srv.url}/api/queue/pause`, {});
             const createRes = await postJSON(`${srv.url}/api/queue`, makeTask(overrides));
             const taskId = JSON.parse(createRes.body).task.id;
@@ -2267,10 +2247,9 @@ describe('Queue Handler', () => {
             const srv = await startServer();
 
             // Enqueue 3 tasks
-            const r1 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'A' }));
+            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'A' }));
             const r2 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'B' }));
             const r3 = await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'C' }));
-            const id1 = JSON.parse(r1.body).task.id;
             const id2 = JSON.parse(r2.body).task.id;
             const id3 = JSON.parse(r3.body).task.id;
 
@@ -2355,7 +2334,7 @@ describe('Queue Handler', () => {
             const srv = await startServer();
 
             // Register a non-global workspace and enqueue a task to it
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             const repoDir = path.join(dataDir, 'test-repo');
             fs.mkdirSync(repoDir, { recursive: true });
             await store.registerWorkspace({ id: 'repo-1', name: 'Test Repo', rootPath: repoDir });
@@ -2524,7 +2503,7 @@ describe('Queue Handler', () => {
         }
 
         it('should return 201 with taskId on success', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await seedProcess(store, 'queue_id1', 'ws1');
             await seedProcess(store, 'queue_id2', 'ws1');
             const srv = await startServerWith(store);
@@ -2551,7 +2530,7 @@ describe('Queue Handler', () => {
         });
 
         it('should accept a single processId (minimum boundary)', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await seedProcess(store, 'queue_id1', 'ws1');
             const srv = await startServerWith(store);
 
@@ -2608,7 +2587,7 @@ describe('Queue Handler', () => {
         });
 
         it('should accept exactly 20 processIds (maximum boundary)', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             const ids = Array.from({ length: 20 }, (_, i) => `p${i}`);
             for (const id of ids) {
                 await seedProcess(store, `queue_${id}`, 'ws1');
@@ -2648,7 +2627,7 @@ describe('Queue Handler', () => {
         });
 
         it('should normalize bare task IDs by prepending queue_ prefix', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await seedProcess(store, 'queue_abc123', 'ws1');
             await seedProcess(store, 'queue_def456', 'ws1');
             const srv = await startServerWith(store);
@@ -2669,7 +2648,7 @@ describe('Queue Handler', () => {
         });
 
         it('should preserve IDs that already have queue_ prefix', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await seedProcess(store, 'queue_abc123', 'ws1');
             await seedProcess(store, 'queue_def456', 'ws1');
             const srv = await startServerWith(store);
@@ -2689,7 +2668,7 @@ describe('Queue Handler', () => {
         });
 
         it('should forward userPrompt into the enqueued task prompt', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await seedProcess(store, 'queue_id1', 'ws1');
             const srv = await startServerWith(store);
 
@@ -2709,7 +2688,7 @@ describe('Queue Handler', () => {
         });
 
         it('should truncate userPrompt to 2000 characters', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await seedProcess(store, 'queue_id1', 'ws1');
             const srv = await startServerWith(store);
 
@@ -2731,7 +2710,7 @@ describe('Queue Handler', () => {
         });
 
         it('should return 404 when none of the processes are found', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await store.registerWorkspace({ id: 'ws1', name: 'test', rootPath: '/test' });
             const srv = await startServerWith(store);
 
@@ -2745,7 +2724,7 @@ describe('Queue Handler', () => {
         });
 
         it('should proceed with partial results when some processes are missing', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
             await seedProcess(store, 'queue_existing', 'ws1');
             const srv = await startServerWith(store);
 

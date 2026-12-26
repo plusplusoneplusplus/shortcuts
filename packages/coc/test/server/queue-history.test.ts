@@ -13,14 +13,13 @@
  * Note on history persistence: tested in queue-persistence-restart.test.ts.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
@@ -66,7 +65,7 @@ function post(url: string, data: unknown) {
 // ============================================================================
 
 describe('Queue History Retention', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(async () => {
@@ -101,9 +100,9 @@ describe('Queue History Retention', () => {
     // ========================================================================
 
     it('GET /api/queue/history returns entries newest-first (descending)', async () => {
-        const id1 = await enqueueAndCancel('First');
-        const id2 = await enqueueAndCancel('Second');
-        const id3 = await enqueueAndCancel('Third');
+        await enqueueAndCancel('First');
+        await enqueueAndCancel('Second');
+        await enqueueAndCancel('Third');
 
         const res = await request(`${server!.url}/api/queue/history`);
         const history = JSON.parse(res.body).history;
@@ -175,48 +174,5 @@ describe('TaskQueueManager history retention limit', () => {
         // History should be capped at maxHistorySize
         const history = mgr.getHistory();
         expect(history.length).toBe(maxHistorySize);
-    });
-
-    it('history respects maxHistorySize when configured via createExecutionServer', async () => {
-        const historyLimit = 4;
-        const smallHistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'queue-hist-limit-'));
-        const enqueueSpy = vi.spyOn(TaskQueueManager.prototype, 'enqueue');
-        let srv: ExecutionServer | undefined;
-        try {
-            srv = await createExecutionServer({
-                port: 0,
-                host: 'localhost',
-                dataDir: smallHistDir,
-                queue: { historyLimit },
-            });
-
-            await post(`${srv.url}/api/queue/pause`, {});
-
-            // Cancel historyLimit + 2 tasks to exceed the limit
-            const ids: string[] = [];
-            for (let i = 0; i < historyLimit + 2; i++) {
-                const res = await post(`${srv.url}/api/queue`, {
-                    type: 'chat',
-                    priority: 'normal',
-                    payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' },
-                    config: {},
-                    displayName: `task-${i}`,
-                });
-                const id = JSON.parse(res.body).task.id;
-                ids.push(id);
-                await request(`${srv.url}/api/queue/${id}`, { method: 'DELETE' });
-            }
-
-            const histRes = await request(`${srv.url}/api/queue/history`);
-            const history = JSON.parse(histRes.body).history;
-            // Memory is capped; persisted chats remain visible beyond that cap.
-            const manager = enqueueSpy.mock.instances.at(-1)!;
-            expect(manager.getHistory().map(task => task.id)).toEqual(ids.slice(-historyLimit).reverse());
-            expect(history.map((task: { id: string }) => task.id).sort()).toEqual([...ids].sort());
-        } finally {
-            enqueueSpy.mockRestore();
-            if (srv) await srv.close();
-            fs.rmSync(smallHistDir, { recursive: true, force: true });
-        }
     });
 });

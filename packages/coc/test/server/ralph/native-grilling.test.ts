@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRepoDataPath, TaskQueueManager, type AIProcess, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
 import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-shared/coc';
-import { prepareRalphGrilling, reconcileRalphGoal, projectRalphGrillingMetadata } from '../../../src/server/ralph/grilling-ops';
+import { prepareRalphGrilling, reconcileRalphGoal } from '../../../src/server/ralph/grilling-ops';
 import { RalphGrillingStore, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { launchRalphSession } from '../../../src/server/ralph/ralph-launch-service';
 
@@ -88,7 +88,6 @@ describe('native Ralph grilling admission and recovery', () => {
         expect((await grilling.read(workspaceId, sessionId))?.goal).toEqual(state.goal);
         await fs.writeFile(state.goal!.path, '## Goal\nChanged without review');
         expect(await grilling.validatedGoal(state)).toBeUndefined();
-        expect((await projectRalphGrillingMetadata(proc, dataDir)).metadata?.ralphGoal).toBeNull();
         expect((await reconcileRalphGoal(proc, { dataDir, store }))?.goal).toBeUndefined();
         expect(await fs.readFile(state.goal!.path, 'utf8')).toContain('Changed without review');
     });

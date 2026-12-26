@@ -236,6 +236,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     let always = |method: &&str| {
         ONLY_HERE.contains(method)
             || [
+                "Chat",
                 "Comment",
                 "Automation",
                 "Event",

@@ -16,8 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { seedProcess } from '../helpers/seed-process';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
@@ -81,13 +80,13 @@ function makePayload(processIdPrefix: string, count = 2) {
 // ============================================================================
 
 describe('Concurrent Import Requests — Section 6', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
     let baseUrl: string;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'import-concurrent-test-'));
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         baseUrl = server.url;
     });

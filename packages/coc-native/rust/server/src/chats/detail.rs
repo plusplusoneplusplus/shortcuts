@@ -1,5 +1,4 @@
-//! `Chat.detail`: the raw data behind a chat's row, and the whole record. Was
-//! coc's `server/rpc/chat-detail.ts` and `chat-list-detail.ts`.
+//! `Chat.detail`: the raw data behind a chat's row, and the whole record.
 
 use std::sync::LazyLock;
 

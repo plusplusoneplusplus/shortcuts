@@ -3,8 +3,7 @@
  * they are read from must give the same answers and the same files whichever
  * way a call comes: straight to coc-server, or through its Node server
  * (`?node`), as from a phone. Two fronts start from the same folders and get
- * the same requests; the snapshot keeps the answers. Slash commands are Node's
- * on the first. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * the same requests; the snapshot keeps the answers. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -44,7 +43,7 @@ describe.skipIf(why !== undefined)(`Rust front skills${why ? ` [skipped: ${why}]
     const plain = (side: Side, text: string) => [side.front.dataDir, side.base].reduce(
         (all, folder, i) => all.replaceAll(JSON.stringify(folder).slice(1, -1), i ? '<base>' : '<data>').replaceAll(folder, i ? '<base>' : '<data>'), text);
 
-    async function start(name: string, owner: string): Promise<Side> {
+    async function start(name: string, byFront: boolean): Promise<Side> {
         const base = path.join(dir, name);
         const at = (...parts: string[]) => path.join(base, ...parts);
         for (const [skill, text] of Object.entries({ own: skillText('own'), shared: skillText('shared'), plain: 'No header.\n', broken: '---\nname: [\n---\nx' })) {
@@ -82,7 +81,7 @@ esac
 `);
         fs.chmodSync(at('bin', 'gh'), 0o755);
         const front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_CHAT_SERVICE: owner, COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server',
+            COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server',
             HOME: home, USERPROFILE: home, PATH: `${at('bin')}${path.delimiter}${process.env.PATH}`,
         }, false, undefined, ['  globalExtraFolders: []', 'mine: kept']);
         write(path.join(front.dataDir, 'skills', 'mine', 'SKILL.md'), skillText('mine'));
@@ -92,7 +91,7 @@ esac
         write(path.join(front.dataDir, 'preferences.json'), '{"theirs":1,"global":{"theme":"dark"}}');
         const store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         for (const id of ['repo', 'second']) {await store.registerWorkspace({ id, name: id, rootPath: at(id) });}
-        return { base, front, store, byFront: owner === 'server' };
+        return { base, front, store, byFront };
     }
 
     /** Every file a change may touch, but not the big ones' content. */
@@ -147,7 +146,7 @@ esac
 
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-skills-')));
-        [node, rust] = await Promise.all([start('n', 'node'), start('r', 'server')]);
+        [node, rust] = await Promise.all([start('n', false), start('r', true)]);
     }, 180_000);
     afterAll(async () => {
         await Promise.all([node, rust].map(async side => { side?.store.close(); await side?.front.close(); }));
@@ -202,7 +201,6 @@ esac
         await commands({ chatId: 'in-gone' }, 'not_found');
         await commands({ chatId: 'none' }, 'not_found');
         await commands({ repoId: 'none' }, 'not_found');
-        for (const repoId of ['', 'repo']) {await sameServiceAnswer(rust.front.url, ChatService, 'listCommands', { repoId });}
     }, 60_000);
 
     it('adds and removes folders', async () => {

@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn what_needs_a_part_kept_in_node_stays_there_too() {
-        assert_eq!(with(&[(DATABASE, "node")]), [RUNS, SCHEDULES]);
+        assert_eq!(with(&[(DATABASE, "node")]), [CHATS, RUNS, SCHEDULES]);
         assert_eq!(with(&[(QUEUE, "node")]), [CHATS, RUNS, DATABASE, SCHEDULES]);
         assert_eq!(with(&[(CHATS, "node")]), [RUNS, QUEUE, DATABASE, SCHEDULES]);
     }
@@ -233,14 +233,17 @@ mod tests {
     #[test]
     fn a_part_that_only_this_server_has_stays() {
         assert!(only_here(RUNS) && !only_here(QUEUE));
-        assert!(only_here("COC_SERVICE_OWNER_COMMENT_SERVICE") && !only_here(CHATS));
+        assert!(
+            only_here("COC_SERVICE_OWNER_COMMENT_SERVICE")
+                && !only_here("COC_SERVICE_OWNER_SERVER_SERVICE")
+        );
         assert!(with(&[(QUEUE, "node")]).contains(&RUNS.to_owned()));
     }
 
     /// The start refuses these itself, and names the switch.
     #[test]
     fn a_switch_that_somebody_set_wrong_is_left_alone() {
-        assert_eq!(with(&[(DATABASE, "node"), (QUEUE, "server")]), [RUNS, SCHEDULES]);
+        assert_eq!(with(&[(DATABASE, "node"), (QUEUE, "server")]), [CHATS, RUNS, SCHEDULES]);
         assert_eq!(with(&[(DATABASE, "rust")]), [CHATS, RUNS, QUEUE, SCHEDULES]);
     }
 }

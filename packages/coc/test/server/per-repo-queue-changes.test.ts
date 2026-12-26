@@ -1,5 +1,5 @@
 /**
- * Verifies that published queue-updated events name the repo whose queue
+ * Verifies that the signals of the change feed name the repo whose queue
  * changed, and only that one.
  */
 
@@ -8,11 +8,11 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { EventService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 
 // ============================================================================
 // Helpers
@@ -60,31 +60,36 @@ function makeTask(workingDirectory: string, displayName: string) {
     };
 }
 
-/** The server under test (its published events are what clients re-read on). */
-let publisher: ExecutionServer | undefined;
-
-/**
- * Collect the events the server publishes to its change feed (EventService.Watch),
- * parsed. Returns a handle whose close() stops collecting, and the events array.
- */
-function connectWS(_port: number): Promise<{ ws: { close(): void }; messages: any[] }> {
-    const messages: any[] = [];
-    const stop = publisher!.wsServer.onProcessEvent(message => messages.push(JSON.parse(JSON.stringify(message))));
-    return Promise.resolve({ ws: { close: stop }, messages });
+/** The repos whose queue the server says changed (EventService.Watch, topic `queue`), until `stop`. */
+async function watchQueues(baseUrl: string): Promise<{ stop(): void; repos: string[] }> {
+    const repos: string[] = [];
+    const end = new AbortController();
+    const events = createCocClient(EventService, createCocTransport({ baseUrl })).watch(
+        { subscriptions: [{ id: 'q', target: { case: 'changes', value: { topics: ['queue'] } } }] }, { signal: end.signal });
+    const opened = new Promise<void>((resolve, reject) => {
+        void (async () => {
+            for await (const { event } of events) {
+                if (event.case === 'synced') {resolve();}
+                if (event.case === 'changed') {repos.push(...event.value.workspaceIds);}
+            }
+        })().catch(error => {if (!end.signal.aborted) {reject(error);}});
+    });
+    await opened;
+    return { stop: () => end.abort(), repos };
 }
 
 // ============================================================================
 // Test Suite
 // ============================================================================
 
-describe('Per-Repo WebSocket Events', () => {
-    let server: ExecutionServer;
+describe('Queue changes per repo', () => {
+    let server: RustServer;
     let baseUrl: string;
     let tmpDir: string;
 
     beforeAll(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'per-repo-ws-'));
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         server = await createExecutionServer({
             port: 0,
             host: '127.0.0.1',
@@ -92,7 +97,6 @@ describe('Per-Repo WebSocket Events', () => {
             store,
         });
         baseUrl = server.url;
-        publisher = server;
     });
 
     afterAll(async () => {
@@ -100,15 +104,14 @@ describe('Per-Repo WebSocket Events', () => {
         safeRmSync(tmpDir);
     }, 10_000);
 
-    it('should emit queue-updated with correct repoId when a task is enqueued for repo A', async () => {
+    it('names repo A when a task is enqueued for repo A', async () => {
         const repoA = path.resolve('/tmp/test-repo-ws-a');
         const expectedRepoId = 'ws-repo-a';
 
         // Register workspace so bridge maps repoId correctly
         await postJSON(`${baseUrl}/api/workspaces`, { id: expectedRepoId, name: expectedRepoId, rootPath: repoA });
 
-        const parsed = new URL(baseUrl);
-        const { ws, messages } = await connectWS(Number(parsed.port));
+        const { stop, repos } = await watchQueues(baseUrl);
 
 
         // Pause queue to prevent auto-execution (keeps tasks in queued state)
@@ -118,16 +121,15 @@ describe('Per-Repo WebSocket Events', () => {
         const res = await postJSON(`${baseUrl}/api/queue`, makeTask(repoA, 'WS Test A'));
         expect(res.status).toBe(201);
 
-        const signal = { type: 'queue-updated', repoId: expectedRepoId };
-        await vi.waitFor(() => expect(messages).toContainEqual(signal), 5000);
+        await vi.waitFor(() => expect(repos).toContain(expectedRepoId), 5000);
 
-        ws.close();
+        stop();
 
         // Resume queue for cleanup
         await postJSON(`${baseUrl}/api/queue/resume`, {});
     });
 
-    it('should NOT emit queue-updated with repoId matching repo B when task is enqueued for repo A', async () => {
+    it('does not name repo B when task is enqueued for repo A', async () => {
         const repoA = path.resolve('/tmp/test-repo-ws-a2');
         const repoB = path.resolve('/tmp/test-repo-ws-b2');
         const repoBId = 'ws-repo-b2';
@@ -138,16 +140,15 @@ describe('Per-Repo WebSocket Events', () => {
 
         await postJSON(`${baseUrl}/api/queue/pause`, {});
 
-        const parsed = new URL(baseUrl);
-        const { ws, messages } = await connectWS(Number(parsed.port));
+        const { stop, repos } = await watchQueues(baseUrl);
 
         // Enqueue task for repoA only
         await postJSON(`${baseUrl}/api/queue`, makeTask(repoA, 'WS Test A2'));
 
-        await vi.waitFor(() => expect(messages).toContainEqual({ type: 'queue-updated', repoId: 'ws-repo-a2' }), 5000);
-        expect(messages).not.toContainEqual({ type: 'queue-updated', repoId: repoBId });
+        await vi.waitFor(() => expect(repos).toContain('ws-repo-a2'), 5000);
+        expect(repos).not.toContain(repoBId);
 
-        ws.close();
+        stop();
         await postJSON(`${baseUrl}/api/queue/resume`, {});
     });
 });

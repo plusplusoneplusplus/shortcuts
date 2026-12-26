@@ -1,7 +1,6 @@
 /**
  * Remote follow-ups and the remote Auto check, end to end through a REAL
- * remote CoC server (`createExecutionServer`: the production router, RPC
- * handler, ChatService, message delivery and queue), reached over HTTP by the
+ * remote CoC server (coc-server's ChatService, message delivery and queue), reached over HTTP by the
  * origin's real workspace directory.
  *
  * No route is re-registered and no RPC is translated back to REST here. The
@@ -15,9 +14,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider } from '../../src/agents';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { PeerChannel } from '../../src/server/peers/peer-channel';
 import type { PeerRpcCall } from '../../src/server/peers/peer-rpc';
 import { RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';
@@ -29,7 +26,7 @@ const CONNECTION = 'connection-1';
 const MODEL = 'gpt-5.4';
 
 interface Remote {
-    server: ExecutionServer;
+    server: RustServer;
     store: SqliteProcessStore;
     identity: string;
     dataDir: string;
@@ -39,12 +36,11 @@ const remotes: Remote[] = [];
 
 async function startRemote(features: { autoAgentProviderRouting?: boolean } = {}): Promise<Remote> {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-remote-real-router-'));
-    const store = new SqliteProcessStore({ dbPath: ':memory:' });
+    const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+    await store.registerWorkspace({ id: WORKSPACE, name: 'Destination', rootPath: dataDir });
     const server = await createExecutionServer({
-        port: 0, host: '127.0.0.1', dataDir, store,
-        // Never read the developer's own config.
-        configPath: path.join(dataDir, 'config.yaml'),
-        fileConfig: { features } as never,
+        dataDir, store,
+        fileConfig: { features },
         // Admitted follow-ups stay in the queue, so the test reads what was admitted.
         queue: { autoStart: false },
     });

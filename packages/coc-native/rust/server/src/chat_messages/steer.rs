@@ -1,4 +1,4 @@
-//! Splits assistant turns at steers (was coc's `rpc/steer-sections.ts`).
+//! Splits assistant turns at steers.
 //!
 //! A message steered into a running turn is stored as its own user turn, but
 //! the reply keeps writing into the same assistant turn, whose timeline

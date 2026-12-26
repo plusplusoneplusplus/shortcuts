@@ -9,8 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../../src/server/index';
-import type { ExecutionServer } from '../../../src/server/types';
+import { createExecutionServer, type RustServer } from '../../helpers/rust-server';
 import { chatReadsRequest } from '../../helpers/chat-reads-rpc-request';
 
 function requestHttp(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<{ status: number; body: string }> {
@@ -38,7 +37,7 @@ function patchJSON(url: string, data: unknown) {
 }
 
 describe('PATCH /api/processes/:id — customTitle', () => {
-    let server: ExecutionServer;
+    let server: RustServer;
     let baseUrl: string;
     let tmpDir: string;
     let store: SqliteProcessStore;
@@ -46,7 +45,7 @@ describe('PATCH /api/processes/:id — customTitle', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rename-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         await store.registerWorkspace({ id: wsId, name: 'Test', rootPath: '/tmp/x' });
         server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
         baseUrl = server.url;

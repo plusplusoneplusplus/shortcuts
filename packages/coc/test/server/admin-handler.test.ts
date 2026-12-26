@@ -10,14 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
-import { createRouter } from '../../src/server/shared/router';
-import type { Route } from '../../src/server/types';
-import type { IAvailabilityResult } from '../../src/agents';
-import { SDKServiceRegistry } from '../../src/agents';
-import { createMockSDKService } from '../helpers/mock-sdk-service';
-import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest } from '../helpers/bare-server';
+import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
 import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
@@ -73,7 +66,7 @@ function rpc(baseUrl: string, method: string, body: unknown = {}) {
 // ============================================================================
 
 describe('Admin Handler', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let sqliteStore: SqliteProcessStore | undefined;
     let dataDir: string;
 
@@ -92,8 +85,8 @@ describe('Admin Handler', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    async function startServer(): Promise<ExecutionServer> {
-        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+    async function startServer(): Promise<RustServer> {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         return server;
     }

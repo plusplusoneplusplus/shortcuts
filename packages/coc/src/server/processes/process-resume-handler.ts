@@ -190,7 +190,7 @@ export interface ChatTerminalLaunch {
 }
 
 /** Launches a fresh CLI session of the default provider in a terminal (ChatService.LaunchTerminal). */
-export type LaunchChatTerminal = (input: { workingDirectory?: string }) => Promise<ChatTerminalLaunch>;
+type LaunchChatTerminal = (input: { workingDirectory?: string }) => Promise<ChatTerminalLaunch>;
 
 export function createChatTerminalLauncher(
     launcher: FreshChatTerminalLauncher = launchFreshChatInTerminal,

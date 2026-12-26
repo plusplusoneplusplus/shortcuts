@@ -1,5 +1,5 @@
-//! `DeleteChat`, for `chat_queue`. The rules are those of coc's
-//! `server/processes/repo-chat-history-ops.ts` and `server/rpc/chat-service.ts`.
+//! `DeleteChat`, for `chat_queue`. Coc's
+//! `server/processes/repo-chat-history-ops.ts` deletes the chats Node drops itself.
 //!
 //! A deleted chat takes its finished tasks and every chat started from it
 //! along. Node hears of each deleted chat (`chat-deleted`,

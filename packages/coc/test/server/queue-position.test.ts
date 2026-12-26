@@ -15,8 +15,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
@@ -72,7 +71,7 @@ function makeTask(displayName: string) {
 // ============================================================================
 
 describe('Queue Position Manipulation', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(async () => {
@@ -105,8 +104,8 @@ describe('Queue Position Manipulation', () => {
     // ========================================================================
 
     it('move-to/0 → moves item to first position, returns 200 and position: 1', async () => {
-        const id1 = await enqueueTask('First');
-        const id2 = await enqueueTask('Second');
+        await enqueueTask('First');
+        await enqueueTask('Second');
         const id3 = await enqueueTask('Third');
 
         const res = await post(`${server!.url}/api/queue/${id3}/move-to/0`, {});
@@ -119,8 +118,8 @@ describe('Queue Position Manipulation', () => {
 
     it('move-to/9999 (> queue length) → clamped to last position, 200', async () => {
         const id1 = await enqueueTask('First');
-        const id2 = await enqueueTask('Second');
-        const id3 = await enqueueTask('Third');
+        await enqueueTask('Second');
+        await enqueueTask('Third');
 
         const res = await post(`${server!.url}/api/queue/${id1}/move-to/9999`, {});
         expect(res.status).toBe(200);
@@ -148,8 +147,8 @@ describe('Queue Position Manipulation', () => {
     // ========================================================================
 
     it('move-to-top → equivalent to move-to/0 (moves to front)', async () => {
-        const id1 = await enqueueTask('First');
-        const id2 = await enqueueTask('Second');
+        await enqueueTask('First');
+        await enqueueTask('Second');
         const id3 = await enqueueTask('Third');
 
         const res = await post(`${server!.url}/api/queue/${id3}/move-to-top`, {});
@@ -173,7 +172,7 @@ describe('Queue Position Manipulation', () => {
     });
 
     it('move-up on item at position 2 → swapped to position 1', async () => {
-        const id1 = await enqueueTask('First');
+        await enqueueTask('First');
         const id2 = await enqueueTask('Second');
 
         const res = await post(`${server!.url}/api/queue/${id2}/move-up`, {});

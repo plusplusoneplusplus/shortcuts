@@ -31,6 +31,7 @@ pub const ENV_PREFIX: &str = "COC_SERVICE_OWNER_";
 /// `server/rpc/in-coc-server.ts`).
 pub const ONLY_IN_SERVER: &[&str] = &[
     "AutomationService",
+    "ChatService",
     "CommentService",
     "EventService",
     "ExtensionService",

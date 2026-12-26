@@ -15,6 +15,7 @@ use coc_server::rpc::Upstream;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::streams::{envelope, put_envelope};
+use coc_server::task_queues::TaskQueues;
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::channel::{Channel, Sender};
 use http_body_util::{BodyExt, Full};
@@ -106,7 +107,9 @@ async fn front(node: &Node) -> SocketAddr {
     // Keep the sender alive with the proxy.
     std::mem::forget(tx);
     // A chat database that is not open yet.
-    let stores = Stores { chats: Some(ChatDatabase::default()), ..Default::default() };
+    let chats = ChatDatabase::default();
+    let queue = Some(TaskQueues::new(chats.clone()));
+    let stores = Stores { chats: Some(chats), queue, ..Default::default() };
     let registry = Registry::for_owners(&owners, &node, &stores);
     tokio::spawn(proxy::serve_with(listener, secret, ready, Arc::new(OnceLock::from(registry))));
     addr
@@ -260,10 +263,10 @@ async fn what_cannot_be_followed_yet_ends_alone_and_never_goes_to_node() {
     let node = Node::start().await;
     let addr = front(&node).await;
     let mut signals = node.changes().await;
-    let opening = "The chats are still being opened";
+    let opening = "the chat database is not open yet";
     for (id, target, code, message) in [
         ("a", json!({ "chats": {} }), "unavailable", opening),
-        ("b", json!({ "projects": {} }), "unavailable", "the chat database is not open yet"),
+        ("b", json!({ "projects": {} }), "unavailable", opening),
         ("c", json!({ "chat": { "chatId": "x" } }), "unavailable", opening),
         ("d", json!({ "chat": { "chatId": "x", "activity": true } }), "unavailable", opening),
         ("e", json!({}), "invalid_argument", "subscription has no target"),

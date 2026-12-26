@@ -11,11 +11,10 @@
 
 import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, SandboxService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, SandboxService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
-import { createChatPullRequests } from './chat-pull-requests';
-import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { registerInCocServer, watchInCocServer } from './in-coc-server';
 import { registerGitService, type GitServiceDeps } from './git-service';
@@ -35,12 +34,11 @@ import { registerSettingService, type SettingServiceDeps } from './setting-servi
 import { watchFrontLogs } from '../logging/front-logs';
 import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
-import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
 
 /** What `server/index.ts` hands over besides the REST route deps. One field per line. */
 export interface RpcServerContext {
     dataDir: string;
-    store: ChatServiceDeps['store'];
+    store: ProcessStore;
     /** Values for ServerService.GetServer. */
     server: ServerServiceDeps;
     /** Values for ServerService device pairing. */
@@ -66,29 +64,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerInCocServer(router, AutomationService, 'Automations need');
 
-    registerChatService(router, {
-        dataDir: ctx.dataDir,
-        store: ctx.store,
-        machineName: ctx.server.getName,
-        changes: ctx.changes,
-        pullRequests: deps.chatPullRequests ?? createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
-        canvasExtensions: ctx.canvasExtensions,
-        chatActions: deps.chatActions,
-        chatGroups: deps.chatGroups,
-        chatSettings: deps.chatSettings,
-        chatTerminal: deps.chatTerminal,
-        copilotCliSessions: createCopilotCliSessionOps({ store: ctx.store }),
-        chatUpdates: deps.chatUpdates,
-        messages: deps.chatMessages,
-        projectActivity: deps.projectActivity,
-        promptSuggestions: deps.promptSuggestions,
-        queue: deps.queue,
-        reads: deps.chatReads,
-        repoChatHistory: deps.repoChatHistory,
-        sideNotes: deps.sideNotes,
-        skills: deps.chatSkills,
-        turnActions: deps.turnActions,
-    });
+    registerInCocServer(router, ChatService, 'Chats need');
 
     registerInCocServer(router, CommentService, 'Comments need');
 

@@ -1,105 +1,38 @@
 /**
- * The old chat read REST routes (`GET /api/processes`, `/summaries`,
- * `/search`, `/:id`, `/:id/turns`), rebuilt over the shared
- * `createChatReadOps`, for router-level suites written against that wire.
- * Production serves these reads only through ChatService (GetChat, ListChats,
- * ListMessages, SearchChats); this exercises the same ops.
+ * The old chat read REST routes (`GET /api/processes`, `/summaries` and `/:id`) for router-level suites that
+ * check a chat after a change, or fake a remote server. They answer what the suite's store holds; the real
+ * reads are ChatService's, in coc-server.
  */
-
-import * as url from 'url';
-import { createChatReadOps, type ChatReadOpsDeps } from '../../src/server/processes/chat-read-ops';
-import { parseChatHistoryQuery } from '../../src/server/processes/chat-history-read-model';
-import { parseIncludeFields, parseQueryParams } from '../../src/server/core/api-handler';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { parseQueryParams, sendJSON } from '../../src/server/core/api-handler';
 import { handleAPIError, notFound } from '../../src/server/errors';
-import { createRoute } from '../../src/server/routes/route-utils';
 import type { Route } from '../../src/server/types';
 
-/** Adds the read routes to `routes`. Register after the app's routes, as the server used to. */
-export function registerChatReadTestRoutes(routes: Route[], deps: ChatReadOpsDeps): void {
-    const reads = createChatReadOps(deps);
-    const read: Route[] = [];
-
-    read.push(createRoute({
+/** Adds the read routes to `routes`, ahead of those there. */
+export function registerChatReadTestRoutes(routes: Route[], { store }: { store: ProcessStore }): void {
+    const read = (pattern: Route['pattern'], answer: (url: string, id: string) => Promise<unknown>): Route => ({
         method: 'GET',
-        pattern: '/api/processes/summaries',
-        handler: async ({ req }) => reads.summaries(parseQueryParams(req.url || '/')),
-    }));
-
-    read.push(createRoute({
-        method: 'GET',
-        pattern: '/api/processes',
-        handler: async ({ req }) => {
-            return reads.list(parseQueryParams(req.url || '/'));
+        pattern,
+        handler: async (req, res, match) => {
+            const found = await answer(req.url ?? '/', decodeURIComponent(match?.[1] ?? ''));
+            if (found) {sendJSON(res, 200, found);} else {handleAPIError(res, notFound('Process'));}
         },
-    }));
-
-    read.push(createRoute({
-        method: 'GET',
-        pattern: '/api/processes/search',
-        handler: async ({ req }) => {
-            const parsed = url.parse(req.url || '/', true);
-            const q = typeof parsed.query.q === 'string' ? parsed.query.q : '';
-            const result = await reads.search(q, parseQueryParams(req.url || '/'));
-            return result.query ? result : { results: [], total: 0, query: '' };
-        },
-    }));
-
-    read.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/turns\/pinned$/,
-        handler: async ({ req, res, match }) => {
-            const q = parseQueryParams(req.url || '/');
-            const pinned = await reads.pinnedTurns(decodeURIComponent(match[1]), q.workspaceId);
-            if (!pinned) {return void handleAPIError(res, notFound('Process'));}
-            return { turns: pinned.turns };
-        },
-    }));
-
-    read.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/turns$/,
-        handler: async ({ req, res, match }) => {
-            const query = new URL(req.url || '/', 'http://localhost').searchParams;
-            const page = await reads.turns(decodeURIComponent(match[1]), parseQueryParams(req.url || '/').workspaceId, parseChatHistoryQuery(query));
-            if (!page) {return void handleAPIError(res, notFound('Process'));}
-            return page;
-        },
-    }));
-
-    read.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)$/,
-        handler: async ({ req, res, match }) => {
-            const filter = parseQueryParams(req.url || '/');
-            const query = new URL(req.url || '/', 'http://localhost').searchParams;
-            const preview = query.get('preview') === 'true';
-            const detail = await reads.get(decodeURIComponent(match[1]), {
-                workspaceId: filter.workspaceId,
-                exclude: filter.exclude,
-                includeChildren: parseIncludeFields(req.url || '/').has('children'),
-                history: !preview && query.has('turnsLimit') ? parseChatHistoryQuery(query, true) : undefined,
-                preview,
-            });
-            if (!detail) {return void handleAPIError(res, notFound('Process'));}
-            return detail;
-        },
-    }));
-
-    // Ahead of the app's routes, as the server registered them first.
-    routes.unshift(...read);
-}
-
-/** Read deps from an `ApiRouteContext` (bot control follows its live feature flag). */
-export function chatReadDepsOf(ctx: {
-    store: ChatReadOpsDeps['store'];
-    bridge?: unknown;
-    dataDir?: string;
-    getLiveFeatureFlags?: () => { botManagedConversationsEnabled?: boolean } | undefined;
-}): ChatReadOpsDeps {
-    return {
-        store: ctx.store,
-        bridge: ctx.bridge as ChatReadOpsDeps['bridge'],
-        dataDir: ctx.dataDir,
-        botControlEnabled: () => ctx.getLiveFeatureFlags?.()?.botManagedConversationsEnabled === true,
-    };
+    });
+    routes.unshift(
+        read('/api/processes/summaries', async url => {
+            const { entries, total } = await store.getProcessSummaries!(parseQueryParams(url));
+            return { summaries: entries, total };
+        }),
+        read('/api/processes', async url => {
+            const processes = await store.getAllProcesses(parseQueryParams(url));
+            return { processes, total: processes.length };
+        }),
+        read(/^\/api\/processes\/([^/]+)$/, async (url, id) => {
+            const { workspaceId } = parseQueryParams(url);
+            const limit = Number(new URL(url, 'http://x').searchParams.get('turnsLimit'));
+            const get = async (one: string) => (limit ? (await store.getProcessHistory(one, workspaceId, { limit }))?.process : store.getProcess(one, workspaceId));
+            const process = await get(id) ?? await get(id.replace(/^queue_/, ''));
+            return process && { process };
+        }),
+    );
 }

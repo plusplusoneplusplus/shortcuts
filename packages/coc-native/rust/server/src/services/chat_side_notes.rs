@@ -2,9 +2,8 @@
 //! `side_notes_only`, `SendMessage` with `side_note`, and `DeleteMessage` of a
 //! note. A note is a short answer about a selection in a reply, kept beside the
 //! chat (core's `chat_tools::side_notes`); without a chat the answer is not
-//! kept. The rules are those of coc's `processes/chat-sidenotes/side-note-ops.ts`
-//! and `rpc/side-notes.ts`. The model is asked here (`transforms`) when this
-//! process starts the agents' tools, else by Node (`side-note-ask`).
+//! kept. The model is asked here (`transforms`) when this process starts the
+//! agents' tools, else by Node (`side-note-ask`).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -30,6 +29,7 @@ use super::chat_acts::invalid;
 use super::chat_queue::refuse;
 use super::chat_reads::{blocking, ChatReads};
 use super::chat_service::resolve_with;
+use super::project_service::not_open;
 use super::{failed, node_query_failed, Answer, Code};
 use crate::chat_messages::units;
 use crate::chat_messages::values::{date, int32, items, slice, string, text, text_of, timestamp, Read};
@@ -155,7 +155,7 @@ impl ChatReads {
         if !is_valid_workspace_id(workspace) {
             return Err(invalid("Missing or invalid workspaceId"));
         }
-        self.chats.data_dir().ok_or(Answer::Decline)
+        self.chats.data_dir().ok_or_else(not_open)
     }
 
     /// Read or change the notes of `chat` in its file.
@@ -204,7 +204,7 @@ impl ChatReads {
             return Err(invalid("Invalid turnIndex"));
         }
         let about = about.check()?;
-        let database = self.chats.get().ok_or(Answer::Decline)?;
+        let database = self.chats.get().ok_or_else(not_open)?;
         let chat = req.chat_id.clone();
         // Any repo's: the note goes to the one the caller names.
         let known = blocking(move || {

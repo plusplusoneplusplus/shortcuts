@@ -11,12 +11,10 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { processToHistorySummary, processToQueuedTask, processToTaskDetail } from '../../src/server/shared/process-history-mapper';
-import { hasCommitChatContext } from '../../src/server/tasks/task-types';
-import { createExecutionServer } from '../../src/server/index';
+import { processToQueuedTask } from '../../src/server/shared/process-history-mapper';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 function request(
@@ -50,135 +48,6 @@ function request(
 }
 
 // ============================================================================
-// Unit tests for processToHistorySummary
-// ============================================================================
-
-describe('processToHistorySummary', () => {
-    const baseProcess: AIProcess = {
-        id: 'queue_test-123',
-        type: 'clarification',
-        promptPreview: 'Hello world',
-        fullPrompt: 'Hello world, how are you?',
-        status: 'completed',
-        startTime: new Date('2026-01-01T00:00:00Z'),
-        endTime: new Date('2026-01-01T00:01:00Z'),
-        metadata: { type: 'clarification', workspaceId: 'ws-abc' },
-    };
-
-    it('should map basic fields correctly', () => {
-        const summary = processToHistorySummary(baseProcess);
-        expect(summary.id).toBe('test-123');
-        expect(summary.processId).toBe('queue_test-123');
-        expect(summary.status).toBe('completed');
-        expect(summary.type).toBe('clarification');
-        expect(summary.repoId).toBe('ws-abc');
-        expect(summary.prompt).toBe('Hello world, how are you?');
-        expect(summary.promptPreview).toBe('Hello world');
-    });
-
-    it('should compute completedAt from endTime', () => {
-        const summary = processToHistorySummary(baseProcess);
-        expect(summary.completedAt).toBe(new Date('2026-01-01T00:01:00Z').getTime());
-    });
-
-    it('should return null completedAt when endTime is absent', () => {
-        const proc = { ...baseProcess, endTime: undefined };
-        const summary = processToHistorySummary(proc);
-        expect(summary.completedAt).toBeNull();
-    });
-
-    it('should prefer title for displayName', () => {
-        const proc = { ...baseProcess, title: 'My Chat Title' };
-        const summary = processToHistorySummary(proc);
-        expect(summary.displayName).toBe('My Chat Title');
-    });
-
-    it('should fall back to id for displayName when no title or preview', () => {
-        const proc = { ...baseProcess, title: undefined, promptPreview: '' };
-        const summary = processToHistorySummary(proc);
-        expect(summary.displayName).toBe('queue_test-123');
-    });
-
-    it('never uses an old preview cut inside the hidden style block as displayName', () => {
-        const cut = '<chat-style>\nSelected style: Direct.\nLead with the answer or action, then only...';
-        const summary = processToHistorySummary({ ...baseProcess, status: 'cancelled', promptPreview: cut });
-        expect(summary.displayName).toBe('queue_test-123');
-    });
-
-    it('should include error when present', () => {
-        const proc = { ...baseProcess, status: 'failed' as const, error: 'Something went wrong' };
-        const summary = processToHistorySummary(proc);
-        expect(summary.error).toBe('Something went wrong');
-    });
-
-    it('should extract mode from metadata into payload', () => {
-        const proc = { ...baseProcess, metadata: { type: 'clarification', mode: 'autopilot' } };
-        const summary = processToHistorySummary(proc);
-        expect(summary.payload?.mode).toBe('autopilot');
-    });
-
-    it('should default repoId to empty string when workspaceId is absent', () => {
-        const proc = { ...baseProcess, metadata: undefined };
-        const summary = processToHistorySummary(proc);
-        expect(summary.repoId).toBe('');
-    });
-
-    it('should strip queue_ prefix from id but preserve it in processId', () => {
-        const proc = { ...baseProcess, id: 'queue_1775917275950-9vyf2fm' };
-        const summary = processToHistorySummary(proc);
-        expect(summary.id).toBe('1775917275950-9vyf2fm');
-        expect(summary.processId).toBe('queue_1775917275950-9vyf2fm');
-    });
-
-    it('defaults provider to "copilot" when metadata.provider is absent', () => {
-        const summary = processToHistorySummary(baseProcess);
-        expect(summary.provider).toBe('copilot');
-    });
-
-    it('preserves dream internal process links from the durable result', () => {
-        const proc = {
-            ...baseProcess,
-            id: 'queue_dream-task-1',
-            type: 'dream-run',
-            result: JSON.stringify({
-                response: 'Dream run completed.',
-                processes: {
-                    analyzerProcessId: 'queue_dream-analyzer-1',
-                    criticProcessId: 'queue_dream-critic-1',
-                },
-            }),
-            metadata: {
-                type: 'dream-run',
-                workspaceId: 'ws-dream',
-                provider: 'claude',
-                model: 'claude-sonnet-4.6',
-                reasoningEffort: 'high',
-                dream: {
-                    workspaceId: 'ws-dream',
-                    trigger: 'manual',
-                    timeoutMs: 3_600_000,
-                },
-            },
-        } as AIProcess;
-
-        const summary = processToHistorySummary(proc);
-
-        expect(summary.payload).toMatchObject({
-            kind: 'dream-run',
-            trigger: 'manual',
-            provider: 'claude',
-            model: 'claude-sonnet-4.6',
-            reasoningEffort: 'high',
-            timeoutMs: 3_600_000,
-            processes: {
-                analyzerProcessId: 'queue_dream-analyzer-1',
-                criticProcessId: 'queue_dream-critic-1',
-            },
-        });
-    });
-});
-
-// ============================================================================
 // Unit tests for processToQueuedTask
 // ============================================================================
 
@@ -203,243 +72,6 @@ describe('processToQueuedTask', () => {
         expect((task.payload as any).prompt).toBe('test prompt');
         expect((task.payload as any).workingDirectory).toBe('/repo/my-project');
         expect((task.payload as any).workspaceId).toBe('ws-xyz');
-    });
-});
-
-// ============================================================================
-// Unit tests for processToTaskDetail
-// ============================================================================
-
-describe('processToTaskDetail', () => {
-    const baseProcess: AIProcess = {
-        id: 'queue_detail-001',
-        type: 'clarification',
-        promptPreview: 'Summarize this',
-        fullPrompt: 'Summarize this document for me',
-        status: 'completed',
-        startTime: new Date('2026-03-01T10:00:00Z'),
-        endTime: new Date('2026-03-01T10:05:00Z'),
-        workingDirectory: '/repo/my-project',
-        metadata: {
-            type: 'clarification',
-            workspaceId: 'ws-detail',
-            mode: 'autopilot',
-            model: 'gpt-4',
-            pipelineName: 'my-pipeline',
-        },
-        title: 'Summarize Doc',
-    };
-
-    it('should preserve completed status instead of hardcoding queued', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect(task.status).toBe('completed');
-    });
-
-    it('should preserve failed status', () => {
-        const proc = { ...baseProcess, status: 'failed' as const, error: 'timeout' };
-        const task = processToTaskDetail(proc);
-        expect(task.status).toBe('failed');
-        expect(task.error).toBe('timeout');
-    });
-
-    it('should map cancelling status to cancelled', () => {
-        const proc = { ...baseProcess, status: 'cancelling' as any };
-        const task = processToTaskDetail(proc);
-        expect(task.status).toBe('cancelled');
-    });
-
-    it('should preserve cancelled status', () => {
-        const proc = { ...baseProcess, status: 'cancelled' as const };
-        const task = processToTaskDetail(proc);
-        expect(task.status).toBe('cancelled');
-    });
-
-    it('should preserve timestamps from process startTime/endTime', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect(task.createdAt).toBe(new Date('2026-03-01T10:00:00Z').getTime());
-        expect(task.startedAt).toBe(new Date('2026-03-01T10:00:00Z').getTime());
-        expect(task.completedAt).toBe(new Date('2026-03-01T10:05:00Z').getTime());
-    });
-
-    it('should leave completedAt undefined when endTime is absent', () => {
-        const proc = { ...baseProcess, endTime: undefined };
-        const task = processToTaskDetail(proc);
-        expect(task.completedAt).toBeUndefined();
-    });
-
-    it('should strip queue_ prefix from id', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect(task.id).toBe('detail-001');
-    });
-
-    it('should map clarification type to chat', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect(task.type).toBe('chat');
-    });
-
-    it('should pass through non-clarification types', () => {
-        const proc = { ...baseProcess, type: 'code-review' };
-        const task = processToTaskDetail(proc);
-        expect(task.type).toBe('code-review');
-    });
-
-    it('should extract metadata fields into payload and config', () => {
-        const task = processToTaskDetail(baseProcess);
-        const payload = task.payload as any;
-        expect(payload.mode).toBe('autopilot');
-        expect(payload.pipelineName).toBe('my-pipeline');
-        expect(payload.workspaceId).toBe('ws-detail');
-        expect(payload.workingDirectory).toBe('/repo/my-project');
-        expect(payload.processId).toBe('queue_detail-001');
-        expect((task.config as any).model).toBe('gpt-4');
-    });
-
-    it('should preserve dream-run provider, model, and timeout attribution', () => {
-        const proc: AIProcess = {
-            ...baseProcess,
-            type: 'dream-run',
-            result: JSON.stringify({
-                response: 'Dream run completed.',
-                processes: {
-                    analyzerProcessId: 'queue_dream-analyzer-1',
-                    criticProcessId: 'queue_dream-critic-1',
-                },
-            }),
-            metadata: {
-                type: 'dream-run',
-                workspaceId: 'ws-dream',
-                provider: 'claude',
-                model: 'claude-sonnet-4.6',
-                reasoningEffort: 'high',
-                dream: {
-                    workspaceId: 'ws-dream',
-                    trigger: 'manual',
-                    timeoutMs: 3_600_000,
-                },
-            },
-        } as AIProcess;
-
-        const task = processToTaskDetail(proc);
-
-        expect(task.type).toBe('dream-run');
-        expect((task as any).provider).toBe('claude');
-        expect((task as any).model).toBe('claude-sonnet-4.6');
-        expect((task as any).timeoutMs).toBe(3_600_000);
-        expect((task.payload as any)).toMatchObject({
-            kind: 'dream-run',
-            provider: 'claude',
-            model: 'claude-sonnet-4.6',
-            reasoningEffort: 'high',
-            trigger: 'manual',
-            timeoutMs: 3_600_000,
-            processes: {
-                analyzerProcessId: 'queue_dream-analyzer-1',
-                criticProcessId: 'queue_dream-critic-1',
-            },
-        });
-        expect((task.config as any)).toMatchObject({
-            model: 'claude-sonnet-4.6',
-            reasoningEffort: 'high',
-            timeoutMs: 3_600_000,
-        });
-    });
-
-    it('should use title as displayName', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect(task.displayName).toBe('Summarize Doc');
-    });
-
-    it('should fall back to id for displayName when no title or preview', () => {
-        const proc = { ...baseProcess, title: undefined, promptPreview: '' };
-        const task = processToTaskDetail(proc);
-        expect(task.displayName).toBe('queue_detail-001');
-    });
-
-    it('should set repoId from metadata workspaceId', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect(task.repoId).toBe('ws-detail');
-    });
-
-    it('should reconstruct ralph context from metadata so a retry rejoins the session', () => {
-        const proc: AIProcess = {
-            ...baseProcess,
-            status: 'failed' as const,
-            metadata: {
-                type: 'chat',
-                workspaceId: 'ws-detail',
-                mode: 'ralph',
-                model: 'gpt-4',
-                ralph: {
-                    sessionId: 'ralph-sess-1',
-                    originalGoal: 'Ship the feature',
-                    maxIterations: 10,
-                    currentIteration: 3,
-                    phase: 'executing',
-                },
-                taskGroup: {
-                    groupId: 'ralph-sess-1',
-                    groupType: 'ralph',
-                    role: 'iteration',
-                    itemKey: '3',
-                    workspaceId: 'ws-detail',
-                },
-            },
-        } as AIProcess;
-
-        const task = processToTaskDetail(proc);
-        const payload = task.payload as any;
-        expect(payload.mode).toBe('ralph');
-        expect(payload.context?.ralph).toMatchObject({
-            sessionId: 'ralph-sess-1',
-            originalGoal: 'Ship the feature',
-            maxIterations: 10,
-            currentIteration: 3,
-            phase: 'executing',
-        });
-        expect(payload.context?.taskGroup).toMatchObject({
-            groupId: 'ralph-sess-1',
-            groupType: 'ralph',
-            role: 'iteration',
-        });
-    });
-
-    it('should not add a context object for non-ralph processes', () => {
-        const task = processToTaskDetail(baseProcess);
-        expect((task.payload as any).context).toBeUndefined();
-    });
-
-    it('should reconstruct commit-chat context so a restart-time retry stays a commit chat', () => {
-        const proc: AIProcess = {
-            ...baseProcess,
-            type: 'chat',
-            status: 'failed' as const,
-            metadata: {
-                type: 'chat',
-                workspaceId: 'ws-detail',
-                commitChat: {
-                    commitHash: '5fdf6cd18f978b84fb02b7ac82c740a4d2d7d5e3',
-                    commitMessage: '[MoE] Single-launch moe_align',
-                },
-            },
-        } as AIProcess;
-
-        const task = processToTaskDetail(proc);
-        const payload = task.payload as any;
-        expect(payload.context?.commitChat).toEqual({
-            commitHash: '5fdf6cd18f978b84fb02b7ac82c740a4d2d7d5e3',
-            commitMessage: '[MoE] Single-launch moe_align',
-        });
-        // The retry re-enqueues this payload, where validateAndParseTask stamps
-        // kind='chat'; that is what routes it back to CommitChatExecutor.
-        expect(hasCommitChatContext({ ...payload, kind: 'chat' })).toBe(true);
-    });
-
-    it('should not reconstruct commit context from malformed metadata', () => {
-        const proc: AIProcess = {
-            ...baseProcess,
-            metadata: { type: 'chat', workspaceId: 'ws-detail', commitChat: { commitMessage: 'no hash' } },
-        } as AIProcess;
-        expect((processToTaskDetail(proc).payload as any).context).toBeUndefined();
     });
 });
 
@@ -572,7 +204,7 @@ describe('Store-backed history across restart', () => {
 
         // Start server with the pre-populated store
         const store = new SqliteProcessStore({ dbPath });
-        let server: ExecutionServer | undefined;
+        let server: RustServer | undefined;
         try {
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
@@ -661,7 +293,7 @@ describe('Store-backed history across restart', () => {
         preStore.close();
 
         const store = new SqliteProcessStore({ dbPath });
-        let server: ExecutionServer | undefined;
+        let server: RustServer | undefined;
         try {
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
@@ -700,7 +332,7 @@ describe('Store-backed history across restart', () => {
         preStore.close();
 
         const store = new SqliteProcessStore({ dbPath });
-        let server: ExecutionServer | undefined;
+        let server: RustServer | undefined;
         try {
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
@@ -754,7 +386,7 @@ describe('Store-backed history across restart', () => {
         preStore.close();
 
         const store = new SqliteProcessStore({ dbPath });
-        let server: ExecutionServer | undefined;
+        let server: RustServer | undefined;
         try {
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
@@ -782,7 +414,7 @@ describe('Store-backed history across restart', () => {
     it('GET /api/queue/:id returns 404 when task not in memory or store', async () => {
         const dbPath = path.join(dataDir, 'processes.db');
         const store = new SqliteProcessStore({ dbPath });
-        let server: ExecutionServer | undefined;
+        let server: RustServer | undefined;
         try {
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
@@ -812,7 +444,7 @@ describe('Store-backed history across restart', () => {
         preStore.close();
 
         const store = new SqliteProcessStore({ dbPath });
-        let server: ExecutionServer | undefined;
+        let server: RustServer | undefined;
         try {
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 
@@ -845,7 +477,7 @@ describe('Store-backed history across restart', () => {
         preStore.close();
 
         const store = new SqliteProcessStore({ dbPath });
-        let server: ExecutionServer | undefined;
+        let server: RustServer | undefined;
         try {
             server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
 

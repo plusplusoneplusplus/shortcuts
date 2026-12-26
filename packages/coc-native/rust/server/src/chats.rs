@@ -1,5 +1,4 @@
-//! Stored chats as the `Chat`s `ChatService` answers with. Was `toChat`,
-//! `load` in coc's `server/rpc/chat-service.ts`, which Node still uses for its other methods and streams.
+//! Stored chats as the `Chat`s `ChatService` answers with.
 //! What only Node knows (queue, running commands, pull request badges, run
 //! location) is not set here: see `services/chat_reads.rs`.
 

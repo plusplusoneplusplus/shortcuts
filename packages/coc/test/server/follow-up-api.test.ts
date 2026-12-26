@@ -13,7 +13,7 @@ import * as path from 'path';
 import { Writable } from 'stream';
 import pino from 'pino';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
@@ -107,7 +107,7 @@ describe('POST /api/processes/:id/message', () => {
                 defaultChatStyle: 'default',
             }),
         );
-        registerChatReadTestRoutes(routes, { store: store, bridge: mockBridge });
+        registerChatReadTestRoutes(routes, { store: store });
 
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
@@ -324,7 +324,7 @@ describe('POST /api/processes/:id/message', () => {
             });
             const prepRoutes: Route[] = [];
             registerApiTestRoutes(prepRoutes, store, createMockBridge(), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, prepare);
-            registerChatReadTestRoutes(prepRoutes, { store: store, bridge: createMockBridge() });
+            registerChatReadTestRoutes(prepRoutes, { store: store });
             const prepServer = http.createServer(createRequestHandler({ routes: prepRoutes, spaHtml: generateDashboardHtml(), store }));
             await new Promise<void>(resolve => prepServer.listen(0, 'localhost', () => resolve()));
             const prepUrl = `http://localhost:${(prepServer.address() as { port: number }).port}`;
@@ -347,7 +347,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiTestRoutes(freshRoutes, store, bridgeWithFind);
-            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFind });
+            registerChatReadTestRoutes(freshRoutes, { store: store });
             const freshSpaHtml = generateDashboardHtml();
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: freshSpaHtml, store });
             const freshServer = http.createServer(freshHandler);
@@ -1408,7 +1408,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiTestRoutes(freshRoutes, store, bridgeWithRunning);
-            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
+            registerChatReadTestRoutes(freshRoutes, { store: store });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -1452,7 +1452,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiTestRoutes(freshRoutes, store, bridgeWithQueued);
-            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithQueued });
+            registerChatReadTestRoutes(freshRoutes, { store: store });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -1541,7 +1541,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiTestRoutes(freshRoutes, store, bridgeWithRunning);
-            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
+            registerChatReadTestRoutes(freshRoutes, { store: store });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -1582,7 +1582,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiTestRoutes(freshRoutes, store, bridgeWithFailedSteer);
-            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithFailedSteer });
+            registerChatReadTestRoutes(freshRoutes, { store: store });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {
@@ -1624,7 +1624,7 @@ describe('POST /api/processes/:id/message', () => {
 
             const freshRoutes: Route[] = [];
             registerApiTestRoutes(freshRoutes, store, bridgeWithRunning);
-            registerChatReadTestRoutes(freshRoutes, { store: store, bridge: bridgeWithRunning });
+            registerChatReadTestRoutes(freshRoutes, { store: store });
             const freshHandler = createRequestHandler({ routes: freshRoutes, spaHtml: generateDashboardHtml(), store });
             const freshServer = http.createServer(freshHandler);
             await new Promise<void>((resolve, reject) => {

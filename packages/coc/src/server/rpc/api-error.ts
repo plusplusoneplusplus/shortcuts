@@ -2,7 +2,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { APIError } from '../errors';
 
 /** Maps an HTTP-style error status to the Connect code the RPC services use. */
-export function connectCodeForStatus(status: number): Code {
+function connectCodeForStatus(status: number): Code {
     return status === 404 ? Code.NotFound
         : status === 400 ? Code.InvalidArgument
             : status === 403 ? Code.PermissionDenied

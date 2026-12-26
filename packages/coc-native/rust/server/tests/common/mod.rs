@@ -365,6 +365,10 @@ impl Front {
                 agent_catalog: Some(stores.agent_catalog.unwrap_or_default()),
                 ..stores
             },
+            "CHAT_SERVICE" => Stores {
+                queue: Some(stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()))),
+                ..stores
+            },
             _ => stores,
         };
         let stores = Stores {

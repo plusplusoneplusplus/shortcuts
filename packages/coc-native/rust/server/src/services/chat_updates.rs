@@ -1,7 +1,6 @@
 //! The changes of `chat_service` that only write a chat's record: `UpdateChat`
 //! for its title, marks (pinned, archived, unread, done) and folder, and
-//! `UpdateMessage` for a message's marks. The rules are those of coc's
-//! `server/processes/chat-updates.ts`; every write of one request is one
+//! `UpdateMessage` for a message's marks. Every write of one request is one
 //! transaction.
 //!
 //! Node hears of a change after it is stored (`chat-changed` and
@@ -9,8 +8,7 @@
 //! open pages, the services that follow chats and a renamed queue task. Of a
 //! change to the lists alone, only the open pages hear (`chat-list-changed`).
 //!
-//! With the task queues here too, `chat_edits` takes the other fields and a
-//! message's text. Without them they are left to Node, whole request.
+//! `chat_edits` takes the other fields and a message's text.
 
 use std::sync::Arc;
 
@@ -62,6 +60,7 @@ enum Change {
 }
 
 impl ChatReads {
+    /// Writes [`CHAT_FIELDS`]; `chat_edits` checks the request.
     pub async fn update(
         self: Arc<Self>,
         req: UpdateChatRequest,
@@ -69,19 +68,7 @@ impl ChatReads {
         let paths = req.update_mask.unwrap_or_default().paths;
         let chat = req.chat.filter(|chat| !chat.id.is_empty());
         let chat = chat.ok_or_else(|| invalid("chat.id is required"))?;
-        if !paths.iter().all(|path| CHAT_FIELDS.contains(&path.as_str())) {
-            return Err(Answer::Decline);
-        }
-        if paths.is_empty() {
-            return Err(invalid("can't update nothing"));
-        }
-        let has_state = paths.iter().any(|path| path == "state");
-        if has_state && !matches!(chat.state(), ChatState::Done | ChatState::Idle) {
-            return Err(invalid("state can only be set to DONE or IDLE"));
-        }
-        // Read before anything is written: what Rust leaves to Node must be left
-        // before the change, or it would be made twice.
-        let light = self.light(chat.id.clone()).await?.ok_or(Answer::Decline)?;
+        let light = self.light(chat.id.clone()).await?.ok_or_else(|| no_chat(&chat.id))?;
         let (mut known, live) = (light.chat, light.live);
         if paths.iter().any(|path| path == "folder_id") {
             known.folder_id = chat.folder_id.clone();
@@ -107,16 +94,11 @@ impl ChatReads {
         }
         let chat = blocking(move || {
             let history = History::read(&store.database, &id, "", PAGE_SIZE, None)?;
-            let mut history = history.ok_or(Answer::Decline)?;
+            let mut history = history.ok_or_else(|| no_chat(&id))?;
             history.with_live(live.as_ref());
             store.light_chat(&history, known)
         });
-        let chat = chat.await;
-        let chat = chat.map_err(|answer| match answer {
-            Answer::Decline => failed("reading the changed chat", "it can't be read any more"),
-            answer => answer,
-        })?;
-        Ok(UpdateChatResponse { chat: Some(chat) })
+        Ok(UpdateChatResponse { chat: Some(chat.await?) })
     }
 
     pub async fn update_message(
@@ -130,14 +112,11 @@ impl ChatReads {
         if paths.is_empty() {
             return Err(invalid("update_mask is required"));
         }
-        // The text runs a turn.
+        // Alone among them, "text" is `chat_edits`'s: it runs a turn.
         let known = |path: &String| path == "text" || MESSAGE_FIELDS.contains(&path.as_str());
         let unknown: Vec<&str> = paths.iter().filter(|p| !known(p)).map(String::as_str).collect();
         if !unknown.is_empty() {
             return Err(invalid(format!("can't update {}", unknown.join(", "))));
-        }
-        if paths.iter().any(|path| path == "text") {
-            return Err(Answer::Decline);
         }
         let store = self.store()?;
         let chat_id = wanted.chat_id.clone();

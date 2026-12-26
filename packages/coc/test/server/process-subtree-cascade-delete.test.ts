@@ -16,8 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { collectDescendantProcessIds } from '../../src/server/routes/process-subtree';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
@@ -52,7 +51,7 @@ function request(
 }
 
 describe('Recursive subtree cascade-delete (AC-02)', () => {
-    let server: ExecutionServer;
+    let server: RustServer;
     let store: SqliteProcessStore;
     let tmpDir: string;
     let baseUrl: string;
@@ -61,7 +60,7 @@ describe('Recursive subtree cascade-delete (AC-02)', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-cascade-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         await store.registerWorkspace({ id: wsId, name: 'WS', rootPath: '/tmp/test-repo' });
         server = await createExecutionServer({ port: 0, dataDir: tmpDir, store });
         baseUrl = server.url;

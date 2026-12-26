@@ -9,9 +9,8 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
@@ -64,7 +63,7 @@ function postJSON(url: string, data: unknown) {
 // ============================================================================
 
 describe('Queue Resolved Prompt Endpoint', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
     let tmpDir: string;
 
@@ -82,13 +81,13 @@ describe('Queue Resolved Prompt Endpoint', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    async function startServer(): Promise<ExecutionServer> {
+    async function startServer(): Promise<RustServer> {
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         return server;
     }
 
-    async function enqueueTask(srv: ExecutionServer, task: Record<string, any>): Promise<any> {
+    async function enqueueTask(srv: RustServer, task: Record<string, any>): Promise<any> {
         const res = await postJSON(`${srv.url}/api/queue`, task);
         expect(res.status).toBe(201);
         return JSON.parse(res.body).task;

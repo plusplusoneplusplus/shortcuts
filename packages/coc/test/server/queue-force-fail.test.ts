@@ -15,10 +15,8 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createExecutionServer } from '../../src/server/index';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { RepoQueueRegistry } from '@plusplusoneplusplus/forge';
-import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
@@ -74,7 +72,7 @@ function makeTask(displayName = 'Test task') {
 // ============================================================================
 
 describe('Queue Force-Fail', () => {
-    let server: ExecutionServer | undefined;
+    let server: RustServer | undefined;
     let dataDir: string;
 
     beforeEach(async () => {

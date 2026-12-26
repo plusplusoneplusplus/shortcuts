@@ -1,12 +1,12 @@
 /**
- * `Chat.detail` from process records and summaries entries, and back: decision
- * cards map to typed ChatDecision messages (and stay out of `extra`), unknown
- * process keys ride in `extra`, and a summaries entry rebuilds unchanged.
+ * Process records and summaries entries from the `Chat.detail` of another server's chats:
+ * a summaries entry, decision cards and unknown process keys (`extra`) come out as they were.
  */
 import { describe, it, expect } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { ChatSchema } from '@plusplusoneplusplus/coc-api';
-import { chatDetailToProto, decisionsToProto, processFromChat, summaryFromChat } from '../../src/server/rpc/chat-detail';
+import { processFromChat, summaryFromChat } from '../../src/server/rpc/chat-detail';
+import { chatDetailToProto } from '../helpers/chat-to-proto';
 
 const stored = [
     { id: 'dec_1', question: 'Keep SQLite?', options: [{ label: 'Keep', consequence: 'No migration' }, { label: 'Move', consequence: 'Rewrite store' }],
@@ -16,39 +16,14 @@ const stored = [
 ];
 
 describe('chat decisions', () => {
-    it('maps stored decisions to typed messages on the full view, not extra', () => {
-        const detail = chatDetailToProto({ id: 'c1', status: 'running', decisions: stored }, { full: true });
-        expect(detail.openDecisionCount).toBe(1);
-        expect(detail.decisions.map(d => [d.id, d.state, d.chosen, d.recommended, d.options.length])).toEqual([
-            ['dec_1', 'answered', 1, 0, 2], ['dec_2', 'open', undefined, 1, 2],
-        ]);
-        expect(detail.extra?.decisions).toBeUndefined();
-    });
-
     it('round-trips to the stored shape for the dashboard', () => {
         const detail = chatDetailToProto({ id: 'c1', status: 'running', decisions: stored }, { full: true });
         const process = processFromChat(create(ChatSchema, { id: 'c1', detail }));
         expect(process.decisions).toEqual(stored);
     });
-
-    it('skips malformed entries', () => {
-        expect(decisionsToProto([null, { question: 'no id' }, 'x'])).toEqual([]);
-        expect(decisionsToProto(undefined)).toEqual([]);
-    });
 });
 
 describe('chat detail', () => {
-    it('marks unavailable Copilot models only on failed full records', () => {
-        const record = {
-            status: 'failed', error: 'Model "claude-sonnet-4.6" is not available',
-            metadata: { provider: 'copilot' },
-        };
-        expect(chatDetailToProto(record, { full: true }).extra?.unavailableModel).toBe('claude-sonnet-4.6');
-        expect(chatDetailToProto({ ...record, metadata: { provider: 'claude' } }, { full: true }).extra?.unavailableModel).toBeUndefined();
-        expect(chatDetailToProto({ ...record, error: 'Connection failed' }, { full: true }).extra?.unavailableModel).toBeUndefined();
-        expect(chatDetailToProto({ ...record, status: 'cancelled' }, { full: true }).extra?.unavailableModel).toBeUndefined();
-    });
-
     it('rebuilds a summaries entry', () => {
         const entry = {
             id: 'c', workspaceId: 'ws', status: 'running', type: 'chat', startTime: '2026-12-14T10:00:00.000Z', promptPreview: 'p',

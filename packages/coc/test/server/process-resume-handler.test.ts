@@ -4,11 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { Code, createClient, createRouterTransport } from '@connectrpc/connect';
-import { ChatService } from '@plusplusoneplusplus/coc-api';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createChatTerminalLauncher, launchFreshChatInTerminal } from '../../src/server/processes/process-resume-handler';
-import { registerChatService } from '../../src/server/rpc/chat-service';
+import { launchFreshChatInTerminal } from '../../src/server/processes/process-resume-handler';
 import { spawn } from 'child_process';
 
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
@@ -31,99 +27,6 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
 vi.mock('child_process', async (importOriginal) => {
     const actual = await importOriginal<typeof import('child_process')>();
     return { ...actual, spawn: vi.fn(actual.spawn) };
-});
-
-describe('ChatService.LaunchTerminal', () => {
-    const mockFreshLauncher = vi.fn();
-
-    function rpc(launcher = createChatTerminalLauncher(mockFreshLauncher), registerTerminal = true) {
-        return createClient(ChatService, createRouterTransport(router => {
-            registerChatService(router, {
-                dataDir: '/nonexistent', store: {} as ProcessStore, searchWarmupMs: -1,
-                ...(registerTerminal ? { chatTerminal: launcher } : {}),
-            });
-        }));
-    }
-
-    beforeEach(() => {
-        mockFreshLauncher.mockReset();
-    });
-
-    it('launches fresh chat in terminal with provided workingDirectory', async () => {
-        mockFreshLauncher.mockResolvedValue({
-            launched: true,
-            command: "cd '/some/path' && copilot --yolo",
-            terminal: 'Terminal',
-        });
-
-        const body = await rpc().launchTerminal({ workingDirectory: '/some/path' });
-        expect(body.launched).toBe(true);
-        expect(body.workingDirectory).toBe('/some/path');
-        expect(body.provider).toBe('copilot');
-        expect(body.terminal).toBe('Terminal');
-        expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: '/some/path', provider: 'copilot' });
-    });
-
-    it('passes the active codex provider to the fresh chat launcher', async () => {
-        mockFreshLauncher.mockResolvedValue({
-            launched: true,
-            command: "cd '/some/path' && codex --dangerously-bypass-approvals-and-sandbox",
-            terminal: 'Terminal',
-        });
-
-        const body = await rpc(createChatTerminalLauncher(mockFreshLauncher, { getProvider: () => 'codex' })).launchTerminal({ workingDirectory: '/some/path' });
-        expect(body.provider).toBe('codex');
-        expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: '/some/path', provider: 'codex' });
-    });
-
-    it('awaits async provider resolution before launching fresh chat', async () => {
-        const getProvider = vi.fn(async () => 'claude' as const);
-        mockFreshLauncher.mockResolvedValue({
-            launched: true,
-            command: "cd '/some/path' && claude --dangerously-skip-permissions",
-            terminal: 'Terminal',
-        });
-
-        const body = await rpc(createChatTerminalLauncher(mockFreshLauncher, { getProvider })).launchTerminal({ workingDirectory: '/some/path' });
-        expect(body.provider).toBe('claude');
-        expect(getProvider).toHaveBeenCalledTimes(1);
-        expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: '/some/path', provider: 'claude' });
-    });
-
-    it('falls back to process.cwd() when workingDirectory is missing', async () => {
-        mockFreshLauncher.mockResolvedValue({
-            launched: true,
-            command: 'copilot --yolo',
-            terminal: 'Terminal',
-        });
-
-        const body = await rpc().launchTerminal({});
-        expect(body.launched).toBe(true);
-        expect(body.workingDirectory).toBe(process.cwd());
-        expect(mockFreshLauncher).toHaveBeenCalledWith({ workingDirectory: process.cwd(), provider: 'copilot' });
-    });
-
-    it('returns launched:false when launcher reports failure', async () => {
-        mockFreshLauncher.mockResolvedValue({
-            launched: false,
-            command: 'copilot --yolo',
-            reason: 'No GUI display detected for terminal auto-launch.',
-        });
-
-        const body = await rpc().launchTerminal({ workingDirectory: '/tmp' });
-        expect(body.launched).toBe(false);
-        expect(body.terminal).toBe('');
-        expect(body.reason).toBe('No GUI display detected for terminal auto-launch.');
-    });
-
-    it('fails when the launcher throws', async () => {
-        mockFreshLauncher.mockRejectedValue(new Error('spawn failed'));
-        await expect(rpc().launchTerminal({ workingDirectory: '/tmp' })).rejects.toThrow(/spawn failed/);
-    });
-
-    it('is Unimplemented on a server without a launcher', async () => {
-        await expect(rpc(undefined, false).launchTerminal({})).rejects.toMatchObject({ code: Code.Unimplemented });
-    });
 });
 
 describe('launchFreshChatInTerminal – Windows spawn arguments', () => {

@@ -12,8 +12,7 @@ import * as path from 'path';
 import { Code } from '@connectrpc/connect';
 import { ChatService, ChatState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createExecutionServer } from '../../src/server/index';
-import type { ExecutionServer } from '../../src/server/types';
+import { createExecutionServer, type RustServer } from '../helpers/rust-server';
 import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
@@ -64,7 +63,7 @@ function getJSON(url: string) {
 // ============================================================================
 
 describe('Pin & Archive REST API', () => {
-    let server: ExecutionServer;
+    let server: RustServer;
     let baseUrl: string;
     let tmpDir: string;
     let store: SqliteProcessStore;
@@ -73,7 +72,7 @@ describe('Pin & Archive REST API', () => {
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pin-archive-'));
-        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
 
         await store.registerWorkspace({
             id: wsId,
@@ -143,7 +142,7 @@ describe('Pin & Archive REST API', () => {
             }
 
             // A fresh database reader sees durable pins, independently of UI state.
-            const restored = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'test.db') });
+            const restored = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
             try {
                 expect(restored.getPinnedProcesses(wsId).map(p => p.id).sort()).toEqual(['child', 'parent']);
                 expect(restored.getPinnedProcesses('ws-other').map(p => p.id)).toEqual(['other-parent']);

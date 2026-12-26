@@ -6,17 +6,14 @@
  * summarize and cancel) and answers in that wire's shape: the HTTP status the route
  * used to send and its JSON body.
  *
- * Those routes are gone. Against a running server the request goes through
- * ChatService (GetQueue / UpdateQueue / UpdateChat / StopChat / DeleteChat)
- * via coc-api's queue facade; with a `QueueOps` (suites that mount only the
- * queue routes) it calls the ops directly. Either way the old suites keep
- * running their scenarios end to end.
+ * Those routes are gone. The request goes through ChatService (GetQueue /
+ * UpdateQueue / UpdateChat / StopChat / DeleteChat) of a running server via
+ * queue-facade.ts, so the old suites keep running their scenarios end to end.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createQueueFacade } from './queue-facade';
-import { QueueOpError, type QueueOps } from '../../src/server/queue/queue-ops';
 
 export interface QueueWireResponse {
     status: number;
@@ -49,41 +46,18 @@ export function isQueueWireRequest(url: string, method = 'GET'): boolean {
     return false;
 }
 
-type Api = Pick<QueueOps, 'list' | 'stats' | 'history' | 'repos' | 'pause' | 'resume' | 'releaseRepoGate' | 'pauseAutopilot' | 'resumeAutopilot'
-    | 'setTaskDelay' | 'skipTaskDelay' | 'insertPauseMarker' | 'removePauseMarker' | 'forceFailRunning' | 'clear' | 'clearHistory'
-    | 'deleteHistoryEntry' | 'forceFail' | 'moveToTop' | 'moveUp' | 'moveDown' | 'moveToPosition' | 'freeze' | 'unfreeze' | 'admit' | 'unadmit'
-    | 'images' | 'resolvedPrompt' | 'summarize'> & {
-    enqueue(body: object): Promise<unknown>;
-    getTask(taskId: string): Promise<unknown>;
-    cancel(taskId: string, options?: { reason?: string }): unknown;
-    retry(taskId: string, options?: { provider?: string }): Promise<unknown>;
-};
-
-/** The ops under the facade's names (the facade reads a task with getTask; the ops call it detail). */
-function opsApi(ops: QueueOps): Api {
-    return Object.assign(Object.create(ops) as QueueOps, {
-        enqueue: (body: object) => ops.create(body),
-        getTask: (id: string) => ops.detail(id),
-        cancel: (id: string) => ops.cancel(id),
-        retry: (id: string, options: { provider?: string } = {}) => ops.retry(id, options.provider ? { provider: options.provider } : {}),
-    }) as unknown as Api;
-}
-
 const json = (status: number, body?: unknown): QueueWireResponse => ({ status, body: body === undefined ? '' : JSON.stringify(body) });
 
 /**
- * Answers an old queue wire request. `target` is the server's base URL (goes
- * over the RPC) or the server's QueueOps.
+ * Answers an old queue wire request of the server with the base URL `target`.
  */
 export async function queueRequest(
-    target: string | QueueOps,
+    target: string,
     url: string,
     options: { method?: string; body?: string } = {},
 ): Promise<QueueWireResponse> {
     const parsed = new URL(url, 'http://x');
-    const api: Api = typeof target === 'string'
-        ? createQueueFacade(createCocClient(ChatService, createCocTransport({ baseUrl: new URL(target).origin }))) as unknown as Api
-        : opsApi(target);
+    const api = createQueueFacade(createCocClient(ChatService, createCocTransport({ baseUrl: new URL(target).origin })));
     const method = (options.method ?? 'GET').toUpperCase();
     const q = Object.fromEntries(parsed.searchParams);
     const repoId = q.workspace || q.repoId || undefined;
@@ -163,7 +137,6 @@ export async function queueRequest(
         }
         return json(404, { error: 'Not found' });
     } catch (err) {
-        if (err instanceof QueueOpError) {return json(err.status, { error: err.message });}
         if (err instanceof ConnectError) {return json(STATUS[err.code] ?? 500, { error: err.rawMessage });}
         throw err;
     }

@@ -1,11 +1,9 @@
 //! The reads of `chat_service` for clients that keep a chat's whole record
 //! (the dashboard): `GetChat` with the full or record view, and `ListChats`
-//! of one repo and over the index of every workspace. Was coc's
-//! `server/rpc/chat-reads.ts`, `processes/chat-read-ops.ts` and
-//! `processes/repo-chat-history-ops.ts`, which Node still uses.
+//! of one repo and over the index of every workspace.
 //!
 //! A chat that waits in the queue without a record is read as the record it
-//! will get (`queue_rows::waiting_record`), when this process has the queue.
+//! will get (`queue_rows::waiting_record`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -28,6 +26,7 @@ use coc_native_core::store::process_ops::{
 };
 use prost_types::Timestamp;
 
+use super::chat_acts::invalid;
 use super::chat_reads::{blocking, complete, node_parts, Asked, ChatReads, Context, Parts, Store};
 use super::chat_service::{resolve_with, stored_ids, History};
 use super::{failed, page_offset, Answer, Code, ConnectError};
@@ -241,7 +240,7 @@ pub fn statuses(asked: &[String]) -> Vec<String> {
 /// `timestampDate(at).toISOString()`.
 pub fn iso(at: &Timestamp) -> Read<String> {
     let ms = at.seconds as f64 * 1000.0 + (f64::from(at.nanos) / 1e6 + 0.5).floor();
-    iso_from_ms(ms).map_err(|_| Answer::Decline)
+    iso_from_ms(ms).map_err(|_| invalid("a time is out of range"))
 }
 
 /// The filters of a repo's list that look at the finished row.
@@ -304,7 +303,7 @@ impl ChatReads {
                 ChatView::Record => Some(Whole::Record),
                 _ => None,
             };
-            let part = parts.next().ok_or(Answer::Decline)?;
+            let part = parts.next().ok_or_else(|| failed("reading the chat", "Node left it out"))?;
             let mut chat = record_chat(&mut workspaces, &record, whole, part, shows_bot)?;
             if let Some(detail) = chat.detail.as_mut() {
                 detail.job_preview = preview;

@@ -1,5 +1,5 @@
 //! `StopChat`, `AnswerQuestion`, `CompactChat` and `RetryNow`, for
-//! `chat_queue`. The rules are those of coc's `server/rpc/chat-service.ts`.
+//! `chat_queue`.
 //!
 //! What is asked is checked here, and in `chat_edits`; Node does it (`chat-act`, coc's
 //! `processes/front-chat-acts.ts`), next to the running turn and under the
