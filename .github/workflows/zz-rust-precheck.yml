@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 6f87ffc72532b2002a2c797aa82a1a480f50d13d
+          ref: 8fb823e594b02dbfc09ad750b9a063d936816df0
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -41,28 +41,16 @@ jobs:
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
           save-if: false
-      - name: One test file
+      - name: Chosen test files
         shell: bash
+        env:
+          CARGO_TERM_COLOR: never
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cat > /tmp/diag.py <<'PY'
-          import re
-          p='packages/coc-native/rust/server/src/own_cards.rs'; s=open(p).read()
-          def rep(a,b):
-              global s
-              assert s.count(a)==1,(a,s.count(a)); s=s.replace(a,b)
-          rep('        let read = rule("askUser.validate", given).unwrap_or(Js::Undef);\n','        let read = rule("askUser.validate", given).unwrap_or(Js::Undef);\n        eprintln!("DIAG validate {:?}", read.stringify());\n')
-          rep('        if secret && carries_more(&questions, &answers) {\n','        eprintln!("DIAG settle secret={secret} more={} answers={:?}", carries_more(&questions, &answers), answers.stringify());\n        if secret && carries_more(&questions, &answers) {\n')
-          rep('        let held = self.held();\n        if let Some(held) = held.iter().find(|held| held.batch == batch) {\n','        let held = self.held();\n        eprintln!("DIAG show batch={batch} held={:?}", held.iter().map(|h| h.batch.clone()).collect::<Vec<_>>());\n        if let Some(held) = held.iter().find(|held| held.batch == batch) {\n')
-          open(p,'w').write(s)
-          p='packages/coc-native/rust/server/src/own_turn_tools.rs'; s=open(p).read()
-          rep('        let (idle, shown): (Vec<Js>, Vec<Js>) = questions.iter().cloned().partition(nobody);\n','        let (idle, shown): (Vec<Js>, Vec<Js>) = questions.iter().cloned().partition(nobody);\n        eprintln!("DIAG wait idle={} shown={} attended={}", idle.len(), shown.len(), turn.attended);\n')
-          open(p,'w').write(s)
-          PY
-          python3 /tmp/diag.py
           cd packages/coc-native/rust
-          cargo test --locked -p coc-server --test own_turn_tools --no-run
-          BIN=$(find "$PWD/target/debug" -type f -perm -u+x -name 'own_turn_tools-*' ! -name '*.d' | head -1); ls -la "$BIN"; cd server
-          for t in every_end_of_a_secret the_setting_decides a_secret_and_a_question a_second_answer_to_a_settled stopping_the_server_settles a_value_sent_for_a_secret; do
-            echo "##### $t"; timeout -k 5 45 "$BIN" --nocapture --test-threads=1 "$t" > /tmp/out 2>&1 || true; tail -40 /tmp/out
-          done
+          cargo test --locked -p coc-server --test own_turn_tools --test own_chat_apps --test host_operations --no-run
+          cd server; bad=0
+          for f in own_turn_tools own_chat_apps host_operations; do
+            BIN=$(find ../target/debug -type f -perm -u+x -name "$f-*" ! -name '*.d' | head -1); echo "##### $f $BIN"
+            timeout -k 5 300 "$BIN" --test-threads=2 2>&1 | tail -150 || bad=1
+          done; exit $bad
