@@ -320,8 +320,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
     const chatsState = global ? recentsState : projectState;
     const { chats, truncated: chatsTruncated } = chatsState;
-    const chatsLoad = useMemo(() => ({ loaded: chatsState.loaded, error: chatsState.error, retry: chatsState.refresh }),
-        [chatsState.loaded, chatsState.error, chatsState.refresh]);
+    const chatsLoad = useMemo(() => ({
+        loaded: chatsState.loaded, error: chatsState.error, retry: chatsState.refresh,
+        total: chatsState.total, hasMore: chatsState.truncated, loadOlder: chatsState.loadOlder,
+        loadingOlder: chatsState.loadingOlder, olderError: chatsState.olderError,
+    }), [chatsState.loaded, chatsState.error, chatsState.refresh, chatsState.total, chatsState.truncated, chatsState.loadOlder, chatsState.loadingOlder, chatsState.olderError]);
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
     // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.

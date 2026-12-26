@@ -6,7 +6,7 @@
 import type { Client } from '@connectrpc/connect';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { ChatService, ChatView, MessageView, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ChatState, ChatView, MessageView, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, CocRequestOptions } from './coc-client';
 import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSearchResult, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { localLimitTimes } from '@plusplusoneplusplus/coc-shared/coc';
@@ -138,6 +138,22 @@ export function chatReads(client: CocClient) {
 
         summaries: (query?: ProcessListQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSummariesResponse> =>
             call(() => summaries(chats, query, options?.signal)),
+
+        /** One result per chat of a workspace (repo or project) whose title, prompt or messages match; summary rows. */
+        searchWorkspaceChats: (query: { q: string; workspace: string; limit?: number }, options?: Pick<CocRequestOptions, 'signal'>): Promise<{ summaries: Rec[] }> =>
+            call(async () => {
+                if (!query.q.trim()) {return { summaries: [] };}
+                const res = await chats.searchChats({ query: query.q, projectId: query.workspace, limit: query.limit ?? 50 }, { signal: options?.signal });
+                return {
+                    summaries: res.results.flatMap(r => (r.chat ? [r.chat] : [])).map(chat => ({
+                        id: chat.id, workspaceId: query.workspace, title: chat.title, promptPreview: chat.preview,
+                        status: chat.state === ChatState.WORKING ? 'running' : chat.state === ChatState.FAILED ? 'failed' : 'completed',
+                        ...(chat.state === ChatState.NEEDS_YOU ? { pendingAskUserCount: 1 } : {}),
+                        ...(chat.parentChatId ? { parentProcessId: chat.parentChatId } : {}),
+                        startTime: iso(chat.createdAt) ?? '', activityAt: iso(chat.updatedAt),
+                    })),
+                };
+            }),
 
         search: (query: ProcessSearchQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSearchResponse> =>
             call(async () => {

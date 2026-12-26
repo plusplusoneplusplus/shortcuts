@@ -100,6 +100,18 @@ describe('chatReads on ChatService', () => {
         expect(calls('SearchChats')).toHaveLength(1);
     });
 
+    it('searchWorkspaceChats asks the default per-chat search inside one workspace and answers summary rows', async () => {
+        fetchMock.mockImplementation(async (input: unknown) => (urlOf(input).endsWith('/SearchChats')
+            ? json({ results: [{ chat: { id: 'old1', title: 'Rename the widget', preview: 'p', state: 'CHAT_STATE_WORKING', createdAt: '2026-12-15T10:00:00Z' } }] })
+            : json({}, 501)));
+        const found = await reads().searchWorkspaceChats({ q: 'rename the widget', workspace: 'ws' });
+        const asked = calls('SearchChats')[0];
+        expect(asked).toMatchObject({ query: 'rename the widget', projectId: 'ws' });
+        expect(asked.messagesOnly).toBeUndefined();
+        expect(found.summaries).toMatchObject([{ id: 'old1', title: 'Rename the widget', workspaceId: 'ws', status: 'running' }]);
+        expect(await reads().searchWorkspaceChats({ q: ' ', workspace: 'ws' })).toEqual({ summaries: [] });
+    });
+
     it('listTurns pages older turns by turn index', async () => {
         const page = await reads().listTurns('c1', { beforeTurnIndex: 5, limit: 2 });
         expect(calls('ListMessages')[0]).toMatchObject({ chatId: 'c1', pageToken: '5', pageSize: 2 });
