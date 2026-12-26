@@ -84,7 +84,7 @@ function makeServer(store: MockProcessStore): http.Server {
     const routes: Route[] = [];
     registerApiRoutes(routes, store);
     registerChatReadTestRoutes(routes, { store: store });
-    const handler = createRouter({ routes, spaHtml: '' });
+    const handler = createRouter({ routes });
     return http.createServer(handler);
 }
 

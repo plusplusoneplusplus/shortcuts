@@ -29,10 +29,7 @@ import { createRpcWebSocketServer } from './rpc/rpc-websocket';
 import { asarUnpackedPath, getOrCreateServerIdentity, internalChannel, PageCommentStore, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
-import { generateDashboardHtml } from './spa';
-import { getBundleETag, getDashboardBuildId } from './spa/html-template';
-import { generateIconSvg } from './spa/icon-template';
-import { DASHBOARD_DIST_DIR } from './spa/dashboard-dist';
+import { DASHBOARD_DIST_DIR, getDashboardBuildId } from './spa/dashboard-dist';
 import type { ExecutionServerOptions, ExecutionServer, ServerCloseOptions } from './types';
 import type { Route } from './types';
 import {
@@ -82,7 +79,6 @@ import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared
 import { createMissingTerminalSockets } from './terminal/missing-terminal-sockets';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
-import { buildRuntimeFeatures } from './config/runtime-config-handler';
 import { openRuntimeConfig } from '../config/front-runtime-config';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { registerPluginUpdateJob } from './plugins';
@@ -309,7 +305,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     //     - skills.autoUpdate, skills.defaultSkills → startup skill install
     //
     // Route handlers and SPA feature flags use runtimeConfigService for live
-    // reads (see registerAllRoutes and spaHtml closure below). Queue execution
+    // reads (see registerAllRoutes). Queue execution
     // reads through `queueConfig` below — the one config boundary into the
     // queue, so it can never resolve a different file than this service.
     const resolvedConfig = runtimeConfigService.config;
@@ -910,25 +906,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     await startupReady;
 
     const rawHostname = os.hostname();
-    const handler = createRequestHandler({
-        serverIdentity,
-        routes, spaHtml: () => {
-            // Use RuntimeConfigService snapshot for feature flags so admin
-            // config updates are reflected without re-reading disk on every
-            // page load. The SPA also fetches /api/config/runtime for fresh
-            // feature flags, making the embedded values bootstrap-only.
-            const liveConfig = runtimeConfigService.config;
-            return generateDashboardHtml({
-                hostname: liveConfig.serve?.serverName || shortenHostname(rawHostname),
-                features: buildRuntimeFeatures(liveConfig),
-                bindAddress: publicHost,
-                language: readGlobalPreferences(dataDir).language,
-            });
-        },
-        store, spaETag: () => getBundleETag(`${runtimeConfigService.revision}:${readGlobalPreferences(dataDir).language}`),
-        staticDir: DASHBOARD_DIST_DIR,
-        getIconSvg: () => generateIconSvg(rawHostname),
-    });
+    const handler = createRequestHandler({ serverIdentity, routes, store });
     const handleMcp = createMcpRequestHandler({
         isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer !== false,
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
@@ -1146,7 +1124,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
     // Until then coc-server refuses every phone.
     if (front) {await internalChannel().call('phone_ports', 'open', { dataDir, host: publicHost, port: front.port, identity: serverIdentity });}
-    if (storeOwner('web_pages') === 'server') {
+    if (front) {
         await internalChannel().call('web_pages', 'open', { dataDir, dist: asarUnpackedPath(DASHBOARD_DIST_DIR), host: publicHost });
     }
     if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
@@ -1279,8 +1257,6 @@ export type { TerminalServerMessage, TerminalSessionInfo } from './terminal/type
 // SSE
 
 // SPA
-export { generateDashboardHtml } from './spa';
-export type { DashboardOptions } from './spa';
 
 // Global workspace
 export { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_NAME } from '@plusplusoneplusplus/coc-native';

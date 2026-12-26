@@ -12,7 +12,6 @@ describe('upgrade socket errors', () => {
         const warningLog = vi.spyOn(getServerLogger(), 'warn');
         const server = http.createServer(createRouter({
             routes: [{ pattern: '/api/error', handler: () => { throw new Error('handler failure'); } }],
-            spaHtml: 'ok',
         }));
         server.on('upgrade', (_req, socket) => socket.emit('error', new Error('test EPIPE')));
         installRequestBoundary(server);

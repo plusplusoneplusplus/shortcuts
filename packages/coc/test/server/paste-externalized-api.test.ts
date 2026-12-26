@@ -14,7 +14,7 @@ import { pasteThreshold } from '@plusplusoneplusplus/coc-native';
 
 const PASTE_THRESHOLD = pasteThreshold();
 import type { AIProcess } from '@plusplusoneplusplus/forge';
-import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
+import { createRequestHandler } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
@@ -96,8 +96,7 @@ describe('pasteExternalized metadata in follow-up API', () => {
         const routes: Route[] = [];
         registerApiTestRoutes(routes, store, mockBridge);
 
-        const spaHtml = generateDashboardHtml();
-        const handler = createRequestHandler({ routes, spaHtml, store });
+        const handler = createRequestHandler({ routes, store });
         server = http.createServer(handler);
 
         await new Promise<void>((resolve, reject) => {

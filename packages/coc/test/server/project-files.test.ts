@@ -52,7 +52,7 @@ describe('project files', () => {
         root = projectFilesRoot(dataDir, groupId);
         const routes: Route[] = [];
         registerRepoGroupRoutes(routes, store, dataDir, {});
-        server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
+        server = http.createServer(createRequestHandler({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });

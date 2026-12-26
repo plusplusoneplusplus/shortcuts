@@ -26,7 +26,7 @@ describe('bot control realtime read boundary', () => {
     let events: ServerMessage[];
 
     async function serve(getEnabled?: () => boolean) {
-        const server = http.createServer(createRouter({ routes: [], spaHtml: '' }));
+        const server = http.createServer(createRouter({ routes: [] }));
         const socket = createWebSocketInfrastructure(server, store, bridge, bridge.registry,
             undefined, undefined, getEnabled);
         servers.push(server);

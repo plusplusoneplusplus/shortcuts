@@ -76,7 +76,7 @@ describe('ListSandboxThreads for a running chat', () => {
         });
         const routes: Route[] = [];
         registerSandboxRoutes(routes, host);
-        const router = createRouter({ routes, spaHtml: '' });
+        const router = createRouter({ routes });
         const rpc = createRpcHandler(r => registerSandboxHost(r, { host }));
         remote = await listen((req, res) => { if (!rpc(req, res)) { router(req, res); } });
 

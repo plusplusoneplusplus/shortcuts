@@ -198,7 +198,7 @@ describe('Server', () => {
             },
         ];
 
-        const handler = createRequestHandler({ routes, spaHtml: '<html></html>', store });
+        const handler = createRequestHandler({ routes, store });
         const httpServer = http.createServer(handler);
 
         await new Promise<void>((resolve) => {
@@ -264,7 +264,7 @@ describe('Server', () => {
             },
         ];
 
-        const handler = createRequestHandler({ routes, spaHtml: '<html></html>', store });
+        const handler = createRequestHandler({ routes, store });
         const httpServer = http.createServer(handler);
 
         await new Promise<void>((resolve) => {
@@ -316,7 +316,7 @@ describe('Server', () => {
             },
         ];
 
-        const handler = createRequestHandler({ routes, spaHtml: '<html></html>', store });
+        const handler = createRequestHandler({ routes, store });
         const httpServer = http.createServer(handler);
 
         await new Promise<void>((resolve) => {

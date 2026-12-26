@@ -126,7 +126,7 @@ describe('GET /api/processes/:id perf behaviour', () => {
         };
             registerChatReadTestRoutes(readCtx.routes, readCtx);
         }
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
+        const handleRequest = createRouter({ routes });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         const addr = server.address() as any;

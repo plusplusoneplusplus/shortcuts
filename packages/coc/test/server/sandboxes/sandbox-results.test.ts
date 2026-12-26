@@ -88,7 +88,7 @@ describe('repo sandbox results', () => {
         });
         const routes: Route[] = [];
         registerSandboxRoutes(routes, service);
-        server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });

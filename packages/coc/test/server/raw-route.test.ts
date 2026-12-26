@@ -24,7 +24,7 @@ describe('GET /api/raw', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-raw-route-'));
         routes = [];
         registerProjectFilesRoutes(routes, dataDir);
-        const handler = createRouter({ routes, spaHtml: '' });
+        const handler = createRouter({ routes });
         server = http.createServer((req, res) => { void handler(req, res); });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;

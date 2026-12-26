@@ -6,7 +6,3 @@ export function getClientBundle(): string {
     const bundlePath = path.join(__dirname, '..', '..', '..', 'coc-dashboard', 'dist', 'bundle.js');
     return fs.readFileSync(bundlePath, 'utf8');
 }
-
-/** Re-export commonly used test dependencies. */
-export { generateDashboardHtml } from '../../src/server/spa';
-export { escapeHtml } from '../../src/server/spa/helpers';
