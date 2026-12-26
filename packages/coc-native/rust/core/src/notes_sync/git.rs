@@ -12,6 +12,8 @@
 
 use std::path::Path;
 
+use super::mirror::is_ignored;
+use super::reconcile::{LOCAL_CONFLICT_LABEL, REMOTE_CONFLICT_LABEL};
 use crate::forge_git::repo::{ExecOptions, RepoGit};
 use crate::forge_git::{check_git_argument, check_transport};
 use crate::git::commit::file_bytes_at_commit;
@@ -59,6 +61,24 @@ impl SyncGitRunner for MirrorRunner<'_> {
     fn file_bytes(&mut self, rev: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
         file_bytes_at_commit(Path::new(self.repo.repo_root()), rev, path).map_err(|e| e.to_string())
     }
+}
+
+/// `git diff --raw -z` lines: `:<mode> <mode> <old> <new> <status>`, then
+/// the path. An all-zero old blob is no blob.
+fn parse_raw_changes(raw: &str) -> Result<Vec<(String, Option<String>)>, String> {
+    let mut fields = raw.split('\0').filter(|field| !field.is_empty());
+    let mut changes = Vec::new();
+    while let Some(meta) = fields.next() {
+        let path = fields.next().ok_or_else(|| format!("git diff --raw: no path after {meta}"))?;
+        let old = meta
+            .trim_start_matches(':')
+            .split(' ')
+            .nth(2)
+            .ok_or_else(|| format!("git diff --raw: unreadable line {meta}"))?;
+        let old = (!old.bytes().all(|b| b == b'0')).then(|| old.to_owned());
+        changes.push((path.to_owned(), old));
+    }
+    Ok(changes)
 }
 
 fn args(items: &[&str]) -> Vec<String> {
@@ -183,6 +203,9 @@ fn unquote_path(printed: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// Git's empty tree: what a mirror with no commit is compared from.
+pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 /// The mirror's git operations over a runner.
 pub struct SyncGit<'a, R: SyncGitRunner> {
     pub runner: &'a mut R,
@@ -285,6 +308,52 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
         self.run(&["ls-files", "--unmerged"]).is_ok_and(|out| !out.is_empty())
     }
 
+    /// Every path whose blob differs between `from` (a commit or a tree)
+    /// and `to`, with its blob in `from`: `None` when it was not there.
+    /// Renames count as a deletion and an addition.
+    pub fn changed_since(
+        &mut self,
+        from: &str,
+        to: &str,
+    ) -> Result<Vec<(String, Option<String>)>, String> {
+        let raw = self.run(&["diff", "--raw", "-z", "--no-renames", "--no-abbrev", from, to])?;
+        parse_raw_changes(&raw)
+    }
+
+    /// The blob id `git add` would store for `file` (a path in the mirror)
+    /// as the note at `path`: with that path's attributes, line-ending
+    /// conversion and clean filters.
+    pub fn clean_id(&mut self, path: &str, file: &str) -> Result<String, String> {
+        self.run(&["hash-object", &format!("--path={path}"), "--", file])
+    }
+
+    /// Put the mirror back at `rev`, working tree and all.
+    pub fn reset_hard(&mut self, rev: &str) -> Result<(), String> {
+        self.run(&["reset", "--hard", "-q", rev]).map(|_| ())
+    }
+
+    /// `git merge-file`: merge into `ours` what changed from `base` to
+    /// `theirs`, with conflict markers where both changed the same lines.
+    /// The paths are relative to the mirror. A merge with conflicts fails;
+    /// `ours` then holds the markers.
+    pub fn merge_file(&mut self, ours: &str, base: &str, theirs: &str) -> Result<(), String> {
+        // The plain marker style whatever the user's `merge.conflictStyle`:
+        // the conflict resolution reads only `<<<<<<<`, `=======`, `>>>>>>>`.
+        let mut items = vec![
+            "-c",
+            "merge.conflictStyle=merge",
+            "merge-file",
+            "-L",
+            LOCAL_CONFLICT_LABEL,
+            "-L",
+            "base",
+            "-L",
+            REMOTE_CONFLICT_LABEL,
+        ];
+        items.extend([ours, base, theirs]);
+        self.run(&items).map(|_| ())
+    }
+
     pub fn push(&mut self) -> Result<(), String> {
         self.run(&["push", "-u", "origin", "HEAD"]).map(|_| ())
     }
@@ -318,9 +387,7 @@ impl<'a, R: SyncGitRunner> SyncGit<'a, R> {
         let listing = self.run(&["ls-tree", "-r", "--name-only", "-z", rev])?;
         let mut tree = Vec::new();
         for file_path in listing.split('\0') {
-            if file_path.is_empty()
-                || file_path.split('/').any(|seg| ignore.iter().any(|i| i == seg))
-            {
+            if file_path.is_empty() || file_path.split('/').any(|seg| is_ignored(ignore, seg)) {
                 continue;
             }
             match self.runner.file_bytes(rev, file_path)? {
@@ -431,6 +498,26 @@ pub fn run_request<R: SyncGitRunner>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raw_changes_carry_the_old_blob() {
+        let old = "1".repeat(40);
+        let raw = format!(
+            ":100644 100644 {old} {new} M\0a b.md\0:000000 100644 {zero} {new} A\0new.md\0\
+             :100644 000000 {old} {zero} D\0gone/x.md\0",
+            new = "2".repeat(40),
+            zero = "0".repeat(40),
+        );
+        assert_eq!(
+            parse_raw_changes(&raw).unwrap(),
+            [
+                ("a b.md".to_owned(), Some(old.clone())),
+                ("new.md".to_owned(), None),
+                ("gone/x.md".to_owned(), Some(old)),
+            ]
+        );
+        assert!(parse_raw_changes(":100644 100644 x").is_err());
+    }
 
     #[test]
     fn conflicted_names_are_unquoted() {

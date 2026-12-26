@@ -18,9 +18,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::conflict::{conflict_resolution_prompt, finish_ai_resolution, resolve_conflict_simple};
-use super::files::{copy_tree, ignore_names, Deletes};
-use super::git::{RemoteChange, SyncGit, SyncGitRunner};
+use super::copy_back::{copy_back_tree, read_optional, Base, Combined, CopiedOut};
+use super::files::{copy_tree, ignore_names, under, Deletes};
+use super::git::{RemoteChange, SyncGit, SyncGitRunner, EMPTY_TREE};
 use super::lock::SyncLock;
+use super::mirror::is_ignored;
 use super::reconcile::{
     build_conflict_blob, is_notes_tree_non_empty, is_unrelated_histories_error,
     read_reconcile_marker, reconcile_commit_message, resolution_commit_message, scan_tree,
@@ -28,7 +30,7 @@ use super::reconcile::{
     write_resolution_marker, MergeWrite, ReconcileMarker, ResolutionReport, ResolutionStrategy,
     ResolvedFile, RECONCILE_MARKER_VERSION,
 };
-use super::union_merge::{plan_union_merge, MergeOutcome};
+use super::union_merge::{is_decodable_text, plan_union_merge, MergeOutcome};
 use crate::dreams::iso_from_millis;
 use crate::forge_skills::node_fs::{self, node_error};
 use crate::transcripts::json::Json;
@@ -153,13 +155,17 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
             return self.run_reconcile("first sync with a remote that already has notes");
         }
 
+        // What the copy out takes is what the copy back settles each note
+        // against: a note saved, created or deleted meanwhile is not
+        // overwritten (`copy_back`).
+        let mut copied = CopiedOut::list(&self.job.local_dir, &self.ignore);
         self.copy_out(has_baseline)?;
         let has_local_changes = self.git.stage_all(&self.ignore)?;
         let has_remote_changes = self.git.has_remote_changes();
         if !has_local_changes && !has_remote_changes {
             // The mirror can still hold notes this device never had on disk:
             // cloned by an earlier sync, or a notes folder restored empty.
-            self.copy_back(has_baseline, started_ms)?;
+            self.copy_back(has_baseline, started_ms, &copied)?;
             self.finished();
             self.info("Sync idle — no local or remote changes");
             return Ok(());
@@ -171,7 +177,12 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
             self.info("Committed local changes");
         }
 
-        match self.git.pull() {
+        // What was copied out is this commit. Taken before the pull, it
+        // is the base of every note the pull changes.
+        let pre_pull = self.git.head_sha().ok();
+        let pulled = self.git.pull();
+
+        match pulled {
             Ok(false) => {}
             Ok(true) => {
                 self.warn("Merge conflicts detected");
@@ -186,9 +197,23 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
             }
             Err(message) => return Err(message),
         }
+        // Every note the pull and its conflict resolution changed gets its
+        // copied-out text from that commit. Without it a note changed here
+        // too would lose one side, so nothing is taken: the mirror goes back
+        // to before the pull (or the next copy out would put this device's
+        // old notes over the pulled ones) and the next sync pulls again.
+        if let Err(message) = self.read_bases(&mut copied, pre_pull.as_deref()) {
+            if let Some(pre_pull) = &pre_pull {
+                self.git.reset_hard(pre_pull)?;
+            }
+            return Err(format!(
+                "Could not read what this sync copied out, so nothing was taken from the \
+                 remote: {message}"
+            ));
+        }
 
         let pushed = self.push();
-        self.copy_back(has_baseline, started_ms)?;
+        self.copy_back(has_baseline, started_ms, &copied)?;
         if pushed {
             // The mirror and the remote now share history, which is what the
             // baseline means. Without it the next sync would try to merge
@@ -235,14 +260,134 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
     }
 
     /// Mirror to notes folder, so a deletion pulled from the remote reaches
-    /// this device. Notes written since the sync started are kept.
-    fn copy_back(&mut self, has_baseline: bool, started_ms: f64) -> Result<(), String> {
+    /// this device. Each note is settled against what `copied` says this
+    /// sync copied out of it: one saved, created or deleted since stays as
+    /// it is, or is combined with what the pull brought (`copy_back`).
+    fn copy_back(
+        &mut self,
+        has_baseline: bool,
+        started_ms: f64,
+        copied: &CopiedOut,
+    ) -> Result<(), String> {
         let deletes = if has_baseline {
             Deletes::Mirror { preserve_newer_than_ms: Some(started_ms) }
         } else {
             Deletes::None
         };
-        self.copy(&self.job.sync_repo_dir, &self.job.local_dir, deletes)
+        let job = self.job;
+        let ignore = self.ignore.clone();
+        let mut combine = |path: &str, base: Option<&[u8]>, here: &[u8], theirs: &[u8]| {
+            self.combine(path, base, here, theirs)
+        };
+        let (mirror, local) = (&job.sync_repo_dir, &job.local_dir);
+        copy_back_tree(mirror, local, &ignore, deletes, copied, &mut combine).map(|_| ())
+    }
+
+    /// The base of every note the pull changed, from `pre_pull`: its text
+    /// as committed, and whether the note here is still that version. Git's
+    /// clean form of the note (`hash-object --path`: the same line-ending
+    /// conversion, attributes and filters `git add` used) is compared with
+    /// the committed blob, so an untouched note matches whatever
+    /// `core.autocrlf` does.
+    fn read_bases(&mut self, copied: &mut CopiedOut, pre_pull: Option<&str>) -> Result<(), String> {
+        // No commit: the pull brought nothing.
+        let Ok(head) = self.git.head_sha() else {
+            return Ok(());
+        };
+        if pre_pull == Some(head.as_str()) {
+            return Ok(());
+        }
+        let from = pre_pull.unwrap_or(EMPTY_TREE);
+        for (path, old) in self.git.changed_since(from, &head)? {
+            let ignored = path.split('/').any(|part| is_ignored(&self.ignore, part));
+            if ignored || !copied.paths.contains(&path) {
+                continue;
+            }
+            let text = match (&old, pre_pull) {
+                (Some(_), Some(commit)) => Some(
+                    self.git
+                        .runner
+                        .file_bytes(commit, &path)?
+                        .ok_or_else(|| format!("{path} is not a file in {commit}"))?,
+                ),
+                _ => None,
+            };
+            let here = read_optional(&under(&self.job.local_dir, &path))?;
+            let untouched = match (here, &old) {
+                (None, None) => Some(None),
+                (Some(bytes), Some(id)) => {
+                    (self.clean_id(&path, &bytes)? == *id).then_some(Some(bytes))
+                }
+                _ => None,
+            };
+            copied.bases.insert(path, Base::Committed { text, untouched });
+        }
+        Ok(())
+    }
+
+    /// The blob id `git add` would store for `bytes` as the note at `path`.
+    fn clean_id(&mut self, path: &str, bytes: &[u8]) -> Result<String, String> {
+        let dir = self.job.sync_repo_dir.join(".git").join("coc-merge");
+        fs::create_dir_all(&dir).map_err(|e| node_error(&e, "mkdir", Some(&text(&dir)), None))?;
+        let file = dir.join("here");
+        fs::write(&file, bytes).map_err(|e| node_error(&e, "open", Some(&text(&file)), None))?;
+        let id = self.git.clean_id(path, ".git/coc-merge/here");
+        let _ = fs::remove_file(&file);
+        id
+    }
+
+    /// A note changed here during the sync and by the pull: both texts in
+    /// one, the way a pull's conflicts are resolved, with the copied-out text
+    /// as the common base. Binaries are kept side by side.
+    fn combine(&mut self, path: &str, base: Option<&[u8]>, here: &[u8], theirs: &[u8]) -> Combined {
+        let base = base.unwrap_or_default();
+        if ![base, here, theirs].into_iter().all(is_decodable_text) {
+            self.warn(format!("{path} changed here and on the remote, keeping both copies"));
+            return Combined::KeepBoth;
+        }
+        // Merged with `\n` line ends: the committed base has git's clean
+        // form, the two notes may have `\r\n`. The note keeps its own.
+        let lf = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+        let (base_lf, here_lf, theirs_lf) = (lf(base), lf(here), lf(theirs));
+        let merged = self
+            .merge_with_base(base_lf.as_bytes(), here_lf.as_bytes(), theirs_lf.as_bytes())
+            .unwrap_or_else(|_| build_conflict_blob(&here_lf, &theirs_lf));
+        let mut combined =
+            if merged.contains("<<<<<<<") { self.resolve_text(path, &merged).0 } else { merged };
+        if here.windows(2).any(|pair| pair == b"\r\n") {
+            combined = combined.replace("\r\n", "\n").replace('\n', "\r\n");
+        }
+        self.info(format!("Combined {path}: it changed here and on the remote during the sync"));
+        Combined::Text(combined.into_bytes())
+    }
+
+    /// `git merge-file` over three files kept in the mirror's `.git`: the
+    /// text with git's conflict markers where both sides changed a line.
+    fn merge_with_base(
+        &mut self,
+        base: &[u8],
+        here: &[u8],
+        theirs: &[u8],
+    ) -> Result<String, String> {
+        let dir = self.job.sync_repo_dir.join(".git").join("coc-merge");
+        fs::create_dir_all(&dir).map_err(|e| node_error(&e, "mkdir", Some(&text(&dir)), None))?;
+        for (name, bytes) in [("ours", here), ("base", base), ("theirs", theirs)] {
+            let file = dir.join(name);
+            fs::write(&file, bytes)
+                .map_err(|e| node_error(&e, "open", Some(&text(&file)), None))?;
+        }
+        let at = |name: &str| format!(".git/coc-merge/{name}");
+        let merged = self.git.merge_file(&at("ours"), &at("base"), &at("theirs"));
+        let result =
+            fs::read(dir.join("ours")).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let _ = node_fs::remove_all(&text(&dir));
+        let result = result.map_err(|e| e.to_string())?;
+        // A merge with conflicts fails, and leaves them marked in the file.
+        match merged {
+            Ok(()) => Ok(result),
+            Err(_) if result.contains("<<<<<<<") => Ok(result),
+            Err(message) => Err(message),
+        }
     }
 
     fn copy(&self, from: &Path, to: &Path, deletes: Deletes) -> Result<(), String> {
@@ -461,7 +606,9 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
             self.info("Reconcile: local and remote already agree, nothing to push");
         }
 
-        self.copy_back(false, 0.0)?;
+        // Notes saved since they were read for the merge stay, or are
+        // combined with the merged text.
+        self.copy_back(false, 0.0, &CopiedOut::read(local))?;
 
         let marker = ReconcileMarker {
             version: RECONCILE_MARKER_VERSION,
