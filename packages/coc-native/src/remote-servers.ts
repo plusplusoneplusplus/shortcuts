@@ -1,33 +1,25 @@
 /**
  * The remote CoC servers this machine knows, natively
- * (`rust/core/src/remote_servers`): the saved list, this server's identity,
- * what is known about each connection, the repos and chats they list, their
- * sandbox capacity, and the actions agents run on them.
+ * (`rust/core/src/remote_servers`): this server's identity, the repos and
+ * chats they list, their sandbox capacity, and the actions agents run on them.
  *
- * The caller keeps the network, the connectors' child processes and the
- * timers; it passes what a remote answered and applies the result.
+ * The caller passes what a remote answered and applies the result.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { observed } from './observe';
-import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 /** The slice of the addon this capability needs. */
 export interface NativeRemoteServersAddon {
     remoteServersRun: typeof Bindings.remoteServersRun;
     serverIdentity: typeof Bindings.serverIdentity;
     shortHostName: typeof Bindings.shortHostName;
-    NativeRemoteServerStore: typeof Bindings.NativeRemoteServerStore;
-    NativeRemoteServerRuntime: typeof Bindings.NativeRemoteServerRuntime;
 }
 
 const ADDON_EXPORTS: readonly (keyof NativeRemoteServersAddon)[] = [
     'remoteServersRun',
     'serverIdentity',
     'shortHostName',
-    'NativeRemoteServerStore',
-    'NativeRemoteServerRuntime',
 ];
 
 let cached: NativeRemoteServersAddon | undefined;
@@ -91,63 +83,4 @@ export function buildChatOpenLink(workspaceSelectionId: string, processId: strin
 /** The stable Ralph session view, valid across every iteration of the session. */
 export function buildRalphSessionOpenLink(workspaceSelectionId: string, sessionId: string): string {
     return runRemoteServerOp({ op: 'chatLink', workspaceId: workspaceSelectionId, id: sessionId, ralph: true });
-}
-
-// ---------------------------------------------------------------- saved servers
-
-/** The saved remote servers. `T` is a server record. */
-export class RemoteServerRecords<T extends { id: string }> {
-    private readonly native: Bindings.NativeRemoteServerStore;
-
-    constructor(database: NativeDatabase) {
-        this.native = observed(
-            new (loadNativeRemoteServers().NativeRemoteServerStore)(nativeDatabaseHandle(database)), 'remoteServerStore');
-    }
-
-    /** Every saved server, oldest first. */
-    list(): T[] {
-        return JSON.parse(withSqliteError(() => this.native.list())) as T[];
-    }
-
-    create(input: unknown, id: string, now: number): T {
-        return JSON.parse(withSqliteError(() => this.native.create(encode(input), id, now))) as T;
-    }
-
-    /** The checked fields of a new server, without saving it. */
-    validateCreate<I>(input: unknown): I {
-        return JSON.parse(this.native.validateCreate(encode(input))) as I;
-    }
-
-    update(id: string, patch: unknown, now: number): T {
-        return JSON.parse(withSqliteError(() => this.native.update(id, encode(patch), now))) as T;
-    }
-
-    /** Keeps the identity seen through an SSH server's own forward; answers whether anything was written. */
-    rememberIdentity(server: T, identity: string, now: number): boolean {
-        return withSqliteError(() => this.native.rememberIdentity(encode(server), identity, now));
-    }
-
-    /** Keeps the identity a server last answered with (unless its address changed); answers whether anything was written. */
-    rememberKnownIdentity(server: T, identity: string, now: number): boolean {
-        return withSqliteError(() => this.native.rememberKnownIdentity(encode(server), identity, now));
-    }
-
-    remove(id: string): T | undefined {
-        const removed = withSqliteError(() => this.native.remove(id));
-        return removed ? JSON.parse(removed) as T : undefined;
-    }
-
-    /** Fills in missing SSH identities from stored thread results; answers whether anything was written. */
-    recoverIdentities(now: number): boolean {
-        return withSqliteError(() => this.native.recoverIdentities(now));
-    }
-}
-
-// ---------------------------------------------------------------- connection state
-
-export type RemoteServerConnections = Bindings.NativeRemoteServerRuntime;
-
-/** What is known about each remote server's connection: health answers, probes and stale tunnels. */
-export function createRemoteServerConnections(): RemoteServerConnections {
-    return observed(new (loadNativeRemoteServers().NativeRemoteServerRuntime)(), 'remoteServerRuntime');
 }

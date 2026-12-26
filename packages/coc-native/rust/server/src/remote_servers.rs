@@ -2,8 +2,7 @@
 //! (`COC_STORE_OWNER_REMOTE_SERVERS=server`, with `COC_STORE_OWNER_SQLITE=server`
 //! since the records are in the chat database): the saved list, the `ssh -N`
 //! and `devtunnel connect` children behind it, and the health probes. The rules
-//! are `coc_native_core::{remote_servers, remote_connectors}`, which the addon
-//! runs when Node owns them.
+//! are `coc_native_core::{remote_servers, remote_connectors}`.
 //!
 //! Many places in Node read the list synchronously, so this process sends Node
 //! the whole list after every change, and before it answers the call that made

@@ -14,6 +14,7 @@ import * as path from 'path';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import type { Route } from '../../src/server/types';
 import { registerAllRoutes } from '../../src/server/routes/index';
+import { FrontRemoteServers } from '../../src/server/servers/front-remote-servers';
 import type { RegisterRoutesOptions } from '../../src/server/routes/index';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
@@ -158,6 +159,7 @@ function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoute
         globalWorkspaceRootPath: '/tmp/global',
         resolvedAiService: {} as any,
         getWsServer: () => wsServer,
+        remoteServers: new FrontRemoteServers({ call: vi.fn(), configured: false }),
         queuePersistence: makeQueuePersistence(),
         runtimeConfigService: {
             onChange: vi.fn().mockReturnValue(() => {}),

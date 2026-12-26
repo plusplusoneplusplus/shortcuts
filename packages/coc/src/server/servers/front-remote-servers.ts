@@ -1,23 +1,20 @@
 /**
- * The remote servers when `coc-server` owns them
- * (`COC_STORE_OWNER_REMOTE_SERVERS=server`): the records, the `ssh` and
+ * The remote servers, which `coc-server` has: the records, the `ssh` and
  * `devtunnel` connections and the health probes are there
  * (`rust/server/src/remote_servers.rs` in coc-native). The list is read
  * synchronously in many places here, so `coc-server` sends it whole after each
- * change, and before it answers the call that made the change.
+ * change, and before it answers the call that made the change. A Node server
+ * without `coc-server` has none.
  */
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 
 import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
-import { RemoteServerActionError, type RemoteServerRestartOutcome, type RemoteServerRuntimeApi } from './remote-server-runtime-service';
 import type { RemoteServer, RemoteServerHealth, RemoteServerRuntime, RemoteServerWithRuntime } from './remote-server-types';
-import type { RemoteServerTopologyAction } from './remote-servers';
 
-type Refusal = 'invalid' | 'not_found' | 'unavailable' | 'failed';
-type Answer<T> = { value: T } | { error: { kind: Refusal; message: string } };
+export type RemoteServerTopologyAction = 'added' | 'updated' | 'removed' | 'connection';
 
-const STATUS: Record<Exclude<Refusal, 'not_found'>, number> = { invalid: 400, unavailable: 502, failed: 500 };
+type Answer<T> = { value: T } | { error: { kind: 'invalid' | 'not_found' | 'unavailable' | 'failed'; message: string } };
 
 /** Reaching a remote takes an SSH sign-in, its health and a retry of both. */
 const CALL_TIMEOUT_MS = 2 * 60_000;
@@ -25,15 +22,15 @@ const CALL_TIMEOUT_MS = 2 * 60_000;
 /** Between two lists that ask for probes. `coc-server` decides which are due, so a server that went away shows soon. */
 const ASK_EVERY_MS = 1_000;
 
-export class FrontRemoteServers implements RemoteServerRuntimeApi {
+export class FrontRemoteServers {
     private servers: RemoteServerWithRuntime[] = [];
     private askedAt = 0;
 
-    constructor(private readonly channel: Pick<InternalChannelClient, 'call'> = internalChannel()) {}
+    constructor(private readonly channel: Pick<InternalChannelClient, 'call' | 'configured'> = internalChannel()) {}
 
     /** Has `coc-server` read the records and start the connections, once the chat database is open. */
     async open(): Promise<void> {
-        this.servers = (await this.call<RemoteServerWithRuntime[]>('open'))!;
+        if (this.channel.configured) {this.servers = (await this.call<RemoteServerWithRuntime[]>('open'))!;}
     }
 
     /** `coc-server` sent the list. */
@@ -41,9 +38,10 @@ export class FrontRemoteServers implements RemoteServerRuntimeApi {
         this.servers = JSON.parse(servers);
     }
 
+    /** The servers as they are known now; has them checked in the background. */
     list(): RemoteServerWithRuntime[] {
         const now = Date.now();
-        if (now - this.askedAt >= ASK_EVERY_MS) {
+        if (this.channel.configured && now - this.askedAt >= ASK_EVERY_MS) {
             this.askedAt = now;
             // Starts probes there; what they find comes as an event.
             this.call('list').catch(error => {
@@ -57,29 +55,8 @@ export class FrontRemoteServers implements RemoteServerRuntimeApi {
         return this.servers.find(server => server.id === id);
     }
 
-    async create(input: unknown): Promise<RemoteServerWithRuntime> {
-        return (await this.call<RemoteServerWithRuntime>('create', { input }))!;
-    }
-
-    update(id: string, input: unknown): Promise<RemoteServerWithRuntime | undefined> {
-        return this.call('update', { id, input });
-    }
-
-    async remove(id: string): Promise<boolean> {
-        return await this.call<null>('remove', { id }) !== undefined;
-    }
-
-    async test(input: unknown): Promise<RemoteServerHealth> {
-        return (await this.call<RemoteServerHealth>('test', { input }))!;
-    }
-
     reconnect(id: string): Promise<RemoteServerRuntime | undefined> {
         return this.call('reconnect', { id });
-    }
-
-    async restart(id: string): Promise<RemoteServerRestartOutcome | undefined> {
-        const server = await this.call<RemoteServerWithRuntime>('restart', { id });
-        return server && { server, result: { ok: true } };
     }
 
     healthById(id: string): Promise<RemoteServerHealth | undefined> {
@@ -92,23 +69,23 @@ export class FrontRemoteServers implements RemoteServerRuntimeApi {
         if (!('error' in answer)) {return answer.value;}
         const { kind, message } = answer.error;
         if (kind === 'not_found') {return undefined;}
-        throw new RemoteServerActionError(STATUS[kind], message);
+        throw new Error(message);
     }
 }
 
-/** What `coc-server`'s remote servers tell this server; nothing while Node owns them. */
+/** What `coc-server`'s remote servers tell this server. */
 export function remoteServersFrontRegistration({ remoteServers, onRemoteServerChanged }: {
-    remoteServers: FrontRemoteServers | undefined;
+    remoteServers: FrontRemoteServers;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
 }): FrontRegistration {
     return {
         events: {
             /** The list, as JSON text, after a change the pages need not know about. */
-            'remote-servers-listed': { fields: ['servers'], handle: ({ servers }) => remoteServers?.received(servers) },
+            'remote-servers-listed': { fields: ['servers'], handle: ({ servers }) => remoteServers.received(servers) },
             'remote-servers-changed': {
                 fields: ['servers', 'serverId', 'action'],
                 handle: ({ servers, serverId, action }) => {
-                    remoteServers?.received(servers);
+                    remoteServers.received(servers);
                     onRemoteServerChanged(serverId, action as RemoteServerTopologyAction);
                 },
             },

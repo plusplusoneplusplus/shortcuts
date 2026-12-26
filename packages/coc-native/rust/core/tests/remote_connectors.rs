@@ -1,7 +1,4 @@
-//! Decision tests for the SSH and Dev Tunnel connector cores. End-to-end
-//! parity with the TypeScript they replaced is the virtual-clock trace golden
-//! in packages/coc/test/fixtures/remote-connectors/, replayed through the Node
-//! shells by packages/coc/test/server/remote-connectors-golden.test.ts.
+//! Decision tests for the SSH and Dev Tunnel connector cores.
 
 use coc_native_core::remote_connectors::devtunnel::{DevTunnelConnectorCore, DevTunnelFailure};
 use coc_native_core::remote_connectors::health::HealthWait;

@@ -123,11 +123,7 @@ import { startPeerLinks } from './peers/peer-links';
 import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesAutoCommits, type NotesAutoCommits } from './notes/git/notes-git-timer-manager';
-import { DevTunnelConnector } from './servers/devtunnel-connector';
-import { FrontRemoteServers } from './servers/front-remote-servers';
-import type { RemoteServerTopologyAction } from './servers/remote-servers';
-import { SshConnector } from './servers/ssh-connector';
-import { RemoteServerStore } from './servers/remote-server-store';
+import { FrontRemoteServers, type RemoteServerTopologyAction } from './servers/front-remote-servers';
 import { installRemoteProxy } from './servers/remote-proxy';
 import { FrontSyncEngine, SyncEngine, type NotesMirrorEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
@@ -172,8 +168,6 @@ interface CloseHandlerDeps {
     browserStream?: { closeAll(): void };
     rpcWsServer?: { close(): void };
     languageServerInfra?: { dispose(): Promise<void> };
-    remoteServerConnector: { dispose(): void };
-    remoteServerSshConnector: { dispose(): void };
     cronExecutor?: { shutdownAll(): void };
     cronInfraDispose?: () => void;
     turnPerformanceInfraDispose?: () => void;
@@ -263,8 +257,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.terminalWsServer?.closeAll();
         deps.rpcWsServer?.close();
         await deps.languageServerInfra?.dispose();
-        deps.remoteServerConnector.dispose();
-        deps.remoteServerSshConnector.dispose();
         wsServer.closeAll();
         deps.stopPeerTraffic();
         for (const socket of activeSockets) {
@@ -927,15 +919,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
         type: 'server-topology-changed', serverId, action, timestamp: Date.now(),
     });
-    const frontRemoteServers = storeOwner('remote_servers') === 'server' ? new FrontRemoteServers() : undefined;
-    await frontRemoteServers?.open();
-    // While `coc-server` owns the remote servers, the connectors here connect nothing.
-    const remoteServerStore = frontRemoteServers ? undefined : new RemoteServerStore(store.getDatabase());
-    const remoteServerConnector = new DevTunnelConnector();
-    const remoteServerSshConnector = new SshConnector({
-        onIdentityObserved: (server, identity) => remoteServerStore?.rememberSshIdentity(server, identity),
-        onStateChanged: serverId => onRemoteServerChanged(serverId, 'connection'),
-    });
+    const remoteServers = new FrontRemoteServers();
+    await remoteServers.open();
 
     // Sync engines — one per virtual workspace, only active when gitRemote is configured.
     const notesSyncInFront = storeOwner('notes_sync') === 'server';
@@ -961,7 +946,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel, prWatches: triggerInfra.frontWatches,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -973,10 +958,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         resolvedConfig,
         runtimeConfigService,
         canvasExtensionRuntime,
-        remoteServerStore,
-        frontRemoteServers,
-        remoteServerConnector,
-        remoteServerSshConnector,
+        remoteServers,
         getLocalBaseUrl: () => localBaseUrl,
         cronStore: cronInfra?.cronStore,
         wakeupStore: cronInfra?.wakeupStore,
@@ -1036,7 +1018,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const handleMcp = createMcpRequestHandler({
         isEnabled: () => options.mcp === true || runtimeConfigService.config.features.mcpServer !== false,
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
-        getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
+        getRemotes: createRemoteChatToolsSource(remoteServers),
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
         updateServer: sendToConversationRuntime?.updateServer
             ? (server, action) => sendToConversationRuntime!.updateServer!(server, action) : undefined,
@@ -1142,7 +1124,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         prWatches: triggerInfra?.frontWatches,
         frontCanvasExtensions,
         serverBrowser: serverBrowser instanceof FrontServerBrowser ? serverBrowser : undefined,
-        remoteServers: frontRemoteServers,
+        remoteServers,
         peerChannel: frontPeerChannel,
         onRemoteServerChanged,
         turns: {
@@ -1173,7 +1155,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
     // While coc-server owns the ports it has checked them, and this checks tailnet peers again.
     const phoneGate = createPhoneGateCheck(dataDir);
-    installRemoteProxy(server, () => remoteServerRuntime.list());
+    installRemoteProxy(server, () => remoteServers.list());
     installTailnetGate(server, phoneGate);
     installRequestBoundary(server);
     if (!phonePorts) {
@@ -1256,7 +1238,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // With coc-server keeping the channel, it checks each call and leaves
     // those it does not answer itself to this server's router.
     if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
-    const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
+    const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServers.list(), backgroundScheduler);
     let peerTrafficStopped = false;
     const stopPeerTraffic = () => {
         if (peerTrafficStopped) {return;}
@@ -1345,18 +1327,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 : `native git: unavailable (${nativeGit.reason})\n`,
         );
     }
-    try {
-        // Once the startup connections settle, probe each online server so its
-        // destination identity is cached and dashboards are told about it;
-        // identity-qualified chat links cannot resolve against a server whose
-        // identity the dashboard never observed.
-        void Promise.allSettled([
-            remoteServerConnector.connectConfigured(remoteServerStore?.list() ?? []),
-            remoteServerSshConnector.connectConfigured(remoteServerStore?.list() ?? []),
-        ]).then(() => remoteServerRuntime.list()).catch(() => { /* best-effort probe */ });
-    } catch (error) {
-        process.stderr.write(`[servers] Failed to start remote server connectors: ${error instanceof Error ? error.message : String(error)}\n`);
-    }
+    // Has each server probed, so that its destination identity is known and
+    // dashboards are told about it: identity-qualified chat links cannot
+    // resolve against a server whose identity the dashboard never observed.
+    remoteServers.list();
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
 
     // Start sync engines after server is listening (fire-and-forget — never blocks startup).
@@ -1407,8 +1381,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             serverBrowser: serverBrowser instanceof ServerBrowser ? serverBrowser : undefined,
             browserStream,
             languageServerInfra,
-            remoteServerConnector,
-            remoteServerSshConnector,
             cronExecutor: cronInfra?.cronExecutor,
             cronInfraDispose: cronInfra?.dispose,
             turnPerformanceInfraDispose: turnPerformanceInfra?.dispose,
