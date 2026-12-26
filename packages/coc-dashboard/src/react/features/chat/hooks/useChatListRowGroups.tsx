@@ -1,6 +1,6 @@
 /** The chat list's rows that hold other rows: Ralph sessions, trees, folders and pinned entries. */
 
-import React, { useCallback, type Dispatch, type SetStateAction } from 'react';
+import React, { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react';
 import { cn } from '../../../ui';
 import type { RalphSession } from '../ralph-session-grouping';
 import { RalphSessionRow } from '../RalphSessionRow';
@@ -292,7 +292,14 @@ export function useChatListRowGroups({
         [renderPinnedEntry, activityRangeRows],
     );
 
-    return { renderRalphSessionGroup, renderSpawnedTreeEntry, renderFoldersSection, renderPinnedEntry, renderPinnedActivityEntry };
+    /** Spread onto every region a chat can be dragged out of a folder into. */
+    const unfiledDropProps = useMemo(() => ({
+        onDragOver: folderDnd.handleUnfiledDragOver,
+        onDrop: folderDnd.handleUnfiledDrop,
+        'data-drop-unfile': folderDnd.unfiledDropActive ? 'true' : undefined,
+    }), [folderDnd.handleUnfiledDragOver, folderDnd.handleUnfiledDrop, folderDnd.unfiledDropActive]);
+
+    return { unfiledDropProps, renderRalphSessionGroup, renderSpawnedTreeEntry, renderFoldersSection, renderPinnedEntry, renderPinnedActivityEntry };
 }
 
 export type ChatListRowGroups = ReturnType<typeof useChatListRowGroups>;
