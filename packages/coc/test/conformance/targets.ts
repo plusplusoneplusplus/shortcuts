@@ -236,6 +236,7 @@ export interface StandInFront {
     url: string;
     /** Take the events coc-server sends its Node server; until then it sends none. */
     serveEvents(registrations: readonly FrontRegistration[]): Promise<void>;
+    log(): string;
     close(): Promise<void>;
 }
 
@@ -273,7 +274,7 @@ export async function startFrontBesideStandIn(env: Record<string, string>): Prom
             events.close();
         }
     };
-    return { channel, connect, url: server.url, serveEvents, close };
+    return { channel, connect, url: server.url, serveEvents, log: () => server.log(), close };
 }
 
 export interface RustFront {

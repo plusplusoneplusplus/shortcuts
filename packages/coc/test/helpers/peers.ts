@@ -13,6 +13,7 @@ export interface PeerServer {
     channel: PeerChannel;
     /** Where other servers dial it. */
     url: string;
+    log(): string;
     close(): Promise<void>;
 }
 
@@ -28,7 +29,7 @@ export async function openPeer(identity: string, dataDir?: string): Promise<Peer
         await front.close();
         if (dataDir === undefined) {fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });}
     };
-    return { channel, url: front.url, close: () => closing ??= close() };
+    return { channel, url: front.url, log: front.log, close: () => closing ??= close() };
 }
 
 /** `PeerService` of a server on an older CoC, which drops every event and request unhandled. */

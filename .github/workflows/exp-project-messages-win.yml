@@ -1,0 +1,56 @@
+# Scratch experiment, never merge: why the project-messages refusal test fails on Windows.
+name: exp-project-messages-win
+on:
+  push:
+    branches: ['claude/exp-project-messages-win-*']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  loop:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [file, shard]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-build
+          run-id: 51952514517
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: tar -xzf shared-build.tar.gz && rm shared-build.tar.gz
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-native-windows-latest
+          path: packages/coc-native
+          run-id: 51952514517
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-server-windows-latest
+          path: packages/coc-native
+          run-id: 51952514517
+          github-token: ${{ github.token }}
+      - name: Run
+        shell: pwsh
+        working-directory: packages/coc
+        run: |
+          $fails = 0
+          $n = if ('${{ matrix.how }}' -eq 'file') { 6 } else { 2 }
+          for ($i = 1; $i -le $n; $i++) {
+            if ('${{ matrix.how }}' -eq 'file') {
+              npx vitest run --project node test/server/peers/project-messages.test.ts *> "$env:RUNNER_TEMP\run.log"
+            } else {
+              npm run test:run -- --project node --shard=4/5 *> "$env:RUNNER_TEMP\run.log"
+            }
+            if ($LASTEXITCODE -ne 0) { $fails++; Write-Output "=== run $i failed" }
+            Get-Content "$env:RUNNER_TEMP\run.log" | Select-String -Pattern 'PM-DIAG|FAIL ' -Context 0,120
+          }
+          Write-Output "failures: $fails of $n"

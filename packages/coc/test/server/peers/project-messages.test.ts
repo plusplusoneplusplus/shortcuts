@@ -82,7 +82,7 @@ describe('messages between projects on two servers', () => {
             store.close();
         };
         cleanups.push(close);
-        return { jobs, channel, url: peer.url, close, send: messages.send, reply: messages.reply, rows: () => jobs.list(project) };
+        return { jobs, channel, url: peer.url, log: peer.log, close, send: messages.send, reply: messages.reply, rows: () => jobs.list(project) };
     }
 
     const openArm = () => openServer('arm', 'group-arm', armOver);
@@ -195,10 +195,29 @@ describe('messages between projects on two servers', () => {
         armOver = { deliver: async () => { throw new ReviewDeliveryRejectedError('The chat is archived.'); } };
         // Home holds its stream open at arm when arm restarts: the reply comes on the new one.
         await until(() => expect(home.channel.status()).toMatchObject([{ peer: ARM, connected: true }]));
-        await arm.close();
-        arm = await openArm();
-        await send();
-        await until(() => expect(results).toHaveLength(1));
+        const t0 = Date.now();
+        const timeline: string[] = [];
+        const mark = (what: string) => timeline.push(`${Date.now() - t0}ms ${what}`);
+        const watch = setInterval(() => mark(`home status ${JSON.stringify(home.channel.status())}`), 250);
+        try {
+            mark('closing arm');
+            await arm.close();
+            mark('arm closed');
+            arm = await openArm();
+            mark(`arm open at ${arm.url}`);
+            const sent = await send();
+            mark(`sent ${JSON.stringify(sent)}`);
+            await until(() => expect(results).toHaveLength(1));
+            mark('result');
+        } catch (error) {
+            mark(`arm rows ${JSON.stringify(arm.rows())}`);
+            mark(`home rows ${JSON.stringify(home.rows())}`);
+            console.log(`PM-DIAG timeline\n${timeline.join('\n')}\nPM-DIAG home log\n${home.log().slice(-6000)}\nPM-DIAG arm log\n${arm.log().slice(-6000)}`);
+            throw error;
+        } finally {
+            clearInterval(watch);
+            console.log(`PM-DIAG final timeline\n${timeline.join('\n')}`);
+        }
         expect(results[0].terminal!.result).toMatchObject({ outcome: 'failed', reason: 'The chat is archived.' });
         expect(arm.rows()).toEqual([]);
     }, 20_000);
