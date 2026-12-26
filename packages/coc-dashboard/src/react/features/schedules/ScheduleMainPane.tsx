@@ -21,6 +21,7 @@ import { ScheduleForm } from './ScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 import { tr } from '../../../i18n';
+import { errorMessage } from '../../utils/errorMessage';
 import { decodeSegment, hasInvalidHashPath } from '../../layout/routePath';
 
 /** Confirm text shown when navigating away from a form with unsaved edits. */
@@ -74,6 +75,8 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     const { dispatch } = useApp();
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [loaded, setLoaded] = useState(false);
+    // Reason the last list load failed; null after a successful load. A failed refresh keeps the last good list.
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [history, setHistory] = useState<RunRecord[]>([]);
     const [editingId, setEditingId] = useState<string | null>(null);
     // Id of a schedule just created into the repo store — drives the
@@ -94,8 +97,10 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     const fetchSchedules = useCallback(async () => {
         try {
             setSchedules(await schedulesApi(client).list(workspaceId));
-        } catch {
-            setSchedules([]);
+            setLoadError(null);
+        } catch (err) {
+            // Keep the schedules already shown so an open detail / edit form (and its unsaved edits) survives.
+            setLoadError(errorMessage(err) || tr('schedules.unknownError'));
         }
         setLoaded(true);
     }, [workspaceId, client]);
@@ -304,6 +309,27 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                 ) : !loaded ? (
                     <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-loading">
                         {tr('schedules.loadingSchedule')}
+                    </div>
+                ) : loadError != null ? (
+                    <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-load-error">
+                        {tr('schedules.couldntLoadScheduleReason', { reason: loadError })}{' '}
+                        <button
+                            type="button"
+                            className="text-accent dark:text-[#4fc3f7] hover:underline"
+                            onClick={() => { fetchSchedules(); }}
+                            data-testid="schedule-main-pane-retry"
+                        >
+                            {tr('schedules.retry')}
+                        </button>
+                        {' '}
+                        <button
+                            type="button"
+                            className="text-accent dark:text-[#4fc3f7] hover:underline"
+                            onClick={closeToSlide}
+                            data-testid="schedule-main-pane-back"
+                        >
+                            {tr('schedules.backToSchedules')}
+                        </button>
                     </div>
                 ) : (
                     <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-not-found">
