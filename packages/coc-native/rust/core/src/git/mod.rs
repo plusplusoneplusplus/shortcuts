@@ -233,8 +233,15 @@ fn drain_with_timeout(
         } else {
             None
         };
-        if stopped.is_some() {
-            started.stop(child);
+        if let Some(kind) = &stopped {
+            if *kind == GitErrorKind::Cancelled {
+                started.stop(child);
+            } else {
+                // A timeout can end a call that changes the repository; the
+                // child alone is killed, as before, so Git's own children
+                // (on Windows the real Git) finish what they began.
+                let _ = child.kill();
+            }
             break stopped;
         }
         if stdout.is_some() && stderr.is_some() {
@@ -276,7 +283,9 @@ fn drain_with_timeout(
 }
 
 /// What a call's child starts, so that stopping the call ends all of it and
-/// nothing else. On Windows `git.exe` is a launcher that starts the real Git,
+/// nothing else. Only for reads: cancellation tokens are passed by reads alone
+/// (patches, ranges), and the output cap only stops reads of bytes. A write
+/// cut off halfway could leave a lock file or a half-applied change. On Windows `git.exe` is a launcher that starts the real Git,
 /// which starts helpers and shells, so ending the launcher alone leaves the
 /// work running. The processes are held, never found again by PID or name.
 struct Started {
