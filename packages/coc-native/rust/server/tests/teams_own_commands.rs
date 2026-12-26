@@ -4,6 +4,9 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
+use tokio::sync::Notify;
+
 use crate::common::phone::connection;
 use crate::common::queue::Queue;
 use crate::common::remote::remotes;
@@ -22,6 +25,7 @@ use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use serde_json::{json, Value};
+use teams::http::{HttpRequest, HttpResponse, HttpTransport};
 use teams::mock::{MockChatKind, MockController, MockTeamsServer};
 
 const SOMEONE: &str = "00000000-0000-0000-0000-000000000002";
@@ -33,8 +37,42 @@ fn allowed(yes: bool) -> Value {
     json!({ "allow": f64::from(yes), "block": f64::from(!yes) })
 }
 
+/// Teams over a line that can hold back a read of one chat's messages.
+struct Line {
+    mock: MockTeamsServer,
+    /// The chat whose next read of messages waits for `go`.
+    hold: Mutex<Option<String>>,
+    /// That read is under way, with its token.
+    held: Notify,
+    go: Notify,
+}
+
+impl Line {
+    fn hold(&self, chat: &str) {
+        *self.hold.lock().unwrap() = Some(chat.to_owned());
+    }
+}
+
+#[async_trait]
+impl HttpTransport for Line {
+    async fn execute(&self, request: HttpRequest) -> teams::Result<HttpResponse> {
+        let path = request.url.path().replace("%3A", ":").replace("%40", "@");
+        let held = {
+            let mut hold = self.hold.lock().unwrap();
+            let reads = |chat: &String| path.ends_with(&format!("/{chat}/messages"));
+            hold.take_if(|chat| request.method == "GET" && reads(chat)).is_some()
+        };
+        if held {
+            self.held.notify_one();
+            self.go.notified().await;
+        }
+        self.mock.execute(request).await
+    }
+}
+
 struct Server {
     teams: MockController,
+    http: Arc<Line>,
     sign_in: Arc<SignIn>,
     settings: LiveConfig,
     database: Database,
@@ -69,10 +107,16 @@ async fn start(odds: Value) -> Server {
     let teams = mock.controller();
     teams.add_user(ANN, "Ann Lee");
     let sign_in = Arc::new(SignIn(Mutex::new(ME)));
+    let http = Arc::new(Line {
+        mock: mock.clone(),
+        hold: Mutex::default(),
+        held: Notify::new(),
+        go: Notify::new(),
+    });
     let network = Network {
         sign_in: None,
         tokens: sign_in.clone(),
-        http: Arc::new(mock.clone()),
+        http: http.clone(),
         live: Arc::new(mock),
         graph: Arc::new(StoredGraphTokens),
     };
@@ -111,6 +155,7 @@ async fn start(odds: Value) -> Server {
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
     let server = Server {
         teams,
+        http,
         sign_in,
         settings,
         database,
@@ -269,6 +314,24 @@ async fn another_account_is_never_used() {
     server.listens().await;
     *server.sign_in.0.lock().unwrap() = SOMEONE;
     server.teams.post_as(ME, &chat, "@coc hi");
+    server.until("/error", "Authentication").await;
+    assert!(server.asked.lock().unwrap().is_empty());
+    assert_eq!(server.teams.messages(&chat).len(), 1);
+}
+
+/// A read that Teams answers after the Azure CLI signed in as another
+/// account: its command is not queued, as the account can't answer it now.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_answered_after_a_switch_queues_nothing() {
+    let server = start(allowed(true)).await;
+    let chat = server.teams.create_chat(MockChatKind::OneOnOne, None, &[ANN]);
+    server.listens().await;
+    server.http.hold(&chat);
+    server.teams.typing_as(ANN, &chat);
+    server.http.held.notified().await;
+    *server.sign_in.0.lock().unwrap() = SOMEONE;
+    server.teams.post_as(ME, &chat, "@coc hi");
+    server.http.go.notify_one();
     server.until("/error", "Authentication").await;
     assert!(server.asked.lock().unwrap().is_empty());
     assert_eq!(server.teams.messages(&chat).len(), 1);

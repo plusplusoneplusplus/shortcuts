@@ -3,20 +3,22 @@
 //! phones and other computers pass Node's gate first, which hands them on
 //! (coc's `server/schedule/schedule-handler.ts`).
 
+use axum::extract::{Path, State};
+use bytes::Bytes;
 use coc_native_core::language_servers::uri_mapping::decode_uri_component;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::fire::{bearer_token, fire_text};
-use http_body_util::BodyExt;
-use hyper::{header, Method, StatusCode};
+use http_body_util::Full;
+use hyper::{header, HeaderMap, Method, Response, StatusCode};
 
 use super::project_service::registered_repos;
-use super::{HttpCall, Registry, ServiceContext};
+use super::{Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
+use crate::proxy::Whole;
 use crate::schedule_runs::ScheduleRuns;
 use crate::without_node::json_answer;
 
-/// The name of the route in [`Registry::register_http`].
-pub const FIRE: &str = "/api/workspaces/:id/schedules/:id/fire";
+const FIRE: &str = "/api/workspaces/{workspace}/schedules/{schedule}/fire";
 
 /// Largest body read: the 64 KiB of text that `fire_text` takes, and its JSON.
 const MAX_BODY: usize = 65 * 1024;
@@ -26,29 +28,31 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let (Some(runs), Some(chats)) = (stores.schedule_runs.clone(), stores.chats.clone()) else {
         return;
     };
-    registry.register_http(Method::POST, FIRE, move |call| {
-        let (runs, chats) = (runs.clone(), chats.clone());
-        async move {
-            let HttpCall { path, headers, body, .. } = call;
-            let token = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
-            let body = String::from_utf8_lossy(&body);
-            let (status, body) = answer(&runs, &chats, &path, token, &body).await;
-            json_answer(status, body)
-                .map(|body| body.map_err(|never| match never {}).boxed())
-        }
-    });
+    registry.serve(Method::POST, FIRE, fired, (runs, chats));
 }
 
-/// The status and the JSON for a request to `path` with the header
-/// `authorization`.
+async fn fired(
+    State((runs, chats)): State<(ScheduleRuns, ChatDatabase)>,
+    Path(schedule): Path<(String, String)>,
+    headers: HeaderMap,
+    Whole(body): Whole,
+) -> Response<Full<Bytes>> {
+    let token = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+    let body = String::from_utf8_lossy(&body);
+    let (status, body) = answer(&runs, &chats, Some(schedule), token, &body).await;
+    json_answer(status, body)
+}
+
+/// The status and the JSON for a request to fire `schedule`, as [`named`], with
+/// the header `authorization`.
 pub async fn answer(
     runs: &ScheduleRuns,
     chats: &ChatDatabase,
-    path: &str,
+    schedule: Option<(String, String)>,
     authorization: Option<&str>,
     body: &str,
 ) -> (StatusCode, String) {
-    let answer = fire(runs, chats, path, authorization, body).await;
+    let answer = fire(runs, chats, schedule, authorization, body).await;
     let (status, body) = answer.unwrap_or_else(|(status, why)| {
         if status.is_server_error() {
             eprintln!("[coc-server] firing a schedule failed: {why}");
@@ -78,11 +82,11 @@ fn failed(error: impl ToString) -> Refused {
 async fn fire(
     runs: &ScheduleRuns,
     chats: &ChatDatabase,
-    path: &str,
+    schedule: Option<(String, String)>,
     authorization: Option<&str>,
     body: &str,
 ) -> Result<(StatusCode, Js), Refused> {
-    let (workspace, schedule) = named(path).ok_or_else(|| failed("not a schedule's path"))?;
+    let (workspace, schedule) = schedule.ok_or_else(|| failed("not a schedule's path"))?;
     let token = authorization.and_then(bearer_token);
     // Whatever is wrong with the address, the caller only learns that the
     // token does not fit.

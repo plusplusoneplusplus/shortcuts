@@ -16,7 +16,6 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
 use hyper::header::{self, HeaderName, HeaderValue};
 use hyper::upgrade::Upgraded;
 use hyper::{Request, Response, StatusCode};
@@ -46,11 +45,11 @@ pub type Socket = WebSocketStream<TokioIo<Upgraded>>;
 
 /// Answers the WebSocket handshakes of one path, once the caller has checked
 /// who asks.
-pub type SocketHandler = Arc<dyn Fn(Request<Incoming>) -> Response<Full<Bytes>> + Send + Sync>;
+pub type SocketHandler = Arc<dyn Fn(Request<()>) -> Response<Full<Bytes>> + Send + Sync>;
 
 /// Answers a WebSocket handshake; `serve` then runs with the open socket.
 pub fn open<F>(
-    mut req: Request<Incoming>,
+    mut req: Request<()>,
     serve: impl FnOnce(Socket) -> F + Send + 'static,
 ) -> Response<Full<Bytes>>
 where
@@ -99,12 +98,7 @@ pub fn query(uri: &hyper::Uri, name: &str) -> Option<String> {
 }
 
 /// Whether an upgrade request opens this socket.
-pub fn is_ours(
-    local: &Registry,
-    req: &Request<Incoming>,
-    caller: Caller,
-    allowed: &[String],
-) -> bool {
+pub fn is_ours<B>(local: &Registry, req: &Request<B>, caller: Caller, allowed: &[String]) -> bool {
     let headers = req.headers();
     let is = |name: HeaderName, wanted: &str| {
         headers
@@ -123,7 +117,7 @@ pub fn is_ours(
 }
 
 /// Open the socket and serve its one call.
-pub fn accept(local: Registry, node: Upstream, req: Request<Incoming>) -> Response<ProxyBody> {
+pub fn accept(local: Registry, node: Upstream, req: Request<()>) -> Response<ProxyBody> {
     let phone = from_phone(req.headers());
     open(req, move |socket| async move { serve(socket, &local, node, phone).await })
         .map(|body| body.map_err(|never| match never {}).boxed())
