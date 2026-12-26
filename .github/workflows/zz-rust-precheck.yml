@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 2d75f705876abe4a828e45aab8f7bca15f9c76f3
+          ref: 30e06228ae888d5752cef308ac963ec0990a0be3
           submodules: recursive
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -41,16 +41,13 @@ jobs:
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
           save-if: false
-      - name: Chosen test files
+      - name: Chosen tests
         shell: bash
         env:
           CARGO_TERM_COLOR: never
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cd packages/coc-native/rust
-          cargo test --locked -p coc-server --test own_chat_apps --test own_turn_tools --no-run
-          cd server; bad=0
-          for f in own_chat_apps own_turn_tools; do
-            BIN=$(find ../target/debug -type f -perm -u+x -name "$f-*" ! -name '*.d' | head -1); echo "##### $f $BIN"
-            timeout -k 5 300 "$BIN" --test-threads=2 2>&1 | tail -150 || bad=1
-          done; exit $bad
+          cd packages/coc-native/rust; bad=0
+          cargo test --locked -p coc-native-core --test branch_service --test sandboxes --test git_service --test forge_git_services --no-fail-fast 2>&1 | grep -E "^test |panicked|^error|left:|right:|differ" || bad=1
+          cargo test --locked -p coc-server --test git_service --no-fail-fast 2>&1 | grep -E "^test |panicked|^error|left:|right:|differ" || bad=1
+          exit $bad
