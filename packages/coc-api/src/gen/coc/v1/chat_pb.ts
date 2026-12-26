@@ -2456,7 +2456,8 @@ export type SearchChatsRequest = Message$1<"coc.v1.SearchChatsRequest"> & {
   query: string;
 
   /**
-   * Empty = every chat, in every project and outside any project.
+   * Empty = every chat: in every project, every repo and outside any.
+   * Otherwise only the chats of this workspace, a project's or a repo's.
    *
    * @generated from field: string project_id = 2;
    */
@@ -2578,7 +2579,7 @@ export type ChatSearchResult = Message$1<"coc.v1.ChatSearchResult"> & {
   highlights: TextRange[];
 
   /**
-   * messages_only: the matched turn, its role (user or assistant) and the
+   * When a message matched: its turn, its role (user or assistant) and the
    * full-text rank (lower is better); the snippet keeps the index's <mark>
    * tags in raw_snippet.
    *
@@ -5309,8 +5310,10 @@ export const ChatService: GenService<{
     output: typeof ListChatsResponseSchema;
   },
   /**
-   * SearchChats finds chats whose title or message text matches the query,
-   * best match first, with the matching message and a snippet of it.
+   * SearchChats finds unarchived chats whose title, message text or last
+   * message has the query, ignoring case: one result a chat, title matches
+   * first (most recently active first), then message matches (best first),
+   * with the matching message and a snippet of it.
    *
    * @generated from rpc coc.v1.ChatService.SearchChats
    */

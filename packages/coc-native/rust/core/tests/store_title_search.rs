@@ -14,7 +14,16 @@ type Chat<'a> = (&'a str, &'a str, &'a str, &'a str, &'a str, &'a str, i64, &'a 
 const CHATS: [Chat<'static>; 8] = [
     ("old-repo", "repo-1", "", "Fix the 50% off_banner bug", "", "", 0, "2025-01-01T00:00:00Z"),
     ("decoy", "repo-1", "", "Fix the 500 offXbanner bug", "", "", 0, "2026-12-01T00:00:00Z"),
-    ("own-title", "global-workspace-00", "Rename Thing", "Generated words", "", "", 0, "2026-11-01T00:00:00Z"),
+    (
+        "own-title",
+        "global-workspace-00",
+        "Rename Thing",
+        "Generated words",
+        "",
+        "",
+        0,
+        "2026-11-01T00:00:00Z",
+    ),
     ("prompt-only", "group-1", "", "", "Plan a 中文 trip", "", 0, "2026-10-01T00:00:00Z"),
     ("archived", "repo-1", "", "Fix the banner archived", "", "", 1, "2026-12-20T00:00:00Z"),
     ("cyrillic", "repo-2", "", "Привет мир", "", "", 0, "2026-09-01T00:00:00Z"),
