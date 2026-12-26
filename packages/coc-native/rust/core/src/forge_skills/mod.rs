@@ -23,7 +23,7 @@ pub mod source;
 use regress::Regex;
 use serde_json::{Map, Value};
 
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 
 fn re(pattern: &str, flags: &str) -> Regex {
     Regex::with_flags(pattern, flags).expect("valid forge skills regex")
@@ -157,9 +157,7 @@ pub fn extract_description_from_markdown(content: &str) -> Option<String> {
         return Some((*line).to_string());
     }
     if first.starts_with('#') {
-        return Some(
-            first.trim_start_matches('#').trim_start_matches(is_js_whitespace).to_string(),
-        );
+        return Some(first.trim_start_matches('#').trim_start_matches(is_js_space).to_string());
     }
     None
 }

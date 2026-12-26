@@ -9,6 +9,7 @@
 //! `workspace-id.ts`; `tests/fixtures/workspace_id/golden.json` pins it for
 //! POSIX and Windows paths.
 
+use coc_base::js_text::is_js_space;
 use coc_base::workspace::node_path_resolve;
 use sha2::{Digest, Sha256};
 
@@ -21,24 +22,9 @@ const UNKNOWN_HOSTNAME: &str = "unknown-host";
 /// Hex digits of the sha256 digest kept in an ID.
 const HASH_LENGTH: usize = 24;
 
-/// JavaScript's `WhiteSpace` and `LineTerminator`, which `String.prototype.trim` strips.
-fn is_js_whitespace(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
 /// The trimmed hostname, or `unknown-host` when nothing is left.
 pub fn normalize_workspace_hostname(raw_hostname: Option<&str>) -> &str {
-    let trimmed = raw_hostname.unwrap_or("").trim_matches(is_js_whitespace);
+    let trimmed = raw_hostname.unwrap_or("").trim_matches(is_js_space);
     if trimmed.is_empty() {
         UNKNOWN_HOSTNAME
     } else {

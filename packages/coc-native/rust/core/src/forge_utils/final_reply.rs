@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use crate::executors::truthy;
 use regress::Regex;
 use serde_json::Value;
 
@@ -16,16 +17,6 @@ static PARAGRAPH_BREAK: LazyLock<Regex> =
 static WHITESPACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").expect("valid pattern"));
 static TRAILING_PUNCTUATION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[.;:!]+$").expect("valid pattern"));
-
-fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
-}
 
 fn text(value: Option<&Value>) -> &str {
     value.and_then(Value::as_str).unwrap_or("")

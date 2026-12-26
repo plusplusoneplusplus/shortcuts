@@ -196,7 +196,7 @@ export interface RemoteProjectChatsOptions {
      */
     reportRun?: (report: ThreadRunReport) => Promise<ThreadRunReportOutcome>;
     /**
-     * Called after each report pass with the parent chats (`threadParentKey`)
+     * Called after each report pass with the parent chats (project id, NUL, process id)
      * that still have a thread running or starting, so held results can be posted.
      */
     endReportPass?: (runningParents: ReadonlySet<string>) => Promise<void>;
@@ -634,7 +634,7 @@ export class RemoteProjectChats {
         return this.offer(report);
     }
 
-    /** coc-server's report pass ended; `running` are the parent chats (`threadParentKey`) with a thread still at work. */
+    /** coc-server's report pass ended; `running` are the parent chats (project id, NUL, process id) with a thread still at work. */
     async frontEndPass(running: string[]): Promise<void> {
         await this.options.endReportPass?.(new Set(running));
     }

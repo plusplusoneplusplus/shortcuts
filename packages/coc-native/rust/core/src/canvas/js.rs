@@ -3,6 +3,9 @@
 //! (an existing key keeps its place), `JSON.stringify(v, null, 2)`, strict
 //! equality, `+ 1` and the `Number()` / `String()` conversions of a field.
 
+pub use crate::transcripts::json::truthy;
+pub use coc_base::js_text::utf16_len;
+
 use crate::notes_sync::reconcile::stringify_pretty;
 use crate::transcripts::json::{write_js_number, Json};
 
@@ -83,17 +86,6 @@ pub fn remove(value: &mut Json, key: &str) -> Option<Json> {
 
 pub fn str_of(value: Option<&Json>) -> Option<&str> {
     value.and_then(Json::as_str)
-}
-
-/// JavaScript truthiness of a present value.
-pub fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
 }
 
 /// `a === b` for values read from JSON (distinct objects are never equal).
@@ -204,11 +196,6 @@ pub fn plus_one(value: Option<&Json>) -> Json {
 /// A number as `JSON.stringify` writes it (`null` when not finite).
 pub fn num(n: f64) -> Json {
     Json::Num(n)
-}
-
-/// Length in UTF-16 code units, as `String.prototype.length` counts.
-pub fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// `text.slice(0, n)` in UTF-16 code units (a split pair becomes U+FFFD).

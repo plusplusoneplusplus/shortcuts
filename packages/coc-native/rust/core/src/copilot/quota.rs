@@ -5,6 +5,8 @@
 //! `mapCopilotCompactContextWindow` (`copilot-sdk-service.ts`). Values use
 //! [`Json`] so key order survives.
 
+use coc_base::js_text::js_trim;
+
 use crate::transcripts::json::Json;
 
 /// `account.getQuota`'s `{ quotaSnapshots }` with each snapshot's
@@ -52,7 +54,7 @@ fn js_number(value: Option<&Json>) -> f64 {
         Some(Json::Bool(flag)) => f64::from(u8::from(*flag)),
         Some(Json::Num(number)) => *number,
         Some(Json::Str(text)) => {
-            let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+            let text = js_trim(text);
             if text.is_empty() {
                 0.0
             } else if text

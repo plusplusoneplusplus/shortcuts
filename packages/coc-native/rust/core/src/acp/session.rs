@@ -7,6 +7,7 @@
 
 use std::path::Path;
 
+use crate::transcripts::json::truthy;
 use base64::Engine;
 
 use crate::transcripts::json::{write_js_string, Json};
@@ -47,16 +48,6 @@ pub fn read_initialize(result: &str) -> Result<Capabilities, String> {
         mcp_sse: flag(caps.get("mcpCapabilities"), "sse"),
         system_prompt: truthy(caps.get("sessionCapabilities").and_then(|s| s.get("systemPrompt"))),
     })
-}
-
-fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
 }
 
 /// `String(value)` for a JSON value (`undefined` when absent).

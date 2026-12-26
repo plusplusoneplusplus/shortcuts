@@ -1,5 +1,6 @@
 //! Remaining browser/server lifecycle helpers. Provider I/O stays with the host.
 
+use crate::js_value::truthy;
 use regress::Regex;
 use serde_json::{json, Value};
 use url::Url;
@@ -55,15 +56,6 @@ pub fn constants() -> Value {
 
 fn text(value: &Value) -> &str {
     value.as_str().map(js_trim).unwrap_or("")
-}
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(value) => value.as_f64().is_some_and(|n| n != 0.0),
-        Value::String(value) => !value.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
 }
 fn regex(source: &str) -> Regex {
     Regex::new(source).expect("Runtime helper regex is valid")

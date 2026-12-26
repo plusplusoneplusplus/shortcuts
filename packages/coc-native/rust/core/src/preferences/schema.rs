@@ -1,5 +1,7 @@
 //! The preference schemas, with Zod 4's semantics (see the module docs).
 
+pub use coc_base::js_text::js_trim;
+
 use super::value::Val;
 use super::{ToolPolicy, AUTO_PULL_MAX_INTERVAL_MINUTES, RALPH_MAX_ITERATIONS_LIMIT};
 
@@ -300,23 +302,6 @@ fn enabled_mcp_tools(v: &Val) -> R {
     record(v, |tools| match tools {
         Val::Arr(items) => Some(str_array(strings(items).filter(|s| !s.is_empty()))),
         _ => None,
-    })
-}
-
-/// `String.prototype.trim` (ECMAScript white space and line terminators).
-pub fn js_trim(s: &str) -> &str {
-    s.trim_matches(|c: char| {
-        matches!(
-            c,
-            '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-                ..='\u{200A}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-                    | '\u{202F}'
-                    | '\u{205F}'
-                    | '\u{3000}'
-                    | '\u{FEFF}'
-        )
     })
 }
 

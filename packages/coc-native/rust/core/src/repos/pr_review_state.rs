@@ -18,6 +18,8 @@
 //! including fields older versions wrote. Strings are measured in UTF-16 code
 //! units and trimmed the way JavaScript's `trim` does.
 
+use coc_base::js_text::utf16_len;
+
 use crate::schedules::{iso_from_ms, js_trim, INVALID_TIME};
 use crate::sqlite::{self, Database};
 use crate::store::documents::Documents;
@@ -40,10 +42,6 @@ pub const REVIEW_PROGRESS_COLLECTION: &str = "review-progress";
 pub const RECENT_OPENED_COLLECTION: &str = "recent-opened-prs";
 
 const BODY_NOT_OBJECT: &str = "body must be a JSON object";
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
-}
 
 /// `String(value)` for a number.
 fn js_number_string(value: f64) -> String {

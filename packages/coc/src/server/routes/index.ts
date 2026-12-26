@@ -5,7 +5,6 @@
 
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
-import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { startProjectUpkeep, type ProjectUpkeep } from '../workspaces/project-upkeep';
@@ -91,7 +90,7 @@ import { createSandboxActions } from '../servers/sandbox-actions';
 import { WslSandboxLocation } from '../sandboxes/sandbox-wsl';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
-import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
+import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader } from '../sandboxes/sandbox-pr-state';
 import type { CronStore } from '../cron/cron-types';
 import type { WakeupStore } from '../cron/wakeup-types';
 import type { FrontPrWatches } from '../triggers/front-pr-watches';
@@ -810,7 +809,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             maxBusy: () => sandboxesConfig()?.maxBusy ?? DEFAULT_CONFIG.sandboxes.maxBusy,
             minAvailableMemBytes: () => (sandboxesConfig()?.minFreeMemoryGb ?? DEFAULT_CONFIG.sandboxes.minFreeMemoryGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
-            pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             branchMerged: createSandboxBranchMergedReader({ dataDir }),
             hasScheduledWork: processIds => processIds.some(id =>
                 (opts.wakeupStore?.getByProcess(id) ?? []).some(wakeup => wakeup.status === 'pending')
@@ -861,48 +859,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sandboxOrigins = recovered.then(async () => (await sandboxService.list()).filter(sb => !sb.local).map(sb => sb.origin?.server))
             .catch(() => []);
         sandboxRpc.recovered = recovered;
-        // coc-server looks at sandboxes it owns itself (`sandbox_checks.rs`).
-        if (!sandboxService.checks) {
-            void recovered.then(() => { void sandboxService.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Initial sandbox disk scan failed')); });
-            // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
-            void recovered.then(() => sandboxService.prewarm()).catch(() => undefined);
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:disk-warning-check',
-                when: { every: 60 * 1000 },
-                enabled: () => true,
-                run: () => sandboxService.checkDiskWarnings(),
-            });
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:disk-scan',
-                when: { every: 30 * 60 * 1000 },
-                enabled: () => true,
-                run: () => sandboxService.scanDiskUsage(),
-            });
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:idle-sweep',
-                when: { every: 60 * 60 * 1000 },
-                // Local sandboxes (this server's own projects) are swept even with hosting off.
-                // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
-                enabled: () => true,
-                run: async () => {
-                    await sandboxService.sweepIdle(sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays);
-                    await sandboxService.prewarm();
-                },
-            });
-            // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
-            // "Ready for review" within a minute; dashboards re-list every 5s.
-            // Then sandboxes whose PRs have all merged or closed, and whose
-            // threads are idle, are closed (branch kept) so they free their slot.
-            opts.backgroundScheduler?.register({
-                id: 'sandboxes:pr-state',
-                when: { every: SANDBOX_PR_STATE_POLL_MS },
-                enabled: () => true,
-                run: async () => {
-                    await sandboxService.refreshPullRequestStates();
-                    await sandboxService.releaseFinished();
-                },
-            });
-        }
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
         const threadRunReporter = createThreadRunReporter(() => {
