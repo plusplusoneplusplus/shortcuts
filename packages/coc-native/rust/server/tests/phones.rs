@@ -3,6 +3,7 @@
 //! conformance test.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use auth::pairing::PairingMode;
 use coc_server::live_config::LiveConfig;
@@ -75,7 +76,13 @@ async fn the_pairing_port_is_open_until_the_last_pairing_ends() {
     assert!(!door.user.is_empty());
     assert_eq!(status(door.pairing_port, "/api/health").await, "403");
     setup.ways.idle().await;
-    assert!(TcpStream::connect(("127.0.0.1", door.pairing_port)).await.is_err());
+    // The task that serves the port closes it.
+    let closed = async {
+        while TcpStream::connect(("127.0.0.1", door.pairing_port)).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), closed).await.expect("the port closes");
 }
 
 #[tokio::test]
