@@ -118,7 +118,7 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
     // A stand-in for the `devtunnel` tool; on Windows it would have to be an .exe.
     it.skipIf(process.platform === 'win32')('pairs a phone over a Dev Tunnel as Node does', async () => {
         const seen = [];
-        const pairings = (owner: string) => ({ COC_STORE_OWNER_PAIRINGS: owner, COC_SERVICE_OWNER_SERVER_SERVICE: owner });
+        const pairings = (owner: string) => ({ COC_STORE_OWNER_PAIRINGS: owner });
         for (const owners of [pairings('node'), pairings('server'), WITHOUT_NODE]) {
             const box = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pairing-tunnel-'));
             const log = path.join(box, 'log');

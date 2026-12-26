@@ -254,6 +254,8 @@ describe('Per-Repo Queue Integration', () => {
             // Register workspaces
             await postJSON(`${baseUrl}/api/workspaces`, { id: 'ws-clear-a', name: 'ws-clear-a', rootPath: '/repo-clear-a' });
             await postJSON(`${baseUrl}/api/workspaces`, { id: 'ws-clear-b', name: 'ws-clear-b', rootPath: '/repo-clear-b' });
+            // Or a task can end before its repo is asked for.
+            await postJSON(`${baseUrl}/api/queue/pause`, {});
 
             await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
             await postJSON(`${baseUrl}/api/queue`, makeTask('/repo-clear-a'));
@@ -274,6 +276,7 @@ describe('Per-Repo Queue Integration', () => {
             const afterA = await request(`${baseUrl}/api/queue?repoId=ws-clear-a`);
             const afterBody = JSON.parse(afterA.body);
             expect(afterBody.queued.length).toBe(0);
+            await postJSON(`${baseUrl}/api/queue/resume`, {});
         });
 
         it('should cancel a specific task without affecting other repos', async () => {

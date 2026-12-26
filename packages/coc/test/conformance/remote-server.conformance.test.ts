@@ -9,16 +9,17 @@ const DEAD_URL = 'http://127.0.0.1:9';
 
 describe.each(conformanceTargets())('ServerService remote servers ($name)', (factory) => {
     let t: ConformanceTarget;
+    const onServer = itUnlessGap(factory, 'serverPage');
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    it('starts with no remote servers on a fresh data directory', async () => {
+    onServer('starts with no remote servers on a fresh data directory', async () => {
         if (!t.isolated) return;
         const { servers } = await t.client(ServerService).listRemoteServers({});
         expect(servers).toEqual([]);
     });
 
-    it('adds, lists, renames and removes a URL server', async () => {
+    onServer('adds, lists, renames and removes a URL server', async () => {
         const client = t.client(ServerService);
         const label = uniqueLabel('conformance');
         const { server } = await client.createRemoteServer({ kind: RemoteServerKind.URL, label, address: DEAD_URL });
@@ -45,7 +46,7 @@ describe.each(conformanceTargets())('ServerService remote servers ($name)', (fac
         expect((await client.listRemoteServers({})).servers.some(s => s.id === server!.id)).toBe(false);
     });
 
-    itUnlessGap(factory, 'remoteHealthProbe')('reports an unreachable server as offline rather than failing the call', async () => {
+    itUnlessGap(factory, 'serverPage', 'remoteHealthProbe')('reports an unreachable server as offline rather than failing the call', async () => {
         const client = t.client(ServerService);
         const tested = await client.createRemoteServer({ kind: RemoteServerKind.URL, address: DEAD_URL, validateOnly: true });
         expect(tested.server).toBeUndefined();
@@ -62,15 +63,15 @@ describe.each(conformanceTargets())('ServerService remote servers ($name)', (fac
         }
     });
 
-    it('requires a kind to add a server', async () => {
+    onServer('requires a kind to add a server', async () => {
         await expectCode(t.client(ServerService).createRemoteServer({ label: 'x', address: DEAD_URL }), Code.InvalidArgument);
     });
 
-    itUnlessGap(factory, 'remoteServerKind')('requires a kind to test a server', async () => {
+    itUnlessGap(factory, 'serverPage', 'remoteServerKind')('requires a kind to test a server', async () => {
         await expectCode(t.client(ServerService).createRemoteServer({ address: DEAD_URL, validateOnly: true }), Code.InvalidArgument);
     });
 
-    it('rejects update masks it cannot apply', async () => {
+    onServer('rejects update masks it cannot apply', async () => {
         const client = t.client(ServerService);
         const { server } = await client.createRemoteServer({ kind: RemoteServerKind.URL, label: uniqueLabel('mask'), address: DEAD_URL });
         try {
@@ -82,17 +83,17 @@ describe.each(conformanceTargets())('ServerService remote servers ($name)', (fac
         }
     });
 
-    it('answers not_found for an unknown id', async () => {
+    onServer('answers not_found for an unknown id', async () => {
         const client = t.client(ServerService);
         await expectCode(client.deleteRemoteServer({ id: 'no-such-server' }), Code.NotFound);
         await expectCode(client.getRemoteServer({ id: 'no-such-server' }), Code.NotFound);
     });
 
-    itUnlessGap(factory, 'remoteServerEmptyId')('answers invalid_argument for an empty id', async () => {
+    itUnlessGap(factory, 'serverPage', 'remoteServerEmptyId')('answers invalid_argument for an empty id', async () => {
         await expectCode(t.client(ServerService).deleteRemoteServer({ id: '' }), Code.InvalidArgument);
     });
 
-    it('validates TransferCommits before touching any server', async () => {
+    onServer('validates TransferCommits before touching any server', async () => {
         const client = t.client(ServerService);
         const base = { sourceRepoId: 'src', targetRepoId: 'dst', sourceServerId: '', targetServerId: '', stash: false };
         await expectCode(client.transferCommits({ ...base, sourceRepoId: '', shas: ['abc1234'] }), Code.InvalidArgument);

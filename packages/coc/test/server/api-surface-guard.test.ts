@@ -176,11 +176,13 @@ describe('API surface guard', () => {
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
         // A method that is served refuses this content type; any other is not found.
         const declared = Object.values(api).flatMap(value => isService(value) ? value.methods.map(method => `${value.typeName}/${method.name}`) : []);
-        const statuses = await Promise.all(declared.map(async method => {
+        const statuses: number[] = [];
+        // One by one: Windows refuses the connections past its queue of 200.
+        for (const method of declared) {
             const answer = await fetch(`http://127.0.0.1:${server.port}/rpc/${method}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' });
             await answer.arrayBuffer();
-            return answer.status;
-        }));
+            statuses.push(answer.status);
+        }
         methods = declared.filter((_, i) => statuses[i] !== 404);
         expect(new Set(statuses.filter(status => status !== 404))).toEqual(new Set([415]));
     });

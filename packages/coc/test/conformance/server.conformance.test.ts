@@ -7,10 +7,11 @@ import { itUnlessGap } from './helpers';
 
 describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
     let t: ConformanceTarget;
+    const onServer = itUnlessGap(factory, 'serverPage');
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    itUnlessGap(factory, 'serverIdentity')('describes the server', async () => {
+    itUnlessGap(factory, 'serverPage', 'serverIdentity')('describes the server', async () => {
         const { server } = await t.client(ServerService).getServer({});
         expect(server).toBeDefined();
         expect(server!.name).not.toBe('');
@@ -22,7 +23,7 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
         expect(startedAt.getTime()).toBeLessThanOrEqual(Date.now());
     });
 
-    it('keeps the same identity and start time across calls', async () => {
+    onServer('keeps the same identity and start time across calls', async () => {
         const client = t.client(ServerService);
         const a = (await client.getServer({})).server!;
         const b = (await client.getServer({})).server!;
@@ -32,10 +33,7 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
 
     const codeOf = (work: Promise<unknown>) => work.then(() => undefined, (err: unknown) => ConnectError.from(err).code);
 
-    // Only coc-server has these; the refusals of a Node server without it are in voice-rpc.test.ts and terminal-rpc.test.ts.
-    const inCocServer = it.skipIf(factory.name === 'node server');
-
-    inCocServer('describes voice dictation and rejects unknown models', async () => {
+    onServer('describes voice dictation and rejects unknown models', async () => {
         const client = t.client(ServerService);
         const voice = (await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice;
         expect(['whisper-cpp', 'foundry-local']).toContain(voice!.engine);
@@ -44,7 +42,7 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
         expect(await codeOf(client.deleteVoiceModel({ model: 'no-such-model' }))).toBe(Code.InvalidArgument);
     });
 
-    inCocServer('answers NOT_FOUND for a terminal session that does not exist', async () => {
+    onServer('answers NOT_FOUND for a terminal session that does not exist', async () => {
         const client = t.client(ServerService);
         expect(await codeOf(client.deleteTerminal({ repoId: 'no-such-repo', id: 'no-such-session' }))).toBe(Code.NotFound);
         expect(await codeOf(client.restartTerminal({ repoId: 'no-such-repo', id: 'no-such-session' }))).toBe(Code.NotFound);
