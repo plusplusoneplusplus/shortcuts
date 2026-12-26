@@ -11,7 +11,6 @@ pub mod ssh_output;
 
 /// An I/O step for the Node shell, applied in order.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct ConnectorEffect {
     /// `setTimer`, `clearTimer`, `kill`, `abort`, `log` or `retry`.
     pub kind: String,

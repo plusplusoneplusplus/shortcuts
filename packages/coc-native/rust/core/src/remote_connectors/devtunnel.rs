@@ -20,7 +20,6 @@ pub const DISPOSED_ERROR: &str = "DevTunnel connector is disposed";
 pub const CANCELLED_ERROR: &str = "DevTunnel connection attempt cancelled";
 
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct DevTunnelConnectionState {
     pub tunnel_id: String,
     pub port: Option<f64>,
@@ -48,7 +47,6 @@ impl DevTunnelConnectionState {
 }
 
 #[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct DevTunnelStep {
     /// `join`, `ready` or `start`.
     pub action: String,
@@ -58,7 +56,6 @@ pub struct DevTunnelStep {
 
 /// The parsed `devtunnel port list` result, and the child to spawn when none runs.
 #[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct DevTunnelPortList {
     /// False when the attempt was cancelled.
     pub current: bool,
@@ -73,7 +70,6 @@ pub struct DevTunnelPortList {
 
 /// Why an attempt failed, as the shell saw it.
 #[derive(Debug, Default)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct DevTunnelFailure {
     /// A `devtunnel port list` parse error, shown as is.
     pub port_list_error: Option<String>,
@@ -85,7 +81,6 @@ pub struct DevTunnelFailure {
 }
 
 #[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct DevTunnelOutcome {
     /// False when disconnect, reconnect or dispose replaced the attempt.
     pub current: bool,
@@ -95,7 +90,6 @@ pub struct DevTunnelOutcome {
 
 /// Whether to keep waiting for `devtunnel connect` to print its forwarded port.
 #[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct DevTunnelForward {
     pub waiting: bool,
     pub port: Option<f64>,
