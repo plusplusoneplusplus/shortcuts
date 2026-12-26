@@ -17,8 +17,9 @@ use std::path::{Path, PathBuf};
 
 use super::index_sync;
 use super::path_safety::{
-    is_absolute_request, is_same_or_within_directory, lexical_relative, resolve_lexically,
-    resolve_safe_notes_path, PathSafetyError, SafePathOptions, PATH_SAFETY_STATUS_CODE,
+    is_absolute_request, is_same_or_within_directory, lexical_relative, normalize_lexically,
+    normalize_relative_notes_path, resolve_lexically, resolve_safe_notes_path, PathSafetyError,
+    SafePathOptions, PATH_SAFETY_STATUS_CODE,
 };
 use super::timestamp::{js_round, unix_millis_f64};
 use super::write_lock::{lock_note_paths, move_revision_past, note_temp_path};
@@ -96,6 +97,24 @@ const OUTSIDE_WORKSPACE: &str = "Access denied: path is outside workspace data d
 /// Shared by both routes deliberately: a path that reads must be the same path
 /// that writes, or the conflict check would guard a different file than the one
 /// the rename lands on.
+/// Where a request's note is, by its spelling alone, as
+/// [`resolve_content_path`] gives it once the checks pass: what saves of the
+/// note lock before they look at the disk.
+fn content_path(
+    notes_root: &Path,
+    requested_path: &str,
+    options: ContentOptions<'_>,
+) -> Result<PathBuf, ContentError> {
+    Ok(if options.is_default_root && is_absolute_request(requested_path) {
+        resolve_lexically(Path::new(requested_path))
+    } else if !options.is_default_root {
+        let normalized = normalize_relative_notes_path(requested_path)?;
+        normalize_lexically(&resolve_lexically(notes_root).join(normalized))
+    } else {
+        resolve_lexically(&resolve_lexically(notes_root).join(requested_path))
+    })
+}
+
 pub fn resolve_content_path(
     notes_root: &Path,
     requested_path: &str,
@@ -159,8 +178,20 @@ pub fn write_note(
     expected_mtime: Option<f64>,
     options: ContentOptions<'_>,
 ) -> Result<WriteOutcome, ContentError> {
+    // The check follows the note's links, so it runs under the lock: on
+    // Windows, a check that opens the note while another save renames its text
+    // over it sees the replaced file, which Windows has moved out of the
+    // folder, and refused the save as a link out of the collection.
+    let path = content_path(notes_root, requested_path, options)?;
+    let _lock = lock_note_paths(&[path.as_path()]);
     let resolved = resolve_content_path(notes_root, requested_path, options)?;
-    let _lock = lock_note_paths(&[resolved.as_path()]);
+    if resolved != path {
+        return Err(ContentError::Io(io::Error::other(format!(
+            "note path {} resolved to {}",
+            path.display(),
+            resolved.display()
+        ))));
+    }
 
     // The note's time before this write: the write must not keep its revision.
     let previous = match fs::metadata(&resolved) {

@@ -104,7 +104,7 @@ impl<K: PartialEq> Keyed<K> {
 /// Fold `.` and `..` without touching the filesystem, the way `path.resolve`
 /// does. `..` above the root is clamped rather than escaping, which is what
 /// Node does too. The fold is `coc_api_core::path_contain::normalize`, proved.
-fn normalize_lexically(path: &Path) -> PathBuf {
+pub(crate) fn normalize_lexically(path: &Path) -> PathBuf {
     let mut keyed = Keyed::new();
     let comps = keyed.comps(path, |c| c);
     keyed.path(&path_contain::normalize(&comps))
