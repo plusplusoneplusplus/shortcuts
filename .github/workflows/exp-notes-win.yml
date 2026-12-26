@@ -25,7 +25,7 @@ jobs:
         working-directory: packages/coc-native/rust
         run: |
           fails=0
-          for i in $(seq 1 15); do
-            cargo test -q -p coc-native-core --test suite of_two_saves_from_one_revision -- --nocapture 2>&1 | tail -15 > out.txt || { fails=$((fails+1)); cat out.txt; }
+          for i in $(seq 1 2); do
+            cargo test -q -p coc-native-core --test suite scratch_canonicalize_during_rename -- --nocapture 2>&1 | grep SCRATCH || true
           done
           echo "failed $fails of 15"

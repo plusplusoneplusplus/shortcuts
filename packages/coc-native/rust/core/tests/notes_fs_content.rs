@@ -570,3 +570,38 @@ fn a_note_with_a_250_byte_name_saves() {
     assert_eq!(read.mtime_ms, mtime_ms);
     assert_eq!(entries(root.path()), [name]);
 }
+
+#[test]
+fn scratch_canonicalize_during_rename() {
+    let root = TempDir::new("scratch-canon");
+    let target = root.path().join("note.md");
+    fs::write(&target, "x").unwrap();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let renamer = {
+        let (root, target, stop) = (root.path().to_path_buf(), target.clone(), stop.clone());
+        std::thread::spawn(move || {
+            let mut n = 0u64;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let temp = root.join(format!(".note.md.{n}.tmp"));
+                fs::write(&temp, "y").unwrap();
+                fs::rename(&temp, &target).unwrap();
+                n += 1;
+            }
+            n
+        })
+    };
+    let canonical_root = fs::canonicalize(root.path()).unwrap();
+    let (mut odd, mut errors, mut total) = (Vec::new(), 0u64, 0u64);
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_secs(20) {
+        total += 1;
+        match fs::canonicalize(&target) {
+            Ok(path) if !path.starts_with(&canonical_root) => odd.push(path),
+            Ok(_) => {}
+            Err(_) => errors += 1,
+        }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let renames = renamer.join().unwrap();
+    println!("SCRATCH: {total} canonicalize calls, {renames} renames, {errors} errors, {} outside the root; first: {:?}", odd.len(), odd.iter().take(5).collect::<Vec<_>>());
+}
