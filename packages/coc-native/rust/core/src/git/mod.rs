@@ -29,6 +29,7 @@ pub mod range;
 pub mod remote;
 pub mod remote_patch;
 pub mod repo;
+pub mod running;
 pub mod status;
 
 use std::io::Read;
@@ -75,6 +76,9 @@ pub struct GitCommandOptions {
     pub success_exit_codes: Vec<i32>,
     /// Generation and individual request revocation; either stops the child.
     pub cancellation: Vec<Arc<AtomicBool>>,
+    /// Enter the child here while it runs ([`running`]), for a caller that
+    /// must later know whether a git it started outlived it.
+    pub running: Option<running::RunningRecord>,
 }
 
 impl Default for GitCommandOptions {
@@ -86,6 +90,7 @@ impl Default for GitCommandOptions {
             env: Vec::new(),
             success_exit_codes: Vec::new(),
             cancellation: Vec::new(),
+            running: None,
         }
     }
 }
@@ -497,11 +502,23 @@ fn run_command_bytes(
     hide_window(&mut command);
     own_group(&mut command);
 
+    let program = PathBuf::from(command.get_program());
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(_) => return Err(GitError::new(GitErrorKind::Spawn, args, "")),
     };
     let started = Started::of(&child);
+    let entry = match options.running.as_ref().map(|record| record.add(child.id(), &program)) {
+        Some(Err(error)) => {
+            // Unrecorded, it could later run beside its caller's next work.
+            started.stop(&mut child);
+            let _ = child.wait();
+            let message = format!("could not record the running git: {error}");
+            return Err(GitError::new(GitErrorKind::Spawn, args, message));
+        }
+        Some(Ok(entry)) => Some(entry),
+        None => None,
+    };
 
     let (tx, rx) = mpsc::channel();
     let cap = options.max_buffer_bytes;
@@ -533,6 +550,9 @@ fn run_command_bytes(
         stop_on_overflow,
     );
     let status = child.wait();
+    if let Some(entry) = entry {
+        let _ = std::fs::remove_file(entry);
+    }
 
     let stderr_text = String::from_utf8_lossy(&stderr.bytes).into_owned();
 

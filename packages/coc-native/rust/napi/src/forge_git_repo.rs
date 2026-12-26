@@ -107,6 +107,7 @@ pub fn forge_git_exec<'env>(
         safe_directory: options.safe_directory,
         translate_args: options.translate_args,
         cancellation: cancellation.map(|c| c.flag.clone()).into_iter().collect(),
+        running: None,
     };
     env.spawn_future(async move {
         with_repo(repo_root, move |repo| repo.exec(&args, &exec).map_err(failure)).await
