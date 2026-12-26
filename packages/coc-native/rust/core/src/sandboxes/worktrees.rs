@@ -170,7 +170,7 @@ pub async fn work(
             // Untrimmed: a status line may start with a space. Every untracked
             // file on its own: git otherwise names only the folder, which hides
             // files that sit beside a worktree a chat added there.
-            let status = ["status", "--porcelain", "--untracked-files=all"];
+            let status = ["status", "--porcelain", "-z", "--untracked-files=all"];
             let status = Js::Arr(status.into_iter().map(Js::str).collect());
             let status = host.call("git", vec![status, Js::str(dir)]).await?.js_string();
             let uncommitted = worktree_has_uncommitted_changes(&status, &worktree.real, &others);
