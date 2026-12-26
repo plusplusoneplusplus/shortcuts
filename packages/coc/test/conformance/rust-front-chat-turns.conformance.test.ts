@@ -767,7 +767,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 const before = [host.sent().length, host.claude().length];
                 const id = await start();
                 await until(() => {
-                    if (provider === 'claude') {expect(host.claude().slice(before[1]).map(({ method }) => method)).toContain('user');} else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
+                    if (provider === 'claude') {
+                        expect(host.claude().slice(before[1]).map(({ method }) => method)).toContain('user');
+                        // The CLI names its session right after it gets the message; a stop
+                        // before the server stored it leaves no session to resume, and the
+                        // follow-up starts a new one with the transcript instead.
+                        expect(host.chat(id).active_provider_session).toBeTruthy();
+                    } else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
                 });
                 return id;
             };
