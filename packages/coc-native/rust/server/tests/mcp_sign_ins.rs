@@ -6,13 +6,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::common::graph::{ME, TENANT};
+use crate::common::graph::{network, Graph, ME, TENANT};
 use crate::common::microsoft::Microsoft;
 use crate::common::{Answers, Front};
 use coc_native_core::store::process_ops::register_workspace_json;
+use coc_server::chat_apps::ChatApps;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::mcp_sign_ins::McpSignIns;
 use coc_server::stores::Stores;
+use coc_server::teams_chats::client::Network;
+use coc_server::teams_connection::TeamsConnection;
 use coc_server::teams_sign_in::TeamsSignIn;
 use serde_json::{json, Value};
 
@@ -24,6 +27,7 @@ fn url() -> String {
 
 struct Setup {
     front: Front,
+    apps: ChatApps,
     microsoft: Arc<Microsoft>,
     dir: tempfile::TempDir,
 }
@@ -44,14 +48,22 @@ impl Setup {
 
         let microsoft = Microsoft::new();
         let sign_ins = McpSignIns::new(Some(microsoft.dependencies()));
-        let stores =
-            Stores { chats: Some(chats), mcp_sign_ins: Some(sign_ins), ..Stores::default() };
-        let answers = Answers::from([
-            ("mcp-sign-in", json!({ "home": home, "copilot": false }).into()),
-            ("mcp-teams-messaging-sign-in", json!(false).into()),
-        ]);
+        let network = network(&Graph::with_channel());
+        let network = Network { sign_in: Some(microsoft.dependencies()), ..network };
+        let teams = TeamsConnection::new(chats.clone(), Some(network), Default::default());
+        teams.configure(dir.path().to_str().unwrap(), "host");
+        teams.change(json!({ "tenantId": TENANT })).await.unwrap();
+        let stores = Stores {
+            chats: Some(chats),
+            mcp_sign_ins: Some(sign_ins),
+            teams_connection: Some(teams),
+            ..Stores::default()
+        };
+        let apps = ChatApps::new(&stores);
+        let answers =
+            Answers::from([("mcp-sign-in", json!({ "home": home, "copilot": false }).into())]);
         let front = Front::start_with("EXTENSION_SERVICE", stores, answers, None).await;
-        Setup { front, microsoft, dir }
+        Setup { front, apps, microsoft, dir }
     }
 
     async fn ask(&self, method: &str, body: Value) -> Value {
@@ -152,15 +164,14 @@ async fn a_cancelled_sign_in_leaves_nothing() {
 }
 
 #[tokio::test]
-async fn the_messaging_sign_in_is_still_nodes() {
+async fn the_sign_in_of_the_teams_channel_is_in_the_list_too() {
     let setup = Setup::new().await;
-    let entry = json!({ "requestId": "m", "serverName": "Teams messaging", "serverUrl": "teams-messaging" });
-    setup.front.store("mcp_sign_ins/add", entry).await;
-    assert_eq!(setup.finish("m", "COMPLETED").await["code"], "failed_precondition");
-    let failed = setup.finish("m", "FAILED").await["request"].take();
+    let begun = setup.apps.sign_in().await.unwrap();
+    let id = begun["requestId"].as_str().unwrap();
+    assert_eq!(setup.get(id).await["serverName"], "Teams messaging");
+    assert_eq!(setup.finish(id, "COMPLETED").await["code"], "failed_precondition");
+    assert!(setup.apps.waits(id));
+    let failed = setup.finish(id, "FAILED").await["request"].take();
     assert_eq!(failed["status"], "MCP_AUTH_STATUS_FAILED");
-    let asked = setup.front.node_got();
-    let told = asked.iter().find(|(path, _)| path.ends_with("mcp-teams-messaging-sign-in"));
-    let told: Value = serde_json::from_str(&told.unwrap().1).unwrap();
-    assert_eq!(told, json!({ "op": "cancel", "id": "m" }));
+    assert!(!setup.apps.waits(id));
 }

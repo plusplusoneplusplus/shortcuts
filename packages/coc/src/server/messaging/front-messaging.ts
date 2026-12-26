@@ -1,68 +1,33 @@
 /**
- * The chat apps when `coc-server` answers them (`COC_STORE_OWNER_MESSAGING=server`,
- * `rust/server/src/messaging.rs` in coc-native): it reads the messages, sends
- * answers and questions, and tells how jobs ended. This process still queues
- * what somebody asks for, one change of a chat at a time, unless `coc-server`
- * owns `chat_delivery` too: then it queues them itself
- * (`rust/server/src/messaging_admission.rs`; change both). {@link FrontMessaging}
- * hands over the questions of its turns and the jobs it starts, and
- * {@link FrontMessaging.front} is what `coc-server` asks.
+ * What the chat apps, which `coc-server` answers
+ * (`rust/server/src/messaging.rs` in coc-native), and the turns of this
+ * process ask of each other: {@link FrontMessaging} hands over the questions of
+ * its turns and the jobs it starts, and {@link FrontMessaging.front} takes the
+ * answers and compacts chats, which only this process does one at a time with
+ * a chat's other changes.
  */
 import { randomUUID } from 'node:crypto';
-import { internalChannel, type InternalChannelClient, type MessagingChatMode, type MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
-import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
-import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
-import type { TeamsIc3ConnectivityStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { internalChannel, type InternalChannelClient, type MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { APIError } from '../errors';
 import type { FrontRegistration } from '../front-events';
 import type { AskUserAnswerInput, AskUserAnswerValue, AskUserEmitControl } from '../llm-tools/ask-user-tool';
+import type { CompactProcessOutcome } from '../processes/compact-process';
 import { syncPendingQuestions, type AskUserQuestionRelay, type AskUserQuestionRelayRequest, type QuestionRelayLocation, type SubmitAskUserAnswers } from './ask-user-relay';
-import { admitBotControlledFollowUp } from './bot-control-admission';
-import { createBotControlMetadata } from './bot-control-metadata';
-import type { JobNoticeCalls } from './job-notices';
-import type { ProjectOrchestratorLookup } from './project-orchestrator';
-import type { createTeamsIc3OwnCommandLaunch } from './teams-ic3-own-command-launch';
-import type { TeamsReactionDispatcher } from './teams-reaction-dispatcher';
-import { TeamsReactionLaunchError, type createTeamsReactionLaunch } from './teams-reaction-launch';
-import type { EnqueueWhatsAppChat } from './whatsapp-bridge';
+import type { JobNoticeCalls, JobResult, TrackedJob } from './job-notices';
 
 /** A call may wait until both servers are up. */
 const CALL_TIMEOUT_MS = 120_000;
 
-export interface FrontMessagingDeps {
-    /** Whether a chat belongs to the bridge that started it. */
-    controlsChats: () => boolean;
-    projectOrchestrator: ProjectOrchestratorLookup;
-    enqueue: Partial<Record<BotControlSource, EnqueueWhatsAppChat>>;
-    getTask: (taskId: string) => QueuedTask | undefined;
-    answerQuestions: SubmitAskUserAnswers;
-    /** Queues an `@coc` command from one of the user's own Teams chats. */
-    launchTeamsOwnCommand: ReturnType<typeof createTeamsIc3OwnCommandLaunch>;
-    /** The skill that takes up Robot reactions, and where it runs. */
-    teamsReactionDispatcher: () => Promise<TeamsReactionDispatcher>;
-    /** Queues the chat for a message with a Robot reaction. */
-    launchTeamsReaction: ReturnType<typeof createTeamsReactionLaunch>;
-}
-
-interface TeamsOwnCommand {
-    workspaceId: string;
-    id: string;
-    prompt: string;
-    conversationId: string;
-}
-
-interface AdmitRequest {
-    kind: 'admit';
-    source: BotControlSource;
-    taskId: string;
-    workspaceId: string;
-    processId: string;
-    followUp: boolean;
-    text: string;
-    mode: MessagingChatMode | null;
-    images: object;
-}
-
 type HeldOutcome = { answer: AskUserAnswerValue } | { skipped: true } | { unavailable: true };
+
+export interface FrontMessagingActs {
+    answerQuestions: SubmitAskUserAnswers;
+    /** Compacts a chat; the chat app at `origin` is told how it went if that has to wait. */
+    compact(process: AIProcess, instructions?: string, origin?: MessagingJobOrigin): Promise<CompactProcessOutcome>;
+}
+
+const COMPACTION_REFUSED: Partial<Record<number, string>> = { 400: 'noSession', 409: 'busy', 422: 'unsupported' };
 
 export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
     private readonly channel: Pick<InternalChannelClient, 'call'>;
@@ -84,13 +49,13 @@ export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
         await this.call('restore', {});
     }
 
-    async track(job: Parameters<JobNoticeCalls['track']>[0]): Promise<void> {
+    async track(job: TrackedJob): Promise<void> {
         // The job may have ended already, which only the stored queue shows.
         await this.deps.queueStored?.();
         await this.call('track', job);
     }
 
-    queueResult(job: Parameters<JobNoticeCalls['queueResult']>[0]): Promise<void> { return this.call('queue-result', job); }
+    queueResult(job: JobResult): Promise<void> { return this.call('queue-result', job); }
     reconcile(): Promise<void> { return this.call('reconcile', {}); }
 
     async owns(request: QuestionRelayLocation): Promise<boolean> { return await this.locateOrigin(request) !== undefined; }
@@ -99,12 +64,6 @@ export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
         const found = await this.call<string | null>('origin', { processId, requestId, origin });
         return found === null ? undefined : JSON.parse(found) as MessagingJobOrigin;
     }
-
-    /** How `coc-server` reads the user's own Teams commands. */
-    ownCommandsStatus(): Promise<TeamsIc3ConnectivityStatus> { return this.call('own-commands-status', {}); }
-
-    /** How `coc-server` follows the user's Robot reactions. */
-    reactionsStatus(): Promise<unknown> { return this.call('reactions-status', {}); }
 
     /** The questions stay open in the dashboard whatever happens here, so a failure is only logged. */
     async relay({ processId, requestId, origin, questions, control }: AskUserQuestionRelayRequest): Promise<boolean> {
@@ -128,70 +87,30 @@ export class FrontMessaging implements AskUserQuestionRelay, JobNoticeCalls {
         return asked;
     }
 
-    front(deps: FrontMessagingDeps): FrontRegistration {
+    front({ answerQuestions, compact }: FrontMessagingActs): FrontRegistration {
         /** Every body is `{ input }`, JSON text. */
         const query = <T>(answer: (input: T) => unknown) => async ({ input }: Record<string, unknown>) =>
             typeof input === 'string' ? await answer(JSON.parse(input) as T) ?? null : undefined;
         return {
             queries: {
-                /** Queue what somebody asked for in a chat app: `admitted`, or `refused` when it surely is not queued. An error leaves that open. */
-                'messaging-request': query((request: AdmitRequest) => this.admit(deps, request)),
-                'messaging-controls-chats': query(() => deps.controlsChats()),
-                'messaging-project-chat': query(({ workspaceId }: { workspaceId: string }) => deps.projectOrchestrator(workspaceId)),
                 'messaging-answers': query(({ processId, batchId, answers }: { processId: string; batchId: string; answers: AskUserAnswerInput[] }) =>
-                    deps.answerQuestions(processId, batchId, answers)),
-                'teams-own-command': query(async ({ workspaceId, id, prompt, conversationId }: TeamsOwnCommand) => {
-                    await deps.launchTeamsOwnCommand(workspaceId, id, prompt, new AbortController().signal, conversationId);
-                    // `coc-server` looks for the task in its own copy of the queue.
-                    await this.deps.queueStored?.();
-                }),
-                'teams-reaction-dispatcher': query(() => deps.teamsReactionDispatcher()),
-                /** Its chat, or `refused` when it surely is not queued. An error leaves that open. */
-                'teams-reaction': query(async ({ requestId, messageContext }: { requestId: string; messageContext: string }) => {
-                    try {
-                        const job = await deps.launchTeamsReaction(requestId, messageContext, new AbortController().signal);
-                        await this.deps.queueStored?.();
-                        return job;
-                    } catch (error) {
-                        if (error instanceof TeamsReactionLaunchError && error.outcome === 'not-admitted') {return { refused: error.message };}
-                        throw error;
-                    }
-                }),
+                    answerQuestions(processId, batchId, answers)),
                 'messaging-held-answer': query((answer: { held: string; questionId: string; outcome: HeldOutcome }) => this.settle(answer)),
+                'messaging-compact': async ({ chatId, instructions, origin }) => {
+                    const process = await this.deps.store.getProcess(chatId as string);
+                    if (!process) {return undefined;}
+                    try {
+                        const done = await compact(process, (instructions as string) || undefined, (origin as MessagingJobOrigin | null) ?? undefined);
+                        if (done.taskId) {return { outcome: done.result.state === 'running' ? 'running' : 'queued' };}
+                        return { outcome: 'done', tokensBefore: done.tokensBefore, tokensAfter: done.tokensAfter };
+                    } catch (error) {
+                        const outcome = error instanceof APIError ? COMPACTION_REFUSED[error.statusCode] : undefined;
+                        if (!outcome) {throw error;}
+                        return { outcome };
+                    }
+                },
             },
         };
-    }
-
-    private async admit(
-        deps: FrontMessagingDeps, { source, taskId, workspaceId, processId, followUp, text, mode, images }: AdmitRequest,
-    ): Promise<{ outcome: 'admitted' } | { outcome: 'refused'; error: string }> {
-        const send = deps.enqueue[source];
-        if (!send) {throw new Error(`Requests from ${source} are not queued here`);}
-        const controlled = deps.controlsChats();
-        const enqueue = async (admissionHeld = false) => {
-            const botControl = !followUp && controlled ? createBotControlMetadata(source) : undefined;
-            try {
-                await send({ workspaceId, text, mode: mode ?? undefined, processId, taskId, botControl, images }, admissionHeld);
-            } catch (error) {
-                // What observes the queue runs after the request is in it.
-                if (!deps.getTask(taskId)) {throw error;}
-                console.error('[messaging] Request admitted but queue notification failed');
-            }
-        };
-        try {
-            // A chat whose first task still waits is not saved yet.
-            if (followUp && controlled && await this.deps.store.getProcess(processId, workspaceId)) {
-                await admitBotControlledFollowUp(this.deps.store, workspaceId, processId, source, enqueue);
-            } else {
-                await enqueue();
-            }
-        } catch (error) {
-            console.error('[messaging] Could not queue a request:', error);
-            return { outcome: 'refused', error: error instanceof Error ? error.message : String(error) };
-        }
-        // `coc-server` looks for the task in its own copy of the queue.
-        await this.deps.queueStored?.();
-        return { outcome: 'admitted' };
     }
 
     /** An answer given in a chat app; false if the question was settled here first. */

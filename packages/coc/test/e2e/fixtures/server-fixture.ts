@@ -129,17 +129,22 @@ function tellingStore(url: string, store: SqliteProcessStore): SqliteProcessStor
     return store;
 }
 
+/** Where coc-server finds the chat apps' stand-ins. */
+function mockAddresses({ slackApiUrl, telegramMockAddress }: Pick<ServerFixture, 'slackApiUrl' | 'telegramMockAddress'>): Record<string, string> {
+    return {
+        ...slackApiUrl && { COC_TEST_SLACK_API: slackApiUrl },
+        ...telegramMockAddress && { COC_TEST_TELEGRAM: telegramMockAddress },
+    };
+}
+
 /** The fixture's server for COC_E2E_WITHOUT_NODE: the tests seed its database file from here. */
 async function useServerWithoutNode(
     tmpDir: string,
-    mocks: Pick<ServerFixture, 'slackApiUrl' | 'telegramMockAddress'>,
+    mocks: Record<string, string>,
     use: (context: ServerContext) => Promise<void>,
 ): Promise<void> {
     const mockAI = createE2EMockSDKService();
-    const running = await startServerWithoutNode(tmpDir, mockAI, {
-        ...mocks.slackApiUrl && { COC_TEST_SLACK_API: mocks.slackApiUrl },
-        ...mocks.telegramMockAddress && { COC_TEST_TELEGRAM: mocks.telegramMockAddress },
-    });
+    const running = await startServerWithoutNode(tmpDir, mockAI, mocks);
     const store = tellingStore(running.url, new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') }));
     let closed: Promise<void> | undefined;
     const server = { url: running.url, store, close: () => closed ??= running.close() } as unknown as ExecutionServer;
@@ -177,13 +182,14 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             }),
         );
 
+        const mocks = mockAddresses({ slackApiUrl, telegramMockAddress });
         if (WITHOUT_NODE) {
             fs.writeFileSync(path.join(tmpDir, 'config.yaml'), E2E_SERVER_CONFIG_YAML);
-            await useServerWithoutNode(tmpDir, { slackApiUrl, telegramMockAddress }, use);
+            await useServerWithoutNode(tmpDir, mocks, use);
             return;
         }
 
-        const front = await startE2EFront(tmpDir);
+        const front = await startE2EFront(tmpDir, mocks);
         const store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         const mockAI = createE2EMockSDKService();
 
@@ -207,8 +213,6 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             dataDir: tmpDir,
             aiService: mockAI.service,
             configPath,
-            slackApiUrl,
-            telegramMockAddress,
         });
 
         Object.defineProperty(server, 'url', { value: front.url });

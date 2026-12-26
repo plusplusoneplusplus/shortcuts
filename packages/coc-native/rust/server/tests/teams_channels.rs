@@ -79,6 +79,7 @@ impl TokenSource for Tokens {
 struct Setup {
     script: Value,
     graph: Arc<Graph>,
+    chats: TeamsChats,
     front: Front,
     dir: tempfile::TempDir,
 }
@@ -97,9 +98,9 @@ impl Setup {
             graph: Arc::new(Tokens),
         };
         let chats = TeamsChats::new(Some(network), Pace::default());
-        let front = Front::with_teams(&chats).await;
-        let setup = Setup { script, graph, front, dir: tempfile::tempdir().unwrap() };
-        setup.enable(true).await;
+        let front = Front::with_teams(&chats, Default::default()).await;
+        let setup = Setup { script, graph, chats, front, dir: tempfile::tempdir().unwrap() };
+        setup.enable(true);
         setup
     }
 
@@ -111,13 +112,8 @@ impl Setup {
         setup
     }
 
-    async fn enable(&self, enabled: bool) {
-        let dir = self.dir.path().to_str().unwrap();
-        let body = json!({ "dataDir": dir, "region": null, "enabled": enabled });
-        assert_eq!(
-            self.front.store("teams_chats/configure", body).await,
-            json!({ "result": null })
-        );
+    fn enable(&self, enabled: bool) {
+        self.chats.configure(self.dir.path(), None, enabled).unwrap();
     }
 
     fn set_tenant(&self) {
@@ -125,7 +121,7 @@ impl Setup {
         std::fs::write(self.dir.path().join("teams-messaging.json"), config.to_string()).unwrap();
     }
 
-    /// What Node saves when the user signs in, or removes when they sign out.
+    /// What is saved when the user signs in, or removes when they sign out.
     fn sign_in(&self, user: Option<&str>) {
         let tenant = self.script["tenant"].as_str().unwrap();
         let folder =
@@ -143,23 +139,15 @@ impl Setup {
     async fn rpc(&self, method: &str, request: Value) -> Value {
         self.front.rpc(&format!("MessagingService/{method}"), request).await
     }
-
-    async fn call_from_node(&self, method: &str, request: &Value) -> Value {
-        let body = json!({ "method": method, "request": request.to_string() });
-        let got = self.front.store("teams_chats/call", body).await["result"].take();
-        got.as_str().map(|text| serde_json::from_str(text).unwrap()).unwrap_or(got)
-    }
 }
 
-/// Node's answers are checked and recorded by coc's
-/// `test/server/teams-channels-parity.test.ts`. Each request goes to the
-/// public port or to Node's channel.
+/// `fixtures/teams-channels.json` has requests and their answers.
 #[tokio::test(flavor = "multi_thread")]
-async fn answers_about_channels_as_node_does() {
+async fn answers_about_channels() {
     let setup = Setup::new().await;
     for (index, step) in setup.script["steps"].as_array().unwrap().iter().enumerate() {
         if let Some(enabled) = step["enabled"].as_bool() {
-            setup.enable(enabled).await;
+            setup.enable(enabled);
         }
         if step["tenant"] == true {
             setup.set_tenant();
@@ -169,10 +157,7 @@ async fn answers_about_channels_as_node_does() {
         }
         setup.graph.add(&step["graph"]);
         let method = step["call"].as_str().unwrap();
-        let answer = match index % 2 {
-            0 => setup.rpc(method, step["request"].clone()).await,
-            _ => setup.call_from_node(method, &step["request"]).await,
-        };
+        let answer = setup.rpc(method, step["request"].clone()).await;
         assert_eq!(answer, step["response"], "step {index} {step}");
     }
 }

@@ -1,8 +1,7 @@
 //! Teams channels, read and written through Microsoft Graph with the Teams
 //! messaging sign-in (Admin > Teams), not the chats' one. They have no live
-//! events. The TypeScript twins are coc's `messaging/teams-channels-runtime.ts`
-//! and coc-native's `src/teams/graph/graph-client.ts`. The tenant and the
-//! account are read from the files Node saves, for every request.
+//! events. The tenant and the account are read from the saved files, for every
+//! request.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -51,7 +50,7 @@ pub trait GraphTokens: Send + Sync {
     ) -> Result<String, AuthError>;
 }
 
-/// The sign-in that Node keeps with auth-sdk.
+/// The sign-in that auth-sdk keeps.
 pub struct StoredGraphTokens;
 
 #[async_trait]

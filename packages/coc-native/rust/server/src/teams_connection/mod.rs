@@ -1,20 +1,12 @@
-//! The Teams channel bridge (Admin > Teams) when this front owns the
-//! `teams_connection` store: its settings, `teams-messaging.json`, the one
-//! connection to the channel, and the attempts to connect in the chat
-//! database. The TypeScript twin is coc's
-//! `messaging/teams-messaging-manager.ts`. It must not be made for a store
-//! owned here; `FrontTeamsConnection` takes its place in Node.
+//! The Teams channel bridge (Admin > Teams): its settings,
+//! `teams-messaging.json`, the one connection to the channel, and the attempts
+//! to connect in the chat database.
 //!
-//! A poll hands each new message to the [`ChannelReader`], one after the other;
-//! a message that it can't take comes again with the next poll. That is
-//! [`crate::messaging`] when this front owns that store, and Node otherwise
-//! (`teams-channel-threads`, `teams-channel-known`, `teams-channel-message`),
-//! which sends, reacts and loads images through the operations below. Signing in is Node's too: only the account
-//! file and the stored credential are read here ([`crate::teams_sign_in`]).
+//! A poll hands each new message to the [`ChannelReader`], which is
+//! [`crate::messaging`], one after the other; a message that it can't take comes
+//! again with the next poll.
 //!
-//! Every answer, message and `teams-connection-status` event has the status,
-//! numbered, so Node's copy is never behind what it was just told. Each
-//! connection has a number that ends with it: a send for an ended one is
+//! Each connection has a number that ends with it: an image of an ended one is
 //! refused.
 //!
 //! Message text and tokens are never logged. Tests never reach Teams.
@@ -27,9 +19,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use auth::ErrorCode as AuthCode;
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
-use coc_base::store_owner::StoreId;
 use coc_connector::notification_scheduler::{Begin, Hints, Machine, Scan};
 use coc_native_core::messaging::incoming_images::Image;
 use coc_native_core::messaging::teams_state::ChannelIdentity;
@@ -45,8 +34,6 @@ use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
 use crate::incoming_images::{DownloadFailure, IncomingImage};
-use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::rpc::{self, Upstream};
 use crate::teams_answers::bindings::ChannelBindings;
 use crate::teams_answers::requests::RequestConnection;
 use crate::teams_answers::{SendFailure as NotDelivered, Target, TeamsChannel};
@@ -90,7 +77,7 @@ impl Default for Pace {
     }
 }
 
-/// Takes the messages of the channel in place of Node.
+/// Takes the messages of the channel.
 #[async_trait]
 pub trait ChannelReader: Send + Sync {
     /// What to read now, after noting the posts `found`.
@@ -122,8 +109,8 @@ struct MessageImage {
 impl IncomingImage for MessageImage {
     async fn download(&self, options: ImageDownloadOptions) -> Result<Image, DownloadFailure> {
         let url = self.url.as_deref().ok_or(DownloadFailure::Unsupported)?;
-        let of = json!({ "connection": self.connection });
-        let (mime_type, bytes) = self.bridge.load_image(&of, url, options.max_bytes).await?;
+        let image = self.bridge.load_image(self.connection, url, options.max_bytes);
+        let (mime_type, bytes) = image.await?;
         Ok(Image { mime_type, bytes })
     }
 }
@@ -137,16 +124,15 @@ struct Shared {
     history: History,
     chats: ChatDatabase,
     bindings: OnceLock<Arc<ChannelBindings>>,
-    node: OnceLock<Upstream>,
-    /// Who takes the messages; Node without one.
+    /// Who takes the messages.
     reader: OnceLock<Arc<dyn ChannelReader>>,
     state: Mutex<State>,
-    /// The latest status, for Node.
-    status: watch::Sender<Value>,
+    waiting: Mutex<Option<Waiting>>,
+    /// Told of each change of the settings or the status.
+    changed: watch::Sender<()>,
 }
 
 struct State {
-    /// Resolved, as Node names it.
     data_dir: Option<PathBuf>,
     settings: Settings,
     invalid_backend: bool,
@@ -161,7 +147,6 @@ struct State {
     attempt: Option<String>,
     observe: bool,
     notifications: (&'static str, Option<&'static str>),
-    revision: u64,
 }
 
 /// The latest sign-in in a browser. It ends with the connection.
@@ -185,32 +170,34 @@ struct Live {
 }
 
 /// Why an operation failed.
+#[derive(Debug, PartialEq)]
 pub enum Refused {
     /// The request itself is wrong.
     Invalid(String),
     Failed(String),
-    /// There is no connection to send it with.
-    NotSent,
-    Send(SendFailure),
 }
 
 impl Refused {
     pub fn message(self) -> String {
         match self {
             Self::Invalid(message) | Self::Failed(message) => message,
-            Self::NotSent => "Teams channel is unavailable".into(),
-            Self::Send(failure) => failure.message,
         }
     }
 }
 
-impl From<SendFailure> for Refused {
-    fn from(failure: SendFailure) -> Self {
-        Self::Send(failure)
-    }
+/// The sign-in that waits for the user.
+pub(crate) struct Waiting {
+    /// Its id in the list of sign-ins.
+    pub id: String,
+    /// The connection's own, once it has begun.
+    pub of: Option<String>,
 }
 
-type Done = Result<Value, Refused>;
+/// A sign-in that began, and the page to open for it.
+pub struct SignInPage {
+    pub id: String,
+    pub address: String,
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -228,7 +215,6 @@ impl TeamsConnection {
             history: History::new(chats.clone()),
             chats,
             bindings: OnceLock::new(),
-            node: OnceLock::new(),
             reader: OnceLock::new(),
             state: Mutex::new(State {
                 data_dir: None,
@@ -243,85 +229,14 @@ impl TeamsConnection {
                 attempt: None,
                 observe: false,
                 notifications: ("disabled", None),
-                revision: 0,
             }),
-            status: watch::Sender::new(Value::Null),
+            waiting: Mutex::default(),
+            changed: watch::Sender::new(()),
         }))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
         lock(&self.0.state)
-    }
-
-    /// Serve what Node calls on the internal channel. Each answer is
-    /// `{ status, value }` or `{ status, error }`.
-    pub fn register(&self, registry: &mut Registry) {
-        macro_rules! serve {
-            ($($name:literal => $method:ident),+ $(,)?) => {$({
-                let connection = self.clone();
-                registry.register(StoreId::TeamsConnection.as_str(), $name, move |body| {
-                    let connection = connection.clone();
-                    async move {
-                        if $name != "configure" && connection.state().data_dir.is_none() {
-                            let message = "the teams_connection store is not open";
-                            return Err(ChannelError::new(ErrorCode::InvalidArgument, message));
-                        }
-                        let done = connection.$method(body).await;
-                        Ok(connection.answer(done))
-                    }
-                });
-            })+};
-        }
-        serve! {
-            "configure" => configure,
-            "status" => read_status,
-            "update" => update,
-            "adopt-region" => adopt_region,
-            "connect" => connect,
-            "disconnect" => disconnect,
-            "send" => send,
-            "react" => react,
-            "image" => image,
-            "event" => event,
-            "attempts" => attempts,
-            "sign-in" => begin_sign_in,
-            "sign-in-done" => sign_in_done,
-            "cancel-sign-in" => cancel_sign_in,
-        }
-    }
-
-    /// Tells Node each status, for as long as this process runs. One that
-    /// Node misses is followed by the latest.
-    pub async fn relay(self, node: Upstream) {
-        let mut status = self.0.status.subscribe();
-        let _ = self.0.node.set(node.clone());
-        while status.changed().await.is_ok() {
-            let latest = status.borrow_and_update().to_string();
-            if !rpc::send_event(&node, "teams-connection-status", &json!({ "status": latest }))
-                .await
-            {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                status.mark_changed();
-            }
-        }
-    }
-
-    fn answer(&self, done: Done) -> Value {
-        let status = self.status(&self.state());
-        let error = match done {
-            Ok(value) => return json!({ "status": status, "value": value }),
-            Err(Refused::Invalid(message)) => json!({ "kind": "invalid", "message": message }),
-            Err(Refused::Failed(message)) => json!({ "kind": "failed", "message": message }),
-            Err(Refused::NotSent) => {
-                json!({ "kind": "not-sent", "message": "Teams channel is unavailable" })
-            }
-            Err(Refused::Send(failure)) => {
-                let mut error = json!(failure);
-                error["kind"] = "send".into();
-                error
-            }
-        };
-        json!({ "status": status, "error": error })
     }
 
     // The status.
@@ -331,9 +246,34 @@ impl TeamsConnection {
         Some(TeamsSignIn::messaging(data_dir, tenant, state.settings.client_id.as_deref()))
     }
 
+    /// False while another one waits.
+    pub(crate) fn wait_for(&self, sign_in: Waiting) -> bool {
+        let mut waiting = lock(&self.0.waiting);
+        let free = waiting.is_none();
+        if free {
+            *waiting = Some(sign_in);
+        }
+        free
+    }
+
+    pub(crate) fn waits_for(&self, of: &str) {
+        if let Some(waiting) = &mut *lock(&self.0.waiting) {
+            waiting.of = Some(of.to_owned());
+        }
+    }
+
+    pub(crate) fn is_waiting(&self, id: &str) -> bool {
+        lock(&self.0.waiting).as_ref().is_some_and(|waiting| waiting.id == id)
+    }
+
+    /// Ends the wait; `None` when it was cancelled before.
+    pub(crate) fn waited(&self, id: &str) -> Option<Waiting> {
+        lock(&self.0.waiting).take_if(|waiting| waiting.id == id)
+    }
+
     /// Starts a sign-in in place of the one before it, and answers the page to
     /// open. [`Self::sign_in_done`] waits for its end.
-    pub(crate) async fn begin_sign_in(&self, _: Value) -> Done {
+    pub async fn begin_sign_in(&self) -> Result<SignInPage, Refused> {
         let failed = |error: auth::AuthError| Refused::Failed(error.to_string());
         let id = uuid::Uuid::new_v4().to_string();
         let (tell, ended) = watch::channel(None);
@@ -360,17 +300,17 @@ impl TeamsConnection {
         let bridge = self.clone();
         tokio::spawn(async move {
             let done = begun.finish(&stop).await;
-            bridge.publish(&mut bridge.state());
+            bridge.publish();
             tell.send_replace(Some(done.map(drop).map_err(|error| error.code)));
         });
-        Ok(json!({ "id": id, "authorizationUrl": address }))
+        Ok(SignInPage { id, address })
     }
 
     /// Answers once the sign-in `id` ended, with auth-sdk's code if it failed.
-    pub(crate) async fn sign_in_done(&self, body: Value) -> Done {
+    pub async fn sign_in_done(&self, id: &str) -> Option<String> {
         let ended = {
             let state = self.state();
-            let latest = state.signing_in.as_ref().filter(|latest| body["id"] == *latest.id);
+            let latest = state.signing_in.as_ref().filter(|latest| latest.id == id);
             latest.map(|latest| latest.ended.clone())
         };
         let code = match ended {
@@ -380,15 +320,14 @@ impl TeamsConnection {
             },
             None => Some(AuthCode::Cancelled),
         };
-        Ok(json!({ "code": code.map(|code| format!("{code:?}")) }))
+        code.map(|code| format!("{code:?}"))
     }
 
-    pub(crate) async fn cancel_sign_in(&self, body: Value) -> Done {
+    pub fn cancel_sign_in(&self, id: &str) {
         let state = self.state();
-        if let Some(latest) = state.signing_in.as_ref().filter(|latest| body["id"] == *latest.id) {
+        if let Some(latest) = state.signing_in.as_ref().filter(|latest| latest.id == id) {
             latest.stop.cancel();
         }
-        Ok(Value::Null)
     }
 
     /// Whether the user is signed in, as far as can be said without a request.
@@ -403,53 +342,40 @@ impl TeamsConnection {
         })
     }
 
-    /// Numbered by `revision`; `connection` and the account are for Node, the
-    /// rest is what Admin shows.
-    fn status(&self, state: &State) -> Value {
+    /// The status as Admin shows it.
+    pub fn shown(&self) -> Value {
+        let state = &*self.state();
         let settings = &state.settings;
         let connected = state.live.as_ref().filter(|_| state.status == "connected");
-        let account = connected.map(|live| &live.graph.account);
-        let (notifications, failure) = state.notifications;
         json!({
-            "revision": state.revision,
-            "connection": state.connection,
-            "accountId": account.map(|account| &account.id),
-            "accountKey": account.map(account_key),
-            "shown": {
-                "connectionId": connected.map(|live| &live.id),
-                "channelReadBackend": "graph",
-                "outboundBackend": "graph",
-                "enableTrouter": settings.enable_trouter,
-                "notificationStatus": notifications_json((notifications, failure)),
-                "ic3Region": settings.ic3_region,
-                "enabled": settings.enabled,
-                "status": state.status,
-                "error": state.error,
-                "teamName": settings.team_name,
-                "channelName": settings.channel_name,
-                "teamId": settings.team_id,
-                "channelId": settings.channel_id,
-                "botName": settings.bot_name,
-                "tenantId": settings.tenant_id,
-                "clientId": settings.client_id,
-                "authStatus": self.auth_status(state),
-            },
+            "connectionId": connected.map(|live| &live.id),
+            "channelReadBackend": "graph",
+            "outboundBackend": "graph",
+            "enableTrouter": settings.enable_trouter,
+            "notificationStatus": notifications_json(state.notifications),
+            "ic3Region": settings.ic3_region,
+            "enabled": settings.enabled,
+            "status": state.status,
+            "error": state.error,
+            "teamName": settings.team_name,
+            "channelName": settings.channel_name,
+            "teamId": settings.team_id,
+            "channelId": settings.channel_id,
+            "botName": settings.bot_name,
+            "tenantId": settings.tenant_id,
+            "clientId": settings.client_id,
+            "authStatus": self.auth_status(state),
         })
     }
 
-    /// The status as Admin shows it.
-    pub fn shown(&self) -> Value {
-        self.status(&self.state())["shown"].take()
-    }
-
     /// Told after each change of the settings or the status.
-    pub(crate) fn changes(&self) -> watch::Receiver<Value> {
-        self.0.status.subscribe()
+    pub(crate) fn changes(&self) -> watch::Receiver<()> {
+        self.0.changed.subscribe()
     }
 
     /// The region of the user's chats, by its setting.
-    pub(crate) fn ic3_region(&self) -> Option<String> {
-        self.state().settings.ic3_region.map(str::to_owned)
+    pub fn region(&self) -> Option<&'static str> {
+        self.state().settings.ic3_region
     }
 
     pub(crate) fn network(&self) -> Option<&Network> {
@@ -472,16 +398,13 @@ impl TeamsConnection {
         Ok(self.0.bindings.get_or_init(make).clone())
     }
 
-    /// From now on `reader` takes the messages and Node hears of none. The
-    /// first caller counts.
+    /// From now on `reader` takes the messages. The first caller counts.
     pub fn read_by(&self, reader: Arc<dyn ChannelReader>) {
         let _ = self.0.reader.set(reader);
     }
 
-    /// Node is told of every change made since the last call.
-    fn publish(&self, state: &mut State) {
-        state.revision += 1;
-        self.0.status.send_replace(self.status(state));
+    fn publish(&self) {
+        self.0.changed.send_replace(());
     }
 
     // Settings.
@@ -494,40 +417,26 @@ impl TeamsConnection {
         state.settings.save(&Self::file(state)).map_err(Refused::Failed)
     }
 
-    /// Names the data directory. Node says it once when it starts; a
-    /// connection made for the one before it ends.
-    pub(crate) async fn configure(&self, body: Value) -> Done {
-        let data_dir = body["dataDir"].as_str().filter(|dir| !dir.is_empty());
-        let data_dir = data_dir.ok_or_else(|| Refused::Invalid("dataDir is required".into()))?;
+    /// Reads the settings in `data_dir`. Connects to nothing.
+    pub fn configure(&self, data_dir: &str, hostname: &str) {
         let mut state = self.state();
         self.end(&mut state, "disconnected", None);
         state.data_dir = Some(PathBuf::from(resolve_path(data_dir.as_ref())));
-        let hostname = body["hostname"].as_str().unwrap_or_default();
         let read = Settings::read(&Self::file(&state), hostname);
         state.status = if read.unreadable { "error" } else { "disconnected" };
         state.settings = read.settings;
         state.invalid_backend = read.invalid_backend;
         state.error = read.error;
         state.notifications = (idle_notifications(&state.settings), None);
-        self.publish(&mut state);
-        Ok(Value::Null)
-    }
-
-    /// The answer has the status, with the sign-in as it is now.
-    async fn read_status(&self, _: Value) -> Done {
-        Ok(Value::Null)
+        self.publish();
     }
 
     /// Saves the settings in `patch`, for Admin.
     pub async fn change(&self, patch: Value) -> Result<(), Refused> {
-        if self.state().data_dir.is_none() {
+        let mut state = self.state();
+        if state.data_dir.is_none() {
             return Err(Refused::Failed("the Teams settings are not read yet".into()));
         }
-        self.update(patch).await.map(drop)
-    }
-
-    async fn update(&self, patch: Value) -> Done {
-        let mut state = self.state();
         let change = state.settings.check(&patch, state.invalid_backend);
         let change = change.map_err(Refused::Invalid)?;
         if change.disconnects {
@@ -540,22 +449,21 @@ impl TeamsConnection {
             state.notifications = (idle_notifications(&state.settings), None);
         }
         let saved = Self::save(&state);
-        self.publish(&mut state);
-        saved.map(|()| Value::Null)
+        self.publish();
+        saved
     }
 
     /// Saves a region found by asking Teams, only while none is set: one
     /// picked by hand always wins. The connection stays.
-    pub(crate) async fn adopt_region(&self, body: Value) -> Done {
+    pub(crate) fn adopt_region(&self, region: &'static str) -> Result<(), Refused> {
         let mut state = self.state();
-        let region = settings::region(&body["region"]);
-        if state.settings.ic3_region.is_some() || region.is_none() {
-            return Ok(false.into());
+        if state.settings.ic3_region.is_some() {
+            return Ok(());
         }
-        state.settings.ic3_region = region;
+        state.settings.ic3_region = Some(region);
         let saved = Self::save(&state);
-        self.publish(&mut state);
-        saved.map(|()| true.into())
+        self.publish();
+        saved
     }
 
     // Connecting.
@@ -580,28 +488,11 @@ impl TeamsConnection {
     pub fn close(&self) {
         let mut state = self.state();
         self.end(&mut state, "disconnected", None);
-        self.publish(&mut state);
+        self.publish();
     }
 
-    async fn disconnect(&self, body: Value) -> Done {
-        let mut state = self.state();
-        let error = body["error"].as_str();
-        // Node's own part of connecting failed.
-        self.end(
-            &mut state,
-            if error.is_some() { "failed" } else { "disconnected" },
-            error.map(|_| "polling"),
-        );
-        if let Some(error) = error {
-            state.status = "error";
-            state.error = Some(error.to_owned());
-        }
-        self.publish(&mut state);
-        Ok(Value::Null)
-    }
-
-    pub(crate) async fn connect(&self, body: Value) -> Done {
-        let observe = body["observe"] == true;
+    /// Connects anew; `observe` records the attempt.
+    pub async fn connect(&self, observe: bool) -> Result<(), Refused> {
         let attempt = if observe { self.0.history.start().await } else { None };
         let connection = {
             let mut state = self.state();
@@ -618,13 +509,13 @@ impl TeamsConnection {
                 if let Some(attempt) = &attempt {
                     self.0.history.finish(attempt, "failed", Some("configuration"));
                 }
-                self.publish(&mut state);
+                self.publish();
                 return Err(Refused::Failed(message.to_owned()));
             }
             self.end(&mut state, "superseded", None);
             (state.attempt, state.observe) = (attempt, observe);
             (state.status, state.error) = ("connecting", None);
-            self.publish(&mut state);
+            self.publish();
             state.connection
         };
         let mut category = "configuration";
@@ -634,12 +525,12 @@ impl TeamsConnection {
             _ = stop.cancelled() => Err(cancelled()),
             opened = self.open(connection, &mut category) => opened,
         };
-        let Err(failure) = opened else { return Ok(Value::Null) };
+        let Err(failure) = opened else { return Ok(()) };
         let mut state = self.state();
         if state.connection == connection {
             self.end(&mut state, "failed", Some(category));
             (state.status, state.error) = ("error", Some(failure.message.clone()));
-            self.publish(&mut state);
+            self.publish();
         }
         Err(Refused::Failed(failure.message))
     }
@@ -659,7 +550,7 @@ impl TeamsConnection {
         if let Some((attempt, stage)) = state.attempt.as_ref().zip(stage) {
             self.0.history.phase(attempt, stage);
         }
-        self.publish(&mut state);
+        self.publish();
         Ok(done)
     }
 
@@ -719,113 +610,24 @@ impl TeamsConnection {
         Ok(())
     }
 
-    // What Node does with the connection.
-
-    /// The connection a call from Node is for: the one its message came with,
-    /// else the current one.
-    fn current(&self, body: &Value) -> Result<(Arc<Live>, CancellationToken), Refused> {
-        let state = self.state();
-        let ended = body["connection"].as_u64().is_some_and(|of| of != state.connection);
-        let live = state.live.clone().filter(|_| !ended).ok_or(Refused::NotSent)?;
-        Ok((live, state.stop.clone()))
-    }
-
-    /// The attempt a call from Node belongs to, if it is recorded.
-    fn attempt(&self, body: &Value) -> Option<String> {
-        let state = self.state();
-        let ended = body["connection"].as_u64().is_some_and(|of| of != state.connection);
-        state.attempt.clone().filter(|_| !ended && body["observe"] == true)
-    }
-
-    /// Posts `html` to the channel, or as a reply in a thread.
-    async fn send(&self, body: Value) -> Done {
-        let html = body["html"].as_str().unwrap_or_default();
-        let reply_to = body["replyTo"].as_str().filter(|id| !id.is_empty());
-        let attempt = self.attempt(&body);
-        let sent = async {
-            let (live, stop) = self.current(&body)?;
-            live.active.notify_one();
-            let channel = (&*live.team, &*live.channel);
-            let id = tokio::select! {
-                biased;
-                _ = stop.cancelled() => {
-                    let message = "Graph operation cancelled or timed out";
-                    Err(SendFailure::new(message, "unavailable", "unknown"))
-                }
-                sent = live.graph.send(channel, html, reply_to) => sent,
-            }?;
-            lock(&live.sent).insert(id.clone());
-            Ok(json!({ "messageId": id, "teamId": live.team, "channelId": live.channel }))
-        }
-        .await;
-        if let Some(attempt) =
-            attempt.filter(|attempt| self.state().attempt.as_ref() == Some(attempt))
-        {
-            self.0.history.send(&attempt, sent.is_ok());
-        }
-        sent
-    }
-
     /// Whether the connection is up and its settings on.
     fn channel(state: &State) -> Option<Target> {
         let live = state.live.as_ref().filter(|_| state.settings.enabled)?;
         Some(Target { team: live.team.clone(), channel: live.channel.clone() })
     }
 
-    /// Likes a message of the channel, as the account the Azure CLI has. It
-    /// must be the connection's.
-    async fn react(&self, body: Value) -> Done {
-        let (live, stop) = self.current(&body)?;
-        let text = |name: &str| body[name].as_str().unwrap_or_default().to_owned();
-        if text("channelId") != live.channel {
-            return Err(Refused::NotSent);
-        }
-        let failed = |message: &str, code: &str, outcome: &str| {
-            SendFailure::new(&format!("Teams channel Like reaction {message}"), code, outcome)
-        };
-        let region_name = self.state().settings.ic3_region;
-        let (Some(region_name), Some(network)) = (region_name, &self.0.network) else {
-            let message = "needs an IC3 region; set it in Admin > Teams";
-            return Err(failed(message, "configuration", "not-attempted").into());
-        };
-        let chats = ChatClient::for_account(region(region_name), network, &live.graph.account);
-        let like = chats.write(REQUEST_TIMEOUT, true, |writer| async move {
-            let chat = ChatId::new(text("channelId"))?;
-            let message = MessageId::new(text("messageId"))?;
-            let like = ReactionKey::new("like".to_owned())?;
-            writer.chats.set_reaction(&chat, &message, &like, &writer.credential, &writer.ctx).await
-        });
-        let liked = tokio::select! {
-            biased;
-            _ = stop.cancelled() => {
-                return Err(failed("cancelled", "unavailable", "unknown").into());
-            }
-            liked = like => liked,
-        };
-        liked.map(|_| Value::Null).map_err(|failure| {
-            let outcome = if failure.maybe_delivered { "unknown" } else { "not-attempted" };
-            let code = if failure.is_sign_in() { "authentication" } else { "network" };
-            failed(&format!("failed: {}", failure.message), code, outcome).into()
-        })
-    }
-
     /// An image of a message, by the address that came with it.
-    async fn image(&self, body: Value) -> Done {
-        let max_bytes = body["maxBytes"].as_u64().map_or(MAX_IMAGE, |max| max as usize);
-        let url = body["url"].as_str().unwrap_or_default();
-        Ok(match self.load_image(&body, url, max_bytes).await {
-            Ok((kind, bytes)) => json!({ "mimeType": kind, "data": STANDARD.encode(bytes) }),
-            Err(failure) => json!({ "code": failure.code() }),
-        })
-    }
-
     async fn load_image(
         &self,
-        of: &Value,
+        connection: u64,
         url: &str,
         max_bytes: usize,
     ) -> Result<(String, Vec<u8>), DownloadFailure> {
-        let (live, stop) = self.current(of).map_err(|_| DownloadFailure::Cancelled)?;
+        let (live, stop) = {
+            let state = self.state();
+            let live = state.live.clone().filter(|_| state.connection == connection);
+            (live.ok_or(DownloadFailure::Cancelled)?, state.stop.clone())
+        };
         tokio::select! {
             biased;
             _ = stop.cancelled() => Err(DownloadFailure::Cancelled),
@@ -833,23 +635,9 @@ impl TeamsConnection {
         }
     }
 
-    /// Records what Node's handler did with a message.
-    async fn event(&self, body: Value) -> Done {
-        if let Some((attempt, event)) = self.attempt(&body).zip(body["type"].as_str()) {
-            self.0.history.event(&attempt, event, body["reason"].as_str());
-        }
-        Ok(Value::Null)
-    }
-
     /// The attempts, newest first; `None` when they can't be read.
     pub async fn attempt_history(&self) -> Option<Value> {
         serde_json::from_str(&self.0.history.list().await?).ok()
-    }
-
-    async fn attempts(&self, _: Value) -> Done {
-        self.attempt_history()
-            .await
-            .ok_or_else(|| Refused::Failed("Teams connection history is unavailable".into()))
     }
 
     // The live notifications.
@@ -858,21 +646,15 @@ impl TeamsConnection {
         let mut state = self.state();
         if state.connection == connection && state.notifications != now {
             state.notifications = now;
-            self.publish(&mut state);
+            self.publish();
         }
-    }
-
-    async fn query(&self, name: &str, body: &Value) -> Result<Value, Failure> {
-        let node = self.0.node.get().ok_or("The Node server is not up yet")?;
-        let answer = rpc::query_and_wait(node, name, body).await;
-        answer.map_err(|_| "The Node server did not take the channel's messages".into())
     }
 }
 
 /// Names an account without saying which.
 fn account_key(account: &auth::Account) -> String {
     let (tenant, id) = (account.tenant.to_lowercase(), account.id.to_lowercase());
-    // Node hashes this very text.
+    // Saved bindings have the hash of this very text.
     let identity = format!(r#"{{"tenantId":"{tenant}","objectId":"{id}"}}"#);
     format!("{:x}", Sha256::digest(identity))
 }
@@ -960,16 +742,10 @@ struct Work {
     connection: u64,
 }
 
-impl reader::Node for Work {
+impl reader::Source for Work {
     async fn threads(&self, found: &[Message]) -> Result<Threads, Failure> {
-        if let Some(reader) = self.bridge.0.reader.get() {
-            let threads = reader.threads(&self.channel(), found).await;
-            return threads.map_err(|error| Failure::from(&*error));
-        }
-        let body =
-            json!({ "teamId": self.live.team, "channelId": self.live.channel, "found": found });
-        let answer = self.bridge.query("teams-channel-threads", &body).await?;
-        serde_json::from_value(answer).map_err(|_| "Node's threads can't be read".into())
+        let threads = self.reader()?.threads(&self.channel(), found).await;
+        threads.map_err(|error| Failure::from(&*error))
     }
 }
 
@@ -983,6 +759,11 @@ struct Polls {
 }
 
 impl Work {
+    fn reader(&self) -> Result<Arc<dyn ChannelReader>, Failure> {
+        let reader = self.bridge.0.reader.get().cloned();
+        reader.ok_or_else(|| "nothing takes the channel's messages".into())
+    }
+
     fn channel(&self) -> Target {
         Target { team: self.live.team.clone(), channel: self.live.channel.clone() }
     }
@@ -995,7 +776,7 @@ impl Work {
             retry_at: 0,
             failed: false,
         };
-        if let Ok(threads) = reader::Node::threads(&self, &[]).await {
+        if let Ok(threads) = reader::Source::threads(&self, &[]).await {
             polls.reader.set_replies(threads.read_replies);
         }
         if !trouter {
@@ -1131,13 +912,13 @@ impl Work {
         let success = error.is_none();
         if state.error != error && (polls.failed || !success) {
             state.error = error;
-            self.bridge.publish(&mut state);
+            self.bridge.publish();
         }
         polls.failed = !success;
         success
     }
 
-    /// Reads the channel and hands Node what is new; answers whether
+    /// Reads the channel and hands over what is new; answers whether
     /// anything was.
     async fn look(
         &self,
@@ -1145,12 +926,12 @@ impl Work {
         threads: &mut Threads,
         hints: &Hints,
     ) -> Result<bool, Failure> {
-        *threads = reader::Node::threads(self, &[]).await?;
+        *threads = reader::Source::threads(self, &[]).await?;
         reader.set_replies(threads.read_replies);
         let messages = reader.read(&self.live.graph, self, threads, hints).await?;
         let mut messages: Vec<Message> =
             messages.into_iter().filter(|message| !reader.is_seen(message)).collect();
-        let known = self.known(&messages, threads).await?;
+        let known = self.known(&messages, threads)?;
         let mut active = false;
         for (message, known) in messages.iter_mut().zip(known) {
             // A page can hold a message twice.
@@ -1188,8 +969,8 @@ impl Work {
         }
     }
 
-    /// What Node's records say about each message; only replies are in them.
-    async fn known(
+    /// What the records say about each message; only replies are in them.
+    fn known(
         &self,
         messages: &[Message],
         threads: &Threads,
@@ -1198,42 +979,22 @@ impl Work {
         if !threads.read_replies || !replies {
             return Ok(vec![None; messages.len()]);
         }
-        if let Some(reader) = self.bridge.0.reader.get() {
-            return Ok(reader.known(&self.channel(), messages));
-        }
-        let body = json!({ "teamId": self.live.team, "messages": messages });
-        let known = self.bridge.query("teams-channel-known", &body).await?;
-        let known = serde_json::from_value(known).ok();
-        known
-            .filter(|known: &Vec<Option<Known>>| known.len() == messages.len())
-            .ok_or_else(|| "Node's threads can't be read".into())
+        Ok(self.reader()?.known(&self.channel(), messages))
     }
 
     async fn hand_over(&self, message: &Message) -> Result<(), Failure> {
-        if let Some(reader) = self.bridge.0.reader.get().cloned() {
-            let image = |url: &Option<String>| -> Arc<dyn IncomingImage> {
-                let (bridge, connection) = (self.bridge.clone(), self.connection);
-                Arc::new(MessageImage { bridge, connection, url: url.clone() })
-            };
-            let images = message.images.iter().map(image).collect();
-            let new = NewMessage { message: message.clone(), images };
-            let channel = self.channel();
-            // This work ends with the connection; a message is handled to its
-            // end.
-            let handled = tokio::spawn(async move { reader.received(&channel, new).await });
-            let done = handled.await.unwrap_or_else(|error| Err(error.to_string()));
-            return done.map_err(|error| Failure::from(&*error));
-        }
-        let status = {
-            let state = self.bridge.state();
-            self.bridge.status(&state)
+        let reader = self.reader()?;
+        let image = |url: &Option<String>| -> Arc<dyn IncomingImage> {
+            let (bridge, connection) = (self.bridge.clone(), self.connection);
+            Arc::new(MessageImage { bridge, connection, url: url.clone() })
         };
-        let body = json!({ "status": status, "connection": self.connection, "message": message });
-        let taken = self.bridge.query("teams-channel-message", &body).await?;
-        match taken["error"].as_str() {
-            Some(error) => Err(error.into()),
-            None => Ok(()),
-        }
+        let images = message.images.iter().map(image).collect();
+        let new = NewMessage { message: message.clone(), images };
+        let channel = self.channel();
+        // This work ends with the connection; a message is handled to its end.
+        let handled = tokio::spawn(async move { reader.received(&channel, new).await });
+        let done = handled.await.unwrap_or_else(|error| Err(error.to_string()));
+        done.map_err(|error| Failure::from(&*error))
     }
 }
 
@@ -1254,14 +1015,33 @@ impl RequestConnection for TeamsConnection {
         live.is_some_and(|live| live.graph.account.id.eq_ignore_ascii_case(sender_id))
     }
 
+    /// Likes a message of the channel, as the account the Azure CLI has. It
+    /// must be the connection's.
     async fn react(&self, message_id: &str) -> Result<(), String> {
-        let body = {
+        let failed = |why: &str| format!("Teams channel Like reaction {why}");
+        let (live, stop, region_name) = {
             let state = self.state();
-            let live = state.live.as_ref().ok_or("Teams channel is unavailable")?;
-            let (channel, connection) = (&live.channel, state.connection);
-            json!({ "channelId": channel, "messageId": message_id, "connection": connection })
+            let live = state.live.clone().ok_or("Teams channel is unavailable")?;
+            (live, state.stop.clone(), state.settings.ic3_region)
         };
-        TeamsConnection::react(self, body).await.map(drop).map_err(Refused::message)
+        let (Some(region_name), Some(network)) = (region_name, &self.0.network) else {
+            return Err(failed("needs an IC3 region; set it in Admin > Teams"));
+        };
+        let chats = ChatClient::for_account(region(region_name), network, &live.graph.account);
+        let (channel, message_id) = (live.channel.clone(), message_id.to_owned());
+        let like = chats.write(REQUEST_TIMEOUT, true, |writer| async move {
+            let (chat, message) = (ChatId::new(channel)?, MessageId::new(message_id)?);
+            let like = ReactionKey::new("like".to_owned())?;
+            writer.chats.set_reaction(&chat, &message, &like, &writer.credential, &writer.ctx).await
+        });
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => Err(failed("cancelled")),
+            liked = like => match liked {
+                Ok(_) => Ok(()),
+                Err(failure) => Err(failed(&format!("failed: {}", failure.message))),
+            },
+        }
     }
 
     fn event(&self, kind: &'static str) {
@@ -1287,26 +1067,38 @@ impl TeamsChannel for TeamsConnection {
         html: &str,
         root: Option<&str>,
     ) -> Result<String, NotDelivered> {
-        let body = {
+        let (live, stop, attempt) = {
             let state = self.state();
             if Self::channel(&state).as_ref() != Some(target) {
                 return Err(NotDelivered::NotSent);
             }
-            let (connection, observe) = (state.connection, state.observe);
-            json!({ "connection": connection, "observe": observe, "html": html, "replyTo": root })
+            let live = state.live.clone().ok_or(NotDelivered::NotSent)?;
+            let attempt = state.attempt.clone().filter(|_| state.observe);
+            (live, state.stop.clone(), attempt)
         };
-        match TeamsConnection::send(self, body).await {
-            Ok(sent) => Ok(sent["messageId"].as_str().unwrap_or_default().to_owned()),
-            Err(Refused::Send(failure)) if failure.outcome == "unknown" => {
-                Err(NotDelivered::Unknown(failure.message))
+        live.active.notify_one();
+        let sent = tokio::select! {
+            biased;
+            _ = stop.cancelled() => {
+                let message = "Graph operation cancelled or timed out";
+                Err(SendFailure::new(message, "unavailable", "unknown"))
             }
-            Err(Refused::Send(SendFailure { message, retry_after_ms, .. })) => {
-                Err(NotDelivered::Refused { message, retry_after_ms })
-            }
-            Err(Refused::NotSent) => Err(NotDelivered::NotSent),
-            Err(Refused::Invalid(message) | Refused::Failed(message)) => {
-                Err(NotDelivered::Refused { message, retry_after_ms: None })
-            }
+            sent = live.graph.send((&*live.team, &*live.channel), html, root) => sent,
+        };
+        if let Ok(id) = &sent {
+            lock(&live.sent).insert(id.clone());
         }
+        if let Some(attempt) =
+            attempt.filter(|attempt| self.state().attempt.as_ref() == Some(attempt))
+        {
+            self.0.history.send(&attempt, sent.is_ok());
+        }
+        sent.map_err(|failure| match failure.outcome.as_str() {
+            "unknown" => NotDelivered::Unknown(failure.message),
+            _ => NotDelivered::Refused {
+                message: failure.message,
+                retry_after_ms: failure.retry_after_ms,
+            },
+        })
     }
 }

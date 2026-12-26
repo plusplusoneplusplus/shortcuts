@@ -1,7 +1,6 @@
 //! What the commands read, and the compaction they start.
 
 use std::path::PathBuf;
-use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::messaging::status::{Compaction, ProviderQuota, QuotaWindow};
@@ -13,7 +12,7 @@ use coc_native_core::store::process_ops::{
     get_all_processes_json, get_process_head_json, get_workspaces_json,
 };
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::remotes::RemoteFailure;
 use super::topics;
@@ -26,8 +25,6 @@ use crate::task_queues::{RepoQueue, TaskQueues};
 use crate::workspace_directory::{rule, Directory};
 
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
-/// Node asks every remote server, some of which may not answer.
-const REMOTE_LIMIT: Duration = Duration::from_secs(60);
 
 /// Why a chat was not compacted.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,16 +71,13 @@ pub trait Sources: Send + Sync {
     ) -> Result<Compaction, CompactFailure>;
 }
 
-/// This process's own. Node still compacts, since it lets one thing at a time
-/// happen to a chat, and reads the remote servers.
+/// This process's own. The agent's turns compact a chat.
 pub struct OwnSources {
     pub chats: ChatDatabase,
     pub queues: TaskQueues,
     pub catalog: AgentCatalog,
     pub node: Upstream,
-    /// The other servers, when this process keeps them and the channel to
-    /// them; Node lists them otherwise.
-    pub remotes: Option<Directory>,
+    pub remotes: Directory,
 }
 
 fn list(text: &str) -> Vec<Js> {
@@ -93,38 +87,7 @@ fn list(text: &str) -> Vec<Js> {
     }
 }
 
-#[derive(Deserialize)]
-struct Server {
-    id: String,
-    name: String,
-    kind: String,
-    online: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Repo {
-    server_id: String,
-    workspace_id: String,
-    name: String,
-    online: bool,
-}
-
-#[derive(Deserialize)]
-struct Remotes {
-    servers: Vec<Server>,
-    repos: Vec<Repo>,
-}
-
-/// What Node's `messaging-remote-chats` answers.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum RemoteChats {
-    Chats(Vec<Value>),
-    Offline,
-}
-
-/// What Node's `messaging-compact` answers.
+/// What `messaging-compact` answers.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", tag = "outcome")]
 enum Compacted {
@@ -140,7 +103,7 @@ enum Compacted {
     NoSession,
 }
 
-/// coc's `readRemotes`: the registered servers, and the repos they list.
+/// The registered servers, and the repos they list.
 async fn own_remotes(
     directory: &Directory,
 ) -> Result<(Vec<RemoteServer>, Vec<RemoteRepo>), String> {
@@ -164,14 +127,6 @@ async fn own_remotes(
             })
         });
     Ok((servers.collect(), repos.collect()))
-}
-
-impl OwnSources {
-    async fn ask<T: for<'a> Deserialize<'a>>(&self, name: &str, body: &Value) -> Result<T, String> {
-        let answer = rpc::query_within(&self.node, name, body, REMOTE_LIMIT).await;
-        let answer = answer.map_err(|error| error.to_string())?;
-        serde_json::from_value(answer).map_err(|error| error.to_string())
-    }
 }
 
 #[async_trait]
@@ -230,19 +185,7 @@ impl Sources for OwnSources {
     }
 
     async fn remotes(&self) -> Result<(Vec<RemoteServer>, Vec<RemoteRepo>), String> {
-        if let Some(directory) = &self.remotes {
-            return own_remotes(directory).await;
-        }
-        let Remotes { servers, repos } = self.ask("messaging-remotes", &json!({})).await?;
-        let server = |Server { id, name, kind, online }| RemoteServer { id, name, kind, online };
-        let repo = |repo: Repo| RemoteRepo {
-            server_id: repo.server_id,
-            workspace_id: repo.workspace_id,
-            name: repo.name,
-            online: repo.online,
-            ..RemoteRepo::default()
-        };
-        Ok((servers.into_iter().map(server).collect(), repos.into_iter().map(repo).collect()))
+        own_remotes(&self.remotes).await
     }
 
     async fn remote_topics(
@@ -250,22 +193,10 @@ impl Sources for OwnSources {
         server_id: &str,
         workspace_id: &str,
     ) -> Result<Vec<Topic>, RemoteFailure> {
-        let body = json!({
-            "serverId": server_id, "workspaceId": workspace_id, "limit": REMOTE_TOPIC_LIMIT,
-        });
-        if let Some(directory) = &self.remotes {
-            let latest = directory.latest_chats(server_id, workspace_id, REMOTE_TOPIC_LIMIT as i32);
-            return match latest.await.map_err(RemoteFailure::Failed)? {
-                Some(chats) => Ok(chats.iter().map(topics::topic).collect()),
-                None => Err(RemoteFailure::Offline),
-            };
-        }
-        let asked = self.ask("messaging-remote-chats", &body).await;
-        match asked.map_err(RemoteFailure::Failed)? {
-            RemoteChats::Chats(chats) => {
-                Ok(chats.iter().map(|chat| topics::topic(&Js::from_value(chat))).collect())
-            }
-            RemoteChats::Offline => Err(RemoteFailure::Offline),
+        let latest = self.remotes.latest_chats(server_id, workspace_id, REMOTE_TOPIC_LIMIT as i32);
+        match latest.await.map_err(RemoteFailure::Failed)? {
+            Some(chats) => Ok(chats.iter().map(topics::topic).collect()),
+            None => Err(RemoteFailure::Offline),
         }
     }
 

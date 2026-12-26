@@ -1,7 +1,6 @@
 //! `@coc` commands that the user writes in their own Teams chats, while the
 //! `teamsIc3OwnCommands` feature is on: each Teams chat gets one Ask chat in
-//! the workspace of `teamsRouting`, and the answers go back as the user. For
-//! `node` this is coc's `server/messaging/teams-ic3-own-commands-runtime.ts`.
+//! the workspace of `teamsRouting`, and the answers go back as the user.
 //!
 //! Teams' live notifications say which chat changed, and all chats are read
 //! once a minute as well. A command counts once, from the moment this started:
@@ -9,8 +8,7 @@
 //! a failure there is not tried again.
 //!
 //! Everything starts anew when the feature, the workspace or the region
-//! changes. The commands are queued here ([`crate::teams_launches`]) when this
-//! process has the chats' locks, and else by Node (`teams-own-command`).
+//! changes. The commands are queued here ([`crate::teams_launches`]).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -40,7 +38,6 @@ use tokio::time::{sleep_until, Instant};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::chat_messages::values::text;
-use crate::rpc;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::Code;
 use crate::task_queues::Ended;
@@ -194,8 +191,7 @@ impl Trouble {
 pub struct Parts {
     pub teams: TeamsConnection,
     pub chats: Arc<dyn Chats>,
-    /// Queues here in place of Node.
-    pub launches: Option<Launches>,
+    pub launches: Launches,
     pub compliance: Compliance,
     pub status: OwnCommandsStatus,
 }
@@ -208,7 +204,7 @@ pub struct OwnCommands(Arc<Parts>);
 struct Wanted {
     on: bool,
     workspace_id: String,
-    region: Option<String>,
+    region: Option<&'static str>,
 }
 
 impl OwnCommands {
@@ -222,7 +218,7 @@ impl OwnCommands {
         Wanted {
             on: settings.feature(FEATURE),
             workspace_id: routing.map(|r| text(&r, "workspaceId").into()).unwrap_or_default(),
-            region: self.0.teams.ic3_region(),
+            region: self.0.teams.region(),
         }
     }
 
@@ -267,7 +263,7 @@ impl OwnCommands {
             answers: answers.clone(),
             stop: stop.clone(),
             workspace_id: wanted.workspace_id.clone(),
-            region: wanted.region.clone(),
+            region: wanted.region,
             since: Utc::now().timestamp_millis(),
             source: None,
             wake,
@@ -291,7 +287,7 @@ struct Reader {
     answers: Answers,
     stop: CancellationToken,
     workspace_id: String,
-    region: Option<String>,
+    region: Option<&'static str>,
     /// Messages up to this time are not commands.
     since: i64,
     /// The signed-in account, which stays the only one.
@@ -314,7 +310,7 @@ struct Reader {
 struct Round {
     client: Arc<ChatClient>,
     account: Account,
-    region: String,
+    region: &'static str,
     folder: String,
 }
 
@@ -403,10 +399,10 @@ impl Reader {
                 && Path::new(text(workspace, "rootPath")).is_absolute()
         };
         let folder = workspaces.iter().find(usable).map(|w| text(w, "rootPath").to_owned());
-        let (Some(folder), Some(name)) = (folder, self.region.clone()) else {
+        let (Some(folder), Some(name)) = (folder, self.region) else {
             return Err(Trouble::other("setup"));
         };
-        let (client, account) = self.sign_in(&name).await?;
+        let (client, account) = self.sign_in(name).await?;
         let round = Round { client, account, region: name, folder };
         self.read_changed(&round).await?;
         if !all {
@@ -550,7 +546,7 @@ impl Reader {
                 chat: SourceChat {
                     client: round.client.clone(),
                     account: round.account.clone(),
-                    region: round.region.clone(),
+                    region: round.region.to_owned(),
                     chat_id: chat_id.to_owned(),
                 },
                 quote: matches!(kind, "self" | "meeting"),
@@ -586,8 +582,7 @@ fn kind_name(kind: ChatKind) -> &'static str {
     }
 }
 
-/// A message as the core reads it, in the shape of the Node binding's
-/// `TeamsIc3Message`.
+/// A message as the core reads it.
 pub(crate) fn message(chat_id: &str, detail: &MessageDetail) -> Val {
     let metadata = &detail.metadata;
     let (kind, author) = match &metadata.author {
@@ -715,23 +710,9 @@ impl Answers {
         }
         let workspace_id = command.workspace_id.clone();
         lock(&self.0.pending).insert(id.clone(), command);
-        let queued = match &self.0.parts.launches {
-            Some(launches) => {
-                let (id, workspace_id, conversation_id) = (&*id, &*workspace_id, &*chat_id);
-                let command = OwnCommand { id, workspace_id, conversation_id, prompt };
-                launches.own_command(&command).await
-            }
-            None => {
-                let input = json!({
-                    "workspaceId": workspace_id, "id": id, "prompt": prompt,
-                    "conversationId": chat_id,
-                });
-                let body = json!({ "input": input.to_string() });
-                let node = &self.0.parts.compliance.node;
-                let queued = rpc::query_and_wait(node, "teams-own-command", &body).await;
-                queued.map(drop).map_err(|error| error.to_string())
-            }
-        };
+        let command =
+            OwnCommand { id: &id, workspace_id: &workspace_id, conversation_id: &chat_id, prompt };
+        let queued = self.0.parts.launches.own_command(&command).await;
         if let Err(error) = queued {
             lock(&self.0.pending).remove(&id);
             eprintln!("[teams-own-commands] Could not queue {id}: {error}");

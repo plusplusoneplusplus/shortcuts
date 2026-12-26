@@ -28,11 +28,6 @@ import { languageServerContextFrontRegistration } from './language-servers/front
 import { kustoFrontRegistration } from './kusto/front-registration';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
-import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
-import { messagingCommandsFrontRegistration, type MessagingCommandsFrontDeps } from './messaging/front-messaging-commands';
-import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
-import { teamsConnectionFrontRegistration, type FrontTeamsConnection } from './messaging/front-teams-connection';
-import { whatsappFrontRegistration, type FrontWhatsApp } from './messaging/front-whatsapp';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
@@ -56,7 +51,6 @@ import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
-import type { MessagingConnectionOps } from './rpc/messaging-connections';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import type { FrontSchedules } from './schedule/front-schedules';
@@ -99,12 +93,10 @@ export interface FrontRegistrationDeps {
     projectUpkeep: FrontRegistration;
     /** What coc-server asks while it brings back the replies to messages between projects. */
     projectReplies: FrontRegistration;
-    /** What coc-server asks while it answers the chat apps; undefined while this server does. */
-    messaging: FrontRegistration | undefined;
+    /** What coc-server asks while it answers the chat apps. */
+    messaging: FrontRegistration;
     /** The repos of this server and of the ones it is connected to. */
-    workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'] & MessagingCommandsFrontDeps['workspaceDirectory'];
-    /** Compacts a chat for somebody in a chat app. */
-    compactFromMessaging: MessagingCommandsFrontDeps['compactFromMessaging'];
+    workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** This server's name, as a thread's run location shows it. */
@@ -131,16 +123,6 @@ export interface FrontRegistrationDeps {
     mcpConfig: McpConfigOps;
     /** The sign-ins to MCP servers. */
     mcpSignIns: McpOauthOpsContext | undefined;
-    /** The Slack and Telegram accounts when `coc-server` owns them. */
-    accountChats: FrontAccountChats | undefined;
-    /** The Teams chats when `coc-server` owns them. */
-    teamsChats: FrontTeamsChats | undefined;
-    /** The Teams channel bridge when `coc-server` owns it. */
-    teamsConnection: FrontTeamsConnection | undefined;
-    /** The messaging connections as Admin shows them. */
-    messagingConnections: MessagingConnectionOps;
-    /** The WhatsApp connection when `coc-server` owns it. */
-    whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
     /** The Ralph sessions' queue and listeners. */
@@ -173,7 +155,6 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     const { dataDir, store, config, cronEnabled } = deps;
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
-        accountChatsFrontRegistration(deps),
         accountsFrontRegistration(deps),
         adminFrontRegistration(deps),
         agentProvidersFrontRegistration(deps),
@@ -199,8 +180,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
         mcpSignInFrontRegistration(deps),
-        messagingCommandsFrontRegistration(deps),
-        deps.messaging ?? {},
+        deps.messaging,
         pageSocketsFrontRegistration(deps),
         peerChannelFrontRegistration(deps),
         projectClonesFrontRegistration(deps),
@@ -221,13 +201,10 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         serverInfoFrontRegistration(deps.serverInfo),
         sideNotesFrontRegistration(),
         skillsFrontRegistration(deps),
-        teamsChatsFrontRegistration(deps),
-        teamsConnectionFrontRegistration(deps),
         terminalFrontRegistration(deps),
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
         turnToolsFrontRegistration(deps.turns),
         voiceFrontRegistration(deps),
-        whatsappFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
 }

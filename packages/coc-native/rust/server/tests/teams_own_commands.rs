@@ -9,8 +9,9 @@ use tokio::sync::Notify;
 
 use crate::common::phone::connection;
 use crate::common::queue::Queue;
+use crate::common::remote::remotes;
 use crate::common::teams::{SignIn, ANN, ME};
-use crate::common::{copilot_saying, Answers, Front, NodeAnswer};
+use crate::common::{copilot_saying, Front};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
@@ -76,7 +77,10 @@ struct Server {
     settings: LiveConfig,
     database: Database,
     queue: Queue,
+    bridge: TeamsConnection,
+    messaging: Messaging,
     front: Front,
+    /// What the queue was given.
     asked: Arc<Mutex<Vec<Value>>>,
     _data: tempfile::TempDir,
 }
@@ -122,76 +126,60 @@ async fn start(odds: Value) -> Server {
         teams: bridge.clone(),
         settings: settings.clone(),
         transforms: Default::default(),
-        locks: None,
+        locks: Default::default(),
+        remotes: remotes(&chats),
     };
     let messaging = Messaging::new(apps, chats.clone(), queues.clone(), AgentCatalog::default());
     let stores = Stores {
-        teams_connection: Some(bridge),
+        teams_connection: Some(bridge.clone()),
         chats: Some(chats),
         queue: Some(queues),
-        messaging: Some(messaging),
+        messaging: Some(messaging.clone()),
         ..Stores::default()
     };
     let asked = Arc::<Mutex<Vec<Value>>>::default();
-    let (asking, adding) = (asked.clone(), queue.clone());
-    let launch = NodeAnswer::reply(move |body| {
-        let body: Value = serde_json::from_str(body).unwrap();
-        let command: Value = serde_json::from_str(body["input"].as_str().unwrap()).unwrap();
-        let first = !asking
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|c: &Value| c["conversationId"] == command["conversationId"]);
-        let chat = format!("queue_{}", command["conversationId"].as_str().unwrap());
-        let mut payload = json!({
-            "kind": "chat", "workspaceId": "w1", "prompt": command["prompt"], "mode": "ask",
-            "relayRequestId": command["id"],
-        });
-        if !first {
-            payload["processId"] = json!(chat);
-        }
-        let id = if first { &command["conversationId"] } else { &command["id"] };
-        let task = json!({
-            "id": id, "type": "chat", "priority": "normal", "repoId": "w1", "processId": chat,
-            "payload": payload, "config": {},
-        });
-        adding.change_now("enqueue", json!([task]));
-        asking.lock().unwrap().push(command);
-        json!({ "result": null }).to_string()
+    let asking = asked.clone();
+    let mut answers = queue.answers(move |task| {
+        let payload = &task["payload"];
+        // The first one starts a chat, which has its task's id.
+        let chat = payload["processId"].as_str().and_then(|chat| chat.strip_prefix("queue_"));
+        asking.lock().unwrap().push(json!({
+            "id": payload["relayRequestId"], "workspaceId": payload["workspaceId"],
+            "conversationId": chat.or(task["id"].as_str()), "prompt": payload["prompt"],
+        }));
+        None
     });
     let decision =
         json!({ "answers": { "compliance": { "type": "choice", "probabilities": odds } } });
-    let answers = Answers::from([
-        ("teams-own-command", launch),
-        ("copilot-transform", copilot_saying(&decision.to_string())),
-    ]);
+    answers.insert("copilot-transform", copilot_saying(&decision.to_string()));
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
-    let server =
-        Server { teams, http, sign_in, settings, database, queue, front, asked, _data: data };
+    let server = Server {
+        teams,
+        http,
+        sign_in,
+        settings,
+        database,
+        queue,
+        bridge,
+        messaging,
+        front,
+        asked,
+        _data: data,
+    };
     server.queue.change("open", json!([100])).await;
-    server.call("messaging/restore", json!({ "input": "{}" })).await;
-    let configure = json!({ "dataDir": server._data.path(), "hostname": "host" });
-    server.call("teams_connection/configure", configure).await;
-    server.call("teams_connection/update", json!({ "ic3Region": "amer" })).await;
+    let restored = server.front.store("messaging/restore", json!({ "input": "{}" })).await;
+    assert!(restored.get("error").is_none(), "{restored}");
+    server.bridge.configure(server._data.path().to_str().unwrap(), "host");
+    server.bridge.change(json!({ "ic3Region": "amer" })).await.unwrap();
     server
 }
 
 impl Server {
-    async fn call(&self, op: &str, body: Value) -> Value {
-        let mut answer = self.front.store(op, body).await;
-        assert!(answer.get("error").is_none(), "{op}: {answer}");
-        answer["result"].take()
-    }
-
-    async fn status(&self) -> Value {
-        self.call("messaging/own-commands-status", json!({ "input": "{}" })).await
-    }
-
     /// Waits until the status has `value` at `path`.
     async fn until(&self, path: &str, value: &str) -> Value {
         let mut status = Value::Null;
         for _ in 0..1000 {
-            status = self.status().await;
+            status = self.messaging.own_commands_status();
             if status.pointer(path).and_then(Value::as_str) == Some(value) {
                 return status;
             }
@@ -207,7 +195,7 @@ impl Server {
         self.until("/errorStage", "selfRead").await;
     }
 
-    /// What Node was asked to queue, once it is `count` commands.
+    /// The commands that were queued, once it is `count` commands.
     async fn commands(&self, count: usize) -> Vec<Value> {
         for _ in 0..1000 {
             let asked = self.asked.lock().unwrap().clone();

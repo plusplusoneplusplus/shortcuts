@@ -9,7 +9,7 @@
 //! [`crate::own_chat_ends`], what shortens its history in
 //! [`crate::own_chat_histories`], the user's answers to posted questions in
 //! [`crate::own_questions`], the other changes to a chat in
-//! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`]. The
+//! [`crate::own_chat_edits`], and the chat apps in [`crate::chat_apps`]. The
 //! MCP servers and signing in to them are in [`crate::own_mcp_servers`].
 //!
 //! Some are API calls (`rpc::registered_repos`). Only the
@@ -43,13 +43,13 @@ use tokio::sync::{mpsc, Notify};
 use crate::agent_git::{account_context, github_repos, GitRoots};
 use crate::agent_tools::Machines;
 use crate::canvas_extensions::WipeHold;
+use crate::chat_apps::ChatApps;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::AccountScope;
 use crate::own_browser::OwnBrowser;
 use crate::own_canvases::OwnCanvases;
 use crate::own_changes::OwnChanges;
-use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
@@ -147,7 +147,7 @@ pub struct OwnAnswers {
     edits: Option<ChatEdits>,
     /// Links to other CoC servers.
     peers: Option<OwnPeers>,
-    chat_apps: OwnChatApps,
+    chat_apps: ChatApps,
     histories: Option<ChatHistories>,
     questions: Option<ChatQuestions>,
     restart: Notify,
@@ -158,6 +158,15 @@ pub struct OwnAnswers {
     dreams: Option<OwnDreams>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
+}
+
+/// The `chat-act` that hands in the answers of a `messaging-answers`.
+fn answer_act(body: &Value) -> Option<Value> {
+    let given = to_value(&Js::parse(body["input"].as_str()?)?);
+    Some(json!({
+        "chatId": given["processId"], "act": "answer",
+        "args": { "batch": given["batchId"], "answers": given["answers"] },
+    }))
 }
 
 impl OwnAnswers {
@@ -228,7 +237,7 @@ impl OwnAnswers {
             ),
             mcp_servers: OwnMcpServers::new(&stores, providers.clone(), served.clone(), &data_dir),
             pages: OwnPages::new(&stores, (data_dir.clone(), config_file.clone()), dist),
-            chat_apps: OwnChatApps::new(&stores, &data_dir),
+            chat_apps: ChatApps::new(&stores),
             turn_tools,
             providers,
             identity,
@@ -303,7 +312,12 @@ impl OwnAnswers {
         if let Some(sandboxes) = &self.sandboxes {
             sandboxes.follow_changes();
         }
-        self.chat_apps.connect().await;
+        if let Some(messaging) = &self.stores.messaging {
+            if let Err(error) = messaging.restore().await {
+                eprintln!("[coc-server] the chat apps do not go on: {error}");
+            }
+        }
+        self.chat_apps.connect();
         if let Some(histories) = self.histories.clone() {
             let changes = self.changes.clone();
             tokio::spawn(histories.watch(move |chat| {
@@ -338,8 +352,8 @@ impl OwnAnswers {
     }
 
     /// Tell the chat apps where the data is. The handlers must not run yet.
-    pub async fn open_chat_apps(&self) {
-        self.chat_apps.open().await;
+    pub fn open_chat_apps(&self) {
+        self.chat_apps.open();
     }
 
     /// Write down the runs that ending now cuts off (`own_stop`).
@@ -522,16 +536,13 @@ impl OwnAnswers {
             }
             // `true` when the chat took them.
             "messaging-answers" => {
-                let act = own_chat_apps::answer_act(body)?;
+                let act = answer_act(body)?;
                 self.act(&act).await?.map(|answer| json!(answer.get("done").is_some()))
             }
             "messaging-compact" => {
                 let compacted = self.histories.as_ref()?.compact_for_app(body).await?;
                 self.work_changed(body["chatId"].as_str()?).await;
                 compacted
-            }
-            _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
-                return self.chat_apps.answer(name, body).await;
             }
             _ if name.starts_with("ralph-") => return self.ralph(name, body).await,
             _ if name.starts_with("project-") => return self.project(name, body).await,
@@ -828,9 +839,6 @@ impl OwnAnswers {
         }
         if name == "provider-install" {
             self.providers.installs(body);
-            return true;
-        }
-        if self.chat_apps.hear(name, body).await.is_some() {
             return true;
         }
         // The status line of the chat is written and the commands counted here.

@@ -20,6 +20,7 @@ impl ImageSource for Picture {
 #[tokio::test]
 async fn an_image_can_be_downloaded_until_the_next_reset() {
     let whatsapp = WhatsAppConnection::new(Arc::new(|_, _| unreachable!()));
+    let mut heard = whatsapp.hear();
     whatsapp.change(|state| {
         (state.config.enabled, state.status) = (true, ConnectorStatus::Connected);
     });
@@ -42,20 +43,16 @@ async fn an_image_can_be_downloaded_until_the_next_reset() {
     });
     whatsapp.inbound(&observer, message, images.into());
 
-    let mut untold = whatsapp.0.untold.lock().unwrap().take().unwrap();
-    assert!(matches!(untold.try_recv(), Ok(Told::State)));
-    let Ok(Told::Message(0, told)) = untold.try_recv() else { panic!("no message") };
-    let ids = told["images"].as_array().unwrap().iter();
-    let ids: Vec<&str> = ids
-        .map(|image| {
-            assert_eq!(image["mimeType"], "image/png");
-            image["id"].as_str().unwrap()
-        })
-        .collect();
-    let download = |id| whatsapp.download(id, 9, Duration::from_secs(60));
-    assert_eq!(download(ids[0]).await, Ok(b"png".to_vec()));
-    assert_eq!(download(ids[1]).await, Err("size-limit"));
-    assert_eq!(download(ids[2]).await, Err("download"));
+    let Ok(Inbound::Message(message, _)) = heard.try_recv() else { panic!("no message") };
+    let download = |of: usize| {
+        let (max_bytes, timeout) = (9, Duration::from_secs(60));
+        let cancellation = CancellationToken::new();
+        message.images[of].download(ImageDownloadOptions { max_bytes, timeout, cancellation })
+    };
+    let first = download(0).await.unwrap();
+    assert_eq!((&*first.mime_type, &*first.bytes), ("image/png", &b"png"[..]));
+    assert_eq!(download(1).await.unwrap_err(), DownloadFailure::SizeLimit);
+    assert_eq!(download(2).await.unwrap_err(), DownloadFailure::Download);
     whatsapp.disconnect().await;
-    assert_eq!(download(ids[0]).await, Err("cancelled"));
+    assert_eq!(download(0).await.unwrap_err(), DownloadFailure::Cancelled);
 }

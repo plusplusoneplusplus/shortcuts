@@ -1,5 +1,4 @@
-//! The topics of all repos of this server: coc's
-//! `server/messaging/local-topics.ts`. A topic is a saved chat, or a new one
+//! The topics of all repos of this server. A topic is a saved chat, or a new one
 //! that is still in a queue.
 
 use coc_native_core::forge_utils::js_trim;

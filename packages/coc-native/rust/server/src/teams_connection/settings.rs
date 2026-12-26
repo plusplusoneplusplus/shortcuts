@@ -1,5 +1,4 @@
-//! `teams-messaging.json`: which Teams channel the bridge uses. Node's
-//! `messaging/teams-messaging-manager.ts` reads and writes the same file.
+//! `teams-messaging.json`: which Teams channel the bridge uses.
 
 use std::path::Path;
 

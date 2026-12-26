@@ -1,7 +1,6 @@
 /**
- * The Teams chats in coc-server (`COC_STORE_OWNER_TEAMS_CHATS=server`), end to
- * end: a live event raised there reaches a client that watches, and both
- * processes answer the methods alike. Messages is switched on and off
+ * The Teams chats of a whole server: a live event reaches a client that
+ * watches, and the methods are answered. Messages is switched on and off
  * with no region set, so nothing here asks for a sign-in or reaches Teams.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -16,10 +15,10 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
-describe.skipIf(why !== undefined).each(['node', 'server'])(`Teams chats in coc-server, MessagingService in %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`Teams chats${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_TEAMS_CHATS: 'server', COC_SERVICE_OWNER_MESSAGING_SERVICE: owner, COC_STORE_OWNER_ACCOUNT_CHATS: 'server' });
+        front = await startRustFront();
     }, 90_000);
     afterAll(async () => { await front?.close(); });
 

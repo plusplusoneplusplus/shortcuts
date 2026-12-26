@@ -1,8 +1,5 @@
 //! Answers, questions and job notices for Teams, and the receipts saved for
-//! them, against what Node did with the same requests. coc's
-//! `teams-answers-parity.test.ts` ran every step of
-//! `fixtures/teams-answers.json` on Node's relay and wrote down what came of
-//! it. Nothing here reaches Teams.
+//! them (`fixtures/teams-answers.json`). Nothing here reaches Teams.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;

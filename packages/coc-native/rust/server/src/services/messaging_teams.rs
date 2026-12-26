@@ -1,12 +1,5 @@
 //! `MessagingService`'s methods for the Teams channel bridge in Admin: its
 //! connection, the attempts to connect, and the chat the channel is bound to.
-//! The Node implementation is coc's `server/rpc/messaging-connections.ts` over
-//! `server/messaging/teams-messaging-handler.ts`.
-//!
-//! Node still says which parts of Teams it runs (`teams-connection-parts`),
-//! connects (`teams-connection-connect`: its answers go on where they stopped
-//! once the channel is there), and starts a sign-in (`teams-connection-sign-in`:
-//! it lists the ones that wait), which [`crate::teams_connection`] then makes.
 
 use std::sync::Arc;
 
@@ -28,15 +21,15 @@ use coc_native_core::sqlite::process_reads::{get_process_summaries, ProcessFilte
 use coc_native_core::sqlite::{self, Database, Row, Value as Column};
 use coc_native_core::store::process_ops::get_workspaces_json;
 use coc_native_core::store::relay::get_process_owner_row;
-use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::messaging_service::{detached, invalid, Answered};
-use super::{node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
+use crate::chat_apps::{ChatApps, NotSignedIn};
 use crate::chat_messages::values::text;
 use crate::json::{json_struct, struct_json};
-use crate::rpc::{self, Upstream};
+use crate::stores::Stores;
 use crate::teams_answers::bindings::BindingFailure;
 use crate::teams_connection::{Refused, TeamsConnection};
 
@@ -45,23 +38,13 @@ const CHATS_PER_PAGE: i64 = 100;
 const ATTEMPTS_PER_PAGE: i32 = 20;
 const NO_HISTORY: &str = "Teams connection history is unavailable";
 
-/// What of Teams runs in Node.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Parts {
-    /// Added to the status as it is.
-    features: Map<String, Value>,
-    own_commands: Option<Value>,
-    reactions: Option<Value>,
-}
-
 #[derive(Clone)]
 pub struct TeamsBridge(Arc<Shared>);
 
 struct Shared {
     connection: TeamsConnection,
     chats: ChatDatabase,
-    node: Upstream,
+    apps: ChatApps,
 }
 
 fn refused(code: Code, message: impl Into<String>) -> ConnectError {
@@ -103,28 +86,29 @@ pub fn register(registry: &mut Registry, bridge: &TeamsBridge) {
 }
 
 impl TeamsBridge {
-    pub fn new(connection: TeamsConnection, chats: ChatDatabase, node: Upstream) -> Self {
-        Self(Arc::new(Shared { connection, chats, node }))
-    }
-
-    async fn parts(&self) -> Answered<Parts> {
-        let asked = rpc::query_as(&self.0.node, "teams-connection-parts", &json!({})).await;
-        asked.map_err(|error| node_error("asking which parts of Teams run", error))
+    /// `None` without the channel or the chats.
+    pub fn new(stores: &Stores) -> Option<Self> {
+        let (connection, chats) = (stores.teams_connection.clone()?, stores.chats.clone()?);
+        Some(Self(Arc::new(Shared { connection, chats, apps: ChatApps::new(stores) })))
     }
 
     // The connection.
 
-    pub async fn get_connection(self) -> Answered<GetMessagingConnectionResponse> {
-        let parts = self.parts().await?;
-        let mut status = self.0.connection.shown();
-        if let Some(status) = status.as_object_mut() {
-            status.extend(parts.features);
-        }
-        Ok(GetMessagingConnectionResponse {
+    pub fn get_connection(self) -> GetMessagingConnectionResponse {
+        let Shared { connection, apps, .. } = &*self.0;
+        let mut status = connection.shown();
+        let signs_in = apps.signs_in();
+        status["oauthAvailable"] = signs_in.into();
+        status["teamsOAuthAvailable"] = signs_in.into();
+        status["teamsBridgeObservabilityEnabled"] = apps.observes().into();
+        let messaging = apps.messaging();
+        let own_commands = messaging.map(|messaging| messaging.own_commands_status());
+        let reactions = messaging.map(|messaging| messaging.reactions_status());
+        GetMessagingConnectionResponse {
             status: js_struct(&status),
-            ic3_own_commands: parts.own_commands.as_ref().and_then(js_struct),
-            reactions: parts.reactions.as_ref().and_then(js_struct),
-        })
+            ic3_own_commands: own_commands.as_ref().and_then(js_struct),
+            reactions: reactions.as_ref().and_then(js_struct),
+        }
     }
 
     pub async fn update_connection(
@@ -144,12 +128,8 @@ impl TeamsBridge {
             })?;
         }
         if request.reconnect {
-            let nothing = json!({});
-            let asked = rpc::query_and_wait(&self.0.node, "teams-connection-connect", &nothing);
-            let answer = asked.await.map_err(|error| node_error("connecting Teams", error))?;
-            if let Some(error) = answer["error"].as_str() {
-                return Err(refused(Code::Internal, error));
-            }
+            let connected = self.0.apps.connect_teams().await;
+            connected.map_err(|error| refused(Code::Internal, error))?;
         }
         let status = js_struct(&self.0.connection.shown());
         Ok(UpdateMessagingConnectionResponse { status })
@@ -160,25 +140,18 @@ impl TeamsBridge {
         request: StartMessagingSignInRequest,
     ) -> Answered<StartMessagingSignInResponse> {
         teams_only(request.provider)?;
-        let nothing = json!({});
-        let asked = rpc::query_and_wait(&self.0.node, "teams-connection-sign-in", &nothing);
-        let answer = asked.await.map_err(|error| node_error("starting the sign-in", error))?;
-        if let Some(error) = answer["error"].as_str() {
-            let code = match answer["kind"].as_str() {
-                Some("unavailable") => Code::NotFound,
-                Some("invalid") => Code::InvalidArgument,
-                _ => Code::Internal,
-            };
-            return Err(refused(code, error));
-        }
-        Ok(StartMessagingSignInResponse { sign_in: js_struct(&answer["signIn"]) })
+        let begun = self.0.apps.sign_in().await.map_err(|failure| match failure {
+            NotSignedIn::Unavailable => refused(Code::NotFound, "Teams sign-in is unavailable"),
+            NotSignedIn::Refused(Refused::Invalid(message)) => invalid(message),
+            NotSignedIn::Refused(Refused::Failed(message)) => refused(Code::Internal, message),
+        })?;
+        Ok(StartMessagingSignInResponse { sign_in: js_struct(&begun) })
     }
 
     // The attempts to connect.
 
     async fn attempts(&self) -> Answered<Vec<Value>> {
-        let parts = self.parts().await?;
-        if parts.features.get("teamsBridgeObservabilityEnabled") != Some(&Value::Bool(true)) {
+        if !self.0.apps.observes() {
             return Err(refused(Code::NotFound, NO_HISTORY));
         }
         match self.0.connection.attempt_history().await {
@@ -323,13 +296,6 @@ impl TeamsBridge {
             refused(Code::Internal, "Unable to list chats.")
         })?;
         read.ok_or_else(|| invalid("Select an available workspace"))
-    }
-}
-
-fn node_error(what: &str, error: rpc::RpcError) -> ConnectError {
-    match node_query_failed(what, error) {
-        Answer::Error(error) => error,
-        _ => refused(Code::Internal, format!("{what} failed")),
     }
 }
 
