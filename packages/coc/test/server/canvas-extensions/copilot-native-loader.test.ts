@@ -70,7 +70,21 @@ describe('Copilot native canvas loader ownership', () => {
         } finally {
             vi.restoreAllMocks();
             vi.unstubAllEnvs();
-            fs.rmSync(root, { recursive: true, force: true });
+            try {
+                fs.rmSync(root, { recursive: true, force: true });
+            } catch (error) {
+                const left: string[] = [];
+                const walk = (dir: string) => { for (const name of fs.readdirSync(dir)) { const full = path.join(dir, name); left.push(full); if (fs.statSync(full).isDirectory()) {walk(full);} } };
+                try { walk(root); } catch (walkError) { left.push(`walk failed: ${walkError}`); }
+                let handles = '';
+                try { handles = execFileSync(process.env.HANDLE_EXE ?? 'handle64.exe', ['-accepteula', '-nobanner', '-a', root], { encoding: 'utf8' }); } catch (handleError: any) { handles = `handle: ${handleError.stdout ?? ''}${handleError}`; }
+                let procs = '';
+                try { procs = execFileSync('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | Where-Object { $_.Name -match "node|coc-server|git" } | Select-Object ProcessId,ParentProcessId,Name,CommandLine | Format-List | Out-String -Width 400'], { encoding: 'utf8' }); } catch (psError) { procs = String(psError); }
+                const later: string[] = [];
+                for (const wait of [100, 500, 2000]) { await new Promise(resolve => setTimeout(resolve, wait)); try { fs.rmSync(root, { recursive: true, force: true }); later.push(`removed after ${wait} ms more`); break; } catch (again: any) { later.push(`${wait} ms: ${again.code}`); } }
+                console.error(`EPERM-DIAG ${String(error)}\nLEFT:\n${left.join('\n')}\nHANDLES:\n${handles}\nPROCS:\n${procs}\nLATER: ${later.join('; ')}`);
+                throw error;
+            }
         }
     });
 

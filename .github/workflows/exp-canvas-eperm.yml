@@ -1,0 +1,56 @@
+# Scratch experiment, never merge: what holds the canvas test folder on Windows.
+name: exp-canvas-eperm
+on:
+  push:
+    branches: ['claude/exp-canvas-eperm-*']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  loop:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: shared-build
+          run-id: 51937643688
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: tar -xzf shared-build.tar.gz && rm shared-build.tar.gz
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-native-windows-latest
+          path: packages/coc-native
+          run-id: 51937643688
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-server-windows-latest
+          path: packages/coc-native
+          run-id: 51937643688
+          github-token: ${{ github.token }}
+      - name: Sysinternals handle
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://download.sysinternals.com/files/Handle.zip -OutFile handle.zip
+          Expand-Archive handle.zip -DestinationPath $env:RUNNER_TEMP\handle
+          "HANDLE_EXE=$env:RUNNER_TEMP\handle\handle64.exe" >> $env:GITHUB_ENV
+      - name: Loop the test
+        shell: pwsh
+        working-directory: packages/coc
+        run: |
+          $fails = 0
+          for ($i = 1; $i -le 25; $i++) {
+            npx vitest run test/server/canvas-extensions/copilot-native-loader.test.ts -t "replays the recorded" *> "$env:RUNNER_TEMP\run.log"
+            if ($LASTEXITCODE -ne 0) { $fails++; Write-Output "=== run $i failed"; Get-Content "$env:RUNNER_TEMP\run.log" | Select-String -Pattern 'EPERM-DIAG' -Context 0,80 }
+          }
+          Write-Output "failures: $fails of 25"
