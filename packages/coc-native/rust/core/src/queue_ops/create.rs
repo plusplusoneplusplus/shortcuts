@@ -706,6 +706,10 @@ mod tests {
         ] {
             assert!(parsed(&spec(provider, model)).is_ok(), "{provider} {model}");
         }
+        // With auto routing the agent isn't known yet: the model stays.
+        let auto = r#"{"type":"chat","payload":{"kind":"chat","model":"claude-sonnet-4.6","context":{"autoProviderRouting":{"requested":true}}}}"#;
+        let kept = parsed(auto).unwrap();
+        assert_eq!(kept.prop("payload").prop("model"), Js::str("claude-sonnet-4.6"));
         let tiered = r#"{"type":"chat","payload":{"provider":"claude","model":"gpt-6"},"config":{"effortTier":"high"}}"#;
         assert!(parsed(tiered).is_ok());
         // A tier's model that the agent can't run is nobody's choice.
