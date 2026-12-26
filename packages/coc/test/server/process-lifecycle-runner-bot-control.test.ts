@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner, type LifecycleRunnerOptions } from '../../src/server/executors/process-lifecycle-runner';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
-import { releaseBotControlledConversation } from '../../src/server/messaging/bot-control-admission';
 import { processOperationAdmission } from '../../src/server/processes/process-operation-admission';
 import { rehydrateImagesIfNeeded } from '../../src/server/executors/image-store';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
@@ -27,6 +26,18 @@ function makeTask(overrides: Partial<QueuedTask> = {}): QueuedTask {
         ...overrides,
     };
 }
+
+/** The chat app lets go of the chat, as `coc-server` stores it. */
+const release = (store: ReturnType<typeof createMockProcessStore>, queue?: TaskQueueManager) =>
+    processOperationAdmission.runExclusive('queue_initial', async () => {
+        const control = queue?.getTask('initial')?.botControl;
+        if (control) {queue!.replaceBotControl('initial', control, undefined);}
+        const metadata = (await store.getProcess('queue_initial'))?.metadata;
+        if (metadata) {
+            const { botControl: _released, ...kept } = metadata;
+            await store.updateProcess('queue_initial', { metadata: kept });
+        }
+    });
 
 function makeOptions(): LifecycleRunnerOptions {
     return {
@@ -73,7 +84,7 @@ describe('trusted queued bot control at process creation', () => {
         const runner = new ProcessLifecycleRunner(store, undefined, () => undefined);
         const running = runner.run(task, options);
         await started;
-        await releaseBotControlledConversation(store, queue, 'ws-a', 'queue_initial', source, 'initial', async () => {});
+        await release(store, queue);
         finish();
         expect((await running).success).toBe(true);
         expect((await store.getProcess('queue_initial'))?.metadata).not.toHaveProperty('botControl');
@@ -94,7 +105,7 @@ describe('trusted queued bot control at process creation', () => {
         const runner = new ProcessLifecycleRunner(store, undefined, () => undefined);
         const running = runner.run(task, options);
         await started;
-        await releaseBotControlledConversation(store, queue, 'ws-a', 'queue_initial', 'teams', 'initial', async () => {});
+        await release(store, queue);
         finish();
         expect((await running).success).toBe(true);
         expect((await store.getProcess('queue_initial'))?.metadata).not.toHaveProperty('botControl');
@@ -112,7 +123,7 @@ describe('trusted queued bot control at process creation', () => {
         const blocker = new Promise<void>(resolve => { finish = resolve; });
         const held = processOperationAdmission.runExclusive('queue_initial', async () => { entered(); await blocker; });
         await started;
-        const releasing = releaseBotControlledConversation(store, queue, 'ws-a', 'queue_initial', 'whatsapp', 'initial', async () => {});
+        const releasing = release(store, queue);
         const runner = new ProcessLifecycleRunner(store, undefined, () => undefined);
         const running = runner.run(task, makeOptions());
         await new Promise<void>(resolve => setImmediate(resolve));
@@ -226,8 +237,7 @@ describe('trusted queued bot control at process creation', () => {
         const initial = makeTask({ botControl: createBotControlMetadata(controller) });
         await runner.run(initial, makeOptions());
         if (released) {
-            await releaseBotControlledConversation(store, new TaskQueueManager(), 'ws-a', 'queue_initial',
-                controller, 'initial', async () => {});
+            await release(store);
         }
         const followUp = makeTask({
             id: 'follow-up', botControl: createBotControlMetadata(controller === 'teams' ? 'whatsapp' : 'teams'),

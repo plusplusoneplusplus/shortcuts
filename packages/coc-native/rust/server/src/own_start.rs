@@ -168,7 +168,7 @@ pub async fn open(
     }
     opened.open_phones(port).await?;
     opened.open_links().await?;
-    opened.open_chat_apps().await;
+    opened.open_chat_apps();
     opened.refresh_git_roots().await;
     opened.watch_folders().await;
     if with_accounts {

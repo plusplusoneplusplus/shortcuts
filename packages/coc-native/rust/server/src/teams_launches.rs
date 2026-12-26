@@ -1,9 +1,6 @@
 //! The tasks that the user starts from their own Teams chats, queued by this
 //! process: an `@coc` command ([`crate::teams_own_commands`]) and a message with
-//! the Robot reaction ([`crate::teams_reactions`]). For `node` these are coc's
-//! `server/messaging/teams-ic3-own-command-launch.ts`, `teams-reaction-launch.ts`
-//! and `teams-reaction-dispatcher.ts`, which Node still runs while this process
-//! does not hold the chats' locks ([`crate::messaging_admission`]): change both.
+//! the Robot reaction ([`crate::teams_reactions`]).
 //!
 //! Both run as Ask chats with the medium effort tier in the folder of the
 //! workspace that `teamsRouting` names, and never in another one.

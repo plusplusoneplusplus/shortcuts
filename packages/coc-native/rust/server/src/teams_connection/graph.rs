@@ -63,7 +63,7 @@ impl From<&str> for Failure {
     }
 }
 
-/// Why a send or a reaction failed, as Node's `TeamsOperationError` says it.
+/// Why a send or a reaction failed.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SendFailure {
@@ -82,7 +82,7 @@ impl SendFailure {
     }
 }
 
-/// A channel message as Node's handlers take it.
+/// A channel message as its readers take it.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {

@@ -1,7 +1,5 @@
-//! Questions asked in WhatsApp or Teams, and the replies to them, against what
-//! Node did. coc's `whatsapp-questions-parity.test.ts` ran every step of
-//! `fixtures/whatsapp-questions.json` on Node's classes and wrote down what
-//! came of it. Teams is made up here, to try threads. Nothing here reaches
+//! Questions asked in WhatsApp or Teams, and the replies to them
+//! (`fixtures/whatsapp-questions.json`). Teams is made up here, to try threads. Nothing here reaches
 //! WhatsApp or Teams.
 
 use std::collections::{HashMap, VecDeque};

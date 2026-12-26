@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
+use coc_server::account_chats::AccountChats;
 use coc_server::accounts::{self, Providers};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
@@ -43,6 +44,7 @@ use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_chats::TeamsChats;
+use coc_server::teams_connection::TeamsConnection;
 use coc_server::terminals::Terminals;
 use coc_server::transforms::Transforms;
 use coc_server::voice::Voice;
@@ -166,6 +168,19 @@ pub fn delivery(chats: &ChatDatabase) -> ChatDelivery {
     ChatDelivery::new(chats.clone(), TaskQueues::new(chats.clone()))
 }
 
+/// `stores` with everything the chat apps need besides the chats; what a test
+/// does not bring is off.
+fn with_chat_apps(stores: Stores, chats: &ChatDatabase) -> Stores {
+    let teams = || TeamsConnection::new(chats.clone(), None, Default::default());
+    Stores {
+        teams_chats: Some(stores.teams_chats.unwrap_or_default()),
+        teams_connection: Some(stores.teams_connection.unwrap_or_else(teams)),
+        account_chats: Some(stores.account_chats.unwrap_or_default()),
+        whatsapp: Some(stores.whatsapp.unwrap_or_default()),
+        ..stores
+    }
+}
+
 /// `stores` with everything the automations need besides the files.
 fn with_automation_parts(stores: Stores, chats: &ChatDatabase, schedules: &FileStore) -> Stores {
     let queue = stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()));
@@ -238,15 +253,17 @@ impl Front {
         Self::start_with("SETTING_SERVICE", Stores::default(), answers, Some(providers)).await
     }
 
-    /// The Teams chats, answered here and on Node's calls, with their live
-    /// events going to Node.
-    pub async fn with_teams(chats: &TeamsChats) -> Front {
-        let stores = Stores { teams_chats: Some(chats.clone()), ..Stores::default() };
+    /// The Teams chats.
+    pub async fn with_teams(chats: &TeamsChats, accounts: AccountChats) -> Front {
+        let stores = Stores {
+            teams_chats: Some(chats.clone()),
+            account_chats: Some(accounts),
+            ..Stores::default()
+        };
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
     }
 
-    /// The WhatsApp connection, answered here and on Node's calls, with what
-    /// happens on it going to Node.
+    /// The WhatsApp connection.
     pub async fn with_whatsapp(whatsapp: &WhatsAppConnection) -> Front {
         let stores = Stores { whatsapp: Some(whatsapp.clone()), ..Stores::default() };
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
@@ -377,6 +394,7 @@ impl Front {
                 queue: Some(stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()))),
                 ..stores
             },
+            "MESSAGING_SERVICE" => with_chat_apps(stores, &chats),
             _ => stores,
         };
         let stores = Stores {
@@ -388,15 +406,6 @@ impl Front {
             chats: Some(chats),
             ..stores
         };
-        if let Some(chats) = &stores.teams_chats {
-            tokio::spawn(chats.clone().relay(node.clone()));
-        }
-        if let Some(connection) = &stores.teams_connection {
-            tokio::spawn(connection.clone().relay(node.clone()));
-        }
-        if let Some(whatsapp) = &stores.whatsapp {
-            tokio::spawn(whatsapp.clone().relay(node.clone()));
-        }
         if let Some(terminals) = &stores.terminals {
             terminals.connect(&node);
         }

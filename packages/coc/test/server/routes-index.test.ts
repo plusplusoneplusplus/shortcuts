@@ -17,22 +17,11 @@ import { registerAllRoutes } from '../../src/server/routes/index';
 import { FrontRemoteServers } from '../../src/server/servers/front-remote-servers';
 import type { RegisterRoutesOptions } from '../../src/server/routes/index';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
-import { TeamsMessagingManager } from '../../src/server/messaging/teams-messaging-manager';
-import { WhatsAppMessagingManager } from '../../src/server/messaging/whatsapp-messaging-manager';
-import { MessagingJobNotices } from '../../src/server/messaging/job-notices';
+import { FrontMessaging } from '../../src/server/messaging/front-messaging';
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
-import { TeamsChannelBindings } from '../../src/server/messaging/teams-channel-binding';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createTestDatabase } from '../helpers/test-database';
 import type { SendToConversationRuntimeOptions } from '../../src/server/llm-tools/send-to-conversation-tool';
-import * as reactionLaunch from '../../src/server/messaging/teams-reaction-launch';
-import * as reactionExecution from '../../src/server/messaging/teams-reaction-execution';
-import * as reactionRuntime from '../../src/server/messaging/teams-reaction-runtime';
-import * as reactionReply from '../../src/server/messaging/teams-reaction-reply';
-import * as reactionOutcome from '../../src/server/messaging/teams-reaction-outcome';
-import * as ownCommandsRuntime from '../../src/server/messaging/teams-ic3-own-commands-runtime';
-import { createDecisionService } from '../../src/server/decisions/decision-service';
 import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
 
 // ── Minimal stubs ─────────────────────────────────────────────────────────────
@@ -173,16 +162,6 @@ function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoute
     };
 }
 
-async function bindTeamsSentinel(dataDir: string, store: ProcessStore, workspaceId: string, processId: string): Promise<void> {
-    await new TeamsChannelBindings(dataDir, store).bind(
-        { accountKey: 'account', teamId: 'team', channelId: 'channel' }, workspaceId, processId);
-    vi.spyOn(TeamsMessagingManager.prototype, 'getStatus').mockReturnValue({
-        enabled: true, status: 'connected', teamId: 'team', channelId: 'channel',
-        botName: 'CoC', error: null, serverUrl: null, authStatus: null,
-    });
-    vi.spyOn(TeamsMessagingManager.prototype, 'getMirrorAccountKey').mockReturnValue('account');
-}
-
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 const settle = vi.hoisted(() => vi.fn(async () => {}));
@@ -228,8 +207,7 @@ describe('registerAllRoutes', () => {
             expect(humanTakeoverEnabled()).toBe(true);
             expect(getRuntime()).toBe(broker);
         } finally {
-            composition.whatsappMessagingManager.dispose();
-            composition.teamsMessagingManager.dispose();
+            composition.releaseStore();
             composition.activeWorkspaceBackgroundRefresher.dispose();
             composition.agentProvidersQuotaCache?.dispose();
             composition.quotaPauseWatcher?.dispose();
@@ -247,211 +225,13 @@ describe('registerAllRoutes', () => {
         await fs.rm(tmpDir, { recursive: true, force: true });
     });
 
-    describe('Teams reaction composition', () => {
-        let composition: ReturnType<typeof registerAllRoutes> | undefined;
-        const source = {
-            account: { tenantId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', userId: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' },
-            chatId: '19:source@thread.v2', messageId: 'target', region: 'amer' as const,
-            verifyAccess: async () => {},
-        };
-        const result = {
-            admitted: true as const, requestId: 'teams-reaction-fixture',
-            conversationId: source.chatId, messageId: source.messageId,
-            workspaceId: 'workspace-task', processId: 'queue_teams-reaction-fixture',
-            workingDirectory: path.resolve('workspace-task'),
-            status: 'completed' as const, sourceText: '> Quoted parent\nDelegate this task',
-        };
-        function ports() {
-            const execution = {
-                run: vi.fn<ReturnType<typeof reactionExecution.createTeamsReactionExecution>['run']>(),
-                dispose: vi.fn(),
-            };
-            const runtime = {
-                getStatus: () => ({ state: 'disabled' as const, trouter: { state: 'disabled' as const, error: null } }),
-                dispose: vi.fn(async () => {}),
-            };
-            const launch = vi.spyOn(reactionLaunch, 'createTeamsReactionLaunch');
-            const coordinator = vi.spyOn(reactionExecution, 'createTeamsReactionExecution').mockReturnValue(execution);
-            const factory = vi.spyOn(reactionRuntime, 'createTeamsReactionRuntime').mockReturnValue(runtime);
-            const send = vi.spyOn(reactionReply, 'sendTeamsReactionResult').mockResolvedValue(undefined);
-            const opts = makeOpts({
-                dataDir: tmpDir, getLocalBaseUrl: vi.fn(() => 'http://127.0.0.1:4000'),
-                decisionService: createDecisionService(undefined),
-            });
-            composition = registerAllRoutes([], opts);
-            return { opts, launch, coordinator, factory, execution, runtime, send,
-                onResult: factory.mock.calls[0][0].onResult };
-        }
-        afterEach(async () => {
-            if (!composition) return;
-            await composition.teamsReactions?.dispose().catch(() => {});
-            await composition.teamsIc3OwnCommands?.dispose();
-            composition.whatsappMessagingManager.dispose();
-            composition.teamsMessagingManager.dispose();
-            composition.activeWorkspaceBackgroundRefresher.dispose();
-            composition.agentProvidersQuotaCache?.dispose();
-            composition.quotaPauseWatcher?.dispose();
-            composition = undefined;
-        });
-
-        it('owns one coordinator over the ordinary queue and passes live config without changing defaults', () => {
-            const { opts, launch, coordinator, factory, execution } = ports();
-            expect(launch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-                bridge: opts.bridge, store: opts.store, state: expect.any(Object), dataDir: tmpDir,
-                getDefaultProvider: expect.any(Function), resolveDefaultProvider: expect.any(Function),
-                getEffortTiersForProvider: expect.any(Function), validateProvider: expect.any(Function),
-            }), tmpDir, expect.any(Function));
-            const getConfig = launch.mock.calls[0][2];
-            expect(getConfig()).toBe(opts.runtimeConfigService!.config);
-            expect(coordinator).toHaveBeenCalledExactlyOnceWith({
-                queue: opts.queueFacade, launch: expect.any(Function),
-            });
-            expect(factory).toHaveBeenCalledExactlyOnceWith({
-                config: opts.runtimeConfigService, teams: composition!.teamsMessagingManager,
-                store: opts.store, dataDir: tmpDir, execution, onResult: expect.any(Function),
-                decisionService: opts.decisionService,
-            });
-            expect(getConfig().features?.teamsReactionDelegation).toBeUndefined();
-            expect(opts.runtimeConfigService!.config.defaultProvider).toBe('copilot');
-            expect(execution.run).not.toHaveBeenCalled();
-        });
-
-        it('binds queue execution to sandbox readiness without accepting a missing sandbox', async () => {
-            const { opts } = ports();
-            expect(opts.bridge.setChatWorkspacePreparer).toHaveBeenCalledOnce();
-            const prepare = vi.mocked(opts.bridge.setChatWorkspacePreparer).mock.calls[0][0];
-            await expect(prepare('ordinary-workspace')).resolves.toBeUndefined();
-            await expect(prepare('sandbox-missing')).rejects.toMatchObject({ status: 410 });
-        });
-
-        it('shares the server decision service across both native runtimes regardless of the system_one flag', () => {
-            const mention = vi.spyOn(ownCommandsRuntime, 'createTeamsIc3OwnCommandsRuntime');
-            const { opts, factory } = ports();
-            expect(mention).toHaveBeenCalledOnce();
-            expect(mention.mock.calls[0][0].decisionService).toBe(opts.decisionService);
-            expect(factory.mock.calls[0][0].decisionService).toBe(opts.decisionService);
-            expect(opts.runtimeConfigService!.config.features.llmToolSystemOne).toBeUndefined();
-        });
-
-        it('does not construct a reaction coordinator or connection without live configuration', () => {
-            const factory = vi.spyOn(reactionRuntime, 'createTeamsReactionRuntime');
-            const coordinator = vi.spyOn(reactionExecution, 'createTeamsReactionExecution');
-            composition = registerAllRoutes([], makeOpts({ dataDir: tmpDir, runtimeConfigService: undefined }));
-            expect(composition.teamsReactions).toBeUndefined();
-            expect(factory).not.toHaveBeenCalled();
-            expect(coordinator).not.toHaveBeenCalled();
-        });
-
-        it.each([
-            ['completed', 'rejected'], ['failed', 'rejected'], ['cancelled', 'rejected'],
-        ] as const)('delivers %s execution without a valid report as %s', async (status, outcome) => {
-            const { onResult, send } = ports();
-            const signal = new AbortController().signal;
-            await onResult({ ...result, status }, source, signal);
-            expect(send).toHaveBeenCalledExactlyOnceWith(source, {
-                sourceText: result.sourceText,
-                result: { kind: 'task', outcome },
-            }, signal);
-        });
-
-        it('keeps job ownership in outcome verification and excludes addresses from delivery', async () => {
-            const { onResult, opts, send } = ports();
-            vi.mocked(opts.getLocalBaseUrl!).mockReturnValue('http://127.0.0.1:43210');
-            const signal = new AbortController().signal;
-            await onResult({ ...result, sourceText: 'Use https://untrusted.invalid', workspaceId: 'workspace-other',
-                requestId: 'teams-reaction-other', processId: 'queue_teams-reaction-other' }, source, signal);
-            expect(send).toHaveBeenCalledExactlyOnceWith(source, {
-                sourceText: 'Use https://untrusted.invalid', result: { kind: 'task', outcome: 'rejected' },
-            }, signal);
-            expect(opts.getLocalBaseUrl).not.toHaveBeenCalled();
-        });
-
-        it('passes request-owned policy refusal to compact result delivery without treating it as success', async () => {
-            const outcome = vi.spyOn(reactionOutcome, 'resolveTeamsReactionOutcome')
-                .mockResolvedValue({ kind: 'approval', outcome: 'rejected' });
-            const { onResult, opts, send } = ports();
-            const signal = new AbortController().signal;
-            await onResult(result, source, signal);
-            expect(outcome).toHaveBeenCalledExactlyOnceWith(opts.store, result, signal);
-            expect(send).toHaveBeenCalledExactlyOnceWith(source, expect.objectContaining({
-                result: { kind: 'approval', outcome: 'rejected' },
-            }), signal);
-        });
-
-        it('does not deliver or retry after outcome evidence cannot be read', async () => {
-            const error = new Error('Evidence unavailable');
-            const outcome = vi.spyOn(reactionOutcome, 'resolveTeamsReactionOutcome').mockRejectedValue(error);
-            const { onResult, send } = ports();
-            await expect(onResult(result, source, new AbortController().signal)).rejects.toBe(error);
-            expect(outcome).toHaveBeenCalledOnce();
-            expect(send).not.toHaveBeenCalled();
-        });
-
-        it.each([
-            ['approval', 'rejected', 'rejected'], ['task', 'rejected', 'rejected'],
-            ['approval', 'done', 'done'], ['task', 'done', 'done'],
-        ] as const)('classifies the owned final %s/%s report through the production handler', async (kind, outcome, expected) => {
-            const { onResult, opts, send } = ports();
-            vi.mocked(opts.store.getProcess).mockResolvedValue({
-                id: result.processId, type: 'chat', status: 'completed', promptPreview: 'Delegated task',
-                fullPrompt: 'Delegated task', startTime: new Date(),
-                metadata: { workspaceId: result.workspaceId, queueTaskId: result.requestId, mode: 'ask' },
-                conversationTurns: [
-                    { role: 'user', content: 'Delegated task', relayRequestId: result.requestId,
-                        timestamp: new Date(), turnIndex: 0, timeline: [] },
-                    { role: 'assistant', content: '```teams-delegation-result\n'
-                        + JSON.stringify({ requestId: result.requestId, kind, outcome }) + '\n```',
-                        timestamp: new Date(), turnIndex: 1, timeline: [] },
-                ],
-            });
-            const signal = new AbortController().signal;
-            await onResult(result, source, signal);
-            expect(send).toHaveBeenCalledExactlyOnceWith(source, expect.objectContaining({
-                result: { kind, outcome: expected },
-            }), signal);
-        });
-
-        it('delivers without a dashboard address', async () => {
-            const { onResult, opts, send } = ports();
-            vi.mocked(opts.getLocalBaseUrl!).mockReturnValue(undefined);
-            await onResult(result, source, new AbortController().signal);
-            expect(send).toHaveBeenCalledOnce();
-            expect(opts.getLocalBaseUrl).not.toHaveBeenCalled();
-        });
-
-        it('revokes delivery before outcome resolution when the account lifetime ended', async () => {
-            const { onResult, opts, send } = ports();
-            const controller = new AbortController();
-            controller.abort(new Error('Registration ended'));
-            await expect(onResult(result, source, controller.signal)).rejects.toBe(controller.signal.reason);
-            expect(opts.getLocalBaseUrl).not.toHaveBeenCalled();
-            expect(send).not.toHaveBeenCalled();
-        });
-
-        it('propagates uncertain delivery without retrying the combined operation', async () => {
-            const { onResult, send } = ports();
-            const error = new Error('Unknown send outcome');
-            send.mockRejectedValue(error);
-            await expect(onResult(result, source, new AbortController().signal)).rejects.toBe(error);
-            expect(send).toHaveBeenCalledOnce();
-        });
-
-        it.each([false, true])('drains native observers before disposing the shared coordinator, including shutdown failure (%s)', async fails => {
-            const { runtime, execution } = ports();
-            let finish!: () => void;
-            const error = new Error('Shutdown failed');
-            runtime.dispose.mockImplementation(() => new Promise<void>((resolve, reject) => {
-                finish = () => fails ? reject(error) : resolve();
-            }));
-            const stopping = composition!.teamsReactions!.dispose();
-            const checked = fails ? expect(stopping).rejects.toBe(error) : expect(stopping).resolves.toBeUndefined();
-            expect(composition!.teamsReactions!.dispose()).toBe(stopping);
-            expect(execution.dispose).not.toHaveBeenCalled();
-            finish();
-            await checked;
-            expect(runtime.dispose).toHaveBeenCalledOnce();
-            expect(execution.dispose).toHaveBeenCalledOnce();
-        });
+    it('binds queue execution to sandbox readiness without accepting a missing sandbox', async () => {
+        const opts = makeOpts({ dataDir: tmpDir });
+        registerAllRoutes([], opts);
+        expect(opts.bridge.setChatWorkspacePreparer).toHaveBeenCalledOnce();
+        const prepare = vi.mocked(opts.bridge.setChatWorkspacePreparer).mock.calls[0][0];
+        await expect(prepare('ordinary-workspace')).resolves.toBeUndefined();
+        await expect(prepare('sandbox-missing')).rejects.toMatchObject({ status: 410 });
     });
 
     it('publishes the shared conversation cancellation capability through tool runtime', async () => {
@@ -476,106 +256,6 @@ describe('registerAllRoutes', () => {
         expect(bridge.enqueue).not.toHaveBeenCalled();
     });
 
-    it('routes messages from different senders and threads to the bound Sentinel', async () => {
-        const store = createMockProcessStore();
-        vi.mocked(store.getWorkspaces).mockResolvedValue([
-            { id: 'ws-bound', name: 'Bound', rootPath: tmpDir },
-            { id: 'ws-other', name: 'Other', rootPath: tmpDir },
-        ]);
-        await store.addProcess({
-            id: 'sentinel', type: 'chat', status: 'completed', startTime: new Date(),
-            metadata: { workspaceId: 'ws-bound', mode: 'sentinel' },
-        });
-        await bindTeamsSentinel(tmpDir, store, 'ws-bound', 'sentinel');
-        const bridge = makeBridge();
-        bridge.enqueue.mockImplementation(async (input: CreateTaskInput) => input.id);
-
-        let inbound: Parameters<TeamsMessagingManager['setMessageHandler']>[0] | undefined;
-        vi.spyOn(TeamsMessagingManager.prototype, 'setMessageHandler').mockImplementation(handler => {
-            inbound = handler;
-        });
-        const send = vi.spyOn(TeamsMessagingManager.prototype, 'sendMessage').mockResolvedValue('reply-id');
-        const opts = makeOpts({ store, bridge, dataDir: tmpDir });
-        registerAllRoutes([], opts);
-        expect(inbound).toBeDefined();
-
-        const message = (text: string, senderAadId: string, messageId: string): InboundTeamsMessage =>
-            ({ text, senderAadId, messageId, channelId: 'channel' });
-        await inbound!(message('how many outgoing commits?', 'sender-first', 'message-1'), () => {});
-        await inbound!(message('/select repo 2', 'sender-second', 'message-2'), () => {});
-        await inbound!({ ...message('check the build', 'sender-second', 'message-3'),
-            replyToMessageId: 'other-thread' }, () => {});
-
-        expect(bridge.enqueue).toHaveBeenCalledTimes(2);
-        for (const [index, prompt] of [
-            [0, 'how many outgoing commits?'],
-            [1, 'check the build'],
-        ] as const) {
-            const input = bridge.enqueue.mock.calls[index][0] as CreateTaskInput;
-            expect(input).toMatchObject({
-                type: 'chat', repoId: 'ws-bound', processId: 'sentinel', priority: 'normal',
-                payload: { kind: 'chat', mode: 'ask', processId: 'sentinel', prompt, workspaceId: 'ws-bound',
-                    relayRequestId: expect.any(String) },
-            });
-            expect(input.id).toEqual(expect.any(String));
-        }
-        expect(send).toHaveBeenCalledOnce();
-        expect(send.mock.calls[0][0]).toContain('Unknown command');
-    });
-
-    it.each([undefined, true, false])('resolves Teams relay admission from partial live config (%s)', async relayEnabled => {
-        const store = createMockProcessStore();
-        vi.mocked(store.getWorkspaces).mockResolvedValue([
-            { id: 'ws-bound', name: 'Bound', rootPath: tmpDir },
-        ]);
-        await store.addProcess({ id: 'sentinel', type: 'chat', status: 'completed', startTime: new Date(),
-            metadata: { workspaceId: 'ws-bound', mode: 'sentinel' } });
-        await bindTeamsSentinel(tmpDir, store, 'ws-bound', 'sentinel');
-        const bridge = makeBridge();
-        bridge.enqueue.mockImplementation(async (input: CreateTaskInput) => input.id);
-        const opts = makeOpts({ store, bridge, dataDir: tmpDir });
-        Object.assign(opts.runtimeConfigService!.config, {
-            defaultProvider: 'codex',
-            codex: { enabled: true },
-            features: relayEnabled === undefined ? {} : { teamsAiAnswerRelay: relayEnabled },
-            models: { providers: { codex: {
-                effortTiers: { medium: { model: 'custom-medium', reasoningEffort: 'high' } },
-            } } },
-        });
-
-        let inbound: Parameters<TeamsMessagingManager['setMessageHandler']>[0] | undefined;
-        vi.spyOn(TeamsMessagingManager.prototype, 'setMessageHandler').mockImplementation(handler => {
-            inbound = handler;
-        });
-        const send = vi.spyOn(TeamsMessagingManager.prototype, 'sendMessage').mockResolvedValue('reply-id');
-        registerAllRoutes([], opts);
-
-        await inbound!({
-            text: 'relay question', senderAadId: 'sender-a', messageId: 'message-1', channelId: 'channel',
-        }, () => {});
-
-        if (relayEnabled === false) {
-            expect(bridge.enqueue).not.toHaveBeenCalled();
-            expect(send.mock.calls[0][0]).toContain('Teams answer relay is unavailable');
-            await expect(fs.access(path.join(tmpDir, 'repos', 'ws-bound', 'teams-answer-relay'))).rejects.toThrow();
-        } else {
-            expect(bridge.enqueue).toHaveBeenCalledOnce();
-            const input = bridge.enqueue.mock.calls[0][0] as CreateTaskInput;
-            expect(input).toMatchObject({
-                type: 'chat', repoId: 'ws-bound', processId: 'sentinel',
-                payload: { kind: 'chat', mode: 'ask', processId: 'sentinel', prompt: 'relay question',
-                    workspaceId: 'ws-bound', relayRequestId: expect.any(String) },
-            });
-            expect(input.id).toEqual(expect.any(String));
-            const receipts = await fs.readdir(path.join(tmpDir, 'repos', 'ws-bound', 'teams-answer-relay'));
-            expect(receipts).toHaveLength(1);
-            await inbound!({
-                text: 'relay question', senderAadId: 'sender-a', messageId: 'message-1', channelId: 'channel',
-            }, () => {});
-            expect(bridge.enqueue).toHaveBeenCalledOnce();
-        }
-    });
-
     it('registers only the routes that must stay HTTP', () => {
         const routes: Route[] = [];
         registerAllRoutes(routes, makeOpts());
@@ -586,33 +266,18 @@ describe('registerAllRoutes', () => {
         expect(routes.some(r => r.method === 'POST' && String(r.pattern).includes('fire'))).toBe(true);
     });
 
-    it('subscribes messaging workers to queue lifecycle events', async () => {
-        const queueFacade = makeQueueFacade();
+    it('gives the store back its own removal when the server closes', () => {
         const store = makeStore();
-        const shutdown = vi.spyOn(WhatsAppMessagingManager.prototype, 'setDisposeHandler');
-        const opts = makeOpts({ queueFacade, store, dataDir: tmpDir });
-        registerAllRoutes([], opts);
-
-        try {
-            expect(queueFacade.on.mock.calls.map(([event]: [string]) => event)).toEqual([
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-                'taskAdded', 'taskStarted',
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-                // Teams IC3 own-command replies, subscribed even while the feature is off.
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-                // One server-owned reaction coordinator survives native reconfiguration.
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-            ]);
-        } finally {
-            shutdown.mock.calls[0][0]();
-            await Promise.resolve();
-        }
+        const own = store.removeWorkspace;
+        const { releaseStore } = registerAllRoutes([], makeOpts({ store, dataDir: tmpDir }));
+        expect(store.removeWorkspace).not.toBe(own);
+        releaseStore();
+        expect(store.removeWorkspace).toBe(own);
     });
 
     it('restores outbound receipts before result recovery can schedule connector sends', async () => {
         let finishNotices!: () => void;
-        const notices = vi.spyOn(MessagingJobNotices.prototype, 'restore').mockImplementation(() =>
+        const notices = vi.spyOn(FrontMessaging.prototype, 'restore').mockImplementation(() =>
             new Promise<void>(resolve => { finishNotices = resolve; }));
         settle.mockClear();
         registerAllRoutes([], makeOpts());

@@ -3,22 +3,8 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 
 /**
- * Write data to a file atomically using a temp-file + rename pattern.
- * Ensures the parent directory exists. Throws on failure.
- */
-export function atomicWriteJson(filePath: string, data: unknown): void {
-    const tmpPath = filePath + '.tmp';
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
-    fs.renameSync(tmpPath, filePath);
-}
-
-/**
- * Compact-JSON variant of atomicWriteJson whose temp file name is unique and
- * created exclusively, so concurrent writers to the same target never share a
+ * Write compact JSON to a file atomically (temp file, then rename). The temp
+ * file name is unique and created exclusively, so concurrent writers to the same target never share a
  * temp file. The temp file is removed if the write or rename fails.
  */
 export function atomicWriteJsonUnique(filePath: string, data: unknown, mode?: number): void {
@@ -33,7 +19,7 @@ export function atomicWriteJsonUnique(filePath: string, data: unknown, mode?: nu
 }
 
 /**
- * Async variant of atomicWriteJson. Ensures the parent directory exists.
+ * Write indented JSON to a file atomically. Ensures the parent directory exists.
  * Cleans up the temp file on failure and rethrows.
  */
 export async function atomicWriteJSON(filePath: string, data: unknown): Promise<void> {

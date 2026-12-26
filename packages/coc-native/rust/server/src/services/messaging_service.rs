@@ -1,13 +1,6 @@
 //! `coc.v1.MessagingService`: the Teams chats and channels of the Messages
-//! view, over [`TeamsChats`]. The Node implementation is coc's
-//! `server/rpc/messaging-service.ts`. Requests about another network go to its
-//! account (`messaging_accounts.rs`) when this front owns those, and otherwise
-//! stay in Node, as does the channel link. The connections are in
-//! `messaging_connections.rs`.
-//!
-//! The same methods are on the internal channel (`teams_chats/call`) for the
-//! requests that Node gets itself: from phones, in `BatchReads`, or too large
-//! for this front.
+//! view, over [`TeamsChats`]. Requests about another network go to its account
+//! (`messaging_accounts.rs`). The connections are in `messaging_connections.rs`.
 
 use std::future::Future;
 
@@ -25,7 +18,6 @@ use coc_api::v1::{
     SendTypingRequest, SendTypingResponse, SetReactionRequest, SetReactionResponse, TextRange,
     Typing, UpdateConversationRequest, UpdateConversationResponse,
 };
-use coc_api::{Message, Name};
 use coc_base::store_owner::StoreId;
 use coc_native_core::messaging::teams_chats::{
     chat_id_from_store, store_conversation_id, ChatSettings, GroupAlerts as Alerts,
@@ -35,7 +27,6 @@ use messaging_core as core;
 use messaging_core::notify::Reason;
 use messaging_store::{MessageRange, MessageStore, Position, SearchQuery};
 use prost_types::Timestamp;
-use serde_json::{json, Value};
 use teams::content::{AttachmentKind, AttachmentRef};
 use teams::ic3::{ImageUpload, MessageTarget, Quote, ReactionKey, RichParts};
 use teams::live::LiveEvent;
@@ -48,15 +39,19 @@ use super::messaging_channels::{list_posts, list_replies, list_teams, send_to_ch
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::account_chats::networks::Network;
 use crate::account_chats::AccountChats;
-use crate::internal::{self, ChannelError, ErrorCode};
-use crate::json;
 use crate::teams_chats::client::{Failure, Writer, LONG_TIMEOUT, REQUEST_TIMEOUT};
 use crate::teams_chats::TeamsChats;
 
 pub const SERVICE: &str = "MessagingService";
 
 /// The start refuses this service unless this process owns the Teams chats.
-pub const STORES: &[StoreId] = &[StoreId::TeamsChats];
+pub const STORES: &[StoreId] = &[
+    StoreId::TeamsChats,
+    StoreId::TeamsConnection,
+    StoreId::Whatsapp,
+    StoreId::AccountChats,
+    StoreId::Sqlite,
+];
 
 /// Messages per page read from the local store.
 const STORE_PAGE: usize = 50;
@@ -93,11 +88,8 @@ macro_rules! methods {
     };
 }
 
-pub(super) use methods;
-
-/// The network whose account answers a request; Teams without one. coc's
-/// `messaging-accounts.ts` has the same rule for Node's. Ids of other networks
-/// start with their name and a slash; Teams has a slash only in a channel's. A
+/// The network whose account answers a request; Teams without one.
+/// Ids of other networks start with their name and a slash; Teams has a slash only in a channel's. A
 /// network without chats here is refused, or Teams would answer with its own.
 fn network(request: &impl About) -> Answered<Option<Network>> {
     let refused = |why| Err(ConnectError::new(Code::InvalidArgument, why));
@@ -192,8 +184,10 @@ pub async fn detached<T: Send + 'static>(
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     super::messaging_connections::register(registry, context);
     // lib.rs's `WRITERS` refuses to start this service without its store.
-    let Some(chats) = &context.stores.teams_chats else { return };
-    let accounts = &context.stores.account_chats;
+    let stores = &context.stores;
+    let (Some(chats), Some(accounts)) = (&stores.teams_chats, &stores.account_chats) else {
+        return;
+    };
     macro_rules! serve {
         ($method:literal, $handler:ident) => {
             let (chats, accounts) = (chats.clone(), accounts.clone());
@@ -201,13 +195,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             registry.register_unary(path, move |request| {
                 let (chats, accounts) = (chats.clone(), accounts.clone());
                 async move {
-                    let answer = match (network(&request)?, accounts) {
-                        (None, _) => detached($handler(chats, request)).await,
-                        (Some(network), Some(accounts)) => {
+                    let answer = match network(&request)? {
+                        None => detached($handler(chats, request)).await,
+                        Some(network) => {
                             let account = accounts.account(network);
                             detached(messaging_accounts::$handler(account, request)).await
                         }
-                        (Some(_), None) => return Err(Answer::Decline),
                     };
                     answer.map_err(Answer::Error)
                 }
@@ -219,13 +212,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary("coc.v1.MessagingService/UpdateConversation", move |request| {
         let (chats, accounts) = (chats.clone(), accounts.clone());
         async move {
-            // Node hands a policy to the accounts while they are its own.
-            let accounts = match accounts {
-                None if network(&request)?.is_some() || notify_settings(&request).is_some() => {
-                    return Err(Answer::Decline);
-                }
-                accounts => accounts,
-            };
             detached(update_anywhere(chats, accounts, request)).await.map_err(Answer::Error)
         }
     });
@@ -241,62 +227,21 @@ fn notify_settings(request: &UpdateConversationRequest) -> Option<NotifyPolicy> 
 /// setting for the whole server, so every account keeps it.
 async fn update_anywhere(
     chats: TeamsChats,
-    accounts: Option<AccountChats>,
+    accounts: AccountChats,
     request: UpdateConversationRequest,
 ) -> Answered<UpdateConversationResponse> {
     let policy = notify_settings(&request);
-    let mut answer = match (network(&request)?, &accounts) {
-        (Some(network), Some(accounts)) => {
+    let mut answer = match network(&request)? {
+        Some(network) => {
             messaging_accounts::update(accounts.account(network), request).await?
         }
-        _ => update(chats, request).await?,
+        None => update(chats, request).await?,
     };
     if let Some(policy) = policy {
-        if let Some(accounts) = accounts {
-            accounts.set_notify(alerts(&policy), policy.do_not_disturb)?;
-        }
+        accounts.set_notify(alerts(&policy), policy.do_not_disturb)?;
         answer.notify_policy.get_or_insert(policy);
     }
     Ok(answer)
-}
-
-/// Answer Node's `call`: `{ method, request }`, the request as Connect JSON
-/// text. The result is the response's JSON text, or `{ code, message }`.
-pub fn register_calls(registry: &mut internal::Registry, chats: &TeamsChats) {
-    let chats = chats.clone();
-    registry.register(StoreId::TeamsChats.as_str(), "call", move |body| {
-        let chats = chats.clone();
-        async move {
-            let method = body["method"].as_str().unwrap_or_default();
-            let request = body["request"].as_str().unwrap_or_default();
-            macro_rules! dispatch {
-                ($method:literal, $handler:ident) => {
-                    if method == $method {
-                        return call(request, |request| $handler(chats, request)).await;
-                    }
-                };
-            }
-            methods!(dispatch);
-            Err(ChannelError::new(ErrorCode::NotFound, format!("no method `{method}`")))
-        }
-    });
-}
-
-pub async fn call<Req, Res, F>(
-    request: &str,
-    handler: impl FnOnce(Req) -> F,
-) -> Result<Value, ChannelError>
-where
-    Req: Message + Name + Default,
-    Res: Message + Name + Send + 'static,
-    F: Future<Output = Answered<Res>> + Send + 'static,
-{
-    let request = json::decode(request.as_bytes())
-        .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error))?;
-    Ok(match detached(handler(request)).await {
-        Ok(response) => Value::String(json::encode(&response)),
-        Err(error) => json!({ "code": error.code.as_str(), "message": error.message }),
-    })
 }
 
 pub fn invalid(message: impl Into<String>) -> ConnectError {

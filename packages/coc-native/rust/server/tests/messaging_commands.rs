@@ -1,18 +1,18 @@
-//! The commands typed in a chat app. coc's `messaging-commands-parity.test.ts`
-//! gave every command of `fixtures/messaging-commands.json` to Node's
-//! functions and wrote down the reply and what was chosen. No chat app and no
+//! The commands typed in a chat app. `fixtures/messaging-commands.json` has
+//! the reply to each and what it chooses. No chat app and no
 //! remote server is reached.
 //!
 //! The repo that isn't there has a drive in its path: without one, Windows takes
 //! it for a folder in WSL.
 
+use crate::common;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::common;
+use crate::common::remote::remotes;
 use crate::common::{node_answering, NodeAnswer};
 use async_trait::async_trait;
 use coc_native_core::connector::commands::{parse_command, Platform};
@@ -318,12 +318,13 @@ impl Server {
         });
         stored.await.unwrap();
         let (node, seen) = node_answering(answers).await;
+        let remotes = remotes(&database);
         let sources = OwnSources {
             queues: TaskQueues::new(database.clone()),
             chats: database,
             catalog: AgentCatalog::default(),
             node,
-            remotes: None,
+            remotes,
         };
         let commands = Commands::new(Arc::new(sources));
         Server { commands, chosen: Chosen::default(), seen, data_dir }
@@ -382,39 +383,9 @@ async fn a_pinned_topic_is_found_behind_many_newer_ones() {
 }
 
 #[tokio::test]
-async fn node_reads_the_remote_servers() {
-    let chats = |body: &str| {
-        let body: serde_json::Value = serde_json::from_str(body).unwrap();
-        assert_eq!(body, json!({ "serverId": "s", "workspaceId": "r", "limit": 10 }));
-        json!({ "result": { "chats": [{ "id": "c", "title": "Far away" }] } }).to_string()
-    };
-    let answers = [
-        ("messaging-remotes", server_list()),
-        ("messaging-remote-chats", NodeAnswer::reply(chats)),
-    ];
-    let server = Server::start(&[], Vec::new(), answers).await;
-    let listed = server.say("list remotes").await;
-    assert_eq!(listed, "Remote servers\n1. devbox (ssh) — online\n   1.1 far");
-    let topics = server.say("list topics 1.1").await;
-    assert!(topics.contains("Far away"), "{topics}");
-
-    let answers =
-        [("messaging-remotes", server_list()), ("messaging-remote-chats", json!("offline").into())];
-    let server = Server::start(&[], Vec::new(), answers).await;
-    assert_eq!(server.say("list topics far@devbox").await, "devbox is offline.");
-    // Node gives no answer to these.
+async fn what_cannot_be_read_is_said() {
     let server = Server::start(&[], Vec::new(), []).await;
-    let reply = server.say("list remotes").await;
-    assert_eq!(reply, "Could not list remote servers. Please try again later.");
     assert_eq!(server.say("quota").await, "Quota data is unavailable.");
-}
-
-fn server_list() -> NodeAnswer {
-    json!({
-        "servers": [{ "id": "s", "name": "devbox", "kind": "ssh", "online": true }],
-        "repos": [{ "serverId": "s", "workspaceId": "r", "name": "far", "online": true }],
-    })
-    .into()
 }
 
 fn git(root: &Path, args: &[&str]) -> String {

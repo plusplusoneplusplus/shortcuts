@@ -1,9 +1,7 @@
 /**
  * Replies to messages between projects come back to the asking chat. The server
  * starts on messages an earlier run left: answered, cancelled, lost, or still
- * open. A second server also has coc-server tell the messaging apps
- * (`COC_STORE_OWNER_MESSAGING=server`), with none connected. Others are killed
- * on the way: a few times, or at a given step.
+ * open. Others are killed on the way: a few times, or at a given step.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -21,10 +19,10 @@ const ALPHA = 'ws-alpha';
 interface Side { front: RustFront; store: SqliteProcessStore; jobs: DelegatedJobStore; dataDir: string }
 
 describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped: ${why}]` : ''}`, () => {
-    let sides: Side[] = [];
+    const sides: Side[] = [];
 
     /** `kills`: after how many ms each run is cut off, or by which query once it finds a row. */
-    async function start(owners: Record<string, string>, kills: readonly (number | string)[] = []): Promise<Side> {
+    async function start(kills: readonly (number | string)[] = []): Promise<Side> {
         const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-replies-')));
         fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
         fs.writeFileSync(path.join(dataDir, 'server-identity.json'), JSON.stringify({ serverIdentity: '11111111-1111-4111-8111-111111111111' }));
@@ -56,9 +54,7 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         message('failed', 'answers', 'asks-too');
         message('cancelled', 'stopped');
         message('lost', 'answers');
-        const serve = () => startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', ...owners,
-        }, false, dataDir);
+        const serve = () => startRustFront('127.0.0.1', {}, false, dataDir);
         for (const when of kills) {
             const cutOff = await serve();
             if (typeof when === 'number') {await new Promise(resolve => setTimeout(resolve, when));}
@@ -73,9 +69,7 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
     }
 
     beforeAll(async () => {
-        sides = await Promise.all([{}, {
-            COC_STORE_OWNER_WHATSAPP: 'server', COC_STORE_OWNER_TEAMS_CONNECTION: 'server', COC_STORE_OWNER_MESSAGING: 'server',
-        }].map(owners => start(owners)));
+        sides.push(await start());
     }, 180_000);
     afterAll(async () => {
         for (const { front, store, dataDir } of sides) {
@@ -97,10 +91,8 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
     };
 
     it('delivers each result once, follows its turn to the end, and says what was lost', async () => {
-        const seen = await Promise.all(sides.map(settled));
-        expect(seen[1]).toEqual(seen[0]);
-        expect(sides[1].front.log()).not.toMatch(/messaging.*(fail|error)/i);
-        const [answered, failed, cancelled, lost] = seen[0];
+        const [answered, failed, cancelled, lost] = await settled(sides[0]);
+        expect(sides[0].front.log()).not.toMatch(/messaging.*(fail|error)/i);
         expect(answered).toMatchObject({ terminal: { result: { outcome: 'completed', summary: 'Yes, until Friday.' } }, told: [{ role: 'user' }] });
         expect(answered.told[0].content).toContain('"summary":"Yes, until Friday."');
         expect(failed).toMatchObject({ terminal: { result: { outcome: 'failed', reason: 'This request could not be completed.' } }, told: [{ role: 'user' }] });
@@ -115,7 +107,7 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         { cutOff: 'once a reply has its task', kills: ["SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-asks%'"] },
         { cutOff: 'once the turn of a reply starts', kills: ["SELECT 1 FROM queue_tasks WHERE id LIKE 'pending-asks%' AND started_at IS NOT NULL"] },
     ])('delivers each result once when the servers are killed $cutOff', async ({ kills }) => {
-        const side = await start({}, kills);
+        const side = await start(kills);
         sides.push(side);
         const told = Object.fromEntries((await settled(side)).map(row => [row.id, row.told.length]));
         expect(told).toEqual({ answered: 1, failed: 1, cancelled: 1, lost: 0 });

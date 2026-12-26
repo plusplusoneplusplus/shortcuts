@@ -1,28 +1,21 @@
-//! The connected accounts of the Messages view, one for each [`Network`], when
-//! this front owns the `account_chats` store: the secret in the system's secret
-//! store, one live session with its own message store, and the user's mutes and
-//! notification choices (`messaging/<network>.json`). The TypeScript twin is
-//! coc's `messaging/account-chats-runtime.ts`. It must not be made for a store
-//! owned here; `FrontAccountChats` takes its place in Node.
+//! The connected accounts of the Messages view, one for each [`Network`]: the
+//! secret in the system's secret store, one live session with its own message
+//! store, and the user's mutes and notification choices
+//! (`messaging/<network>.json`).
 //!
-//! Node names the data directory once (`configure`), which connects the saved
-//! accounts, and says when its first viewer comes and its last one leaves
-//! (`watch`). Live events go back to it in order ([`AccountChats::relay`]) for
-//! the streams that end there; a stream that this front makes itself follows
-//! them with [`AccountChats::follow`]. Node also hands on the
-//! `MessagingService` requests that end there (`call`). The methods are in
+//! [`AccountChats::configure`] connects the saved accounts. A viewer's stream
+//! follows the live events with [`AccountChats::follow`]. The methods are in
 //! `services/messaging_accounts.rs`.
 //!
 //! Nothing here runs until an account is connected. Secrets and message text
 //! are never logged.
 //!
-//! coc's `test/helpers/account-chats-suite.ts` checks both owners with the
-//! SDK's mock networks. Tests never reach a real one.
+//! Tests use the SDK's mock networks and never reach a real one.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -33,7 +26,6 @@ use coc_api::v1::{
     MessagingState, NetworkStatusChanged, Reconcile, UpdateMessagingConnectionRequest,
     WatchMessagesResponse,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::messaging::files::replace_file;
 use coc_native_core::messaging::teams_chats::GroupAlerts;
 use messaging_core::notify::{self, NotifyPolicy};
@@ -44,10 +36,7 @@ use serde_json::{json, Map, Value};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::mpsc;
 
-use crate::internal::{ChannelError, ErrorCode, Registry};
-use crate::json;
-use crate::rpc::{self, Upstream};
-use crate::services::messaging_accounts::{live_event, register_calls};
+use crate::services::messaging_accounts::live_event;
 use crate::services::{Code, ConnectError};
 use networks::{Addresses, Fields, Network, Pending, Question, Step};
 
@@ -61,12 +50,12 @@ const WAITING_EVENTS: usize = 512;
 /// A sign-in the person walked away from ends after this long.
 const SIGN_IN: Duration = Duration::from_secs(10 * 60);
 
-/// What Node says once.
-struct Config {
-    data_dir: PathBuf,
+#[derive(Clone)]
+pub struct Config {
+    pub data_dir: PathBuf,
     /// The secrets are in the system's own store, not in a file.
-    os_store: bool,
-    addresses: Addresses,
+    pub os_store: bool,
+    pub addresses: Addresses,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -148,12 +137,8 @@ impl Settings {
     }
 }
 
-/// The way to Node and to the streams made here, shared by the accounts.
+/// The way to the streams that follow, shared by the accounts.
 struct Hub {
-    told: mpsc::UnboundedSender<WatchMessagesResponse>,
-    untold: Mutex<Option<mpsc::UnboundedReceiver<WatchMessagesResponse>>>,
-    /// Node has viewers.
-    viewers: AtomicBool,
     live: broadcast::Sender<WatchMessagesResponse>,
     /// By the network's place in [`Network::ALL`].
     unread: [AtomicU32; Network::ALL.len()],
@@ -166,12 +151,8 @@ impl Hub {
     }
 
     fn emit(&self, event: Event) {
-        let event = self.response(event);
-        if self.viewers.load(Ordering::Relaxed) {
-            let _ = self.told.send(event.clone());
-        }
-        // An error means that no stream is made here now.
-        let _ = self.live.send(event);
+        // An error means that no stream follows now.
+        let _ = self.live.send(self.response(event));
     }
 }
 
@@ -220,11 +201,7 @@ pub struct Status {
 
 impl Default for AccountChats {
     fn default() -> Self {
-        let (told, untold) = mpsc::unbounded_channel();
         let hub = Arc::new(Hub {
-            told,
-            untold: Mutex::new(Some(untold)),
-            viewers: AtomicBool::new(false),
             live: broadcast::Sender::new(WAITING_EVENTS),
             unread: Default::default(),
         });
@@ -271,30 +248,6 @@ impl AccountChats {
         }
     }
 
-    /// Serve what Node calls on the internal channel.
-    pub fn register(&self, registry: &mut Registry) {
-        let store = StoreId::AccountChats.as_str();
-        let chats = self.clone();
-        registry.register(store, "configure", move |body| {
-            std::future::ready(chats.configure(&body).map(|()| Value::Null))
-        });
-        let chats = self.clone();
-        registry.register(store, "watch", move |body| {
-            let viewers = body["viewers"].as_bool().unwrap_or(false);
-            chats.hub.viewers.store(viewers, Ordering::Relaxed);
-            let states = chats.states().iter().map(as_json).collect();
-            std::future::ready(Ok(Value::Array(states)))
-        });
-        let chats = self.clone();
-        registry.register(store, "notify", move |body| {
-            let groups = GroupAlerts::named(body["groups"].as_str().unwrap_or_default());
-            let saved = chats.set_notify(groups, body["doNotDisturb"] == true);
-            let failed = |e: ConnectError| ChannelError::new(ErrorCode::Internal, e.message);
-            std::future::ready(saved.map(|()| Value::Null).map_err(failed))
-        });
-        register_calls(registry, self);
-    }
-
     /// Which messages notify, the same for every account.
     pub(crate) fn set_notify(
         &self,
@@ -304,25 +257,11 @@ impl AccountChats {
         self.accounts.iter().try_for_each(|account| account.set_notify(groups, do_not_disturb))
     }
 
-    pub(crate) fn configure(&self, body: &Value) -> Result<(), ChannelError> {
-        let invalid = |message: &str| ChannelError::new(ErrorCode::InvalidArgument, message);
-        let text = |name: &str| body[name].as_str().filter(|text| !text.is_empty());
-        let data_dir = text("dataDir").map(PathBuf::from).filter(|dir| dir.is_absolute());
-        let data_dir = data_dir.ok_or_else(|| invalid("dataDir must be an absolute path"))?;
-        let os_store = body["osStore"].as_bool().ok_or_else(|| invalid("osStore is required"))?;
+    /// Opens the accounts saved in `data_dir`. Once only.
+    pub fn configure(&self, config: Config) -> Result<(), String> {
         for account in &self.accounts {
-            let config = Config {
-                data_dir: data_dir.clone(),
-                os_store,
-                addresses: Addresses {
-                    slack_api_url: text("slackApiUrl").map(str::to_owned),
-                    telegram_mock: text("telegramMockAddress").map(str::to_owned),
-                },
-            };
-            account
-                .config
-                .set(config)
-                .map_err(|_| invalid("the account_chats store is open already"))?;
+            let config = config.clone();
+            account.config.set(config).map_err(|_| "the account_chats store is open already")?;
             account.open();
         }
         Ok(())
@@ -349,25 +288,6 @@ impl AccountChats {
     pub fn follow(&self) -> WatchedAccounts {
         WatchedAccounts { chats: self.clone(), events: self.hub.live.subscribe() }
     }
-
-    /// Hands Node the live events, one after the other, for as long as this
-    /// process runs. When Node misses one, it gets the states and a "read
-    /// again" instead of what had queued up. Runs once.
-    pub async fn relay(self, node: Upstream) {
-        let untold = self.hub.untold.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let Some(mut untold) = untold else { return };
-        while let Some(event) = untold.recv().await {
-            let mut taken = tell(&node, &event).await;
-            while !taken {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                while untold.try_recv().is_ok() {}
-                taken = true;
-                for event in &self.missed("overflow") {
-                    taken = taken && tell(&node, event).await;
-                }
-            }
-        }
-    }
 }
 
 /// One stream's live events.
@@ -392,14 +312,6 @@ impl WatchedAccounts {
             }
         }
     }
-}
-
-fn as_json(event: &WatchMessagesResponse) -> Value {
-    serde_json::from_str(&json::encode(event)).expect("an encoded message is JSON")
-}
-
-async fn tell(node: &Upstream, event: &WatchMessagesResponse) -> bool {
-    rpc::send_event(node, "account-chats-event", &json!({ "event": json::encode(event) })).await
 }
 
 impl Account {
@@ -850,7 +762,7 @@ impl Account {
         Ok(settings)
     }
 
-    /// The same names and locks as Node's, so either finds what the other kept.
+    /// Saved sign-ins of earlier versions have these names and locks too.
     fn secrets(&self) -> Result<AppSecretStore, ConnectError> {
         let config = self.config()?;
         let locks = config.data_dir.join("messaging").join("locks");

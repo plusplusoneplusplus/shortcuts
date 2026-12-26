@@ -338,6 +338,11 @@ pub const ONLY_IN_SERVER: &[StoreId] = &[
     StoreId::PeerChannel,
     StoreId::Pairings,
     StoreId::PhonePorts,
+    StoreId::TeamsConnection,
+    StoreId::TeamsChats,
+    StoreId::Whatsapp,
+    StoreId::AccountChats,
+    StoreId::Messaging,
 ];
 
 /// A bad `COC_STORE_OWNER_*` value.

@@ -1,6 +1,5 @@
 //! The Teams channel methods of `coc.v1.MessagingService`, over
-//! [`Graph`](crate::teams_chats::channels::Graph). The Node implementation is
-//! coc's `server/rpc/messaging-channels.ts`.
+//! [`Graph`](crate::teams_chats::channels::Graph).
 
 use std::borrow::Cow;
 use std::sync::LazyLock;

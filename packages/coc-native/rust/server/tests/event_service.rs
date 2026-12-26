@@ -1,6 +1,6 @@
 //! `EventService.Watch` through a front that owns it, over HTTP and over the
-//! dashboard's WebSocket, with a Node server that streams its change signals
-//! and the `messages` subscriptions, which this front leaves to it.
+//! dashboard's WebSocket, with a Node server that streams its change
+//! signals.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -222,41 +222,6 @@ async fn a_lost_change_stream_ends_the_watch_and_a_new_one_works() {
     assert_eq!(again.next().await, changed);
 }
 
-#[tokio::test]
-async fn the_messages_run_on_node_as_one_stream() {
-    let node = Node::start().await;
-    let addr = front(&node).await;
-    let mut signals = node.changes().await;
-    let more = json!({ "id": "a", "messages": {} });
-    let messages = json!({ "id": "b", "messages": {} });
-    let mut watch = Http::watch(addr, json!([more, changes("c", &["git"]), messages])).await;
-    assert_eq!(watch.next().await, json!({ "heartbeat": true }));
-    assert_eq!(watch.next().await, json!({ "subscriptionId": "c", "synced": true }));
-    let (asked, mut events) = node.stream(WATCH).await;
-    let (_, asked, _) = envelope(&asked).unwrap();
-    let asked: Value = serde_json::from_slice(asked).unwrap();
-    assert_eq!(asked, json!({ "subscriptions": [more, messages] }));
-
-    // Node's own heartbeat stays out; its events pass as they are, also one
-    // this front does not know, and in pieces.
-    let odd = r#"{"subscriptionId":"a","later":{"z":1,"a":2}}"#;
-    let ended = r#"{"subscriptionId":"b","ended":{"code":"not_found","message":"no b"}}"#;
-    let sent = [framed(0, r#"{"heartbeat":true}"#), framed(0, odd), framed(0, ended)].concat();
-    let (first, rest) = sent.split_at(30);
-    events.send_data(Bytes::copy_from_slice(first)).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    events.send_data(Bytes::copy_from_slice(rest)).await.unwrap();
-    assert_eq!(watch.next().await, serde_json::from_str::<Value>(odd).unwrap());
-    assert_eq!(watch.next().await, serde_json::from_str::<Value>(ended).unwrap());
-
-    // Node's part ends once its subscriptions have; the rest goes on.
-    events.send_data(framed(2, "{}")).await.unwrap();
-    drop(events);
-    signal(&mut signals, json!([{ "topic": "git" }])).await;
-    let changed = json!({ "subscriptionId": "c", "changed": { "topic": "git" } });
-    assert_eq!(watch.next().await, changed);
-}
-
 /// Node would send them back here.
 #[tokio::test]
 async fn what_cannot_be_followed_yet_ends_alone_and_never_goes_to_node() {
@@ -269,7 +234,8 @@ async fn what_cannot_be_followed_yet_ends_alone_and_never_goes_to_node() {
         ("b", json!({ "projects": {} }), "unavailable", opening),
         ("c", json!({ "chat": { "chatId": "x" } }), "unavailable", opening),
         ("d", json!({ "chat": { "chatId": "x", "activity": true } }), "unavailable", opening),
-        ("e", json!({}), "invalid_argument", "subscription has no target"),
+        ("e", json!({ "messages": {} }), "unavailable", "the chat apps are not open"),
+        ("f", json!({}), "invalid_argument", "subscription has no target"),
     ] {
         let mut asked = target;
         asked["id"] = json!(id);
@@ -284,46 +250,6 @@ async fn what_cannot_be_followed_yet_ends_alone_and_never_goes_to_node() {
         assert_eq!(watch.next().await, changed);
     }
     assert!(node.take(WATCH).is_none());
-}
-
-#[tokio::test]
-async fn a_broken_node_part_ends_the_whole_stream() {
-    let node = Node::start().await;
-    let addr = front(&node).await;
-    let _signals = node.changes().await;
-    let subscriptions = json!([changes("c", &[]), { "id": "m", "messages": {} }]);
-    for end in [None, Some(r#"{"error":{"code":"internal","message":"no"}}"#)] {
-        let mut watch = Http::watch(addr, subscriptions.clone()).await;
-        watch.next().await;
-        watch.next().await;
-        let (_, mut events) = node.stream(WATCH).await;
-        let expected = end.map_or_else(
-            || json!({ "error": { "code": "unavailable", "message": BROKEN } }),
-            |end| serde_json::from_str(end).unwrap(),
-        );
-        if let Some(end) = end {
-            events.send_data(framed(2, end)).await.unwrap();
-        }
-        drop(events);
-        assert_eq!(watch.next().await, json!({ "end": expected }));
-    }
-}
-
-#[tokio::test]
-async fn a_client_that_leaves_ends_its_stream_in_node() {
-    let node = Node::start().await;
-    let addr = front(&node).await;
-    let _signals = node.changes().await;
-    let mut watch = Http::watch(addr, json!([{ "id": "m", "messages": {} }])).await;
-    watch.next().await;
-    let (_, mut events) = node.stream(WATCH).await;
-    drop(watch);
-    let closed = async {
-        while events.send_data(framed(0, r#"{"heartbeat":true}"#)).await.is_ok() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(5), closed).await.expect("Node's stream closes");
 }
 
 #[tokio::test]

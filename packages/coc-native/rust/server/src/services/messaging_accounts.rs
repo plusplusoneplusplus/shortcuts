@@ -1,11 +1,8 @@
 //! The `coc.v1.MessagingService` methods for the account connected on a network
 //! such as Slack or Telegram, over [`AccountChats`]: its messages, and its
-//! connection in Admin. coc's twin is `server/rpc/messaging-accounts.ts`. A
-//! workspace is a team and its channels are that team's channels.
-//!
-//! `messaging_service.rs` sends each request to the network it is about. The
-//! same methods are on the internal channel (`account_chats/call`) for the
-//! requests that Node gets itself.
+//! connection in Admin. A workspace is a team and its channels are that team's
+//! channels. `messaging_service.rs` sends each request to the network it is
+//! about.
 
 use std::sync::Arc;
 
@@ -26,7 +23,6 @@ use coc_api::v1::{
     TextRange, Typing, UpdateConversationRequest, UpdateConversationResponse,
     UpdateMessagingConnectionRequest, UpdateMessagingConnectionResponse,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::language_servers::uri_mapping::{decode_uri_component, encode_uri_component};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
@@ -36,48 +32,13 @@ use messaging_session::{ChatSession, SessionEvent};
 use messaging_store::SearchQuery;
 
 use super::messaging_service::{
-    call, image_type, invalid, notify_policy, reason_name, required, stored_attachments, time,
+    image_type, invalid, notify_policy, reason_name, required, stored_attachments, time,
     update_paths, Answered, MAX_IMAGES, MAX_IMAGE_BYTES,
 };
 use super::{Code, ConnectError};
-use crate::account_chats::networks::{Network, Question};
-use crate::account_chats::{Account, AccountChats};
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::account_chats::networks::Question;
+use crate::account_chats::Account;
 use crate::json::json_struct;
-
-/// `$each!(Method, handler)` for the methods only a connection has.
-macro_rules! connection_methods {
-    ($each:ident) => {
-        $each!("GetMessagingConnection", get_connection);
-        $each!("UpdateMessagingConnection", update_connection);
-    };
-}
-
-/// Answer Node's `call`: `{ network, method, request }`, the request as Connect
-/// JSON text. The result is the response's JSON text, or `{ code, message }`.
-pub fn register_calls(registry: &mut Registry, chats: &AccountChats) {
-    let chats = chats.clone();
-    registry.register(StoreId::AccountChats.as_str(), "call", move |body| {
-        let chats = chats.clone();
-        async move {
-            let network = Network::ALL.into_iter().find(|network| body["network"] == network.id());
-            let invalid = || ChannelError::new(ErrorCode::InvalidArgument, "network is required");
-            let account = chats.account(network.ok_or_else(invalid)?);
-            let method = body["method"].as_str().unwrap_or_default();
-            let request = body["request"].as_str().unwrap_or_default();
-            macro_rules! dispatch {
-                ($method:literal, $handler:ident) => {
-                    if method == $method {
-                        return call(request, |request| $handler(account, request)).await;
-                    }
-                };
-            }
-            super::messaging_service::methods!(dispatch);
-            connection_methods!(dispatch);
-            Err(ChannelError::new(ErrorCode::NotFound, format!("no method `{method}`")))
-        }
-    });
-}
 
 /// Never a provider's words. A write with an unknown outcome says so.
 fn failed(account: &Account, error: MessagingError) -> ConnectError {
@@ -471,8 +432,7 @@ pub async fn search(
     Ok(SearchMessagesResponse { hits: hits.collect() })
 }
 
-/// The notification policy is one setting for every network: Node hands it to
-/// each (`account_chats/notify`).
+/// The notification policy is one setting for every network.
 pub async fn update(
     account: Arc<Account>,
     req: UpdateConversationRequest,
