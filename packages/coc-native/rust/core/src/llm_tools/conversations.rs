@@ -787,6 +787,22 @@ pub(super) async fn get(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
             } else {
                 process.prop("conversationTurns")
             };
+            // The store answers an unknown id with no turns; a real empty chat
+            // has a process record. Without an id, the answer stays as it was.
+            let no_turns = matches!(&turns, Js::Arr(list) if list.is_empty());
+            if no_turns && can(ctx, "process") && !id.is_nullish() && !process.truthy() {
+                return nothing(match &remote_key {
+                    Js::Str(_) => {
+                        "No conversation with this id on this server, and workspaceId is not a \
+                         remote key. For a chat on another server pass the remote workspaceId \
+                         from search_conversations."
+                    }
+                    _ => {
+                        "No conversation with this id on this server. For a chat on another \
+                         server pass the remote workspaceId from search_conversations."
+                    }
+                });
+            }
             let title = first_set(vec![process.prop("title"), process.prop("promptPreview")]);
             (process.spread(vec![("title", title)]), turns)
         }
