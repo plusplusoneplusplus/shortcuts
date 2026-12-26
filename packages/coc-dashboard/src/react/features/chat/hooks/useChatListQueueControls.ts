@@ -151,3 +151,5 @@ export function useChatListQueueControls({
         handleMoveUp, handleMoveToTop, handleMoveToPosition, deleteChatDirect, handleDeleteChat,
     };
 }
+
+export type ChatListQueueControls = ReturnType<typeof useChatListQueueControls>;

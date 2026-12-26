@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// Exercise the real private menu and stylesheet without a server or queue writes.
+// Exercise the real menu and stylesheet without a server or queue writes.
 let script: string;
 let css: string;
 test.beforeAll(async () => {
@@ -13,7 +13,7 @@ test.beforeAll(async () => {
             resolveDir: process.cwd(), loader: 'tsx', contents: `
                 import React from 'react';
                 import { createRoot } from 'react-dom/client';
-                import { PauseDurationMenu } from '../coc-dashboard/src/react/features/chat/ChatListPane';
+                import { PauseDurationMenu } from '../coc-dashboard/src/react/features/chat/ChatListPauseMenus';
                 import { SplitWorkspacePanel } from '../coc-dashboard/src/react/features/repo-detail/SplitWorkspacePanel';
                 // ExtensionService.ListExtensions provider_quota shape.
                 const quotaData = { quotaUpdatedAt: '', extensions: ['copilot', 'codex', 'claude'].map((id, i) => ({
@@ -66,15 +66,6 @@ test.beforeAll(async () => {
         },
         bundle: true, write: false, format: 'iife', platform: 'browser', jsx: 'automatic',
         loader: { '.css': 'empty' },
-        plugins: [{
-            name: 'private-pause-menu',
-            setup(builder) {
-                builder.onLoad({ filter: /[/\\]ChatListPane\.tsx$/ }, async args => ({
-                    contents: `${await readFile(args.path, 'utf8')}\nexport { PauseDurationMenu };`,
-                    loader: 'tsx', resolveDir: path.dirname(args.path),
-                }));
-            },
-        }],
     });
     script = result.outputFiles[0].text;
 });

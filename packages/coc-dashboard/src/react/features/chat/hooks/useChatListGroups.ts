@@ -17,13 +17,16 @@ import { addHistoryRangeRowSelectionIds, buildHistoryRangeRows, getEntryChildTas
 import type { ChatListPaneProps } from '../ChatListPane';
 import type { ChatListTasks } from './useChatListTasks';
 
+/** The status chip picked on the Chats tab. */
+export type ChatListFilter = 'all' | 'running' | 'failed';
+
 interface UseChatListGroupsOptions extends Pick<ChatListPaneProps, 'running' | 'history' | 'activeTab' | 'workspaceId' | 'unseenProcessIds'> {
     tasks: ChatListTasks;
     groupPins: ProcessGroupPin[];
     excludedTypes: Set<string>;
     /** Text of the search; while it is set, folders flatten. */
     searchQuery: string;
-    chatFilter: 'all' | 'running' | 'failed';
+    chatFilter: ChatListFilter;
     pinnedChatIds: Set<string> | undefined;
     archivedChatIds: Set<string> | undefined;
     chatFolders: ChatFolder[];
