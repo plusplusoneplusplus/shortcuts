@@ -77,32 +77,23 @@ pub fn worktree_has_uncommitted_changes(
         .filter(|path| path != &current)
         .collect();
 
-    // `-z` output: records end in NUL, names are never quoted, and a rename
-    // carries its old name as a record of its own.
-    let records: Vec<&str> = if output.contains('\0') {
-        let mut names = output.split('\0').filter(|record| !record.is_empty());
-        let mut records = Vec::new();
-        while let Some(record) = names.next() {
-            records.push(record);
-            if record.bytes().take(2).any(|column| matches!(column, b'R' | b'C')) {
-                names.next();
-            }
+    // `git status --porcelain -z`: records end in NUL, names are never quoted,
+    // and a rename carries its old name as a record of its own.
+    let mut records = output.split('\0').filter(|record| !record.is_empty());
+    while let Some(record) = records.next() {
+        if record.bytes().take(2).any(|column| matches!(column, b'R' | b'C')) {
+            records.next();
         }
-        records
-    } else {
-        output.lines().collect()
-    };
-    records.into_iter().any(|line| {
-        if line.trim().is_empty() {
-            return false;
-        }
-        let Some(untracked) = line.strip_prefix("?? ") else {
+        let Some(untracked) = record.strip_prefix("?? ") else {
             return true;
         };
         let untracked = untracked.strip_suffix('/').unwrap_or(untracked);
         let nested = normalized_path(&current.join(untracked));
-        !other_paths.iter().any(|other| other.starts_with(&nested))
-    })
+        if !other_paths.iter().any(|other| other.starts_with(&nested)) {
+            return true;
+        }
+    }
+    false
 }
 
 fn normalized_path(path: &Path) -> PathBuf {
@@ -218,17 +209,51 @@ mod tests {
         let elsewhere = elsewhere.to_string_lossy().into_owned();
         let worktrees = vec![current.clone(), nested];
 
-        assert!(!worktree_has_uncommitted_changes("?? nested/\n", &current, &worktrees));
-        assert!(worktree_has_uncommitted_changes("?? other/\n", &current, &worktrees));
         assert!(!worktree_has_uncommitted_changes("?? nested/\0", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes("?? other/\0", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes(" M README.md\0", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes("R  a\0old\0", &current, &worktrees));
         assert!(worktree_has_uncommitted_changes("R  a\0?? nested/\0", &current, &worktrees));
         assert!(worktree_has_uncommitted_changes("?? a\"b\nc\0?? nested/\0", &current, &worktrees));
-        assert!(worktree_has_uncommitted_changes(" M README.md\n", &current, &worktrees));
+        assert!(!worktree_has_uncommitted_changes("", &current, &worktrees));
         assert!(worktree_has_uncommitted_changes(
-            "?? nested/\n",
+            "?? nested/\0",
             &current,
             &[current.clone(), elsewhere]
         ));
+    }
+
+    fn git_in(dir: &Path, args: &[&str]) -> String {
+        let output =
+            std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    #[test]
+    fn real_checkout_with_an_awkward_nested_worktree_name() {
+        let root = tempfile::tempdir().unwrap();
+        let repo = root.path().join("app");
+        std::fs::create_dir_all(&repo).unwrap();
+        git_in(&repo, &["init", "-q"]);
+        git_in(&repo, &["config", "user.email", "t@example.com"]);
+        git_in(&repo, &["config", "user.name", "t"]);
+        std::fs::write(repo.join("README.md"), "hi\n").unwrap();
+        git_in(&repo, &["add", "."]);
+        git_in(&repo, &["commit", "-q", "-m", "init"]);
+        let nested = repo.join("Mit Übersicht ä");
+        git_in(&repo, &["worktree", "add", "-q", "-b", "side", nested.to_str().unwrap()]);
+        let repo_path = repo.to_string_lossy().into_owned();
+        let worktrees = vec![repo_path.clone(), nested.to_string_lossy().into_owned()];
+        let status = || git_in(&repo, &["status", "--porcelain", "-z", "--untracked-files=all"]);
+
+        assert!(!worktree_has_uncommitted_changes(&status(), &repo_path, &worktrees));
+        std::fs::write(repo.join("Übersicht ä.md"), "new\n").unwrap();
+        assert!(worktree_has_uncommitted_changes(&status(), &repo_path, &worktrees));
     }
 
     #[test]
