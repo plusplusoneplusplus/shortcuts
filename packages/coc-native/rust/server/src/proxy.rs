@@ -299,8 +299,8 @@ async fn pass_gate(State(gate): State<Option<Gate>>, req: Request, next: Next) -
     }
 }
 
-/// Leave to Node what it answers although the route is one of ours: requests
-/// its own gate checks, upgrades, and `HEAD`, which axum gives to a `GET` route.
+/// Leave to [`rest`] what isn't for our route at that address: requests Node's
+/// own gate checks, upgrades, and `HEAD`, which axum gives to a `GET` route.
 async fn only_ours(State(shared): State<Arc<Shared>>, req: Request, next: Next) -> AxumResponse {
     let Asker { caller, .. } = put_in(&req);
     let ours =

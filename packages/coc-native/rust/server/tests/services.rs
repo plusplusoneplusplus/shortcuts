@@ -437,9 +437,9 @@ async fn a_plain_route_takes_only_its_own_requests() {
     let phone = ("x-coc-phone", "1");
     assert_eq!(post(addr, path, &[phone], Vec::new()).await.body, format!("node:{path}"));
     let upgrade = [("connection", "upgrade"), ("upgrade", "other")];
-    assert_eq!(post(addr, path, &upgrade, Vec::new()).await.body, format!("node:{path}"));
+    assert_eq!(post(addr, path, &upgrade, Vec::new()).await.status, StatusCode::NOT_FOUND);
     let to_node = paths(&seen);
-    assert_eq!(to_node.len(), 5);
+    assert_eq!(to_node.len(), 4);
     assert!(tally.take().is_empty());
 }
 
