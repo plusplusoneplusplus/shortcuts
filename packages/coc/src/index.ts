@@ -1,35 +1,21 @@
 #!/usr/bin/env node
 
 /**
- * CoC (Copilot of Copilot) CLI Entry Point
- *
- * Usage:
- *   coc serve            Start the CoC server and dashboard
+ * The `coc` command. coc-server runs every command
+ * (packages/coc-native/rust/server); this process starts it and waits.
  */
 
-// Only what every command needs is loaded here: `coc serve` through
-// coc-server never loads the CLI (commands/serve-launcher.ts), nor does a
-// command coc-server has (commands/rust-cli.ts).
+import { runRustCli } from './commands/rust-cli';
+import { serve } from './commands/serve';
 import { printError } from './logger';
-import { runRustCli, usesRustCli } from './commands/rust-cli';
-import { runServeLauncher, usesServeLauncher } from './commands/serve-launcher';
-import { EXIT_CODES } from './exit-codes';
 
 async function main(): Promise<void> {
     try {
-        if (usesServeLauncher(process.argv, process.env)) {process.exit(await runServeLauncher());}
-        if (usesRustCli(process.argv, process.env)) {process.exit(await runRustCli());}
-        const { createProgram } = await import('./cli');
-        const program = createProgram();
-        await program.parseAsync(process.argv);
+        process.exit(await (process.argv[2] === 'serve' ? serve() : runRustCli()));
     } catch (error) {
-        if (error instanceof Error) {
-            printError(error.message);
-        } else {
-            printError(String(error));
-        }
-        process.exit(EXIT_CODES.EXECUTION_ERROR);
+        printError(error instanceof Error ? error.message : String(error));
+        process.exit(1);
     }
 }
 
-main();
+void main();

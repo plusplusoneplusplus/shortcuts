@@ -1,13 +1,7 @@
 /**
- * `coc` commands answered by coc-server (`rust/server/src/command_line.rs`).
- *
- * `COC_CLI_OWNER=node` runs the command here instead. The
- * entry point (index.ts) sends the command on before the CLI loads: same
- * arguments, same terminal, and the exit code comes back.
- * There is no fallback: without a coc-server binary the command fails.
- * `coc admin move-db` goes there whoever owns the others: Node has no Postgres.
- *
- * `coc serve` goes there too (serve-launcher.ts).
+ * Runs a `coc` command in coc-server (`rust/server/src/command_line.rs`): same
+ * arguments, same terminal, and the exit code comes back. `coc serve` starts
+ * it in serve.ts.
  */
 
 import { spawn, type ChildProcess } from 'child_process';
@@ -15,16 +9,6 @@ import * as path from 'path';
 // The subpath, not the package index: the index loads the native addon.
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native/coc-server';
 import { readCocVersion } from '../server/core/build-metadata';
-import { rustCliIsOn } from '../cli-owner';
-import { signalExitCode } from './serve-front';
-
-function isOnlyInRust(argv: readonly string[]): boolean {
-    return argv[2] === 'admin' && argv[3] === 'move-db';
-}
-
-export function usesRustCli(argv: readonly string[], env: NodeJS.ProcessEnv): boolean {
-    return isOnlyInRust(argv) || (rustCliIsOn(env) && argv[2] !== 'serve');
-}
 
 /** forge's bundled skills, found without loading forge. */
 function bundledSkillsDir(): string {
@@ -48,9 +32,8 @@ export function scriptPlace(): ScriptPlace {
     };
 }
 
-/** What `coc serve` needs besides: the Node server to start, and the file it writes its address to once it answers. */
+/** What `coc serve` needs besides: this script, and the file coc-server writes its address to once it answers. */
 export interface ServePlace {
-    node: string;
     entry: string;
     readyFile: string;
 }
@@ -64,7 +47,7 @@ export function rustCliArgs(words: readonly string[], place: ScriptPlace, serve?
         '--coc-version', place.version,
         ...columns('--stdout-columns', place.stdoutColumns),
         ...columns('--stderr-columns', place.stderrColumns),
-        ...(serve ? ['--node', serve.node, '--entry', serve.entry, '--ready-file', serve.readyFile] : []),
+        ...(serve ? ['--entry', serve.entry, '--ready-file', serve.readyFile] : []),
         '--', ...words,
     ];
 }
@@ -78,6 +61,12 @@ export interface RustCliOptions {
 }
 
 const FORWARDED_SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+/** Exit code for a process that ended on a signal (128 + its number, as a shell reports it). */
+export function signalExitCode(signal: NodeJS.Signals): number {
+    const numbers: Partial<Record<NodeJS.Signals, number>> = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
+    return 128 + (numbers[signal] ?? 0);
+}
 
 /** Run the command line in coc-server and answer its exit code. */
 export function runRustCli(options: RustCliOptions = {}): Promise<number> {
