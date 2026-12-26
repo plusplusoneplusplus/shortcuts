@@ -118,7 +118,10 @@ fn as_given(given: &Given, questions: &[Js]) -> Value {
     let is = |question: &&Js| text(question, "questionId") == given.question_id;
     let of = questions.iter().find(is);
     let mut answer = json!({ "questionId": given.question_id });
-    if !given.skipped && !given.deferred && given.receipt.is_none() {
+    // A secret's card takes no value: one sent with its receipt or skip stays
+    // in the answer, for the card to refuse.
+    let secret = of.is_some_and(|question| text(question, "type") == "sensitive-input");
+    if secret || (!given.skipped && !given.deferred && given.receipt.is_none()) {
         let takes_many = of.is_some_and(|question| text(question, "type") == "multi-select");
         let value = match (given.yes, &given.options[..]) {
             (Some(yes), _) => json!(yes),

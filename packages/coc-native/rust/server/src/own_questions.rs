@@ -124,6 +124,22 @@ fn access(question: &Js) -> Option<Js> {
     (approval.prop("kind") == Js::str("project-access")).then_some(approval)
 }
 
+/// A card with a `sensitive-input` question that no call waits for any more
+/// (an earlier process's) is taken away, and what is left open returned. The
+/// answer to it is dropped unread: it can only be a receipt that nothing
+/// needs, or a secret that was sent by mistake, and neither is kept.
+fn drop_secret_card(database: &Database, chat: &str, batch: &str) -> Result<Option<Vec<Js>>, Fail> {
+    let Some(head) = head(database, chat)? else { return Ok(None) };
+    let (asked, open): (Vec<Js>, Vec<Js>) = list(head.prop("pendingAskUser"))
+        .into_iter()
+        .partition(|question| question.prop("batchId") == Js::str(batch));
+    if !asked.iter().any(|question| question.prop("type") == Js::str("sensitive-input")) {
+        return Ok(None);
+    }
+    update(database, chat, vec![("pendingAskUser", questions(&open))])?;
+    Ok(Some(open))
+}
+
 /// Keep `answers` for the chat's next turn, behind those that wait already, and
 /// on the message with the card, which then shows them.
 fn keep(database: &Database, chat: &str, batch: &str, given: &Given) -> Result<(), Fail> {
@@ -192,15 +208,21 @@ impl ChatQuestions {
         let _held = self.locks.hold(chat).await;
         let (answers, card) = (Js::from_value(answers), batch.to_owned());
         let taken = change_held(&self.chats, chat, move |database, chat| {
+            if let Some(open) = drop_secret_card(database, chat, &card)? {
+                return Ok(Err(open));
+            }
             let given = read(database, chat, &card, answers)?;
             update(database, chat, vec![("pendingAskUser", questions(&given.open))])?;
             // What to say of a repo is known once it is added.
             if given.wakes() && !given.asks_access() {
                 keep(database, chat, &card, &given)?;
             }
-            Ok(given)
+            Ok(Ok(given))
         });
-        let mut given = taken.await?;
+        let mut given = match taken.await? {
+            Ok(given) => given,
+            Err(open) => return Ok(open),
+        };
         let (head, open) = (given.head.clone(), given.open.clone());
         if !given.wakes() {
             return Ok(open);

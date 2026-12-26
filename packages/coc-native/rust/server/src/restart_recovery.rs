@@ -342,6 +342,7 @@ fn settle_chats(database: &Database, continued: &HashSet<String>) -> Stored<(Vec
 /// Whether `chat` failed and can continue.
 fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> Stored<bool> {
     let Some(head) = head(database, chat)? else { return Ok(false) };
+    drop_secret_cards(database, chat, &head)?;
     let mut metadata = head.prop("metadata");
     let mut compaction = metadata.prop("compaction");
     let compacting = text(&compaction, "state") == Some("running");
@@ -373,6 +374,19 @@ fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> 
     }
     update(database, chat, fields)?;
     Ok(settled.resume)
+}
+
+/// The cards that asked for a secret belong to a call that this restart cut
+/// off, so nobody can answer them any more.
+fn drop_secret_cards(database: &Database, chat: &str, head: &Js) -> Stored<()> {
+    let Js::Arr(asked) = head.prop("pendingAskUser") else { return Ok(()) };
+    let secret = |question: &Js| question.prop("type") == Js::str("sensitive-input");
+    if asked.iter().any(secret) {
+        let open: Vec<Js> = asked.into_iter().filter(|question| !secret(question)).collect();
+        let open = if open.is_empty() { Js::Undef } else { Js::Arr(open) };
+        update(database, chat, vec![("pendingAskUser", open)])?;
+    }
+    Ok(())
 }
 
 /// Commands that chats left running are only known while the server runs, so
