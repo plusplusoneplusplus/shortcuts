@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use coc_native_core::devtunnel::js::utf16_prefix;
+use coc_native_core::canvas::js::utf16_prefix;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::store::RemoteServerStore;
