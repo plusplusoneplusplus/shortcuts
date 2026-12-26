@@ -10,6 +10,7 @@ export interface ReviewChatComposerSendOptions {
     provider?: string;
     model?: string;
     reasoningEffort?: string;
+    /** Response style for this chat; validated server-side at the queue boundary. */
     chatStyle?: string;
     config?: Pick<NonNullable<EnqueueTaskRequest['config']>, 'effortTier'>;
     workingDirectory?: string;
@@ -23,12 +24,17 @@ interface PullRequestChatContext {
     originId?: string;
 }
 
+/** What the chat is about, as the server's prompt builder reads it. */
+type ReviewChatContext =
+    | { pullRequestChat: PullRequestChatContext }
+    | { commitChat: { commitHash: string; commitMessage?: string } };
+
 /** Binding storage and ownership remain the caller's responsibility. */
 export async function enqueueReviewChat(
     client: CocClient,
     workspaceId: string,
     prompt: string,
-    pullRequestChat: PullRequestChatContext,
+    about: ReviewChatContext,
     options: ReviewChatComposerSendOptions,
 ): Promise<string | null> {
     const res = await enqueueTask(client, {
@@ -45,7 +51,7 @@ export async function enqueueReviewChat(
             ...(options.model ? { model: options.model } : {}),
             ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
             ...(options.chatStyle ? { chatStyle: options.chatStyle } : {}),
-            context: { ...(options.context ?? {}), pullRequestChat },
+            context: { ...(options.context ?? {}), ...about },
         },
         ...(options.config ? { config: options.config } : {}),
     });

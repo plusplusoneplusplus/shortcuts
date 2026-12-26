@@ -5,7 +5,6 @@ import { useRequestScope } from '../../../hooks/useRequestScope';
 import { enqueueReviewChat, type ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 import { prReads } from '../../../api/pullRequests';
 import { tr } from '../../../../i18n';
-export type { ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 
 export interface UsePullRequestChatBindingOptions {
     /** Workspace ID for the concrete clone used by queue/fresh-chat actions. */
@@ -72,7 +71,9 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
             setError(null);
         }
         try {
-            const newTaskId = await enqueueReviewChat(cloneClient, workspaceId, prompt, { prId, prNumber, prTitle, repoId, originId }, options);
+            const newTaskId = await enqueueReviewChat(cloneClient, workspaceId, prompt, {
+                pullRequestChat: { prId, prNumber, prTitle, repoId, originId },
+            }, options);
             if (!newTaskId) throw new Error(tr('pullRequests.failedToCreatePullRequestChat'));
 
             await prReads(cloneClient).createChatBindingForOrigin(originId, prId, newTaskId, { workspaceId, ...(repoId ? { repoId } : {}) });

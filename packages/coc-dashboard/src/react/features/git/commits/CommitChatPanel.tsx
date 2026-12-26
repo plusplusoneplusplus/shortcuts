@@ -1,11 +1,7 @@
 import { useEffect } from 'react';
 import type { MutableRefObject } from 'react';
 import { useCommitChatBinding } from '../hooks/useCommitChatBinding';
-import { ChatDetail } from '../../chat/ChatDetail';
-import { ChatPreferencesProvider } from '../../../contexts/ChatPreferencesContext';
-import { InitialChatComposer } from '../../chat/NewChatArea';
-import type { InitialChatComposerSubmission } from '../../chat/NewChatArea';
-import { getReviewChatTargetStorageId } from './commitChatPlacement';
+import { ReviewChatPanel } from '../reviewChat/ReviewChatPanel';
 import { tr } from '../../../../i18n';
 
 /** Rebinds this commit to an existing conversation. Resolves false on failure. */
@@ -26,8 +22,9 @@ export interface CommitChatPanelProps {
     bindExistingChatRef?: MutableRefObject<BindExistingChatFn | null>;
 }
 
-export function CommitChatPanel({ workspaceId, sourceSelectionId, newChatSeedDestinationId, commitHash, commitMessage, onClose, hideEmptyHeader = false, bindExistingChatRef }: CommitChatPanelProps) {
-    const { taskId, loading, error, createChat, startFreshChat, startingFresh, bindExistingChat } = useCommitChatBinding({ workspaceId, commitHash, commitMessage });
+export function CommitChatPanel({ workspaceId, sourceSelectionId, newChatSeedDestinationId, commitHash, commitMessage, onClose, hideEmptyHeader, bindExistingChatRef }: CommitChatPanelProps) {
+    const binding = useCommitChatBinding({ workspaceId, commitHash, commitMessage });
+    const { bindExistingChat } = binding;
 
     useEffect(() => {
         if (!bindExistingChatRef) return;
@@ -35,99 +32,25 @@ export function CommitChatPanel({ workspaceId, sourceSelectionId, newChatSeedDes
         return () => { bindExistingChatRef.current = null; };
     }, [bindExistingChatRef, bindExistingChat]);
 
-    const draftKey = `review-chat:${getReviewChatTargetStorageId({ type: 'commit', workspaceId, commitHash })}`;
     const commitLabel = commitHash.slice(0, 7);
-
-    const handleComposerSubmit = async (submission: InitialChatComposerSubmission) => createChat(submission.prompt, {
-        mode: submission.mode,
-        context: submission.context,
-        attachments: submission.attachments,
-        provider: submission.provider,
-        model: submission.model,
-        reasoningEffort: submission.reasoningEffort,
-        chatStyle: submission.chatStyle,
-        config: submission.config,
-        workingDirectory: submission.workingDirectory,
-    });
-
     return (
-        <div className="flex flex-col bg-[#f8f8f8] dark:bg-page-dark overflow-hidden h-full w-full"
-             data-testid="commit-chat-panel">
-
-            {/* Header — only shown in empty/loading state. ChatDetail has its own header. */}
-            {!hideEmptyHeader && !taskId && (
-                <div className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark">
-                    <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-ink dark:text-ink-dark">{tr('git.commitChat')}</span>
-                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-hover dark:bg-[#333] text-blue-600 dark:text-blue-400">
-                            {commitHash.slice(0, 7)}
-                        </span>
-                    </div>
-                    <button onClick={onClose} className="text-xs px-1 text-ink-faint hover:text-ink dark:hover:text-white"
-                            data-testid="commit-chat-close-btn" title={tr('common.close')}>✕</button>
-                </div>
-            )}
-
-            {/* Loading state */}
-            {loading && (
-                <div className="flex-1 flex items-center justify-center">
-                    <div className="text-sm text-ink-faint">{tr('common.loadingDots')}</div>
-                </div>
-            )}
-
-            {/* Error state */}
-            {error && !loading && !taskId && (
-                <div className="flex-1 flex items-center justify-center">
-                    <div className="text-sm text-danger-bright">{error}</div>
-                </div>
-            )}
-
-            {error && !loading && taskId && (
-                <div
-                    className="border-b border-red-200 bg-red-50 px-3 py-2 text-[11px] leading-snug text-red-700 dark:border-red-900/70 dark:bg-red-900/20 dark:text-red-200"
-                    data-testid="commit-chat-error-banner"
-                >
-                    {error}
-                </div>
-            )}
-
-            {/* Empty state — no chat yet */}
-            {!taskId && !loading && !error && (
-                <div className="min-h-0 flex-1">
-                    <InitialChatComposer
-                        sourceSelectionId={sourceSelectionId}
-                        newChatSeedDestinationId={newChatSeedDestinationId}
-                        workspaceId={workspaceId}
-                        onSubmit={handleComposerSubmit}
-                        heroTitle={tr('git.chatAboutThisCommit')}
-                        heroDescription={`${commitLabel}${commitMessage ? ` · ${commitMessage}` : ''}`}
-                        placeholder={tr('git.askAboutThisCommitOrType')}
-                        testIdPrefix="commit-chat"
-                        draftKey={draftKey}
-                        sourceLabel={tr('git.commitChatComposer')}
-                        enableRalphDirectGoal={false}
-                        settingsLayout="compact"
-                    />
-                </div>
-            )}
-
-            {/* Active chat — delegate entirely to ChatDetail */}
-            {taskId && !loading && (
-                <ChatPreferencesProvider workspaceId={workspaceId}>
-                    <ChatDetail
-                        sourceSelectionId={sourceSelectionId}
-                        taskId={taskId}
-                        workspaceId={workspaceId}
-                        variant="floating"
-                        standalone
-                        title={tr('git.commitChatCommitLabel', { commitLabel })}
-                        hideModeSelector
-                        onBack={onClose}
-                        onStartFreshSameContext={startFreshChat}
-                        startingFreshSameContext={startingFresh}
-                    />
-                </ChatPreferencesProvider>
-            )}
-        </div>
+        <ReviewChatPanel
+            workspaceId={workspaceId}
+            sourceSelectionId={sourceSelectionId}
+            newChatSeedDestinationId={newChatSeedDestinationId}
+            target={{ type: 'commit', workspaceId, commitHash }}
+            binding={binding}
+            header={{ title: tr('git.commitChat'), badge: commitLabel }}
+            hideEmptyHeader={hideEmptyHeader}
+            composer={{
+                heroTitle: tr('git.chatAboutThisCommit'),
+                heroDescription: `${commitLabel}${commitMessage ? ` · ${commitMessage}` : ''}`,
+                placeholder: tr('git.askAboutThisCommitOrType'),
+                sourceLabel: tr('git.commitChatComposer'),
+            }}
+            chatTitle={tr('git.commitChatCommitLabel', { commitLabel })}
+            testIdPrefix="commit-chat"
+            onClose={onClose}
+        />
     );
 }

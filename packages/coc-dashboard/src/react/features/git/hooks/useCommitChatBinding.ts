@@ -1,29 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { isQueueProcessId, toTaskId } from '../../../utils/queue-process-id';
-import type { AttachmentPayload } from '../../../types/attachments';
-import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitService, isNotFound } from '../gitService';
-import { enqueueTask } from '../../../queue/queueRpc';
+import { enqueueReviewChat, type ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 import { tr } from '../../../../i18n';
 
 export interface UseCommitChatBindingOptions {
     workspaceId: string;
     commitHash: string | undefined;
     commitMessage?: string;
-}
-
-export interface ReviewChatComposerSendOptions {
-    mode?: string;
-    context?: Record<string, unknown>;
-    attachments?: AttachmentPayload[];
-    provider?: string;
-    model?: string;
-    reasoningEffort?: string;
-    /** Response style for this chat; validated server-side at the queue boundary. */
-    chatStyle?: string;
-    config?: Pick<NonNullable<EnqueueTaskRequest['config']>, 'effortTier'>;
-    workingDirectory?: string;
 }
 
 export interface UseCommitChatBindingReturn {
@@ -95,29 +80,9 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
             setError(null);
         }
         try {
-            // Create queue task
-            const res = await enqueueTask(getCocClientForWorkspace(workspaceId), {
-                type: 'chat',
-                priority: 'normal',
-                payload: {
-                    kind: 'chat',
-                    mode: options.mode ?? 'ask',
-                    prompt,
-                    ...(options.workingDirectory ? { workingDirectory: options.workingDirectory } : {}),
-                    workspaceId,
-                    ...(options.attachments && options.attachments.length > 0 ? { attachments: options.attachments } : {}),
-                    ...(options.provider ? { provider: options.provider } : {}),
-                    ...(options.model ? { model: options.model } : {}),
-                    ...(options.reasoningEffort ? { reasoningEffort: options.reasoningEffort } : {}),
-                    ...(options.chatStyle ? { chatStyle: options.chatStyle } : {}),
-                    context: {
-                        ...(options.context ?? {}),
-                        commitChat: { commitHash, commitMessage },
-                    },
-                },
-                ...(options.config ? { config: options.config } : {}),
-            });
-            const newTaskId = res.task?.id ?? (res as { id?: string }).id;
+            const newTaskId = await enqueueReviewChat(getCocClientForWorkspace(workspaceId), workspaceId, prompt, {
+                commitChat: { commitHash, commitMessage },
+            }, options);
             if (!newTaskId) throw new Error(tr('git.failedToCreateCommitChatTask'));
 
             await gitService(getCocClientForWorkspace(workspaceId))
