@@ -17,6 +17,10 @@ export interface ScheduleDetailProps {
     baseUrl?: string;
     selectionId?: string;
     history: RunRecord[];
+    /** Why the host's last run-history load failed; shown instead of "No runs yet", or above the runs already shown. */
+    historyError?: string | null;
+    /** Host-owned run-history reload, used by Refresh / Retry so the host's `history` and `historyError` stay in sync. */
+    onRefreshHistory?: () => Promise<void>;
     editingId: string | null;
     onRunNow: (scheduleId: string) => void;
     onPauseResume: (schedule: Schedule) => void;
@@ -133,7 +137,7 @@ function HeaderIcon({ schedule }: { schedule: Schedule }) {
     return <PromptIcon className={className} />;
 }
 
-export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, history, editingId, onRunNow, onPauseResume, onEdit, onDuplicate, onDelete, onCancelEdit, onSaved, showDuplicate = true, onEditDirtyChange }: ScheduleDetailProps) {
+export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, history, historyError, onRefreshHistory, editingId, onRunNow, onPauseResume, onEdit, onDuplicate, onDelete, onCancelEdit, onSaved, showDuplicate = true, onEditDirtyChange }: ScheduleDetailProps) {
     const isPathTarget = schedule.targetType === 'script' || !!schedule.params?.pipeline
         || (!/\s/.test(schedule.target) && /[/\\]/.test(schedule.target));
     const targetBasename = isPathTarget
@@ -411,6 +415,8 @@ export function ScheduleDetail({ schedule, workspaceId, baseUrl, selectionId, hi
                         <section className="bg-white dark:bg-page-dark border border-gh-line dark:border-line-dark rounded-md overflow-hidden">
                             <RunHistoryList
                                 runs={history}
+                                loadError={historyError}
+                                onRefresh={onRefreshHistory}
                                 scheduleId={schedule.id}
                                 wsId={workspaceId}
                                 baseUrl={baseUrl}

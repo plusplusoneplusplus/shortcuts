@@ -739,3 +739,71 @@ describe('ScheduleMainPane — action failures', () => {
         confirmSpy.mockRestore();
     });
 });
+
+describe('ScheduleMainPane — run history load failures', () => {
+    const RUN_1 = { id: 'run-1', status: 'success', startedAt: '2026-07-07T10:00:00.000Z' };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        location.hash = '';
+    });
+
+    function renderDetail() {
+        mockSchedulesClient.list.mockResolvedValue([MY_PROMPT]);
+        return render(
+            <Wrap>
+                <ScheduleMainPane workspaceId="ws-1" route={{ kind: 'detail', scheduleId: 'sched-my-prompt' }} />
+            </Wrap>,
+        );
+    }
+
+    it('shows why the first history load failed, not "No runs yet"', async () => {
+        mockSchedulesClient.history.mockRejectedValue(new Error('history offline'));
+        renderDetail();
+
+        const error = await screen.findByTestId('run-history-load-error');
+        expect(error.textContent).toContain("Couldn't load run history: history offline");
+        expect(screen.queryByTestId('no-runs-empty')).toBeNull();
+        expect(screen.queryByText(/No runs yet/)).toBeNull();
+    });
+
+    it('retrying after a failed history load shows the runs', async () => {
+        mockSchedulesClient.history.mockRejectedValueOnce(new Error('history offline'));
+        mockSchedulesClient.history.mockResolvedValue([RUN_1]);
+        renderDetail();
+
+        await screen.findByTestId('run-history-load-error');
+        fireEvent.click(screen.getByTestId('run-history-retry'));
+
+        await waitFor(() => expect(screen.getByTestId('run-row-run-1')).toBeTruthy());
+        expect(screen.queryByTestId('run-history-load-error')).toBeNull();
+    });
+
+    it('keeps the shown runs and says why when a live refresh fails', async () => {
+        mockSchedulesClient.history.mockResolvedValue([RUN_1]);
+        renderDetail();
+        await waitFor(() => expect(screen.getByTestId('run-row-run-1')).toBeTruthy());
+
+        mockSchedulesClient.history.mockRejectedValue(new Error('history offline'));
+        await act(async () => {
+            emitServerChange('schedules');
+        });
+
+        const error = await screen.findByTestId('run-history-load-error');
+        expect(error.textContent).toContain("Couldn't load run history: history offline");
+        expect(screen.getByTestId('run-row-run-1')).toBeTruthy();
+    });
+
+    it('keeps the shown runs and says why when the Refresh button fails', async () => {
+        mockSchedulesClient.history.mockResolvedValue([RUN_1]);
+        renderDetail();
+        await waitFor(() => expect(screen.getByTestId('run-row-run-1')).toBeTruthy());
+
+        mockSchedulesClient.history.mockRejectedValue(new Error('history offline'));
+        fireEvent.click(screen.getByTestId('refresh-history-btn'));
+
+        const error = await screen.findByTestId('run-history-load-error');
+        expect(error.textContent).toContain("Couldn't load run history: history offline");
+        expect(screen.getByTestId('run-row-run-1')).toBeTruthy();
+    });
+});

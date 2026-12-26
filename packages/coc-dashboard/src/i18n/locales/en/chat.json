@@ -740,6 +740,7 @@
     "refreshRunHistory": "Refresh run history",
     "refresh": "… Refresh",
     "refresh2": "↻ Refresh",
+    "couldntLoadRunHistoryReason": "Couldn't load run history: {{reason}}",
     "noRunsYet": "No runs yet —",
     "runThisSchedule": "Run this schedule",
     "runNow": "Run Now",
