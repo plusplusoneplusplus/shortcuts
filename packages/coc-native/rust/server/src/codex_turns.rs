@@ -37,12 +37,12 @@
 //!   [`TurnTimers`] as Node's watchdog runs them: any app-server event is
 //!   activity, a turn with a running tool or an unanswered `approval` is
 //!   blocked rather than idle, an answered approval is activity. When one
-//!   runs out the turn is interrupted and ends `{"kind":"error","message",
-//!   "timeout":"idle"|"wallClock"}` with Node's text (`Request idle-timed out
-//!   after <n>ms with no activity`, `Request timed out after <n>ms`). Node
-//!   still runs its own watchdog (it starts first, so it normally fires
-//!   first, with the same text); these let a caller without one (the queue)
-//!   rely on `run` alone.
+//!   runs out the turn is interrupted, as `cancel` does, and once it has
+//!   stopped ends `{"kind":"error","message","timeout":"idle"|"wallClock"}`
+//!   with Node's text (`Request idle-timed out after <n>ms with no activity`,
+//!   `Request timed out after <n>ms`). Node still runs its own watchdog (it
+//!   starts first, so it normally fires first, with the same text); these let
+//!   a caller without one (the queue) rely on `run` alone.
 //!   With `writesTurn: true` and the chat's `processId` (both switches on:
 //!   this one and `COC_STORE_OWNER_SQLITE=server`), the turn's reply is also
 //!   written here (`turn_writes`): each `chunk` and `tool` output goes into the
@@ -737,6 +737,7 @@ impl Run {
                     let blocked = self.exec.active_tool_count() > 0 || self.pending_approvals > 0;
                     if let Some((kind, message)) = self.timers.fired(blocked) {
                         self.client.cancel(self.turn);
+                        self.ended(&mut batches, &mut heartbeat).await;
                         let _ = self.send(Out::Error { message, timeout: Some(kind) }).await;
                         return;
                     }
@@ -777,6 +778,22 @@ impl Run {
                         return;
                     }
                 }
+            }
+        }
+    }
+
+    /// Wait for a cancelled turn to end, leaving out what it still says. A next
+    /// turn that starts before that would share its process, and on the same
+    /// thread Codex would add its message to the cancelled turn.
+    async fn ended(
+        &self,
+        batches: &mut mpsc::UnboundedReceiver<Vec<TurnOutput>>,
+        heartbeat: &mut tokio::time::Interval,
+    ) {
+        loop {
+            tokio::select! {
+                batch = batches.recv() => if batch.is_none() { return },
+                _ = heartbeat.tick() => if self.send(Out::Ping).await.is_err() { return },
             }
         }
     }

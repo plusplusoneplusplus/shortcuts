@@ -40,12 +40,7 @@ function service(owner: 'node' | 'server', log: string): CodexSDKService {
     };
     internals.readTurnOwner = () => owner;
     internals.resolveCodexSpawn = () => launch ?? ({
-        // One thread counter per service, not per process: after a timed-out
-        // turn coc-server may start the next turn on the same process before
-        // the interrupt lets it stop, where Node starts a new one; thread ids
-        // must not depend on that.
-        command: process.execPath, prefixArgs: [FAKE],
-        env: { ...process.env, FAKE_CODEX_LOG: log, FAKE_THREAD_SEQ_FILE: `${log}.threads`, ...extraEnv },
+        command: process.execPath, prefixArgs: [FAKE], env: { ...process.env, FAKE_CODEX_LOG: log, ...extraEnv },
     });
     internals.codexCtor = function () { /* availability marker */ };
     internals.sdk = internals.createAppServerClient({ idleClose: true });
