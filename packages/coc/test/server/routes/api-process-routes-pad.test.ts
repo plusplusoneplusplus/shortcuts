@@ -161,4 +161,19 @@ describe('Chat Pad process routes', () => {
         expect((await request(url('ownerless'))).status).toBe(404);
         expect((await request(url('ownerless'), { method: 'PUT', body: JSON.stringify(input()) })).status).toBe(404);
     });
+
+    it('finds the chat without reading its messages', async () => {
+        const full = vi.spyOn(store, 'getProcess');
+        const info = vi.spyOn(store, 'getProcessInfo');
+        expect((await get()).status).toBe(200);
+        expect((await put(input())).status).toBe(200);
+        expect((await get('queue_chat-a')).status).toBe(200);
+        expect((await get('missing')).status).toBe(404);
+        expect((await request(url('ownerless-none'))).status).toBe(404);
+        await addChat('ownerless');
+        expect((await request(url('ownerless'))).status).toBe(404);
+        expect(info).toHaveBeenCalledWith('queue_chat-a');
+        expect(info).toHaveBeenCalledWith('chat-a');
+        expect(full).not.toHaveBeenCalled();
+    });
 });

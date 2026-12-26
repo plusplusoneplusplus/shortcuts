@@ -83,11 +83,15 @@ export function createChatSettingsOps(deps: ChatSettingsDeps): ChatSettingsOps {
     const { store, bridge, dataDir } = deps;
     const padStore = dataDir ? new ChatPadStore(store.getDatabase(), dataDir) : undefined;
 
-    async function find(id: string): Promise<AIProcess> {
-        const process = await store.getProcess(id) ?? (isQueueProcessId(id) ? await store.getProcess(toTaskId(id)) : undefined);
+    async function findWith(read: (id: string) => Promise<AIProcess | undefined>, id: string): Promise<AIProcess> {
+        const process = await read(id) ?? (isQueueProcessId(id) ? await read(toTaskId(id)) : undefined);
         if (!process) {throw new APIError(404, `chat ${id} not found`, 'NOT_FOUND');}
         return process;
     }
+
+    const find = (id: string) => findWith(i => store.getProcess(i), id);
+    // The pad only needs the chat's id and workspace, so skip its messages.
+    const findInfo = (id: string) => findWith(i => store.getProcessInfo!(i), id);
 
     function padTarget(process: AIProcess): { workspaceId: string; processId: string } | undefined {
         if (!padStore || deps.getLiveFeatureFlags?.()?.chatPadEnabled !== true) {return undefined;}
@@ -154,12 +158,12 @@ export function createChatSettingsOps(deps: ChatSettingsDeps): ChatSettingsOps {
         },
 
         async getPad(id) {
-            const target = padTarget(await find(id));
+            const target = padTarget(await findInfo(id));
             return target ? padStore!.getPad(target.workspaceId, target.processId) : undefined;
         },
 
         async replacePad(id, input) {
-            const target = padTarget(await find(id));
+            const target = padTarget(await findInfo(id));
             if (!target) {throw new APIError(404, 'Chat Pad is disabled.', 'CHAT_PAD_DISABLED');}
             let result;
             try {
