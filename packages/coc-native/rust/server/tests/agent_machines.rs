@@ -679,7 +679,7 @@ async fn messaging_lists_the_other_servers_and_their_chats_over_the_channel() {
         chats: server.chats.clone(),
         catalog: AgentCatalog::default(),
         node,
-        remotes: Some(directory.clone()),
+        remotes: directory.clone(),
     };
     // Not linked yet: listed as away, with nothing to read.
     let (servers, repos) = sources.remotes().await.unwrap();

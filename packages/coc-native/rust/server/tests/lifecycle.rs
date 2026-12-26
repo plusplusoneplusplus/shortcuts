@@ -242,6 +242,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
                 "Extension",
                 "File",
                 "Git",
+                "Messaging",
                 "Peer",
                 "Project",
                 "PullRequest",

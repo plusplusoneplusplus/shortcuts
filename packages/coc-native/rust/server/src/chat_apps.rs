@@ -142,11 +142,13 @@ impl ChatApps {
         let (Some(settings), Some(teams)) = (&self.0.settings, &self.0.teams_connection) else {
             return;
         };
-        let (mut settings, mut region) = (settings.changes(), teams.changes());
+        let (mut changes, mut region) = (settings.changes(), teams.changes());
         loop {
-            log("the Teams chats did not follow the settings", self.open_teams_chats());
+            if settings.snapshot().is_some() {
+                log("the Teams chats did not follow the settings", self.open_teams_chats());
+            }
             let changed = tokio::select! {
-                changed = settings.changed() => changed,
+                changed = changes.changed() => changed,
                 changed = region.changed() => changed,
             };
             if changed.is_err() {

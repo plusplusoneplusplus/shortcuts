@@ -23,6 +23,7 @@ use coc_server::messaging::{Apps, Messaging};
 use coc_server::messaging_admission::{
     Admission, CONTROLLED_ELSEWHERE, NOT_ROLLED_BACK, UNAVAILABLE,
 };
+use coc_server::queue_place;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};

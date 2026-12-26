@@ -8,7 +8,7 @@ use crate::common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS
 use crate::common::phone::{connection, inbound, Phone};
 use crate::common::queue::Queue;
 use crate::common::remote::remotes;
-use crate::common::{Answers, Front, NodeAnswer};
+use crate::common::{Answers, Front};
 use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
@@ -487,7 +487,7 @@ async fn a_request_nobody_knows_of_is_not_sent_again() {
     server.say("M1", "Run the tests", None).await;
     server.seen("WhatsApp request admission is unconfirmed").await;
 
-    let refused = json!({ "result": { "outcome": "refused" } });
+    let refused = json!({ "result": { "refused": "no" } });
     let server = start(Some(refused)).await;
     server.say("M1", "Run the tests", None).await;
     server.seen("Could not queue the request. Please try again. M1").await;

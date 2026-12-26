@@ -98,7 +98,7 @@ impl Setup {
             graph: Arc::new(Tokens),
         };
         let chats = TeamsChats::new(Some(network), Pace::default());
-        let front = Front::with_teams(&chats).await;
+        let front = Front::with_teams(&chats, Default::default()).await;
         let setup = Setup { script, graph, chats, front, dir: tempfile::tempdir().unwrap() };
         setup.enable(true);
         setup

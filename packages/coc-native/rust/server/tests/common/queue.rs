@@ -50,7 +50,8 @@ impl Queue {
         let (adding, changing) = (self.clone(), self.clone());
         let add = NodeAnswer::reply(move |body| {
             let body: Value = serde_json::from_str(body).unwrap();
-            let task: Value = serde_json::from_str(body["task"].as_str().unwrap()).unwrap();
+            let mut task: Value = serde_json::from_str(body["task"].as_str().unwrap()).unwrap();
+            task["repoId"] = json!("w1");
             let answer = instead(&task).unwrap_or_else(|| {
                 adding.change_now("enqueue", json!([task]));
                 json!({ "result": { "id": task["id"] } })

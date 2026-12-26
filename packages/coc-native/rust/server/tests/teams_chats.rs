@@ -11,7 +11,8 @@ use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use coc_api::v1::watch_messages_response::Event;
 use coc_api::v1::WatchMessagesResponse;
-use coc_server::account_chats::AccountChats;
+use coc_server::account_chats::networks::Addresses;
+use coc_server::account_chats::{AccountChats, Config};
 use coc_server::services::watch_messaging::WatchedMessaging;
 use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::{Network, TokenSource};
@@ -74,9 +75,13 @@ impl Setup {
             graph: Arc::new(StoredGraphTokens),
         };
         let chats = TeamsChats::new(Some(network), pace);
-        let front = Front::with_teams(&chats).await;
         let (events, viewers) = (Arc::default(), Mutex::default());
         let dir = tempfile::tempdir().unwrap();
+        let accounts = AccountChats::default();
+        let addresses = Addresses::default();
+        let config = Config { data_dir: dir.path().to_owned(), os_store: false, addresses };
+        accounts.configure(config).unwrap();
+        let front = Front::with_teams(&chats, accounts).await;
         Setup { teams, sign_in, chats, front, dir, events, viewers }
     }
 
@@ -428,9 +433,12 @@ async fn accounts_and_the_shared_policy_are_not_teams_own() {
         ("DeleteChatMessage", about("slack/T1/D1")),
     ];
     for (method, request) in of_slack {
-        let answer = setup.rpc(method, request).await;
-        assert_eq!(answer["code"], "failed_precondition", "{method}: {answer}");
-        assert_eq!(answer["message"], "Slack is not connected", "{method}");
+        // No account is signed in, so no conversation is its own.
+        let expected = match request["provider"] {
+            Value::Null => json!({ "code": "not_found", "message": "conversation not found" }),
+            _ => json!({ "code": "failed_precondition", "message": "Slack is not connected" }),
+        };
+        assert_eq!(setup.rpc(method, request).await, expected, "{method}");
     }
     assert!(!setup.dir.path().join("messaging").join("teams-chats.json").exists());
     setup.rpc("UpdateConversation", policy).await;

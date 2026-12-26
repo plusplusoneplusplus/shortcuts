@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
+use coc_server::account_chats::AccountChats;
 use coc_server::accounts::{self, Providers};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
@@ -253,8 +254,12 @@ impl Front {
     }
 
     /// The Teams chats.
-    pub async fn with_teams(chats: &TeamsChats) -> Front {
-        let stores = Stores { teams_chats: Some(chats.clone()), ..Stores::default() };
+    pub async fn with_teams(chats: &TeamsChats, accounts: AccountChats) -> Front {
+        let stores = Stores {
+            teams_chats: Some(chats.clone()),
+            account_chats: Some(accounts),
+            ..Stores::default()
+        };
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
     }
 
