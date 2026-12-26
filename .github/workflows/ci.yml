@@ -1723,6 +1723,12 @@ jobs:
         env:
           COC_LLM_TOOLS_BRIDGE_PATH: ${{ github.workspace }}\packages\coc\dist\agents\llm-tools\bridge.js
         run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts test/agents/wsl/wsl-agent-turns.test.ts
+      # A sandbox made, parked and deleted through coc-server itself.
+      - name: Run a server with sandboxes in WSL
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: npx vitest run test/conformance/rust-front-wsl-sandboxes.conformance.test.ts
 
   # The single required check. A manual run without macOS names its gate
   # ci-without-macos: its checks attach to the commit, and a check named `ci`

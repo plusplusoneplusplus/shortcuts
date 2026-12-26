@@ -189,7 +189,7 @@ describe('api-process-routes fallback enqueue — workspaceId propagation', () =
         expect(input.payload.workspaceId).toBeUndefined();
     });
 
-    it('drops invalid model overrides but preserves valid reasoning effort in fallback enqueue payloads', async () => {
+    it('refuses a model override that does not fit the chat agent and queues nothing', async () => {
         await store.addProcess({
             id: 'proc-claude-invalid-model',
             type: 'chat',
@@ -207,15 +207,38 @@ describe('api-process-routes fallback enqueue — workspaceId propagation', () =
             body: JSON.stringify({ content: 'continue', model: 'gpt-5.5', reasoningEffort: 'high' }),
         });
 
+        expect(res.status).toBe(400);
+        expect(res.json().error).toBe("The model gpt-5.5 can't be used with Claude. Pick one of Claude's models, or leave the model out.");
+        expect(enqueueMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps reasoning effort with a fitting model override in fallback enqueue payloads', async () => {
+        await store.addProcess({
+            id: 'proc-claude-valid-model',
+            type: 'chat',
+            status: 'completed',
+            startTime: new Date(),
+            promptPreview: 'initial',
+            metadata: { type: 'chat', provider: 'claude', model: 'haiku' },
+            conversationTurns: [
+                { role: 'user', content: 'Hello', timestamp: new Date(), turnIndex: 0, timeline: [] },
+            ],
+        });
+
+        const res = await request(baseUrl, '/api/processes/proc-claude-valid-model/message', {
+            method: 'POST',
+            body: JSON.stringify({ content: 'continue', model: 'claude-sonnet-4.6', reasoningEffort: 'high' }),
+        });
+
         expect(res.status).toBe(202);
         expect(enqueueMock).toHaveBeenCalledTimes(1);
         const input: CreateTaskInput = enqueueMock.mock.calls[0][0];
-        expect(input.payload.model).toBeUndefined();
+        expect(input.payload.model).toBe('claude-sonnet-4.6');
         expect(input.payload.reasoningEffort).toBe('high');
         expect(input.config).toEqual({ reasoningEffort: 'high' });
     });
 
-    it('buffers pending messages with dropped invalid model overrides and preserved effort', async () => {
+    it('refuses a model override that does not fit the chat agent and buffers nothing', async () => {
         findTaskByProcessIdMock.mockReturnValue({ status: 'running' });
         await store.addProcess({
             id: 'proc-claude-running',
@@ -234,9 +257,34 @@ describe('api-process-routes fallback enqueue — workspaceId propagation', () =
             body: JSON.stringify({ content: 'queued follow-up', model: 'gpt-5.5', reasoningEffort: 'high' }),
         });
 
+        expect(res.status).toBe(400);
+        expect(res.json().error).toBe("The model gpt-5.5 can't be used with Claude. Pick one of Claude's models, or leave the model out.");
+        expect(enqueueMock).not.toHaveBeenCalled();
+        expect(store.processes.get('proc-claude-running')?.pendingMessages ?? []).toHaveLength(0);
+    });
+
+    it('buffers pending messages with a fitting model override and its reasoning effort', async () => {
+        findTaskByProcessIdMock.mockReturnValue({ status: 'running' });
+        await store.addProcess({
+            id: 'proc-claude-running-valid',
+            type: 'chat',
+            status: 'running',
+            startTime: new Date(),
+            promptPreview: 'initial',
+            metadata: { type: 'chat', provider: 'claude', model: 'haiku' },
+            conversationTurns: [
+                { role: 'user', content: 'Hello', timestamp: new Date(), turnIndex: 0, timeline: [] },
+            ],
+        });
+
+        const res = await request(baseUrl, '/api/processes/proc-claude-running-valid/message', {
+            method: 'POST',
+            body: JSON.stringify({ content: 'queued follow-up', model: 'claude-sonnet-4.6', reasoningEffort: 'high' }),
+        });
+
         expect(res.status).toBe(202);
         expect(enqueueMock).not.toHaveBeenCalled();
-        const pendingMessage = store.processes.get('proc-claude-running')?.pendingMessages?.[0] as any;
+        const pendingMessage = store.processes.get('proc-claude-running-valid')?.pendingMessages?.[0] as any;
         expect(pendingMessage).toEqual(expect.objectContaining({
             content: 'queued follow-up',
             // displayContent is what the bubble renders, so it also carries the
@@ -245,6 +293,6 @@ describe('api-process-routes fallback enqueue — workspaceId propagation', () =
             reasoningEffort: 'high',
         }));
         expect(pendingMessage.displayContent).toContain('<coc-read-only-mode>');
-        expect(pendingMessage.model).toBeUndefined();
+        expect(pendingMessage.model).toBe('claude-sonnet-4.6');
     });
 });

@@ -139,6 +139,7 @@ mod sandbox_checks;
 mod sandbox_plugins;
 mod sandbox_pull_requests;
 mod sandbox_setup;
+pub mod sandbox_wsl;
 pub mod sandboxes;
 mod schedule_folders;
 pub mod schedule_runs;

@@ -141,6 +141,59 @@ async fn a_new_chat_gets_its_first_message_and_hands_its_turn_over() {
     assert_eq!(server.chat(&task)["metadata"]["systemPrompt"], "Be brief");
 }
 
+/// A stored task whose own model its agent can't run fails with the text and
+/// starts no turn; each agent names itself.
+#[tokio::test]
+async fn a_stored_chosen_model_the_agent_cannot_run_fails_the_task() {
+    for (provider, agent, model) in [
+        ("claude", "Claude", "no-such-model-xyz"),
+        ("codex", "Codex", "claude-sonnet-4.6"),
+        ("copilot", "Copilot", "claude-provider-default"),
+    ] {
+        let server = Server::new("{}");
+        let payload = json!({ "prompt": "hi", "provider": provider });
+        let task = server.start(payload, json!({ "model": model })).await;
+        let mut running = server.run(&task);
+        let line = running.line().await;
+        let text = format!(
+            "The model {model} can't be used with {agent}. Pick one of {agent}'s models, or leave the model out."
+        );
+        assert_eq!(line, json!({ "outcome": "failed", "message": text }), "{provider}");
+    }
+}
+
+/// With auto routing the model stays on the task until the agent is picked;
+/// an agent that can't run it then fails the task.
+#[tokio::test]
+async fn a_model_the_auto_picked_agent_cannot_run_fails_the_task() {
+    let server = Server::new("{}");
+    let routing = json!({ "requested": true, "selectedByAuto": true, "provider": "codex" });
+    let payload = json!({
+        "prompt": "hi", "provider": "codex", "context": { "autoProviderRouting": routing },
+    });
+    let task = server.start(payload, json!({ "model": "claude-sonnet-4.6" })).await;
+    let line = server.run(&task).line().await;
+    assert_eq!(line["outcome"], "failed");
+    assert!(line["message"].as_str().unwrap().contains("with Codex"), "{line}");
+}
+
+/// A default nobody chose for this agent is skipped, and so is no model.
+#[tokio::test]
+async fn a_default_model_of_another_agent_is_skipped_and_the_chat_runs() {
+    for (provider, config) in [
+        ("codex", json!({ "model": "claude-sonnet-4.6", "modelIsDefault": true })),
+        ("claude", json!({ "model": "gpt-5", "modelIsDefault": true })),
+        ("claude", json!({ "model": "default" })),
+        ("codex", json!({})),
+    ] {
+        let server = Server::new("{}");
+        let task = server.start(json!({ "prompt": "hi", "provider": provider }), config).await;
+        let mut running = server.run(&task);
+        running.turn().await;
+        assert!(server.chat(&task)["metadata"].get("model").is_none_or(Value::is_null));
+    }
+}
+
 #[tokio::test]
 async fn a_failed_turn_fails_its_chat() {
     let server = Server::new("{}");

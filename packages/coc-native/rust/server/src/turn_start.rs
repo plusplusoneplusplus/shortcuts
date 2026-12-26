@@ -671,19 +671,18 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
         Some(named) => named,
         None => known_provider(&default).unwrap_or("copilot"),
     };
-    let model = models::resolve_for_provider(&Js::str(named), &asked.prop("model"))?;
-    if is_true(&model, "coerced") {
-        if is_true(&context.prop("autoProviderRouting"), "requested") {
-            return Err(format!(
-                "Model '{}' is not compatible with Auto-selected provider '{named}'.",
+    let model = if is_true(&asked, "modelIsDefault") {
+        let model = models::resolve_for_provider(&Js::str(named), &asked.prop("model"))?;
+        if is_true(&model, "coerced") {
+            eprintln!(
+                "[Queue] {named} does not have the default model '{}'; its default is used.",
                 text(&model, "requestedModel")
-            ));
+            );
         }
-        eprintln!(
-            "[Queue] {named} does not have the model '{}'; its default is used.",
-            text(&model, "requestedModel")
-        );
-    }
+        model
+    } else {
+        models::resolve_chosen(&Js::str(named), &asked.prop("model"))?
+    };
     let model = model.prop("model");
     let effort = asked.prop("reasoningEffort");
     let tier = asked.prop("afterEffortTier");

@@ -490,3 +490,135 @@ fn restore_onto_directory_reads_like_node() {
     );
     assert!(Path::new(&notes).join("sub/deep.tmp").exists());
 }
+
+/// Names git quotes when it prints them without `-z`.
+fn awkward_names() -> Vec<String> {
+    let mut names: Vec<String> =
+        ["Plain.md", "Mit Leerzeichen.md", "Übersicht ä.md", "灯塔/Notiz.md"]
+            .map(String::from)
+            .to_vec();
+    if cfg!(unix) {
+        names.extend(["with \"quote\".md", "with\ttab.md", "line\nbreak.md"].map(String::from));
+    }
+    names
+}
+
+fn sorted(mut names: Vec<String>) -> Vec<String> {
+    names.sort();
+    names
+}
+
+fn write_note(notes: &str, name: &str, text: &str) {
+    let file = Path::new(notes).join(name);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+}
+
+/// `(path, status)` of a diff, by path.
+fn paths_and_statuses(files: &[DiffFile]) -> Vec<(String, String)> {
+    let mut got: Vec<_> = files.iter().map(|f| (f.path.clone(), f.status.clone())).collect();
+    got.sort();
+    got
+}
+
+fn all_with(names: &[String], status: &str) -> Vec<(String, String)> {
+    sorted(names.to_vec()).into_iter().map(|name| (name, status.to_owned())).collect()
+}
+
+#[test]
+fn awkward_names_in_status_diffs_and_commits() {
+    git_env();
+    let scratch = tempfile::tempdir().unwrap();
+    let notes = notes_dir(&dunce_canonical(scratch.path()));
+    let mut runner = Runner { notes: notes.clone() };
+    let mut g = NotesGit::new(notes.clone(), &mut runner);
+    g.init().unwrap();
+    let names = awkward_names();
+
+    for name in &names {
+        write_note(&notes, name, "eins\n");
+    }
+    let untracked: Vec<String> = names
+        .iter()
+        .map(|name| if name.starts_with("灯塔/") { "灯塔/".to_owned() } else { name.clone() })
+        .collect();
+    assert_eq!(g.status().unwrap().untracked, sorted(untracked));
+
+    let added = g.commit(Some("one"), None).unwrap().hash.unwrap();
+    assert!(g.status().unwrap().clean);
+    let commit = g.diff(Some(added.as_str())).unwrap();
+    assert_eq!(paths_and_statuses(&commit), all_with(&names, "A"));
+    assert!(commit.iter().all(|f| f.diff.contains("+eins")), "{commit:?}");
+
+    for name in &names {
+        write_note(&notes, name, "zwei\n");
+    }
+    let status = g.status().unwrap();
+    assert_eq!(status.unstaged, sorted(names.clone()));
+    assert!(status.staged.is_empty() && status.untracked.is_empty());
+    let changes = g.diff(None).unwrap();
+    assert_eq!(paths_and_statuses(&changes), all_with(&names, "M"));
+    assert!(
+        changes.iter().all(|f| f.diff.contains("-eins") && f.diff.contains("+zwei")),
+        "{changes:?}"
+    );
+
+    let picked = [names[1].clone(), names[3].clone()];
+    let checkpoint = g.commit(Some("[v] picked"), Some(&picked[..])).unwrap();
+    assert!(checkpoint.committed);
+    let checkpoint = checkpoint.hash.unwrap();
+    let one_commit = g.diff(Some(checkpoint.as_str())).unwrap();
+    assert_eq!(paths_and_statuses(&one_commit), all_with(&picked, "M"));
+    let left: Vec<String> = names.iter().filter(|n| !picked.contains(n)).cloned().collect();
+    assert_eq!(g.status().unwrap().unstaged, sorted(left));
+    g.commit(Some("rest"), None).unwrap();
+
+    let git_in_notes = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        git(&notes, &args).unwrap()
+    };
+    git_in_notes(&["mv", "Übersicht ä.md", "Übersicht ö.md"]);
+    std::fs::remove_file(Path::new(&notes).join("Mit Leerzeichen.md")).unwrap();
+    let status = g.status().unwrap();
+    assert_eq!(status.staged, vec!["Übersicht ö.md".to_owned()]);
+    assert_eq!(status.unstaged, vec!["Mit Leerzeichen.md".to_owned()]);
+    let changes = g.diff(None).unwrap();
+    assert_eq!(
+        paths_and_statuses(&changes),
+        vec![
+            ("Mit Leerzeichen.md".to_owned(), "D".to_owned()),
+            ("Übersicht ö.md".to_owned(), "R".to_owned()),
+        ]
+    );
+    assert!(changes.iter().all(|f| !f.diff.is_empty()), "{changes:?}");
+}
+
+#[test]
+fn restore_writes_the_exact_bytes_of_the_version() {
+    git_env();
+    let scratch = tempfile::tempdir().unwrap();
+    let notes = notes_dir(&dunce_canonical(scratch.path()));
+    let mut runner = Runner { notes: notes.clone() };
+    let mut g = NotesGit::new(notes.clone(), &mut runner);
+    g.init().unwrap();
+    let names = awkward_names();
+
+    for name in &names {
+        write_note(&notes, name, "eins\n");
+    }
+    let with_break = g.commit(Some("with line break"), None).unwrap().hash.unwrap();
+    for name in &names {
+        write_note(&notes, name, "zwei");
+    }
+    let without_break = g.commit(Some("without line break"), None).unwrap().hash.unwrap();
+
+    for name in &names {
+        let file = Path::new(&notes).join(name);
+        g.restore_file(name, &with_break).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"eins\n", "{name:?}");
+        assert!(g.status().unwrap().unstaged.contains(name), "{name:?}");
+        g.restore_file(name, &without_break).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"zwei", "{name:?}");
+    }
+    assert!(g.status().unwrap().clean);
+}
