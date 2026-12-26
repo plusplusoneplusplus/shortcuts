@@ -434,7 +434,6 @@ describe('PrDescription HTML tag list', () => {
         expect(el.innerHTML).not.toMatch(/\s(?:on\w+|style|class|id)=/i);
     });
 });
-});
 
 describe('PrConversationPanel', () => {
     it('renders the Activity timeline and an empty reply box without a canned draft button', () => {
