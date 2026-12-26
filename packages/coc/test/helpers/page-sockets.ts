@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { BrowserControlRelay, type BrowserRelayClient } from '../../../coc/test/helpers/live-browser-relay';
+import { BrowserControlRelay, type BrowserRelayClient } from './live-browser-relay';
 
 /**
  * The dashboard's `/ws` with the browser relay of coc-native behind it, for
