@@ -11,9 +11,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::{
-    error_result, iso, notify, now_ms, random_id, trimmed, Host, ToolError, ToolResult,
-};
+use super::{error_result, iso, notify, now_ms, random_id, trimmed, Host, ToolError, ToolResult};
 use crate::devtunnel::js::{number_string, round, string_to_number};
 use crate::ralph::json::Js;
 use crate::schedules::js_trim;

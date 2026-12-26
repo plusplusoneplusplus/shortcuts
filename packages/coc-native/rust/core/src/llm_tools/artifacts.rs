@@ -16,8 +16,7 @@
 //!   canvas and the packages this chat generated.
 
 use super::{
-    failure, first_set, is, items, notify, now_ms, some, trimmed, when, Host, ToolError,
-    ToolResult,
+    failure, first_set, is, items, notify, now_ms, some, trimmed, when, Host, ToolError, ToolResult,
 };
 use crate::canvas::excalidraw::normalise_excalidraw_scene;
 use crate::canvas::ids::{
