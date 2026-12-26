@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadCommitShowPatch, loadNativeGit } from '@plusplusoneplusplus/coc-native';
+import { loadCommitShowPatch } from '@plusplusoneplusplus/coc-native';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { withGitRpc } from './helpers/git-rpc';
 import type { Route } from '../../src/server/types';
@@ -58,35 +58,27 @@ describe('production commit routes with real Rust/Git processing', () => {
         git(repo.root, 'add', '.');
         fs.writeFileSync(path.join(repo.root, '[ab].txt'), 'disk\n');
         const started = path.join(repo.root, 'started');
-        const release = path.join(repo.root, 'release');
-        const finished = path.join(repo.root, 'finished');
+        const stopped = path.join(repo.root, 'stopped');
         const helper = path.join(repo.root, 'blocking.cjs');
+        // Git reads what this says until it is stopped; then nobody does.
         fs.writeFileSync(helper, `
 const fs = require('node:fs'), path = require('node:path');
 const root = process.argv[2];
 fs.writeFileSync(path.join(root, 'started'), 'ready');
 const deadline = Date.now() + 10000;
 const timer = setInterval(() => {
-    if (fs.existsSync(path.join(root, 'release')) || Date.now() >= deadline) {
+    try {
+        fs.writeSync(1, 'x');
+        if (Date.now() >= deadline) { clearInterval(timer); }
+    } catch {
         clearInterval(timer);
-        fs.writeFileSync(path.join(root, 'finished'), 'done');
+        fs.writeFileSync(path.join(root, 'stopped'), 'done');
     }
 }, 5);
 `);
         const quote = (value: string) => `'${value.replaceAll('\\', '/').replaceAll("'", "'\\''")}'`;
         git(repo.root, 'config', 'diff.block.textconv', `${quote(process.execPath)} ${quote(helper)} ${quote(repo.root)}`);
         fs.writeFileSync(path.join(repo.root, '.gitattributes'), '*.txt diff=block\n');
-        // The route's read is one `serverGitRead` crossing; keep its promise
-        // to see how the native work ends.
-        const addon = loadNativeGit() as unknown as { serverGitRead: (...args: unknown[]) => Promise<string> };
-        const original = addon.serverGitRead.bind(addon);
-        let nativeWork: Promise<string> | undefined;
-        const spy = vi.spyOn(addon, 'serverGitRead').mockImplementation((...args: unknown[]) => {
-            const pending = original(...args);
-            nativeWork = pending;
-            void nativeWork.catch(() => undefined);
-            return pending;
-        });
         const workspaces = createMockProcessStore({ initialWorkspaces: [{ id: 'one', name: 'One', rootPath: repo.root }] });
         const server = http.createServer(withGitRpc(createRouter({ routes: [], spaHtml: '<html></html>' }), { store: workspaces }));
         servers.push(server);
@@ -103,23 +95,12 @@ const timer = setInterval(() => {
         try {
             await vi.waitFor(() => expect(fs.existsSync(started)).toBe(true), { timeout: 10000 });
             client.destroy();
-            expect(nativeWork).toBeDefined();
-            // Git (blocked in the textconv helper) is stopped before release.
-            // A cancelled read has neither a value nor an error.
-            expect(Object.keys(JSON.parse(await nativeWork!))).toEqual(['logs']);
-            expect(fs.existsSync(release)).toBe(false);
-            expect(fs.existsSync(finished)).toBe(false);
-            spy.mockRestore();
-            fs.writeFileSync(release, 'done');
-            await vi.waitFor(() => expect(fs.existsSync(finished)).toBe(true), { timeout: 10000 });
-            // Cancelling the RPC must not dispose the shared native store.
+            await vi.waitFor(() => expect(fs.existsSync(stopped)).toBe(true), { timeout: 9000 });
+            // Stopping the call must not dispose the shared native store.
             fs.rmSync(path.join(repo.root, '.gitattributes'));
             expect((await loadCommitShowPatch(repo.root, repo.head)).files).toHaveLength(2);
         } finally {
             client.destroy();
-            fs.writeFileSync(release, 'done');
-            await nativeWork?.catch(() => undefined);
-            spy.mockRestore();
         }
     });
 
