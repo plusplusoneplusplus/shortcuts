@@ -215,6 +215,12 @@ impl ChatDelivery {
         Ok(Some(answer))
     }
 
+    /// Whether a task of `chat` runs or waits.
+    pub fn works_on(&self, chat: &str) -> bool {
+        let work = self.work_of(chat);
+        work.running || work.queued
+    }
+
     /// What the queues have for `chat`.
     pub(super) fn work_of(&self, chat: &str) -> Work {
         let mut work = Work::default();

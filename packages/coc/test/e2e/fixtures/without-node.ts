@@ -1,7 +1,7 @@
 /**
- * COC_E2E_WITHOUT_NODE=1 runs the browser tests against a coc-server that has
- * no Node server (`COC_SERVER_WITHOUT_NODE`), as `coc serve` starts one, with
- * fake Copilot and Claude CLIs as its agents.
+ * The browser tests run against a coc-server without a Node server, as
+ * `coc serve` starts one, with fake Copilot and Claude CLIs as its agents.
+ * COC_E2E_WITHOUT_NODE=0 gives it a Node server (`rust-front.ts`).
  */
 import { spawn } from 'child_process';
 import * as fs from 'fs';
@@ -15,7 +15,7 @@ import { safeRmSync } from '../../helpers/safe-rm';
 import { findCocServerBinary } from '../../helpers/stand-in-front';
 import type { E2EMockAIControls } from './mock-ai';
 
-export const WITHOUT_NODE = process.env.COC_E2E_WITHOUT_NODE === '1';
+export const WITHOUT_NODE = process.env.COC_E2E_WITHOUT_NODE !== '0';
 
 const PACKAGES = path.resolve(__dirname, '../../../..');
 const FAKE_COPILOT = path.join(PACKAGES, 'coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');

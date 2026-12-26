@@ -12,8 +12,8 @@ use coc_native_core::triggers::create::{
 use coc_native_core::triggers::lifecycle::{
     action_route, begin_delivery, claim_writer, complete_action, delivery_admitted,
     delivery_failed, is_trigger_expired, receipt_id, release_stale_repair, remove, set_status,
-    settled_rechecks, stale_repair_check, terminate, ClaimExpectation, DeliveryStart, Patch,
-    PrHead, StaleCheck, Trigger, TriggerEvent,
+    settle_cut_off, settled_rechecks, stale_repair_check, terminate, ClaimExpectation,
+    DeliveryStart, Patch, PrHead, StaleCheck, Trigger, TriggerEvent,
 };
 use serde_json::Value;
 
@@ -479,4 +479,28 @@ fn action_routes() {
         assert_eq!(recorded, calls, "{case}");
         assert_eq!(opt(&case["error"]), error, "{case}");
     }
+}
+
+#[test]
+fn a_restart_settles_the_fix_whose_turn_is_over() {
+    let sent = |state: &str| {
+        format!(
+            r#"{{"id":"watch","status":"active","inFlight":true,"revision":1,"event":{{"type":"condition-monitor","monitor":"ci-failure","repairDelivery":{{"id":"fix","state":"{state}","attempts":1}}}}}}"#
+        )
+    };
+    let settled = |state: &str, ended| {
+        let json = sent(state);
+        let patch = settle_cut_off(&parse(&json), ended)?;
+        Some(serde_json::from_str::<Value>(&apply(&json, &patch)).unwrap())
+    };
+    let done = settled("admitted", Some(true)).unwrap();
+    assert_eq!(done["inFlight"], false);
+    assert!(text(&done["event"]["repairStatus"]).starts_with("Repair completed"));
+    let failed = settled("pending", Some(false)).unwrap();
+    assert!(text(&failed["event"]["repairStatus"]).starts_with("Repair failed"));
+    let lost = settled("admitted", None).unwrap();
+    assert_eq!(lost["event"]["repairDelivery"]["state"], "blocked");
+    // Not sent yet, or given up already.
+    assert_eq!(settled("pending", None), None);
+    assert_eq!(settled("blocked", None), None);
 }

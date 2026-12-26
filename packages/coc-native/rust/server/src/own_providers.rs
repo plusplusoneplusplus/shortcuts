@@ -152,6 +152,25 @@ impl OwnProviders {
         })
     }
 
+    /// Give a task's `payload` the provider that CoC picks ([`Self::pick`]), and
+    /// note in its context how it was picked; the provider.
+    pub async fn choose(&self, payload: &mut Js) -> Result<String, String> {
+        let picked = Js::from_value(&self.pick().await?);
+        let named = picked.prop("provider");
+        let provider = known_provider(&named)
+            .ok_or_else(|| format!("CoC does not know the provider {}", named.js_string()))?;
+        let mut routing = vec![("requested", Js::Bool(true))];
+        for key in
+            ["selectedByAuto", "provider", "fallbackUsed", "warnings", "decisions", "fallback"]
+        {
+            routing.push((key, picked.prop(key)));
+        }
+        payload.set("provider", Js::str(provider));
+        let routing = vec![("autoProviderRouting", Js::obj(routing))];
+        payload.set("context", payload.prop("context").spread(routing));
+        Ok(provider.to_owned())
+    }
+
     /// `claude-cli`: the Claude Code to start, or the `error` that stops the turn.
     pub fn claude_cli(&self) -> Value {
         let found = self.check_enabled("claude").and_then(|()| self.claude());
@@ -476,7 +495,7 @@ fn package_version(file: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("{} has no version", file.display()))
 }
 
-const FREEHAND: &str = "this CoC server runs without Node, which Freehand still needs";
+const FREEHAND: &str = "Freehand can't run in this version of CoC. Choose another agent.";
 
 fn label(provider: &str) -> Result<&'static str, String> {
     Ok(match provider {

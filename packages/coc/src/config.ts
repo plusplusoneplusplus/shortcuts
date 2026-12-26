@@ -256,7 +256,7 @@ export function createProcessStore(
         printWarning('store.backend: file is unsupported; using the SQLite process store.');
     }
     if (fs.existsSync(path.join(dataDir, 'chat-database.json'))) {
-        throw new Error('the chats are in a Postgres database, which only a CoC that runs without Node can open. Set COC_SERVER_WITHOUT_NODE=1, or run `coc admin move-db --back`');
+        throw new Error('the chats are in a Postgres database, which only a CoC that runs without Node can open. Remove COC_SERVER_WITHOUT_NODE=0, or run `coc admin move-db --back`');
     }
     return new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
 }

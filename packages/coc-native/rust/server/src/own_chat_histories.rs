@@ -267,7 +267,8 @@ impl ChatHistories {
         // On its own: a client that goes away must not leave it half done.
         let done = match body["act"].as_str()? {
             "compact" => {
-                let asked = args["instructions"].as_str().filter(|text| !text.trim().is_empty());
+                let asked =
+                    args["instructions"].as_str().map(str::trim).filter(|text| !text.is_empty());
                 let asked = asked.map(str::to_owned);
                 tokio::spawn(async move {
                     this.compact(&chat, asked, None).await.map(|compacted| match compacted {
@@ -290,7 +291,7 @@ impl ChatHistories {
     /// a chat app. The app of `origin` hears when one that is queued now is done.
     pub async fn compact_for_app(&self, body: &Value) -> Option<Result<Value, String>> {
         let chat = body["chatId"].as_str()?.to_owned();
-        let asked = body["instructions"].as_str().filter(|text| !text.trim().is_empty());
+        let asked = body["instructions"].as_str().map(str::trim).filter(|text| !text.is_empty());
         let asked = asked.map(str::to_owned);
         let origin = body.get("origin").filter(|origin| !origin.is_null()).map(Js::from_value);
         let this = self.0.clone();

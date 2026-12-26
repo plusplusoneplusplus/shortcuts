@@ -24,7 +24,7 @@ use coc_api::v1::{
 };
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_utils::js_trim;
-use coc_native_core::queue_ops::create::{
+use coc_native_core::queue_ops::create::{apply_tier, 
     parse_task, prepare_chat, provider, save_attachments, Settings,
 };
 use coc_native_core::queue_ops::restart::{
@@ -533,26 +533,30 @@ impl ChatQueue {
 
     /// The task of a dream with its provider and model.
     async fn new_dream(&self, mut task: Js) -> Read<Js> {
-        let settings = self.settings(&task).await?;
         let payload = task.prop("payload");
+        let mut settings = self.settings(&task).await?;
         let auto = settings.auto_routing
             || payload.prop("context").prop("autoProviderRouting").prop("requested").truthy();
-        let picked = auto && provider(&payload.prop("provider")).is_none();
-        if !picked && !task.prop("config").prop("effortTier").truthy() {
-            prepare_dream(&mut task, &settings.default_provider, false).map_err(invalid)?;
-            return Ok(task);
+        if auto && provider(&payload.prop("provider")).is_none() {
+            let text = task.stringify().ok_or_else(|| failed(CREATING, "its task is empty"))?;
+            let body = json!({ "task": text });
+            let answer = slow_query(&self.reads.node, "queue-new-dream", &body).await.map_err(
+                |error| node_query_failed("asking which provider runs the dream", error),
+            )?;
+            task = match serde_json::from_value(answer) {
+                Ok(Prepared::Task(task)) => {
+                    Js::parse(&task).ok_or_else(|| failed(CREATING, "the task is not JSON"))?
+                }
+                Ok(Prepared::Refused(why)) => return Err(invalid(why)),
+                Err(error) => return Err(failed(CREATING, error)),
+            };
+            settings = self.settings(&task).await?;
         }
-        let text = task.stringify().ok_or_else(|| failed(CREATING, "its task is empty"))?;
-        let answer = slow_query(&self.reads.node, "queue-new-dream", &json!({ "task": text }))
-            .await
-            .map_err(|error| node_query_failed("asking Node for a dream's provider", error))?;
-        match serde_json::from_value(answer) {
-            Ok(Prepared::Task(task)) => {
-                Js::parse(&task).ok_or_else(|| failed(CREATING, "Node's task is not JSON"))
-            }
-            Ok(Prepared::Refused(why)) => Err(invalid(why)),
-            Err(error) => Err(failed(CREATING, error)),
-        }
+        let (payload, mut config) = (task.prop("payload"), task.prop("config"));
+        apply_tier(&payload, &mut config, &settings).map_err(invalid)?;
+        task.set("config", config);
+        prepare_dream(&mut task, &settings.default_provider).map_err(invalid)?;
+        Ok(task)
     }
 
     /// Queue a new task, given as JSON text for the order of its keys.

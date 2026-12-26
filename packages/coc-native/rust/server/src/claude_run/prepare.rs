@@ -73,6 +73,11 @@ impl Host {
         }
     }
 
+    /// Put `env` into the environment that the CLI gets.
+    pub fn add(&mut self, env: Vec<(String, String)>) {
+        self.env.extend(env.into_iter().map(|(name, value)| (name, value.into())));
+    }
+
     fn var(&self, name: &str) -> Option<&str> {
         self.env.get(name).and_then(Value::as_str).filter(|value| !value.is_empty())
     }

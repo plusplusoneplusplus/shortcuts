@@ -1,15 +1,14 @@
 /**
  * `coc serve` through `coc-server`, the Rust front.
  *
- * The front (packages/coc-native/rust/server) owns the server's port and
- * proxies to a `coc serve` child it starts on a private loopback port; Rust
- * services answer there once their switch is on. The desktop app starts its
- * server this way already (coc-desktop/src/server-front.ts); this is the same
- * for the CLI:
+ * coc-server (packages/coc-native/rust/server) is the server. Only with
+ * COC_SERVER_WITHOUT_NODE=0 does it start a Node server beside it, a
+ * `coc serve` child on a private loopback port. The desktop app starts its
+ * server this way too (coc-desktop/src/server-front.ts):
  *
  *   coc serve (this launcher) ─ coc-server ─ node <this entry> serve -p 0 …
  *
- * The launcher only waits: it hands its options to the child, forwards
+ * The launcher only waits: it hands its options on, forwards
  * termination signals, and exits with the front's code, so the serve loop's
  * restart code (75) passes through unchanged.
  *

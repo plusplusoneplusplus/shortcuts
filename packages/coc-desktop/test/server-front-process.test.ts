@@ -207,7 +207,7 @@ describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed
         `);
         const front = spawn(frontBinary()!, [
             '--port', '0', '--node', process.execPath, '--entry', wrapper, '--', '--data-dir', path.join(home, 'data'),
-        ], { env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: ['ignore', 'ignore', 'pipe'] });
+        ], { env: { ...process.env, COC_SERVER_WITHOUT_NODE: '0', HOME: home, USERPROFILE: home }, stdio: ['ignore', 'ignore', 'pipe'] });
         let output = '';
         front.stderr.setEncoding('utf8').on('data', (chunk: string) => { output += chunk; });
         try {

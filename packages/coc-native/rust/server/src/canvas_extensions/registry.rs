@@ -35,6 +35,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::running::{Answers, Registrations, Running};
 use super::{lock, off_thread, parsed, to_js, CanvasExtensions, Done, Fail};
+use crate::agent_git;
 use crate::chat_delivery::{Message, NO_CANVASES};
 use crate::pr_watches::workspace_of_chat;
 use crate::rpc;
@@ -466,8 +467,9 @@ impl CanvasExtensions {
             .await
             .map_err(|error| Fail::from(format!("the CoC server did not answer: {error}")))?;
         let mut env = inherited_env();
-        env.retain(|(key, _)| !runtime.env.iter().any(|(name, _)| name == key));
-        env.extend(runtime.env);
+        let own = [agent_git::env(std::path::Path::new(&data_dir)), runtime.env].concat();
+        env.retain(|(key, _)| !own.iter().any(|(name, _)| name == key));
+        env.extend(own);
         env.retain(|(key, _)| key != "SESSION_ID");
         env.push(("SESSION_ID".to_owned(), entry.owner.process_id.clone()));
         let options = HostOptions {

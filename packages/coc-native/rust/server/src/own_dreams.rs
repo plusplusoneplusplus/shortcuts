@@ -1,7 +1,8 @@
 //! What [`crate::dreams`] asks Node, when no Node server runs (`without_node`):
 //! whether dreams are on (`dreams-enabled`), which repos may dream and how
 //! often to look (`dreams-idle`), queueing the dream of a repo that is idle or
-//! that a person runs (`dreams-enqueue`), and each change of a run (`dream-run-changed`), which
+//! that a person runs (`dreams-enqueue`), picking the provider of one that
+//! names none (`queue-new-dream`), and each change of a run (`dream-run-changed`), which
 //! its hidden task group follows. Node's answers are coc's
 //! `server/dreams/front-registration.ts`, `server/routes/dream-wiring.ts` and
 //! `server/task-groups/feature-sync.ts`.
@@ -25,6 +26,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::text;
 use crate::live_config::LiveConfig;
 use crate::own_changes::OwnChanges;
+use crate::own_providers::OwnProviders;
 use crate::own_queues::OwnQueues;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::stores::Stores;
@@ -37,6 +39,7 @@ pub struct OwnDreams {
     chats: ChatDatabase,
     settings: LiveConfig,
     queues: OwnQueues,
+    providers: Arc<OwnProviders>,
     changes: Arc<OwnChanges>,
     data_dir: String,
 }
@@ -46,6 +49,7 @@ impl OwnDreams {
     pub fn new(
         stores: &Stores,
         queues: Option<OwnQueues>,
+        providers: Arc<OwnProviders>,
         changes: Arc<OwnChanges>,
         data_dir: &str,
     ) -> Option<Self> {
@@ -53,6 +57,7 @@ impl OwnDreams {
             chats: stores.chats.clone()?,
             settings: stores.settings.clone()?,
             queues: queues?,
+            providers,
             changes,
             data_dir: data_dir.to_owned(),
         })
@@ -74,6 +79,14 @@ impl OwnDreams {
                 }
                 None => return None,
             },
+            // A refusal is for whoever asked for the dream.
+            "queue-new-dream" => {
+                let mut task = Js::parse(body["task"].as_str()?)?;
+                Ok(match self.choose(&mut task).await {
+                    Ok(()) => json!({ "task": task.stringify()? }),
+                    Err(why) => json!({ "refused": why }),
+                })
+            }
             "dream-run-changed" => self.run_changed(&body["run"]).await.map(|()| json!({})),
             _ => return None,
         })
@@ -130,10 +143,23 @@ impl OwnDreams {
         }
         let config = self.settings.snapshot().ok_or("the settings are not open")?.config;
         let auto = self.settings.feature("autoAgentProviderRouting");
-        let task = dream_task(repo, manual, &config, auto)?;
+        let mut task = dream_task(repo, manual, &config);
+        if auto && known_provider(&task.prop("payload").prop("provider")).is_none() {
+            self.choose(&mut task).await?;
+        }
+        let default = config.prop("defaultProvider");
+        prepare_dream(&mut task, known_provider(&default).unwrap_or("copilot"))?;
         let id = self.queues.add(task).await??;
         self.changes.tell("chat-changed", &json!({ "chatId": format!("{QUEUE_PREFIX}{id}") }));
         Ok(id)
+    }
+
+    /// Give the task of a dream the provider that CoC picks for it.
+    async fn choose(&self, task: &mut Js) -> Result<(), String> {
+        let mut payload = task.prop("payload");
+        self.providers.choose(&mut payload).await?;
+        task.set("payload", payload);
+        Ok(())
     }
 
     /// Bring the run's hidden task group up to `run` (coc's `syncDreamRunToTaskGroup`).
@@ -208,8 +234,8 @@ fn on(dreams: &Js) -> bool {
 }
 
 /// The task of a dream, `manual` or an idle one, with the dream settings for its options (coc's
-/// `buildDreamRunTask`), made ready as any new dream ([`prepare_dream`]).
-fn dream_task(repo: &str, manual: bool, config: &Js, auto: bool) -> Result<Js, String> {
+/// `buildDreamRunTask`), for [`prepare_dream`].
+fn dream_task(repo: &str, manual: bool, config: &Js) -> Js {
     let (trigger, priority, name) = match manual {
         true => ("manual", "normal", "Dream Run: Manual"),
         false => ("idle", "low", "Dream Run: Idle"),
@@ -246,35 +272,22 @@ fn dream_task(repo: &str, manual: bool, config: &Js, auto: bool) -> Result<Js, S
     if named("model").is_some() && named("provider").is_none() {
         asked.push(("modelIsDefault", Js::Bool(true)));
     }
-    let mut task = Js::obj(vec![
+    Js::obj(vec![
         ("type", Js::str(DREAM_RUN)),
         ("priority", Js::str(priority)),
         ("repoId", Js::str(js_trim(repo))),
         ("payload", Js::obj(payload)),
         ("config", Js::obj(asked)),
         ("displayName", Js::str(name)),
-    ]);
-    let default = config.prop("defaultProvider");
-    let default = known_provider(&default).unwrap_or("copilot");
-    prepare_dream(&mut task, default, auto)?;
-    Ok(task)
+    ])
 }
 
-/// Give a new dream's task its provider and the model that provider has, as
-/// coc's `resolveDreamRunProviderForTask` does. A provider that CoC would pick
-/// from the live quotas is refused: that is still Node's.
-pub(crate) fn prepare_dream(task: &mut Js, default: &str, auto: bool) -> Result<(), String> {
+/// Give a new dream's task its provider, `default` if it names none, and the
+/// model that provider has, as coc's `resolveDreamRunProviderForTask` does.
+pub(crate) fn prepare_dream(task: &mut Js, default: &str) -> Result<(), String> {
     let mut payload = task.prop("payload");
     let provider = match known_provider(&payload.prop("provider")) {
         Some(provider) => provider.to_owned(),
-        None if auto
-            || payload.prop("context").prop("autoProviderRouting").prop("requested").truthy() =>
-        {
-            return Err(
-                "this CoC server runs without Node, which dreams whose provider CoC picks still need"
-                    .into(),
-            );
-        }
         None => {
             payload.set("provider", Js::str(default));
             default.to_owned()
@@ -325,7 +338,7 @@ mod model_tests {
             ("copilot", "Copilot", "claude-provider-default"),
         ] {
             let mut task = dream(provider, &format!(r#"{{"model":"{model}"}}"#));
-            let refused = prepare_dream(&mut task, "copilot", false).unwrap_err();
+            let refused = prepare_dream(&mut task, "copilot").unwrap_err();
             assert_eq!(
                 refused,
                 format!("The model {model} can't be used with {agent}. Pick one of {agent}'s models, or leave the model out.")
@@ -336,7 +349,7 @@ mod model_tests {
     #[test]
     fn a_default_dream_model_the_agent_cannot_run_is_dropped() {
         let mut task = dream("codex", r#"{"model":"claude-sonnet-4.6","modelIsDefault":true}"#);
-        prepare_dream(&mut task, "copilot", false).unwrap();
+        prepare_dream(&mut task, "copilot").unwrap();
         assert!(task.prop("config").prop("model").is_nullish());
         assert!(task.prop("payload").prop("model").is_nullish());
     }
@@ -344,7 +357,7 @@ mod model_tests {
     #[test]
     fn a_dream_model_of_the_right_family_stays() {
         let mut task = dream("claude", r#"{"model":"claude-something-new"}"#);
-        prepare_dream(&mut task, "copilot", false).unwrap();
+        prepare_dream(&mut task, "copilot").unwrap();
         assert_eq!(task.prop("payload").prop("model"), Js::str("claude-something-new"));
     }
 }

@@ -32,7 +32,7 @@ pub(crate) use taking_over::{moved, open as open_backed_up};
 const FILE: &str = "processes.db";
 const NODE_CANNOT: &str =
     "the chats are in a Postgres database, which only a CoC that runs without \
-     Node can open. Set COC_SERVER_WITHOUT_NODE=1, or run `coc admin move-db --back`";
+     Node can open. Remove COC_SERVER_WITHOUT_NODE=0, or run `coc admin move-db --back`";
 const WATCH: Duration = Duration::from_secs(5 * 60);
 
 /// The open database and its path, once Node has asked for it.

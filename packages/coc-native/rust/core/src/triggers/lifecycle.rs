@@ -151,7 +151,7 @@ impl Trigger {
         serde_json::from_str(json).map_err(|error| format!("Invalid trigger JSON: {error}"))
     }
 
-    fn delivery(&self) -> Option<&RepairDelivery> {
+    pub fn delivery(&self) -> Option<&RepairDelivery> {
         if self.event.is_ci() {
             self.event.repair_delivery.as_ref()
         } else {
@@ -590,6 +590,24 @@ pub fn complete_action(
         }
     }
     Some(patch)
+}
+
+/// A trigger as a restart finds it, when nothing works on the fix it sent any
+/// more: `ended` says how the turn that got the fix went, `None` that no turn
+/// did. What became of a fix that the chat took but doesn't have is not known.
+pub fn settle_cut_off(trigger: &Trigger, ended: Option<bool>) -> Option<Patch> {
+    let receipt = trigger.delivery().filter(|_| trigger.in_flight && trigger.event.is_ci())?;
+    match ended {
+        Some(success) => complete_action(trigger, success, Some(&receipt.id)),
+        None if receipt.state == "admitted" => Some(vec![
+            set(&receipt_path("state"), &"blocked"),
+            set(
+                &["event", "repairStatus"],
+                &"Repair writer recovery is ambiguous; inspect the owner chat before retrying",
+            ),
+        ]),
+        None => None,
+    }
 }
 
 /// A PR's state and head as the provider reports them now.

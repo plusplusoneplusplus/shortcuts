@@ -33,13 +33,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLI_DEFAULT_PORT, DEFAULT_HOST, DEFAULT_START_TIMEOUT_MS, findFreePort, probeHealth } from '../../src/server-controller';
-import { SERVER_START_DELAY_ENV } from '../../src/startup-delay';
 import { DESKTOP_LOG_FILENAME } from '../../src/desktop-logging';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkgRoot = path.join(here, '..', '..');
 
 /** Past the 30s mark the regression was about, with headroom for a real boot inside 120s. */
+/** Read by coc-server (`start_delay.rs`). */
+const SERVER_START_DELAY_ENV = 'COC_DESKTOP_TEST_SERVER_START_DELAY_MS';
 const DELAY_MS = 45_000;
 const MARKER_DEADLINE_MS = 60_000;
 const SPA_DEADLINE_MS = 60_000;
@@ -302,9 +303,9 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app and server, dela
         child.on('exit', (code, signal) => note(r, `electron exit code=${code} signal=${signal}`));
         note(r, `spawned electron pid=${child.pid}; expecting the server ${started}`);
 
-        // 1) The server-entry announces the seam — proof our child is the one booting.
-        const marker = await waitFor(r, 'the server-entry delay marker', MARKER_DEADLINE_MS, () => {
-            const m = /server-entry pid=(\d+) delaying startup (\d+)ms/.exec(readLog(r));
+        // 1) The server announces the seam — proof our child is the one booting.
+        const marker = await waitFor(r, 'the server delay marker', MARKER_DEADLINE_MS, () => {
+            const m = /\[coc-server\] pid=(\d+) delaying startup (\d+)ms/.exec(readLog(r));
             return m ? { pid: Number(m[1]), ms: Number(m[2]) } : undefined;
         });
         r.serverPid = marker.pid;

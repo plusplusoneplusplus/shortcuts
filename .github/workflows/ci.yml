@@ -1250,8 +1250,8 @@ jobs:
           path: packages/coc/playwright-report/
           retention-days: 7
 
-  # The same browser tests on a coc-server without a Node server. Nightly, or by hand.
-  e2e-without-node:
+  # The same browser tests on a coc-server with a Node server. Nightly, or by hand.
+  e2e-with-node:
     runs-on: ubuntu-latest
     if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.coc-server-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     needs: [coc-native-linux, coc-server-linux, build-server]
@@ -1260,7 +1260,7 @@ jobs:
       options: --ipc=host
     timeout-minutes: 15
     env:
-      COC_E2E_WITHOUT_NODE: '1'
+      COC_E2E_WITHOUT_NODE: '0'
     strategy:
       fail-fast: false
       matrix:

@@ -27,6 +27,7 @@ use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::live_config::LiveConfig;
 use crate::own_skills::skill_settings;
 use crate::services::pull_request_state::{remote_of, Remotes};
+use crate::services::sandbox_reads::{rule, sandbox_record};
 use crate::services::sandbox_service::blocking;
 use crate::services::Answer;
 use crate::stores::Stores;
@@ -72,6 +73,12 @@ impl OwnPages {
         Some(match name {
             "extension-context" => self.extensions(repo_id(body)?).await,
             "pull-request-scope" => self.pull_requests(repo_id(body)?).await,
+            // The watch shows why its repo can't be read.
+            "pr-watch-repo" => {
+                let origin = body["originId"].as_str()?;
+                let repo = self.watched(body["workspaceId"].as_str()?, origin).await;
+                Ok(repo.unwrap_or_else(|error| json!({ "error": error })))
+            }
             "git-worktrees" => self.config().map(|config| {
                 let on = is_on(&config, "features", "gitWorktreeExecution");
                 json!({ "enabled": on, "dataDir": self.data_dir })
@@ -141,20 +148,42 @@ impl OwnPages {
     /// Null for an unknown repo.
     async fn pull_requests(&self, id: &str) -> Result<Value, String> {
         let (data_dir, repo_id) = (self.data_dir.clone(), id.to_owned());
-        let token_store = token_store(&data_dir)?;
         let remotes = self.remotes.clone();
         let scope = self.repo(id, move |database, repo| {
             let remote_url = remote_of(database, &remotes, &repo).map_err(message)?;
-            let origin = resolve_canonical_origin(Some(&remote_url), Some(&repo_id));
-            let origin = origin.map_err(|error| error.to_string())?.origin_id;
-            let context = AccountContext { remote_url, repo_id: Some(repo_id), project_id: None };
-            let data_dir = PathBuf::from(data_dir);
-            let mut scope = json!(AccountScope { data_dir, token_store, context: Some(context) });
-            scope["localPath"] = json!(repo.prop("rootPath").js_string());
-            scope["storageOriginId"] = json!(origin);
-            Ok(scope)
+            pull_request_scope(&data_dir, repo_id, remote_url, &repo.prop("rootPath"))
         });
         Ok(scope.await?.unwrap_or_default())
+    }
+
+    /// `pr-watch-repo`: the repo `origin` of a watch's workspace. A sandbox's
+    /// workspace is no repo, so its own repo of that origin is meant.
+    async fn watched(&self, workspace: &str, origin: &str) -> Result<Value, String> {
+        let (scope, name) = match workspace.strip_prefix("sandbox-") {
+            None => (self.pull_requests(workspace).await?, workspace.to_owned()),
+            Some(sandbox) => {
+                let database = self.chats.get().ok_or("the chat database is not open")?;
+                let (sandbox, wanted) = (sandbox.to_owned(), Js::str(origin));
+                let record = blocking(move || sandbox_record(&database, &sandbox)).await?;
+                let args = Js::obj(vec![("record", record), ("originId", wanted)]);
+                let repo = rule("pullRequests.repoInfo", args)?;
+                if repo.is_nullish() {
+                    return Err(format!(
+                        "Sandbox workspace {workspace} has no repo for origin {origin}"
+                    ));
+                }
+                let (id, url) = (workspace.to_owned(), repo.prop("remoteUrl").js_string());
+                let scope = pull_request_scope(&self.data_dir, id, url, &repo.prop("localPath"))?;
+                (scope, repo.prop("name").js_string())
+            }
+        };
+        let Some(found) = scope["storageOriginId"].as_str() else {
+            return Err(format!("Repo {workspace} not found"));
+        };
+        if found != origin {
+            return Err(format!("Repo {name} resolves to origin {found}, not {origin}"));
+        }
+        Ok(json!({ "repoId": workspace, "scope": scope }))
     }
 
     /// No `rootPath` for an unknown repo.
@@ -186,6 +215,23 @@ impl OwnPages {
             "maxSessionsPerWorkspace": to_value(&limits.prop("maxSessionsPerWorkspace")),
         }))
     }
+}
+
+/// Of the repo `id`, for `services::pull_request_actions`.
+fn pull_request_scope(
+    data_dir: &str,
+    id: String,
+    remote_url: String,
+    folder: &Js,
+) -> Result<Value, String> {
+    let origin = resolve_canonical_origin(Some(&remote_url), Some(&id));
+    let origin = origin.map_err(|error| error.to_string())?.origin_id;
+    let context = Some(AccountContext { remote_url, repo_id: Some(id), project_id: None });
+    let token_store = token_store(data_dir)?;
+    let mut scope = json!(AccountScope { data_dir: data_dir.into(), token_store, context });
+    scope["localPath"] = json!(folder.js_string());
+    scope["storageOriginId"] = json!(origin);
+    Ok(scope)
 }
 
 fn repo_id(body: &Value) -> Option<&str> {

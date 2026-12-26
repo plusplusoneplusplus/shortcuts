@@ -41,6 +41,7 @@ use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::get_process_head_json;
 use coc_native_core::store::queue::get_queue_task_row;
+use coc_native_core::store::relay::has_delivery_turn;
 use coc_native_core::store::trigger::{self, TriggerRecord};
 use coc_native_core::triggers::create::{
     build_trigger, plan_monitor_reuse, validate_create_trigger_body,
@@ -305,11 +306,16 @@ impl PrWatches {
         let _ = self.0.node.set(node);
         self.0.known.send_replace(Some(true));
         let now = (self.0.now)();
+        let delivery = self.0.delivery.clone();
         let read = self.0.chats.transaction(move |database| {
             trigger::ensure_table(database)?;
             let rows = trigger::get_all(database)?;
             let resumed = |row: &TriggerRecord| {
                 let mut watch = Watch::of(row)?;
+                if let Some(patch) = cut_off(database, &delivery, &watch)? {
+                    watch.apply(patch);
+                    watch.save(database)?;
+                }
                 if let Some(patch) = lifecycle::resume_delivery(&watch.view()?, now) {
                     watch.apply(patch);
                     watch.set(&["nextTickAt"], Js::str(iso(now)?));
@@ -856,7 +862,11 @@ impl PrWatches {
             let (workspace, text) = (&workspace, &note.text);
             let joining =
                 Joining { chat: &chat, workspace, receipt: &receipt, text, from: Js::Undef };
-            self.0.delivery.join(node, &joining).await?
+            // A failure leaves the text for the next look.
+            self.0.delivery.join(node, &joining).await.unwrap_or_else(|error| {
+                eprintln!("[coc-server] pull request watch {id}: no heads-up: {error}");
+                false
+            })
         } else {
             node_steers(node, id, &watch, &receipt, &note.text).await
         };
@@ -983,6 +993,31 @@ impl PrWatches {
             rpc::send_event(node, "pr-watch-changed", &json!({ "type": event, "id": id })).await;
         }
     }
+}
+
+/// What a restart makes of the fix that `watch` sent, unless its chat still
+/// works on it: its turn may have ended without the watch hearing so.
+fn cut_off(
+    database: &Database,
+    delivery: &ChatDelivery,
+    watch: &Watch,
+) -> Result<Option<Patch>, Error> {
+    let view = watch.view()?;
+    let Some(receipt) = view.delivery().filter(|_| view.in_flight) else { return Ok(None) };
+    let chat = watch.0.prop("action").prop("processId").js_string();
+    let Some(head) = get_process_head_json(database, &chat, true)? else {
+        return Ok(lifecycle::settle_cut_off(&view, None));
+    };
+    let head = Js::parse(&head).unwrap_or(Js::Undef);
+    let waits = matches!(head.prop("pendingMessages"), Js::Arr(waiting) if waiting.iter()
+        .any(|message| message.prop("context").prop("deliveryId") == Js::str(&*receipt.id)));
+    let status = head.prop("status").js_string();
+    let works = ["created", "queued", "running", "cancelling"].contains(&&*status);
+    if waits || works || delivery.works_on(&chat) {
+        return Ok(None);
+    }
+    let ran = has_delivery_turn(database, &chat, &receipt.id)?;
+    Ok(lifecycle::settle_cut_off(&view, ran.then_some(status == "completed")))
 }
 
 /// Store the watch `request` asks for; answers it and what to tell the pages,

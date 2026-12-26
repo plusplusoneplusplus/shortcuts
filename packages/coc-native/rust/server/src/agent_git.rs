@@ -38,6 +38,11 @@ pub fn env(data_dir: &Path) -> Vec<(String, String)> {
     helper_env(github_hosts(data_dir).ok(), &program, data_dir, count.as_deref())
 }
 
+/// [`env`] for the data directory of `chats`, which is empty until it is open.
+pub fn env_of(chats: &ChatDatabase) -> Vec<(String, String)> {
+    chats.data_dir().map(|data_dir| env(&data_dir)).unwrap_or_default()
+}
+
 /// `hosts`: `None` for every host. `count`: the inherited `GIT_CONFIG_COUNT`.
 fn helper_env(
     hosts: Option<Vec<String>>,
@@ -229,11 +234,11 @@ pub fn comparable(path: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use coc_native_core::store::process_ops::register_workspace_json;
 
-    fn connect(data_dir: &Path, hosts: &[(&str, &str)]) {
+    pub(crate) fn connect(data_dir: &Path, hosts: &[(&str, &str)]) {
         let accounts: Vec<_> = hosts
             .iter()
             .map(|(provider, host)| {

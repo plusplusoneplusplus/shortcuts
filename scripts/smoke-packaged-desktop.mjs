@@ -1,6 +1,5 @@
 /**
- * Start a packaged desktop app whose server has no Node (`COC_SERVER_WITHOUT_NODE=1`)
- * and use it a little, with a home folder of its own:
+ * Start a packaged desktop app and use it a little, with a home folder of its own:
  *
  *   1. The app starts its server, which is ready without Node, and its window
  *      shows the dashboard.
@@ -96,7 +95,7 @@ async function smoke(out, triple) {
         ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
         `--user-data-dir=${profile}`, `--remote-debugging-port=${debugPort}`, '--remote-allow-origins=*',
     ], {
-        env: { ...env, HOME: home, USERPROFILE: home, COC_DESKTOP_LOG_DIR: logs, COC_SERVER_WITHOUT_NODE: '1' },
+        env: { ...env, HOME: home, USERPROFILE: home, COC_DESKTOP_LOG_DIR: logs },
         cwd: root, stdio: 'ignore', detached: process.platform !== 'win32',
     });
     const ended = new Promise(resolve => { app.once('exit', code => resolve(code ?? 'a signal')); });

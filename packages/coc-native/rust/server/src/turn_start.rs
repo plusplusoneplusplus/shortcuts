@@ -371,19 +371,7 @@ impl Inner {
         if !asked || known_provider(&payload.prop("provider")).is_some() {
             return Ok(None);
         }
-        let picked = Js::from_value(&self.providers.pick().await?);
-        let named = picked.prop("provider");
-        let provider = known_provider(&named)
-            .ok_or_else(|| format!("CoC does not know the provider {}", named.js_string()))?;
-        let mut routing = vec![("requested", Js::Bool(true))];
-        for key in
-            ["selectedByAuto", "provider", "fallbackUsed", "warnings", "decisions", "fallback"]
-        {
-            routing.push((key, picked.prop(key)));
-        }
-        payload.set("provider", Js::str(provider));
-        let routing = Js::obj(routing);
-        payload.set("context", context.spread(vec![("autoProviderRouting", routing)]));
+        let provider = &*self.providers.choose(&mut payload).await?;
 
         let settings = self.settings.snapshot().ok_or("the settings are not open")?.config;
         let of = settings.prop("models").prop("providers").prop(provider);

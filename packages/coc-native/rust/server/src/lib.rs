@@ -151,6 +151,7 @@ pub mod services;
 mod shell_scripts;
 pub mod snippets;
 pub mod start_chores;
+mod start_delay;
 mod startup_retry;
 pub mod storage_accounts;
 pub mod stores;
@@ -604,6 +605,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
+    start_delay::wait().await;
     let listener = match TcpListener::bind((options.host.as_str(), options.port)).await {
         Ok(listener) => listener,
         Err(error) => {

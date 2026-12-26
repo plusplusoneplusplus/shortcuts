@@ -22,7 +22,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { resolveDesktopLogDir } from './desktop-logging';
-import { applyServerStartDelay } from './startup-delay';
 import { listenAddress, PARENT_GONE_EXIT_MS, readControlLines } from './server-front';
 import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 
@@ -61,9 +60,6 @@ async function main(): Promise<void> {
     const devTunnelProfile = selectDevTunnelProfile();
     // Validate before creating directories, logs or SQLite state in this process.
     createDevTunnelRuntime({ profile: devTunnelProfile, dataDir });
-
-    // Test seam: no-op unless the startup smoke test asks for late readiness.
-    await applyServerStartDelay();
 
     // The SQLite store opens `<dataDir>/processes.db` on construction, so the
     // data dir must exist first — mirror what the CLI `serve` command does.

@@ -34,6 +34,7 @@ use coc_native_core::store::chat_move::chats_of;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
 use coc_native_core::store::process::get_status_and_metadata;
 use coc_native_core::thread_moves::sides;
+use coc_native_core::triggers::settled_wake::{pr_settled_wake, WakeCandidate};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
@@ -54,6 +55,8 @@ const WAKEUP_RETENTION_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 const TRY_AGAIN_MS: f64 = 60_000.0;
 /// How much of a cron's prompt names its task when it has no description.
 const NAME_LENGTH: usize = 40;
+/// Wake-ups CoC sets for itself have their own place in the app.
+pub(crate) const INTERNAL_WAKEUPS: [&str; 2] = ["usage-retry_", RESTART_RESUME_PREFIX];
 /// Wake-ups that continue a chat a restart cut off.
 const RESTART_RESUME_PREFIX: &str = "restart-resume_";
 
@@ -317,6 +320,35 @@ impl ChatTimers {
             self.changed(Timer::Wakeup(id)).await?;
         }
         Ok(added)
+    }
+
+    /// The pull request that `chat` may wait for was merged or closed
+    /// (`status`): its next wake-up runs now, with a note that says why.
+    pub async fn pull_request_settled(
+        &self,
+        chat: String,
+        status: String,
+        number: String,
+    ) -> Result<(), String> {
+        let read = move |database: &Database| {
+            cron::ensure_wakeups_table(database)?;
+            cron::wakeups_by_process(database, &chat)
+        };
+        let mut wakeups = self.0.chats.transaction(read).await?;
+        wakeups.retain(|wakeup| !INTERNAL_WAKEUPS.iter().any(|own| wakeup.id.starts_with(own)));
+        let candidates: Vec<WakeCandidate> = (wakeups.into_iter())
+            .map(|wakeup| WakeCandidate {
+                fires_at_ms: date_parse(&wakeup.fires_at),
+                id: wakeup.id,
+                status: wakeup.status,
+                fires_at: wakeup.fires_at,
+            })
+            .collect();
+        if let Some(wake) = pr_settled_wake(&candidates, &status, &number) {
+            // The turn can take hours.
+            tokio::spawn(self.clone().fire(wake.id, Some(wake.note), None));
+        }
+        Ok(())
     }
 
     pub async fn cron(&self, id: String) -> Result<Option<CronRecord>, String> {

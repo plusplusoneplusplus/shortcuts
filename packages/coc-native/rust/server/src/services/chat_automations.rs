@@ -23,7 +23,7 @@ use serde_json::json;
 use super::automation_service::automation_id;
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
-use crate::chat_timers::{ChatTimers, CronChange};
+use crate::chat_timers::{ChatTimers, CronChange, INTERNAL_WAKEUPS};
 use crate::pr_watches::{watch_of, workspace_of_chat, NotCreated, PrWatches};
 use crate::stores::Stores;
 
@@ -31,8 +31,6 @@ const CRON: &str = "chat-cron:";
 const WATCH: &str = "chat-watch:";
 const WAKEUP: &str = "chat-wakeup:";
 
-/// Wake-ups CoC sets for itself have their own place in the app.
-const INTERNAL_WAKEUPS: [&str; 2] = ["usage-retry_", "restart-resume_"];
 const NAME_LENGTH: usize = 80;
 
 /// Whether the second part of an automation id names a chat's automation.
