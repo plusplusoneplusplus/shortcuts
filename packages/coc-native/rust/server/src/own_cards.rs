@@ -14,6 +14,7 @@
 //! ([`carries_more`]): the server never sees the value, and a client that
 //! sends one anyway is refused with a text that says nothing of it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use coc_native_core::llm_tools::run_ready;
@@ -32,6 +33,8 @@ pub struct Cards {
     changes: Arc<OwnChanges>,
     /// The oldest first.
     held: Arc<Mutex<Vec<Held>>>,
+    /// The server is stopping: no card is made any more.
+    stopped: Arc<AtomicBool>,
 }
 
 /// A card that a call of `turn` waits for.
@@ -84,7 +87,7 @@ fn event(kind: &str, question: Option<&Js>) -> Js {
 
 impl Cards {
     pub fn new(chats: Option<ChatDatabase>, changes: Arc<OwnChanges>) -> Self {
-        Self { chats, changes, held: Arc::default() }
+        Self { chats, changes, held: Arc::default(), stopped: Arc::default() }
     }
 
     fn held(&self) -> MutexGuard<'_, Vec<Held>> {
@@ -106,7 +109,12 @@ impl Cards {
         let batch = question.prop("batchId").js_string();
         let (said, answer) = oneshot::channel();
         let (questions, said) = (vec![question], Waiter::Approval(said));
-        self.held().push(Held {
+        let mut held = self.held();
+        if self.stopped.load(Ordering::SeqCst) {
+            // The dropped sender refuses the call.
+            return Ok(Card { chat: chat.to_owned(), batch, said: answer });
+        }
+        held.push(Held {
             turn: turn.to_owned(),
             chat: chat.to_owned(),
             batch: batch.clone(),
@@ -121,13 +129,16 @@ impl Cards {
         let batch = questions.first().map(|first| first.prop("batchId").js_string());
         let batch = batch.unwrap_or_default();
         let (said, answers) = oneshot::channel();
-        self.held().push(Held {
-            turn: turn.to_owned(),
-            chat: chat.to_owned(),
-            batch: batch.clone(),
-            questions,
-            said: Waiter::Answers(said),
-        });
+        let mut held = self.held();
+        if !self.stopped.load(Ordering::SeqCst) {
+            held.push(Held {
+                turn: turn.to_owned(),
+                chat: chat.to_owned(),
+                batch: batch.clone(),
+                questions,
+                said: Waiter::Answers(said),
+            });
+        }
         Questions { chat: chat.to_owned(), batch, said: answers }
     }
 
@@ -217,6 +228,27 @@ impl Cards {
         }
     }
 
+    /// The server is stopping: every card goes away, the calls that wait for
+    /// them are refused (approvals) or cancelled (questions), and no card is
+    /// made after this.
+    pub async fn end_all(&self) {
+        let chats: Vec<String> = {
+            let mut cards = self.held();
+            self.stopped.store(true, Ordering::SeqCst);
+            let chats = cards.iter().map(|held| held.chat.clone()).collect();
+            cards.clear();
+            chats
+        };
+        let mut seen = Vec::new();
+        for chat in chats.into_iter().filter(|chat| {
+            let new = !seen.contains(chat);
+            seen.push(chat.clone());
+            new
+        }) {
+            self.changed(&chat).await;
+        }
+    }
+
     /// `ask_user` posted `questions`, which replaced the cards kept so far.
     pub async fn posted(&self, chat: &str, questions: &[Js]) {
         if self.held().iter().any(|held| held.chat == chat) {
@@ -295,7 +327,9 @@ fn is_secret(question: &Js) -> bool {
 
 /// Whether `answers` give a `sensitive-input` question of `questions` more than
 /// a receipt, a skip or a request for more context: any other field, such as
-/// the value, its options or a note, or a reason that is none of those two.
+/// the value or its options, or a reason that is none of those two. A note is
+/// for the agent, and only with a request for more context, which is no
+/// receipt and no skip.
 fn carries_more(questions: &[Js], answers: &Js) -> bool {
     const FIELDS: [&str; 5] = ["questionId", "skipped", "deferred", "reason", "receipt"];
     list(answers.clone()).iter().any(|answer| {
@@ -304,8 +338,12 @@ fn carries_more(questions: &[Js], answers: &Js) -> bool {
             questions.iter().any(|asked| is_secret(asked) && asked.prop("questionId") == id);
         let reason = answer.prop("reason");
         let reasons = [Js::Undef, Js::str("unavailable"), Js::str("needs-context")];
+        let asks_context = answer.prop("deferred") == Js::Bool(true)
+            && answer.prop("skipped") != Js::Bool(true)
+            && answer.prop("receipt") == Js::Undef;
+        let allowed = |key: &str| FIELDS.contains(&key) || (key == "note" && asks_context);
         secret
-            && (answer.spread_entries().iter().any(|(key, _)| !FIELDS.contains(&key.as_str()))
+            && (answer.spread_entries().iter().any(|(key, _)| !allowed(key))
                 || !reasons.contains(&reason))
     })
 }

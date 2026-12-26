@@ -909,6 +909,10 @@ async fn every_end_of_a_secret_question_answers_the_call_once() {
         (json!({ "skipped": true }), "skipped"),
         (json!({ "skipped": true, "reason": "unavailable" }), "unavailable"),
         (json!({ "deferred": true }), "deferred"),
+        (
+            json!({ "deferred": true, "reason": "needs-context", "note": "made-up note 1" }),
+            "deferred with a note",
+        ),
     ];
     for (answer, name) in cases {
         let (said, acts, _) =
@@ -932,10 +936,15 @@ async fn every_end_of_a_secret_question_answers_the_call_once() {
                 assert_eq!(said["reason"], "unavailable");
                 assert!(said["guidance"].as_str().unwrap().contains("CoC desktop"), "{said}");
             }
-            _ => assert_eq!(
-                (&said["deferred"], &said["reason"]),
-                (&json!(true), &json!("needs-context"))
-            ),
+            _ => {
+                assert_eq!(
+                    (&said["deferred"], &said["reason"]),
+                    (&json!(true), &json!("needs-context"))
+                );
+                // The note is for the agent, as with Node.
+                let note = (name == "deferred with a note").then(|| json!("made-up note 1"));
+                assert_eq!(said.get("note").cloned(), note, "{said}");
+            }
         }
         assert!(open_questions(&server).is_empty(), "{name}");
     }
@@ -1172,6 +1181,10 @@ async fn a_value_sent_for_a_secret_is_refused_and_kept_nowhere() {
             json!({ "questionId": id, "note": VALUE, "receipt": receipt }),
             json!({ "questionId": id, "receipt": { "ok": false, "reason": VALUE } }),
             json!({ "questionId": id, "skipped": true, "note": VALUE }),
+            json!({ "questionId": id, "note": VALUE }),
+            json!({ "questionId": id, "deferred": true, "note": VALUE, "receipt": receipt }),
+            json!({ "questionId": id, "deferred": true, "skipped": true, "note": VALUE }),
+            json!({ "questionId": id, "deferred": true, "answer": VALUE, "note": VALUE }),
             json!({ "questionId": id, "answers": [VALUE], "receipt": receipt }),
         ]
         .into_iter()
@@ -1202,5 +1215,47 @@ async fn a_value_sent_for_a_secret_is_refused_and_kept_nowhere() {
     for (place, text) in places {
         assert!(!text.contains(VALUE), "{place} has the value");
     }
+    assert!(open_questions(&server).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_the_server_settles_a_pending_secret_and_no_card_survives() {
+    let server = setup(&sensitive_on()).await;
+    server.open("t", &request(json!({}))).await;
+    let ask = json!([secret_question(), color_question()]);
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let user = async {
+        let first = server.card(&mut lines).await;
+        let second = server.card(&mut lines).await;
+        assert_eq!(open_questions(&server).len(), 2);
+        // The path a stop signal takes.
+        Arc::clone(&server.own).stop(None).await;
+        (first, second)
+    };
+    let limit = std::time::Duration::from_secs(20);
+    let both = async { tokio::join!(server.tool("t", &ask), user) };
+    let (said, (first, _)) = tokio::time::timeout(limit, both).await.expect("the call ends");
+    let said = said.unwrap();
+    for one in said.as_array().unwrap() {
+        assert_eq!(one["reason"], "cancelled", "{one}");
+    }
+    assert!(open_questions(&server).is_empty());
+
+    // A late answer is refused, and a new question is cancelled with no card.
+    let late = json!({ "receipt": { "ok": true, "count": 1 }, "questionId": first["questionId"] });
+    assert_eq!(server.refused(&first["batchId"], late).await, 404);
+    let again = tokio::time::timeout(limit, server.tool("t", &json!([secret_question()])));
+    assert_eq!(again.await.unwrap().unwrap()[0]["reason"], "cancelled");
+    assert!(open_questions(&server).is_empty());
+
+    // A run that was cut off without a stop leaves its card behind: the next
+    // start takes it away.
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let stale = json!([{ "batchId": "b", "questionId": "q", "type": "sensitive-input" }]);
+    let kept = json!({ "pendingAskUser": stale }).to_string();
+    update_process_json(&database, CHAT, &kept, &["pendingAskUser".into()]).unwrap();
+    assert_eq!(open_questions(&server).len(), 1);
+    server.own.restore().unwrap();
     assert!(open_questions(&server).is_empty());
 }

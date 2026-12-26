@@ -235,6 +235,11 @@ impl OwnTurnTools {
         }
     }
 
+    /// The server stops: no call waits for a card any more, and none is kept.
+    pub async fn stopping(&self) {
+        self.cards.end_all().await;
+    }
+
     /// `turn-tools-ended`: the turn's open cards go away, and what waited for
     /// them is refused.
     pub async fn ended(&self, body: &Value) {

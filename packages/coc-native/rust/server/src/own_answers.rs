@@ -347,6 +347,8 @@ impl OwnAnswers {
 
     /// Get ready to stop, which takes up to `limit`.
     pub async fn stop(self: Arc<Self>, limit: Option<Duration>) {
+        // First, so that no secret card waits through the drain.
+        self.turn_tools.stopping().await;
         self.note_cut_off("shutdown");
         let (Some(queues), Some(limit)) = (&self.queues, limit) else { return };
         if !queues.drain(limit).await {
