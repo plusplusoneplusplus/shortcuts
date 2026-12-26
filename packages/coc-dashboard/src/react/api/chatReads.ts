@@ -177,6 +177,21 @@ export function chatReads(client: CocClient) {
             }),
 
         /**
+         * The chats whose title has the query, in `workspace` (or every workspace), newest first, as `search` results
+         * with no message: `search` finds only messages. No snippet, as the title shows the match, and no turn.
+         */
+        searchTitles: (query: { q: string; workspace?: string; limit?: number }, options?: Pick<CocRequestOptions, 'signal'>): Promise<Omit<ProcessSearchResult, 'turnIndex'>[]> =>
+            call(async () => {
+                if (!query.q.trim()) {return [];}
+                const res = await chats.searchChats({ query: query.q, projectId: query.workspace ?? '', limit: query.limit ?? 50 }, { signal: options?.signal });
+                return res.results.flatMap(({ chat, messageId, snippet }) => (chat && !messageId && inTitle(chat.title, snippet) ? [{
+                    processId: chat.id, role: '', snippet: '', rank: 0, processTitle: chat.title, promptPreview: '',
+                    processStatus: chat.state === ChatState.WORKING ? 'running' : chat.state === ChatState.FAILED ? 'failed' : 'completed', processType: '',
+                    workspaceId: query.workspace || chat.repoId || chat.projectId || GLOBAL_WORKSPACE_ID, startTime: iso(chat.createdAt) ?? '',
+                }] : []));
+            }),
+
+        /**
          * One result per chat, in every workspace (or `workspace`'s), as the server ranks them: chats whose title has
          * the query, then chats whose messages have it (with the message's `<mark>` snippet), then chats whose last
          * message has it. A title match has no snippet: the title shows it.

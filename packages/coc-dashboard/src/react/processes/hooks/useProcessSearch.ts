@@ -1,9 +1,11 @@
 /**
  * useProcessSearch — server-side FTS5 search with debouncing and AbortController.
  * Only triggers when query >= 2 characters; cancels in-flight requests on query change.
+ * The full-text search finds only messages, so the first page also asks for the chats whose title has the query
+ * and puts them first.
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { CocNetworkError } from '../../api/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import { chatReads } from '../../api/chatReads';
@@ -11,7 +13,8 @@ import { tr } from '../../../i18n';
 
 export interface ProcessSearchResult {
     processId: string;
-    turnIndex: number;
+    /** The matching message's turn; none when only the title matched. */
+    turnIndex?: number;
     role: string;
     snippet: string;
     rank: number;
@@ -60,6 +63,19 @@ function getSearchErrorMessage(error: unknown): string {
     return tr('tasks.searchFailed');
 }
 
+/** The chats whose title matched, then the message matches of the other chats: a chat shows once. */
+export function mergeTitleMatches(titles: ProcessSearchResult[], messages: ProcessSearchResult[]): ProcessSearchResult[] {
+    if (titles.length === 0) return messages;
+    const ids = new Set(titles.map(t => t.processId));
+    return [...titles, ...messages.filter(m => !ids.has(m.processId))];
+}
+
+/** Title matches the messages' count leaves out: those of chats with no message on the first page. */
+export function extraTitleMatches(titles: ProcessSearchResult[], firstPage: ProcessSearchResult[]): number {
+    const ids = new Set(firstPage.map(m => m.processId));
+    return titles.filter(t => !ids.has(t.processId)).length;
+}
+
 export function useProcessSearch(
     query: string,
     options: UseProcessSearchOptions = {},
@@ -73,8 +89,10 @@ export function useProcessSearch(
         limit = 50,
     } = options;
 
-    const [results, setResults] = useState<ProcessSearchResult[]>([]);
-    const [total, setTotal] = useState(0);
+    const [titles, setTitles] = useState<ProcessSearchResult[]>([]);
+    const [messages, setMessages] = useState<ProcessSearchResult[]>([]);
+    const [messagesTotal, setMessagesTotal] = useState(0);
+    const [titlesExtra, setTitlesExtra] = useState(0);
     const [loading, setLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -100,6 +118,15 @@ export function useProcessSearch(
         }, { signal });
     }, [client, workspace, statusFilter, typeFilter, limit]);
 
+    // A title search has no status or type filter, so a filtered search finds messages only. A failed title search
+    // leaves the message matches.
+    const findTitles = useCallback(async (q: string, signal: AbortSignal): Promise<ProcessSearchResult[]> => {
+        if ((statusFilter && statusFilter !== '__all') || typeFilter) return [];
+        return chatReads(client).searchTitles({
+            q, ...(workspace && workspace !== '__all' ? { workspace } : {}), limit,
+        }, { signal }).catch(() => []);
+    }, [client, workspace, statusFilter, typeFilter, limit]);
+
     useEffect(() => {
         // Clear debounce on every query/filter change
         if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -111,8 +138,10 @@ export function useProcessSearch(
                 abortRef.current.abort();
                 abortRef.current = null;
             }
-            setResults([]);
-            setTotal(0);
+            setTitles([]);
+            setMessages([]);
+            setMessagesTotal(0);
+            setTitlesExtra(0);
             setLoading(false);
             setError(null);
             return;
@@ -126,19 +155,23 @@ export function useProcessSearch(
             const controller = new AbortController();
             abortRef.current = controller;
 
-            executeSearch(query, controller.signal)
-                .then((data) => {
+            Promise.all([executeSearch(query, controller.signal), findTitles(query, controller.signal)])
+                .then(([data, found]) => {
                     if (!controller.signal.aborted) {
-                        setResults(data.results);
-                        setTotal(data.total);
+                        setTitles(found);
+                        setMessages(data.results);
+                        setMessagesTotal(data.total);
+                        setTitlesExtra(extraTitleMatches(found, data.results));
                         setError(null);
                         setLoading(false);
                     }
                 })
                 .catch((err) => {
                     if (!controller.signal.aborted) {
-                        setResults([]);
-                        setTotal(0);
+                        setTitles([]);
+                        setMessages([]);
+                        setMessagesTotal(0);
+                        setTitlesExtra(0);
                         setError(getSearchErrorMessage(err));
                         setLoading(false);
                     }
@@ -148,18 +181,18 @@ export function useProcessSearch(
         return () => {
             if (debounceRef.current) clearTimeout(debounceRef.current);
         };
-    }, [query, executeSearch, debounceMs, minQueryLength]);
+    }, [query, executeSearch, findTitles, debounceMs, minQueryLength]);
 
     const loadMore = useCallback(() => {
         const q = queryRef.current;
         if (q.length < minQueryLength || loadingMore || loading) return;
         setLoadingMore(true);
         const controller = new AbortController();
-        executeSearch(q, controller.signal, results.length)
+        executeSearch(q, controller.signal, messages.length)
             .then((data) => {
                 if (!controller.signal.aborted) {
-                    setResults(prev => [...prev, ...data.results]);
-                    setTotal(data.total);
+                    setMessages(prev => [...prev, ...data.results]);
+                    setMessagesTotal(data.total);
                     setLoadingMore(false);
                 }
             })
@@ -169,7 +202,7 @@ export function useProcessSearch(
                     setLoadingMore(false);
                 }
             });
-    }, [executeSearch, results.length, minQueryLength, loadingMore, loading]);
+    }, [executeSearch, messages.length, minQueryLength, loadingMore, loading]);
 
     // Cleanup abort controller on unmount
     useEffect(() => {
@@ -178,7 +211,9 @@ export function useProcessSearch(
         };
     }, []);
 
-    const hasMore = results.length < total;
+    const results = useMemo(() => mergeTitleMatches(titles, messages), [titles, messages]);
+    const total = messagesTotal + titlesExtra;
+    const hasMore = messages.length < messagesTotal;
 
     return { results, total, loading, error, hasMore, loadMore, loadingMore };
 }

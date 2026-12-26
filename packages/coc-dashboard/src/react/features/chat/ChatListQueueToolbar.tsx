@@ -174,6 +174,7 @@ export function ChatListQueueToolbar({
                         + activityCompletedEntries.length
                         + visibleFilteredArchived.length
                         + archivedSpawnedTreeGroups.length}
+                countTestId="queue-search-count"
                 closeTestId="queue-search-close"
             />
         )}
