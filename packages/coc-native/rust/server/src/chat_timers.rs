@@ -45,7 +45,7 @@ use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::pull_request_cache::now_ms;
 use crate::startup_retry;
-use crate::timer_lane::{Handover, Lane, Place};
+use crate::timer_lane::{Handover, Lane, Place, HANDOVER_LIMIT};
 
 /// How long ended wake-ups are kept (coc's `WAKEUP_RETENTION_MS`).
 const WAKEUP_RETENTION_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
@@ -121,6 +121,15 @@ fn moving(database: &Database, process_id: &str) -> Result<bool, Error> {
 
 impl ChatTimers {
     pub fn new(chats: ChatDatabase, delivery: ChatDelivery) -> Self {
+        Self::with_handover_limit(chats, delivery, HANDOVER_LIMIT)
+    }
+
+    /// Due timers keep to their order while each hand-over takes up to `limit`.
+    pub fn with_handover_limit(
+        chats: ChatDatabase,
+        delivery: ChatDelivery,
+        limit: std::time::Duration,
+    ) -> Self {
         Self(Arc::new(Shared {
             chats,
             delivery,
@@ -128,7 +137,7 @@ impl ChatTimers {
             known: tokio::sync::watch::Sender::new(None),
             clocks: Clocks::new(now_ms),
             stop: CancellationToken::new(),
-            lane: Arc::default(),
+            lane: Arc::new(Lane::new(limit)),
             state: Mutex::default(),
         }))
     }
@@ -205,8 +214,13 @@ impl ChatTimers {
                     crons.len(),
                     wakeups.len()
                 ));
+                // Ahead of every due timer until all have their place: one
+                // whose task runs at once would otherwise go before those
+                // due earlier that are set after it.
+                let setting = self.0.lane.join(f64::NEG_INFINITY);
                 crons.iter().for_each(|cron| self.arm_cron(cron));
                 wakeups.iter().for_each(|wakeup| self.arm_wakeup(wakeup));
+                drop(setting);
             }
             Err(error) => {
                 startup_retry::say(format_args!("[coc-server] chat timers are off: {error}"));
