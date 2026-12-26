@@ -1031,7 +1031,6 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
-          executables: 'coc-server.*'
 
       - name: Install rust-analyzer
         run: rustup component add rust-analyzer
@@ -1238,7 +1237,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ubuntu-latest
-          executables: coc-symbols-lsp.* coc-server.*
+          executables: coc-symbols-lsp.*
 
       - name: Run Playwright E2E tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
         working-directory: packages/coc
@@ -1290,7 +1289,6 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ubuntu-latest
-          executables: 'coc-server.*'
       - name: Run the conformance suite with everything in Rust
         working-directory: packages/coc
         env:
@@ -1326,7 +1324,6 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
-          executables: 'coc-server.*'
 
       # stdin stays open through the pipe from sleep (Windows readline would
       # otherwise read 'close' and shut down).
@@ -1409,7 +1406,7 @@ jobs:
         with:
           os: ${{ matrix.os }}
           # coc-server: the desktop starts the server through it (server-front tests).
-          executables: ${{ runner.os == 'macOS' && 'skiff.darwin-* coc-server.*' || 'coc-server.*' }}
+          executables: ${{ runner.os == 'macOS' && 'skiff.darwin-*' || '' }}
 
       - uses: actions/download-artifact@v4
         with:
