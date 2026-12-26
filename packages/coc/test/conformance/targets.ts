@@ -201,6 +201,7 @@ const needing = new Map<string, Set<string>>();
 function withOtherOwners(env: Record<string, string>): Record<string, string> {
     // Everything is at coc-server there, and `node` stops its start.
     if (env.COC_SERVER_WITHOUT_NODE === '1') {return env;}
+    env = { COC_SERVER_WITHOUT_NODE: '0', ...env };
     // The front that Rust's answers are compared with.
     if (!Object.keys(env).some(name => /_OWNER_/.test(name) && env[name] !== 'node')) {return { ...defaultsInNode(), ...env };}
     if (process.env.COC_CONFORMANCE_OWNERS !== 'all') {return env;}

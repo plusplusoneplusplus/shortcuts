@@ -104,8 +104,8 @@ test("Windows consumers are separate jobs gated on the Windows addon alone, and 
     assert.deepEqual(jobOf("coc-test-windows").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
     assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "coc-server", "changes"]);
     assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server", "changes"]);
-    assert.deepEqual(needsOf("e2e-without-node"), ["coc-native-linux", "coc-server-linux", "build-server"]);
-    assert.deepEqual(jobOf("e2e-without-node").steps, jobOf("e2e").steps);
+    assert.deepEqual(needsOf("e2e-with-node"), ["coc-native-linux", "coc-server-linux", "build-server"]);
+    assert.deepEqual(jobOf("e2e-with-node").steps, jobOf("e2e").steps);
 });
 
 // Each consumer that runs on macOS has a macOS twin that waits only for

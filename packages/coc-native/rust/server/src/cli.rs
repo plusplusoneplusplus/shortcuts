@@ -8,8 +8,7 @@ use std::time::Duration;
 pub const USAGE: &str = "\
 Usage: coc-server [options] [-- <extra args for `coc serve`>]
 
-Owns the HTTP port and proxies every request to a `coc serve` child on a
-loopback port.
+Runs the CoC server.
 
 Options:
   -p, --port <port>          Port to listen on (default 4000; 0 picks one)
@@ -18,9 +17,9 @@ Options:
       --entry <path>         CoC CLI entry, packages/coc/dist/index.js
                              (env COC_SERVER_ENTRY; default: found next to this binary)
       --ready-timeout <s>    Seconds to wait for the child's /api/health (default 120)
-      --without-node         Start no `coc serve` child: what still needs Node is
-                             refused, and the log says what that is
-                             (env COC_SERVER_WITHOUT_NODE=1)
+      --without-node         Start no `coc serve` child, the default. With
+                             COC_SERVER_WITHOUT_NODE=0 one runs beside this
+                             server, which only Freehand's chats still need
       --ready-file <path>    Write the address this listens on there once the
                              server answers
       --forward-stdin        Copy this process's stdin to the child's, and close
@@ -57,7 +56,7 @@ pub struct Options {
     pub node: OsString,
     pub entry: Option<PathBuf>,
     pub ready_timeout: Duration,
-    /// Start no Node server (see `without_node`).
+    /// Start no Node server (see `without_node`), unless told to.
     pub without_node: bool,
     /// Copy stdin to the child's stdin (else the child's is empty).
     pub forward_stdin: bool,
@@ -78,7 +77,7 @@ impl Options {
             node: filled("COC_SERVER_NODE").unwrap_or_else(|| "node".into()),
             entry: filled("COC_SERVER_ENTRY").map(PathBuf::from),
             ready_timeout: Duration::from_secs(120),
-            without_node: env("COC_SERVER_WITHOUT_NODE").is_some_and(|value| value == "1"),
+            without_node: env("COC_SERVER_WITHOUT_NODE").is_none_or(|value| value != "0"),
             forward_stdin: false,
             extra: Vec::new(),
             ready_file: None,
@@ -209,7 +208,8 @@ mod tests {
         assert_eq!(o.node, "node");
         assert_eq!(o.entry, None);
         assert_eq!(o.ready_timeout, Duration::from_secs(120));
-        assert!(!o.without_node);
+        assert!(o.without_node);
+        assert!(!options(&[], &[("COC_SERVER_WITHOUT_NODE", "0")]).without_node);
         assert!(!o.forward_stdin);
         assert!(o.extra.is_empty());
     }

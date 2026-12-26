@@ -277,6 +277,7 @@ describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why
         expect(fs.existsSync(fixture)).toBe(true);
         front = spawn(binary!, ['--port', '0', '--node', process.execPath, '--entry', fixture], {
             stdio: ['ignore', 'ignore', 'pipe'],
+            env: { ...process.env, COC_SERVER_WITHOUT_NODE: '0' },
         });
         exited = new Promise(resolve => front!.on('exit', code => resolve(code)));
         let stderr = '';

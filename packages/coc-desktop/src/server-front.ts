@@ -1,10 +1,9 @@
 /**
  * CoC Desktop — starting the server through `coc-server`, the Rust front.
  *
- * The front (packages/coc-native/rust/server) owns the server's port and
- * proxies every request to the Node server it starts on a private loopback
- * port. Here the desktop main process starts the front with this app's own
- * server entry and Node (Electron as Node):
+ * coc-server (packages/coc-native/rust/server) is the server. Only with
+ * COC_SERVER_WITHOUT_NODE=0 does it start a Node server beside it, from this
+ * app's own server entry and Node (Electron as Node):
  *
  *   Electron main ─ coc-server ─ Electron-as-Node `server-entry.js`
  *

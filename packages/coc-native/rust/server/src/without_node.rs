@@ -1,4 +1,4 @@
-//! Running with no Node server (`--without-node`, `COC_SERVER_WITHOUT_NODE=1`):
+//! Running with no Node server (the default, unless `COC_SERVER_WITHOUT_NODE=0`):
 //! what is still Node's is missing, and says so.
 //!
 //! Handlers know the Node server by an address ([`Upstream`](crate::rpc::Upstream)).

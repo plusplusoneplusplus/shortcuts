@@ -1,6 +1,6 @@
 /**
  * Phone pairing kept and answered by the Rust front, with a Node server and
- * without one (COC_SERVER_WITHOUT_NODE=1), and the phones paired before
+ * without one, and the phones paired before
  * coc-server kept them. The home folders are temporary ones: the real authorized_keys is
  * never touched. Runs with COC_CONFORMANCE_TARGET=rust-front; its Tailscale
  * part, like that of the phones' ports, with COC_CONFORMANCE_TAILNET=1.
