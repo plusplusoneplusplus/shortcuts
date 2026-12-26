@@ -1,6 +1,6 @@
 /**
  * The dashboard's one Markdown engine. Every read-only Markdown view builds its `marked` instance here, so code
- * blocks, diagrams, math, raw HTML escaping and link safety behave the same everywhere. The Tiptap notes editor is
+ * blocks, diagrams, math, raw HTML handling and link safety behave the same everywhere. The Tiptap notes editor is
  * the only other Markdown surface, and it is an editor.
  *
  * Callers pick a flavor, not a different renderer:
@@ -8,7 +8,7 @@
  *    blocks, heading ids, line stamps.
  *  - `chatMarkdownToHtml` (chat turns, canvases) — chat line breaks, compact code blocks, embeds and file-path links.
  *  - `renderSafeMarkdown` (text CoC did not write: Ask User questions, PR descriptions) — every URL sanitized, plain
- *    code.
+ *    code; raw HTML escaped, or reduced to the safe subset for PR descriptions.
  */
 import { Marked, type Token, type Tokens } from 'marked';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
@@ -22,7 +22,7 @@ import {
     isEmbeddableHtmlPath,
 } from '@plusplusoneplusplus/coc-shared/editor/rendering';
 import { tr } from '../../i18n';
-import { isHiddenContentTag, sanitizeHtmlFragment, type ResolveImageSrc } from './safeHtml';
+import { isHiddenContentTag, sanitizeHtmlFragment, type ResolveImageSrc, type SanitizeHtmlOptions } from './safeHtml';
 
 const CODE_BLOCK_TEXT: CodeBlockText = {
     lineCount: count => tr('shared.codeLineCount', { count }),
@@ -44,9 +44,9 @@ export interface MarkdownFlavor {
     code: 'document' | 'compact' | 'plain';
     /** Give headings GitHub-style ids and render `#anchor` links as in-page scroll links. */
     headingIds?: boolean;
-    /** Neutralize every URL that is not http(s), mailto, an anchor or a relative path. */
+    /** Neutralize every URL that is not http(s), mailto, an anchor or a relative path (also in `safeHtml` tags). */
     safeUrls?: boolean;
-    /** Show `mailto:` links as plain text. */
+    /** Show `mailto:` links as plain text (also in `safeHtml` tags). */
     mailtoAsText?: boolean;
     /** Readable untrusted data: no active links, images, diagrams or embeds. */
     inert?: boolean;
@@ -166,9 +166,28 @@ function dropHiddenContent(children: Token[] | undefined): void {
     }
 }
 
+/**
+ * Options for raw HTML under `safeHtml`. With `safeUrls`, a URL in an HTML tag must also pass the rule a Markdown link
+ * or image would get, so writing a link as HTML never gets past it: a URL the Markdown rule would neutralize is dropped
+ * (the link keeps its text, the image its alt text), and with `mailtoAsText` a `mailto:` link keeps only its text.
+ */
+function htmlOptions(flavor: MarkdownFlavor): SanitizeHtmlOptions {
+    if (!flavor.safeUrls) return { resolveImage: flavor.resolveImage };
+    return {
+        resolveImage: flavor.resolveImage,
+        filterUrl: (url, kind) => {
+            if (kind === 'href' && flavor.mailtoAsText && /^mailto:/i.test(url)) return null;
+            // `//host` (also `/\host`, `/<tab>/host`) is an external link that would skip the new-tab rule.
+            if (/^[\\/]{2}/.test(url.replace(/[\u0000-\u0020\u007f]+/g, ''))) return null;
+            return sanitizeMarkdownUrl(url) === url ? url : null;
+        },
+    };
+}
+
 /** A `marked` instance for one flavor. */
 export function createMarkdown(flavor: MarkdownFlavor): Marked {
     const inert = flavor.inert === true;
+    const sanitizeOptions = htmlOptions(flavor);
     const slugs = new Map<string, number>();
     let blockIndex = 0;
     let mermaidIndex = 0;
@@ -205,7 +224,7 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                     + `<pre class="code-block-content"><code${classAttr}>${source}</code></pre></div>\n`;
             },
             html(raw: string): string {
-                if (flavor.safeHtml && !inert) return sanitizeHtmlFragment(raw, flavor.resolveImage);
+                if (flavor.safeHtml && !inert) return sanitizeHtmlFragment(raw, sanitizeOptions);
                 const escaped = escapeHtml(raw);
                 return flavor.htmlNewlinesAsBreaks ? escaped.replace(/\n/g, '<br>') : escaped;
             },

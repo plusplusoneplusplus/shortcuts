@@ -42,6 +42,17 @@ describe('sanitizeHtmlFragment', () => {
             .toBe('<source srcset="/img?path=a.png 1x, https://e.com/b.png 2x">');
     });
 
+    it('runs link and image URLs through an extra filter when given one', () => {
+        const filterUrl = (url: string, kind: 'href' | 'src') => (/^https:/.test(url) ? url : kind === 'href' && url === '#a' ? url : null);
+        expect(sanitizeHtmlFragment('<a href="https://e.com">x</a>', { filterUrl }))
+            .toBe('<a href="https://e.com" target="_blank" rel="noopener noreferrer">x</a>');
+        expect(sanitizeHtmlFragment('<a href="docs/a.md">x</a><a href="#a">y</a>', { filterUrl })).toBe('<a>x</a><a href="#a">y</a>');
+        expect(sanitizeHtmlFragment('<img src="data:image/png;base64,AA" alt="d">', { filterUrl })).toBe('d');
+        expect(sanitizeHtmlFragment('<source srcset="data:image/png;base64,AA 1x, https://e.com/b.png 2x">', { filterUrl }))
+            .toBe('<source srcset="https://e.com/b.png 2x">');
+        expect(sanitizeHtmlFragment('<a href="javascript:x()">x</a>', { filterUrl: url => url })).toBe('<a>x</a>');
+    });
+
     it('escapes stray markup characters in text but keeps entities', () => {
         expect(sanitizeHtmlFragment('1 < 2 &amp; 3 > 2 & &copy;')).toBe('1 &lt; 2 &amp; 3 &gt; 2 &amp; &copy;');
     });

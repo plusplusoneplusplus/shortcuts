@@ -16,6 +16,15 @@ function escapeAttr(value: string): string {
 /** Maps an image `src` that is not http(s) or `data:image` to a URL, or null to drop it. */
 export type ResolveImageSrc = (src: string) => string | null;
 
+export interface SanitizeHtmlOptions {
+    resolveImage?: ResolveImageSrc;
+    /**
+     * A second check on every link `href` and image `src` / `srcset` URL that passed the built-in one. Returns the
+     * URL to use, or null to drop it: a link then keeps only its text, an image only its alt text.
+     */
+    filterUrl?: (url: string, kind: 'href' | 'src') => string | null;
+}
+
 const ALLOWED_TAGS = new Set([
     'a', 'abbr', 'b', 'blockquote', 'br', 'center', 'code', 'dd', 'del', 'details', 'div', 'dl', 'dt',
     'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'ol', 'p',
@@ -69,30 +78,33 @@ function escapeText(text: string): string {
         .replace(/>/g, '&gt;');
 }
 
-function safeHref(value: string): string | null {
+function safeHref(value: string, options: SanitizeHtmlOptions): string | null {
     // Strip control characters and whitespace browsers ignore inside schemes.
     const href = value.replace(/[\u0000- \u007f]+/g, '');
-    return href && SAFE_HREF_RE.test(href) ? value.trim() : null;
+    if (!href || !SAFE_HREF_RE.test(href)) return null;
+    return options.filterUrl ? options.filterUrl(value.trim(), 'href') : value.trim();
 }
 
-function imageSrc(value: string, resolveImage: ResolveImageSrc | undefined): string | null {
+function imageSrc(value: string, options: SanitizeHtmlOptions): string | null {
     const src = value.trim();
     if (!src || src.startsWith('//')) return null;
-    if (REMOTE_IMAGE_RE.test(src)) return src;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(src)) return null;
-    return resolveImage ? resolveImage(src) : null;
+    let out: string | null;
+    if (REMOTE_IMAGE_RE.test(src)) out = src;
+    else if (/^[a-z][a-z0-9+.-]*:/i.test(src)) out = null;
+    else out = options.resolveImage ? options.resolveImage(src) : null;
+    return out !== null && options.filterUrl ? options.filterUrl(out, 'src') : out;
 }
 
-function srcsetValue(value: string, resolveImage: ResolveImageSrc | undefined): string | null {
+function srcsetValue(value: string, options: SanitizeHtmlOptions): string | null {
     const candidates = value.split(',').map(part => part.trim()).filter(Boolean).flatMap(part => {
         const [url, ...descriptor] = part.split(/\s+/);
-        const resolved = imageSrc(url, resolveImage);
+        const resolved = imageSrc(url, options);
         return resolved ? [[resolved, ...descriptor].join(' ')] : [];
     });
     return candidates.length ? candidates.join(', ') : null;
 }
 
-function buildTag(tag: string, attrText: string, resolveImage: ResolveImageSrc | undefined): string | null {
+function buildTag(tag: string, attrText: string, options: SanitizeHtmlOptions): string | null {
     const allowed = TAG_ATTRS[tag];
     const attrs: string[] = [];
     const seen = new Set<string>();
@@ -104,9 +116,9 @@ function buildTag(tag: string, attrText: string, resolveImage: ResolveImageSrc |
         const value = decodeEntities(match[2] ?? match[3] ?? match[4] ?? '');
         let out: string | null = value;
         switch (name) {
-            case 'href': out = safeHref(value); break;
-            case 'src': out = imageSrc(value, resolveImage); break;
-            case 'srcset': out = srcsetValue(value, resolveImage); break;
+            case 'href': out = safeHref(value, options); break;
+            case 'src': out = imageSrc(value, options); break;
+            case 'srcset': out = srcsetValue(value, options); break;
             case 'width': case 'height': out = SIZE_RE.test(value.trim()) ? value.trim() : null; break;
             case 'colspan': case 'rowspan': case 'start': out = NUMBER_RE.test(value.trim()) ? value.trim() : null; break;
             case 'open': out = ''; break;
@@ -124,8 +136,9 @@ function buildTag(tag: string, attrText: string, resolveImage: ResolveImageSrc |
     return `<${tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>`;
 }
 
-/** Sanitize one raw HTML fragment from a Markdown document. */
-export function sanitizeHtmlFragment(raw: string, resolveImage?: ResolveImageSrc): string {
+/** Sanitize one raw HTML fragment from a Markdown document. A bare resolver is the same as `{ resolveImage }`. */
+export function sanitizeHtmlFragment(raw: string, options?: ResolveImageSrc | SanitizeHtmlOptions): string {
+    const opts: SanitizeHtmlOptions = typeof options === 'function' ? { resolveImage: options } : options ?? {};
     let out = '';
     let last = 0;
     let dropUntil: string | null = null;
@@ -149,7 +162,7 @@ export function sanitizeHtmlFragment(raw: string, resolveImage?: ResolveImageSrc
             if (name !== 'br' && name !== 'hr' && name !== 'img' && name !== 'source') out += `</${name}>`;
             continue;
         }
-        out += buildTag(name, match[3] ?? '', resolveImage) ?? '';
+        out += buildTag(name, match[3] ?? '', opts) ?? '';
     }
     if (dropUntil === null) out += escapeText(raw.slice(last));
     return out;
