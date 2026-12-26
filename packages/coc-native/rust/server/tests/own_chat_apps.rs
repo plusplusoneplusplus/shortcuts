@@ -414,6 +414,7 @@ async fn wait_for(
     while let Ok(Line::Event { event, .. }) = lines.try_recv() {
         shown.extend(shown_by(&event));
     }
+    let said: Value = serde_json::from_str(said.as_str().unwrap()).unwrap();
     (said["ok"].clone(), shown)
 }
 
