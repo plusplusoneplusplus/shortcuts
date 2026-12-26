@@ -24,15 +24,14 @@ use hyper::body::Incoming;
 use hyper::client::conn::http1::SendRequest;
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, Response, StatusCode};
-use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::Client;
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
 use crate::json;
+use crate::node_connections::{self, NodeConnector};
 use crate::proxy::FRONT_HEADER;
 use crate::services::{
     failed, node_query_failed, Answer, Code, Codec, ConnectError, RELAYED_PHONE_HEADER,
@@ -48,11 +47,10 @@ pub(crate) const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Sends the calls that read one whole answer. It keeps their connections for the
 /// next calls: one for each call uses up Windows' ports, which stay taken for
 /// minutes. Node closes a connection it has not heard from for five seconds.
-static CALLS: LazyLock<Client<HttpConnector, Full<Bytes>>> = LazyLock::new(|| {
-    let mut connector = HttpConnector::new();
-    connector.set_nodelay(true);
-    connector.set_connect_timeout(Some(CALL_TIMEOUT));
-    Client::builder(TokioExecutor::new()).pool_idle_timeout(Duration::from_secs(2)).build(connector)
+static CALLS: LazyLock<Client<NodeConnector, Full<Bytes>>> = LazyLock::new(|| {
+    Client::builder(TokioExecutor::new())
+        .pool_idle_timeout(Duration::from_secs(2))
+        .build(NodeConnector)
 });
 
 #[derive(Debug)]
@@ -107,13 +105,9 @@ async fn open(
     headers: &[(&str, HeaderValue)],
     body: Bytes,
 ) -> Result<(Connection, Response<Incoming>), RpcError> {
-    let stream = tokio::time::timeout(CALL_TIMEOUT, TcpStream::connect(addr))
-        .await
-        .map_err(|_| transport("connecting to Node took too long"))?
-        .map_err(transport)?;
-    let _ = stream.set_nodelay(true);
+    let stream = node_connections::connect(addr).await.map_err(transport)?;
     let (mut sender, conn) =
-        hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.map_err(transport)?;
+        hyper::client::conn::http1::handshake(stream).await.map_err(transport)?;
     tokio::spawn(conn);
     let mut req = Request::post(path)
         .header(header::HOST, addr.to_string())
