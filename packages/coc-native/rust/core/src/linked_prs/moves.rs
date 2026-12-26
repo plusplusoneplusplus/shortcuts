@@ -123,10 +123,15 @@ pub async fn move_commits(part: Move<'_>, host: &impl Host) -> Done<Moved> {
     let mut rebase = PLAIN_REBASE.to_vec();
     rebase.extend(["rebase", "--onto", &onto_commit, &own_from, &from]);
     if let Err(error) = git.run(&rebase).await {
-        let files = git.run(&["diff", "--name-only", "--diff-filter=U"]).await;
+        let files = git.run(&["diff", "--name-only", "--diff-filter=U", "-z"]).await;
         put_back(&git, branch).await?;
         forget(&git).await?;
-        let files: Vec<_> = files.unwrap_or_default().lines().map(str::to_owned).collect();
+        let files: Vec<_> = files
+            .unwrap_or_default()
+            .split('\0')
+            .filter(|f| !f.is_empty())
+            .map(str::to_owned)
+            .collect();
         return if files.is_empty() { Err(error) } else { Ok(Moved::Conflict { files }) };
     }
     let head = git.commit("HEAD").await?;

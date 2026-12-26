@@ -19,7 +19,7 @@ use crate::forge_git::submodules;
 use crate::forge_git::transport::{git_invocation, merge_env, shell_invocation, Route, Spawner};
 use crate::forge_git::{
     check_git_argument, is_am_conflict, is_cherry_pick_conflict, is_valid_commit_hash,
-    parse_behind_ahead, parse_config_values, parse_name_list,
+    parse_behind_ahead, parse_config_values,
 };
 use crate::forge_utils::js_trim;
 use crate::git::branch::{
@@ -27,6 +27,7 @@ use crate::git::branch::{
     repository_status, upstream_config, BranchEntry, BranchQuery, RepositoryStatus,
 };
 use crate::git::repo::resolved_git_dir;
+use crate::git::GitError;
 use crate::transcripts::json::Json;
 
 /// Timeout for one git command when the caller does not pick one.
@@ -64,6 +65,23 @@ fn strs(values: &[String]) -> Json {
 
 fn ok() -> Json {
     obj(vec![("success", Json::Bool(true))])
+}
+
+/// A git failure's text; git's stdout when stderr says nothing.
+fn explain(error: GitError) -> String {
+    if error.stderr.trim().is_empty() && !error.stdout.trim().is_empty() {
+        format!("{}{}", error, error.stdout.trim())
+    } else {
+        error.to_string()
+    }
+}
+
+/// Refuse a name that git would read as an option.
+fn refuse_dash(kind: &str, value: &str) -> Result<(), String> {
+    if value.starts_with('-') {
+        return Err(format!("A {kind} can't start with -"));
+    }
+    Ok(())
 }
 
 fn fail(error: impl Into<String>) -> Json {
@@ -407,6 +425,23 @@ impl<'a> BranchService<'a> {
         self.git_with(args, DEFAULT_TIMEOUT_MS, &[])
     }
 
+    /// Like `git_long`, but a failure that printed only to stdout (a merge or
+    /// stash conflict) carries that text as its reason.
+    fn git_explained(&self, args: &[&str]) -> Result<String, String> {
+        self.ensure_safe_directory()?;
+        let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+        let full_env = merge_env(&env(&[("GIT_TERMINAL_PROMPT", "0")]), &[]);
+        let invocation = git_invocation(
+            &self.route,
+            &self.repo_root,
+            &args,
+            LONG_OPERATION_TIMEOUT_MS,
+            full_env,
+        )
+        .map_err(|e| e.to_string())?;
+        self.spawner.run(&invocation).map_err(explain)
+    }
+
     /// A read that must not take `index.lock`. `git status` and `git diff`
     /// otherwise refresh the index while only reading, so a poll of the repo
     /// could make the user's own checkout or commit fail with "index.lock:
@@ -426,13 +461,7 @@ impl<'a> BranchService<'a> {
         let invocation =
             git_invocation(&self.route, &self.repo_root, &args, LONG_OPERATION_TIMEOUT_MS, extra)
                 .map_err(|error| error.to_string())?;
-        self.spawner.run(&invocation).map_err(|error| {
-            if error.stderr.trim().is_empty() && !error.stdout.trim().is_empty() {
-                format!("{}{}", error, error.stdout.trim())
-            } else {
-                error.to_string()
-            }
-        })
+        self.spawner.run(&invocation).map_err(explain)
     }
 
     /// `runNetworkGit`: adds the registered network credentials.
@@ -782,7 +811,29 @@ impl<'a> BranchService<'a> {
         }
     }
 
+    /// A merge or stash pop that ended in a conflict answers with the paths
+    /// and git's own reason; `kept` is added to the reason.
+    fn stopped_on_conflict(&self, result: Result<String, String>, kept: &str) -> Json {
+        let Err(error) = result else { return ok() };
+        let paths: Vec<String> = self
+            .read_git(&["diff", "--name-only", "--diff-filter=U", "-z"])
+            .map(|o| o.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect())
+            .unwrap_or_default();
+        if paths.is_empty() {
+            self.log("Git operation failed".to_owned(), Some(&error));
+            return fail(error);
+        }
+        obj(vec![
+            ("success", Json::Bool(false)),
+            ("error", s(format!("{error}{kept}"))),
+            ("conflicts", strs(&paths)),
+        ])
+    }
+
     fn switch_branch(&self, branch_name: &str, options: Option<&Json>) -> Json {
+        if let Err(error) = refuse_dash("branch name", branch_name) {
+            return fail(error);
+        }
         let mut args = vec!["checkout"];
         if options.is_some_and(|o| truthy(o.get("create"))) {
             args.push("-b");
@@ -917,8 +968,8 @@ impl<'a> BranchService<'a> {
         let conflict_files = if operation == "none" {
             Vec::new()
         } else {
-            self.read_git(&["diff", "--name-only", "--diff-filter=U"])
-                .map(|o| parse_name_list(&o))
+            self.read_git(&["diff", "--name-only", "--diff-filter=U", "-z"])
+                .map(|o| o.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect())
                 .unwrap_or_default()
         };
         RepoState { operation, git_operation, conflict_files }
@@ -996,6 +1047,16 @@ impl<'a> BranchService<'a> {
             ));
         }
         let target_name = target.clone().unwrap_or_default();
+        if let Err(error) = refuse_dash("branch name", &target_name) {
+            return obj(with_branches(
+                vec![
+                    ("success", Json::Bool(false)),
+                    ("conflicts", Json::Bool(false)),
+                    ("message", s(error)),
+                ],
+                target_json(),
+            ));
+        }
         let should_switch = target_truthy && original.as_deref().is_some_and(|o| o != target_name);
         let should_rollback = should_switch || hashes.len() > 1;
 
@@ -1480,6 +1541,9 @@ impl<'a> BranchService<'a> {
             "createBranch" => {
                 let branch = name("branchName");
                 let checkout = field(input, "checkout").is_none() || flag("checkout");
+                if let Err(error) = refuse_dash("branch name", &branch) {
+                    return Ok(fail(error));
+                }
                 let result = if checkout {
                     self.git(&["checkout", "-b", &branch])
                 } else {
@@ -1490,21 +1554,30 @@ impl<'a> BranchService<'a> {
             "deleteBranch" => {
                 let branch = name("branchName");
                 let flag_arg = if flag("force") { "-D" } else { "-d" };
+                if let Err(error) = refuse_dash("branch name", &branch) {
+                    return Ok(fail(error));
+                }
                 self.simple(self.git(&["branch", flag_arg, &branch]), || {
                     format!("Failed to delete branch {branch}")
                 })
             }
             "renameBranch" => {
                 let (old, new) = (name("oldName"), name("newName"));
+                if let Err(error) =
+                    refuse_dash("branch name", &old).and_then(|()| refuse_dash("branch name", &new))
+                {
+                    return Ok(fail(error));
+                }
                 self.simple(self.git(&["branch", "-m", &old, &new]), || {
                     format!("Failed to rename branch {old} to {new}")
                 })
             }
             "mergeBranch" => {
                 let branch = name("branchName");
-                self.simple(self.git_long(&["merge", &branch], &[]), || {
-                    format!("Failed to merge branch {branch}")
-                })
+                if let Err(error) = refuse_dash("merge source", &branch) {
+                    return Ok(fail(error));
+                }
+                self.stopped_on_conflict(self.git_explained(&["merge", &branch]), "")
             }
             "push" => self.push(flag("setUpstream")),
             "pushUpTo" => self.push_up_to(&name("commitHash")),
@@ -1557,7 +1630,8 @@ impl<'a> BranchService<'a> {
                 self.apply_commit_patch(text("patchBody").as_deref(), field(input, "options"))
             }
             "popStash" => {
-                self.simple(self.git(&["stash", "pop"]), || "Failed to pop stash".to_owned())
+                let kept = " The stash was kept.";
+                self.stopped_on_conflict(self.git_explained(&["stash", "pop"]), kept)
             }
             "amendCommitMessage" => {
                 return self.amend_commit_message(text("title").as_deref(), text("body").as_deref())
