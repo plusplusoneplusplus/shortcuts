@@ -44,41 +44,115 @@ jobs:
             *) echo "::error::Unknown platform selection"; exit 1 ;;
           esac
 
-  build-native:
+  # The addons and coc-server build side by side, as in release.yml; the
+  # update needs no tests.
+  native-addon:
     needs: select
     runs-on: ${{ matrix.runner }}
     # Ubuntu 24.04 has glibc 2.39; Bookworm uses the supported 2.36 baseline.
     container: ${{ matrix.container }}
     # As in ci.yml: fat LTO of coc-server needs more memory than the ARM runner
     # has, and takes most of the build. release.yml keeps the shipping profile.
-    env:
+    env: &profile
       CARGO_PROFILE_RELEASE_LTO: 'false'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-    strategy:
+    strategy: &targets
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
     steps:
-      - name: Checkout requested commit
+      - &checkout
+        name: Checkout requested commit
         uses: actions/checkout@v5
         with:
           ref: ${{ inputs.commit }}
           submodules: recursive
 
       # The requested commit may predate this workflow and its shared action.
-      - name: Checkout workflow's shared build action
+      - &checkout-action
+        name: Checkout workflow's shared build action
         uses: actions/checkout@v5
         with:
           ref: ${{ github.workflow_sha }}
           path: .workflow
           submodules: recursive
 
-      - name: Trust the container workspace
+      - &trust
+        name: Trust the container workspace
         shell: bash
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - uses: ./.workflow/.github/actions/native-release-build
         with:
-          triple: ${{ matrix.triple }}
+          part: addon
+
+      - name: Upload the addons
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-update-addon-${{ matrix.triple }}
+          path: |
+            packages/coc-native/coc-native.${{ matrix.triple }}.node
+            packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
+            packages/coc-native/skiff.${{ matrix.triple }}
+          if-no-files-found: error
+          retention-days: 1
+
+  native-server:
+    needs: select
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    env: *profile
+    strategy: *targets
+    steps:
+      - *checkout
+      - *checkout-action
+      - *trust
+
+      - uses: ./.workflow/.github/actions/native-release-build
+        with:
+          part: server
+
+      - name: Upload coc-server and the symbols language server
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-update-server-${{ matrix.triple }}
+          path: |
+            packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
+            packages/coc-native/coc-server.${{ matrix.triple }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # Checks both parts together and makes the update the loops download.
+  build-native:
+    needs: [select, native-addon, native-server]
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy: *targets
+    steps:
+      - *checkout
+      - *trust
+
+      - name: Download the addons
+        uses: actions/download-artifact@v4
+        with:
+          name: native-update-addon-${{ matrix.triple }}
+          path: packages/coc-native
+
+      - name: Download coc-server and the symbols language server
+        uses: actions/download-artifact@v4
+        with:
+          name: native-update-server-${{ matrix.triple }}
+          path: packages/coc-native
+
+      # A download drops the executable bit.
+      - name: Mark the binaries executable
+        shell: bash
+        working-directory: packages/coc-native
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          for file in "coc-server.$TRIPLE" "coc-symbols-lsp.$TRIPLE" "skiff.$TRIPLE"; do
+            [ ! -f "$file" ] || chmod +x "$file"
+          done
 
       - name: Verify and package binaries
         shell: bash

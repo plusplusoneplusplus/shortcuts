@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -969,12 +969,33 @@ prepare_native_update
     }
 });
 
+test('every use of the release build names its part', () => {
+    const dir = new URL('../.github/workflows/', import.meta.url);
+    const parts = ['tests', 'addon', 'server'];
+    let uses = 0;
+    for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+        for (const [name, job] of Object.entries(loadWorkflow(file).jobs ?? {})) {
+            for (const step of job.steps ?? []) {
+                if (!String(step.uses ?? '').endsWith('/actions/native-release-build')) continue;
+                uses += 1;
+                assert.ok(parts.includes(step.with?.part), `${file} job ${name} builds no known part: ${step.with?.part}`);
+            }
+        }
+    }
+    assert.ok(uses >= 5, `found only ${uses} uses of the release build`);
+});
+
 test('the manual update workflow uses the release build and the supported glibc baseline', () => {
     const workflow = loadWorkflow('native-update.yml');
     assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
     const build = workflow.jobs['build-native'];
     assert.equal(build['runs-on'], '${{ matrix.runner }}');
     assert.equal(build.container, '${{ matrix.container }}');
+    // The addons and coc-server build side by side; the update waits for both.
+    assert.deepEqual(build.needs, ['select', 'native-addon', 'native-server']);
+    const partOf = (job) => workflow.jobs[job].steps.find((step) => step.uses?.endsWith('/native-release-build'))?.with?.part;
+    assert.equal(partOf('native-addon'), 'addon');
+    assert.equal(partOf('native-server'), 'server');
     const text = readFileSync(new URL('../.github/workflows/native-update.yml', import.meta.url), 'utf8');
     assert.match(text, /ubuntu-24\.04-arm.*linux-arm64-gnu.*node:24-bookworm/);
     assert.match(text, /macos-15.*darwin-arm64/);
