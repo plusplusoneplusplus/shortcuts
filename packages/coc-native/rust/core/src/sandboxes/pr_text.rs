@@ -59,8 +59,8 @@ pub async fn read_context(args: &Js, host: &impl Host) -> ToolResult {
             })
         });
     let commits = Js::Arr(commits.collect());
-    let files = git(&["diff", "--name-status", "-z", &base, "HEAD"]).await?.js_string();
-    let files = name_status_lines(&files).into_iter().map(Js::str).collect();
+    let files = git(&["diff", "--name-status", &base, "HEAD"]).await?.js_string();
+    let files = files.split('\n').filter(|line| !line.is_empty()).map(Js::str).collect();
     let diff = git(&["diff", &base, "HEAD"]).await?;
     let request = args.prop("request");
     let request = Some(trimmed(&request)).filter(|request| !request.is_empty());
@@ -71,22 +71,6 @@ pub async fn read_context(args: &Js, host: &impl Host) -> ToolResult {
         ("diff", diff),
         ("request", Js::opt_str(request)),
     ]))
-}
-
-/// `git diff --name-status -z` as one `status<TAB>path` line per file (two paths for a rename or copy).
-fn name_status_lines(output: &str) -> Vec<String> {
-    let mut fields = output.split('\0').filter(|field| !field.is_empty());
-    let mut lines = Vec::new();
-    while let Some(status) = fields.next() {
-        let paths = if status.starts_with(['R', 'C']) { 2 } else { 1 };
-        let mut line = status.to_owned();
-        for path in fields.by_ref().take(paths) {
-            line.push('\t');
-            line.push_str(path);
-        }
-        lines.push(line);
-    }
-    lines
 }
 
 /// What the model is asked.

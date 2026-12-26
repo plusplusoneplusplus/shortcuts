@@ -629,6 +629,8 @@ fn conflicting_repo(temp: &Path, file: &str) -> String {
     std::fs::create_dir_all(root.join("src")).unwrap();
     let root = root.to_str().unwrap().to_owned();
     sh(&root, &["init", "-q", "-b", "main"]);
+    sh(&root, &["config", "user.name", "Test"]);
+    sh(&root, &["config", "user.email", "test@example.com"]);
     std::fs::write(Path::new(&root).join(file), "base\n").unwrap();
     sh(&root, &["add", "."]);
     sh(&root, &["commit", "-q", "-m", "base"]);
