@@ -12,7 +12,7 @@
 //! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`]. The
 //! MCP servers and signing in to them are in [`crate::own_mcp_servers`].
 //!
-//! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
+//! Some are API calls (`rpc::registered_repos`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
 //! their service has handlers of its own.
 
