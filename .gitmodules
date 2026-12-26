@@ -1,9 +1,0 @@
-[submodule "packages/coc-native/sdks/auth-sdk"]
-	path = packages/coc-native/sdks/auth-sdk
-	url = https://github.com/plusplusoneplusplus/auth-sdk.git
-[submodule "packages/coc-native/sdks/messaging-sdk"]
-	path = packages/coc-native/sdks/messaging-sdk
-	url = https://github.com/plusplusoneplusplus/messaging-sdk.git
-[submodule "packages/coc-native/sdks/skiff"]
-	path = packages/coc-native/sdks/skiff
-	url = https://github.com/plusplusoneplusplus/skiff.git

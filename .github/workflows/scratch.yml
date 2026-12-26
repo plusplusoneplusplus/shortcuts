@@ -1,0 +1,38 @@
+# Scratch: builds and tries the server archives of a branch. Publishes nothing, never merged.
+name: scratch-archive-trial
+on:
+  push:
+    branches: ['claude/scratch-size-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, triple: linux-x64-gnu }
+          - { runner: ubuntu-24.04-arm, triple: linux-arm64-gnu }
+          - { runner: macos-latest, triple: darwin-arm64 }
+          - { runner: windows-latest, triple: win32-x64-msvc }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive, ref: 1b84166cc5151f25aa1168d62497df4e85188a9b }
+      - uses: actions/download-artifact@v4
+        with: { name: 'coc-native-${{ matrix.triple }}', path: packages/coc-native/artifacts, run-id: 52006124927, github-token: '${{ github.token }}' }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24.x, cache: npm }
+      - run: npm ci
+      - run: node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
+      - run: npm run build -w packages/coc
+      - run: node scripts/build-server-archive.mjs ${{ matrix.triple }} server-archive
+      - shell: bash
+        run: |
+          ls -l server-archive; tar -tzf server-archive/*.tar.gz > l.txt || (cd server-archive; tar -tzf *.tar.gz > ../l.txt); echo "LEFT $(grep -cE 'codex-resources/voice|koffi/(src|vendor|doc)/|zod/src/' l.txt)"; grep -E '(rip|t)grep/bin/[^/]+/.' l.txt
+      - shell: bash
+        run: node scripts/smoke-server-archive.mjs server-archive/coc-server-*.tar.gz
+      - if: startsWith(matrix.triple, 'linux-')
+        run: bash scripts/ci/smoke-server-image.sh server-archive
