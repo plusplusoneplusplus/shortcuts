@@ -1,11 +1,9 @@
 /**
- * Phone pairing kept and answered by the Rust front
- * (COC_STORE_OWNER_PAIRINGS=server, COC_SERVICE_OWNER_SERVER_SERVICE=server).
- * Phones still come in through Node, so both processes work on one store: a
- * window opened here is used up by a call that Node hands on. With no Node server
- * (COC_SERVER_WITHOUT_NODE=1) they come in through the front's own ports. The home folders are
- * temporary ones: the real authorized_keys is never touched. Runs with
- * COC_CONFORMANCE_TARGET=rust-front.
+ * Phone pairing kept and answered by the Rust front, with a Node server and
+ * without one (COC_SERVER_WITHOUT_NODE=1), and the phones that Node paired
+ * before. The home folders are temporary ones: the real authorized_keys is
+ * never touched. Runs with COC_CONFORMANCE_TARGET=rust-front; its Tailscale
+ * part, like that of the phones' ports, with COC_CONFORMANCE_TAILNET=1.
  */
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -15,22 +13,46 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toJson } from '@bufbuild/protobuf';
 import { Code } from '@connectrpc/connect';
 import { ListDevicesResponseSchema, PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
+import { findTailscaleAddress } from '../../src/server/tailnet-listener';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
 
+/** Only where a test may listen on this machine's tailnet address. */
+const tailnetAddress = process.env.COC_CONFORMANCE_TAILNET === '1' ? findTailscaleAddress() : undefined;
+
+/** The phones in coc-server or in Node, whatever the defaults are. */
+const phonesIn = (owner: 'server' | 'node') => ({ COC_STORE_OWNER_PAIRINGS: owner, COC_STORE_OWNER_PHONE_PORTS: owner });
 /** The front answers the phones itself, with no Node server. */
-const WITHOUT_NODE = {
-    COC_SERVER_WITHOUT_NODE: '1', COC_STORE_OWNER_PAIRINGS: 'server', COC_STORE_OWNER_PHONE_PORTS: 'server',
-    COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server',
-};
+const WITHOUT_NODE = { COC_SERVER_WITHOUT_NODE: '1' };
 
 function phoneKey(): string {
     const { x } = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }) as { x: string };
     const str = (b: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
     return `ssh-ed25519 ${Buffer.concat([str(Buffer.from('ssh-ed25519')), str(Buffer.from(x, 'base64url'))]).toString('base64')}`;
+}
+
+/** A home folder with a stand-in for the signed-in `devtunnel` tool, which writes its calls to `log`. */
+function tunnelTool(): { box: string; log: string; env: Record<string, string> } {
+    const box = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pairing-tunnel-'));
+    const log = path.join(box, 'log');
+    const tool = path.join(box, '.coc', 'bin', 'devtunnel');
+    const token = ['header-of-token', Buffer.from(JSON.stringify({ exp: 1_900_000_000 })).toString('base64url'), 'signature-of-token'].join('.');
+    fs.mkdirSync(path.dirname(tool), { recursive: true });
+    // Without a manage token, so nobody asks the real service for one of the port.
+    fs.writeFileSync(tool, `#!/bin/sh
+echo "$@" >> '${log}'
+case "$*" in
+    'port list quiet-one') test -f '${box}/port' && echo "https://abc-$(cat '${box}/port').usw2.devtunnels.ms" ;;
+    'port create quiet-one -p '*) echo "$5" > '${box}/port' ;;
+    'token quiet-one --scopes connect') echo 'Token: ${token}' ;;
+    *) echo 'not signed in'; exit 1 ;;
+esac
+exit 0
+`, { mode: 0o755 });
+    return { box, log, env: { HOME: box, COC_DEVTUNNEL_ID: 'quiet-one', COC_DEVTUNNEL_URL: 'https://abc-1.usw2.devtunnels.ms' } };
 }
 
 describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: ${why}]` : ''}`, () => {
@@ -44,9 +66,7 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
     }));
 
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', {
-            HOME: home, USERPROFILE: home, COC_STORE_OWNER_PAIRINGS: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server',
-        });
+        front = await startRustFront('127.0.0.1', { HOME: home, USERPROFILE: home, ...phonesIn('server') });
         alone = await startRustFront('127.0.0.1', { HOME: aloneHome, USERPROFILE: aloneHome, ...WITHOUT_NODE });
     });
     afterAll(async () => {
@@ -115,31 +135,12 @@ describe.skipIf(why !== undefined)(`Rust front phone pairing${why ? ` [skipped: 
         }
     });
 
-    // A stand-in for the `devtunnel` tool; on Windows it would have to be an .exe.
+    // The stand-in for the `devtunnel` tool would have to be an .exe on Windows.
     it.skipIf(process.platform === 'win32')('pairs a phone over a Dev Tunnel as Node does', async () => {
         const seen = [];
-        const pairings = (owner: string) => ({ COC_STORE_OWNER_PAIRINGS: owner });
-        for (const owners of [pairings('node'), pairings('server'), WITHOUT_NODE]) {
-            const box = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-pairing-tunnel-'));
-            const log = path.join(box, 'log');
-            const tool = path.join(box, '.coc', 'bin', 'devtunnel');
-            const token = ['header-of-token', Buffer.from(JSON.stringify({ exp: 1_900_000_000 })).toString('base64url'), 'signature-of-token'].join('.');
-            fs.mkdirSync(path.dirname(tool), { recursive: true });
-            // Without a manage token, so nobody asks the real service for one of the port.
-            fs.writeFileSync(tool, `#!/bin/sh
-echo "$@" >> '${log}'
-case "$*" in
-    'port list quiet-one') test -f '${box}/port' && echo "https://abc-$(cat '${box}/port').usw2.devtunnels.ms" ;;
-    'port create quiet-one -p '*) echo "$5" > '${box}/port' ;;
-    'token quiet-one --scopes connect') echo 'Token: ${token}' ;;
-    *) echo 'not signed in'; exit 1 ;;
-esac
-exit 0
-`, { mode: 0o755 });
-            const tunnelFront = await startRustFront('127.0.0.1', {
-                HOME: box, ...owners,
-                COC_DEVTUNNEL_ID: 'quiet-one', COC_DEVTUNNEL_URL: 'https://abc-1.usw2.devtunnels.ms',
-            });
+        for (const owners of [phonesIn('node'), phonesIn('server'), WITHOUT_NODE]) {
+            const { box, log, env } = tunnelTool();
+            const tunnelFront = await startRustFront('127.0.0.1', { ...env, ...owners });
             try {
                 const pairing = await client(tunnelFront.url).createPairing({ mode: PairingMode.DEV_TUNNEL });
                 const payload = decodePairingQr(pairing.qrText);
@@ -196,4 +197,68 @@ exit 0
             listed: [['ID', 'iPhone', PairingMode.DEV_TUNNEL]],
         });
     }, 90_000);
+
+    // Someone who reaches CoC only from a phone must not be locked out by an update.
+    it.skipIf(process.platform === 'win32')('keeps the phones that Node paired', async () => {
+        const { box, env } = tunnelTool();
+        const dataDir = path.join(box, 'data');
+        const authorized = path.join(box, '.ssh', 'authorized_keys');
+        const file = (name: string) => fs.readFileSync(path.join(dataDir, name), 'utf8');
+        const door = (port: number, headers?: Record<string, string>, host = '127.0.0.1') => client(`http://${host}:${port}`, headers);
+        const start = (owner: 'server' | 'node') => startRustFront('127.0.0.1', { ...env, ...phonesIn(owner) }, false, dataDir);
+        fs.mkdirSync(dataDir);
+        fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
+        fs.mkdirSync(path.dirname(authorized));
+        fs.writeFileSync(authorized, 'ssh-ed25519 AAAA someone-else\n');
+
+        let server = await start('node');
+        try {
+            const pair = async (mode: PairingMode, name: string, portOf: (connection: NonNullable<ReturnType<typeof decodePairingQr>['connection']['value']>) => { host?: string; port: number }, publicKey = '') => {
+                const { connection, pairingSecret } = decodePairingQr((await client(server.url).createPairing({ mode, sshHost: 'box' })).qrText);
+                const { host, port } = portOf(connection.value!);
+                const { device, deviceSecret } = await door(port, undefined, host).createDevice({ pairingSecret, name, publicKey });
+                return { host, port, id: device!.id, headers: { 'X-Coc-Device': `${device!.id} ${deviceSecret}` }, deviceSecret };
+            };
+            const urlPort = (url: string) => ({ host: new URL(url).hostname, port: Number(new URL(url).port) });
+            const tunnel = await pair(PairingMode.DEV_TUNNEL, 'over the tunnel', value => ({ port: Number(/-(\d+)\./.exec((value as { url: string }).url)![1]) }));
+            const sshKey = phoneKey();
+            const ssh = await pair(PairingMode.SSH, 'over SSH', value => ({ port: (value as { pairingPort: number }).pairingPort }), sshKey);
+            const tailnet = tailnetAddress ? await pair(PairingMode.TAILSCALE, 'on the tailnet', value => urlPort((value as { url: string }).url)) : undefined;
+            const paired = [tunnel, ssh, ...(tailnet ? [tailnet] : [])];
+            const before = { phones: await client(server.url).listDevices({}), keys: fs.readFileSync(authorized, 'utf8'), port: file('tunnel-phone.json') };
+            expect(before.phones.devices.map(({ id }) => id).sort()).toEqual(paired.map(({ id }) => id).sort());
+
+            // An update, a restart after it, and the way back.
+            for (const owner of ['server', 'server', 'node'] as const) {
+                await server.kill();
+                server = await start(owner);
+                expect(file('tunnel-phone.json')).toBe(before.port);
+                expect(fs.readFileSync(authorized, 'utf8')).toBe(before.keys);
+                const { devices } = await client(server.url).listDevices({});
+                const known = (list: typeof devices) => list.map(({ id, name, mode, pairedAt }) => ({ id, name, mode, pairedAt }));
+                expect(known(devices)).toEqual(known(before.phones.devices));
+
+                // The same address and secret, without pairing again.
+                await door(tunnel.port, tunnel.headers).getServer({});
+                await expect(door(tunnel.port).getServer({})).rejects.toMatchObject({ code: Code.Unauthenticated });
+                expect((await door(tunnel.port).renewTunnelAccess({ deviceId: tunnel.id, deviceSecret: tunnel.deviceSecret })).token).not.toBe('');
+                if (tailnet) {
+                    // CoC's own port differs at each start here, and phones on the tailnet dial that one.
+                    const port = Number(new URL(server.url).port);
+                    await expect.poll(() => door(port, tailnet.headers, tailnet.host).getServer({}).then(() => 'in', () => 'out')).toBe('in');
+                    await expect(door(port, undefined, tailnet.host).getServer({})).rejects.toMatchObject({ code: Code.Unauthenticated });
+                }
+            }
+
+            await server.kill();
+            server = await start('server');
+            for (const { id } of paired) {await client(server.url).deleteDevice({ id });}
+            await expect(door(tunnel.port, tunnel.headers).getServer({})).rejects.toMatchObject({ code: Code.Unauthenticated });
+            expect(JSON.parse(file('devices.json'))).toEqual({ devices: [] });
+            expect(fs.readFileSync(authorized, 'utf8').trim()).toBe('ssh-ed25519 AAAA someone-else');
+        } finally {
+            await server.close();
+            fs.rmSync(box, { recursive: true, force: true });
+        }
+    }, 120_000);
 });

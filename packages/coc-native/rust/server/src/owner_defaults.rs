@@ -60,6 +60,8 @@ const STORES: &[StoreId] = &[
     StoreId::Whatsapp,
     StoreId::AccountChats,
     StoreId::Messaging,
+    StoreId::Pairings,
+    StoreId::PhonePorts,
 ];
 const SERVICES: &[&str] = &[
     "SettingService",
@@ -81,9 +83,8 @@ const SERVICES: &[&str] = &[
 const TURNS: &[TurnProvider] = &[TurnProvider::Codex, TurnProvider::Copilot, TurnProvider::Claude];
 
 /// What stays off without a Node server too, until it was tried with real
-/// phones and agents: the ways in for phones, and Freehand.
-const LEFT_OUT: &[&str] =
-    &["COC_STORE_OWNER_PAIRINGS", "COC_STORE_OWNER_PHONE_PORTS", "COC_TURN_OWNER_ACP"];
+/// agents: Freehand.
+const LEFT_OUT: &[&str] = &["COC_TURN_OWNER_ACP"];
 
 /// The switch of every default.
 pub fn switches(without_node: bool) -> Vec<String> {

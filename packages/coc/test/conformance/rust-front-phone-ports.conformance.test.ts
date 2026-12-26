@@ -1,8 +1,8 @@
 /**
  * Which phones get in, asked of Node's phone ports and gate and of the Rust
- * front's (COC_STORE_OWNER_PHONE_PORTS=server): the same requests, refused and
- * allowed ones, must get the same answers on each port. The home folder is a
- * temporary one: the real authorized_keys is never touched. Runs with
+ * front's: the same requests, refused and allowed ones, must get the same
+ * answers on each port. The home folder is a temporary one: the real
+ * authorized_keys is never touched. Runs with
  * COC_CONFORMANCE_TARGET=rust-front. The Tailscale part listens on this
  * machine's tailnet address, so it also needs COC_CONFORMANCE_TAILNET=1.
  */
@@ -99,15 +99,6 @@ function envelope(json: string): string {
 /** What must be equal: all of a refusal, and that an allowed request got through. */
 const shown = ({ status, type, body }: Answer) => status === 502 ? { status } : status === 200 && !body.includes('permission_denied') ? { status, type } : { status, type, body };
 
-/** Who answers what the gate lets in. */
-const ANSWERS: Array<[string, Record<string, string>]> = [
-    ['Node', {}],
-    ['coc-server', {
-        COC_STORE_OWNER_PAIRINGS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_WEB_PAGES: 'server',
-        COC_SERVICE_OWNER_SERVER_SERVICE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server',
-    }],
-];
-
 /** The end of a call over the dashboard's WebSocket. */
 function overSocket(port: number, device: string, call: string): Promise<string> {
     return new Promise((resolve, reject) => {
@@ -120,7 +111,7 @@ function overSocket(port: number, device: string, call: string): Promise<string>
     });
 }
 
-describe.skipIf(why !== undefined).each(ANSWERS)(`Rust front phone ports, answered by %s${why ? ` [skipped: ${why}]` : ''}`, (_, owners) => {
+describe.skipIf(why !== undefined)(`Rust front phone ports${why ? ` [skipped: ${why}]` : ''}`, () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phone-ports-'));
     const fronts = {} as Record<'node' | 'rust', RustFront>;
     const each = async <T>(run: (front: RustFront, name: string) => Promise<T>) => [await run(fronts.node, 'node'), await run(fronts.rust, 'rust')] as const;
@@ -136,7 +127,7 @@ describe.skipIf(why !== undefined).each(ANSWERS)(`Rust front phone ports, answer
         ]));
         const own = path.join(home, name);
         return startRustFront(host, {
-            HOME: own, USERPROFILE: own, COC_STORE_OWNER_PHONE_PORTS: name === 'rust' ? 'server' : 'node', ...(name === 'rust' ? owners : {}),
+            HOME: own, USERPROFILE: own, COC_STORE_OWNER_PAIRINGS: name === 'node' ? 'node' : 'server', COC_STORE_OWNER_PHONE_PORTS: name === 'node' ? 'node' : 'server',
         }, false, folder(name));
     };
     beforeAll(async () => { fronts.node = await start('node'); fronts.rust = await start('rust'); });
