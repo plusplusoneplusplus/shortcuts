@@ -34,4 +34,4 @@ Windows has the same scripts as `.ps1`. The tunnel needs exactly one HTTP port, 
 
 ## Phones
 
-Phones pair with a one-time QR code and reach CoC over Tailscale, a Dev Tunnel or SSH. Each phone has its own device secret, and the phone gate checks it before any handler: coc-server's `phone_ports.rs`, or `phone-gate.ts` with `COC_STORE_OWNER_PHONE_PORTS=node`. Phones cannot use device administration.
+Phones pair with a one-time QR code and reach CoC over Tailscale, a Dev Tunnel or SSH. Each phone has its own device secret, and the phone gate checks it before any handler: coc-server's `phone_ports.rs`. Phones cannot use device administration.

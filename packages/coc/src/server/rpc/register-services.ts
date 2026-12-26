@@ -10,12 +10,12 @@
  */
 
 import type { ChangeFeed } from './change-feed';
-import type { ConnectRouter } from '@connectrpc/connect';
+import { Code, ConnectError, type ConnectRouter, type HandlerContext } from '@connectrpc/connect';
 import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, GitService, ProjectService, PullRequestService, SandboxService, ServerService, SettingService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { DEVICE_HEADER, RELAYED_PHONE_HEADER } from '../front';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RpcRouteDeps } from '../routes';
 import { createBatchReads } from './batch-reads';
-import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
 import { registerInCocServer, watchInCocServer } from './in-coc-server';
 import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
@@ -31,8 +31,6 @@ import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-o
 export interface RpcServerContext {
     dataDir: string;
     store: ProcessStore;
-    /** Values for ServerService device pairing. */
-    devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvasExtensions: CanvasExtensionOps;
     teamsChats: Parameters<typeof registerMessagingService>[1];
     accountChats: AccountChatsRuntime[] | FrontAccountChats;
@@ -43,6 +41,17 @@ export interface RpcServerContext {
     /** The server-to-server event channel; absent leaves PeerService unimplemented. */
     peers?: PeerChannel;
     deps: RpcRouteDeps;
+}
+
+/**
+ * Managing phones is for the desktop: a leaked phone must not pair more phones
+ * or hide itself. A call that is passed on no longer says who made it.
+ */
+function refusePhones(_request: unknown, { requestHeader }: HandlerContext): Promise<undefined> {
+    if (requestHeader.has(DEVICE_HEADER) || requestHeader.has(RELAYED_PHONE_HEADER)) {
+        throw new ConnectError('phones cannot call this', Code.PermissionDenied);
+    }
+    return Promise.resolve(undefined);
 }
 
 export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext): void {
@@ -79,7 +88,10 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerInCocServer(router, ServerService, 'The server page needs', {
         batchReads: createBatchReads(router),
         watchLogs: (request, context) => watchFrontLogs(request, context.signal),
-        ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
+        createPairing: refusePhones,
+        deletePairing: refusePhones,
+        listDevices: refusePhones,
+        deleteDevice: refusePhones,
     });
 
     registerInCocServer(router, SettingService, 'Settings need');

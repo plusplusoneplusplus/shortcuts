@@ -1,8 +1,8 @@
 /**
  * ServerService device checks that change nothing on the host. Pairing over SSH
  * edits ~/.ssh/authorized_keys and Dev Tunnel pairing needs the devtunnel
- * CLI, so the happy paths stay in test/server/rpc-device-service.test.ts,
- * which injects both.
+ * CLI, so the happy paths are in
+ * rust-front-devices.conformance.test.ts, with a home folder of its own.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';

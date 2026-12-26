@@ -334,6 +334,8 @@ pub const ONLY_IN_SERVER: &[StoreId] = &[
     StoreId::ToolScripts,
     StoreId::McpClient,
     StoreId::PeerChannel,
+    StoreId::Pairings,
+    StoreId::PhonePorts,
 ];
 
 /// A bad `COC_STORE_OWNER_*` value.

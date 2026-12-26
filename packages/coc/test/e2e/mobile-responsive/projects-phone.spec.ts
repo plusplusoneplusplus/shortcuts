@@ -65,7 +65,7 @@ for (const [name, viewport] of Object.entries({
             // One header row, not a second one for the actions.
             expect((await page.getByTestId('chat-header').boundingBox())!.height).toBeLessThan(56);
 
-            await page.getByText('Open the file').tap();
+            await page.getByRole('link', { name: 'Open the file' }).tap();
             const panel = page.getByTestId('projects-side-panel');
             await expect(panel).toBeVisible();
             await expect(panel.getByRole('tab', { name: /index\.ts/ })).toBeVisible();

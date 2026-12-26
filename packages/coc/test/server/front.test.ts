@@ -6,7 +6,6 @@ import { FRONT_HEADER, clientAddress, isLoopbackAddress, setFrontSecret, takeFro
 import { createFrontEventHandler } from '../../src/server/front-events';
 import { ServerChangeFeed } from '../../src/server/rpc/change-feed';
 import { changesFrontRegistration } from '../../src/server/rpc/changes-front';
-import { fromTailnet, installTailnetGate } from '../../src/server/phone-gate';
 import { isLoopbackRequest } from '../../src/server/mcp/mcp-routes';
 
 const SECRET = 'a'.repeat(64);
@@ -103,33 +102,6 @@ describe('local-only checks behind the front', () => {
         expect(isLoopbackRequest(viaFront('192.168.1.9'))).toBe(false);
         // A direct local client keeps working, header or not.
         expect(isLoopbackRequest(req('127.0.0.1', { host: '127.0.0.1:4000' }))).toBe(true);
-    });
-
-    it('the phone gate sees a tailnet client the front forwarded', () => {
-        setFrontSecret(SECRET);
-        const isTailnet = (address: string) => address.startsWith('100.');
-        expect(fromTailnet(viaFront('100.64.0.9'), isTailnet)).toBe(true);
-        expect(fromTailnet(viaFront('127.0.0.1'), isTailnet)).toBe(false);
-        // A local process cannot claim a tailnet address without the secret, nor
-        // escape the gate by claiming loopback from a tailnet connection.
-        expect(fromTailnet(req('127.0.0.1', { 'x-forwarded-for': '100.64.0.9' }), isTailnet)).toBe(false);
-        expect(fromTailnet(req('100.64.0.9', { 'x-forwarded-for': '127.0.0.1', [FRONT_HEADER]: SECRET }), isTailnet)).toBe(true);
-    });
-
-    it('gates a forwarded tailnet client on a real server, and passes forged headers to the gate only as the peer', async () => {
-        setFrontSecret(SECRET);
-        const server = http.createServer((_req, res) => { res.writeHead(200); res.end('dashboard'); });
-        installTailnetGate(server, () => 'unauthenticated', address => address.startsWith('100.'));
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-        try {
-            expect((await fetch(url, { headers: { [FRONT_HEADER]: SECRET, 'x-forwarded-for': '100.64.0.9' } })).status).toBe(401);
-            expect((await fetch(url, { headers: { [FRONT_HEADER]: SECRET, 'x-forwarded-for': '192.168.1.9' } })).status).toBe(200);
-            expect((await fetch(url, { headers: { [FRONT_HEADER]: 'guess', 'x-forwarded-for': '100.64.0.9' } })).status).toBe(200);
-        } finally {
-            server.closeAllConnections();
-            await new Promise<void>(resolve => server.close(() => resolve()));
-        }
     });
 });
 

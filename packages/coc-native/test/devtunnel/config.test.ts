@@ -74,8 +74,8 @@ describe('CoC profile parity', () => {
         const original = memStore();
         const implicit = memStore();
         const explicit = memStore();
-        const runtime = createDevTunnelRuntime({ dataDir: DATA_DIR, getPort: () => 4000, store: implicit.store });
-        const selected = createDevTunnelRuntime({ profile: COC_DEVTUNNEL_PROFILE, dataDir: DATA_DIR, getPort: () => 4000, store: explicit.store });
+        const runtime = createDevTunnelRuntime({ dataDir: DATA_DIR, store: implicit.store });
+        const selected = createDevTunnelRuntime({ profile: COC_DEVTUNNEL_PROFILE, dataDir: DATA_DIR, store: explicit.store });
         expect(runtime.readConfig()).toEqual(readDevTunnelConfig(DATA_DIR, original.store));
         expect(selected.readConfig()).toEqual(runtime.readConfig());
         setDevTunnelId(DATA_DIR, 'box-coc', original.store);
