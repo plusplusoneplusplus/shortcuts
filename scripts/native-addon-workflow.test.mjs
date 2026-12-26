@@ -284,6 +284,39 @@ test("node_modules is saved from main only, and every push warms it", () => {
     assert.ok(jobOf("node-modules-warm").steps.some((step) => step.uses === "./.github/actions/node-deps"));
 });
 
+// Dec 26: `wsl --install` failed on a 503 from Microsoft's distribution list,
+// and hung 35 minutes once. Main keeps one checked file; the suites import it.
+test("the WSL suites import one distribution main keeps, checked by its hash", () => {
+    const warm = jobOf("wsl-distro-warm");
+    const suites = jobOf("wsl-sandbox-test");
+    assert.equal(warm.if, "inputs.warm == true", "only main saves it");
+    for (const key of ["WSL_DISTRO_URL", "WSL_DISTRO_SHA256"]) {
+        assert.equal(suites.env[key], warm.env[key], `${key} is the same in both jobs`);
+    }
+    assert.match(warm.env.WSL_DISTRO_SHA256, /^[0-9a-f]{64}$/);
+    assert.match(warm.env.WSL_DISTRO_URL, /^https:\/\/releases\.ubuntu\.com\/[\d.]+\/ubuntu-[\d.]+-wsl-amd64\.wsl$/, "a fixed version");
+    const cached = (steps) => steps.filter((step) => /^actions\/cache\/(restore|save)@/.test(step.uses ?? ""));
+    for (const step of [...cached(warm.steps), ...cached(suites.steps)]) {
+        assert.deepEqual(
+            { path: step.with.path, key: step.with.key, crossOs: step.with.enableCrossOsArchive },
+            { path: ".wsl/distro.wsl", key: "wsl-distro-${{ env.WSL_DISTRO_SHA256 }}", crossOs: true },
+        );
+    }
+    assert.ok(!cached(suites.steps).some((step) => step.uses.startsWith("actions/cache/save@")), "a test run never saves it");
+    const downloads = [...warm.steps, ...suites.steps].filter((step) => step.name === "Download the distribution");
+    assert.equal(downloads.length, 2);
+    for (const step of downloads) {
+        assert.ok(step["timeout-minutes"] <= 5, "a missing file fails in minutes");
+        assert.match(step.run, /--max-time 240/);
+    }
+    assert.match(downloads[0].run, /sha256sum --check --strict/);
+    const install = suites.steps.find((step) => step.name === "Install the distribution with an ordinary user");
+    assert.ok(install["timeout-minutes"] <= 10);
+    assert.match(install.run, /Get-FileHash .*\n[\s\S]*-ne \$env:WSL_DISTRO_SHA256/);
+    assert.match(install.run, /wsl --import \$env:COC_WSL_DISTRO /);
+    assert.doesNotMatch(install.run, /wsl --install/, "nothing is fetched from Microsoft");
+});
+
 test("the Rust target cache is saved from main only", () => {
     const step = stepsOf("native-rust-checks").find((candidate) => candidate.uses === "Swatinem/rust-cache@v2");
     assert.ok(step, "native-rust-checks caches its Rust build");
@@ -1548,7 +1581,7 @@ test("a new push to a pull request cancels its superseded run without waiting fo
     // for the macOS queue; a started job is never cancelled and always saves.
     const pushJobs = Object.entries(ciWorkflow.jobs).filter(([name, job]) =>
         !["changes", "ci", "coc-coverage", "macos-go", "redispatch"].includes(name) && !/inputs\.warm != true|github\.event_name == 'schedule'/.test(job.if ?? ""));
-    assert.deepEqual(pushJobs.map(([name]) => name).sort(), ["coc-native", "coc-native-linux", "coc-native-macos", "native-rust-warm", "node-modules-warm"]);
+    assert.deepEqual(pushJobs.map(([name]) => name).sort(), ["coc-native", "coc-native-linux", "coc-native-macos", "native-rust-warm", "node-modules-warm", "wsl-distro-warm"]);
     for (const [name, job] of pushJobs) {
         assert.deepEqual(job.concurrency, {
             // The job's id is written out: github.job is empty in a job's concurrency
@@ -1588,7 +1621,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )inputs\.warm != true( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "macos-go", "node-modules-warm", "native-rust-warm", "ci", "redispatch"].includes(name)) {
+        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "macos-go", "node-modules-warm", "native-rust-warm", "wsl-distro-warm", "ci", "redispatch"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a warm run on main`);
         } else if (name !== "coc-coverage") {
             const nightlyOnly = / && (github\.event_name == 'schedule'|\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)) \}\}$/.test(job.if ?? "");

@@ -1614,6 +1614,50 @@ jobs:
 
   # Sandboxes and agents inside a real WSL distribution, driven from Windows.
   # The suites skip themselves where COC_WSL_DISTRO is not set.
+  # Keeps the WSL distribution in main's cache, so the WSL suites don't fetch it
+  # from Microsoft and Canonical on every run (Dec 26: a 503 from the
+  # distribution list, and a 35-minute hang in `wsl --install`). One file at a
+  # fixed version, checked by its hash; saved by Linux for Windows to restore.
+  wsl-distro-warm:
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: ${{ inputs.warm == true && format('ci-main-{0}-{1}', 'wsl-distro-warm', matrix.os) || format('ci-run-{0}-{1}-{2}', github.run_id, 'wsl-distro-warm', matrix.os) }}
+      cancel-in-progress: false
+    if: inputs.warm == true
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    timeout-minutes: 10
+    env:
+      # Ubuntu-24.04 in https://raw.githubusercontent.com/microsoft/WSL/master/distributions/DistributionInfo.json
+      WSL_DISTRO_URL: https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-wsl-amd64.wsl
+      WSL_DISTRO_SHA256: bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e
+    steps:
+      - name: Look up main's distribution
+        id: lookup
+        uses: actions/cache/restore@v5
+        with:
+          path: .wsl/distro.wsl
+          key: wsl-distro-${{ env.WSL_DISTRO_SHA256 }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - name: Download the distribution
+        if: steps.lookup.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        run: |
+          mkdir -p .wsl
+          curl --fail --location --retry 3 --max-time 240 --output .wsl/distro.wsl "$WSL_DISTRO_URL" \
+            || { echo "::error::Could not download the WSL distribution from $WSL_DISTRO_URL"; exit 1; }
+          echo "$WSL_DISTRO_SHA256  .wsl/distro.wsl" | sha256sum --check --strict \
+            || { echo "::error::The WSL distribution from $WSL_DISTRO_URL does not have the expected SHA-256"; exit 1; }
+      - name: Keep it for the WSL suites
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .wsl/distro.wsl
+          key: wsl-distro-${{ env.WSL_DISTRO_SHA256 }}
+          enableCrossOsArchive: true
+
   wsl-sandbox-test:
     runs-on: windows-latest
     if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.coc-server.result == 'success' && inputs.warm != true && needs.changes.outputs.wsl == 'true' }}
@@ -1621,16 +1665,41 @@ jobs:
     timeout-minutes: 30
     env:
       COC_WSL_DISTRO: Ubuntu-24.04
+      WSL_DISTRO_URL: https://releases.ubuntu.com/24.04.5/ubuntu-24.04.5-wsl-amd64.wsl
+      WSL_DISTRO_SHA256: bb415d824822c4b878125729af451a5d18fb13d1cf5cbed9a7393ad64ac6039e
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
       - uses: ./.github/actions/node-deps
 
+      - name: Restore main's distribution
+        id: distro
+        uses: actions/cache/restore@v5
+        with:
+          path: .wsl/distro.wsl
+          key: wsl-distro-${{ env.WSL_DISTRO_SHA256 }}
+          enableCrossOsArchive: true
+      # Until a warm run on main has kept it.
+      - name: Download the distribution
+        if: steps.distro.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p .wsl
+          curl --fail --location --retry 3 --max-time 240 --output .wsl/distro.wsl "$WSL_DISTRO_URL" \
+            || { echo "::error::Could not download the WSL distribution from $WSL_DISTRO_URL"; exit 1; }
       - name: Install the distribution with an ordinary user
+        timeout-minutes: 10
         shell: pwsh
         run: |
-          wsl --install -d $env:COC_WSL_DISTRO --no-launch
+          $hash = (Get-FileHash .wsl/distro.wsl -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:WSL_DISTRO_SHA256) {
+            Write-Output "::error::The WSL distribution has SHA-256 $hash, not $env:WSL_DISTRO_SHA256"
+            exit 1
+          }
+          wsl --import $env:COC_WSL_DISTRO "$env:RUNNER_TEMP\wsl-distro" .wsl/distro.wsl --version 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           wsl -d $env:COC_WSL_DISTRO -u root -- useradd -m -s /bin/bash coc
           wsl --manage $env:COC_WSL_DISTRO --set-default-user coc
           wsl -d $env:COC_WSL_DISTRO --exec id
