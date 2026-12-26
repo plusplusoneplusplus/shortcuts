@@ -1,0 +1,42 @@
+# Scratch: measures the server archives of a release trial. Publishes nothing, never merged.
+name: scratch-archive-size
+on:
+  push:
+    branches: ['claude/scratch-size-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        triple: [linux-x64-gnu, linux-arm64-gnu, darwin-arm64, win32-x64-msvc]
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: coc-server-${{ matrix.triple }}
+          run-id: 52006124927
+          github-token: ${{ github.token }}
+          path: a
+      - run: |
+          cd a; ls -l; mkdir x; tar -xzf *.tar.gz -C x; cd x/*; A=$PWD
+          gz() { tar -czf - "$1" | wc -c; }
+          echo "TOTAL raw $(du -sb . | cut -f1) gz $(gz .)"
+          echo "XZ-all $(tar -cf - . | xz -T0 -6 | wc -c)"
+          echo "ZSTD19-all $(tar -cf - . | zstd -T0 -19 --long=27 -q | wc -c)"
+          echo "== parts (raw gz path)"
+          { ls -d *; ls -d node_modules/*/* ; } | sort -u | while read p; do [ "$p" = node_modules ] && continue; echo "$(du -sb "$p" | cut -f1) $(gz "$p") $p"; done | sort -rn | head -45
+          echo "== big files (raw gz path)"
+          find . -type f -size +3M -printf '%s %p\n' | sort -rn | head -60 | while read s p; do echo "$s $(gzip -c "$p" | wc -c) $p | $(file -b "$p" | cut -c1-170)"; done
+          echo "== same content twice, over 500 kB"
+          find . -type f -size +500k -exec sha256sum {} + | sort | uniq -w64 -D | cut -c1-12,65-
+          echo "== agents' folders"
+          for d in node_modules/@github/* node_modules/@anthropic-ai/* node_modules/@openai/*; do echo "# $d"; (cd "$d"; du -ab --max-depth=4 . | sort -rn | head -45); done
+          echo "== spa"; (cd node_modules/@plusplusoneplusplus/coc/dist/server/spa/client/dist; du -ab --max-depth=2 . | sort -rn | head -25; find . -type f -printf '%f %s\n' | sed -E 's/.*\.([^. ]+) /\1 /' | awk '{a[$1]+=$2}END{for(k in a)print a[k],k}' | sort -rn | head)
+          echo "== names for other systems"
+          find . \( -iname '*darwin*' -o -iname '*win32*' -o -iname '*linux*' -o -iname '*arm64*' -o -iname '*x64*' -o -iname '*musl*' \) -printf '%y %p\n' | sort -k2 | head -90
+          echo "== debug sections"
+          for f in coc coc-symbols-lsp; do [ -f $f ] && file -b $f && readelf -SW $f 2>/dev/null | grep -E 'debug|symtab|strtab' ; done || true

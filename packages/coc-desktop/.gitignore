@@ -1,4 +1,0 @@
-# Build output
-dist/
-# electron-builder output (directories.output = "release")
-release/
