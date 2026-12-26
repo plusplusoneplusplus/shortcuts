@@ -35,7 +35,9 @@ use coc_native_core::notes_git::{
 };
 use coc_native_core::notes_sync::git::MirrorRunner;
 use coc_native_core::notes_sync::reconcile::{read_reconcile_marker, read_resolution_marker};
-use coc_native_core::notes_sync::run::{run_sync, AiAnswer, LogLevel, SyncHost, SyncJob};
+use coc_native_core::notes_sync::run::{
+    run_sync, AiAnswer, LogLevel, SyncHost, SyncJob, EARLIER_GIT_WAIT,
+};
 use coc_native_core::preferences::{
     read_repo_preferences, update_repo_preferences, ToolPolicy, Val,
 };
@@ -585,6 +587,7 @@ impl NotesSync {
             git_remote: remote,
             hostname: hostname(),
             push_pending,
+            earlier_git_wait: EARLIER_GIT_WAIT,
         };
         let safe = safe_directory::entry_for(&root).await;
         let mut host = Host { notes: self.clone(), node: node.clone(), runtime: Handle::current() };

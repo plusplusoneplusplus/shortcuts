@@ -27,6 +27,7 @@ use crate::git::range::{
     BaseMode, BaseRefResolution, DefaultBranch,
 };
 use crate::git::remote::{detect_remote_url, remote_url};
+use crate::git::running::RunningRecord;
 use crate::git::status::{parse_porcelain, status_entries, StatusEntry, STATUS_TIMEOUT_MS};
 use crate::git::{
     GitCommandOptions, GitError, GitErrorKind, DEFAULT_MAX_BUFFER_BYTES, DEFAULT_TIMEOUT_MS,
@@ -54,6 +55,8 @@ pub struct ExecOptions {
     pub translate_args: bool,
     /// Set by the caller's `AbortSignal` (any one stops the command); WSL only.
     pub cancellation: Vec<Arc<AtomicBool>>,
+    /// Enter each git while it runs (`git::running`).
+    pub running: Option<RunningRecord>,
 }
 
 impl ExecOptions {
@@ -67,6 +70,7 @@ impl ExecOptions {
             safe_directory: true,
             translate_args: false,
             cancellation: Vec::new(),
+            running: None,
         }
     }
 
@@ -182,6 +186,7 @@ impl<'a> RepoGit<'a> {
             env: options.env.clone(),
             success_exit_codes: Vec::new(),
             cancellation: options.cancellation.clone(),
+            running: options.running.clone(),
         };
         match &self.route {
             Route::Host => Invocation {
