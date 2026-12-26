@@ -4,12 +4,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
 const search = vi.fn();
-vi.mock('../../../../src/react/api/chatReads', () => ({ chatReads: () => ({ search }) }));
+vi.mock('../../../../src/react/api/chatReads', () => ({ chatReads: () => ({ searchWorkspaceChats: search }) }));
 vi.mock('../../../../src/react/repos/cloneRegistry', () => ({ getCocClientForWorkspace: () => ({}) }));
 
 import { useRepoChatSearch, REPO_CHAT_SEARCH_DEBOUNCE_MS } from '../../../../src/react/features/projects-shell/useRepoChatSearch';
 
-const hit = (id: string, title: string) => ({ processId: id, processTitle: title, promptPreview: '', processStatus: 'completed', workspaceId: 'ws', startTime: '2026-01-01T00:00:00Z' });
+const hit = (id: string, title: string) => ({ id, title, promptPreview: '', status: 'completed', workspaceId: 'ws', startTime: '2026-01-01T00:00:00Z' });
 
 describe('useRepoChatSearch', () => {
     beforeEach(() => {
@@ -21,12 +21,14 @@ describe('useRepoChatSearch', () => {
     });
 
     it('finds chats after a pause, one per chat', async () => {
-        search.mockResolvedValue({ results: [hit('old1', 'Old chat'), hit('old1', 'Old chat')], total: 2 });
+        search.mockResolvedValue({ summaries: [hit('old1', 'Old chat'), hit('old1', 'Old chat')] });
         const { result } = renderHook(({ q }) => useRepoChatSearch('ws', 'ws', q), { initialProps: { q: 'old' } });
         expect(result.current.searching).toBe(true);
         expect(search).not.toHaveBeenCalled();
         await act(async () => { await vi.advanceTimersByTimeAsync(REPO_CHAT_SEARCH_DEBOUNCE_MS); });
-        expect(search.mock.calls[0][0]).toMatchObject({ q: 'old', workspace: 'ws' });
+        expect(search.mock.calls[0][0]).toMatchObject({ q: 'old', workspace: 'ws' })
+        // A chat found by its title alone shows with that title.
+        expect(result.current.chats[0].title).toBe('Old chat');
         expect(result.current.chats.map(c => c.summary.id)).toEqual(['old1']);
         expect(result.current.searching).toBe(false);
     });
@@ -39,8 +41,8 @@ describe('useRepoChatSearch', () => {
         rerender({ q: 'beta' });
         await act(async () => { await vi.advanceTimersByTimeAsync(REPO_CHAT_SEARCH_DEBOUNCE_MS); });
         expect(pending).toHaveLength(2);
-        await act(async () => { pending[1]({ results: [hit('b', 'Beta')], total: 1 }); });
-        await act(async () => { pending[0]({ results: [hit('a', 'Alpha')], total: 1 }); });
+        await act(async () => { pending[1]({ summaries: [hit('b', 'Beta')] }); });
+        await act(async () => { pending[0]({ summaries: [hit('a', 'Alpha')] }); });
         expect(result.current.chats.map(c => c.summary.id)).toEqual(['b']);
     });
 

@@ -59,6 +59,28 @@ describe('useProjectChats older pages', () => {
         expect(summaries.mock.calls.every(call => !call[0].offset)).toBe(true);
     });
 
+    it('drops an older chat deleted meanwhile and the next page has no gap', async () => {
+        let all = rows(0, 8);
+        summaries.mockImplementation(async (query: { offset?: number; limit: number }) => {
+            const from = query.offset ?? 0;
+            return { summaries: all.slice(from, from + query.limit), total: all.length };
+        });
+        const { result } = renderHook(() => useProjectChats('ws', 'ws', 3));
+        await waitFor(() => expect(result.current.loaded).toBe(true));
+        act(() => { result.current.loadOlder(); });
+        await waitFor(() => expect(result.current.chats).toHaveLength(6));
+
+        all = all.filter(c => c.id !== 'c4');
+        act(() => { result.current.refresh(); });
+        await waitFor(() => expect(result.current.chats).toHaveLength(5));
+        expect(ids(result.current.chats)).toEqual(['c0', 'c1', 'c2', 'c3', 'c5']);
+
+        act(() => { result.current.loadOlder(); });
+        await waitFor(() => expect(result.current.chats).toHaveLength(7));
+        expect(ids(result.current.chats)).toEqual(['c0', 'c1', 'c2', 'c3', 'c5', 'c6', 'c7']);
+        expect(result.current.truncated).toBe(false);
+    });
+
     it('looks as before for a project with few chats', async () => {
         summaries.mockResolvedValue({ summaries: rows(0, 2), total: 2 });
         const { result } = renderHook(() => useProjectChats('ws', 'ws'));

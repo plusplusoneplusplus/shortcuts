@@ -1198,6 +1198,33 @@ export function filterRepoChats(chats: readonly ShellChat[], query: string): She
     return chats.filter(c => c.title.toLowerCase().includes(q) || (c.summary.promptPreview ?? '').toLowerCase().includes(q));
 }
 
+/** Loads the next page of older chats when the reader scrolls near the end of the list. */
+function useLoadOlderOnScroll(sentinel: MutableRefObject<HTMLElement | null>, enabled: boolean, loadOlder: (() => void) | undefined, loadedCount: number) {
+    useEffect(() => {
+        const node = sentinel.current;
+        if (!enabled || !loadOlder || !node || typeof IntersectionObserver === 'undefined') return;
+        // Only a scroll arms a load, so a short list never pulls in the whole history on its own.
+        let armed = false;
+        const arm = () => { armed = true; };
+        window.addEventListener('scroll', arm, true);
+        window.addEventListener('wheel', arm, { passive: true });
+        window.addEventListener('touchmove', arm, { passive: true });
+        const observer = new IntersectionObserver(entries => {
+            if (armed && entries.some(entry => entry.isIntersecting)) {
+                armed = false;
+                loadOlder();
+            }
+        }, { rootMargin: '0px 0px 400px 0px' });
+        observer.observe(node);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('scroll', arm, true);
+            window.removeEventListener('wheel', arm);
+            window.removeEventListener('touchmove', arm);
+        };
+    }, [sentinel, enabled, loadOlder, loadedCount]);
+}
+
 export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatScope; chats: ShellChat[]; chatsLoad?: ChatsLoad; choices: ProjectChoice[] }) {
     const project = scope.kind === 'project' ? scope.project : null;
     // A repo's home lists all of its chats (searchable); a project's landing shows a few.
@@ -1216,6 +1243,8 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
         return [...loaded, ...found.chats.filter(chat => !have.has(chat.summary.id))];
     }, [isRepo, chats, query, found.chats]);
     const searchingServer = hasMore && query.trim() !== '';
+    const loadOlderRef = useRef<HTMLDivElement | null>(null);
+    useLoadOlderOnScroll(loadOlderRef, hasMore && !searchingServer && !chatsLoad?.loadingOlder && !chatsLoad?.olderError, chatsLoad?.loadOlder, chats.length);
     // A repo's resolved chats sit in their own collapsed list below the rest.
     const resolved = isRepo ? matched.filter(c => stageOf(c) === 'resolved') : [];
     const open = isRepo ? matched.filter(c => stageOf(c) !== 'resolved') : matched;
@@ -1270,7 +1299,7 @@ export function NewChatPane({ scope, chats, chatsLoad, choices }: { scope: ChatS
                     </button>
                 )}
                 {hasMore && !searchingServer && (
-                    <div className="flex flex-col items-start gap-1 px-1 py-1">
+                    <div ref={loadOlderRef} className="flex flex-col items-start gap-1 px-1 py-1">
                         {chatsLoad?.olderError && <div role="alert" className="text-[12px] text-[#dc2626]" data-testid="projects-repo-older-error">{plainNetworkMessage(chatsLoad.olderError, project?.serverLabel)}</div>}
                         <button type="button" onClick={chatsLoad?.loadOlder} disabled={chatsLoad?.loadingOlder} data-testid="projects-repo-show-older"
                             className="tap-target rounded-md border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12px] text-[#1e1e1e] hover:border-[#a0a0a0] disabled:opacity-60 dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]">

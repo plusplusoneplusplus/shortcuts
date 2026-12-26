@@ -33,19 +33,11 @@ export function useRepoChatSearch(selectionId: string | null, workspaceId: strin
         const controller = new AbortController();
         const timer = setTimeout(() => {
             chatReads(getCocClientForWorkspace(selectionId!))
-                .search({ q: text, workspace: workspaceId!, limit: REPO_CHAT_SEARCH_LIMIT }, { signal: controller.signal })
+                .searchWorkspaceChats({ q: text, workspace: workspaceId!, limit: REPO_CHAT_SEARCH_LIMIT }, { signal: controller.signal })
                 .then(page => {
                     if (controller.signal.aborted) return;
                     const seen = new Set<string>();
-                    const rows: ProcessSummaryLike[] = [];
-                    for (const hit of page.results) {
-                        if (!hit.processId || seen.has(hit.processId)) continue;
-                        seen.add(hit.processId);
-                        rows.push({
-                            id: hit.processId, workspaceId: hit.workspaceId, status: hit.processStatus, title: hit.processTitle,
-                            promptPreview: hit.promptPreview, startTime: hit.startTime,
-                        });
-                    }
+                    const rows = (page.summaries as unknown as ProcessSummaryLike[]).filter(row => !seen.has(row.id) && seen.add(row.id));
                     setAnswer({ key, chats: buildChats(rows), error: null });
                 })
                 .catch(err => {

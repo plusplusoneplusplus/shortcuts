@@ -10,7 +10,7 @@ use coc_api::v1::{
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::sqlite::process_search::{
-    search_chat_titles, search_conversations, SearchFilter, SearchHit, SearchPage,
+    search_conversations, SearchFilter, SearchHit, SearchPage,
 };
 use coc_native_core::sqlite::Database;
 
@@ -162,21 +162,8 @@ fn messages(database: &Database, req: SearchChatsRequest) -> Read<SearchChatsRes
         earlier_in: None,
     };
     let page = search(database, &req.query, &filter)?;
-    // In one workspace, chats whose title or prompt matches come first, even when no message does. Only the first
-    // page carries them, so paging on does not repeat them.
-    let titled: Vec<SearchHit> = match (&filter.workspace_id, filter.offset) {
-        (Some(workspace), 0) if req.since.is_none() && req.until.is_none() => {
-            search_chat_titles(database, &req.query, workspace, filter.limit)
-                .map_err(|error| failed("searching the chat titles", error))?
-                .into_iter()
-                .filter(|hit| filter.statuses.is_empty() || filter.statuses.contains(&hit.process_status))
-                .filter(|hit| filter.process_type.as_ref().map_or(true, |kind| *kind == hit.process_type))
-                .collect()
-        }
-        _ => Vec::new(),
-    };
     Ok(SearchChatsResponse {
         total: page.total as i32,
-        results: titled.into_iter().chain(page.results).map(message).collect::<Read<_>>()?,
+        results: page.results.into_iter().map(message).collect::<Read<_>>()?,
     })
 }

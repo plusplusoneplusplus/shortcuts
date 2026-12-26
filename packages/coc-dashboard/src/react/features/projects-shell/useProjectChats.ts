@@ -76,8 +76,24 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
                     // The newest page replaces its rows; older pages already loaded stay.
                     const firstIds = new Set(first.map(row => row.id));
                     const total = typeof page.total === 'number' ? page.total : null;
-                    const previous = held.current?.key === selectionId && total !== null && total > first.length ? held.current.rows : [];
-                    const next = { key: selectionId, rows: [...first, ...previous.filter(row => !firstIds.has(row.id))], total };
+                    const before = held.current?.key === selectionId ? held.current : null;
+                    let previous = before && total !== null && total > first.length ? before.rows.filter(row => !firstIds.has(row.id)) : [];
+                    // A chat gone from the older pages shifts the offsets, so read them again, a page at a time, rather than skip a chat.
+                    if (previous.length > 0 && before!.total !== null && total! < before!.total) {
+                        const wanted = before!.rows.length - first.length - (before!.total! - total!);
+                        const again: ProcessSummaryLike[] = [];
+                        const seen = new Set(firstIds);
+                        for (let offset = first.length; again.length < wanted && offset < total!;) {
+                            const more = await processes.summaries({ workspace: workspaceId, limit, offset }, { signal: controller.signal });
+                            if (controller.signal.aborted) return;
+                            const rows = more.summaries as unknown as ProcessSummaryLike[];
+                            if (rows.length === 0) break;
+                            offset += rows.length;
+                            for (const row of rows) if (!seen.has(row.id)) { seen.add(row.id); again.push(row); }
+                        }
+                        previous = again;
+                    }
+                    const next = { key: selectionId, rows: [...first, ...previous], total };
                     held.current = next;
                     setData(next);
                     setFailure(null);
