@@ -80,6 +80,26 @@ describe('chatReads on ChatService', () => {
         expect(await reads().search({ q: '  ' })).toMatchObject({ results: [], total: 0 });
     });
 
+    it('findChats asks for one result a chat in every workspace: titles, then messages, then last messages', async () => {
+        const reply = fetchMock.getMockImplementation()!;
+        fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => (urlOf(input).endsWith('/SearchChats')
+            ? json({ results: [
+                { chat: { id: 'old', title: 'Quarterly ledger cleanup', repoId: 'repo-1', createdAt: '2024-01-05T00:00:00Z' }, snippet: 'Quarterly ledger cleanup', highlights: [{ start: 10, length: 6 }] },
+                { chat: { id: 'm', title: 'Other', projectId: 'group-p' }, messageId: 't1', snippet: 'the ledger', rawSnippet: 'the <mark>ledger</mark>', turnIndex: 1, role: 'assistant', rank: -2, highlights: [{ start: 4, length: 6 }] },
+                { chat: { id: 'p', title: 'Elsewhere' }, snippet: '😀 last ledger', highlights: [{ start: 7, length: 6 }] },
+            ] })
+            : reply(input, init)));
+        const found = await reads().findChats({ q: 'ledger', limit: 60 });
+        expect(calls('SearchChats')[0]).toEqual({ query: 'ledger', limit: 60 });
+        expect(found.results).toMatchObject([
+            { processId: 'old', snippet: '', processTitle: 'Quarterly ledger cleanup', workspaceId: 'repo-1', startTime: '2024-01-05T00:00:00.000Z' },
+            { processId: 'm', snippet: 'the <mark>ledger</mark>', turnIndex: 1, role: 'assistant', workspaceId: 'group-p' },
+            { processId: 'p', snippet: '😀 last <mark>ledger</mark>', workspaceId: 'global-workspace-00', startTime: '' },
+        ]);
+        expect(await reads().findChats({ q: ' ' })).toEqual({ results: [] });
+        expect(calls('SearchChats')).toHaveLength(1);
+    });
+
     it('searchWorkspaceChats asks the default per-chat search inside one workspace and answers summary rows', async () => {
         fetchMock.mockImplementation(async (input: unknown) => (urlOf(input).endsWith('/SearchChats')
             ? json({ results: [{ chat: { id: 'old1', title: 'Rename the widget', preview: 'p', state: 'CHAT_STATE_WORKING', createdAt: '2026-12-15T10:00:00Z' } }] })

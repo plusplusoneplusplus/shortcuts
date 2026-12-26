@@ -204,7 +204,8 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         if (!fullText) return;
         const controller = new AbortController();
         const timer = window.setTimeout(() => {
-            chatReads(getSpaCocClient()).search({ q: query, limit: 60 }, { signal: controller.signal })
+            // Every chat by its title (whatever its age), then by its messages.
+            chatReads(getSpaCocClient()).findChats({ q: query, limit: 60 }, { signal: controller.signal })
                 .then(page => {
                     if (!controller.signal.aborted) setSearchState({ query, results: onePerChat(page.results) });
                 })

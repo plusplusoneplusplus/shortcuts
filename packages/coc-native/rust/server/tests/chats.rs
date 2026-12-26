@@ -534,3 +534,77 @@ async fn a_search_finds_only_what_can_be_listed_and_read() {
         assert!(readable.contains(&message), "{id} {message} is found, only {readable:?} is read");
     }
 }
+
+/// One result a chat, in every workspace: chats whose title has the words
+/// first, newest first, whatever their age, then chats whose messages have
+/// them. Titles are matched in SQL, with `%` and `_` as typed.
+#[tokio::test]
+async fn a_search_finds_old_chats_by_title_in_repos_projects_and_outside_any() {
+    let front = chat_front().await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
+    for (id, workspace, title, active, archived, reply) in [
+        ("repo-old", "repo-1", "Quarterly ledger cleanup", "2024-01-05", false, "nothing here"),
+        ("project-old", "group-p", "Ledger of the project", "2024-01-04", false, "nothing here"),
+        ("global-old", "global-workspace-00", "The LEDGER outside", "2024-01-03", false, "nothing"),
+        ("both", "repo-1", "ledger in both", "2024-01-02", false, "the ledger again"),
+        ("message-only", "repo-2", "Other words", "2026-01-01", false, "the ledger is here"),
+        ("archived", "repo-1", "ledger archived", "2026-01-02", true, "the ledger"),
+        ("percent", "repo-2", "Sale 100% off_now", "2024-01-01", false, "nothing"),
+        ("decoy", "repo-2", "Sale 100 X offXnow", "2026-01-03", false, "nothing"),
+    ] {
+        let at = format!("{active}T00:00:00.000Z");
+        let chat = json!({
+            "id": id, "type": "chat", "title": title, "promptPreview": "start",
+            "fullPrompt": "start", "status": "completed", "startTime": "2023-01-01T00:00:00.000Z",
+            "lastEventAt": at, "archived": archived,
+            "metadata": { "type": "chat", "workspaceId": workspace },
+        });
+        let turn = |index: u32, role: &str, content: &str| {
+            json!({
+                "role": role, "content": content, "timestamp": at, "turnIndex": index,
+                "timeline": [],
+            })
+        };
+        let turns = json!([turn(0, "user", "start"), turn(1, "assistant", reply)]);
+        insert_process_json(&database, &chat.to_string(), &turns.to_string()).unwrap();
+    }
+    let search = async |query: &str, project: &str| {
+        let request = json!({ "query": query, "projectId": project });
+        let found = front.rpc("ChatService/SearchChats", request).await;
+        let found = found["results"].as_array().cloned().unwrap_or_default();
+        let found = found.into_iter().map(|hit| {
+            let field = |key: &str| hit[key].as_str().unwrap_or_default().to_owned();
+            (
+                hit["chat"]["id"].as_str().unwrap().to_owned(),
+                field("messageId"),
+                field("rawSnippet"),
+            )
+        });
+        found.collect::<Vec<_>>()
+    };
+    let ids = |found: &[(String, String, String)]| {
+        found.iter().map(|(id, ..)| id.clone()).collect::<Vec<_>>()
+    };
+
+    let found = search("ledger", "").await;
+    assert_eq!(
+        ids(&found),
+        ["repo-old", "project-old", "global-old", "both", "message-only"],
+        "titles first, one row a chat, no archived chat"
+    );
+    assert!(found[..4].iter().all(|(_, message, _)| message.is_empty()), "{found:?}");
+    let (_, message, snippet) = &found[4];
+    assert_eq!(message, "t1");
+    assert!(snippet.contains("<mark>ledger</mark>"), "{snippet}");
+
+    assert_eq!(ids(&search("ledger", "repo-1").await), ["repo-old", "both"]);
+    assert_eq!(ids(&search("ledger", "group-p").await), ["project-old"]);
+    assert_eq!(ids(&search("LEDGER OUT", "global-workspace-00").await), ["global-old"]);
+
+    assert_eq!(ids(&search("100% off_now", "").await), ["percent"]);
+    assert_eq!(ids(&search("%", "").await), ["percent"]);
+    assert_eq!(ids(&search("_", "").await), ["percent"]);
+    assert!(search("archived", "").await.is_empty());
+}

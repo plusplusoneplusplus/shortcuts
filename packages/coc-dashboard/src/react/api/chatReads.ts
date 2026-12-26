@@ -8,7 +8,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { ChatService, ChatState, ChatView, MessageView, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, CocRequestOptions } from './coc-client';
-import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSearchResult, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { localLimitTimes } from '@plusplusoneplusplus/coc-shared/coc';
 import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 import { HISTORY_READ_LIMITS } from './toolOutputLimit';
@@ -175,7 +175,44 @@ export function chatReads(client: CocClient) {
                     total: res.total, query: q, limit, offset,
                 };
             }),
+
+        /**
+         * One result per chat, in every workspace (or `workspace`'s), as the server ranks them: chats whose title has
+         * the query, then chats whose messages have it (with the message's `<mark>` snippet), then chats whose last
+         * message has it. A title match has no snippet: the title shows it.
+         */
+        findChats: (query: { q: string; workspace?: string; limit?: number }, options?: Pick<CocRequestOptions, 'signal'>): Promise<{ results: ProcessSearchResult[] }> =>
+            call(async () => {
+                if (!query.q.trim()) {return { results: [] };}
+                const res = await chats.searchChats({ query: query.q, projectId: query.workspace ?? '', limit: query.limit ?? 50 }, { signal: options?.signal });
+                return {
+                    results: res.results.flatMap(r => (r.chat ? [{
+                        processId: r.chat.id, turnIndex: r.turnIndex, role: r.role, rank: r.rank,
+                        snippet: r.messageId ? r.rawSnippet : inTitle(r.chat.title, r.snippet) ? '' : marked(r.snippet, r.highlights),
+                        ...(r.chat.title ? { processTitle: r.chat.title } : {}), promptPreview: '', processStatus: '', processType: '',
+                        workspaceId: r.chat.repoId || r.chat.projectId || GLOBAL_WORKSPACE_ID, startTime: iso(r.chat.createdAt) ?? '',
+                    }] : [])),
+                };
+            }),
     };
+}
+
+const GLOBAL_WORKSPACE_ID = 'global-workspace-00';
+
+/** Whether an excerpt is of the title (an excerpt may be cut with "…" at either end). */
+const inTitle = (title: string, snippet: string) => !!snippet && title.includes(snippet.replace(/^…|…$/g, ''));
+
+/** Plain text with its highlights (in code points) as `<mark>` tags, as the full-text index marks a message. */
+function marked(text: string, highlights: readonly { start: number; length: number }[]): string {
+    const points = Array.from(text);
+    let out = '';
+    let at = 0;
+    for (const { start, length } of [...highlights].sort((a, b) => a.start - b.start)) {
+        if (start < at) {continue;}
+        out += points.slice(at, start).join('') + '<mark>' + points.slice(start, start + length).join('') + '</mark>';
+        at = start + length;
+    }
+    return out + points.slice(at).join('');
 }
 
 export type ChatReads = ReturnType<typeof chatReads>;

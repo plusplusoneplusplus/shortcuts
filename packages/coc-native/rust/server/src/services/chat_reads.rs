@@ -357,6 +357,47 @@ impl ChatReads {
         Ok(rows.into_iter().map(|(_, chat, workspace)| (chat, workspace)).collect())
     }
 
+    /// The unarchived chats of `ids`, in any workspace, as a list shows them,
+    /// by id, with their workspace. Only these chats are read.
+    pub fn rows_of(
+        &self,
+        store: &Store,
+        ids: &[String],
+        context: &Context,
+    ) -> Read<HashMap<String, (Chat, String)>> {
+        let mut workspaces: HashMap<String, Workspace> = HashMap::new();
+        let mut rows = HashMap::new();
+        for ids in ids.chunks(SUMMARY_IDS) {
+            let filter = ProcessFilter {
+                ids: Some(ids.to_vec()),
+                archived: Some(false),
+                ..Default::default()
+            };
+            let page =
+                summaries_json(&store.database, &self.previews, &filter, &context.last_output);
+            let page = page.map_err(|error| failed("reading the chats found", error))?;
+            let page =
+                Js::parse(&page).ok_or_else(|| failed("reading the chats found", "not JSON"))?;
+            let Js::Arr(records) = page.prop("entries") else {
+                return Err(failed("reading the chats found", "it has no entries"));
+            };
+            for record in &records {
+                let entry = Entry::listed(record)?;
+                if entry.archived() {
+                    continue;
+                }
+                if !workspaces.contains_key(entry.workspace) {
+                    let workspace = store.workspace(entry.workspace)?;
+                    workspaces.insert(entry.workspace.to_owned(), workspace);
+                }
+                let workspace = &workspaces[entry.workspace];
+                let chat = entry.row(workspace, context.running.contains(entry.id))?;
+                rows.insert(entry.id.to_owned(), (chat, entry.workspace.to_owned()));
+            }
+        }
+        Ok(rows)
+    }
+
     /// The index entries a list of one workspace can show. Chats it certainly
     /// drops are skipped before their entry is read: a big project has
     /// thousands of finished chats and shows a few.

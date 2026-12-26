@@ -18,8 +18,10 @@ import "google/protobuf/timestamp.proto";
 // client can merge streamed updates in place.
 service ChatService {
   rpc ListChats(ListChatsRequest) returns (ListChatsResponse);
-  // SearchChats finds chats whose title or message text matches the query,
-  // best match first, with the matching message and a snippet of it.
+  // SearchChats finds unarchived chats whose title, message text or last
+  // message has the query, ignoring case: one result a chat, title matches
+  // first (most recently active first), then message matches (best first),
+  // with the matching message and a snippet of it.
   rpc SearchChats(SearchChatsRequest) returns (SearchChatsResponse);
   rpc GetChat(GetChatRequest) returns (GetChatResponse);
   // CreateChat starts a chat with its first message and returns the chat.
@@ -863,7 +865,8 @@ message ProjectChatCounts {
 
 message SearchChatsRequest {
   string query = 1;
-  // Empty = every chat, in every project and outside any project.
+  // Empty = every chat: in every project, every repo and outside any.
+  // Otherwise only the chats of this workspace, a project's or a repo's.
   string project_id = 2;
   // Default 20, at most 100.
   int32 limit = 3;
@@ -897,7 +900,7 @@ message ChatSearchResult {
   string snippet = 3;
   // Where the query matched in the snippet.
   repeated TextRange highlights = 4;
-  // messages_only: the matched turn, its role (user or assistant) and the
+  // When a message matched: its turn, its role (user or assistant) and the
   // full-text rank (lower is better); the snippet keeps the index's <mark>
   // tags in raw_snippet.
   int32 turn_index = 5;
