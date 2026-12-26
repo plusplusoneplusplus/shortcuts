@@ -188,6 +188,41 @@ fn parse_porcelain_z(output: &str) -> Vec<StatusEntry> {
     changes
 }
 
+/// The names of a `-z` listing (`ls-files -z`, `--name-only -z`, ...): every
+/// name ends with a NUL, so a name keeps its quotes, tabs and line breaks.
+pub fn split_nul(output: &str) -> impl Iterator<Item = &str> {
+    output.split('\0').filter(|name| !name.is_empty())
+}
+
+/// One row of `git diff --name-status -z`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameStatus {
+    /// The status code as git prints it (`M`, `A`, `D`, `R100`, ...).
+    pub code: String,
+    /// The path; for a rename or copy the destination.
+    pub path: String,
+    /// The source path of a rename or copy.
+    pub original_path: Option<String>,
+}
+
+/// Parse `git diff --name-status -z`: a code, then one name, or two for a
+/// rename or copy.
+pub fn parse_name_status_z(output: &str) -> Vec<NameStatus> {
+    let mut names = split_nul(output);
+    let mut rows = Vec::new();
+    while let Some(code) = names.next() {
+        let Some(first) = names.next() else { break };
+        let (path, original_path) = if code.starts_with('R') || code.starts_with('C') {
+            let Some(new) = names.next() else { break };
+            (new, Some(first.to_owned()))
+        } else {
+            (first, None)
+        };
+        rows.push(NameStatus { code: code.to_owned(), path: path.to_owned(), original_path });
+    }
+    rows
+}
+
 /// Turn one status record's two columns into its change entries.
 fn push_entries(
     changes: &mut Vec<StatusEntry>,
