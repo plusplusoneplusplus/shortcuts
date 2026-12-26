@@ -468,6 +468,8 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     // Track active (running + queued) process IDs to detect departures and arrivals
     const prevActiveIdsRef = useRef<string[]>([]);
+    // Finished-task total of the previous queue update, per workspace and server.
+    const finishedCountRef = useRef<{ key: string; count: number } | null>(null);
 
     // Apply per-repo WS updates
     useEffect(() => {
@@ -494,7 +496,17 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         const hasArrivalFromHistory = currIds.some(id => !prevIds.includes(id) && historyIds.has(id));
         prevActiveIdsRef.current = currIds;
 
-        if (hasDeparture || hasArrivalFromHistory) {
+        // A chat that starts and finishes between two queue reads is never seen active, so only the finished
+        // count shows it. The first update of a workspace only sets the start value, unless the queue already
+        // holds more finished tasks than the history has.
+        const finished = (repoQueue.stats?.completed ?? 0) + (repoQueue.stats?.failed ?? 0) + (repoQueue.stats?.cancelled ?? 0);
+        const prevFinished = finishedCountRef.current?.key === ownerKey ? finishedCountRef.current.count : undefined;
+        finishedCountRef.current = { key: ownerKey, count: finished };
+        const hasUnseenFinish = prevFinished === undefined
+            ? finished > history.length && !hasMore
+            : finished > prevFinished;
+
+        if (hasDeparture || hasArrivalFromHistory || hasUnseenFinish) {
             fetchHistory();
         }
 
@@ -514,7 +526,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setAutopilotTaskDelayMinutes(repoQueue?.stats?.autopilotTaskDelayMinutes);
         setAutopilotTaskDelayUntil(repoQueue?.stats?.autopilotTaskDelayUntil);
         setLoading(false);
-    }, [repoQueue, history, fetchHistory]);
+    }, [repoQueue, history, fetchHistory, ownerKey, hasMore]);
 
     // Merge title / customTitle / lastMessagePreview updates from process-updated WS events into history items so the
     // sidebar reflects renames and new turn previews without a refetch.
