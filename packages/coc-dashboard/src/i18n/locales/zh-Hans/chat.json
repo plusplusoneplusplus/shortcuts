@@ -738,6 +738,7 @@
     "refreshRunHistory": "刷新运行历史",
     "refresh": "… 刷新",
     "refresh2": "↻ 刷新",
+    "couldntLoadRunHistoryReason": "无法加载运行历史：{{reason}}",
     "noRunsYet": "还没有运行：",
     "runThisSchedule": "运行此定时任务",
     "runNow": "立即运行",

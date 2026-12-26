@@ -78,6 +78,8 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     // Reason the last list load failed; null after a successful load. A failed refresh keeps the last good list.
     const [loadError, setLoadError] = useState<string | null>(null);
     const [history, setHistory] = useState<RunRecord[]>([]);
+    // Reason the last run-history load failed; null after a successful load. A failed refresh keeps the shown runs.
+    const [historyError, setHistoryError] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     // Id of a schedule just created into the repo store — drives the
     // "commit to share" reminder shown once on its fresh detail view.
@@ -107,14 +109,17 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
     useEffect(() => { fetchSchedules(); }, [fetchSchedules]);
 
-    // Refresh the open detail's run history in place. Keeps the currently visible history on a transient failure
-    // (unlike the initial load, which resets when the selected schedule changes) so a live WS refresh never blanks
-    // the list.
+    // Refresh the open detail's run history in place. Keeps the currently visible history on a failure (unlike the
+    // initial load, which resets when the selected schedule changes) so a live WS refresh never blanks the list, and
+    // records why so the list can say so.
     const fetchHistory = useCallback(async () => {
         if (!selectedId) return;
         try {
             setHistory(await schedulesApi(client).history(workspaceId, selectedId));
-        } catch { /* keep prior history */ }
+            setHistoryError(null);
+        } catch (err) {
+            setHistoryError(errorMessage(err) || tr('schedules.unknownError'));
+        }
     }, [selectedId, workspaceId, client]);
 
     // Live-refresh the sidebar list AND the open detail's run history on schedule mutations (create / run
@@ -128,11 +133,16 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
     // Load run history when the selected schedule changes (resets on switch).
     useEffect(() => {
+        setHistoryError(null);
         if (!selectedId) { setHistory([]); return; }
         let cancelled = false;
         schedulesApi(client).history(workspaceId, selectedId)
             .then(next => { if (!cancelled) setHistory(next); })
-            .catch(() => { if (!cancelled) setHistory([]); });
+            .catch((err: unknown) => {
+                if (cancelled) return;
+                setHistory([]);
+                setHistoryError(errorMessage(err) || tr('schedules.unknownError'));
+            });
         return () => { cancelled = true; };
     }, [selectedId, workspaceId, client]);
 
@@ -350,6 +360,8 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         schedule={selectedSchedule}
                         workspaceId={workspaceId}
                         history={history}
+                        historyError={historyError}
+                        onRefreshHistory={fetchHistory}
                         editingId={editingId}
                         showDuplicate={false}
                         onEditDirtyChange={setFormDirty}

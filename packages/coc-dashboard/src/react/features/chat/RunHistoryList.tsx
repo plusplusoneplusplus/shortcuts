@@ -8,6 +8,7 @@ import { schedulesApi } from '../../api/automations';
 import { startLiveRead } from '../../api/liveRead';
 import { chatHash } from '../projects-shell/projectsModel';
 import { tr } from '../../../i18n';
+import { errorMessage } from '../../utils/errorMessage';
 
 export const HISTORY_PAGE_SIZE = 20;
 
@@ -36,9 +37,13 @@ interface RunHistoryListProps {
     selectionId?: string;
     onRunNow: (scheduleId: string) => void;
     isRunning: boolean;
+    /** Why the host's last load of `runs` failed; shown instead of "No runs yet", or above the runs already shown. */
+    loadError?: string | null;
+    /** Host-owned reload. When given, Refresh / Retry call it instead of loading the history here. */
+    onRefresh?: () => Promise<void>;
 }
 
-export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, selectionId, onRunNow, isRunning }: RunHistoryListProps) {
+export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, selectionId, onRunNow, isRunning, loadError, onRefresh }: RunHistoryListProps) {
     // Schedule run history loads from the selected clone's server.
     const workspaceClient = useCocClient(wsId);
     const cloneClient = baseUrl ? getCocClientFor(baseUrl) : workspaceClient;
@@ -46,21 +51,32 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
     const [history, setHistory] = useState<RunRecord[]>(initialRuns);
     const [historyPage, setHistoryPage] = useState(1);
     const [refreshing, setRefreshing] = useState(false);
+    // Why this list's own Refresh failed (only when the host does not own the reload).
+    const [refreshError, setRefreshError] = useState<string | null>(null);
 
     // Sync from parent (initial load / schedule change)
     useEffect(() => {
         setHistory(initialRuns);
         setHistoryPage(1);
+        setRefreshError(null);
     }, [initialRuns, scheduleId]);
 
     const refreshHistory = useCallback(async () => {
         setRefreshing(true);
-        try {
-            const history = await schedulesApi(cloneClient).history(wsId, scheduleId);
-            setHistory(history);
-        } catch { /* ignore */ }
+        if (onRefresh) {
+            await onRefresh();
+        } else {
+            try {
+                setHistory(await schedulesApi(cloneClient).history(wsId, scheduleId));
+                setRefreshError(null);
+            } catch (err) {
+                // Keep the runs already shown and say why the refresh failed.
+                setRefreshError(errorMessage(err) || tr('schedules.unknownError'));
+            }
+        }
         setRefreshing(false);
-    }, [wsId, scheduleId, cloneClient]);
+    }, [wsId, scheduleId, cloneClient, onRefresh]);
+    const error = onRefresh ? loadError ?? null : refreshError ?? loadError ?? null;
 
     // Auto-poll every 3s while any run is in-progress
     const hasRunning = history.some(r => r.status === 'running');
@@ -89,7 +105,26 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                 </button>
             </div>
 
-            {history.length === 0 ? (
+            {error != null && (
+                <div
+                    role="alert"
+                    className="px-4 py-2 text-[11px] bg-[#fef2f2] dark:bg-red-900/30 text-[#b91c1c] dark:text-red-300 border-b border-[#fecaca] dark:border-red-800"
+                    data-testid="run-history-load-error"
+                >
+                    {tr('chat.couldntLoadRunHistoryReason', { reason: error })}{' '}
+                    <button
+                        type="button"
+                        className="font-semibold hover:underline disabled:opacity-50"
+                        onClick={refreshHistory}
+                        disabled={refreshing}
+                        data-testid="run-history-retry"
+                    >
+                        {tr('schedules.retry')}
+                    </button>
+                </div>
+            )}
+
+            {history.length === 0 ? (error != null ? null : (
                 <div className="px-4 py-5 text-center text-[11px] text-gh-ink-soft dark:text-ink-faint" data-testid="no-runs-empty">
                     {tr('chat.noRunsYet')}{' '}
                     <button
@@ -101,7 +136,7 @@ export function RunHistoryList({ runs: initialRuns, scheduleId, wsId, baseUrl, s
                         {tr('chat.runNow')}
                     </button>
                 </div>
-            ) : (
+            )) : (
                 <div className="flex flex-col" data-testid="history-list">
                     {visibleHistory.map(run => {
                         const isExpanded = showOutputId === run.id;
