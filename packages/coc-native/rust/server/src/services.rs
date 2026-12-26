@@ -13,7 +13,8 @@
 //! stream with a Rust handler is answered under the same rules (`streams`),
 //! also over the dashboard's WebSocket (`websocket`).
 //! A plain HTTP route is answered here too when a service registers it
-//! ([`Registry::register_http`]).
+//! ([`Registry::serve`]; [`Registry::register_http`] for those not moved to
+//! axum yet).
 //! Anything else (another method, gRPC, a call with `?node`) goes to Node, which answers exactly as
 //! before. So do, unless the phone gate runs here (`phone_ports`), requests
 //! from a peer that is not loopback and a phone's calls that another CoC server
@@ -39,6 +40,10 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
+use axum::extract::Request;
+use axum::middleware::{from_fn, Next};
+use axum::routing::{on, MethodFilter};
+use axum::Router;
 use base64::Engine;
 use bytes::Bytes;
 use coc_api::{Message, Name};
@@ -342,6 +347,9 @@ pub struct Registry {
     not_for_phones: HashSet<String>,
     /// The plain HTTP routes answered here, by method and path (`GET /api/x`).
     http: HashMap<String, HttpHandler>,
+    /// Those that are axum routes ([`Registry::serve`]), and their names.
+    routes: Router,
+    routed: Vec<String>,
     /// The live connections answered here, by path.
     sockets: HashMap<&'static str, SocketHandler>,
     /// Whether browsers learn here what they may send ([`Registry::preflight`]).
@@ -547,9 +555,43 @@ impl Registry {
         self.streams.insert(path.to_owned(), stream);
     }
 
+    /// Answer the plain HTTP requests for `path` (`/api/x/{id}`) with an axum
+    /// handler: it takes what it needs of a request as extractors
+    /// ([`proxy::Whole`] for the body) and what it works with as `State`. CORS
+    /// headers and the count of calls are added here.
+    pub fn serve<H, T, S>(&mut self, method: Method, path: &str, handler: H, state: S)
+    where
+        H: axum::handler::Handler<T, S>,
+        T: 'static,
+        S: Clone + Send + Sync + 'static,
+    {
+        let name = format!("{method} {path}");
+        self.routed.push(name.clone());
+        let name: Arc<str> = name.into();
+        let tally = Arc::clone(&self.tally);
+        let around = from_fn(move |req: Request, next: Next| {
+            if tally.record(&name, true) {
+                eprintln!("[coc-server] first answer here: {name}");
+            }
+            let asked = req.headers().clone();
+            async move {
+                let mut res = next.run(req).await;
+                add_http_cors(res.headers_mut(), &asked);
+                res
+            }
+        });
+        let method = MethodFilter::try_from(method).expect("routes have standard methods");
+        let route = on(method, handler).route_layer(around).with_state(state);
+        self.routes = std::mem::take(&mut self.routes).route(path, route);
+    }
+
+    /// The routes of [`Self::serve`].
+    pub fn routes(&self) -> Router {
+        self.routes.clone()
+    }
+
     /// Answer the plain HTTP requests for `path` here; [`web_pages::EVERY_PAGE`]
-    /// stands for all of the dashboard's, [`schedule_fires::FIRE`] for that of
-    /// every schedule.
+    /// stands for all of the dashboard's.
     pub fn register_http<F, Fut>(&mut self, method: Method, path: &str, handler: F)
     where
         F: Fn(HttpCall) -> Fut + Send + Sync + 'static,
@@ -585,11 +627,20 @@ impl Registry {
     pub fn http_route(&self, method: &Method, uri: &hyper::Uri) -> Option<HttpHandler> {
         let route = self.http.get(&format!("{method} {}", uri.path()));
         let page = || self.http.get(&format!("GET {}", web_pages::EVERY_PAGE));
-        let fire = || {
-            schedule_fires::named(uri.path())?;
-            self.http.get(&format!("{method} {}", schedule_fires::FIRE))
+        route.or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
+    }
+
+    /// Whether `method` and `uri` name a plain HTTP route, whoever asks.
+    pub fn has_route(&self, method: &Method, uri: &hyper::Uri) -> bool {
+        let asked = format!("{method} {}", uri.path());
+        let is_asked = |route: &String| {
+            let (mut parts, mut names) = (asked.split('/'), route.split('/'));
+            names
+                .by_ref()
+                .all(|name| parts.next().is_some_and(|part| name.starts_with('{') || name == part))
+                && parts.next().is_none()
         };
-        route.or_else(fire).or_else(|| page().filter(|_| web_pages::is_page(method, uri))).cloned()
+        self.http_route(method, uri).is_some() || self.routed.iter().any(is_asked)
     }
 
     /// Answer the preflights here.
@@ -666,7 +717,7 @@ impl Registry {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.methods.is_empty() && self.streams.is_empty() && self.http.is_empty()
+        self.methods().is_empty()
     }
 
     /// The calls counted so far (see [`Tally`]).
@@ -677,6 +728,7 @@ impl Registry {
     /// The registered paths, sorted.
     pub fn methods(&self) -> Vec<&str> {
         let paths = self.methods.keys().chain(self.streams.keys()).chain(self.http.keys());
+        let paths = paths.chain(&self.routed);
         let mut methods: Vec<&str> = paths.map(String::as_str).collect();
         methods.sort_unstable();
         methods
