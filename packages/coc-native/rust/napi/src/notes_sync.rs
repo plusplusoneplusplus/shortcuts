@@ -18,7 +18,9 @@ use coc_native_core::notes_sync::reconcile::{
     self, FlaggedBinary, MergeWrite, ReconcileMarker, ReconcileSummary, ResolutionReport,
     ResolutionStrategy, ResolvedFile,
 };
-use coc_native_core::notes_sync::run::{run_sync, AiAnswer, LogLevel, SyncHost, SyncJob};
+use coc_native_core::notes_sync::run::{
+    run_sync, AiAnswer, LogLevel, SyncHost, SyncJob, EARLIER_GIT_WAIT,
+};
 use coc_native_core::notes_sync::{
     self as core, MergeEntry, MergeOutcome, MergePlan, MirrorOp, MirrorOptions, NameFolding,
     TreeEntry,
@@ -778,6 +780,7 @@ pub async fn sync_run_start(options: SyncRunOptions) -> SyncRun {
         git_remote: options.git_remote,
         hostname: options.hostname,
         push_pending: options.push_pending,
+        earlier_git_wait: EARLIER_GIT_WAIT,
     };
     napi::tokio::spawn(with_repo(options.sync_repo_dir, move |repo| {
         run_sync(&mut MirrorRunner::new(repo), &mut host, &job);

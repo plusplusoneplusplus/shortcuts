@@ -141,6 +141,7 @@ fn resolve_options(options: Option<GitExecOptions>) -> GitCommandOptions {
             // the command, so the one command that needs it sets it itself.
             success_exit_codes: Vec::new(),
             cancellation: Vec::new(),
+            running: None,
         },
         None => defaults,
     }
