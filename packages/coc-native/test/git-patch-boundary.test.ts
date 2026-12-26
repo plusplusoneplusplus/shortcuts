@@ -131,6 +131,11 @@ const timer = setInterval(() => {
             } finally {
                 clearTimeout(timer);
             }
+            // Git was stopped with what it started: told to finish, the helper
+            // never does (it writes `finished` within milliseconds while it runs).
+            fs.writeFileSync(release, '');
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            expect(fs.existsSync(finished), 'the helper Git started still ran after Git was stopped').toBe(false);
             expect((await independent.revisionPatch('commit', 'HEAD')).files.find(file => file.path === 'same.txt'))
                 .toMatchObject({ additions: 1 });
             if (action !== 'dispose') {
@@ -144,7 +149,6 @@ const timer = setInterval(() => {
             independent.dispose();
             fs.writeFileSync(release, '');
             await pending?.catch(() => undefined);
-            if (fs.existsSync(started)) await expect.poll(() => fs.existsSync(finished), { timeout: 10_000 }).toBe(true);
             await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
             expect(fs.existsSync(root)).toBe(false);
         }
