@@ -12,6 +12,12 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common;
+use axum::body::Body;
+use axum::extract::State;
+use axum::http::{HeaderValue, Uri};
+use axum::response::{IntoResponse, Response};
+use axum::Router;
 use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
@@ -29,13 +35,7 @@ use coc_server::turn_prompt::TurnPrompt;
 use coc_server::turns::{Outcome, Turn};
 use coc_server::wsl_agent::WslAgents;
 use http_body_util::channel::{Channel, Sender};
-use http_body_util::{BodyExt, Either, Full};
-use hyper::body::Incoming;
-use hyper::header::HeaderValue;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
@@ -104,11 +104,8 @@ impl Node {
     }
 }
 
-type Body = Either<Full<Bytes>, Channel<Bytes, Infallible>>;
-
-async fn serve(node: Arc<Node>, request: Request<Incoming>) -> Response<Body> {
-    let path = request.uri().path().to_owned();
-    let body = request.into_body().collect().await.unwrap().to_bytes();
+async fn serve(State(node): State<Arc<Node>>, uri: Uri, body: Bytes) -> Response {
+    let path = uri.path();
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     let name = path.rsplit('/').next().unwrap_or_default().to_owned();
     node.seen.lock().unwrap().push((name.clone(), body.clone()));
@@ -124,31 +121,13 @@ async fn serve(node: Arc<Node>, request: Request<Incoming>) -> Response<Body> {
             // Node keeps the stream until the front lets go.
             tokio::time::sleep(WAIT).await;
         });
-        return Response::new(Either::Right(answer));
+        return Body::new(answer).into_response();
     }
-    let answer = json!({ "result": node.answer(&name, &body) }).to_string();
-    Response::new(Either::Left(Full::new(Bytes::from(answer))))
+    json!({ "result": node.answer(&name, &body) }).to_string().into_response()
 }
 
 async fn fake_node(node: Arc<Node>) -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let node = Arc::clone(&node);
-            tokio::spawn(async move {
-                let service = hyper::service::service_fn(move |request| {
-                    let node = Arc::clone(&node);
-                    async move { Ok::<_, Infallible>(serve(node, request).await) }
-                });
-                let _ = hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service)
-                    .await;
-            });
-        }
-    });
-    addr
+    common::serve(Router::new().fallback(serve).with_state(node)).await
 }
 
 /// Node's `ChatPayload` for the chat's message `prompt`.

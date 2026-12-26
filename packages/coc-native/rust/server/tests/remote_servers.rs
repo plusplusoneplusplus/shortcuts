@@ -4,21 +4,20 @@
 //! connection rules are tested in coc-native-core.
 #![cfg(unix)]
 
-use std::convert::Infallible;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common;
 use crate::common::remote::Remote;
 use crate::common::Front;
+
+use axum::http::{StatusCode, Uri};
+use axum::{Json, Router};
 use bytes::Bytes;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::remote_servers::{Options, RemoteServers};
-use http_body_util::Full;
-use hyper::{Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 struct Setup {
     dir: tempfile::TempDir,
@@ -391,57 +390,30 @@ struct GitCoc {
 
 impl GitCoc {
     async fn start(identity: &'static str, diff: Option<Value>, run: Option<Value>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
         let sent = Arc::new(Mutex::new(Vec::new()));
         let seen = sent.clone();
-        tokio::spawn(async move {
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let (seen, diff, run) = (seen.clone(), diff.clone(), run.clone());
-                let service = hyper::service::service_fn(
-                    move |req: hyper::Request<hyper::body::Incoming>| {
-                        let (seen, diff, run) = (seen.clone(), diff.clone(), run.clone());
-                        async move {
-                            use http_body_util::BodyExt;
-                            let path = req.uri().path().to_owned();
-                            let body = req.into_body().collect().await.unwrap().to_bytes();
-                            let body: Value = serde_json::from_slice(&body).unwrap_or_default();
-                            let answer = match path.rsplit('/').next().unwrap() {
-                                "GetServer" => Some(json!({ "server": { "identity": identity } })),
-                                "Diff" => diff,
-                                "Run" => run,
-                                _ => None,
-                            };
-                            if !path.ends_with("GetServer") {
-                                seen.lock().unwrap().push((path, body));
-                            }
-                            let mut answer = match answer {
-                                Some(answer) => {
-                                    Response::new(Full::new(Bytes::from(answer.to_string())))
-                                }
-                                None => {
-                                    let error = json!({ "code": "not_found", "message": "Repo not found: source-ws" });
-                                    let mut answer =
-                                        Response::new(Full::new(Bytes::from(error.to_string())));
-                                    *answer.status_mut() = StatusCode::NOT_FOUND;
-                                    answer
-                                }
-                            };
-                            answer
-                                .headers_mut()
-                                .insert("content-type", "application/json".parse().unwrap());
-                            Ok::<_, Infallible>(answer)
-                        }
-                    },
-                );
-                tokio::spawn(async move {
-                    let _ = hyper::server::conn::http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), service)
-                        .await;
-                });
+        let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+            let path = uri.path().to_owned();
+            let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+            let answer = match path.rsplit('/').next().unwrap() {
+                "GetServer" => Some(json!({ "server": { "identity": identity } })),
+                "Diff" => diff,
+                "Run" => run,
+                _ => None,
+            };
+            if !path.ends_with("GetServer") {
+                seen.lock().unwrap().push((path, body));
+            }
+            match answer {
+                Some(answer) => (StatusCode::OK, Json(answer)),
+                None => {
+                    let error =
+                        json!({ "code": "not_found", "message": "Repo not found: source-ws" });
+                    (StatusCode::NOT_FOUND, Json(error))
+                }
             }
         });
+        let url = format!("http://{}", common::serve(app).await);
         Self { url, sent }
     }
 

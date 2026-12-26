@@ -12,11 +12,14 @@ pub mod remote;
 pub mod teams;
 
 use std::collections::HashMap;
-
+use std::future::IntoFuture;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use axum::extract::DefaultBodyLimit;
+use axum::http::{HeaderValue, Request, Uri};
+use axum::Router;
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::account_chats::AccountChats;
@@ -50,9 +53,6 @@ use coc_server::transforms::Transforms;
 use coc_server::voice::Voice;
 use coc_server::whatsapp_connection::WhatsAppConnection;
 use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::header::HeaderValue;
-use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use tokio::net::{TcpListener, TcpStream};
@@ -105,54 +105,40 @@ pub fn copilot_saying(reply: &str) -> NodeAnswer {
 /// query gets `"node"`.
 pub type Answers = HashMap<&'static str, NodeAnswer>;
 
-async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen) {
+/// Serves `app` on a free port of this computer until the test ends.
+pub async fn serve(app: Router) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let app = app.layer(DefaultBodyLimit::disable());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    addr
+}
+
+async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen) {
     let seen = Seen::default();
     let record = Arc::clone(&seen);
     let answers = Arc::new(answers);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            if down.load(Ordering::Relaxed) {
-                continue;
-            }
-            let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
-            let down = Arc::clone(&down);
-            tokio::spawn(async move {
-                let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
-                    let down = Arc::clone(&down);
-                    async move {
-                        if down.load(Ordering::Relaxed) {
-                            return Err("hangs up");
-                        }
-                        let path = req.uri().path().to_owned();
-                        let body = req.into_body().collect().await.unwrap().to_bytes();
-                        let body = String::from_utf8_lossy(&body).into_owned();
-                        let name = path
-                            .rsplit_once("/query/")
-                            .or_else(|| path.rsplit_once("/stream/"))
-                            .map(|(_, name)| name)
-                            .or_else(|| path.strip_prefix("/rpc/coc.v1."));
-                        let answer = match name.and_then(|name| answers.get(name)) {
-                            Some(answer) => answer.answer(&body),
-                            None if path.contains("/event/") => {
-                                json!({ "result": null }).to_string()
-                            }
-                            None => "\"node\"".to_owned(),
-                        };
-                        record.lock().unwrap().push((path, body));
-                        Ok(Response::new(Full::new(Bytes::from(answer))))
-                    }
-                });
-                let _ = hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service)
-                    .await;
-            });
+    let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+        if down.load(Ordering::Relaxed) {
+            // Ends the connection without an answer, and without a panic's message.
+            std::panic::resume_unwind(Box::new("hangs up"));
         }
+        let path = uri.path().to_owned();
+        let body = String::from_utf8_lossy(&body).into_owned();
+        let name = path
+            .rsplit_once("/query/")
+            .or_else(|| path.rsplit_once("/stream/"))
+            .map(|(_, name)| name)
+            .or_else(|| path.strip_prefix("/rpc/coc.v1."));
+        let answer = match name.and_then(|name| answers.get(name)) {
+            Some(answer) => answer.answer(&body),
+            None if path.contains("/event/") => json!({ "result": null }).to_string(),
+            None => "\"node\"".to_owned(),
+        };
+        record.lock().unwrap().push((path, body));
+        answer
     });
-    (addr, seen)
+    (serve(app).await, seen)
 }
 
 /// Only the fake Node server, with these `answers` to queries.

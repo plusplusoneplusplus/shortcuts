@@ -5,6 +5,7 @@
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::common;
 use axum::extract::{Path, Query, State};
 use axum::Router;
 use bytes::Bytes;
@@ -36,8 +37,6 @@ const GET_FILE: &str = "/rpc/coc.v1.FileService/GetFile";
 /// A stand-in Node server: records each path and body it gets and answers
 /// `node:<path>`, and `ListRepos` with `repos` when there are any.
 async fn fake_node(repos: Vec<Repo>) -> (SocketAddr, Seen) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&seen);
     let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
@@ -51,8 +50,7 @@ async fn fake_node(repos: Vec<Repo>) -> (SocketAddr, Seen) {
             format!("node:{path}").into_bytes()
         }
     });
-    tokio::spawn(async move { axum::serve(listener, app).await });
-    (addr, seen)
+    (common::serve(app).await, seen)
 }
 
 async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {

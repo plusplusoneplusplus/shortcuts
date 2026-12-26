@@ -7,6 +7,9 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::common;
+use axum::http::{HeaderValue, Request, Uri};
+use axum::Router;
 use bytes::{Buf, Bytes, BytesMut};
 use coc_base::service_owner::ServiceOwners;
 use coc_server::chat_database::ChatDatabase;
@@ -20,8 +23,6 @@ use futures_util::{SinkExt, StreamExt};
 use http_body_util::channel::{Channel, Sender};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
-use hyper::header::HeaderValue;
-use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use tokio::net::{TcpListener, TcpStream};
@@ -42,30 +43,15 @@ struct Node {
 
 impl Node {
     async fn start() -> Node {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
         let open = Open::default();
         let streams = Arc::clone(&open);
-        tokio::spawn(async move {
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let streams = Arc::clone(&streams);
-                let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let streams = Arc::clone(&streams);
-                    async move {
-                        let path = req.uri().to_string();
-                        let body = req.into_body().collect().await.unwrap().to_bytes();
-                        let (send, answer) = Channel::new(16);
-                        streams.lock().unwrap().push((path, body, send));
-                        Ok::<_, Infallible>(Response::new(answer))
-                    }
-                });
-                tokio::spawn(
-                    hyper::server::conn::http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), service),
-                );
-            }
+        let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+            let path = uri.to_string();
+            let (send, answer) = Channel::new(16);
+            streams.lock().unwrap().push((path, body, send));
+            axum::body::Body::new(answer)
         });
+        let addr = common::serve(app).await;
         Node { addr, open }
     }
 

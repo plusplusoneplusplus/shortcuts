@@ -4,11 +4,11 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bytes::Bytes;
+use axum::http::{StatusCode, Uri};
+use axum::{Json, Router};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
 use coc_server::chat_database::ChatDatabase;
@@ -17,54 +17,32 @@ use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use common::{node_answering, Answers, Front, NodeAnswer};
-use http_body_util::Full;
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 const URL: &str = "https://github.com/acme/app/pull/7";
 
 /// GitHub, whose pull request 7 is as `pull` says; without one it is gone.
 async fn github(pull: Arc<Mutex<Value>>) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let pull = Arc::clone(&pull);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let pull = pull.lock().unwrap().clone();
-                let (status, body) = match req.uri().path() {
-                    "/repos/acme/app/pulls/7" if pull.is_null() => {
-                        (404, json!({ "message": "Not Found" }))
-                    }
-                    "/repos/acme/app/pulls/7" => (200, pull),
-                    path if path.ends_with("/status") => {
-                        (200, json!({ "state": "success", "statuses": [] }))
-                    }
-                    path if path.ends_with("/check-runs") => {
-                        let run = json!({ "id": 1, "name": "build", "status": "completed",
+    let app = Router::new().fallback(move |uri: Uri| async move {
+        let pull = pull.lock().unwrap().clone();
+        let (status, body) = match uri.path() {
+            "/repos/acme/app/pulls/7" if pull.is_null() => {
+                (StatusCode::NOT_FOUND, json!({ "message": "Not Found" }))
+            }
+            "/repos/acme/app/pulls/7" => (StatusCode::OK, pull),
+            path if path.ends_with("/status") => {
+                (StatusCode::OK, json!({ "state": "success", "statuses": [] }))
+            }
+            path if path.ends_with("/check-runs") => {
+                let run = json!({ "id": 1, "name": "build", "status": "completed",
                             "conclusion": "failure" });
-                        (200, json!({ "total_count": 1, "check_runs": [run] }))
-                    }
-                    _ => (200, json!([])),
-                };
-                async move {
-                    let response = Response::builder()
-                        .status(status)
-                        .header("content-type", "application/json");
-                    let body = Full::new(Bytes::from(body.to_string()));
-                    Ok::<_, Infallible>(response.body(body).unwrap())
-                }
-            });
-            tokio::spawn(
-                hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service),
-            );
-        }
+                (StatusCode::OK, json!({ "total_count": 1, "check_runs": [run] }))
+            }
+            _ => (StatusCode::OK, json!([])),
+        };
+        (status, Json(body))
     });
+    let url = format!("http://{}", common::serve(app).await);
     url
 }
 

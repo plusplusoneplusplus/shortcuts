@@ -4,11 +4,13 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use bytes::Bytes;
+use axum::body::Body;
+use axum::http::{HeaderMap, Uri};
+use axum::response::Response;
+use axum::Router;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::schedules::repo_event_store::RepoEventStore;
 use coc_native_core::schedules::store_service::RepoSchedules;
@@ -20,12 +22,7 @@ use coc_server::schedule_runs::ScheduleRuns;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use common::{Answers, Front, NodeAnswer};
-use http_body_util::Full;
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 const MINUTE: i64 = 60_000;
 
@@ -47,43 +44,31 @@ struct GitHub {
 }
 
 impl GitHub {
-    fn answer(&mut self, req: &Request<Incoming>) -> Response<Full<Bytes>> {
-        let header = |name: &str| req.headers().get(name).map(|value| value.to_str().unwrap());
+    fn answer(&mut self, uri: &Uri, headers: &HeaderMap) -> Response {
+        let header = |name: &str| headers.get(name).map(|value| value.to_str().unwrap());
         assert_eq!(header("authorization"), Some("Bearer fake-token"));
         let etag = format!("W/\"{}\"", self.version);
         let known = header("if-none-match") == Some(&etag);
-        self.asked.push(format!("{} {known}", req.uri().path()));
+        self.asked.push(format!("{} {known}", uri.path()));
         let answer = Response::builder();
         if let Some((status, name, value)) = self.instead.take() {
-            return answer.status(status).header(name, value).body(Full::default()).unwrap();
+            return answer.status(status).header(name, value).body(Body::empty()).unwrap();
         }
         if known {
-            return answer.status(304).body(Full::default()).unwrap();
+            return answer.status(304).body(Body::empty()).unwrap();
         }
         let pulls = Value::from(self.pulls.clone()).to_string();
-        answer.header("etag", etag).body(Full::new(Bytes::from(pulls))).unwrap()
+        answer.header("etag", etag).body(Body::from(pulls)).unwrap()
     }
 }
 
 async fn github() -> (String, Arc<Mutex<GitHub>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let github = Arc::new(Mutex::new(GitHub::default()));
     let shared = Arc::clone(&github);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let shared = Arc::clone(&shared);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let answer = shared.lock().unwrap().answer(&req);
-                async move { Ok::<_, Infallible>(answer) }
-            });
-            tokio::spawn(async move {
-                let http = hyper::server::conn::http1::Builder::new();
-                let _ = http.serve_connection(TokioIo::new(stream), service).await;
-            });
-        }
+    let app = Router::new().fallback(move |uri: Uri, headers: HeaderMap| async move {
+        shared.lock().unwrap().answer(&uri, &headers)
     });
+    let url = format!("http://{}", common::serve(app).await);
     (url, github)
 }
 

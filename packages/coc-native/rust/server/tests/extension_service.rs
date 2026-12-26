@@ -2,69 +2,50 @@
 //! Node only says which data directory and settings apply. Real servers are
 //! asked by coc's `test/conformance/rust-front-services.conformance.test.ts`.
 
-use std::convert::Infallible;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::common;
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{HeaderMap, HeaderValue, Method, Uri};
+use axum::Router;
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Registry, Route};
 use coc_server::stores::Stores;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
-use hyper::{Method, Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 /// The internal calls the fake Node server got: name and body.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
 /// A Node server that knows one repo, `r`.
 async fn front(data_dir: &Path, plugins: bool) -> (Registry, Seen) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
     let (record, data_dir) = (seen.clone(), data_dir.to_str().unwrap().to_owned());
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (record, data_dir) = (record.clone(), data_dir.clone());
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let (record, data_dir) = (record.clone(), data_dir.clone());
-                async move {
-                    assert_eq!(req.headers()["x-coc-front"], "s");
-                    let name = req.uri().path().rsplit('/').next().unwrap().to_owned();
-                    let body = req.into_body().collect().await.unwrap().to_bytes();
-                    let body: Value = serde_json::from_slice(&body).unwrap();
-                    let context = json!({
-                        "dataDir": data_dir, "repoFound": body["repoId"] == "r",
-                        "pluginsEnabled": plugins, "toolFlags": { "kustoEnabled": true },
-                        "cwd": data_dir, "home": data_dir,
-                        "tokenStore": {
-                            "namespace": data_dir, "file": format!("{data_dir}/secrets.json"),
-                            "coordinationDirectory": data_dir, "osStore": false,
-                        },
-                    });
-                    let result = match name.as_str() {
-                        "language-servers" => language_servers(&data_dir, &body),
-                        "canvas-extension-folders" => canvas_folders(&data_dir, &body),
-                        "skill-context" => skill_context(&data_dir, &body),
-                        _ => context,
-                    };
-                    record.lock().unwrap().push((name, body));
-                    let answer = json!({ "result": result }).to_string();
-                    Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
-                }
-            });
-            tokio::spawn(
-                hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service),
-            );
-        }
+    let app = Router::new().fallback(move |uri: Uri, headers: HeaderMap, body: Bytes| async move {
+        assert_eq!(headers["x-coc-front"], "s");
+        let name = uri.path().rsplit('/').next().unwrap().to_owned();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        let context = json!({
+            "dataDir": data_dir, "repoFound": body["repoId"] == "r",
+            "pluginsEnabled": plugins, "toolFlags": { "kustoEnabled": true },
+            "cwd": data_dir, "home": data_dir,
+            "tokenStore": {
+                "namespace": data_dir, "file": format!("{data_dir}/secrets.json"),
+                "coordinationDirectory": data_dir, "osStore": false,
+            },
+        });
+        let result = match name.as_str() {
+            "language-servers" => language_servers(&data_dir, &body),
+            "canvas-extension-folders" => canvas_folders(&data_dir, &body),
+            "skill-context" => skill_context(&data_dir, &body),
+            _ => context,
+        };
+        record.lock().unwrap().push((name, body));
+        json!({ "result": result }).to_string()
     });
+    let addr = common::serve(app).await;
     let owners = [("COC_SERVICE_OWNER_EXTENSION_SERVICE".to_owned(), "server".to_owned())];
     let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let node = Upstream { addr, secret: HeaderValue::from_static("s") };

@@ -1,10 +1,12 @@
 //! The channel against a fake peer server speaking PeerService over HTTP.
 
-use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::*;
+use axum::http::{StatusCode, Uri};
+use axum::Router;
 use bytes::Bytes;
 use coc_api::v1::{
     peer_service_stream_response::Item, PeerEvent, PeerEventResult, PeerServiceAckRequest,
@@ -12,12 +14,7 @@ use coc_api::v1::{
     PeerServiceStreamResponse,
 };
 use coc_api::Message;
-use http_body_util::{BodyExt, Full};
-use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use parking_lot::Mutex;
-
-use super::*;
 
 #[derive(Default)]
 struct FakeState {
@@ -42,19 +39,15 @@ fn frame(flags: u8, body: &[u8]) -> Vec<u8> {
 }
 
 async fn serve(
-    state: State,
-    req: Request<hyper::body::Incoming>,
-) -> Result<Response<Full<Bytes>>, Infallible> {
-    let path = req.uri().path().to_owned();
-    let body = req.into_body().collect().await.unwrap().to_bytes();
+    axum::extract::State(state): axum::extract::State<State>,
+    uri: Uri,
+    body: Bytes,
+) -> (StatusCode, Vec<u8>) {
     if state.lock().missing {
-        return Ok(Response::builder()
-            .status(StatusCode::NOT_FOUND)
-            .body(Full::new(Bytes::from_static(b"Not found")))
-            .unwrap());
+        return (StatusCode::NOT_FOUND, b"Not found".to_vec());
     }
-    let reply = |bytes: Vec<u8>| Ok(Response::new(Full::new(Bytes::from(bytes))));
-    match path.as_str() {
+    let reply = |bytes: Vec<u8>| (StatusCode::OK, bytes);
+    match uri.path() {
         "/rpc/coc.v1.PeerService/Deliver" => {
             let req = PeerServiceDeliverRequest::decode(body).unwrap();
             let mut s = state.lock();
@@ -118,10 +111,7 @@ async fn serve(
             out.extend(frame(0x02, b"{}"));
             reply(out)
         }
-        _ => Ok(Response::builder()
-            .status(StatusCode::NOT_FOUND)
-            .body(Full::new(Bytes::new()))
-            .unwrap()),
+        _ => (StatusCode::NOT_FOUND, Vec::new()),
     }
 }
 
@@ -133,16 +123,8 @@ fn start_fake(state: State) -> String {
         runtime.block_on(async move {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             tx.send(listener.local_addr().unwrap()).unwrap();
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let state = state.clone();
-                tokio::spawn(async move {
-                    let service = hyper::service::service_fn(move |req| serve(state.clone(), req));
-                    let _ = hyper::server::conn::http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), service)
-                        .await;
-                });
-            }
+            let app = Router::new().fallback(serve).with_state(state);
+            axum::serve(listener, app).await.unwrap();
         });
     });
     format!("http://{}", rx.recv().unwrap())

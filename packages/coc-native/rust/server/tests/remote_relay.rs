@@ -6,15 +6,19 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::common;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::HeaderValue;
+use axum::response::Response;
+use axum::Router;
 use bytes::Bytes;
 use coc_server::phone_ports::PhonePorts;
 use coc_server::proxy::{Front, Readiness};
 use coc_server::remote_relay::RemoteRelay;
 use coc_server::services::Registry;
-use http_body_util::{channel::Channel, combinators::BoxBody, BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::header::HeaderValue;
-use hyper::{Request, Response};
+use http_body_util::channel::Channel;
+use http_body_util::BodyExt;
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -32,32 +36,20 @@ type Seen = Arc<Mutex<Vec<String>>>;
 /// A server that names itself and what it was asked. `…/Watch` streams until
 /// the asker leaves, `/ws` echoes, and `/ws/none` refuses.
 async fn server(name: &'static str, left: oneshot::Sender<()>) -> (SocketAddr, Seen) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
     let (seen, left) = (Seen::default(), Arc::new(Mutex::new(Some(left))));
     let asked = seen.clone();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (seen, left) = (seen.clone(), left.clone());
-            let service = hyper::service::service_fn(move |req| {
-                seen.lock().unwrap().push(format!("{} {}", req.method(), req.uri()));
-                let left = left.clone();
-                async move { Ok::<_, Infallible>(answer(name, req, left).await) }
-            });
-            let http = hyper::server::conn::http1::Builder::new();
-            tokio::spawn(http.serve_connection(TokioIo::new(stream), service).with_upgrades());
-        }
+    let app = Router::new().fallback(move |req: Request| {
+        seen.lock().unwrap().push(format!("{} {}", req.method(), req.uri()));
+        answer(name, req, left)
     });
-    (address, asked)
+    (common::serve(app).await, asked)
 }
 
 async fn answer(
     name: &str,
-    mut req: Request<Incoming>,
+    mut req: Request,
     left: Arc<Mutex<Option<oneshot::Sender<()>>>>,
-) -> Response<BoxBody<Bytes, Infallible>> {
-    let full = |text: String| Full::new(Bytes::from(text)).boxed();
+) -> Response {
     match req.uri().path() {
         "/rpc/coc.v1.EventService/Watch" => {
             let (mut sender, body) = Channel::<Bytes, Infallible>::new(1);
@@ -67,7 +59,7 @@ async fn answer(
                 }
                 let _ = left.lock().unwrap().take().unwrap().send(());
             });
-            Response::new(body.boxed())
+            Response::new(Body::new(body))
         }
         "/ws" => {
             let upgraded = hyper::upgrade::on(&mut req);
@@ -78,9 +70,9 @@ async fn answer(
                 io.write_all(&bytes).await.unwrap();
             });
             let answer = Response::builder().status(101).header("connection", "upgrade");
-            answer.header("upgrade", "websocket").body(full(String::new())).unwrap()
+            answer.header("upgrade", "websocket").body(Body::empty()).unwrap()
         }
-        "/ws/none" => Response::builder().status(403).body(full("no".into())).unwrap(),
+        "/ws/none" => Response::builder().status(403).body(Body::from("no")).unwrap(),
         _ => {
             let (parts, body) = req.into_parts();
             let headers: serde_json::Map<String, Value> = parts
@@ -95,7 +87,7 @@ async fn answer(
                 .header("content-type", "application/json")
                 .header("set-cookie", "upstream=secret")
                 .header("access-control-allow-origin", "*")
-                .body(full(said.to_string()))
+                .body(Body::from(said.to_string()))
                 .unwrap()
         }
     }

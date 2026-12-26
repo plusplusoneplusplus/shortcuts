@@ -2,23 +2,19 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+use axum::http::{Method, StatusCode};
+use axum::{Json, Router};
 use bytes::Bytes;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_server::live_config::LiveConfig;
 use coc_server::stores::Stores;
 use common::{Front, NodeAnswer};
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 fn git(cwd: &Path, args: &[&str]) {
     let names = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
@@ -44,44 +40,27 @@ const GITHUB: &str = "https://github.com/acme/app.git";
 
 /// GitHub, where a new pull request becomes number 7, and what it was asked for.
 async fn github() -> (String, Arc<Mutex<Value>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let asked = Arc::new(Mutex::new(Value::Null));
     let record = Arc::clone(&asked);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let record = Arc::clone(&record);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let record = Arc::clone(&record);
-                async move {
-                    let creates = req.method() == "POST";
-                    let body = req.into_body().collect().await.unwrap().to_bytes();
-                    let mut answer = json!([]);
-                    if creates {
-                        let asked: Value = serde_json::from_slice(&body).unwrap();
-                        let at = "2026-01-01T00:00:00Z";
-                        answer = json!({
-                            "id": 1, "number": 7, "title": asked["title"], "state": "open",
-                            "html_url": "https://github.com/acme/app/pull/7",
-                            "user": { "id": 1, "login": "me" },
-                            "head": { "sha": "bbb", "ref": asked["head"] },
-                            "base": { "sha": "aaa", "ref": asked["base"] },
-                            "created_at": at, "updated_at": at,
-                        });
-                        *record.lock().unwrap() = asked;
-                    }
-                    let response = Response::builder()
-                        .status(if creates { 201 } else { 200 })
-                        .header("content-type", "application/json")
-                        .body(Full::new(Bytes::from(answer.to_string())));
-                    Ok::<_, Infallible>(response.unwrap())
-                }
+    let app = Router::new().fallback(move |method: Method, body: Bytes| async move {
+        let creates = method == "POST";
+        let mut answer = json!([]);
+        if creates {
+            let asked: Value = serde_json::from_slice(&body).unwrap();
+            let at = "2026-01-01T00:00:00Z";
+            answer = json!({
+                "id": 1, "number": 7, "title": asked["title"], "state": "open",
+                "html_url": "https://github.com/acme/app/pull/7",
+                "user": { "id": 1, "login": "me" },
+                "head": { "sha": "bbb", "ref": asked["head"] },
+                "base": { "sha": "aaa", "ref": asked["base"] },
+                "created_at": at, "updated_at": at,
             });
-            let io = TokioIo::new(stream);
-            tokio::spawn(hyper::server::conn::http1::Builder::new().serve_connection(io, service));
+            *record.lock().unwrap() = asked;
         }
+        (if creates { StatusCode::CREATED } else { StatusCode::OK }, Json(answer))
     });
+    let url = format!("http://{}", common::serve(app).await);
     (url, asked)
 }
 

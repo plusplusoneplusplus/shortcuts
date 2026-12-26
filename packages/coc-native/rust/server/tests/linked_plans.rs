@@ -5,12 +5,13 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::http::{Method, Uri};
+use axum::{Json, Router};
 use bytes::Bytes;
 use coc_native_core::linked_prs::plans::{Plan, PlanPart, Plans};
 use coc_native_core::linked_prs::PartState;
@@ -31,12 +32,7 @@ use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use common::{Answers, Front, NodeAnswer};
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 const REPO: &str = "https://github.com/acme/app";
 const LIST: &str = "ProjectService/ListLinkedPlans";
@@ -137,37 +133,17 @@ impl GitHub {
 }
 
 async fn serve(github: Arc<Mutex<GitHub>>) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let github = Arc::clone(&github);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let github = Arc::clone(&github);
-                async move {
-                    let (parts, body) = req.into_parts();
-                    let body = body.collect().await.unwrap().to_bytes();
-                    let body = serde_json::from_slice(&body).unwrap_or_default();
-                    let answer = github.lock().unwrap().answer(
-                        parts.method.as_str(),
-                        parts.uri.path(),
-                        parts.uri.query().unwrap_or_default(),
-                        &body,
-                    );
-                    let response = Response::builder()
-                        .header("content-type", "application/json")
-                        .body(Full::new(Bytes::from(answer.to_string())));
-                    Ok::<_, Infallible>(response.unwrap())
-                }
-            });
-            tokio::spawn(async move {
-                let io = TokioIo::new(stream);
-                let _ =
-                    hyper::server::conn::http1::Builder::new().serve_connection(io, service).await;
-            });
-        }
+    let app = Router::new().fallback(move |method: Method, uri: Uri, body: Bytes| async move {
+        let body = serde_json::from_slice(&body).unwrap_or_default();
+        let answer = github.lock().unwrap().answer(
+            method.as_str(),
+            uri.path(),
+            uri.query().unwrap_or_default(),
+            &body,
+        );
+        Json(answer)
     });
+    let url = format!("http://{}", common::serve(app).await);
     url
 }
 

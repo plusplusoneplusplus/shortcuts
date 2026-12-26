@@ -2,10 +2,13 @@
 //! folder and the data folder. The whole server's answers are in coc's
 //! `test/conformance/rust-front-files.conformance.test.ts`.
 
-use std::convert::Infallible;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::common;
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
+use axum::Router;
 use bytes::Bytes;
 use coc_api::v1::{ListReposRequest, ListReposResponse, Repo};
 use coc_api::Message;
@@ -16,13 +19,7 @@ use coc_server::chat_database::ChatDatabase;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Registry, Route};
 use coc_server::stores::Stores;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
-use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 /// The internal calls the fake Node server got: name and body.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
@@ -54,8 +51,6 @@ async fn front_with(
     stores: Stores,
     broken: bool,
 ) -> (Registry, Seen) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
     let record = seen.clone();
     let data_dir = data_dir.to_str().unwrap().to_owned();
@@ -74,69 +69,51 @@ async fn front_with(
             ..Default::default()
         },
     ];
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (record, data_dir, repos) = (record.clone(), data_dir.clone(), repos.clone());
-            let repo_root = repo_root.clone();
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let (record, data_dir, repos) = (record.clone(), data_dir.clone(), repos.clone());
-                let repo_root = repo_root.clone();
-                async move {
-                    let path = req.uri().path().to_owned();
-                    let body = req.into_body().collect().await.unwrap().to_bytes();
-                    if path.ends_with("/ListRepos") {
-                        if broken {
-                            let mut res = Response::new(Full::new(Bytes::from("{}")));
-                            *res.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
-                            return Ok::<_, Infallible>(res);
-                        }
-                        let ask = ListReposRequest::decode(body).unwrap();
-                        let repos = repos
-                            .into_iter()
-                            .filter(|repo| ask.ids.is_empty() || ask.ids.contains(&repo.id))
-                            // Only `all` says which ones are virtual.
-                            .map(|repo| Repo { r#virtual: repo.r#virtual && ask.all, ..repo })
-                            .collect();
-                        let answer = ListReposResponse { repos, ..Default::default() };
-                        return Ok(Response::new(Full::new(Bytes::from(answer.encode_to_vec()))));
-                    }
-                    let name = path.rsplit('/').next().unwrap().to_owned();
-                    let body: Value = serde_json::from_slice(&body).unwrap();
-                    record.lock().unwrap().push((name.clone(), body.clone()));
-                    let result = if name == "data-dir" {
-                        json!({ "dataDir": data_dir })
-                    } else if name == "kusto-settings" {
-                        json!({ "enabled": true })
-                    } else if name == "kusto-run" {
-                        // The chat `leaves` is gone once its query has run.
-                        let asked = record.lock().unwrap();
-                        let asked = asked.iter().filter(|(name, _)| name == "kusto-run").count();
-                        let gone = body["chatId"] == "leaves" && asked > 1;
-                        json!({
-                            "enabled": body["chatId"] != "off",
-                            "refused": gone.then_some("the chat is gone"),
-                            "denied": (body["chatId"] == "denied").then_some("not this tool"),
-                        })
-                    } else if name == "settings-context" {
-                        let known = ["r", "sandbox-s1"].iter().any(|id| body["repoId"] == *id);
-                        json!({
-                            "dataDir": data_dir, "configPath": "", "revision": 1, "address": null,
-                            "repoRoot": known.then_some(repo_root), "trustedDirs": [],
-                        })
-                    } else {
-                        Value::Null
-                    };
-                    let answer = json!({ "result": result }).to_string();
-                    Ok(Response::new(Full::new(Bytes::from(answer))))
-                }
-            });
-            tokio::spawn(
-                hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service),
-            );
+    let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+        let path = uri.path().to_owned();
+        if path.ends_with("/ListRepos") {
+            if broken {
+                return Err((StatusCode::INTERNAL_SERVER_ERROR, "{}"));
+            }
+            let ask = ListReposRequest::decode(body).unwrap();
+            let repos = repos
+                .into_iter()
+                .filter(|repo| ask.ids.is_empty() || ask.ids.contains(&repo.id))
+                // Only `all` says which ones are virtual.
+                .map(|repo| Repo { r#virtual: repo.r#virtual && ask.all, ..repo })
+                .collect();
+            let answer = ListReposResponse { repos, ..Default::default() };
+            return Ok(answer.encode_to_vec());
         }
+        let name = path.rsplit('/').next().unwrap().to_owned();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        record.lock().unwrap().push((name.clone(), body.clone()));
+        let result = if name == "data-dir" {
+            json!({ "dataDir": data_dir })
+        } else if name == "kusto-settings" {
+            json!({ "enabled": true })
+        } else if name == "kusto-run" {
+            // The chat `leaves` is gone once its query has run.
+            let asked = record.lock().unwrap();
+            let asked = asked.iter().filter(|(name, _)| name == "kusto-run").count();
+            let gone = body["chatId"] == "leaves" && asked > 1;
+            json!({
+                "enabled": body["chatId"] != "off",
+                "refused": gone.then_some("the chat is gone"),
+                "denied": (body["chatId"] == "denied").then_some("not this tool"),
+            })
+        } else if name == "settings-context" {
+            let known = ["r", "sandbox-s1"].iter().any(|id| body["repoId"] == *id);
+            json!({
+                "dataDir": data_dir, "configPath": "", "revision": 1, "address": null,
+                "repoRoot": known.then_some(repo_root), "trustedDirs": [],
+            })
+        } else {
+            Value::Null
+        };
+        Ok(json!({ "result": result }).to_string().into_bytes())
     });
+    let addr = common::serve(app).await;
     let owners = [("COC_SERVICE_OWNER_FILE_SERVICE".to_owned(), "server".to_owned())];
     let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let node = Upstream { addr, secret: HeaderValue::from_static("s") };

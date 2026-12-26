@@ -1,18 +1,15 @@
 //! Another CoC server, as far as its health goes.
 
-use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 
-use bytes::Bytes;
+use axum::http::header::CONNECTION;
+use axum::http::{StatusCode, Uri};
+use axum::{Json, Router};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::peer_links::PeerLinks;
 use coc_server::remote_servers::RemoteServers;
 use coc_server::workspace_directory::Directory;
-use http_body_util::Full;
-use hyper::{Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use serde_json::json;
-use tokio::net::TcpListener;
 
 /// The remote servers of these chats, and no way to them.
 pub fn remotes(chats: &ChatDatabase) -> Directory {
@@ -29,40 +26,20 @@ pub struct Remote {
 
 impl Remote {
     pub async fn start(identity: &'static str) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
         let identity = Arc::new(Mutex::new(identity));
         let asked = Arc::new(Mutex::new(Vec::new()));
         let (shown, seen) = (identity.clone(), asked.clone());
-        tokio::spawn(async move {
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let (shown, seen) = (shown.clone(), seen.clone());
-                let service = hyper::service::service_fn(
-                    move |req: hyper::Request<hyper::body::Incoming>| {
-                        let path = req.uri().path().to_owned();
-                        let identity = *shown.lock().unwrap();
-                        seen.lock().unwrap().push(path.clone());
-                        async move {
-                            let server = json!({ "name": "box", "version": "1.2.3", "chatCount": "3", "identity": identity });
-                            let answer = json!({ "server": server }).to_string();
-                            let mut answer = Response::new(Full::new(Bytes::from(answer)));
-                            if identity == "down" {
-                                *answer.status_mut() = StatusCode::BAD_GATEWAY;
-                            }
-                            Ok::<_, Infallible>(answer)
-                        }
-                    },
-                );
-                tokio::spawn(async move {
-                    // One request a connection, so a change shows at once.
-                    let _ = hyper::server::conn::http1::Builder::new()
-                        .keep_alive(false)
-                        .serve_connection(TokioIo::new(stream), service)
-                        .await;
-                });
-            }
+        let app = Router::new().fallback(move |uri: Uri| async move {
+            let path = uri.path().to_owned();
+            let identity = *shown.lock().unwrap();
+            seen.lock().unwrap().push(path);
+            let server = json!({ "name": "box", "version": "1.2.3", "chatCount": "3", "identity": identity });
+            let is_down = identity == "down";
+            let status = if is_down { StatusCode::BAD_GATEWAY } else { StatusCode::OK };
+            // One request a connection, so a change shows at once.
+            (status, [(CONNECTION, "close")], Json(json!({ "server": server })))
         });
+        let port = super::serve(app).await.port();
         Self { port, identity, asked }
     }
 }
