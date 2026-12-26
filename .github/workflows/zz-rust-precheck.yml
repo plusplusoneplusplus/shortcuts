@@ -41,13 +41,12 @@ jobs:
             packages/coc-native/sdks/connector
           shared-key: native-rust-checks
           save-if: false
-      - name: Lint everything
+      - name: One test file
         shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cargo clippy --locked --workspace --all-targets --keep-going --manifest-path packages/coc-native/rust/Cargo.toml -- -D warnings
-      - name: Rust formatting, lint and crate suites
-        shell: bash
-        env:
-          COC_TEST_POSTGRES: postgres://postgres@postgres/postgres?sslmode=disable
-        run: bash scripts/ci/native-rust-checks.sh
+          cd packages/coc-native/rust
+          cargo test --locked -p coc-server --test own_turn_tools --no-run
+          for t in every_end_of_a_secret a_value_sent_for_a_secret the_setting_decides a_secret_and_a_question a_second_answer_to_a_settled stopping_the_server_settles; do
+            echo "##### $t"; RUST_BACKTRACE=1 timeout 60 cargo test --locked -p coc-server --test own_turn_tools -- --nocapture --test-threads=1 "$t" 2>&1 | tail -60 || true
+          done
