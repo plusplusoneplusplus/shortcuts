@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
@@ -86,7 +87,7 @@ describe('Queue Position Manipulation', () => {
             await server.close();
             server = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function enqueueTask(displayName: string): Promise<string> {

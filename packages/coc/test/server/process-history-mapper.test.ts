@@ -13,6 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { processToQueuedTask } from '../../src/server/shared/process-history-mapper';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
@@ -87,7 +88,7 @@ describe('Store-backed history across restart', () => {
     });
 
     afterEach(() => {
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     it('GET /api/queue/history returns store-backed processes after restart', async () => {

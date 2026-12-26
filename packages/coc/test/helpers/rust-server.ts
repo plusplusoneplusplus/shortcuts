@@ -16,8 +16,14 @@ export interface RustServer {
     store: ProcessStore;
     /** What it has printed. */
     log(): string;
-    /** Stops it, and leaves its folder. */
+    /** Stops it and closes the suite's `store`, so that Windows can delete the folder. */
     close(): Promise<void>;
+}
+
+/** Closes `store` unless its suite has; a suite may also close it later. */
+function closeStore(store: SqliteProcessStore | undefined): void {
+    try {store?.close();} catch {/* It is closed. */}
+    if (store) {store.close = () => {};}
 }
 
 /** `queue.autoStart: false` pauses the queue once the server runs; `fileConfig` goes into its config.yaml. */
@@ -39,6 +45,7 @@ export async function createExecutionServer(options: { dataDir: string; store?: 
         get store() { return options.store ?? (own ??= new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') })); },
         async close() {
             own?.close();
+            closeStore(options.store as SqliteProcessStore | undefined);
             await server.endedBy(async () => { process.kill(server.pid, 'SIGTERM'); });
         },
     };

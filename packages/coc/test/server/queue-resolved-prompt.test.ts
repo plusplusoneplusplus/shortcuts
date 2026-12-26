@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
@@ -77,8 +78,8 @@ describe('Queue Resolved Prompt Endpoint', () => {
             await server.close();
             server = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
+        safeRmSync(tmpDir);
     });
 
     async function startServer(): Promise<RustServer> {

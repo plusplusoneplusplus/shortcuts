@@ -13,6 +13,7 @@ import { Code } from '@connectrpc/connect';
 import { ChatService, ChatState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
@@ -87,7 +88,7 @@ describe('Pin & Archive REST API', () => {
     afterEach(async () => {
         await server.close();
         store.close();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        safeRmSync(tmpDir);
     });
 
     async function addProcess(id: string, workspaceId = wsId, parentProcessId?: string) {

@@ -11,6 +11,7 @@ import * as path from 'path';
 import { seedProcess } from '../helpers/seed-process';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
@@ -82,7 +83,7 @@ describe('Admin Handler', () => {
         // Windows cannot remove a directory holding an open SQLite file.
         sqliteStore?.close();
         sqliteStore = undefined;
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function startServer(): Promise<RustServer> {

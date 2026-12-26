@@ -17,6 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { seedProcess } from '../helpers/seed-process';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
@@ -93,7 +94,7 @@ describe('Concurrent Import Requests — Section 6', () => {
 
     afterEach(async () => {
         if (server) { await server.close(); server = undefined; }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     it('concurrent wipe + import: both complete without server crash', async () => {

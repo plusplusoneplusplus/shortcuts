@@ -15,6 +15,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { PeerChannel } from '../../src/server/peers/peer-channel';
 import type { PeerRpcCall } from '../../src/server/peers/peer-rpc';
 import { RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';
@@ -62,7 +63,7 @@ function directoryFor(remote: Remote, hook?: Hook, fetchImpl: typeof fetch = fet
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-origin-channel-'));
     const channel = new PeerChannel('origin-identity', dataDir);
     channel.setPeers([{ identity: remote.identity, url: remote.server.url }]);
-    origins.push(async () => { await channel.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+    origins.push(async () => { await channel.close(); safeRmSync(dataDir); });
     const peers: Pick<PeerChannel, 'request'> = {
         request: async <T,>(peer: string, type: string, payload: unknown, timeoutMs?: number) => {
             const call = payload as PeerRpcCall;
@@ -128,7 +129,7 @@ afterEach(async () => {
     for (const remote of remotes.splice(0)) {
         await remote.server.close();
         remote.store.close?.();
-        fs.rmSync(remote.dataDir, { recursive: true, force: true });
+        safeRmSync(remote.dataDir);
     }
 });
 

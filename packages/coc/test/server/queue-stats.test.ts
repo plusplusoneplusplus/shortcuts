@@ -17,6 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 
 // ============================================================================
 // Helpers
@@ -76,7 +77,7 @@ describe('Queue Statistics', () => {
             await server.close();
             server = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function enqueueTask(displayName = 'Test task'): Promise<string> {

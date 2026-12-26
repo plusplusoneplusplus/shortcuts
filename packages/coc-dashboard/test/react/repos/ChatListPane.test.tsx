@@ -45,8 +45,7 @@ import {
     resetNewChatSeedContext,
 } from '../../../src/react/features/chat/newChatSeedContext';
 import { serializeTaskSummary } from '../../../../coc/src/server/routes/queue-shared';
-import { processToHistorySummary } from '../../../../coc/src/server/shared/process-history-mapper';
-import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
+import type { QueuedTask } from '@plusplusoneplusplus/forge';
 
 // Pause markers are ChatService.UpdateQueue add_pause_marker; this reads a
 // captured call back as { afterIndex, repoId, durationHours?, scope? } with
@@ -237,18 +236,14 @@ function makeHistoryTask(overrides: Record<string, any> = {}) {
 
 function makeCanonicalDelegatedTitleTask(status: 'queued' | 'running' | 'completed'): Record<string, unknown> {
     if (status === 'completed') {
-        return processToHistorySummary({
-            id: 'queue_delegated-title',
-            type: 'chat',
-            promptPreview: 'Investigate the delegated task',
-            fullPrompt: 'Investigate the delegated task',
-            status: 'completed',
-            startTime: new Date('2026-01-01T00:00:00Z'),
-            endTime: new Date('2026-01-01T00:01:00Z'),
-            title: 'AI generated title',
-            customTitle: 'Delegated investigation',
-            metadata: { type: 'chat', mode: 'ask', workspaceId: 'ws-1' },
-        } satisfies AIProcess);
+        return {
+            id: 'delegated-title', processId: 'queue_delegated-title',
+            status: 'completed', type: 'chat', repoId: 'ws-1',
+            completedAt: Date.parse('2026-01-01T00:01:00Z'),
+            displayName: 'Delegated investigation', customTitle: 'Delegated investigation', title: 'AI generated title',
+            prompt: 'Investigate the delegated task', promptPreview: 'Investigate the delegated task',
+            payload: { mode: 'ask' }, provider: 'copilot',
+        };
     }
 
     return serializeTaskSummary({

@@ -18,6 +18,7 @@ import { SqliteProcessStore, SqliteQueueStore } from '@plusplusoneplusplus/forge
 import { Code } from '@connectrpc/connect';
 import { ChatService, ChatView, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 
@@ -105,7 +106,7 @@ describe('Workspace History Delete API', () => {
     afterEach(async () => {
         await server.close();
         store.close();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        safeRmSync(tmpDir);
     });
 
     async function addProcess(
@@ -235,6 +236,7 @@ describe('Workspace History Delete API', () => {
     /** Starts the server again with these tasks in its database, and its queue paused. */
     async function restartWith(tasks: Record<string, unknown>[] = []): Promise<SqliteQueueStore> {
         await server.close();
+        store = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'processes.db') });
         const db = store.getDatabase();
         db.exec('CREATE TABLE IF NOT EXISTS queue_repo_paths (repo_id TEXT PRIMARY KEY, root_path TEXT NOT NULL)');
         db.prepare('INSERT OR REPLACE INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)').run('global-workspace-00', tmpDir);

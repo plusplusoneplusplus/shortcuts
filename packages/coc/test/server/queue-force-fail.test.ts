@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
@@ -87,7 +88,7 @@ describe('Queue Force-Fail', () => {
             await server.close();
             server = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function enqueueTask(displayName = 'Test task'): Promise<string> {
@@ -129,7 +130,7 @@ describe('Queue Force-Fail', () => {
             const chat = await server!.store.getProcess(`queue_${id}`);
             expect([chat?.status, chat?.error]).toEqual(['failed', 'Lost']);
         } finally {
-            fs.rmSync(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+            safeRmSync(repo);
         }
     }, 60_000);
 

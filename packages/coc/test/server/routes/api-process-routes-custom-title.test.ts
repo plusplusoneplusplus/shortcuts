@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer, type RustServer } from '../../helpers/rust-server';
+import { safeRmSync } from '../../helpers/safe-rm';
 import { chatReadsRequest } from '../../helpers/chat-reads-rpc-request';
 
 function requestHttp(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<{ status: number; body: string }> {
@@ -54,7 +55,7 @@ describe('PATCH /api/processes/:id — customTitle', () => {
     afterEach(async () => {
         await server.close();
         store.close();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
+        safeRmSync(tmpDir);
     });
 
     async function addProcess(id: string, extras?: Record<string, unknown>) {

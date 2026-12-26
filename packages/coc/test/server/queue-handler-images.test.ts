@@ -13,6 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 
 // ============================================================================
 // Helpers
@@ -78,7 +79,7 @@ function makeTask(overrides: Record<string, any> = {}) {
 
 function removeDirSafe(dir: string): void {
     try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        safeRmSync(dir);
     } catch (error: any) {
         if (error?.code !== 'ENOENT' && error?.code !== 'ENOTEMPTY') {
             throw error;

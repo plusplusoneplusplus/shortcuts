@@ -36,6 +36,7 @@ import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport, taskGenerationTask } from '@plusplusoneplusplus/coc-api';
 import { toTaskId } from '@plusplusoneplusplus/forge';
@@ -90,7 +91,7 @@ function postJSON(url: string, data: unknown) {
 
 function removeDirSafe(dir: string): void {
     try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        safeRmSync(dir);
     } catch (error: any) {
         if (error?.code !== 'ENOENT' && error?.code !== 'ENOTEMPTY') {
             throw error;
@@ -272,7 +273,7 @@ describe('ChatService.CreateChat task (Generate Task dialog)', () => {
 
     async function startServer(): Promise<RustServer> {
         const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
-        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
+        server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir, queue: { autoStart: false } });
         return server;
     }
 

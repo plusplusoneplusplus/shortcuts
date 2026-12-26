@@ -18,6 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { createExecutionServer, isWorkspaceWireRequest, workspaceRequest, type RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 
 // ============================================================================
 // Helpers
@@ -109,7 +110,7 @@ describe('Queue Handler', () => {
             try { sqliteStoreRef.close(); } catch { /* already closed */ }
             sqliteStoreRef = undefined;
         }
-        fs.rmSync(dataDir, { recursive: true, force: true });
+        safeRmSync(dataDir);
     });
 
     async function startServer(fileConfig: CLIConfig = {}): Promise<RustServer> {
@@ -2334,7 +2335,7 @@ describe('Queue Handler', () => {
             const srv = await startServer();
 
             // Register a non-global workspace and enqueue a task to it
-            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+            const store = createSqliteStore();
             const repoDir = path.join(dataDir, 'test-repo');
             fs.mkdirSync(repoDir, { recursive: true });
             await store.registerWorkspace({ id: 'repo-1', name: 'Test Repo', rootPath: repoDir });
