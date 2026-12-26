@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
     addRecent,
-    formatLastUsed,
     loadQuickSwitcherRecents,
     normalizeRecentHash,
     QUICK_SWITCHER_RECENTS_KEY,
@@ -71,17 +70,5 @@ describe('resolveLastUsed', () => {
 
     it('does not treat a longer name as a sub-route', () => {
         expect(resolveLastUsed(['#admin'], [{ hash: '#admin-x', at: 1 }]).size).toBe(0);
-    });
-});
-
-describe('formatLastUsed', () => {
-    const now = 100 * 24 * 60 * 60 * 1000;
-    it('formats short relative times', () => {
-        expect(formatLastUsed(now - 10_000, now)).toBe('just now');
-        expect(formatLastUsed(now - 5 * 60_000, now)).toBe('5m ago');
-        expect(formatLastUsed(now - 3 * 3_600_000, now)).toBe('3h ago');
-        expect(formatLastUsed(now - 30 * 3_600_000, now)).toBe('yesterday');
-        expect(formatLastUsed(now - 4 * 86_400_000, now)).toBe('4d ago');
-        expect(formatLastUsed(now - 21 * 86_400_000, now)).toBe('3w ago');
     });
 });

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { getCocClientFor } from '../../api/cocClient';
-import { formatRelativeTime } from '../../utils/format';
+import { formatDuration, formatRelativeTime } from '../../utils/format';
 import { describeRunTiming, type RunRecord } from '../schedules/scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 import { startLiveRead } from '../../api/liveRead';
@@ -18,15 +18,6 @@ const RUN_TRIGGER_LABELS: Record<string, string> = {
     event: tr('chat.repoEvent'),
     manual: tr('chat.byHand'),
 };
-
-function formatDuration(ms: number): string {
-    if (ms < 1000) return `${ms}ms`;
-    const s = Math.round(ms / 1000);
-    if (s < 60) return `${s}s`;
-    const m = Math.floor(s / 60);
-    const rem = s % 60;
-    return rem ? `${m}m ${rem}s` : `${m}m`;
-}
 
 interface RunHistoryListProps {
     runs: RunRecord[];

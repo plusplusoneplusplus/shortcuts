@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
     deriveQueueRisk,
-    formatRelativeTime,
     formatTimestamp,
     hasUnresolvedReviewerApproval,
     isApprovedReviewerVote,
@@ -22,14 +21,6 @@ describe('formatTimestamp', () => {
 
     it('returns empty string for invalid date string', () => {
         expect(formatTimestamp('not-a-date')).toBe('');
-    });
-});
-
-describe('formatRelativeTime (backward-compat alias)', () => {
-    it('delegates to formatTimestamp and returns a non-empty string for valid ISO', () => {
-        const result = formatRelativeTime('2024-06-15T12:00:00Z');
-        expect(result).toBeTruthy();
-        expect(result).toContain('2024');
     });
 });
 

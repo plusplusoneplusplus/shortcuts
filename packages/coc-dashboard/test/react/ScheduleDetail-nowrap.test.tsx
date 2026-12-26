@@ -22,7 +22,8 @@ vi.mock('../../src/react/utils/config', () => ({
     isRalphEnabled: () => false,
 }));
 
-vi.mock('../../src/react/utils/format', () => ({
+vi.mock('../../src/react/utils/format', async (importOriginal) => ({
+    ...await importOriginal<object>(),
     formatRelativeTime: (d: string) => `rel:${d}`,
 }));
 
