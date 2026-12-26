@@ -10,6 +10,7 @@
 //! its queue (`ralph-enqueue`), and brings a result that came before its owner
 //! was known (`ralph-admitted`); see coc's `server/ralph/front-ralph.ts`.
 
+use coc_base::js_text::js_trim_start;
 use coc_api::v1::ralph_start::Kind;
 use coc_api::v1::{
     RalphCapabilities, RalphExecution, RalphInterviewStart, RalphLaunch,
@@ -1125,14 +1126,6 @@ fn goal_section(reply: &str) -> Option<&str> {
         })
     });
     from.map(js_trim)
-}
-
-fn js_trim_start(text: &str) -> &str {
-    let end = js_trim(text);
-    match end.is_empty() {
-        true => end,
-        false => &text[text.find(end).unwrap_or_default()..],
-    }
 }
 
 #[cfg(test)]

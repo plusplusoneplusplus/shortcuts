@@ -8,7 +8,7 @@ use std::sync::{Mutex, PoisonError};
 
 use super::{items, text};
 use crate::canvas::js::{utf16_len, utf16_prefix};
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 use crate::ralph::json::Js;
 use crate::ralph::text::js_trim_end;
 use crate::storage_snapshot::layout::repo_data_path;
@@ -33,7 +33,7 @@ fn hex(value: &str) -> String {
 
 /// A selection with every run of whitespace as one space.
 fn collapse(selection: &str) -> String {
-    selection.split(is_js_whitespace).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+    selection.split(is_js_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// The chip label: the start of the selection.

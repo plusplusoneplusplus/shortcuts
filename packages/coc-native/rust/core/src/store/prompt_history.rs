@@ -7,6 +7,8 @@
 
 use std::collections::HashSet;
 
+use coc_base::js_text::utf16_len;
+
 use super::sql::{positional, text, text_column};
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
 use crate::transcripts::json::write_js_string;
@@ -246,10 +248,6 @@ pub fn like_prefix_pattern(prefix: &str) -> String {
     }
     pattern.push('%');
     pattern
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// The single best inline completion for a typed prefix: the suffix to

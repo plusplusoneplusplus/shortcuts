@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 
 use crate::connector::commands::{HelpSegment, HelpStyle};
-use crate::connector::js::{is_js_whitespace, trim};
+use crate::connector::js::{is_js_space, trim};
 
 pub type Segment = HelpSegment;
 
@@ -94,7 +94,7 @@ pub fn relative_age(at: f64, now: f64) -> String {
 /// One line of at most [`TITLE_MAX`] characters.
 fn short_title(text: &str) -> String {
     let mut title = String::new();
-    for word in trim(text).split(is_js_whitespace).filter(|word| !word.is_empty()) {
+    for word in trim(text).split(is_js_space).filter(|word| !word.is_empty()) {
         if !title.is_empty() {
             title.push(' ');
         }
@@ -104,7 +104,7 @@ fn short_title(text: &str) -> String {
         return title;
     }
     let cut: String = title.chars().take(TITLE_MAX - 1).collect();
-    format!("{}…", cut.trim_end_matches(is_js_whitespace))
+    format!("{}…", cut.trim_end_matches(is_js_space))
 }
 
 fn status_emoji(status: Option<&str>) -> &'static str {

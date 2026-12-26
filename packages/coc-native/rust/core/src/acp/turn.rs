@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
-use crate::forge_utils::is_js_whitespace;
+use crate::forge_utils::is_js_space;
 use crate::transcripts::json::Json;
 
 /// Progress lines are cut to their last this many UTF-16 units.
@@ -204,7 +204,7 @@ fn content_text(content: Option<&Json>) -> Option<String> {
 /// The last line of `text` without trailing whitespace, at most
 /// [`PROGRESS_MAX_CHARS`] UTF-16 units from its end.
 fn last_line(text: &str) -> String {
-    let trimmed = text.trim_end_matches(is_js_whitespace);
+    let trimmed = text.trim_end_matches(is_js_space);
     let line = trimmed.rsplit('\n').next().unwrap_or("");
     let units: Vec<u16> = line.encode_utf16().collect();
     if units.len() > PROGRESS_MAX_CHARS {

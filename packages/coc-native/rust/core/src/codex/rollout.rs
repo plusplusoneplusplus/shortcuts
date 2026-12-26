@@ -19,6 +19,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+use coc_base::js_text::js_trim;
 use serde_json::Value;
 
 /// Bounded window for the tail and head reads: `token_count` fires every
@@ -189,11 +190,6 @@ fn scan_window<T>(path: &Path, from: Window, parse: impl Fn(&str) -> Option<T>) 
         };
     }
     text.split('\n').rev().map(js_trim).filter(|line| !line.is_empty()).find_map(parse)
-}
-
-/// `String.prototype.trim`: JavaScript's whitespace and line terminators.
-fn js_trim(text: &str) -> &str {
-    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
 /// The newest `token_count` usage within the last 64 KB of the rollout.

@@ -10,18 +10,9 @@
 
 use std::collections::HashMap;
 
-use crate::transcripts::json::Json;
+use crate::transcripts::json::truthy;
 
-/// JavaScript truthiness of an optional value (absent is `undefined`).
-fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(Json::Arr(_) | Json::Obj(_)) => true,
-    }
-}
+use crate::transcripts::json::Json;
 
 /// `a ?? b`.
 fn nullish_or<'a>(a: Option<&'a Json>, b: Option<&'a Json>) -> Option<&'a Json> {

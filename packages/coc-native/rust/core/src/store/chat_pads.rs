@@ -10,6 +10,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 
+use coc_base::js_text::utf16_len;
+
 use super::documents::Documents;
 use super::task_group_domain::now_iso;
 use crate::dreams::now_millis;
@@ -48,10 +50,6 @@ fn normalize_key(key: &str) -> String {
     let dropped =
         |c: char| matches!(c, '_' | '-') || js_trim(c.encode_utf8(&mut [0; 4])).is_empty();
     key.to_lowercase().chars().filter(|c| !dropped(*c)).collect()
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 fn checked_key(raw: &Js) -> Result<String> {

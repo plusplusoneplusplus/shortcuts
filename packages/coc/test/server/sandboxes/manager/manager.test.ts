@@ -12,9 +12,8 @@ import { once } from 'events';
 import { createServer } from 'net';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
-import { SandboxError, SandboxManager, readMachineLoad, type SandboxEngine, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
-import { ENGINES } from './engines';
-import { savedPathOverlaps, saveSandboxLocalFiles } from '../../../../src/server/sandboxes/sandbox-local-files';
+import { SandboxError, readMachineLoad, type SandboxGitRunner, type SandboxManager } from '../../../../src/server/sandboxes/sandbox-manager';
+import { openManager } from './open-manager';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
 const URL_LIB = 'https://git.example.test/acme/lib.git';
@@ -38,7 +37,7 @@ function makeRemote(root: string, name = 'app'): string {
     return bare;
 }
 
-describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
+describe('SandboxManager', () => {
     let tmp: string;
     let records: Map<string, SandboxInfo>;
     let busy: boolean;
@@ -51,7 +50,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
     let failPrepare: boolean;
     let failRemove: boolean;
     let now: string;
-    let manager: SandboxEngine;
+    let manager: SandboxManager;
 
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-manager-')));
@@ -460,27 +459,9 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         expect(fs.existsSync(clean.rootPath)).toBe(false);
     });
 
-    it.runIf(engine === 'node')('keeps the sandbox when a worktree resolves outside its root', async () => {
-        const sandbox = await ready();
-        const outside = path.join(tmp, 'outside-worktree');
-        fs.mkdirSync(outside);
-        fs.writeFileSync(path.join(outside, 'secret'), 'must not be scanned as sandbox data');
-        const worktrees = vi.spyOn(manager, 'worktrees').mockResolvedValue([{ dir: outside }]);
-        await expect(manager.release(sandbox.id, { park: true })).rejects.toThrow('could not be saved');
-        expect(manager.get(sandbox.id)?.status).toBe('ready');
-        expect(fs.existsSync(sandbox.rootPath)).toBe(true);
-        expect(fs.existsSync(path.join(tmp, 'data', 'sandbox-local-files', sandbox.id))).toBe(false);
-        expect(fs.readFileSync(path.join(outside, 'secret'), 'utf8')).toBe('must not be scanned as sandbox data');
-        worktrees.mockRestore();
-    });
-
     it('releases a ready sandbox whose folder was deleted', async () => {
         const sandbox = await ready();
         fs.rmSync(sandbox.rootPath, { recursive: true, force: true });
-        const gitRunner: SandboxGitRunner = async () => { throw new Error('Git should not run'); };
-        for (const verify of [false, true]) {
-            await expect(saveSandboxLocalFiles(path.join(tmp, 'data'), sandbox, [], gitRunner, verify)).resolves.toBe(0);
-        }
         await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'removed' });
     });
 
@@ -488,30 +469,14 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         const sandbox = await ready();
         const root = path.join(tmp, 'not-a-directory');
         fs.writeFileSync(root, 'file');
-        const gitRunner: SandboxGitRunner = async () => '';
-        await expect(saveSandboxLocalFiles(path.join(tmp, 'data'), { ...sandbox, rootPath: root }, [], gitRunner)).rejects.toThrow();
+        records.set(sandbox.id, { ...sandbox, rootPath: root });
+        await expect(manager.release(sandbox.id, { park: true })).rejects.toThrow();
         fs.unlinkSync(root);
         fs.symlinkSync(path.join(tmp, 'missing-target'), root, process.platform === 'win32' ? 'junction' : 'dir');
-        await expect(saveSandboxLocalFiles(path.join(tmp, 'data'), { ...sandbox, rootPath: root }, [], gitRunner)).rejects.toThrow();
+        await expect(manager.release(sandbox.id, { park: true })).rejects.toThrow();
     });
 
-    it.runIf(engine === 'node')('skips a missing worktree without skipping existing checkout files', async () => {
-        const sandbox = await ready();
-        const repo = sandbox.repos[0].path;
-        fs.writeFileSync(path.join(repo, '.gitignore'), '.env\n');
-        fs.writeFileSync(path.join(repo, '.env'), 'saved');
-        const original = manager.worktrees.bind(manager);
-        const worktrees = vi.spyOn(manager, 'worktrees').mockImplementation(async (record, item) => [
-            ...await original(record, item),
-            { dir: path.join(sandbox.rootPath, 'deleted-worktree') },
-        ]);
-        await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'parked' });
-        worktrees.mockRestore();
-        await manager.restore(sandbox.id);
-        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('saved');
-    });
-
-    it('keeps the sandbox copy when configured ignored files are copied before or after restore', async () => {
+    it('keeps the sandbox copy when ignored files are copied in from the project folder', async () => {
         const source = path.join(tmp, 'app-work');
         fs.writeFileSync(path.join(source, '.gitignore'), '.env\n');
         git(source, 'add', '.gitignore');
@@ -530,20 +495,10 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         failPrepare = true;
         await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
         fs.unlinkSync(env);
-        if (manager instanceof SandboxManager) {await manager['copyIgnored'](copy, sandbox.repos[0].path, sandbox);}
-        expect(fs.existsSync(env)).toBe(false);
         failPrepare = false;
         const restored = await manager.restore(sandbox.id);
         expect(restored.error).toBeUndefined();
-        if (manager instanceof SandboxManager) {await manager['copyIgnored'](copy, sandbox.repos[0].path, sandbox);}
         expect(fs.readFileSync(env, 'utf8')).toBe('sandbox');
-    });
-
-    it('matches Windows copy paths against WSL manifest paths', () => {
-        expect(savedPathOverlaps('app\\.env', 'app/.env', '\\')).toBe(true);
-        expect(savedPathOverlaps('app\\config', 'app/config/.env', '\\')).toBe(true);
-        expect(savedPathOverlaps('app\\config\\.env', 'app/config', '\\')).toBe(true);
-        expect(savedPathOverlaps('app\\config2', 'app/config/.env', '\\')).toBe(false);
     });
 
     it('keeps a sandbox when an ignored database exceeds the size limit', async () => {
@@ -751,29 +706,6 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         expect(fs.existsSync(backup)).toBe(false);
     });
 
-    it.runIf(engine === 'node').each(['EBUSY', 'EPERM', 'EXDEV', 'EIO'])('keeps checkouts and registrations intact when the root move fails with %s', async code => {
-        const sandbox = await ready();
-        const repo = sandbox.repos[0];
-        const clone = clonePath(manager.sandboxesDir, repo.url);
-        const worktrees = git(clone, 'worktree', 'list', '--porcelain');
-        fs.writeFileSync(path.join(repo.path, 'retained.txt'), 'unsaved work');
-        const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValue(Object.assign(new Error(`${code}: root move failed`), { code }));
-
-        await expect(manager.release(sandbox.id, { force: true })).rejects.toMatchObject({
-            status: 409, message: expect.stringContaining(code),
-        });
-        expect(manager.get(sandbox.id)).toEqual(sandbox);
-        expect(removedHook).toEqual([]);
-        expect(fs.readFileSync(path.join(repo.path, 'retained.txt'), 'utf8')).toBe('unsaved work');
-        expect(git(clone, 'worktree', 'list', '--porcelain')).toBe(worktrees);
-        expect(git(repo.path, 'branch', '--show-current').trim()).toBe(sandbox.branch);
-
-        rename.mockRestore();
-        await expect(manager.release(sandbox.id, { park: 'always' })).resolves.toMatchObject({ status: 'parked' });
-        await manager.restore(sandbox.id);
-        expect(fs.readFileSync(path.join(repo.path, 'retained.txt'), 'utf8')).toBe('unsaved work');
-    });
-
     it.runIf(process.platform === 'win32')('refuses a real process cwd lock without deleting any checkout contents', async () => {
         const sandbox = await ready();
         const child = spawn(process.execPath, ['-e', 'process.stdout.write("ready"); setInterval(() => {}, 1000)'], {
@@ -873,22 +805,6 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         expect(git(clonePath(manager.sandboxesDir, URL_APP), 'rev-parse', sandbox.branch).trim()).not.toBe('');
         failRemove = false;
         await expect(manager.restore(sandbox.id)).resolves.toMatchObject({ status: 'ready' });
-        expect(manager.get(sandbox.id)?.error).toBeUndefined();
-    });
-
-    it.runIf(engine === 'node')('reports background trash deletion errors without restoring a ready lifecycle state', async () => {
-        const sandbox = await ready();
-        const rm = vi.spyOn(fs.promises, 'rm').mockRejectedValue(Object.assign(new Error('EBUSY: trash locked'), { code: 'EBUSY' }));
-        await manager.release(sandbox.id, { park: 'always' });
-        await manager.settleDeletes();
-        expect(manager.get(sandbox.id)).toMatchObject({ status: 'parked', error: expect.stringContaining('EBUSY: trash locked') });
-        expect(rm).toHaveBeenCalledWith(expect.stringContaining('.trash'), expect.objectContaining({ maxRetries: 3 }));
-        rm.mockRestore();
-        const unrelated = path.join(manager.sandboxesDir, '.trash', 'unrelated');
-        fs.mkdirSync(unrelated);
-        await manager.recover();
-        await manager.settleDeletes();
-        expect(fs.readdirSync(path.join(manager.sandboxesDir, '.trash'))).toEqual(['unrelated']);
         expect(manager.get(sandbox.id)?.error).toBeUndefined();
     });
 
@@ -1028,7 +944,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
     });
 });
 
-describe.each(ENGINES)('SandboxManager status and sign-ins (%s)', (engine, openManager) => {
+describe('SandboxManager status and sign-ins', () => {
     let tmp: string;
 
     beforeEach(() => {
@@ -1065,8 +981,8 @@ describe.each(ENGINES)('SandboxManager status and sign-ins (%s)', (engine, openM
             expect(call.env).toEqual({
                 GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.https://git.example.test/.extraheader', GIT_CONFIG_VALUE_0: 'Authorization: Bearer t0k',
                 GIT_CONFIG_KEY_1: 'credential.https://git.example.test.helper', GIT_CONFIG_VALUE_1: '', GIT_ASKPASS: '',
-                // The Rust engine reads git's lock messages on fetch, so it asks for English.
-                ...(engine === 'rust' && call.args[0] === 'fetch' ? { LC_ALL: 'C' } : {}),
+                // The engine reads git's lock messages on fetch, so it asks for English.
+                ...(call.args[0] === 'fetch' ? { LC_ALL: 'C' } : {}),
             });
         }
         expect(envs.filter(call => call.args[0] === 'worktree').every(call => !call.env)).toBe(true);
@@ -1119,7 +1035,7 @@ describe.each(ENGINES)('SandboxManager status and sign-ins (%s)', (engine, openM
     });
 });
 
-describe.each(ENGINES)('SandboxManager host load (%s)', (_engine, openManager) => {
+describe('SandboxManager host load', () => {
     let tmp: string;
 
     beforeEach(() => {

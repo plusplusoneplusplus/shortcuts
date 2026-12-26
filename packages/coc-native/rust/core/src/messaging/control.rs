@@ -1,6 +1,6 @@
 //! Which bridge controls a conversation (`metadata.botControl`).
 
-use crate::connector::js::is_js_whitespace;
+use crate::connector::js::is_js_space;
 
 /// A bridge's fixed identity. Account, sender and routing data never go into
 /// the saved metadata.
@@ -74,9 +74,7 @@ pub fn validate(claim: &Claim) -> Result<Controller, &'static str> {
 }
 
 fn is_thread_url(text: &str, controller: Controller) -> bool {
-    if text.encode_utf16().count() > 2048
-        || text.contains(|c: char| c == '\\' || is_js_whitespace(c))
-    {
+    if text.encode_utf16().count() > 2048 || text.contains(|c: char| c == '\\' || is_js_space(c)) {
         return false;
     }
     url::Url::parse(text).is_ok_and(|url| {

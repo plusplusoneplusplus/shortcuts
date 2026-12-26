@@ -7,22 +7,8 @@
 //! (`\x0B` for JavaScript whitespace, `\x01` otherwise), so a byte regex with
 //! `(?-u)` over the view answers as the JavaScript regex did over the text.
 
+pub use coc_base::js_text::{is_js_space, js_trim as trim, js_trim_end as trim_end};
 use regex::bytes::Regex;
-
-/// JavaScript's `\s` (and `String.prototype.trim`) whitespace.
-pub fn is_js_space(ch: char) -> bool {
-    matches!(
-        ch,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
 
 /// One ASCII byte per character of `text` (see the module docs), so byte
 /// offsets in the view are character offsets in `text`.
@@ -67,16 +53,6 @@ pub fn captures<'a>(regex: &Regex, text: &'a str) -> Option<Vec<Option<&'a str>>
             .map(|group| found.get(group).map(|m| &text[offsets[m.start()]..offsets[m.end()]]))
             .collect(),
     )
-}
-
-/// `text.trim()`.
-pub fn trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
-}
-
-/// `text.replace(/\s+$/, '')`.
-pub fn trim_end(text: &str) -> &str {
-    text.trim_end_matches(is_js_space)
 }
 
 /// `text.slice(0, count)` in UTF-16 code units.

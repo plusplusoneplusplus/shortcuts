@@ -17,6 +17,9 @@ pub mod state;
 pub mod store;
 pub mod tar;
 
+pub(crate) use crate::transcripts::json::truthy;
+pub(crate) use coc_base::js_text::{is_js_space, js_trim};
+
 pub use crate::transcripts::json::Json;
 
 /// Why a plugin call failed: the caller's input, or something that is not there.
@@ -94,41 +97,10 @@ pub fn result_json(result: Result<Json, PluginError>) -> String {
 // JavaScript value helpers
 // ---------------------------------------------------------------------------
 
-/// JavaScript's `\s`, which `String.prototype.trim` strips.
-pub(crate) fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{A0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200A}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202F}'
-                | '\u{205F}'
-                | '\u{3000}'
-                | '\u{FEFF}'
-    )
-}
-
-/// `String.prototype.trim`.
-pub(crate) fn js_trim(text: &str) -> &str {
-    text.trim_matches(is_js_space)
-}
-
 /// The TypeScript's `str(value)`: a string that is not blank, trimmed.
 pub(crate) fn str_of(value: Option<&Json>) -> Option<String> {
     let text = js_trim(value?.as_str()?);
     (!text.is_empty()).then(|| text.to_owned())
-}
-
-/// JavaScript truthiness of a JSON value (`undefined` is `None`).
-pub(crate) fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(Json::Arr(_) | Json::Obj(_)) => true,
-    }
 }
 
 /// `value ?? undefined` for a property read: `None` for missing or `null`.

@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regress::Regex;
 use serde_json::Value;
 
-use crate::forge_utils::{is_js_whitespace, js_trim};
+use crate::forge_utils::{is_js_space, js_trim};
 
 fn re(pattern: &str, flags: &str) -> Regex {
     Regex::with_flags(pattern, flags).expect("valid forge connectors regex")
@@ -174,7 +174,7 @@ fn parse_text_rows(output: &str) -> Vec<PortRow> {
         let rest = js_trim(&line[leading.end()..]);
         let protocol = match KNOWN_PROTOCOL.find(rest) {
             Some(hit) => rest[hit.range()].to_string(),
-            None => rest.split(is_js_whitespace).next().unwrap_or("").to_string(),
+            None => rest.split(is_js_space).next().unwrap_or("").to_string(),
         }
         .to_lowercase();
 
@@ -185,7 +185,7 @@ fn parse_text_rows(output: &str) -> Vec<PortRow> {
                 let tail = String::from_utf16_lossy(&units[start..]);
                 let candidate = js_trim(&tail);
                 if candidate.starts_with("https://") {
-                    port_uri = candidate.split(is_js_whitespace).next().map(str::to_string);
+                    port_uri = candidate.split(is_js_space).next().map(str::to_string);
                 }
             }
         }
@@ -212,7 +212,7 @@ pub fn parse_http_port_info(
         .iter()
         .filter(|row| {
             row.protocol
-                .split(|c: char| c == ',' || is_js_whitespace(c))
+                .split(|c: char| c == ',' || is_js_space(c))
                 .any(|p| p.to_lowercase() == "http")
         })
         .collect();

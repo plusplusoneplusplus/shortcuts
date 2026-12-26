@@ -25,6 +25,8 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use coc_base::js_text::utf16_len;
+
 use super::json::Js;
 use super::progress::{format_human_input_section, format_progress_section, HumanInput};
 use super::text::js_trim;
@@ -272,10 +274,6 @@ fn enforce_size_cap(path: &str) -> Result<()> {
 fn utf16_prefix(text: &str, units: usize) -> String {
     let cut: Vec<u16> = text.encode_utf16().take(units).collect();
     String::from_utf16_lossy(&cut)
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// The first line of `text` (split on `\r?\n`), cut to 240 UTF-16 units.

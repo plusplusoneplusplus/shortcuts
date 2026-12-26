@@ -1,13 +1,10 @@
 /**
  * Reads a sandbox pull request's state by URL with this server's own GitHub /
- * Azure DevOps sign-ins, for `SandboxService.refreshPullRequestStates`.
+ * Azure DevOps sign-ins, for a project's thread list.
  */
 
 import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { createBranchMergedFetcher, createPrStatusFetcher, parsePullRequestUrl, type BranchMergedFetcher, type PrStatusFetcher } from '../triggers/pr-status-fetcher';
-
-/** How often open sandbox PRs are re-read. */
-export const SANDBOX_PR_STATE_POLL_MS = 60_000;
 
 export function createSandboxPullRequestStateReader(
     options: { dataDir: string; fetchStatus?: PrStatusFetcher },

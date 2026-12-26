@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::binding::{Api, Binding};
 use super::error::{Code, DirectError};
 use super::{field, safe_count, truthy};
-use crate::forge_utils::is_js_whitespace;
+use crate::forge_utils::is_js_space;
 
 /// What a request asked for beyond its messages; the catalog must agree.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -455,7 +455,7 @@ pub fn parse_completion(data: &Value, api: Api, binding: &Binding) -> Result<Par
             }
         }
     }
-    if text.chars().all(is_js_whitespace) {
+    if text.chars().all(is_js_space) {
         return Err(DirectError::invalid("Copilot returned empty completion text."));
     }
     let total_nano_aiu = count(field(data.get("copilot_usage"), "total_nano_aiu"))?;
