@@ -304,7 +304,13 @@ impl Distro {
 
     /// Whether the process the CLI left behind still runs.
     fn left_runs(&self, name: &str) -> bool {
-        let pid = self.read(&format!("{name}.left"));
+        self.runs(&format!("{name}.left"))
+    }
+
+    /// Whether the process whose id is in the file still runs. One that ended
+    /// stays a zombie where nothing waits for it, as in a container.
+    fn runs(&self, file: &str) -> bool {
+        let pid = self.read(file);
         let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
         stat.is_ok_and(|stat| !stat.contains(") Z "))
     }
@@ -640,7 +646,5 @@ async fn a_sandbox_gets_its_folder_and_its_setup_there() {
     assert_eq!(good, Ok((true, format!("{}\na b|\n", app.display()))));
     assert_eq!(bad, Ok((false, "no such tool\n".to_owned())));
     assert_eq!(long, Ok((false, "begun\n\nStopped after 0.05 minutes".to_owned())));
-    let left = distro.read("app/left");
-    let gone = || !Path::new("/proc").join(left.trim()).join("environ").exists();
-    distro.until("what the setup started has ended", gone).await;
+    distro.until("what the setup started has ended", || !distro.runs("app/left")).await;
 }
