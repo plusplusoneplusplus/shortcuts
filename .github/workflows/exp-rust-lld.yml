@@ -1,0 +1,41 @@
+# Scratch trial (never merge): native-rust-checks' tests part on Windows,
+# with the default MSVC linker and with rust-lld, from the same cache.
+name: exp rust-lld
+on:
+  push:
+    branches: ['claude/exp-rust-lld-*']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        linker: [msvc, lld]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/connector
+          shared-key: native-rust-checks
+          save-if: false
+      - name: Rust crate suites
+        shell: bash
+        run: |
+          if [ "${{ matrix.linker }}" = lld ]; then
+            export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld.exe
+          fi
+          start=$(date +%s)
+          bash scripts/ci/native-rust-checks.sh tests
+          echo "TOTAL $(( $(date +%s) - start )) s"
