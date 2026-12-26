@@ -15,10 +15,10 @@ export interface RalphAwaitingInputNodeProps {
 }
 
 const OPTION_ROW_CLASS = 'flex w-full min-w-0 items-start gap-2 cursor-pointer rounded px-1.5 py-[3px] hover:bg-black/[0.03] dark:hover:bg-white/5';
-const OPTION_INPUT_CLASS = 'h-3 w-3 shrink-0 mt-1 accent-[#5b4bdb]';
-const OPTION_LABEL_CLASS = 'min-w-0 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#cccccc]';
-const OPTION_DESCRIPTION_CLASS = 'min-w-0 ml-2 text-[11px] leading-5 text-[#848484] ask-user-markdown ask-user-markdown--description';
-const TEXT_INPUT_CLASS = 'w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]';
+const OPTION_INPUT_CLASS = 'h-3 w-3 shrink-0 mt-1 accent-accent';
+const OPTION_LABEL_CLASS = 'min-w-0 text-[13px] leading-5 text-ink dark:text-ink-dark';
+const OPTION_DESCRIPTION_CLASS = 'min-w-0 ml-2 text-[11px] leading-5 text-ink-faint ask-user-markdown ask-user-markdown--description';
+const TEXT_INPUT_CLASS = 'w-full px-2 py-1 text-[13px] rounded border border-[#d4d4d4] dark:border-[#3e3e3e] bg-white dark:bg-page-dark text-ink dark:text-ink-dark focus:outline-none focus:ring-2 focus:ring-accent';
 
 /** Fixed choices for the option-less question types. */
 const BUILTIN_OPTIONS: Partial<Record<RalphInputQuestion['type'], Array<{ value: string; label: string }>>> = {
@@ -131,14 +131,14 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     return (
                         <div
                             key={index}
-                            className="rounded border border-[#d4d4d4]/70 bg-white/70 px-2 py-1.5 dark:border-[#3e3e3e] dark:bg-[#1e1e1e]/60"
+                            className="rounded border border-[#d4d4d4]/70 bg-white/70 px-2 py-1.5 dark:border-[#3e3e3e] dark:bg-page-dark/60"
                             data-testid="ralph-awaiting-input-question"
                         >
-                            <div className="flex items-start gap-1.5 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#e0e0e0]">
-                                <span className="shrink-0 text-[#848484]">{index + 1}.</span>
+                            <div className="flex items-start gap-1.5 text-[13px] leading-5 text-ink dark:text-[#e0e0e0]">
+                                <span className="shrink-0 text-ink-faint">{index + 1}.</span>
                                 <AskUserMarkdown markdown={question.question} className="markdown-body ask-user-markdown min-w-0 flex-1" />
                             </div>
-                            <p className="ml-4 text-[11px] text-[#848484]" data-testid="ralph-awaiting-input-recommendation">
+                            <p className="ml-4 text-[11px] text-ink-faint" data-testid="ralph-awaiting-input-recommendation">
                                 {tr('chat.recommendedRecommendation', { recommendation: Array.isArray(question.recommendation) ? question.recommendation.join(', ') : question.recommendation })}
                             </p>
                             {question.type === 'text' || options.length === 0 ? (
@@ -214,7 +214,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     type="button"
                     onClick={() => void handleSubmit()}
                     disabled={!canSubmit}
-                    className="rounded bg-[#5b4bdb] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#4a3bcc] disabled:opacity-50"
+                    className="rounded bg-accent px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-strong disabled:opacity-50"
                     data-testid="ralph-awaiting-input-submit"
                 >
                     {busy === 'submitting' ? tr('chat.submitting2') : tr('chat.submitAnswers')}
@@ -223,7 +223,7 @@ export function RalphAwaitingInputNode({ pendingInput, onSubmit, onStop }: Ralph
                     type="button"
                     onClick={() => setAnswers(request.questions.map(recommendedRalphAnswer))}
                     disabled={busy !== 'idle'}
-                    className="rounded border border-[#5b4bdb]/50 px-2 py-1 text-xs text-[#5b4bdb] hover:bg-[#5b4bdb]/10 disabled:opacity-50 dark:text-[#8577f5]"
+                    className="rounded border border-accent/50 px-2 py-1 text-xs text-accent hover:bg-accent/10 disabled:opacity-50 dark:text-accent-dark"
                     data-testid="ralph-awaiting-input-use-recommendation"
                 >
                     {tr('chat.useRecommendation')}

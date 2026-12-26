@@ -48,7 +48,7 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
+            <div className="flex items-center justify-center flex-1 gap-2 text-xs text-ink-faint">
                 <Spinner size="sm" />{' '}{tr('layout.loadingBranchRange')}
             </div>
         );
@@ -56,7 +56,7 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
 
     if (error || !range) {
         return (
-            <div className="flex items-center justify-center flex-1 text-xs text-[#d32f2f] dark:text-[#f48771]">
+            <div className="flex items-center justify-center flex-1 text-xs text-danger dark:text-danger-dark">
                 {error || tr('layout.noBranchRangeDataAvailable')}
             </div>
         );

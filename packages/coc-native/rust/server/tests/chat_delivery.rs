@@ -2,13 +2,12 @@
 //! chat and the queue get, and that a message arrives once whatever a restart
 //! cuts off.
 
-mod common;
-
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::common::{Answers, Front, NodeAnswer};
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::iso_from_ms;
@@ -24,7 +23,6 @@ use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::thread_results::ThreadResults;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const MINUTE: f64 = 60_000.0;

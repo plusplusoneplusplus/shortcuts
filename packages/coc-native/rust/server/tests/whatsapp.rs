@@ -1,14 +1,12 @@
 //! The WhatsApp connection with a made-up WhatsApp behind it: nothing here
 //! reaches the real one, and the sign-in is a file in a temporary folder.
 
-mod common;
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::phone::{connection, inbound, Phone};
-use common::Front;
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::Front;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 use whatsapp::{ConnectorObserver, ConnectorStatus as Status, WhatsAppError};

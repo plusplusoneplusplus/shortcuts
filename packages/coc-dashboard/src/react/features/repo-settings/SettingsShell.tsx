@@ -163,12 +163,12 @@ export function SectionCard({
     return (
         <section
             data-testid={testId}
-            className={`rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] ${className}`}
+            className={`rounded-lg border border-line dark:border-line-dark bg-white dark:bg-page-dark ${className}`}
         >
             {(label || right) && (
                 <div className="flex items-center justify-between px-4 pt-3 pb-2">
                     {label && (
-                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6e7781] dark:text-[#8b949e]">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6e7781] dark:text-gh-ink-dark-soft">
                             {label}
                         </span>
                     )}
@@ -182,14 +182,14 @@ export function SectionCard({
 
 export function SettingsNavCountBadge({ count }: { count: number }) {
     return (
-        <span className="ml-auto text-[10px] font-mono px-1.5 py-px rounded text-[#6e7781] dark:text-[#8b949e] bg-[#eaeef2] dark:bg-[#2d2d30]">
+        <span className="ml-auto text-[10px] font-mono px-1.5 py-px rounded text-[#6e7781] dark:text-gh-ink-dark-soft bg-[#eaeef2] dark:bg-[#2d2d30]">
             {count}
         </span>
     );
 }
 
 export function SettingsNavDotBadge({ label }: { label: string }) {
-    return <span className="ml-auto inline-block w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" aria-label={label} />;
+    return <span className="ml-auto inline-block w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark" aria-label={label} />;
 }
 
 export interface SettingsNavSidebarProps<SectionId extends SettingsSection = SettingsSection> {
@@ -231,23 +231,23 @@ export function SettingsNavSidebar<SectionId extends SettingsSection = SettingsS
 
     return (
         <nav
-            className="flex-shrink-0 flex flex-col border-b sm:border-b-0 sm:border-r border-[#e0e0e0] dark:border-[#2d2d30] bg-[var(--vscode-sideBar-background,#fafbfc)] dark:bg-[#1c1c1c] sm:w-[210px]"
+            className="flex-shrink-0 flex flex-col border-b sm:border-b-0 sm:border-r border-line dark:border-[#2d2d30] bg-[var(--vscode-sideBar-background,#fafbfc)] dark:bg-[#1c1c1c] sm:w-[210px]"
             data-testid="settings-sidebar"
         >
             {showFilter && (
                 <div className="px-3 pt-3 pb-2 sticky top-0 z-10 bg-inherit">
-                    <label className="tap-target flex items-center gap-1.5 h-7 rounded-md border border-[#d8dee4] dark:border-[#2d2d30] bg-white dark:bg-[#252526] px-2 focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5]">
-                        <SettingsSearchIcon className="h-3 w-3 text-[#6e7781] dark:text-[#8b949e]" />
+                    <label className="tap-target flex items-center gap-1.5 h-7 rounded-md border border-[#d8dee4] dark:border-[#2d2d30] bg-white dark:bg-panel-dark px-2 focus-within:border-accent dark:focus-within:border-accent-dark">
+                        <SettingsSearchIcon className="h-3 w-3 text-[#6e7781] dark:text-gh-ink-dark-soft" />
                         <input
                             type="search"
                             value={filterQuery}
                             onChange={event => setFilterQuery(event.target.value)}
                             placeholder={tr('repoSettings.filterSettings')}
-                            className="flex-1 min-w-0 bg-transparent text-[12px] text-[#1f2328] dark:text-[#e6edf3] placeholder:text-[#6e7781] dark:placeholder:text-[#8b949e] outline-none"
+                            className="flex-1 min-w-0 bg-transparent text-[12px] text-gh-ink dark:text-[#e6edf3] placeholder:text-[#6e7781] dark:placeholder:text-gh-ink-dark-soft outline-none"
                             data-testid="settings-filter-input"
                         />
                         <kbd
-                            className="hidden sm:inline-flex items-center justify-center h-[18px] px-1 rounded text-[10px] font-mono text-[#6e7781] dark:text-[#8b949e] bg-[#eaeef2] dark:bg-[#2d2d30] border border-[#d8dee4] dark:border-[#3c3c3c] select-none"
+                            className="hidden sm:inline-flex items-center justify-center h-[18px] px-1 rounded text-[10px] font-mono text-[#6e7781] dark:text-gh-ink-dark-soft bg-[#eaeef2] dark:bg-[#2d2d30] border border-[#d8dee4] dark:border-line-dark select-none"
                             aria-hidden
                         >
                             ⌘K
@@ -259,14 +259,14 @@ export function SettingsNavSidebar<SectionId extends SettingsSection = SettingsS
             <div className="sm:flex-1 sm:min-h-0 sm:overflow-y-auto">
                 <div className={`px-1.5 pb-3 flex flex-col gap-3 ${showFilter ? '' : 'pt-3'}`}>
                     {filteredGroups.length === 0 ? (
-                        <div className="px-2.5 py-3 text-[11px] text-[#6e7781] dark:text-[#8b949e]" data-testid="settings-filter-empty">
+                        <div className="px-2.5 py-3 text-[11px] text-[#6e7781] dark:text-gh-ink-dark-soft" data-testid="settings-filter-empty">
                             {tr('repoSettings.noSettingsMatchFilterQuery', { filterQuery: filterQuery.trim() })}
                         </div>
                     ) : (
                         filteredGroups.map(group => (
                             <div key={group.id} className="flex flex-col" data-testid={`nav-group-${group.id}`}>
                                 {group.label && (
-                                    <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6e7781] dark:text-[#8b949e]">
+                                    <div className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6e7781] dark:text-gh-ink-dark-soft">
                                         {group.label}
                                     </div>
                                 )}
@@ -279,14 +279,14 @@ export function SettingsNavSidebar<SectionId extends SettingsSection = SettingsS
                                             onClick={() => onSelect(item.id)}
                                             className={`group flex items-center gap-2 h-7 px-2.5 rounded-md text-[12.5px] text-left transition-colors whitespace-nowrap ${
                                                 isActive
-                                                    ? 'bg-white dark:bg-[#252526] text-[#1f2328] dark:text-[#e6edf3] border border-[#d8dee4] dark:border-[#3c3c3c] font-semibold shadow-[0_1px_0_rgba(31,35,40,0.04)]'
-                                                    : 'border border-transparent text-[#1f2328] dark:text-[#c9d1d9] hover:bg-[#eef1f4] dark:hover:bg-[#252526]'
+                                                    ? 'bg-white dark:bg-panel-dark text-gh-ink dark:text-[#e6edf3] border border-[#d8dee4] dark:border-line-dark font-semibold shadow-[0_1px_0_rgba(31,35,40,0.04)]'
+                                                    : 'border border-transparent text-gh-ink dark:text-[#c9d1d9] hover:bg-[#eef1f4] dark:hover:bg-panel-dark'
                                             }`}
                                             data-testid={`nav-item-${item.id}`}
                                             aria-current={isActive ? 'page' : undefined}
                                         >
                                             {icon && (
-                                                <span className={`flex-shrink-0 ${isActive ? 'text-[#1f2328] dark:text-[#e6edf3]' : 'text-[#6e7781] dark:text-[#8b949e]'}`}>
+                                                <span className={`flex-shrink-0 ${isActive ? 'text-gh-ink dark:text-[#e6edf3]' : 'text-[#6e7781] dark:text-gh-ink-dark-soft'}`}>
                                                     {icon}
                                                 </span>
                                             )}
@@ -317,10 +317,10 @@ export function SettingsSectionHeader({
     return (
         <header className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
             <div className="min-w-0">
-                <h2 className="text-[18px] font-semibold leading-tight text-[#1f2328] dark:text-[#e6edf3]" data-testid="settings-section-title">
+                <h2 className="text-[18px] font-semibold leading-tight text-gh-ink dark:text-[#e6edf3]" data-testid="settings-section-title">
                     {title}
                 </h2>
-                <p className="mt-0.5 text-[12.5px] text-[#6e7781] dark:text-[#8b949e]" data-testid="settings-section-description">
+                <p className="mt-0.5 text-[12.5px] text-[#6e7781] dark:text-gh-ink-dark-soft" data-testid="settings-section-description">
                     {description}
                 </p>
             </div>

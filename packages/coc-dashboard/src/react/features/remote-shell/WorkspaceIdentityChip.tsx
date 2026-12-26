@@ -111,8 +111,8 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 className={
                     'flex-shrink-0 inline-flex items-center justify-center w-6 h-6 rounded '
                     + (pinned
-                        ? 'text-[#5b4bdb] dark:text-[#79c0ff]'
-                        : 'text-[#848484] dark:text-[#777] disabled:opacity-30')
+                        ? 'text-accent dark:text-[#79c0ff]'
+                        : 'text-ink-faint dark:text-[#777] disabled:opacity-30')
                     + ' hover:bg-black/[0.06] dark:hover:bg-white/[0.10]'
                 }
             >
@@ -143,7 +143,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     setRowMenu({ repo: row.soleClone!, x: rect.left, y: rect.bottom });
                 }}
-                className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 mr-1 rounded text-[#848484] dark:text-[#777] hover:bg-black/[0.06] dark:hover:bg-white/[0.10]"
+                className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 mr-1 rounded text-ink-faint dark:text-[#777] hover:bg-black/[0.06] dark:hover:bg-white/[0.10]"
             >
                 <KebabGlyph />
             </button>
@@ -188,7 +188,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     setGroupMenu({ workspace: row.workspace, x: rect.left, y: rect.bottom });
                 }}
-                className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 mr-1 rounded text-[#848484] dark:text-[#777] hover:bg-black/[0.06] dark:hover:bg-white/[0.10]"
+                className="flex-shrink-0 inline-flex items-center justify-center w-6 h-6 mr-1 rounded text-ink-faint dark:text-[#777] hover:bg-black/[0.06] dark:hover:bg-white/[0.10]"
             >
                 <KebabGlyph />
             </button>
@@ -245,7 +245,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 <RemoteProviderBadge
                     normalizedUrl={activeGroup?.normalizedUrl}
                     testId="remote-provider-badge"
-                    className="hidden xl:inline-flex items-center text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#848484] dark:text-[#777]"
+                    className="hidden xl:inline-flex items-center text-[9.5px] font-bold uppercase tracking-[0.08em] text-ink-faint dark:text-[#777]"
                 />
             )}
             {!groupIdentity && repo ? <WorkspaceCloneLabel repo={repo} name={displayName} /> : <span className="truncate">{displayName}</span>}
@@ -272,14 +272,14 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     aria-label={tr('layout.openRemotePicker')}
                     title={tr('layout.switchRemote')}
                     onClick={toggle}
-                    className="relative inline-flex items-center h-[26px] px-1.5 rounded-md text-[#656d76] dark:text-[#999] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                    className="relative inline-flex items-center h-[26px] px-1.5 rounded-md text-gh-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                 >
                     <Chevron />
                 </button>
             ) : onSwitchBack ? (
                 // Inactive workspace under a virtual scope: identity body switches back to this workspace, chevron
                 // opens the picker.
-                <div className="relative inline-flex items-center rounded-md text-[12.5px] font-semibold text-[#1f2328] dark:text-[#cccccc] max-w-[360px]">
+                <div className="relative inline-flex items-center rounded-md text-[12.5px] font-semibold text-gh-ink dark:text-ink-dark max-w-[360px]">
                     <button
                         data-testid="remote-chip"
                         data-remote-key={activeGroupKey ?? ''}
@@ -315,7 +315,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     title={chipTitle}
                     aria-label={identityLabel}
                     onClick={toggle}
-                    className="group/identity relative inline-flex items-center min-w-0 gap-1.5 h-[26px] px-2 rounded-md text-[12.5px] font-semibold text-[#1f2328] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] max-w-[360px]"
+                    className="group/identity relative inline-flex items-center min-w-0 gap-1.5 h-[26px] px-2 rounded-md text-[12.5px] font-semibold text-gh-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06] max-w-[360px]"
                 >
                     {identityInner}
                     <Chevron />
@@ -331,14 +331,14 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                 query={query}
                 onQueryChange={setQuery}
                 footer={
-                    <div className="mt-1 pt-1 border-t border-[#eaeef2] dark:border-[#3c3c3c]">
-                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">{tr('layout.addRepository')}</div>
+                    <div className="mt-1 pt-1 border-t border-[#eaeef2] dark:border-line-dark">
+                        <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.07em] text-ink-faint dark:text-[#777]">{tr('layout.addRepository')}</div>
                         {footerActions.map(action => (
                             <button
                                 key={action.key}
                                 data-testid={action.testId}
                                 role="menuitem"
-                                className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-md text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10"
+                                className="w-full flex items-center gap-2 text-left px-2 py-1.5 rounded-md text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10"
                                 onClick={action.onClick}
                             >
                                 <FooterActionIcon icon={action.icon} />
@@ -355,7 +355,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                     <PickerEmpty>{tr('layout.noProjects')}</PickerEmpty>
                 )}
 
-                <div className="mt-1 border-t border-[#eaeef2] dark:border-[#3c3c3c]" />
+                <div className="mt-1 border-t border-[#eaeef2] dark:border-line-dark" />
 
                 <PickerSection label={query.trim() ? tr('layout.searchResults') : tr('layout.recentRemotes')} />
                 {remoteRows.length > 0 ? (
@@ -368,7 +368,7 @@ export function WorkspaceIdentityChip({ repo, repos, onSwitchBack, groupIdentity
                         data-testid="remote-show-all-btn"
                         role="menuitem"
                         onClick={() => setShowAll(v => !v)}
-                        className="mt-1 w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[12px] font-semibold text-[#656d76] dark:text-[#999] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                        className="mt-1 w-full flex items-center justify-between px-2 py-1.5 rounded-md text-[12px] font-semibold text-gh-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     >
                         <span>{showAll ? tr('layout.hideAll') : tr('layout.showAllShowAllCount', { showAllCount })}</span>
                         <Chevron />

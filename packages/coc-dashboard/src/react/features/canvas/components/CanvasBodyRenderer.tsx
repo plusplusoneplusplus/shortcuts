@@ -130,7 +130,7 @@ export function CanvasBodyRenderer({
     }, [onSelectionChange]);
 
     if (loading) {
-        return <div className="text-xs text-[#848484] py-6 text-center">{tr('canvas.loadingCanvas')}</div>;
+        return <div className="text-xs text-ink-faint py-6 text-center">{tr('canvas.loadingCanvas')}</div>;
     }
     if (loadError) {
         return <div className="text-xs text-red-500 py-6 text-center" data-testid="canvas-panel-error">{loadError}</div>;
@@ -227,7 +227,7 @@ export function CanvasBodyRenderer({
                         html={previewHtml}
                         tableWrapToggle
                     />
-                    : <span className="italic text-[#848484]">{tr('canvas.emptyCanvas')}</span>}
+                    : <span className="italic text-ink-faint">{tr('canvas.emptyCanvas')}</span>}
             </div>
         </MarkdownFileLinkScope>
     );

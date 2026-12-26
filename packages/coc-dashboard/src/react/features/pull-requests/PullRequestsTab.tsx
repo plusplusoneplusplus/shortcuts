@@ -584,7 +584,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     data-testid="review-testing-open"
                     className={cn(
                         'tap-target shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-800',
-                        selectedPrId === REVIEW_TESTING ? 'text-[#5b4bdb] dark:text-[#9d92f5]' : 'text-gray-600 dark:text-gray-300',
+                        selectedPrId === REVIEW_TESTING ? 'text-accent dark:text-[#9d92f5]' : 'text-gray-600 dark:text-gray-300',
                     )}
                 >
                     {tr('reviewTesting.title')}

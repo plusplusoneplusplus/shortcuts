@@ -22,7 +22,7 @@ export function CopySectionBtn({ sectionMarkdown }: CopySectionBtnProps) {
 
     return (
         <button
-            className="section-copy-btn text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] opacity-0 group-hover/section:opacity-100 transition-opacity text-[10px]"
+            className="section-copy-btn text-ink-faint hover:text-ink dark:hover:text-ink-dark opacity-0 group-hover/section:opacity-100 transition-opacity text-[10px]"
             title={tr('ui.copyToClipboard')}
             onClick={handleCopy}
             data-testid="section-copy-btn"

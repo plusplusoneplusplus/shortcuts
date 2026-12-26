@@ -4,7 +4,7 @@
 /* Accent: the CoC icon's blue-violet, #5b4bdb light / #8577f5 dark (same as
    the iOS app). Text that names only the light accent gets the dark one in
    dark mode; an explicit dark: variant still wins, since utilities come later. */
-.dark .text-\[\#5b4bdb\] { color: #8577f5; }
+.dark .text-accent { color: #8577f5; }
 
 @tailwind utilities;
 

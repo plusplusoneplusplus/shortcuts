@@ -40,8 +40,8 @@ const SECTIONS: Array<{ id: ProjectSettingsSection; label: string; icon: ReactNo
     { id: 'advanced', label: tr('projects.advanced'), icon: <path d="M10 2.5a3 3 0 0 0-3.3 4L2.5 10.7v2.8h2.8l4.2-4.2a3 3 0 0 0 4-3.3l-1.8 1.8-2-.5-.5-2z" /> },
 ];
 
-const FIELD = 'rounded-lg border border-[#d4d4d4] bg-[#fafafa] text-[13px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
-const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
+const FIELD = 'rounded-lg border border-[#d4d4d4] bg-[#fafafa] text-[13px] dark:border-line-dark dark:bg-page-dark';
+const MUTED = 'text-[12px] text-ink-soft dark:text-ink-dark-soft';
 
 export interface ProjectSettingsDialogProps {
     project: ShellProject | null;
@@ -79,19 +79,19 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
         <Dialog open onClose={onClose} title={tr('projects.projectSettings')} id="project-settings-dialog" borderless
             className="max-w-[880px] h-[min(640px,85vh)]"
             renderHeader={() => (
-                <div className="flex flex-none items-center justify-between border-b border-[#e5e5e5] px-5 py-3 dark:border-[#3c3c3c]">
-                    <h2 className="m-0 text-[15px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('projects.projectSettings')}</h2>
+                <div className="flex flex-none items-center justify-between border-b border-[#e5e5e5] px-5 py-3 dark:border-line-dark">
+                    <h2 className="m-0 text-[15px] font-semibold text-ink dark:text-[#e0e0e0]">{tr('projects.projectSettings')}</h2>
                     <button type="button" onClick={onClose} aria-label={tr('common.close')} data-testid="project-settings-close"
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none max-md:h-9 max-md:w-9 text-[#616161] hover:bg-black/5 dark:text-[#a0a0a0] dark:hover:bg-white/10">×</button>
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none max-md:h-9 max-md:w-9 text-ink-soft hover:bg-black/5 dark:text-ink-dark-soft dark:hover:bg-white/10">×</button>
                 </div>
             )}>
             <div className="flex h-full min-h-0 max-md:flex-col" data-testid="project-settings">
-                <nav className="flex w-[190px] flex-none flex-col gap-0.5 border-r border-[#e5e5e5] p-3 max-md:w-full max-md:flex-row max-md:overflow-x-auto max-md:border-b max-md:border-r-0 max-md:px-3 max-md:py-2 dark:border-[#3c3c3c]" aria-label={tr('projects.projectSettingsSections')}>
+                <nav className="flex w-[190px] flex-none flex-col gap-0.5 border-r border-[#e5e5e5] p-3 max-md:w-full max-md:flex-row max-md:overflow-x-auto max-md:border-b max-md:border-r-0 max-md:px-3 max-md:py-2 dark:border-line-dark" aria-label={tr('projects.projectSettingsSections')}>
                     {SECTIONS.map(item => (
                         <button key={item.id} type="button" onClick={() => setSection(item.id)} aria-current={section === item.id ? 'page' : undefined}
                             data-testid={`project-settings-nav-${item.id}`}
-                            className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-[#f0f0f0] max-md:min-h-9 max-md:flex-none max-md:whitespace-nowrap dark:hover:bg-[#2a2d2e]',
-                                section === item.id && 'bg-[#ececec] font-semibold dark:bg-[#2d2d2d]')}>
+                            className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-hover-soft max-md:min-h-9 max-md:flex-none max-md:whitespace-nowrap dark:hover:bg-hover-dark',
+                                section === item.id && 'bg-[#ececec] font-semibold dark:bg-raised-dark')}>
                             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{item.icon}</svg>
                             {item.label}
                         </button>
@@ -240,7 +240,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                 </div>
             </Row>
             {pickerOpen && (
-                <div className="mb-2 flex flex-col gap-3 rounded-lg border border-[#e5e5e5] p-3 dark:border-[#3c3c3c]" data-testid="project-settings-appearance">
+                <div className="mb-2 flex flex-col gap-3 rounded-lg border border-[#e5e5e5] p-3 dark:border-line-dark" data-testid="project-settings-appearance">
                     <AppearancePicker icon={icon} color={color}
                         onIcon={next => saveAppearance({ icon: next, color })}
                         onColor={next => saveAppearance({ icon, color: next })} />
@@ -253,7 +253,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                 <textarea ref={instructionsRef} value={instructions} onChange={e => setInstructions(e.target.value)} maxLength={PROJECT_INSTRUCTIONS_MAX_LENGTH} rows={6}
                     placeholder={tr('projects.forExampleOpenAPullRequest')}
                     data-testid="project-settings-instructions" aria-label={tr('projects.projectInstructions')}
-                    className={cn('mt-1 w-full resize-y px-3 py-2 leading-[1.45] outline-none focus:border-[#5b4bdb]', FIELD)} />
+                    className={cn('mt-1 w-full resize-y px-3 py-2 leading-[1.45] outline-none focus:border-accent', FIELD)} />
                 <div className="flex items-center justify-end gap-3">
                     {note('instructions')}
                     <span className="text-[11.5px] text-[#8a8a8a]" data-testid="project-settings-instructions-count">
@@ -261,10 +261,10 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     </span>
                     {instructionsDirty && (
                         <>
-                            <button type="button" onClick={() => setInstructions(details.instructions)} className="text-[12px] text-[#616161] dark:text-[#a0a0a0] hover:underline">{tr('projects.discard')}</button>
+                            <button type="button" onClick={() => setInstructions(details.instructions)} className="text-[12px] text-ink-soft dark:text-ink-dark-soft hover:underline">{tr('projects.discard')}</button>
                             <button type="button" onClick={() => save('instructions', { instructions: instructions.trim() ? instructions : '' }, ['instructions'])}
                                 data-testid="project-settings-instructions-save"
-                                className="rounded-md bg-[#5b4bdb] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#4a3bcc]">{tr('common.save')}</button>
+                                className="rounded-md bg-accent px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-accent-strong">{tr('common.save')}</button>
                         </>
                     )}
                 </div>
@@ -317,7 +317,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
             </Row>
             <Row label={tr('projects.archiveProject')} sub={tr('projects.hidesItUnderArchivedInThe')}>
                 <button type="button" onClick={onArchive} data-testid="project-settings-archive"
-                    className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">{tr('common.archive')}</button>
+                    className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-panel dark:border-line-dark dark:hover:bg-hover-dark">{tr('common.archive')}</button>
             </Row>
             <div className="pt-3 text-[13px] font-medium">{tr('projects.dangerZone')}</div>
             <Row label={tr('projects.deleteProject')} sub={tr('projects.removesTheProjectItsChatsThreads')}>
@@ -353,7 +353,7 @@ function OrchestratorSessionRows({ project }: { project: ShellProject }) {
                 testId="project-settings-orchestrator-restart-row">
                 {result?.action === 'restart' && <span role={result.error ? 'alert' : 'status'} className={cn('text-[11.5px]', result.error ? 'text-[#dc2626]' : 'text-[#8a8a8a]')}>{result.text}</span>}
                 <button type="button" onClick={() => void run('restart')} disabled={busy !== null || confirmReset} data-testid="project-settings-orchestrator-restart"
-                    className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] disabled:opacity-50 dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">
+                    className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-panel disabled:opacity-50 dark:border-line-dark dark:hover:bg-hover-dark">
                     {busy === 'restart' ? tr('projects.restarting') : tr('projects.restart')}
                 </button>
             </Row>
@@ -409,7 +409,7 @@ function ModelRow({ label, sub, role, value, note, onChange }: {
                     </div>
                     <button type="button" data-testid={`project-settings-model-${role}-clear`} title={tr('projects.useTheComposersLastUsedPick')}
                         onClick={async () => { if (await onChange(null)) { savedKey.current = 'null'; setEditing(false); } }}
-                        className="text-[12px] text-[#616161] hover:underline dark:text-[#a0a0a0]">{tr('common.clear')}</button>
+                        className="text-[12px] text-ink-soft hover:underline dark:text-ink-dark-soft">{tr('common.clear')}</button>
                 </>
             ) : (
                 <>
@@ -418,7 +418,7 @@ function ModelRow({ label, sub, role, value, note, onChange }: {
                         onClick={async () => {
                             if (await onChange(selection.resolved)) { savedKey.current = resolvedKey; setEditing(true); }
                         }}
-                        className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">{tr('projects.choose2')}</button>
+                        className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-panel dark:border-line-dark dark:hover:bg-hover-dark">{tr('projects.choose2')}</button>
                 </>
             )}
         </Row>
@@ -470,7 +470,7 @@ function AdvancedSection({ project, details, onClose, onImported }: {
         ...(project.rootPath ? [[tr('projects.projectFolder'), <code key="root" className="break-all text-[12px]">{project.rootPath}</code>] as [string, ReactNode]] : []),
         [tr('projects.orchestratorChat'), details.projectChatId
             ? <a key="orch" href={chatHash(project.selectionId, details.projectChatId)} onClick={onClose} data-testid="project-settings-orchestrator-link"
-                className="text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">{tr('common.open')}</a>
+                className="text-accent no-underline hover:underline dark:text-accent-dark">{tr('common.open')}</a>
             : <span key="none" className={MUTED}>{tr('projects.notStartedYet')}</span>],
     ];
     return (

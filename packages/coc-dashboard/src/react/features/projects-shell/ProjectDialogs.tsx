@@ -25,22 +25,22 @@ function RepoAndFolderPicker({ exclude, picked, onToggle, folder, onFolder }: Pi
     return (
         <div className="flex flex-col gap-3">
             <fieldset className="flex flex-col gap-1">
-                <legend className="mb-1 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('projects.reposAndFoldersOnThisMachine')}</legend>
-                <div className="max-h-48 overflow-y-auto rounded-md border border-[#e0e0e0] p-1 dark:border-[#3c3c3c]" data-testid="projects-repo-picker">
-                    {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noneRegisteredYetAddAFolder')}</div>}
+                <legend className="mb-1 text-[12px] font-semibold text-ink dark:text-ink-dark">{tr('projects.reposAndFoldersOnThisMachine')}</legend>
+                <div className="max-h-48 overflow-y-auto rounded-md border border-line p-1 dark:border-line-dark" data-testid="projects-repo-picker">
+                    {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.noneRegisteredYetAddAFolder')}</div>}
                     {repos.map((ws: any) => (
-                        <label key={ws.id} className="flex items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]">
+                        <label key={ws.id} className="flex items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-panel dark:hover:bg-hover-dark">
                             <input type="checkbox" checked={picked.has(ws.id)} onChange={() => onToggle(ws.id)} data-testid="projects-repo-option" />
                             <span className="font-medium">{ws.name}</span>
-                            <span className="truncate text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{ws.rootPath}</span>
+                            <span className="truncate text-[11.5px] text-ink-soft dark:text-ink-dark-soft">{ws.rootPath}</span>
                         </label>
                     ))}
                 </div>
             </fieldset>
-            <label className="flex flex-col gap-1 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+            <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink dark:text-ink-dark">
                 {tr('projects.addAFolderByPathOptional')}
                 <input value={folder} onChange={e => onFolder(e.target.value)} placeholder="/path/to/folder" data-testid="projects-folder-input"
-                    className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
+                    className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-line-dark dark:bg-page-dark" />
             </label>
         </div>
     );
@@ -133,26 +133,26 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
                 <label className="flex flex-col gap-1 text-[12px] font-semibold">
                     {tr('common.name')}
                     <input autoFocus value={name} onChange={e => setName(e.target.value)} data-testid="projects-name-input"
-                        className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
+                        className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-line-dark dark:bg-page-dark" />
                 </label>
                 <div className="flex flex-col gap-1">
                     <label htmlFor="projects-goal-input" className="text-[12px] font-semibold">{tr('projects.whatDoYouWantToWork')}</label>
                     <div onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
                         onDrop={e => { e.preventDefault(); setDragging(false); addFiles(e.dataTransfer.files); }}
                         data-testid="projects-goal-dropzone"
-                        className={`flex flex-col rounded-md border bg-white dark:bg-[#1e1e1e] ${dragging ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]'}`}>
+                        className={`flex flex-col rounded-md border bg-white dark:bg-page-dark ${dragging ? 'border-accent dark:border-accent-dark' : 'border-[#d4d4d4] dark:border-line-dark'}`}>
                         <textarea id="projects-goal-input" value={goal} onChange={e => setGoal(e.target.value)} rows={4} data-testid="projects-goal-input"
                             placeholder={tr('projects.describeTheGoalDropFilesHere')}
                             className="resize-y rounded-md border-0 bg-transparent px-2 py-1.5 text-[13px] outline-none" />
                         <div className="flex flex-wrap items-center gap-1.5 border-t border-[#ececec] px-2 py-1.5 dark:border-[#2b2b2b]">
                             {files.map(f => (
-                                <span key={f.name} className="inline-flex items-center gap-1 rounded bg-[#f3f3f3] px-1.5 py-0.5 text-[12px] dark:bg-[#2a2d2e]" data-testid="projects-goal-file">
+                                <span key={f.name} className="inline-flex items-center gap-1 rounded bg-panel px-1.5 py-0.5 text-[12px] dark:bg-hover-dark" data-testid="projects-goal-file">
                                     {f.name}
                                     <button type="button" aria-label={tr('projects.removeName', { name: f.name })} onClick={() => setFiles(prev => prev.filter(x => x !== f))}
-                                        className="border-0 bg-transparent p-0 text-[#616161] hover:text-[#1e1e1e] dark:text-[#a0a0a0]">×</button>
+                                        className="border-0 bg-transparent p-0 text-ink-soft hover:text-ink dark:text-ink-dark-soft">×</button>
                                 </span>
                             ))}
-                            <label className="cursor-pointer text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
+                            <label className="cursor-pointer text-[12px] text-accent hover:underline dark:text-accent-dark">
                                 {tr('projects.addFiles')}
                                 <input type="file" multiple className="hidden" data-testid="projects-goal-file-input" onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
                             </label>
@@ -166,7 +166,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
                 {showRepos
                     ? <RepoAndFolderPicker exclude={empty} picked={picker.picked} onToggle={picker.toggle} folder={picker.folder} onFolder={picker.setFolder} />
                     : <button type="button" onClick={() => setShowRepos(true)} data-testid="projects-show-repos"
-                        className="tap-target self-start border-0 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">{tr('projects.addReposOrFoldersOptional')}</button>}
+                        className="tap-target self-start border-0 bg-transparent p-0 text-[12.5px] text-accent hover:underline dark:text-accent-dark">{tr('projects.addReposOrFoldersOptional')}</button>}
                 {picker.error && <div role="alert" className="text-[12px] text-[#dc2626]">{picker.error}</div>}
             </div>
         </Dialog>
@@ -217,11 +217,11 @@ export function AttachDialog({ open, project, members, onClose, onAttached }: {
             <div className="flex flex-col gap-3 text-[13px]">
                 {single && (
                     <>
-                        <p className="m-0 text-[#616161] dark:text-[#a0a0a0]">{tr('projects.nameIsASingleRepoAttaching', { name: project.name })}</p>
+                        <p className="m-0 text-ink-soft dark:text-ink-dark-soft">{tr('projects.nameIsASingleRepoAttaching', { name: project.name })}</p>
                         <label className="flex flex-col gap-1 text-[12px] font-semibold">
                             {tr('projects.newProjectName')}
                             <input value={name} onChange={e => setName(e.target.value)} data-testid="projects-attach-name"
-                                className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-[#3c3c3c] dark:bg-[#1e1e1e]" />
+                                className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1.5 text-[13px] font-normal dark:border-line-dark dark:bg-page-dark" />
                         </label>
                     </>
                 )}

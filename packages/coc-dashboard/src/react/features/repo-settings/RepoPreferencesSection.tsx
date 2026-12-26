@@ -17,10 +17,10 @@ interface RepoPreferencesSectionProps {
     workspaceId: string;
 }
 
-const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
-const selectClass = 'flex-1 px-2 py-0.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] w-full';
-const sectionHeadClass = 'text-xs font-semibold text-[#616161] dark:text-[#999] uppercase tracking-wide mb-2';
-const dividerClass = 'border-t border-[#e0e0e0] dark:border-[#3c3c3c] my-3';
+const labelClass = 'text-xs w-28 shrink-0 text-ink-soft dark:text-ink-dark-faint';
+const selectClass = 'flex-1 px-2 py-0.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark w-full';
+const sectionHeadClass = 'text-xs font-semibold text-ink-soft dark:text-ink-dark-faint uppercase tracking-wide mb-2';
+const dividerClass = 'border-t border-line dark:border-line-dark my-3';
 
 const MODE_LABELS: Record<string, string> = {
     task: tr('repoSettings.task'),
@@ -170,7 +170,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
     if (!prefs.loaded || modelsLoading) {
         return (
             <div id="repo-preferences-section" data-testid="repo-preferences-section">
-                <div className="text-xs text-[#848484]" data-testid="repo-preferences-loading">{tr('common.loading')}</div>
+                <div className="text-xs text-ink-faint" data-testid="repo-preferences-loading">{tr('common.loading')}</div>
             </div>
         );
     }
@@ -195,12 +195,12 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                             ))}
                         </select>
                     </div>
-                    <p className="text-[11px] text-[#848484] ml-28 pl-2">
+                    <p className="text-[11px] text-ink-faint ml-28 pl-2">
                         {tr('repoSettings.fallbackModelWhenNoExplicitModel')}
                     </p>
                 </div>
                 <button
-                    className="text-xs text-[#5b4bdb] hover:underline text-left ml-28 pl-2"
+                    className="text-xs text-accent hover:underline text-left ml-28 pl-2"
                     onClick={() => setShowPerModeDefaults(prev => !prev)}
                     data-testid="toggle-per-mode-defaults"
                 >
@@ -224,7 +224,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                 </select>
                             </div>
                         ))}
-                        <p className="text-[11px] text-[#848484] ml-28 pl-2">
+                        <p className="text-[11px] text-ink-faint ml-28 pl-2">
                             {tr('repoSettings.precedenceExplicitSelectionPerModeDefault')}
                         </p>
                     </div>
@@ -296,7 +296,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
             {/* ── Skills ── */}
             <div className={sectionHeadClass} data-testid="section-skills">{tr('repoSettings.skills')}</div>
             {skillsLoading ? (
-                <div className="text-xs text-[#848484]">{tr('repoSettings.loadingSkills')}</div>
+                <div className="text-xs text-ink-faint">{tr('repoSettings.loadingSkills')}</div>
             ) : (
                 <div className="flex flex-col gap-3 mb-1">
                     <div className="flex flex-col md:flex-row items-start gap-1 md:gap-2">
@@ -333,7 +333,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                     <label className={`${labelClass} mt-0.5`}>{tr('repoSettings.linkedRepos')}</label>
                     <div className="flex-1 min-w-0">
                         {linkedRepoLoading ? (
-                            <div className="text-xs text-[#848484]">{tr('common.loading')}</div>
+                            <div className="text-xs text-ink-faint">{tr('common.loading')}</div>
                         ) : (
                             <div className="flex flex-wrap items-center gap-1.5" data-testid="linked-repos-chips">
                                 {linkedRepoIds.map(id => {
@@ -341,13 +341,13 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                     return (
                                         <span
                                             key={id}
-                                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border border-[#e0e0e0] dark:border-[#555] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]"
+                                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border border-line dark:border-line-dark-strong bg-white dark:bg-line-dark text-ink dark:text-ink-dark"
                                             data-testid={`linked-repo-${id}`}
                                         >
                                             {repoName}
                                             <button
                                                 type="button"
-                                                className="ml-0.5 text-[#848484] hover:text-red-500 transition-colors"
+                                                className="ml-0.5 text-ink-faint hover:text-red-500 transition-colors"
                                                 onClick={() => handleRemoveLinkedRepo(id)}
                                                 title={tr('repoSettings.removeRepoName', { repoName })}
                                                 data-testid={`remove-linked-repo-${id}`}
@@ -358,7 +358,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                     );
                                 })}
                                 {linkedRepoIds.length === 0 && !showAddRepo && (
-                                    <span className="text-xs text-[#848484]">{tr('common.none')}</span>
+                                    <span className="text-xs text-ink-faint">{tr('common.none')}</span>
                                 )}
                                 {showAddRepo ? (
                                     <LinkedRepoDropdown
@@ -370,7 +370,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                     linkableRepos.length > 0 && (
                                         <button
                                             type="button"
-                                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border border-[#e0e0e0] dark:border-[#555] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:border-[#5b4bdb] transition-colors"
+                                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border border-line dark:border-line-dark-strong bg-white dark:bg-line-dark text-ink dark:text-ink-dark hover:border-accent transition-colors"
                                             onClick={() => setShowAddRepo(true)}
                                             data-testid="add-linked-repo"
                                         >
@@ -385,7 +385,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
             </div>
 
             {/* Footer note */}
-            <div className="mt-4 text-[11px] text-[#848484]" data-testid="auto-save-note">
+            <div className="mt-4 text-[11px] text-ink-faint" data-testid="auto-save-note">
                 {tr('repoSettings.changesAreSavedAutomatically')}
             </div>
         </div>
@@ -458,7 +458,7 @@ function RalphMaxIterationsRow({ value, onChange }: {
                     {error}
                 </p>
             ) : (
-                <p className="text-[11px] text-[#848484] ml-28 pl-2">
+                <p className="text-[11px] text-ink-faint ml-28 pl-2">
                     {tr('repoSettings.howManyIterationsARalphLoop')}
                 </p>
             )}
@@ -491,7 +491,7 @@ function ModelRow({ label, mode, value, models, onChange, helperText }: {
                 </select>
             </div>
             {helperText && (
-                <p className="text-[11px] text-[#848484] ml-28 pl-2">{helperText}</p>
+                <p className="text-[11px] text-ink-faint ml-28 pl-2">{helperText}</p>
             )}
         </div>
     );
@@ -504,7 +504,7 @@ function LinkedRepoDropdown({ repos, onSelect, onCancel }: {
 }) {
     return (
         <select
-            className="px-2 py-1 text-xs rounded border border-[#5b4bdb] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none"
+            className="px-2 py-1 text-xs rounded border border-accent bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none"
             autoFocus
             defaultValue=""
             onChange={e => {

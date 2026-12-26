@@ -52,7 +52,7 @@ describe('ToolCallGroupView — whisper-row variant', () => {
         const { getByTestId } = renderInWhisper();
         const toggle = getByTestId('whisper-group-toggle');
         expect(toggle.textContent?.trim().startsWith('Show')).toBe(true);
-        expect(toggle.className).toContain('text-[#5b4bdb]');
+        expect(toggle.className).toContain('text-accent');
     });
 
     it('flips to "Hide" toggle when expanded', () => {

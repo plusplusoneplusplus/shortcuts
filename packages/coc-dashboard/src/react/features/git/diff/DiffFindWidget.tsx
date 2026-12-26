@@ -75,7 +75,7 @@ export function DiffFindWidget({
 
     return (
         <div
-            className="absolute top-2 right-2 z-20 flex items-center gap-1 rounded border border-[#e0e0e0] bg-white px-2 py-1 shadow-md dark:border-[#3c3c3c] dark:bg-[#252526]"
+            className="absolute top-2 right-2 z-20 flex items-center gap-1 rounded border border-line bg-white px-2 py-1 shadow-md dark:border-line-dark dark:bg-panel-dark"
             data-testid="diff-find-widget"
             role="search"
         >
@@ -88,10 +88,10 @@ export function DiffFindWidget({
                 placeholder={tr('git.findInDiff')}
                 aria-label={tr('git.findInDiff')}
                 className={
-                    'h-6 w-40 rounded border bg-transparent px-1.5 text-xs text-[#1e1e1e] outline-none focus:border-[#5b4bdb] dark:text-[#ccc] dark:focus:border-[#8577f5] ' +
+                    'h-6 w-40 rounded border bg-transparent px-1.5 text-xs text-ink outline-none focus:border-accent dark:text-ink-dark dark:focus:border-accent-dark ' +
                     (noResults
-                        ? 'border-[#d32f2f] dark:border-[#f48771]'
-                        : 'border-[#e0e0e0] dark:border-[#3c3c3c]')
+                        ? 'border-danger dark:border-danger-dark'
+                        : 'border-line dark:border-line-dark')
                 }
                 data-testid="diff-find-input"
             />
@@ -99,8 +99,8 @@ export function DiffFindWidget({
                 className={
                     'min-w-[3.5rem] select-none text-center text-[11px] tabular-nums ' +
                     (noResults
-                        ? 'text-[#d32f2f] dark:text-[#f48771]'
-                        : 'text-[#616161] dark:text-[#999]')
+                        ? 'text-danger dark:text-danger-dark'
+                        : 'text-ink-soft dark:text-ink-dark-faint')
                 }
                 data-testid="diff-find-count"
                 aria-live="polite"
@@ -116,8 +116,8 @@ export function DiffFindWidget({
                 className={
                     'inline-flex h-6 w-6 items-center justify-center rounded text-[11px] font-medium ' +
                     (caseSensitive
-                        ? 'border border-[#5b4bdb] bg-[#ddeeff] text-[#4a3bcc] dark:border-[#8577f5] dark:bg-[#2b2752] dark:text-[#79c0ff]'
-                        : 'border border-transparent text-[#616161] hover:bg-black/[0.06] dark:text-[#999] dark:hover:bg-white/[0.08]')
+                        ? 'border border-accent bg-[#ddeeff] text-accent-strong dark:border-accent-dark dark:bg-[#2b2752] dark:text-[#79c0ff]'
+                        : 'border border-transparent text-ink-soft hover:bg-black/[0.06] dark:text-ink-dark-faint dark:hover:bg-white/[0.08]')
                 }
                 data-testid="diff-find-case-toggle"
             >
@@ -129,7 +129,7 @@ export function DiffFindWidget({
                 title={tr('git.previousMatchShiftEnter')}
                 aria-label={tr('git.previousMatch')}
                 disabled={matchCount === 0}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-[#616161] hover:bg-black/[0.06] disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#999] dark:hover:bg-white/[0.08]"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-ink-soft hover:bg-black/[0.06] disabled:opacity-40 disabled:hover:bg-transparent dark:text-ink-dark-faint dark:hover:bg-white/[0.08]"
                 data-testid="diff-find-prev"
             >
                 ↑
@@ -140,7 +140,7 @@ export function DiffFindWidget({
                 title={tr('git.nextMatchEnter')}
                 aria-label={tr('git.nextMatch')}
                 disabled={matchCount === 0}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-[#616161] hover:bg-black/[0.06] disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#999] dark:hover:bg-white/[0.08]"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-ink-soft hover:bg-black/[0.06] disabled:opacity-40 disabled:hover:bg-transparent dark:text-ink-dark-faint dark:hover:bg-white/[0.08]"
                 data-testid="diff-find-next"
             >
                 ↓
@@ -150,7 +150,7 @@ export function DiffFindWidget({
                 onClick={onClose}
                 title={tr('git.closeEsc')}
                 aria-label={tr('git.closeFind')}
-                className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-[#616161] hover:bg-black/[0.06] dark:text-[#999] dark:hover:bg-white/[0.08]"
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-[13px] text-ink-soft hover:bg-black/[0.06] dark:text-ink-dark-faint dark:hover:bg-white/[0.08]"
                 data-testid="diff-find-close"
             >
                 ✕

@@ -26,7 +26,7 @@ export function ImagePreviews({ images, onRemove, showHint, className, ...props 
                 {images.map((dataUrl, index) => (
                     <div
                         key={index}
-                        className="group relative w-12 h-12 rounded overflow-hidden border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#2d2d2d]"
+                        className="group relative w-12 h-12 rounded overflow-hidden border border-line-strong dark:border-line-dark bg-[#f5f5f5] dark:bg-raised-dark"
                         data-testid="image-preview-item"
                     >
                         <img

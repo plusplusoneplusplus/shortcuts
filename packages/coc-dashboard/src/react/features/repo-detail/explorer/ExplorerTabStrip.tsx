@@ -153,7 +153,7 @@ export function ExplorerTabStrip({
                 role="tablist"
                 aria-label={tr('repoDetail.openEditors')}
                 aria-orientation="horizontal"
-                className="flex items-stretch overflow-x-auto overflow-y-hidden border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+                className="flex items-stretch overflow-x-auto overflow-y-hidden border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark"
                 data-testid="explorer-tab-list"
             >
                 {tabs.map((tab, index) => {
@@ -217,12 +217,12 @@ export function ExplorerTabStrip({
                                 // tabs squeeze to share the row and every label truncates to
                                 // nothing long before the strip ever overflows.
                                 'group relative flex items-center gap-1.5 flex-shrink-0 min-w-0 max-w-[180px] h-9 px-3',
-                                'cursor-pointer select-none border-r border-[#e0e0e0] dark:border-[#3c3c3c]',
+                                'cursor-pointer select-none border-r border-line dark:border-line-dark',
                                 'text-xs whitespace-nowrap',
-                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
+                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent dark:focus-visible:ring-accent-dark',
                                 isActive
-                                    ? 'bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#ffffff] border-b-2 border-b-[#5b4bdb] dark:border-b-[#8577f5]'
-                                    : 'bg-[#ececec] dark:bg-[#2d2d2d] text-[#616161] dark:text-[#969696] hover:bg-[#e4e4e4] dark:hover:bg-[#333333]',
+                                    ? 'bg-white dark:bg-page-dark text-ink dark:text-[#ffffff] border-b-2 border-b-accent dark:border-b-accent-dark'
+                                    : 'bg-[#ececec] dark:bg-raised-dark text-ink-soft dark:text-[#969696] hover:bg-[#e4e4e4] dark:hover:bg-[#333333]',
                                 draggingId === tab.id && 'opacity-50',
                             )}
                         >
@@ -274,7 +274,7 @@ export function ExplorerTabStrip({
                                 }}
                                 className={cn(
                                     'flex-shrink-0 w-4 leading-none bg-transparent border-none cursor-pointer p-0',
-                                    'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#ffffff]',
+                                    'text-ink-faint hover:text-ink dark:hover:text-[#ffffff]',
                                     isDirty && 'hidden group-hover:block group-focus-within:block',
                                 )}
                             >
@@ -292,7 +292,7 @@ export function ExplorerTabStrip({
                     aria-label={tr('repoDetail.tabActions')}
                     data-testid="explorer-tab-menu"
                     style={{ top: menu.y, left: menu.x }}
-                    className="fixed z-50 min-w-[160px] py-1 rounded shadow-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-xs text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="fixed z-50 min-w-[160px] py-1 rounded shadow-lg border border-line dark:border-line-dark bg-white dark:bg-panel-dark text-xs text-ink dark:text-ink-dark"
                 >
                     {[
                         { key: 'close', label: tr('common.close'), run: () => onClose(menu.tabId) },
@@ -309,7 +309,7 @@ export function ExplorerTabStrip({
                                 closeMenu();
                                 item.run();
                             }}
-                            className="block w-full text-left px-3 py-1 bg-transparent border-none cursor-pointer hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]"
+                            className="block w-full text-left px-3 py-1 bg-transparent border-none cursor-pointer hover:bg-hover dark:hover:bg-[#37373d]"
                         >
                             {item.label}
                         </button>

@@ -255,12 +255,12 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
                     className={cn(
                         'w-full min-h-[34px] max-h-28 overflow-y-auto resize-y rounded border',
                         'whitespace-pre-wrap',
-                        'bg-white dark:bg-[#1f1f1f] px-2 py-1.5 text-sm touch-text text-[#1e1e1e] dark:text-[#cccccc]',
+                        'bg-white dark:bg-[#1f1f1f] px-2 py-1.5 text-sm touch-text text-ink dark:text-ink-dark',
                         'focus:outline-none focus:ring-2',
                         'relative',
                         props.disabled && 'opacity-60 cursor-not-allowed',
                         props.className,
-                        phantom && 'caret-[#1e1e1e] dark:caret-[#cccccc]',
+                        phantom && 'caret-ink dark:caret-ink-dark',
                     )}
                     data-phantom={phantom ? '' : undefined}
                     id={props.id}

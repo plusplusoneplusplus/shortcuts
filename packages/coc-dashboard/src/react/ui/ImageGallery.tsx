@@ -27,7 +27,7 @@ export function ImageGallery({ images, className, loading, imagesCount }: ImageG
                 {Array.from({ length: count }, (_, i) => (
                     <div
                         key={i}
-                        className="w-16 h-16 rounded overflow-hidden border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#e0e0e0] dark:bg-[#3c3c3c] animate-pulse"
+                        className="w-16 h-16 rounded overflow-hidden border border-line-strong dark:border-line-dark bg-line dark:bg-line-dark animate-pulse"
                         data-testid="image-gallery-skeleton"
                     />
                 ))}
@@ -43,7 +43,7 @@ export function ImageGallery({ images, className, loading, imagesCount }: ImageG
                 {images.map((dataUrl, index) => (
                     <div
                         key={index}
-                        className="w-16 h-16 rounded overflow-hidden border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#2d2d2d] cursor-pointer"
+                        className="w-16 h-16 rounded overflow-hidden border border-line-strong dark:border-line-dark bg-[#f5f5f5] dark:bg-raised-dark cursor-pointer"
                         data-testid="image-gallery-item"
                         onClick={() => setLightboxIndex(index)}
                     >

@@ -64,19 +64,19 @@ export function UnifiedPanelCloseConfirm({
                 aria-label={label}
                 className={cn(
                     'w-full max-w-[280px] rounded border border-[#c8c8c8] bg-white p-3 shadow-lg',
-                    'dark:border-[#3c3c3c] dark:bg-[#252526]',
+                    'dark:border-line-dark dark:bg-panel-dark',
                 )}
                 data-testid="unified-panel-close-confirm"
             >
                 <p
-                    className="text-xs text-[#1f1f1f] dark:text-[#cccccc]"
+                    className="text-xs text-[#1f1f1f] dark:text-ink-dark"
                     data-testid="unified-panel-close-confirm-message"
                 >
                     {message}
                 </p>
                 {error !== null && (
                     <p
-                        className="mt-2 text-xs text-[#a1260d] dark:text-[#f48771]"
+                        className="mt-2 text-xs text-[#a1260d] dark:text-danger-dark"
                         role="alert"
                         data-testid="unified-panel-close-confirm-error"
                     >
@@ -90,9 +90,9 @@ export function UnifiedPanelCloseConfirm({
                         onClick={onCancel}
                         data-testid="unified-panel-close-confirm-cancel"
                         className={cn(
-                            'rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-[#e8e8e8]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40',
-                            'dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
+                            'rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-hover',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
+                            'dark:border-line-dark dark:text-ink-dark dark:hover:bg-[#37373d]',
                         )}
                     >
                         {tr('common.cancel')}
@@ -104,7 +104,7 @@ export function UnifiedPanelCloseConfirm({
                         data-testid="unified-panel-close-confirm-confirm"
                         className={cn(
                             'rounded bg-[#a1260d] px-2.5 py-1 text-xs text-white hover:bg-[#8b2109]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40',
                             'disabled:cursor-not-allowed disabled:opacity-60',
                         )}
                     >

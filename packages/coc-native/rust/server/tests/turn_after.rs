@@ -4,8 +4,8 @@
 //! opened, against a real chat database and queue and a fake
 //! Node that records the queue changes it is asked for.
 
-mod common;
-
+use crate::common::queue::Queue;
+use crate::common::{node_answering, NodeAnswer, Seen};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{
     edit_pending_messages, get_process_json, insert_process_json, PendingMessageEdit,
@@ -22,8 +22,6 @@ use coc_server::services::pull_request_cache::now_ms;
 use coc_server::task_queues::TaskQueues;
 use coc_server::turn_after::{Ended, Naming, TurnAfter};
 use coc_server::turns::Turn;
-use common::queue::Queue;
-use common::{node_answering, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
 const CHAT: &str = "queue_a";

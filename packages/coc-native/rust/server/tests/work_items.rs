@@ -1,10 +1,8 @@
 //! `WorkItemService` through the proxy with a fake Node server.
 
-mod common;
-
 use serde_json::json;
 
-use common::{Front, NodeAnswer};
+use crate::common::{Front, NodeAnswer};
 
 const DATA_DIR: &str = "/__coc_internal/v1/query/data-dir";
 const LIST: &str = "WorkItemService/ListWorkItems";

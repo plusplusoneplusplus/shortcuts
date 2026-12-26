@@ -67,7 +67,7 @@ function RunCodePanel({ kind, source, picture, fill }: RunCodeProps) {
     const diagram = kind === 'mermaid';
     return (
         <div
-            className={cn('text-xs text-[#1e1e1e] dark:text-[#cccccc]', fill && running && 'flex min-h-0 flex-1 flex-col')}
+            className={cn('text-xs text-ink dark:text-ink-dark', fill && running && 'flex min-h-0 flex-1 flex-col')}
             data-testid="run-code"
             onClick={event => event.stopPropagation()}
         >
@@ -86,7 +86,7 @@ function RunCodePanel({ kind, source, picture, fill }: RunCodeProps) {
                 <div
                     role="alertdialog"
                     aria-label={tr('shared.runCode')}
-                    className="space-y-2 border-t border-[#e0e0e0] bg-[#fff8e5] px-3 py-2 dark:border-[#474749] dark:bg-[#3a3322]"
+                    className="space-y-2 border-t border-line bg-[#fff8e5] px-3 py-2 dark:border-[#474749] dark:bg-[#3a3322]"
                     data-testid="run-code-warning"
                 >
                     <p className="m-0">{tr(diagram ? 'shared.runCodeDiagramWarning' : 'shared.runCodePictureWarning')}</p>
@@ -98,7 +98,7 @@ function RunCodePanel({ kind, source, picture, fill }: RunCodeProps) {
                     </div>
                 </div>
             ) : (
-                <div className="flex items-center justify-between gap-2 border-t border-[#e0e0e0] bg-[#f8f8f8] px-3 py-1.5 dark:border-[#474749] dark:bg-[#252526]">
+                <div className="flex items-center justify-between gap-2 border-t border-line bg-[#f8f8f8] px-3 py-1.5 dark:border-[#474749] dark:bg-panel-dark">
                     <span>{running ? tr('shared.runCodeRunning') : tr(diagram ? 'shared.runCodeDiagram' : 'shared.runCodePicture')}</span>
                     <Button
                         size="sm"

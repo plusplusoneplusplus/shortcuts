@@ -14,9 +14,9 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { tr } from '../../../i18n';
 
-const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
-const PILL = 'rounded-full bg-[#ececec] px-1.5 text-[11px] font-medium text-[#616161] dark:bg-[#2d2d2d] dark:text-[#a0a0a0]';
-const BUTTON = 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] disabled:opacity-50 dark:border-[#444] dark:hover:bg-[#2d2d2d]';
+const MUTED = 'text-[12px] text-ink-soft dark:text-ink-dark-soft';
+const PILL = 'rounded-full bg-[#ececec] px-1.5 text-[11px] font-medium text-ink-soft dark:bg-raised-dark dark:text-ink-dark-soft';
+const BUTTON = 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:bg-hover-soft disabled:opacity-50 dark:border-[#444] dark:hover:bg-raised-dark';
 const INPUT = 'tap-target w-full rounded-md border border-[#d4d4d4] bg-transparent px-2 py-1 text-[12px] dark:border-[#444]';
 
 export interface ProjectSkill {
@@ -149,7 +149,7 @@ function AddSkillForm({ onAdd, onCancel }: { onAdd: (source: string) => Promise<
     const [source, setSource] = useState('');
     const [busy, setBusy] = useState(false);
     return (
-        <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-[#3c3c3c]" data-testid="project-settings-add-skill"
+        <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-line-dark" data-testid="project-settings-add-skill"
             onSubmit={e => { e.preventDefault(); setBusy(true); void onAdd(source.trim()).finally(() => setBusy(false)); }}>
             <input className={INPUT} placeholder={tr('projects.gitHubOrClawHubUrlOrA')} value={source} aria-label={tr('projects.skillSource')}
                 onChange={e => setSource(e.target.value)} data-testid="project-settings-add-skill-source" autoFocus />
@@ -170,7 +170,7 @@ function AddServerForm({ onAdd, onCancel }: { onAdd: (x: { name: string; transpo
     const [busy, setBusy] = useState(false);
     const ready = name.trim() && (transport === 'stdio' ? commandLine.trim() : url.trim());
     return (
-        <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-[#3c3c3c]" data-testid="project-settings-add-server"
+        <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-line-dark" data-testid="project-settings-add-server"
             onSubmit={e => { e.preventDefault(); setBusy(true); void onAdd({ name: name.trim(), transport, commandLine, url: url.trim(), env }).finally(() => setBusy(false)); }}>
             <div className="flex gap-2">
                 <input className={INPUT} placeholder={tr('common.name')} value={name} aria-label={tr('projects.serverName')} onChange={e => setName(e.target.value)} data-testid="project-settings-add-server-name" autoFocus />
@@ -273,7 +273,7 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
     }, servers.reload);
 
     const removeButton = (label: string, key: string, onClick: () => void, testId: string) => (
-        <button type="button" className={cn(BUTTON, 'border-transparent text-[#616161] dark:text-[#a0a0a0]')} aria-label={label} title={label}
+        <button type="button" className={cn(BUTTON, 'border-transparent text-ink-soft dark:text-ink-dark-soft')} aria-label={label} title={label}
             disabled={busy === key} onClick={onClick} data-testid={testId}>{tr('common.remove')}</button>
     );
 

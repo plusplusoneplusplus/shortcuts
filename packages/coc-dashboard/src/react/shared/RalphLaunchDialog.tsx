@@ -149,16 +149,16 @@ export function RalphLaunchDialog({
             data-testid="ralph-launch-dialog"
             onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
         >
-            <div className="bg-white dark:bg-[#252526] rounded-lg shadow-xl w-full max-w-lg mx-4 border border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="bg-white dark:bg-panel-dark rounded-lg shadow-xl w-full max-w-lg mx-4 border border-line dark:border-line-dark">
                 {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                    <h2 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-line dark:border-line-dark">
+                    <h2 className="text-sm font-semibold text-ink dark:text-ink-dark">
                         {title}
                     </h2>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-sm"
+                        className="text-ink-faint hover:text-ink dark:hover:text-ink-dark text-sm"
                         aria-label={tr('common.close')}
                     >
                         ✕
@@ -167,7 +167,7 @@ export function RalphLaunchDialog({
 
                 {/* Body */}
                 <div className="px-4 py-3 space-y-3">
-                    <div className="text-xs text-[#848484]"><Tr k="shared.goalSourceSourceLabel" vars={{ sourceLabel }} tags={{ span: <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]" /> }} />
+                    <div className="text-xs text-ink-faint"><Tr k="shared.goalSourceSourceLabel" vars={{ sourceLabel }} tags={{ span: <span className="font-medium text-ink dark:text-ink-dark" /> }} />
                     </div>
 
                     <RalphExecutionRepoSelector
@@ -196,16 +196,16 @@ export function RalphLaunchDialog({
 
                     {/* Provider/model/effort selector */}
                     <div>
-                        <div className="block text-xs text-[#848484] mb-1">
+                        <div className="block text-xs text-ink-faint mb-1">
                             {tr('shared.agent')}
                         </div>
                         {usesExternalAiSelection ? (
                             <div
-                                className="text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#1f1f1f] px-2 py-1 text-[#5a5a5a] dark:text-[#cccccc]"
+                                className="text-xs rounded border border-line-strong dark:border-line-dark bg-[#f8f8f8] dark:bg-[#1f1f1f] px-2 py-1 text-[#5a5a5a] dark:text-ink-dark"
                                 data-testid="ralph-launch-ai-summary"
                             >
                                 <span className="font-medium">{resolvedAi.provider ?? tr('shared.auto')}</span>
-                                <span className="text-[#848484]">
+                                <span className="text-ink-faint">
                                     {resolvedAi.effortTier
                                         ? <>{' '}{tr('shared.effortTierEffortTier', { effortTier: resolvedAi.effortTier })}</>
                                         : <>
@@ -223,7 +223,7 @@ export function RalphLaunchDialog({
                     </div>
 
                     <div>
-                        <div className="text-xs text-[#848484] mb-1">{editable ? tr('shared.reviewGoal') : tr('shared.goalPreview')}</div>
+                        <div className="text-xs text-ink-faint mb-1">{editable ? tr('shared.reviewGoal') : tr('shared.goalPreview')}</div>
                         <textarea
                             readOnly={!editable}
                             data-testid="ralph-goal-preview"
@@ -234,13 +234,13 @@ export function RalphLaunchDialog({
                             }}
                             rows={8}
                             className={
-                                'w-full rounded border border-[#d0d0d0] dark:border-[#4a4a4a] text-xs text-[#1e1e1e] dark:text-[#cccccc] p-2 font-mono resize-y ' +
+                                'w-full rounded border border-line-strong dark:border-[#4a4a4a] text-xs text-ink dark:text-ink-dark p-2 font-mono resize-y ' +
                                 (editable
                                     ? 'bg-white dark:bg-[#1a1a1a]'
                                     : 'bg-[#f5f5f5] dark:bg-[#1a1a1a]')
                             }
                         />
-                        <div className="text-[10px] text-[#848484] mt-0.5">
+                        <div className="text-[10px] text-ink-faint mt-0.5">
                             {editable ? tr('shared.editsHereAreUsedOnlyFor') : tr('shared.readOnlyPreviewEditInThe')}
                         </div>
                     </div>
@@ -258,19 +258,19 @@ export function RalphLaunchDialog({
                     )}
 
                     {error && (
-                        <p className="text-xs text-[#f14c4c]" data-testid="ralph-launch-error">
+                        <p className="text-xs text-danger-bright" data-testid="ralph-launch-error">
                             {error}
                         </p>
                     )}
                 </div>
 
                 {/* Footer */}
-                <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-line dark:border-line-dark">
                     <button
                         type="button"
                         onClick={onClose}
                         disabled={launching}
-                        className="text-sm px-3 py-1.5 text-[#5a5a5a] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
+                        className="text-sm px-3 py-1.5 text-[#5a5a5a] dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark"
                     >
                         {tr('common.cancel')}
                     </button>

@@ -60,11 +60,11 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
 
     const popupContent = (
         <>
-            {label && <div className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] break-all" data-testid="comment-popup-label">{label}</div>}
+            {label && <div className="text-xs font-medium text-ink dark:text-ink-dark break-all" data-testid="comment-popup-label">{label}</div>}
             <textarea
                 aria-label={label}
                 ref={textareaRef}
-                className="w-full p-2 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] resize-none flex-1 min-h-[60px]"
+                className="w-full p-2 text-xs rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark resize-none flex-1 min-h-[60px]"
                 placeholder={tr('tasks.addYourComment')}
                 value={text}
                 onChange={e => setText(e.target.value)}
@@ -84,8 +84,8 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
                             data-testid={`category-chip-${cat}`}
                             className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] leading-tight transition-colors ${
                                 isSelected
-                                    ? 'bg-[#5b4bdb] text-white'
-                                    : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                                    ? 'bg-accent text-white'
+                                    : 'text-ink-faint hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                             }`}
                             onClick={() => setSelectedCategory(cat)}
                         >
@@ -96,7 +96,7 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
                 })}
             </div>
 
-            {error && <div role="alert" className="text-xs text-[#f14c4c]" data-testid="comment-popup-error">{error}</div>}
+            {error && <div role="alert" className="text-xs text-danger-bright" data-testid="comment-popup-error">{error}</div>}
 
             {/* Actions */}
             <div className="flex justify-end gap-1">
@@ -120,7 +120,7 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
     return ReactDOM.createPortal(
         <div
             ref={popupRef}
-            className="fixed z-[10003] min-w-[300px] rounded-lg bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-xl flex flex-col overflow-hidden resize"
+            className="fixed z-[10003] min-w-[300px] rounded-lg bg-white dark:bg-panel-dark border border-line dark:border-line-dark shadow-xl flex flex-col overflow-hidden resize"
             style={{ top: clampedPos.top, left: clampedPos.left }}
             data-testid="inline-comment-popup"
             role={label ? 'dialog' : undefined}
@@ -128,13 +128,13 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
         >
             {/* Drag handle */}
             <div
-                className="flex items-center justify-center h-5 cursor-move select-none bg-[#f3f3f3] dark:bg-[#2d2d2d] border-b border-[#e0e0e0] dark:border-[#3c3c3c] rounded-t-lg flex-shrink-0"
+                className="flex items-center justify-center h-5 cursor-move select-none bg-panel dark:bg-raised-dark border-b border-line dark:border-line-dark rounded-t-lg flex-shrink-0"
                 onMouseDown={handleDragStart}
                 data-testid="drag-handle"
                 title={tr('tasks.dragToMove')}
                 aria-label={tr('tasks.dragToMove')}
             >
-                <span className="text-[#848484] dark:text-[#6e6e6e] text-xs tracking-widest pointer-events-none">⠿</span>
+                <span className="text-ink-faint dark:text-[#6e6e6e] text-xs tracking-widest pointer-events-none">⠿</span>
             </div>
             <div className="p-3 flex flex-col gap-2">
                 {popupContent}

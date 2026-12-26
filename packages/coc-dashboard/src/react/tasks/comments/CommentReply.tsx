@@ -11,7 +11,7 @@ interface CommentReplyProps {
     onDelete?: () => void;
 }
 
-const REPLY_ACTION = 'text-[10px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]';
+const REPLY_ACTION = 'text-[10px] text-ink-faint hover:text-ink dark:hover:text-ink-dark';
 
 export function CommentReply({ reply, onEdit, onDelete }: CommentReplyProps) {
     const [editing, setEditing] = useState(false);
@@ -30,13 +30,13 @@ export function CommentReply({ reply, onEdit, onDelete }: CommentReplyProps) {
         <div
             className={`group/reply flex flex-col gap-0.5 px-2 py-1.5 text-xs border-l-2 ${
                 reply.isAI
-                    ? 'border-[#5b4bdb] bg-[#5b4bdb]/5 dark:border-[#8577f5] dark:bg-[#8577f5]/5'
-                    : 'border-[#e0e0e0] dark:border-[#3c3c3c]'
+                    ? 'border-accent bg-accent/5 dark:border-accent-dark dark:bg-accent-dark/5'
+                    : 'border-line dark:border-line-dark'
             }`}
             data-testid={`comment-reply-${reply.id}`}
             onClick={e => { if (onEdit || onDelete) e.stopPropagation(); }}
         >
-            <div className="flex items-center gap-2 text-[10px] text-[#848484]">
+            <div className="flex items-center gap-2 text-[10px] text-ink-faint">
                 <span className="font-medium">{reply.isAI ? tr('tasks.ai2') : reply.author}</span>
                 <span>{formatRelativeTime(reply.createdAt)}</span>
                 {!editing && (onEdit || onDelete) && (
@@ -64,11 +64,11 @@ export function CommentReply({ reply, onEdit, onDelete }: CommentReplyProps) {
                     onBlur={save}
                     aria-label={tr('tasks.editReply')}
                     data-testid={`edit-reply-input-${reply.id}`}
-                    className="w-full text-xs px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="w-full text-xs px-2 py-1 rounded border border-line dark:border-line-dark bg-white dark:bg-panel-dark text-ink dark:text-ink-dark"
                     autoFocus
                 />
             ) : (
-                <div className="text-[#1e1e1e] dark:text-[#cccccc]">{reply.text}</div>
+                <div className="text-ink dark:text-ink-dark">{reply.text}</div>
             )}
         </div>
     );

@@ -639,13 +639,13 @@ export function EnqueueDialog() {
                 data-testid="enqueue-attached-context-previews"
             />
             {attachedContextError && (
-                <div className="text-xs text-[#f14c4c]" data-testid="enqueue-session-context-error">{attachedContextError}</div>
+                <div className="text-xs text-danger-bright" data-testid="enqueue-session-context-error">{attachedContextError}</div>
             )}
             {hasContextFiles && (
                 <div data-testid="context-files-section">
-                    <label className="block text-xs font-medium text-[#848484] mb-1">{tr('tasks.context')}</label>
+                    <label className="block text-xs font-medium text-ink-faint mb-1">{tr('tasks.context')}</label>
                     {isBulkMode && (
-                        <div className="text-xs text-[#616161] dark:text-[#999] mb-1" data-testid="bulk-mode-banner">
+                        <div className="text-xs text-ink-soft dark:text-ink-dark-faint mb-1" data-testid="bulk-mode-banner">
                             {tr('tasks.countFilesOneTaskPerFile', { count: contextFiles.length })}
                         </div>
                     )}
@@ -655,14 +655,14 @@ export function EnqueueDialog() {
                             return (
                                 <span
                                     key={f}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#e5e2fb] dark:bg-[#2b2752] text-[#1e1e1e] dark:text-[#cccccc] border border-[#c4d7f2] dark:border-[#3c5a7f]"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-[#e5e2fb] dark:bg-[#2b2752] text-ink dark:text-ink-dark border border-[#c4d7f2] dark:border-[#3c5a7f]"
                                     title={f}
                                     data-testid="context-file-chip"
                                 >
                                     📄 {name}
                                     <button
                                         type="button"
-                                        className="ml-0.5 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
+                                        className="ml-0.5 text-ink-faint hover:text-ink dark:hover:text-ink-dark"
                                         onClick={() => setContextFiles(prev => prev.filter(p => p !== f))}
                                         aria-label={tr('tasks.removeName', { name })}
                                     >✕</button>
@@ -673,13 +673,13 @@ export function EnqueueDialog() {
                 </div>
             )}
             {isResolveMode && queueState.dialogResolveContext && (
-                <div className="text-xs text-[#848484]" data-testid="resolve-info">
+                <div className="text-xs text-ink-faint" data-testid="resolve-info">
                     {tr('tasks.resolvingCountOpenComments', { count: queueState.dialogResolveContext.commentCount })}
                 </div>
             )}
             {/* Prompt — always visible */}
             <div>
-                <label className="block text-xs font-medium text-[#848484] mb-1">{isResolveMode ? tr('tasks.additionalContextOptional') : tr('tasks.prompt')}</label>
+                <label className="block text-xs font-medium text-ink-faint mb-1">{isResolveMode ? tr('tasks.additionalContextOptional') : tr('tasks.prompt')}</label>
                 {/* Hidden file input for the attach button */}
                 <input
                     ref={fileInputRef}
@@ -696,12 +696,12 @@ export function EnqueueDialog() {
                     }}
                 />
                 {attachmentError && (
-                    <div className="text-xs text-[#f14c4c] mb-1" data-testid="enqueue-attachment-error">{attachmentError}</div>
+                    <div className="text-xs text-danger-bright mb-1" data-testid="enqueue-attachment-error">{attachmentError}</div>
                 )}
                 <div
                     className={`relative rounded border-2 border-dashed transition-colors ${
                         isDragOver
-                            ? 'border-[#5b4bdb] bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10'
+                            ? 'border-accent bg-accent/5 dark:bg-accent/10'
                             : 'border-transparent'
                     }`}
                     onDragOver={handleDragOver}
@@ -710,8 +710,8 @@ export function EnqueueDialog() {
                     data-testid="enqueue-drop-zone"
                 >
                     {isDragOver && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-[#5b4bdb]/5 dark:bg-[#5b4bdb]/10 rounded pointer-events-none z-10" data-testid="drop-zone-overlay">
-                            <span className="text-sm font-medium text-[#5b4bdb]">{tr('tasks.dropFilesHere')}</span>
+                        <div className="absolute inset-0 flex items-center justify-center bg-accent/5 dark:bg-accent/10 rounded pointer-events-none z-10" data-testid="drop-zone-overlay">
+                            <span className="text-sm font-medium text-accent">{tr('tasks.dropFilesHere')}</span>
                         </div>
                     )}
                     <div className="relative">
@@ -728,7 +728,7 @@ export function EnqueueDialog() {
                             onKeyDown={handleKeyDown}
                             disabled={submitting}
                             placeholder={isResolveMode ? tr('tasks.additionalContextTypeForSkills') : selectedSkills.length > 0 ? tr('tasks.additionalContextForSelectedSkillsOptional', { selectedSkills: selectedSkills.join(', ') }) : tr('tasks.enterYourPromptTypeForSkills')}
-                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb] min-h-[6rem]"
+                            className="w-full px-2 py-1.5 text-sm rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark focus:outline-none focus:border-accent min-h-[6rem]"
                             data-testid="prompt-input"
                         />
                         <SlashCommandMenu
@@ -746,7 +746,7 @@ export function EnqueueDialog() {
                         type="button"
                         disabled={submitting}
                         onClick={() => fileInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-line-strong dark:border-line-dark bg-white dark:bg-[#1f1f1f] text-ink-faint hover:text-ink dark:hover:text-ink-dark cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         data-testid="enqueue-attach-btn"
                         aria-label={tr('tasks.attachImage')}
                         title={tr('tasks.attachImagesOrDragDrop')}
@@ -761,7 +761,7 @@ export function EnqueueDialog() {
             </div>
 
             {/* Lower section tab bar: Templates | Advanced */}
-            <div className="flex border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="flex border-b border-line dark:border-line-dark">
                 {(['templates', 'advanced'] as const).map(tab => {
                     const modeFilteredCount = templates.filter(t => t.mode === (isAskMode ? 'ask' : 'task')).length;
                     return (<button
@@ -770,8 +770,8 @@ export function EnqueueDialog() {
                         onClick={() => setActiveTab(tab)}
                         className={`px-3 py-1.5 text-xs font-medium capitalize border-b-2 transition-colors ${
                             activeTab === tab
-                                ? 'border-[#5b4bdb] text-[#5b4bdb]'
-                                : 'border-transparent text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]'
+                                ? 'border-accent text-accent'
+                                : 'border-transparent text-ink-faint hover:text-ink dark:hover:text-ink-dark'
                         }`}
                     >
                         {tab === 'templates' ? tr('tasks.templatesValue', { value: modeFilteredCount > 0 ? ` (${modeFilteredCount})` : '' }) : tr('tasks.advanced')}
@@ -803,7 +803,7 @@ export function EnqueueDialog() {
                 />
             )}
             <details data-testid="hooks-section">
-                <summary className="text-xs font-medium text-[#848484] cursor-pointer select-none mb-1">
+                <summary className="text-xs font-medium text-ink-faint cursor-pointer select-none mb-1">
                     {tr('tasks.hooksOptional')}
                 </summary>
                 <div className="flex flex-col gap-2 mt-2">
@@ -811,13 +811,13 @@ export function EnqueueDialog() {
                         <div
                             key={hook.id}
                             data-testid="hook-entry"
-                            className="flex items-start gap-2 p-2 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#2a2a2a]"
+                            className="flex items-start gap-2 p-2 rounded border border-line dark:border-line-dark bg-[#fafafa] dark:bg-hover-dark-soft"
                         >
                             {/* Timing selector */}
                             <select
                                 value={hook.timing}
                                 onChange={e => updateHook(hook.id, { timing: e.target.value as 'before' | 'after' })}
-                                className="px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
+                                className="px-2 py-1.5 text-xs rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark"
                                 data-testid="hook-timing"
                             >
                                 <option value="before">{tr('tasks.before')}</option>
@@ -828,7 +828,7 @@ export function EnqueueDialog() {
                             <select
                                 value={hook.type}
                                 onChange={e => updateHook(hook.id, { type: e.target.value as 'script' | 'skill' })}
-                                className="px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
+                                className="px-2 py-1.5 text-xs rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark"
                                 data-testid="hook-type"
                             >
                                 <option value="script">{tr('tasks.script')}</option>
@@ -842,7 +842,7 @@ export function EnqueueDialog() {
                                     value={hook.script}
                                     onChange={e => updateHook(hook.id, { script: e.target.value })}
                                     placeholder={tr('tasks.scriptsSetupSh')}
-                                    className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
+                                    className="flex-1 min-w-0 px-2 py-1.5 text-xs rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark"
                                     data-testid="hook-script-input"
                                 />
                             ) : (
@@ -850,7 +850,7 @@ export function EnqueueDialog() {
                                     <select
                                         value={hook.skillName}
                                         onChange={e => updateHook(hook.id, { skillName: e.target.value })}
-                                        className="w-full px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
+                                        className="w-full px-2 py-1.5 text-xs rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark"
                                         data-testid="hook-skill-select"
                                     >
                                         <option value="">{tr('tasks.selectSkill')}</option>
@@ -863,7 +863,7 @@ export function EnqueueDialog() {
                                         value={hook.prompt}
                                         onChange={e => updateHook(hook.id, { prompt: e.target.value })}
                                         placeholder={tr('tasks.optionalInstructions')}
-                                        className="w-full px-2 py-1.5 text-xs rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
+                                        className="w-full px-2 py-1.5 text-xs rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark"
                                         data-testid="hook-skill-prompt"
                                     />
                                 </div>
@@ -873,7 +873,7 @@ export function EnqueueDialog() {
                             <button
                                 type="button"
                                 onClick={() => removeHook(hook.id)}
-                                className="px-1.5 py-1 text-xs text-[#848484] hover:text-[#e51400] transition-colors"
+                                className="px-1.5 py-1 text-xs text-ink-faint hover:text-[#e51400] transition-colors"
                                 title={tr('tasks.removeHook')}
                                 data-testid="hook-remove"
                             >
@@ -885,7 +885,7 @@ export function EnqueueDialog() {
                     <button
                         type="button"
                         onClick={addHook}
-                        className="self-start inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-dashed border-[#e0e0e0] dark:border-[#555] text-[#848484] hover:border-[#5b4bdb] hover:text-[#5b4bdb] transition-colors"
+                        className="self-start inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-dashed border-line dark:border-line-dark-strong text-ink-faint hover:border-accent hover:text-accent transition-colors"
                         data-testid="hook-add"
                     >
                         {tr('tasks.addHook')}
@@ -893,7 +893,7 @@ export function EnqueueDialog() {
                 </div>
             </details>
             <div className="flex flex-col gap-1">
-                <label className="block text-xs font-medium text-[#848484]">{tr('tasks.ai')}</label>
+                <label className="block text-xs font-medium text-ink-faint">{tr('tasks.ai')}</label>
                 <ModalJobAiControls
                     selection={aiSelection}
                     disabled={submitting}
@@ -903,11 +903,11 @@ export function EnqueueDialog() {
             <div className="flex flex-row gap-2">
                 {allWorkspaces.length > 0 && (
                     <div className="flex-1 min-w-0">
-                        <label className="block text-xs font-medium text-[#848484] mb-1">{tr('tasks.workspace')}</label>
+                        <label className="block text-xs font-medium text-ink-faint mb-1">{tr('tasks.workspace')}</label>
                         <select
                             value={workspaceId}
                             onChange={e => setWorkspaceId(e.target.value)}
-                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
+                            className="w-full px-2 py-1.5 text-sm rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark"
                             data-testid="workspace-select"
                         >
                             <option value="">{tr('common.none')}</option>
@@ -930,11 +930,11 @@ export function EnqueueDialog() {
                 )}
                 {workspaceId && folders.length > 0 && (
                     <div className="flex-1 min-w-0">
-                        <label className="block text-xs font-medium text-[#848484] mb-1">{tr('tasks.folder')}</label>
+                        <label className="block text-xs font-medium text-ink-faint mb-1">{tr('tasks.folder')}</label>
                         <select
                             value={folderPath}
                             onChange={e => setFolderPath(e.target.value)}
-                            className="w-full px-2 py-1.5 text-sm rounded border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]"
+                            className="w-full px-2 py-1.5 text-sm rounded border border-line bg-white dark:border-line-dark dark:bg-line-dark dark:text-ink-dark"
                             data-testid="folder-select"
                         >
                             {folders.map((f, i) => (

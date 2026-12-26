@@ -77,7 +77,7 @@ export function ProjectIcon({ icon, color, size = 'sm', className }: { icon?: st
     const px = size === 'lg' ? 18 : 14;
     return (
         <span aria-hidden="true" data-testid="projects-project-icon" data-icon={icon ?? ''} data-color={color ?? ''}
-            className={cn('flex flex-none items-center justify-center', box, !palette && 'text-[#616161] dark:text-[#a0a0a0]', className)}
+            className={cn('flex flex-none items-center justify-center', box, !palette && 'text-ink-soft dark:text-ink-dark-soft', className)}
             style={palette ? { color: palette.fg, background: palette.bg } : undefined}>
             <svg width={px} height={px} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
                 {glyph}

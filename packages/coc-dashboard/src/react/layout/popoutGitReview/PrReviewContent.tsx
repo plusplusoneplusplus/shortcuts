@@ -111,7 +111,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
+            <div className="flex items-center justify-center flex-1 gap-2 text-xs text-ink-faint">
                 <Spinner size="sm" />{' '}{tr('layout.loadingPrDiff')}
             </div>
         );
@@ -119,7 +119,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
 
     if (error) {
         return (
-            <div className="flex items-center justify-center flex-1 text-xs text-[#d32f2f] dark:text-[#f48771]">
+            <div className="flex items-center justify-center flex-1 text-xs text-danger dark:text-danger-dark">
                 {error}
             </div>
         );
@@ -142,16 +142,16 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
     return (
         <div className="flex flex-col flex-1 min-h-0 min-w-0">
             {pr && detailsExpanded && (
-                <div className="shrink-0 min-w-0 max-h-[35vh] overflow-auto border-b border-[#e0e0e0] dark:border-[#3c3c3c] px-4 py-2" data-testid="popout-pr-details">
-                    <div className="flex flex-wrap items-center gap-2 mb-2 text-xs text-[#616161] dark:text-[#aaa]">
+                <div className="shrink-0 min-w-0 max-h-[35vh] overflow-auto border-b border-line dark:border-line-dark px-4 py-2" data-testid="popout-pr-details">
+                    <div className="flex flex-wrap items-center gap-2 mb-2 text-xs text-ink-soft dark:text-[#aaa]">
                         {pr.author?.displayName && <span>{pr.author.displayName}</span>}
                         {pr.sourceBranch && <span className="font-mono break-all">{pr.sourceBranch} → {pr.targetBranch}</span>}
-                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-[#5b4bdb] hover:underline">{tr('layout.openInBrowser')}</a>}
+                        {pr.url && <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{tr('layout.openInBrowser')}</a>}
                     </div>
                     <PrDescription description={getPullRequestReviewSummaryText(pr) || tr('layout.noPrDescriptionProvided')} />
                 </div>
             )}
-            <div className="flex items-center gap-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#2a2a2a] px-3 py-1.5" data-testid="pr-popout-toolbar">
+            <div className="flex items-center gap-2 border-b border-line dark:border-line-dark bg-[#fafafa] dark:bg-hover-dark-soft px-3 py-1.5" data-testid="pr-popout-toolbar">
                 <button
                     type="button"
                     onClick={chat.toggleChat}
@@ -188,7 +188,7 @@ export function PrReviewContent({ workspaceId, repoId, prId, originId, onTitleLo
                     />
                 )}
                 overview={(
-                    <div className="flex flex-col items-center justify-center flex-1 gap-2 text-xs text-[#848484]">
+                    <div className="flex flex-col items-center justify-center flex-1 gap-2 text-xs text-ink-faint">
                         <span>{tr('layout.selectAFileToViewIts')}</span>
                         <span className="text-[10px]">{tr('layout.countFilesChanged', { count: fileList.length })}</span>
                     </div>

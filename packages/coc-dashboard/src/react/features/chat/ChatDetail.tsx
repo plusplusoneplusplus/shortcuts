@@ -1987,9 +1987,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     if (currentReadError?.notFound && unavailableAction) {
         return (
-            <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="chat-unavailable">
+            <div className="flex h-full flex-1 flex-col items-center justify-center gap-3 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="chat-unavailable">
                 <div>{tr('chat.thisChatIsNotAvailable')}</div>
-                <button type="button" onClick={unavailableAction.onClick} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white">
+                <button type="button" onClick={unavailableAction.onClick} className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white">
                     {unavailableAction.kind === 'new' ? tr('projects.startANewChat') : tr('common.close')}
                 </button>
             </div>

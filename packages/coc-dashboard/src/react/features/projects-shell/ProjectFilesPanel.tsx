@@ -49,8 +49,8 @@ const REFRESH_MS = 15_000;
 const PreviewPane = lazy(() => import('../repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
 const SECTION_TITLE = 'text-[12.5px] font-semibold';
-const BUTTON = 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-[#3c3c3c]';
-const MUTED = 'text-[11.5px] text-[#616161] dark:text-[#a0a0a0]';
+const BUTTON = 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-line-dark';
+const MUTED = 'text-[11.5px] text-ink-soft dark:text-ink-dark-soft';
 
 function baseName(filePath: string): string {
     return filePath.slice(filePath.lastIndexOf('/') + 1);
@@ -216,7 +216,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                         <button type="button" className={BUTTON} onClick={() => openInstructions(groupId)} data-testid="projects-instructions-edit">{tr('common.edit')}</button>
                     )}
                 </div>
-                <div className={cn('line-clamp-3 whitespace-pre-wrap rounded-lg border border-[#e0e0e0] bg-white px-3 py-2 text-[12px] dark:border-[#2b2b2b] dark:bg-[#252526]', !instructions && 'text-[#8a8a8a]')}>
+                <div className={cn('line-clamp-3 whitespace-pre-wrap rounded-lg border border-line bg-white px-3 py-2 text-[12px] dark:border-[#2b2b2b] dark:bg-panel-dark', !instructions && 'text-[#8a8a8a]')}>
                     {instructions?.trim() || tr('projects.noInstructionsYetEveryChatIn')}
                 </div>
             </section>
@@ -227,11 +227,11 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                     <span className={MUTED}>{tr('projects.inEveryChatsContext')}</span>
                 </div>
                 {pinned.map(p => (
-                    <div key={p} data-testid="projects-pinned-file" className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] dark:border-[#2b2b2b] dark:bg-[#252526]">
+                    <div key={p} data-testid="projects-pinned-file" className="flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-[12.5px] dark:border-[#2b2b2b] dark:bg-panel-dark">
                         <button type="button" onClick={() => openFile(p)} className="min-w-0 flex-1 truncate text-left hover:underline" title={p}>{p}</button>
                         {canEdit && (
                             <button type="button" onClick={() => void act(() => pinProjectFile(groupId, p, false, baseUrl), tr('projects.couldNotUnpin'))}
-                                data-testid="projects-unpin" className="text-[11.5px] text-[#5b4bdb] hover:underline">{tr('projects.unpin')}</button>
+                                data-testid="projects-unpin" className="text-[11.5px] text-accent hover:underline">{tr('projects.unpin')}</button>
                         )}
                     </div>
                 ))}
@@ -239,7 +239,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                     <div onDragOver={onDragOver('pinned')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('pinned')}
                         data-testid="projects-pin-drop"
                         className={cn('rounded-lg border border-dashed px-3 py-2 text-[12px] text-[#8a8a8a]',
-                            dropTarget === 'pinned' ? 'border-[#5b4bdb] bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]')}>
+                            dropTarget === 'pinned' ? 'border-accent bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-[#d4d4d4] dark:border-line-dark')}>
                         {tr('projects.dragAFileHereToPin')}
                     </div>
                 )}
@@ -270,7 +270,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                 </nav>
                 <div onDragOver={onDragOver('files')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('files')}
                     data-testid="projects-files-list"
-                    className={cn('flex flex-col rounded-lg border', dropTarget === 'files' ? 'border-[#5b4bdb] bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-transparent')}>
+                    className={cn('flex flex-col rounded-lg border', dropTarget === 'files' ? 'border-accent bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-transparent')}>
                     {newFolder !== null && (
                         <NameInput initial="" placeholder={tr('projects.folderName')} testId="projects-files-folder-name"
                             onCancel={() => setNewFolder(null)}
@@ -278,7 +278,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                     )}
                     {listing === null && !error && <div className={cn('px-1 py-2', MUTED)}>{tr('common.loading')}</div>}
                     {listing && listing.entries.length === 0 && (
-                        <div className={cn('rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 dark:border-[#3c3c3c]', MUTED)} data-testid="projects-files-empty">
+                        <div className={cn('rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 dark:border-line-dark', MUTED)} data-testid="projects-files-empty">
                             {folder ? tr('projects.thisFolderIsEmpty') : tr('projects.noFilesYetUploadOrDrop')}
                         </div>
                     )}
@@ -301,14 +301,14 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
                         <div key={entry.path} data-testid="projects-file-row" data-path={entry.path}
                             draggable={!entry.isDir && canEdit}
                             onDragStart={e => { e.dataTransfer.setData(PROJECT_FILE_DRAG_TYPE, entry.path); e.dataTransfer.effectAllowed = 'copy'; }}
-                            className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-[#f3f3f3] [@media(hover:none)]:relative [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:relative [@media(pointer:coarse)]:pr-12 dark:border-[#2b2b2b] dark:hover:bg-[#2a2a2a]">
+                            className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-panel [@media(hover:none)]:relative [@media(hover:none)]:pr-12 [@media(pointer:coarse)]:relative [@media(pointer:coarse)]:pr-12 dark:border-[#2b2b2b] dark:hover:bg-hover-dark-soft">
                             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
                                 onClick={() => entry.isDir ? setFolder(entry.path) : openFile(entry.path)}>
                                 <span aria-hidden="true" className="w-4 flex-none text-center">{entry.isDir ? '📁' : '📄'}</span>
                                 <span className="flex min-w-0 flex-col">
                                     <span className="truncate text-[12.5px]">
                                         {entry.name}
-                                        {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-[#5b4bdb]" data-testid="projects-file-pinned">{tr('projects.pinned')}</span>}
+                                        {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-accent" data-testid="projects-file-pinned">{tr('projects.pinned')}</span>}
                                     </span>
                                     <span className={MUTED}>{entry.isDir ? tr('projects.folder') : formatFileSize(Number(entry.size))}</span>
                                 </span>
@@ -323,7 +323,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit, chatId = nul
             </section>
 
             {storage && (
-                <div className="flex items-center gap-2 border-t border-[#e0e0e0] pt-2 text-[12px] dark:border-[#2b2b2b]" data-testid="projects-files-storage">
+                <div className="flex items-center gap-2 border-t border-line pt-2 text-[12px] dark:border-[#2b2b2b]" data-testid="projects-files-storage">
                     <span className="font-medium">{tr('projects.projectStorage')}</span>
                     <span className={MUTED}>
                         {tr('projects.storageUsed', { usedBytes: formatFileSize(Number(storage.usedBytes)), value: storage.freeBytes !== undefined ? ` ${tr('projects.freeBytesFree', { freeBytes: formatGigabytes(Number(storage.freeBytes)) })}` : '' })}
@@ -353,6 +353,6 @@ function NameInput({ initial, placeholder, testId, onSubmit, onCancel }: {
             onChange={e => setValue(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') onCancel(); }}
             onBlur={submit}
-            className="my-1 rounded-md border border-[#5b4bdb] bg-white px-2 py-1 text-[12.5px] outline-none dark:bg-[#252526]" />
+            className="my-1 rounded-md border border-accent bg-white px-2 py-1 text-[12.5px] outline-none dark:bg-panel-dark" />
     );
 }

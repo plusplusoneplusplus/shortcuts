@@ -29,7 +29,7 @@ export function BottomNav() {
 
     return (
         <nav
-            className="shrink-0 h-12 flex items-center overflow-x-auto border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+            className="shrink-0 h-12 flex items-center overflow-x-auto border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark"
             aria-label={tr('layout.mobileNavigation')}
             data-testid="bottom-nav"
         >
@@ -38,7 +38,7 @@ export function BottomNav() {
                 return (
                     <button
                         key={tab}
-                        className={`flex-1 min-w-[3.5rem] h-full flex flex-col items-center justify-center gap-0.5 ${active ? 'text-[#5b4bdb] bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/15 rounded-lg' : 'text-[#616161] dark:text-[#999999]'}`}
+                        className={`flex-1 min-w-[3.5rem] h-full flex flex-col items-center justify-center gap-0.5 ${active ? 'text-accent bg-accent/10 dark:bg-accent/15 rounded-lg' : 'text-ink-soft dark:text-ink-dark-faint'}`}
                         data-tab={tab}
                         aria-current={active ? 'page' : undefined}
                         onClick={() => switchTab(tab)}

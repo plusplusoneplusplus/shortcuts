@@ -2,12 +2,10 @@
 //! `COC_SERVICE_OWNER_SERVER_SERVICE=server` the front answers the voice
 //! methods of `ServerService`. The engines themselves are tested in coc-native-core.
 
-mod common;
-
+use crate::common::Front;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use coc_native_core::voice::whisper::whisper_model_path;
 use coc_server::voice::Voice;
-use common::Front;
 use serde_json::{json, Value};
 
 fn wav(length: usize) -> String {

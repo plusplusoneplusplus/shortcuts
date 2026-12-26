@@ -2,13 +2,11 @@
 //! Node and for ExtensionService. What the host itself does is tested in coc
 //! (`test/server/language-servers`).
 
-mod common;
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::common::Front;
 use coc_server::language_servers::LanguageServers;
-use common::Front;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio::net::TcpStream;

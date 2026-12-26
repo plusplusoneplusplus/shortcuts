@@ -258,7 +258,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
         'relative z-[1] inline-flex items-center gap-1 h-[26px] px-2 rounded-md text-[12.5px] whitespace-nowrap shrink-0 transition-colors ' +
         (active
             ? 'font-bold'
-            : 'font-semibold text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]');
+            : 'font-semibold text-gh-ink-soft dark:text-ink-dark-faint hover:text-gh-ink dark:hover:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]');
 
     const renderVirtualSegment = (
         key: FixedScopeKey,
@@ -373,7 +373,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
             aria-hidden
             data-testid="scope-pin-divider"
             data-side={side}
-            className="self-stretch my-[5px] mx-0.5 w-px bg-[#d0d7de] dark:bg-[#3c3c3c] shrink-0"
+            className="self-stretch my-[5px] mx-0.5 w-px bg-[#d0d7de] dark:bg-line-dark shrink-0"
         />
     );
 
@@ -385,7 +385,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
             data-active-pin={activePin?.id}
             role="tablist"
             aria-label={tr('layout.scope')}
-            className="relative hidden md:flex items-center gap-0.5 min-w-0 flex-shrink-0 rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white/70 dark:bg-[#1e1e1e]/70 px-1"
+            className="relative hidden md:flex items-center gap-0.5 min-w-0 flex-shrink-0 rounded-md border border-gh-line dark:border-line-dark bg-white/70 dark:bg-page-dark/70 px-1"
         >
             {thumb && thumb.width > 0 && (
                 <span
@@ -429,12 +429,12 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                     ref={menuRef}
                     data-testid="scope-switcher-context-menu"
                     role="menu"
-                    className="fixed z-[10001] min-w-[160px] bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-lg py-1"
+                    className="fixed z-[10001] min-w-[160px] bg-white dark:bg-panel-dark border border-line dark:border-line-dark rounded shadow-lg py-1"
                     style={{ left: menu.x, top: menu.y }}
                 >
                     <button
                         data-testid="scope-switcher-context-open-window"
-                        className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                        className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                         role="menuitem"
                         onClick={() => {
                             const id = menu.workspaceId;
@@ -448,13 +448,13 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                         A direction that is unavailable (first / last pin) is omitted, not disabled — with a single pin
                         the menu is just the pop-out entry. */}
                     {menu.pin && (menu.canMoveLeft || menu.canMoveRight) && (
-                        <div aria-hidden className="my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
+                        <div aria-hidden className="my-1 h-px bg-line dark:bg-line-dark" />
                     )}
                     {menu.pin && menu.canMoveLeft && (
                         <button
                             data-testid="scope-pin-move-left"
                             data-pin-id={menu.pin.id}
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 const ref = menu.pin!.ref;
@@ -469,7 +469,7 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                         <button
                             data-testid="scope-pin-move-right"
                             data-pin-id={menu.pin.id}
-                            className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                            className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                             role="menuitem"
                             onClick={() => {
                                 const ref = menu.pin!.ref;
@@ -484,11 +484,11 @@ export function ScopeSlideSwitcher({ repo, repos }: ScopeSlideSwitcherProps) {
                         segment that already carries a dot, a label and an unseen badge. */}
                     {menu.pin && (
                         <>
-                            <div aria-hidden className="my-1 h-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
+                            <div aria-hidden className="my-1 h-px bg-line dark:bg-line-dark" />
                             <button
                                 data-testid="scope-pin-context-unpin"
                                 data-pin-id={menu.pin.id}
-                                className="w-full text-left px-3 py-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 cursor-pointer"
+                                className="w-full text-left px-3 py-1.5 text-xs text-ink dark:text-ink-dark hover:bg-accent/10 dark:hover:bg-accent-dark/10 cursor-pointer"
                                 role="menuitem"
                                 onClick={() => {
                                     const ref = menu.pin!.ref;

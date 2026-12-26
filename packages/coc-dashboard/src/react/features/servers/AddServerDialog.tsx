@@ -216,14 +216,14 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
         >
             <div className="flex flex-col gap-4">
                 {submitError && (
-                    <div className="px-3 py-2 rounded border border-[#f14c4c]/40 bg-[#f14c4c]/10 text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-server-submit-error`}>
+                    <div className="px-3 py-2 rounded border border-danger-bright/40 bg-danger-bright/10 text-xs text-danger-bright" data-testid={`${testIdPrefix}-server-submit-error`}>
                         {submitError}
                     </div>
                 )}
 
                 <fieldset className="flex flex-col gap-2">
-                    <legend className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('servers.connectionType')}</legend>
-                    <div className="flex gap-3 text-sm text-[#1e1e1e] dark:text-[#cccccc]">
+                    <legend className="text-xs font-medium text-ink dark:text-ink-dark">{tr('servers.connectionType')}</legend>
+                    <div className="flex gap-3 text-sm text-ink dark:text-ink-dark">
                         <label className="inline-flex items-center gap-1.5">
                             <input
                                 type="radio"
@@ -262,7 +262,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
 
                 {kind === 'url' ? (
                     <div className="flex flex-col gap-1">
-                        <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.url" tags={{ span: <span className="text-[#f14c4c]" /> }} />
+                        <label className="text-xs font-medium text-ink dark:text-ink-dark"><Tr k="servers.url" tags={{ span: <span className="text-danger-bright" /> }} />
                         </label>
                         <input
                             type="url"
@@ -270,13 +270,13 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                             value={url}
                             onChange={e => setUrl(e.target.value)}
                             placeholder="http://remote-host:4000"
-                            className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                            className="px-3 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-ink-faint dark:placeholder:text-[#666]"
                             autoFocus
                         />
                     </div>
                 ) : kind === 'devtunnel' ? (
                     <div className="flex flex-col gap-1">
-                        <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.tunnelId" tags={{ span: <span className="text-[#f14c4c]" /> }} />
+                        <label className="text-xs font-medium text-ink dark:text-ink-dark"><Tr k="servers.tunnelId" tags={{ span: <span className="text-danger-bright" /> }} />
                         </label>
                         <input
                             type="text"
@@ -284,14 +284,14 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                             value={tunnelId}
                             onChange={e => setTunnelId(e.target.value)}
                             placeholder="my-remote-coc"
-                            className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                            className="px-3 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-ink-faint dark:placeholder:text-[#666]"
                             autoFocus
                         />
                     </div>
                 ) : (
                     <>
                         <div className="flex flex-col gap-1">
-                            <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.hostAlias" tags={{ span: <span className="text-[#f14c4c]" /> }} />
+                            <label className="text-xs font-medium text-ink dark:text-ink-dark"><Tr k="servers.hostAlias" tags={{ span: <span className="text-danger-bright" /> }} />
                             </label>
                             <input
                                 type="text"
@@ -299,13 +299,13 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 value={sshHost}
                                 onChange={e => setSshHost(e.target.value)}
                                 placeholder="ubuntu-arm"
-                                className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                                className="px-3 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-ink-faint dark:placeholder:text-[#666]"
                                 autoFocus
                             />
-                            <p className="text-xs text-[#848484] dark:text-[#999]"><Tr k="servers.aliasDefinedInSshConfigWith" tags={{ code: <code /> }} /></p>
+                            <p className="text-xs text-ink-faint dark:text-ink-dark-faint"><Tr k="servers.aliasDefinedInSshConfigWith" tags={{ code: <code /> }} /></p>
                         </div>
                         <div className="flex flex-col gap-1">
-                            <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.localPort" tags={{ span: <span className="text-[#f14c4c]" /> }} />
+                            <label className="text-xs font-medium text-ink dark:text-ink-dark"><Tr k="servers.localPort" tags={{ span: <span className="text-danger-bright" /> }} />
                             </label>
                             <input
                                 type="number"
@@ -315,7 +315,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 placeholder="4000"
                                 min={1}
                                 max={65535}
-                                className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                                className="px-3 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-ink-faint dark:placeholder:text-[#666]"
                             />
                         </div>
                     </>
@@ -324,19 +324,19 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                 {input && (
                     <div className="text-xs" data-testid={`${testIdPrefix}-server-test-indicator`}>
                         {testState === 'testing' && (
-                            <span className="text-[#848484] dark:text-[#999]">○ {kind === 'devtunnel' ? tr('servers.connectingTunnel') : kind === 'ssh' ? tr('servers.connectingSsh') : tr('servers.testing')}</span>
+                            <span className="text-ink-faint dark:text-ink-dark-faint">○ {kind === 'devtunnel' ? tr('servers.connectingTunnel') : kind === 'ssh' ? tr('servers.connectingSsh') : tr('servers.testing')}</span>
                         )}
                         {testState === 'ok' && (
                             <span className="text-[#16c060]">🟢 {testLabel}</span>
                         )}
                         {testState === 'fail' && (
-                            <span className="text-[#f14c4c]">🔴 {testLabel || tr('servers.cannotReachServer')}</span>
+                            <span className="text-danger-bright">🔴 {testLabel || tr('servers.cannotReachServer')}</span>
                         )}
                     </div>
                 )}
 
                 <div className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc]"><Tr k="servers.labelOptional" tags={{ span: <span className="text-[#848484] dark:text-[#666] font-normal" /> }} />
+                    <label className="text-xs font-medium text-ink dark:text-ink-dark"><Tr k="servers.labelOptional" tags={{ span: <span className="text-ink-faint dark:text-[#666] font-normal" /> }} />
                     </label>
                     <input
                         type="text"
@@ -344,9 +344,9 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                         value={label}
                         onChange={e => setLabel(e.target.value)}
                         placeholder="dev-vm"
-                        className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                        className="px-3 py-1.5 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-line-dark text-ink dark:text-ink-dark focus:outline-none focus:ring-1 focus:ring-accent placeholder:text-ink-faint dark:placeholder:text-[#666]"
                     />
-                    <p className="text-xs text-[#848484] dark:text-[#999]">
+                    <p className="text-xs text-ink-faint dark:text-ink-dark-faint">
                         {tr('servers.ifBlankTheEndpointIsUsed')}
                     </p>
                 </div>

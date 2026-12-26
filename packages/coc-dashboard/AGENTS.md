@@ -7,6 +7,7 @@ The React dashboard served by the CoC server. Follow the [root guidance](../../A
 - Never send a viewer on another machine to a loopback address. Use the server's relay.
 - Clear a draft only after the server accepts it, and only the text and attachments that were sent. Keep newer edits.
 - Links to chats and threads must keep working when their sandbox is hidden, closed or on another server. Open those read-only.
+- Write colors by name (`text-ink`, `dark:border-line-dark`, `bg-accent`), as listed in `tailwind.config.js`, not as hex values. When two color classes for the same thing can meet on one element, let only one apply: which one wins depends on their names, not on their order in the code.
 - UI text lives in `src/i18n/locales/<language>/<area>.json`, never in the layout. Read it with `tr('area.key', vars)` or `<Tr>`, and format dates and numbers with `locale`. Add every key to each language. Lint rejects raw text in JSX. Never translate prompts or other text sent to the server.
 - Use the shared formatters for times, stages and statuses so that all surfaces agree.
 - Keep server data fresh with `startLiveRead` (`src/react/api/liveRead.ts`), not a polling `setInterval`. It skips reads while the page is hidden; hand-write a timer only for clock ticks or polls that must run while hidden.

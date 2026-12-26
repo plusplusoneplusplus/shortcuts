@@ -34,7 +34,7 @@ export function BrowserCookieImportDialog({ bridge, viewId, relatedEngine, initi
         } catch { setError(tr('repoDetail.couldNotImportCookiesTryAgain')); }
         finally { importing.current = false; setBusy(false); }
     };
-    const fieldClass = 'w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1.5 text-sm dark:border-[#555]';
+    const fieldClass = 'w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1.5 text-sm dark:border-line-dark-strong';
     return <Dialog open onClose={close} disableClose={busy} title={tr('repoDetail.importCookies')} id="browser-cookie-import-dialog"
         footer={<div className="flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={close} disabled={busy}>{tr('common.cancel')}</Button>
@@ -48,8 +48,8 @@ export function BrowserCookieImportDialog({ bridge, viewId, relatedEngine, initi
             <textarea id={`${id}-cookies`} value={cookies} onChange={e => setCookies(e.target.value)} rows={6}
                 placeholder={tr('repoDetail.nameValueName2Value2OrA')} autoComplete="off" spellCheck={false}
                 disabled={busy} maxLength={65536} className={`${fieldClass} font-mono`} />
-            <p className="text-xs text-[#616161] dark:text-[#9d9d9d]">{tr('repoDetail.chooseTheOriginalSitesDomainEven')}</p>
-            {error && <p role="alert" className="text-xs text-[#a1260d] dark:text-[#f48771]">{error}</p>}
+            <p className="text-xs text-ink-soft dark:text-ink-dark-muted">{tr('repoDetail.chooseTheOriginalSitesDomainEven')}</p>
+            {error && <p role="alert" className="text-xs text-[#a1260d] dark:text-danger-dark">{error}</p>}
         </div>
     </Dialog>;
 }

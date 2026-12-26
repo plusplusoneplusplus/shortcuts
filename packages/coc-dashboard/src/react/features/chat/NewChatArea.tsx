@@ -1331,7 +1331,7 @@ export function InitialChatComposer({
                 <button
                     type="button"
                     className={cn(
-                        'ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 min-w-0 transition-colors',
+                        'ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 min-w-0 transition-colors',
                         expanded ? 'w-full max-w-none justify-between' : 'max-w-[40vw] sm:max-w-[180px]',
                     )}
                     onClick={() => {
@@ -1358,7 +1358,7 @@ export function InitialChatComposer({
                             strokeLinejoin="round"
                         />
                     </svg>
-                    <span className="truncate font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999]">
+                    <span className="truncate font-mono text-[10.5px] font-medium text-ink-faint dark:text-ink-dark-faint">
                         {validModelOverride || defaultModelLabel || tr('chat.model')}
                     </span>
                     <svg
@@ -1448,7 +1448,7 @@ export function InitialChatComposer({
                 data-testid="compact-ai-settings-editor"
                 data-placement={compactSettingsEditorPlacement}
                 className={cn(
-                    'z-[10000] max-h-[70vh] rounded-lg border border-[#d0d7de] bg-white p-2 shadow-xl dark:border-[#3c3c3c] dark:bg-[#252526]',
+                    'z-[10000] max-h-[70vh] rounded-lg border border-gh-line bg-white p-2 shadow-xl dark:border-line-dark dark:bg-panel-dark',
                     compactSettingsEditorPlacement === 'sheet'
                         ? 'fixed inset-x-2 bottom-2 overflow-y-auto'
                         : 'absolute bottom-full left-0 mb-1 w-[360px] overflow-visible',
@@ -1456,7 +1456,7 @@ export function InitialChatComposer({
             >
                 <div className="mb-2 flex items-center justify-between gap-2">
                     <div>
-                        <div className="text-[11px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('chat.aiSettings')}</div>
+                        <div className="text-[11px] font-semibold text-ink dark:text-ink-dark">{tr('chat.aiSettings')}</div>
                         <div className="text-[10px] text-[#6e7781] dark:text-[#9e9e9e]">{tr('chat.providerModeModelAndEffort')}</div>
                     </div>
                     <button
@@ -1467,7 +1467,7 @@ export function InitialChatComposer({
                                 modelCommand.dismissModelMenu();
                             }
                         }}
-                        className="rounded px-1.5 py-0.5 text-xs text-[#848484] hover:bg-black/[0.06] hover:text-[#1e1e1e] dark:hover:bg-white/[0.08] dark:hover:text-white"
+                        className="rounded px-1.5 py-0.5 text-xs text-ink-faint hover:bg-black/[0.06] hover:text-ink dark:hover:bg-white/[0.08] dark:hover:text-white"
                         data-testid="compact-ai-settings-close-btn"
                         aria-label={tr('chat.closeAiSettings')}
                     >
@@ -1534,8 +1534,8 @@ export function InitialChatComposer({
                     disabled={sending}
                     onClick={() => setSettingsEditorOpen(open => !open)}
                     className={cn(
-                        'ctool inline-flex h-[24px] max-w-[52vw] items-center gap-1 rounded-md border border-[#d0d7de] bg-white px-2 text-[11px] text-[#1e1e1e] shadow-sm transition-colors dark:border-[#3c3c3c] dark:bg-[#1f1f1f] dark:text-[#cccccc]',
-                        'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                        'ctool inline-flex h-[24px] max-w-[52vw] items-center gap-1 rounded-md border border-gh-line bg-white px-2 text-[11px] text-ink shadow-sm transition-colors dark:border-line-dark dark:bg-[#1f1f1f] dark:text-ink-dark',
+                        'hover:bg-panel dark:hover:bg-hover-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                         'disabled:cursor-not-allowed disabled:opacity-50',
                     )}
                     title={tr('chat.compactSettingsLabelClickToEditAiSettings', { compactSettingsLabel })}
@@ -1544,10 +1544,10 @@ export function InitialChatComposer({
                     aria-expanded={settingsEditorOpen}
                     data-testid="compact-ai-settings-chip"
                 >
-                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-accent dark:text-accent-dark">
                         <path d="M3 4h10M5 8h6M7 12h2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                     </svg>
-                    <span data-testid="compact-ai-settings-label" className="truncate font-mono text-[10.5px] font-medium text-[#5a5a5a] dark:text-[#cccccc]">
+                    <span data-testid="compact-ai-settings-label" className="truncate font-mono text-[10.5px] font-medium text-[#5a5a5a] dark:text-ink-dark">
                         {compactSettingsLabel}
                     </span>
                     <svg
@@ -1569,7 +1569,7 @@ export function InitialChatComposer({
         return (
             <button
                 type="button"
-                className="ctool shrink-0 inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
+                className="ctool shrink-0 inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark hover:text-ink dark:hover:text-ink-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-colors"
                 onClick={focusInputAndInsertSlash}
                 aria-label={tr('chat.insertSlashCommand')}
                 title={tr('chat.insertSlashCommand2')}
@@ -1578,7 +1578,7 @@ export function InitialChatComposer({
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path d="M6 13l4-10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                 </svg>
-                <span aria-hidden="true" className="font-mono text-[9px] text-[#848484]">/</span>
+                <span aria-hidden="true" className="font-mono text-[9px] text-ink-faint">/</span>
             </button>
         );
     }
@@ -1589,7 +1589,7 @@ export function InitialChatComposer({
                 type="button"
                 disabled={sending}
                 onClick={() => fileInputRef.current?.click()}
-                className="ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark hover:text-ink dark:hover:text-ink-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 data-testid={`${testIdPrefix}-attach-btn`}
                 aria-label={tr('chat.attachFile')}
                 title={tr('chat.attachFiles')}
@@ -1621,7 +1621,7 @@ export function InitialChatComposer({
     return (
         <div
             ref={composerRootRef}
-            className="flex flex-col h-full bg-white dark:bg-[#1e1e1e]"
+            className="flex flex-col h-full bg-white dark:bg-page-dark"
             data-testid={`${testIdPrefix}-area`}
             data-settings-layout={effectiveSettingsLayout}
         >
@@ -1646,13 +1646,13 @@ export function InitialChatComposer({
             )}
             {/* Back button — rendered when a back handler is provided (mobile new-chat flow) */}
             {onBack && (
-                <div className="flex items-center border-b border-[#e0e0e0] dark:border-[#3c3c3c] px-3 py-2">
+                <div className="flex items-center border-b border-line dark:border-line-dark px-3 py-2">
                     <button
                         type="button"
                         onClick={onBack}
                         data-testid={`${testIdPrefix}-back-btn`}
                         aria-label={tr('chat.backToList')}
-                        className="inline-flex items-center gap-1 text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8]"
+                        className="inline-flex items-center gap-1 text-sm text-accent hover:text-accent-strong dark:text-accent-dark dark:hover:text-[#a69cf8]"
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                             <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -1667,7 +1667,7 @@ export function InitialChatComposer({
                 richTextRef.current?.setValue(text);
                 richTextRef.current?.focus();
             })}</div> : <div className="flex-1 flex items-center justify-center">
-                <div className="text-center text-[#848484]">
+                <div className="text-center text-ink-faint">
                     <div className="text-3xl mb-2">{heroIcon}</div>
                     <div className="text-sm font-medium mb-1">{heroTitle}</div>
                     <div className="text-xs">{heroDescription}</div>
@@ -1675,13 +1675,13 @@ export function InitialChatComposer({
             </div>}
 
             {/* Input area */}
-            <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-3 py-2 space-y-1.5">
-                {error && <div className="text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-error`}>{error}</div>}
+            <div className="border-t border-line dark:border-line-dark px-3 py-2 space-y-1.5">
+                {error && <div className="text-xs text-danger-bright" data-testid={`${testIdPrefix}-error`}>{error}</div>}
                 {attachmentError && (
-                    <div className="text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-attachment-error`}>{attachmentError}</div>
+                    <div className="text-xs text-danger-bright" data-testid={`${testIdPrefix}-attachment-error`}>{attachmentError}</div>
                 )}
                 {sessionContextDropError && (
-                    <div className="text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-session-context-error`}>{sessionContextDropError}</div>
+                    <div className="text-xs text-danger-bright" data-testid={`${testIdPrefix}-session-context-error`}>{sessionContextDropError}</div>
                 )}
                 <AttachedContextPreviews
                     items={attachedContext.items}
@@ -1719,12 +1719,12 @@ export function InitialChatComposer({
                         'relative flex flex-col rounded-lg border bg-white dark:bg-[#1f1f1f] focus-within:ring-2 transition-[box-shadow,border-color]',
                         MODE_BORDER_COLORS[selectedMode].border,
                         MODE_BORDER_COLORS[selectedMode].ring,
-                        sessionContextDragActive && 'border-[#5b4bdb] ring-2 ring-[#5b4bdb]/60 shadow-sm',
+                        sessionContextDragActive && 'border-accent ring-2 ring-accent/60 shadow-sm',
                     )}
                 >
                     {sessionContextDragActive && (
                         <div
-                            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
+                            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-accent/70 bg-[#f2f1fd]/80 text-xs font-medium text-accent-strong dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                             data-testid="session-context-drop-hint"
                         >
                             {tr('chat.dropToCopyContext')}
@@ -1746,7 +1746,7 @@ export function InitialChatComposer({
                         // border-transparent + focus:ring-transparent neutralize the base RichTextInput's 1px gray
                         // border and default blue focus:ring-2, so the inner contenteditable adds no visible border
                         // or ring inside the outer card.
-                        className="w-full min-h-[28px] max-h-40 overflow-y-auto rounded-t-lg border-transparent bg-transparent px-3 pt-2 pb-1 text-[13.5px] leading-[1.55] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-transparent disabled:opacity-60"
+                        className="w-full min-h-[28px] max-h-40 overflow-y-auto rounded-t-lg border-transparent bg-transparent px-3 pt-2 pb-1 text-[13.5px] leading-[1.55] text-ink dark:text-ink-dark focus:outline-none focus:ring-transparent disabled:opacity-60"
                         onChange={(val, pos) => {
                             setInput(val);
                             setCursorPos(pos);
@@ -1780,7 +1780,7 @@ export function InitialChatComposer({
                         data-testid={`${testIdPrefix}-input`}
                     />
                     <div
-                        className="flex flex-wrap items-center gap-x-px gap-y-0.5 pl-2 pr-1.5 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                        className="flex flex-wrap items-center gap-x-px gap-y-0.5 pl-2 pr-1.5 py-1 border-t border-line dark:border-line-dark"
                         data-testid="chat-input-toolbar"
                     >
                         <BrowserModePill active={browserEnabled && /(?:^|\s)\/browser(?=\s|$)/i.test(input)}
@@ -1803,7 +1803,7 @@ export function InitialChatComposer({
                                     iconOnly
                                     model={composerModel}
                                 />
-                                <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0" />
                                 {!hideModeSelector && (
                                     <>
                                         <div data-testid="mode-selector" className="shrink-0 mr-0.5">
@@ -1814,7 +1814,7 @@ export function InitialChatComposer({
                                                 onChange={setSelectedMode}
                                             />
                                         </div>
-                                        <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                        <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0" />
                                     </>
                                 )}
                                 {/* Model picker + effort pill (legacy) vs Effort Tier selector. When
@@ -1859,11 +1859,11 @@ export function InitialChatComposer({
                             onActiveChange={dictation.onActiveChange}
                             controlRef={dictation.controlRef}
                         />
-                        <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                        <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0" />
                         {sending ? (
                             <button
                                 type="button"
-                                className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-[#f14c4c] text-white hover:bg-[#d93636]"
+                                className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-danger-bright text-white hover:bg-[#d93636]"
                                 onClick={handleStop}
                                 data-testid={`${testIdPrefix}-stop-btn`}
                                 aria-label={tr('chat.stop')}
@@ -1882,7 +1882,7 @@ export function InitialChatComposer({
                                     <button
                                         type="button"
                                         disabled={composerInputEmpty}
-                                        className="inline-flex items-center gap-1 h-[24px] pl-2 pr-2 rounded-l-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                        className="inline-flex items-center gap-1 h-[24px] pl-2 pr-2 rounded-l-md bg-white dark:bg-[#1f1f1f] border border-line-strong dark:border-line-dark text-[11px] font-medium -tracking-[0.005em] text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                         onClick={() => { void handleSend(); }}
                                         data-testid={`${testIdPrefix}-send-btn`}
                                         title={tr('chat.grillEnterShiftEnterForNewline')}
@@ -1899,7 +1899,7 @@ export function InitialChatComposer({
                                     </button>
                                     <button
                                         type="button"
-                                        className="inline-flex items-center h-[24px] px-2 -ml-px rounded-r-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
+                                        className="inline-flex items-center h-[24px] px-2 -ml-px rounded-r-md bg-white dark:bg-[#1f1f1f] border border-line-strong dark:border-line-dark text-[11px] font-medium -tracking-[0.005em] text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-colors"
                                         onClick={handleOpenRalphDirectGoalDialog}
                                         data-testid={`${testIdPrefix}-ralph-start-from-goal-btn`}
                                         title={tr('chat.reviewPastedGoalTextAndStart')}
@@ -1911,7 +1911,7 @@ export function InitialChatComposer({
                                 <button
                                     type="button"
                                     disabled={composerInputEmpty}
-                                    className="shrink-0 inline-flex items-center gap-1 h-[24px] pl-2 pr-1.5 rounded-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    className="shrink-0 inline-flex items-center gap-1 h-[24px] pl-2 pr-1.5 rounded-md bg-white dark:bg-[#1f1f1f] border border-line-strong dark:border-line-dark text-[11px] font-medium -tracking-[0.005em] text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                     onClick={() => { void handleSend(); }}
                                     data-testid={`${testIdPrefix}-send-btn`}
                                     title={tr('chat.grillEnterShiftEnterForNewline')}
@@ -1931,7 +1931,7 @@ export function InitialChatComposer({
                             <button
                                 type="button"
                                 disabled={composerInputEmpty}
-                                className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="shrink-0 inline-flex items-center justify-center h-[24px] w-[26px] [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-8 rounded-md bg-white dark:bg-[#1f1f1f] border border-line-strong dark:border-line-dark text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark-soft disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 onClick={() => { void handleSend(); }}
                                 data-testid={`${testIdPrefix}-send-btn`}
                                 aria-label={tr('chat.send')}

@@ -1291,7 +1291,7 @@ export function NoteEditor({
                             {isGoal && canRunSkill && ralphEnabled && (
                                 <button
                                     type="button"
-                                    className="h-7 px-2 rounded flex items-center gap-1 text-xs hover:bg-[#e0e0e0] dark:hover:bg-[#505050]"
+                                    className="h-7 px-2 rounded flex items-center gap-1 text-xs hover:bg-line dark:hover:bg-[#505050]"
                                     title={tr('notes.runRalph')}
                                     aria-label={tr('notes.runRalph')}
                                     data-testid="note-run-ralph-btn"
@@ -1307,7 +1307,7 @@ export function NoteEditor({
                                 className={
                                     TOOLBAR_BUTTON_CLASS + ' w-7 ' +
                                     (versionHistoryOpen
-                                        ? 'bg-[#e8e8e8] dark:bg-[#3c3c3c] text-[#333] dark:text-white'
+                                        ? 'bg-hover dark:bg-line-dark text-[#333] dark:text-white'
                                         : 'text-[#888] hover:text-[#333] dark:hover:text-white')
                                 }
                                 title={versionHistoryOpen ? tr('notes.hideVersionHistory') : tr('notes.showVersionHistory')}
@@ -1337,15 +1337,15 @@ export function NoteEditor({
                             <div
                                 role="group"
                                 aria-label={tr('notes.noteEditorView')}
-                                className="flex h-7 rounded-md border border-[#c0c0c0] dark:border-[#555] bg-[#f3f3f3] dark:bg-[#2a2a2a] overflow-hidden"
+                                className="flex h-7 rounded-md border border-[#c0c0c0] dark:border-line-dark-strong bg-panel dark:bg-hover-dark-soft overflow-hidden"
                             >
                                 <button
                                     type="button"
                                     aria-pressed={viewMode === 'rich'}
-                                    className={`w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
+                                    className={`w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
                                         viewMode === 'rich'
-                                            ? 'bg-white dark:bg-[#3c3c3c] text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
-                                            : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
+                                            ? 'bg-white dark:bg-line-dark text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
+                                            : 'bg-transparent text-[#888] dark:text-ink-dark-faint hover:bg-hover dark:hover:bg-[#333]'
                                     }`}
                                     onClick={() => viewMode !== 'rich' && switchToRich()}
                                     title={tr('notes.visualMarkdownEditor')}
@@ -1360,10 +1360,10 @@ export function NoteEditor({
                                 <button
                                     type="button"
                                     aria-pressed={viewMode === 'source'}
-                                    className={`relative w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] ${
+                                    className={`relative w-7 h-full flex items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${
                                         viewMode === 'source'
-                                            ? 'bg-white dark:bg-[#3c3c3c] text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
-                                            : 'bg-transparent text-[#888] dark:text-[#999] hover:bg-[#e8e8e8] dark:hover:bg-[#333]'
+                                            ? 'bg-white dark:bg-line-dark text-[#1a1a1a] dark:text-[#eee] shadow-sm active'
+                                            : 'bg-transparent text-[#888] dark:text-ink-dark-faint hover:bg-hover dark:hover:bg-[#333]'
                                     }`}
                                     onClick={() => viewMode !== 'source' && switchToSource()}
                                     title={sourceDirty && viewMode === 'source' ? tr('notes.markdownSourceModified') : tr('notes.markdownSource')}
@@ -1377,7 +1377,7 @@ export function NoteEditor({
                                     {sourceDirty && viewMode === 'source' && (
                                         <span
                                             aria-hidden="true"
-                                            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[#5b4bdb]"
+                                            className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-accent"
                                             data-testid="note-mode-source-dirty"
                                         />
                                     )}
@@ -1506,7 +1506,7 @@ export function NoteEditor({
 
                         {isEmpty && (
                             <div
-                                className="flex-1 flex flex-col items-center justify-center text-sm text-[#616161] dark:text-[#999] select-none gap-2 absolute inset-0"
+                                className="flex-1 flex flex-col items-center justify-center text-sm text-ink-soft dark:text-ink-dark-faint select-none gap-2 absolute inset-0"
                             >
                                 <span className="text-3xl">📄</span>
                                 <span className="italic">{tr('notes.selectAPageToStartEditing')}</span>
@@ -1515,7 +1515,7 @@ export function NoteEditor({
 
                         {loading && (
                             <div
-                                className="flex-1 flex items-center justify-center text-sm text-[#616161] dark:text-[#999] absolute inset-0"
+                                className="flex-1 flex items-center justify-center text-sm text-ink-soft dark:text-ink-dark-faint absolute inset-0"
                                 data-testid="note-editor-loading"
                             >
                                 <span className="animate-spin mr-2">⏳</span>{' '}{tr('common.loading')}

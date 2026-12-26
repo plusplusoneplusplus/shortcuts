@@ -38,14 +38,14 @@ export function SearchFiltersToggle({
             aria-expanded={expanded}
             className={cn(
                 'relative px-1.5 leading-none text-sm bg-transparent border-none cursor-pointer',
-                expanded ? 'text-[#1e1e1e] dark:text-[#cccccc]' : 'text-[#848484]',
+                expanded ? 'text-ink dark:text-ink-dark' : 'text-ink-faint',
             )}
             data-testid={`${testIdPrefix}-filters-toggle`}
         >
             …
             {active && (
                 <span
-                    className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb]"
+                    className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-accent"
                     data-testid={`${testIdPrefix}-filters-dot`}
                 />
             )}
@@ -62,12 +62,12 @@ export interface SearchFiltersProps {
 }
 
 const FIELD_CLASS = cn(
-    'w-full px-2 py-1 text-xs rounded border border-[#e0e0e0] bg-white',
-    'dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]',
-    'focus:outline-none focus:border-[#5b4bdb]',
+    'w-full px-2 py-1 text-xs rounded border border-line bg-white',
+    'dark:border-line-dark dark:bg-line-dark dark:text-ink-dark',
+    'focus:outline-none focus:border-accent',
 );
 
-const LABEL_CLASS = 'block text-[11px] text-[#848484] mb-0.5';
+const LABEL_CLASS = 'block text-[11px] text-ink-faint mb-0.5';
 
 export function SearchFilters({
     filters,
@@ -116,8 +116,8 @@ export function SearchFilters({
                                 className={cn(
                                     'absolute right-1 px-1 py-0.5 rounded text-[11px] leading-none border cursor-pointer transition-colors',
                                     filters.useIgnoreFiles
-                                        ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
-                                        : 'bg-transparent text-[#848484] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                        ? 'bg-accent text-white border-accent'
+                                        : 'bg-transparent text-ink-faint border-transparent hover:text-ink dark:hover:text-ink-dark',
                                 )}
                                 data-testid={`${testIdPrefix}-ignore-toggle`}
                             >

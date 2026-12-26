@@ -28,10 +28,10 @@ function dotClass(status: string, isRunning: boolean): DotColor {
 }
 
 const DOT_BG: Record<DotColor, string> = {
-    active: 'bg-[#1a7f37] dark:bg-[#3fb950]',
+    active: 'bg-[#1a7f37] dark:bg-success-dark',
     paused: 'bg-[#6e7781] dark:bg-[#8b949e]',
-    failed: 'bg-[#cf222e] dark:bg-[#f85149]',
-    running: 'bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse',
+    failed: 'bg-gh-danger dark:bg-[#f85149]',
+    running: 'bg-accent dark:bg-accent-dark animate-pulse',
 };
 
 function nextRunLabel(schedule: Schedule): string {
@@ -63,9 +63,9 @@ function ScheduledSlideRow({
         <li
             className={
                 'scheduled-slide-schedule-row grid items-center cursor-pointer rounded-md mx-1 px-2 py-1.5 ' +
-                'transition-colors hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] ' +
+                'transition-colors hover:bg-gh-panel dark:hover:bg-hover-dark ' +
                 (isActive
-                    ? 'bg-[#eeecfc] dark:bg-[#2b2752] shadow-[inset_0_0_0_1px_#cdc7f8] dark:shadow-[inset_0_0_0_1px_#316dca]'
+                    ? 'bg-accent-tint dark:bg-[#2b2752] shadow-[inset_0_0_0_1px_#cdc7f8] dark:shadow-[inset_0_0_0_1px_#316dca]'
                     : '')
             }
             style={{
@@ -89,20 +89,20 @@ function ScheduledSlideRow({
                 />
             </span>
             <span
-                className="flex items-center gap-1.5 min-w-0 text-xs font-medium text-[#1f2328] dark:text-[#cccccc]"
+                className="flex items-center gap-1.5 min-w-0 text-xs font-medium text-gh-ink dark:text-ink-dark"
                 style={{ gridArea: 'name' }}
             >
                 <span className="truncate">{schedule.name}</span>
                 {isRepo ? (
                     <span
-                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border border-[#cdc7f8] dark:border-[#316dca]"
+                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-accent-tint dark:bg-[#2b2752] text-accent dark:text-[#4fc3f7] border border-[#cdc7f8] dark:border-[#316dca]"
                         data-testid="scheduled-slide-source-repo"
                     >
                         {tr('schedules.repo')}
                     </span>
                 ) : (
                     <span
-                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#848484] border border-[#d8dee4] dark:border-[#3c3c3c]"
+                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-gh-panel dark:bg-hover-dark-soft text-gh-ink-soft dark:text-ink-faint border border-[#d8dee4] dark:border-line-dark"
                         data-testid="scheduled-slide-source-my"
                     >
                         {tr('schedules.my')}
@@ -126,13 +126,13 @@ function ScheduledSlideRow({
                 )}
             </span>
             <span
-                className="text-[10px] text-[#656d76] dark:text-[#848484] whitespace-nowrap flex-shrink-0 tabular-nums"
+                className="text-[10px] text-gh-ink-soft dark:text-ink-faint whitespace-nowrap flex-shrink-0 tabular-nums"
                 style={{ gridArea: 'time' }}
             >
                 {nextLabel}
             </span>
             <span
-                className="text-[10px] text-[#656d76] dark:text-[#848484] truncate"
+                className="text-[10px] text-gh-ink-soft dark:text-ink-faint truncate"
                 style={{ gridArea: 'meta' }}
                 title={[describeScheduleTriggers(schedule), describeScheduleNextRun(schedule), lastFailure].filter(Boolean).join('\n')}
             >
@@ -193,12 +193,12 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
 
     return (
         <div
-            className="border-b border-[#eaeef2] dark:border-[#3c3c3c] pb-1"
+            className="border-b border-[#eaeef2] dark:border-line-dark pb-1"
             data-testid="scheduled-slide-schedules"
         >
             {/* Header: title + count + "+ New schedule" */}
             <div className="flex items-center gap-2 px-3 pt-2 pb-1">
-                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#656d76] dark:text-[#848484]">
+                <span className="inline-flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-gh-ink-soft dark:text-ink-faint">
                     {tr('schedules.schedules2')}
                     {!loading && !error && (
                         <span className="tabular-nums" data-testid="scheduled-slide-schedules-count">
@@ -219,20 +219,20 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
 
             {loading ? (
                 <div
-                    className="px-3 py-3 text-center text-xs text-[#656d76] dark:text-[#848484]"
+                    className="px-3 py-3 text-center text-xs text-gh-ink-soft dark:text-ink-faint"
                     data-testid="scheduled-slide-schedules-loading"
                 >
                     {tr('schedules.loadingSchedules')}
                 </div>
             ) : error ? (
                 <div
-                    className="mx-3 my-1 px-3 py-2.5 text-center text-xs text-[#656d76] dark:text-[#848484] rounded-md"
+                    className="mx-3 my-1 px-3 py-2.5 text-center text-xs text-gh-ink-soft dark:text-ink-faint rounded-md"
                     data-testid="scheduled-slide-schedules-error"
                 >
                     {tr('schedules.couldntLoadSchedules')}{' '}
                     <button
                         type="button"
-                        className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
+                        className="text-accent dark:text-[#4fc3f7] hover:underline"
                         onClick={() => { setLoading(true); setError(false); fetchSchedules(); }}
                         data-testid="scheduled-slide-schedules-retry"
                     >
@@ -241,7 +241,7 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
                 </div>
             ) : sorted.length === 0 ? (
                 <div
-                    className="mx-3 my-1 px-3 py-3 text-center text-xs text-[#656d76] dark:text-[#848484] rounded-md"
+                    className="mx-3 my-1 px-3 py-3 text-center text-xs text-gh-ink-soft dark:text-ink-faint rounded-md"
                     data-testid="scheduled-slide-schedules-empty"
                 >
                     {tr('schedules.noSchedulesYet')}

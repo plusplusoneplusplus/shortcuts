@@ -3,14 +3,12 @@
 //! (`sandbox-context`) for what only it knows. The answers themselves are kept
 //! by coc's `test/conformance/rust-front-sandboxes.conformance.test.ts`.
 
-mod common;
-
 use std::path::Path;
 
+use crate::common::{Front, NodeAnswer};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
-use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const LIST: &str = "SandboxService/ListSandboxes";

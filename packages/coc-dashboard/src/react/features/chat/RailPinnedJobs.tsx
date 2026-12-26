@@ -151,7 +151,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
                 count,
                 label: tr('chat.countPinnedJobs', { count }),
                 heading: tr('chat.pinnedJobs'),
-                className: 'border-[#d0d7de] bg-white text-[#656d76] hover:bg-[#f3f3f3] hover:text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#aaa] dark:hover:bg-[#2d2d2d] dark:hover:text-[#ddd]',
+                className: 'border-gh-line bg-white text-gh-ink-soft hover:bg-panel hover:text-ink dark:border-line-dark dark:bg-panel-dark dark:text-[#aaa] dark:hover:bg-raised-dark dark:hover:text-[#ddd]',
                 badgeClassName: 'bg-[#656d76] dark:bg-[#6e7681]',
                 icon: (
                     <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -178,7 +178,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
                                 title={tr('chat.unpinJob')}
                                 aria-disabled={busy}
                                 aria-busy={busy}
-                                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-[#656d76] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#5b4bdb] aria-disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#333]"
+                                className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-gh-ink-soft hover:bg-panel focus-visible:outline focus-visible:outline-accent aria-disabled:opacity-50 dark:text-[#aaa] dark:hover:bg-[#333]"
                                 onClick={event => {
                                     event.preventDefault();
                                     event.stopPropagation();

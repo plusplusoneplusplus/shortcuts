@@ -3,13 +3,13 @@ import { useNativeViewPlacement } from './useNativeViewPlacement';
 import { placeBrowserWebview } from './browserWebviewLayerStore';
 import { tr } from '../../../../i18n';
 
-export const nativeViewToolbarButton = 'rounded px-2 py-1 hover:bg-[#e8e8e8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-[#37373d]';
+export const nativeViewToolbarButton = 'rounded px-2 py-1 hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent dark:hover:bg-[#37373d]';
 /** The quiet row behind native view controls. */
-export const nativeViewToolbar = 'flex-shrink-0 items-center gap-1.5 border-b border-[#e5e5e5] bg-[#f8f8f8] px-2 py-1 text-xs dark:border-[#333] dark:bg-[#252526]';
+export const nativeViewToolbar = 'flex-shrink-0 items-center gap-1.5 border-b border-[#e5e5e5] bg-[#f8f8f8] px-2 py-1 text-xs dark:border-[#333] dark:bg-panel-dark';
 /** A round icon-only button, used in the navigation capsule and for toolbar menus. */
-export const nativeViewIconButton = 'tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[#424242] hover:bg-[#e8e8e8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#c5c5c5] dark:hover:bg-[#37373d]';
+export const nativeViewIconButton = 'tap-target inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-[#424242] hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-[#c5c5c5] dark:hover:bg-[#37373d]';
 /** The pill around an address, editable (browser) or read-only (HTML page path). */
-export const nativeViewAddressField = 'tap-target h-7 min-w-0 flex-1 rounded-full border border-[#e0e0e0] bg-white shadow-[0_1px_1px_rgba(0,0,0,0.03)] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]';
+export const nativeViewAddressField = 'tap-target h-7 min-w-0 flex-1 rounded-full border border-line bg-white shadow-[0_1px_1px_rgba(0,0,0,0.03)] dark:border-line-dark dark:bg-page-dark';
 
 /** The part of a desktop view bridge that places a native view. */
 export interface NativeViewBridge {
@@ -53,7 +53,7 @@ export function NativeViewTab({
     }, [embed, viewId, shown, surfaceHidden]);
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col bg-white text-[#1f1f1f] dark:bg-[#1e1e1e] dark:text-[#cccccc]">
+        <div className="flex min-h-0 flex-1 flex-col bg-white text-[#1f1f1f] dark:bg-page-dark dark:text-ink-dark">
             {toolbar}
             {children}
             {bridge && (
@@ -99,7 +99,7 @@ export function NativeViewNavButtons({
         <div
             role="group"
             aria-label={tr('repoDetail.pageNavigation')}
-            className="inline-flex flex-shrink-0 items-center gap-px rounded-full border border-[#e0e0e0] bg-white p-px shadow-[0_1px_1px_rgba(0,0,0,0.03)] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]"
+            className="inline-flex flex-shrink-0 items-center gap-px rounded-full border border-line bg-white p-px shadow-[0_1px_1px_rgba(0,0,0,0.03)] dark:border-line-dark dark:bg-page-dark"
             data-testid={`${testIdPrefix}-nav`}
         >
             <button
@@ -124,7 +124,7 @@ export function NativeViewNavButtons({
             >
                 <NativeViewIcon><path d="M3 8h10M9 4l4 4-4 4" /></NativeViewIcon>
             </button>
-            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-[#e0e0e0] dark:bg-[#3c3c3c]" data-testid={`${testIdPrefix}-nav-separator`} />
+            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line dark:bg-line-dark" data-testid={`${testIdPrefix}-nav-separator`} />
             {loading ? (
                 <button
                     className={nativeViewIconButton}

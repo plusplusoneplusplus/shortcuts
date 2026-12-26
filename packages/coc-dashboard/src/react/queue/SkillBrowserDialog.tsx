@@ -30,7 +30,7 @@ export function SkillBrowserDialog({ open, skills, onSelect, onClose, title = tr
     return (
         <Dialog open={open} onClose={onClose} title={title} className="max-w-[420px]" id="skill-browser-dialog">
             <div
-                className="border border-[#e0e0e0] dark:border-[#3c3c3c] rounded-md overflow-hidden"
+                className="border border-line dark:border-line-dark rounded-md overflow-hidden"
                 data-testid="skill-browser-dialog"
             >
                 <SkillPickerPanel

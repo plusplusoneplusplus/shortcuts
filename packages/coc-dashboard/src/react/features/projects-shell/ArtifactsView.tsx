@@ -138,7 +138,7 @@ export function UnreadableServers({ servers, offline = [] }: { servers: readonly
         <>
             {offline.length > 0 && (
                 <div role="status" data-testid="projects-offline-servers" className="text-[12px] text-[#8a8a8a]">
-                    <Tr k="projects.serversOffline" vars={{ count: offline.length, servers: offline.map((label, i) => <span key={label} title={checked(label)}>{i > 0 && ', '}{label}</span>) }} tags={{ link: <a href="#servers" data-testid="projects-offline-servers-link" className="underline hover:text-[#616161]" /> }} />
+                    <Tr k="projects.serversOffline" vars={{ count: offline.length, servers: offline.map((label, i) => <span key={label} title={checked(label)}>{i > 0 && ', '}{label}</span>) }} tags={{ link: <a href="#servers" data-testid="projects-offline-servers-link" className="underline hover:text-ink-soft" /> }} />
                 </div>
             )}
             {servers.length > 0 && (
@@ -153,7 +153,7 @@ export function UnreadableServers({ servers, offline = [] }: { servers: readonly
 /** A remote entry's small server name. */
 export function ServerName({ source, testId }: { source: ArtifactSource; testId: string }) {
     if (!source.serverLabel) return null;
-    return <span data-testid={testId} className="flex-none truncate rounded bg-[#f0f0f0] px-1 text-[11px] text-[#8a8a8a] dark:bg-[#2a2a2a]">{source.serverLabel}</span>;
+    return <span data-testid={testId} className="flex-none truncate rounded bg-hover-soft px-1 text-[11px] text-[#8a8a8a] dark:bg-hover-dark-soft">{source.serverLabel}</span>;
 }
 
 export interface ListedArtifact {
@@ -314,29 +314,29 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
 
     return (
         <div className="flex h-full min-h-0" data-testid="projects-artifacts-view">
-            <div className={cn('flex min-h-0 flex-col overflow-y-auto', selected ? 'hidden w-[360px] flex-none border-r border-[#e0e0e0] md:flex dark:border-[#2b2b2b]' : 'flex-1')}>
+            <div className={cn('flex min-h-0 flex-col overflow-y-auto', selected ? 'hidden w-[360px] flex-none border-r border-line md:flex dark:border-[#2b2b2b]' : 'flex-1')}>
                 <div className={cn('mx-auto flex w-full flex-col gap-4 px-4 py-6', !selected && 'max-w-[960px] md:px-8')}>
                     <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">{tr('projects.artifacts')}</h1>
-                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
+                    <p className="m-0 text-[13px] text-ink-soft dark:text-ink-dark-soft">
                         {tr('projects.documentsCodeAndDrawingsYourChats')}
                     </p>
                     <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchArtifacts')} aria-label={tr('projects.searchArtifacts')}
                         data-testid="projects-artifacts-search"
-                        className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                        className="rounded-lg border border-line px-3 py-2 text-[13px] outline-none focus:border-accent dark:border-line-dark dark:bg-panel-dark" />
                     <div role="group" aria-label={tr('projects.type')} className="-mt-1 flex flex-wrap gap-1.5" data-testid="projects-artifacts-types">
                         {ARTIFACT_TYPES.map(t => (
                             <button key={t.id} type="button" onClick={() => setType(t.id)} aria-pressed={type === t.id} data-testid={`projects-artifacts-type-${t.id}`}
                                 className={cn('tap-target rounded-full border px-2.5 py-0.5 text-[12px]', type === t.id
-                                    ? 'border-[#5b4bdb] bg-[#efedfc] font-semibold text-[#3f31b8] dark:border-[#8577f5] dark:bg-[#2b2750] dark:text-[#c9c2ff]'
-                                    : 'border-[#e0e0e0] text-[#616161] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#a0a0a0]')}>
+                                    ? 'border-accent bg-[#efedfc] font-semibold text-[#3f31b8] dark:border-accent-dark dark:bg-[#2b2750] dark:text-[#c9c2ff]'
+                                    : 'border-line text-ink-soft hover:border-[#a0a0a0] dark:border-line-dark dark:text-ink-dark-soft')}>
                                 {t.label}
                             </button>
                         ))}
                     </div>
                     <UnreadableServers servers={names.failed} offline={names.offline} />
-                    {loading && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
+                    {loading && <div className="text-[13px] text-ink-soft dark:text-ink-dark-soft">{tr('common.loading')}</div>}
                     {!loading && shown.length === 0 && (
-                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]">
+                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-ink-soft dark:text-ink-dark-soft dark:border-line-dark">
                             {query || type !== 'all' ? tr('projects.noArtifactsMatch') : tr('projects.noArtifactsYetAskAChat')}
                         </div>
                     )}
@@ -347,11 +347,11 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                             return (
                                 <button key={`${source.selectionId}/${artifactIdOf(artifact)}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
                                     className={cn('flex min-h-[88px] min-w-0 flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
-                                        active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
+                                        active ? 'border-accent dark:border-accent-dark' : 'border-line dark:border-line-dark')}>
                                     <ArtifactThumbnail artifact={thumbnailArtifactOf(artifact, { workspaceId: source.workspaceId, ...(source.baseUrl ? { baseUrl: source.baseUrl } : {}) })}
                                         width="fill" height={96} fallback={artifactIcon(artifactKindOf(artifact))} />
                                     <span className="line-clamp-2 text-[14px] font-semibold">{(group && entry.thread?.title) || artifact.name || tr('projects.untitled')}</span>
-                                    <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                                    <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
                                         <span className="truncate">{group ? tr('projects.countImages', { count: group.length }) : artifactKindLabel(artifact)} · {source.name}</span>
                                         <ServerName source={source} testId="projects-artifacts-server" />
                                         <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
@@ -365,29 +365,29 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
             </div>
             {selected && (
                 <div className="flex min-w-0 flex-1 flex-col" data-testid="projects-artifacts-viewer">
-                    <div className="flex h-10 flex-none items-center gap-2 border-b border-[#e0e0e0] px-3 text-[12.5px] max-md:h-14 max-md:px-1 dark:border-[#2b2b2b]" data-testid="projects-artifacts-viewer-bar">
+                    <div className="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-[12.5px] max-md:h-14 max-md:px-1 dark:border-[#2b2b2b]" data-testid="projects-artifacts-viewer-bar">
                         <button type="button" onClick={() => select(null)} aria-label={tr('projects.backToArtifacts')} data-testid="projects-artifacts-back"
-                            className="flex-none rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
+                            className="flex-none rounded-md px-1.5 text-[16px] leading-none text-ink-soft dark:text-ink-dark-soft hover:bg-[#ececec] dark:hover:bg-hover-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
                         {/* On a phone the bar names the artifact (with its chat or source small beneath); wide keeps the source's name. */}
                         <span className="flex min-w-0 flex-1 flex-col md:hidden" data-testid="projects-artifacts-viewer-name">
-                            <span className="truncate text-[14px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]" title={viewerName}>{viewerName}</span>
+                            <span className="truncate text-[14px] font-semibold text-ink dark:text-[#e0e0e0]" title={viewerName}>{viewerName}</span>
                             <span className="truncate text-[11px] text-[#8a8a8a]">{viewerSubtitle}</span>
                         </span>
-                        <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0] max-md:hidden">{selected.source.name}</span>
+                        <span className="min-w-0 truncate text-ink-soft dark:text-ink-dark-soft max-md:hidden">{selected.source.name}</span>
                         <span className="contents max-md:hidden"><ServerName source={selected.source} testId="projects-artifacts-viewer-server" /></span>
                         <span className="flex-1 max-md:hidden" />
                         {siblings && siblingIndex >= 0 && (
-                            <span className="flex flex-none items-center gap-1 text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-artifacts-siblings">
+                            <span className="flex flex-none items-center gap-1 text-ink-soft dark:text-ink-dark-soft" data-testid="projects-artifacts-siblings">
                                 <button type="button" disabled={siblingIndex === 0} onClick={() => select(siblings[siblingIndex - 1])} aria-label={tr('projects.previousImage')} data-testid="projects-artifacts-prev"
-                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-hover-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">‹</button>
                                 <span>{siblingIndex + 1} / {siblings.length}</span>
                                 <button type="button" disabled={siblingIndex === siblings.length - 1} onClick={() => select(siblings[siblingIndex + 1])} aria-label={tr('projects.nextImage')} data-testid="projects-artifacts-next"
-                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">›</button>
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-hover-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center">›</button>
                             </span>
                         )}
                         {selected.artifact.document?.chatId && (
                             <a href={selected.thread?.hash ?? chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
-                                className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5] max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center max-md:px-2">{tr('projects.openChat')}</a>
+                                className="flex-none text-[12px] text-accent no-underline hover:underline dark:text-accent-dark max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center max-md:px-2">{tr('projects.openChat')}</a>
                         )}
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col">

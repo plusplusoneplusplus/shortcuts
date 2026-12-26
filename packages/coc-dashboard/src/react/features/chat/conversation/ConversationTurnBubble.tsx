@@ -263,51 +263,51 @@ function AttachedSessionContextBlockCard({ context }: { context: ParsedSessionCo
 
     return (
         <details
-            className="rounded-lg border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526] text-[12px] overflow-hidden"
+            className="rounded-lg border border-line-strong dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark text-[12px] overflow-hidden"
             data-testid="attached-session-context-block"
         >
             <summary className="cursor-pointer select-none list-none px-3 py-2 flex items-center gap-2">
                 <span aria-hidden="true">🧵</span>
-                <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('chat.attachedSessionContext')}</span>
-                <span className="min-w-0 flex-1 truncate text-[#616161] dark:text-[#a6a6a6]" data-testid="attached-session-context-summary">
+                <span className="font-medium text-ink dark:text-ink-dark">{tr('chat.attachedSessionContext')}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-soft dark:text-[#a6a6a6]" data-testid="attached-session-context-summary">
                     {context.title}
                 </span>
-                <span className="shrink-0 rounded-full border border-[#d0d0d0] dark:border-[#3c3c3c] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#616161] dark:text-[#a6a6a6]">
+                <span className="shrink-0 rounded-full border border-line-strong dark:border-line-dark px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink-soft dark:text-[#a6a6a6]">
                     {context.status}
                 </span>
-                <span className="shrink-0 font-mono text-[10px] text-[#848484]" data-testid="attached-session-context-last-activity">
+                <span className="shrink-0 font-mono text-[10px] text-ink-faint" data-testid="attached-session-context-last-activity">
                     {context.lastActivityAt}
                 </span>
-                <span className="shrink-0 font-mono text-[10px] text-[#848484]">
+                <span className="shrink-0 font-mono text-[10px] text-ink-faint">
                     {shortenSessionProcessId(context.sourceProcessId)}
                 </span>
             </summary>
-            <div className="border-t border-[#d0d0d0] dark:border-[#3c3c3c] px-3 py-2 space-y-2 text-[#3c3c3c] dark:text-[#c8c8c8]">
+            <div className="border-t border-line-strong dark:border-line-dark px-3 py-2 space-y-2 text-[#3c3c3c] dark:text-[#c8c8c8]">
                 <dl className="grid grid-cols-[auto,1fr] gap-x-2 gap-y-1">
-                    <dt className="text-[#848484]">{tr('chat.title')}</dt>
+                    <dt className="text-ink-faint">{tr('chat.title')}</dt>
                     <dd className="min-w-0 break-words">{context.title}</dd>
-                    <dt className="text-[#848484]">{tr('chat.status')}</dt>
+                    <dt className="text-ink-faint">{tr('chat.status')}</dt>
                     <dd className="font-mono">{context.status}</dd>
-                    <dt className="text-[#848484]">{tr('chat.lastActivity')}</dt>
+                    <dt className="text-ink-faint">{tr('chat.lastActivity')}</dt>
                     <dd className="font-mono break-all">{context.lastActivityAt}</dd>
-                    <dt className="text-[#848484]">{tr('chat.processId')}</dt>
+                    <dt className="text-ink-faint">{tr('chat.processId')}</dt>
                     <dd className="font-mono break-all" data-testid="attached-session-context-process-id">{context.sourceProcessId}</dd>
-                    <dt className="text-[#848484]">{tr('chat.workspaceId')}</dt>
+                    <dt className="text-ink-faint">{tr('chat.workspaceId')}</dt>
                     <dd className="font-mono break-all">{context.sourceWorkspaceId}</dd>
                 </dl>
                 <div>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-[#848484]">{tr('chat.rawContextBlock')}</span>
+                        <span className="text-ink-faint">{tr('chat.rawContextBlock')}</span>
                         <button
                             type="button"
-                            className="rounded border border-[#d0d0d0] dark:border-[#3c3c3c] px-2 py-0.5 text-[11px] text-[#616161] dark:text-[#c8c8c8] hover:bg-[#eeeeee] dark:hover:bg-[#333333]"
+                            className="rounded border border-line-strong dark:border-line-dark px-2 py-0.5 text-[11px] text-ink-soft dark:text-[#c8c8c8] hover:bg-[#eeeeee] dark:hover:bg-[#333333]"
                             onClick={handleCopyRawBlock}
                             data-testid="attached-session-context-copy-raw"
                         >
                             {copiedRawBlock ? tr('common.copied') : tr('chat.copyRawBlock')}
                         </button>
                     </div>
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-session-context-raw-block">{context.rawBlock}</pre>
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark p-2 font-mono text-[11px]" data-testid="attached-session-context-raw-block">{context.rawBlock}</pre>
                 </div>
             </div>
         </details>
@@ -438,7 +438,7 @@ function AttachedPointerContextBlockCard({ context }: { context: ParsedPointerCo
                             {copiedRawBlock ? tr('common.copied') : tr('chat.copyRawBlock')}
                         </button>
                     </div>
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-sky-200 dark:border-sky-800 bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-pointer-context-raw-block">{context.rawBlock}</pre>
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-sky-200 dark:border-sky-800 bg-white dark:bg-page-dark p-2 font-mono text-[11px]" data-testid="attached-pointer-context-raw-block">{context.rawBlock}</pre>
                 </div>
             </div>
         </details>
@@ -515,7 +515,7 @@ function AttachedRalphSessionContextBlockCard({ context }: { context: ParsedRalp
                             {copiedRawBlock ? tr('common.copied') : tr('chat.copyRawBlock')}
                         </button>
                     </div>
-                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-purple-200 dark:border-purple-800 bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-ralph-context-raw-block">{context.rawBlock}</pre>
+                    <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-purple-200 dark:border-purple-800 bg-white dark:bg-page-dark p-2 font-mono text-[11px]" data-testid="attached-ralph-context-raw-block">{context.rawBlock}</pre>
                 </div>
             </div>
         </details>
@@ -566,7 +566,7 @@ function AttachedDiffSelectionContextBlockCard({ context }: { context: ParsedDif
                         </React.Fragment>
                     ))}
                 </dl>
-                <pre className="max-h-60 overflow-auto whitespace-pre rounded border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-diff-selection-context-snippet">{context.snippet}</pre>
+                <pre className="max-h-60 overflow-auto whitespace-pre rounded border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-page-dark p-2 font-mono text-[11px]" data-testid="attached-diff-selection-context-snippet">{context.snippet}</pre>
             </div>
         </details>
     );
@@ -604,7 +604,7 @@ function AttachedFileSelectionContextBlockCard({ context }: { context: ParsedFil
                         </React.Fragment>
                     ))}
                 </dl>
-                <pre className="max-h-60 overflow-auto whitespace-pre rounded border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-[#1e1e1e] p-2 font-mono text-[11px]" data-testid="attached-file-selection-context-snippet">{context.snippet}</pre>
+                <pre className="max-h-60 overflow-auto whitespace-pre rounded border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-page-dark p-2 font-mono text-[11px]" data-testid="attached-file-selection-context-snippet">{context.snippet}</pre>
             </div>
         </details>
     );
@@ -628,7 +628,7 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
         <div
             role="group"
             aria-label={tr('chat.quotedSource', { source: source.toLowerCase() })}
-            className="group/ref max-w-full rounded-xl border border-[#dcdcdc] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] leading-[1.45]"
+            className="group/ref max-w-full rounded-xl border border-[#dcdcdc] dark:border-line-dark bg-white dark:bg-page-dark px-3 py-1.5 text-[12.5px] leading-[1.45]"
             data-testid="turn-reference-card"
             data-turn-reference-index={reference.turnIndex}
         >
@@ -640,7 +640,7 @@ function TurnReferenceCard({ reference, onGoTo }: { reference: TurnReference; on
                 {onGoTo && (
                     <button
                         type="button"
-                        className="shrink-0 rounded px-1 text-[11px] text-[#5b4bdb] dark:text-[#8577f5] opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] disabled:opacity-60"
+                        className="shrink-0 rounded px-1 text-[11px] text-accent dark:text-accent-dark opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
                         onClick={() => void goTo()}
                         disabled={status === 'pending'}
                         aria-label={tr('chat.goToQuotedSource', { source: source.toLowerCase() })}
@@ -706,24 +706,24 @@ function LargePasteCard({ content, onOpenInPanel }: { content: string; onOpenInP
 
     return (
         <div
-            className="rounded-lg border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526] text-[12px] overflow-hidden"
+            className="rounded-lg border border-line-strong dark:border-line-dark bg-[#f8f8f8] dark:bg-panel-dark text-[12px] overflow-hidden"
             data-testid="large-paste-card"
         >
             <div className="flex items-center gap-2 px-3 py-2">
                 <span aria-hidden="true">📎</span>
                 <button
                     type="button"
-                    className="min-w-0 flex-1 bg-transparent border-none p-0 text-left text-[12px] font-medium text-[#1e1e1e] dark:text-[#cccccc] hover:underline"
+                    className="min-w-0 flex-1 bg-transparent border-none p-0 text-left text-[12px] font-medium text-ink dark:text-ink-dark hover:underline"
                     onClick={() => setExpanded(v => !v)}
                     aria-expanded={expanded}
                     data-testid="large-paste-card-toggle"
                 >
                     {tr('chat.largePastedContentCountChars', { count: content.length })}
-                    <span className="ml-1 text-[10px] text-[#848484]">{expanded ? '▾' : '▸'}</span>
+                    <span className="ml-1 text-[10px] text-ink-faint">{expanded ? '▾' : '▸'}</span>
                 </button>
                 <button
                     type="button"
-                    className="shrink-0 rounded border border-[#d0d0d0] dark:border-[#3c3c3c] px-2 py-0.5 text-[11px] text-[#616161] dark:text-[#c8c8c8] hover:bg-[#eeeeee] dark:hover:bg-[#333333]"
+                    className="shrink-0 rounded border border-line-strong dark:border-line-dark px-2 py-0.5 text-[11px] text-ink-soft dark:text-[#c8c8c8] hover:bg-[#eeeeee] dark:hover:bg-[#333333]"
                     onClick={handleCopy}
                     data-testid="large-paste-card-copy"
                 >
@@ -732,7 +732,7 @@ function LargePasteCard({ content, onOpenInPanel }: { content: string; onOpenInP
                 {onOpenInPanel && (
                     <button
                         type="button"
-                        className="shrink-0 rounded border border-[#d0d0d0] dark:border-[#3c3c3c] px-2 py-0.5 text-[11px] text-[#616161] dark:text-[#c8c8c8] hover:bg-[#eeeeee] dark:hover:bg-[#333333]"
+                        className="shrink-0 rounded border border-line-strong dark:border-line-dark px-2 py-0.5 text-[11px] text-ink-soft dark:text-[#c8c8c8] hover:bg-[#eeeeee] dark:hover:bg-[#333333]"
                         onClick={onOpenInPanel}
                         data-testid="large-paste-card-open"
                     >
@@ -742,14 +742,14 @@ function LargePasteCard({ content, onOpenInPanel }: { content: string; onOpenInP
             </div>
             {expanded ? (
                 <pre
-                    className="max-h-72 overflow-auto border-t border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] p-3 font-mono text-[11px] leading-snug whitespace-pre-wrap break-words text-[#3c3c3c] dark:text-[#c8c8c8]"
+                    className="max-h-72 overflow-auto border-t border-line-strong dark:border-line-dark bg-white dark:bg-page-dark p-3 font-mono text-[11px] leading-snug whitespace-pre-wrap break-words text-[#3c3c3c] dark:text-[#c8c8c8]"
                     data-testid="large-paste-card-full-content"
                 >
                     {content}
                 </pre>
             ) : previewLines.length > 0 ? (
                 <div
-                    className="border-t border-[#d0d0d0] dark:border-[#3c3c3c] bg-white/60 dark:bg-[#1e1e1e]/60 px-3 py-2 font-mono text-[11px] leading-snug text-[#616161] dark:text-[#a6a6a6]"
+                    className="border-t border-line-strong dark:border-line-dark bg-white/60 dark:bg-page-dark/60 px-3 py-2 font-mono text-[11px] leading-snug text-ink-soft dark:text-[#a6a6a6]"
                     data-testid="large-paste-card-preview"
                 >
                     {previewLines.map((line, i) => (
@@ -1097,7 +1097,7 @@ function buildAssistantRender(
         chunks.unshift({
             kind: 'content',
             key: 'content-empty-note',
-            html: `<p><span class="text-[#848484] dark:text-[#999]" data-testid="empty-reply-note">${tr('chat.finishedWithoutWrittenAnswer')}</span></p>`,
+            html: `<p><span class="text-ink-faint dark:text-ink-dark-faint" data-testid="empty-reply-note">${tr('chat.finishedWithoutWrittenAnswer')}</span></p>`,
         });
     } else if (!hasContent && !answeredByTaskComplete) {
         const fallbackHtml = toContentHtml(plainChatFailure(turn.content) || '', wsId, options);
@@ -1228,8 +1228,8 @@ export function formatShortTimestamp(date: Date): string {
 }
 
 /** Compact metrics disclose exact values outside the single-row header flow. */
-const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-[#616161] hover:bg-[#f0f0f0] hover:text-[#1e1e1e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
-const MENU_ITEM = 'block w-full px-3 py-1 text-left hover:bg-[#f0f0f0] disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#333]';
+const BAR_BUTTON = 'inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-soft hover:bg-hover-soft hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent dark:text-[#a6a6a6] dark:hover:bg-[#333] dark:hover:text-[#e0e0e0]';
+const MENU_ITEM = 'block w-full px-3 py-1 text-left hover:bg-hover-soft disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-[#333]';
 /** Context-menu actions the ⋯ menu repeats; Copy lives on the bar itself. */
 const BAR_OWNED_MENU_LABELS = new Set([tr('chat.openLink'), tr('chat.copyUrl'), tr('common.copy'), tr('chat.copyAsHtml')]);
 
@@ -1261,7 +1261,7 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
     return (
         <button
             type="button"
-            className={cn(CONTEXT_TRIGGER_CLASS, 'assistant-stats-badge min-w-[1.5rem] shrink text-[11px] leading-4 tabular-nums hover:text-[#1e1e1e] dark:hover:text-[#cccccc]')}
+            className={cn(CONTEXT_TRIGGER_CLASS, 'assistant-stats-badge min-w-[1.5rem] shrink text-[11px] leading-4 tabular-nums hover:text-ink dark:hover:text-ink-dark')}
             title={expanded ? tr('chat.clickToCollapse') : detail}
             aria-label={expanded ? tr('chat.tokenUsageAndElapsedTimeDetail', { detail }) : tr('chat.tokenUsageAndElapsedTimeDetail2', { detail })}
             aria-expanded={expanded}
@@ -1286,7 +1286,7 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
                 )}
                 {costTimeMs != null && (
                     <span
-                        className={cn('whitespace-nowrap', tokenUsage && 'border-l border-[#d0d7de] dark:border-[#505050] pl-1.5')}
+                        className={cn('whitespace-nowrap', tokenUsage && 'border-l border-gh-line dark:border-[#505050] pl-1.5')}
                         title={tr('chat.elapsedTimeCostTimeMsMs', { costTimeMs: costTimeMs.toLocaleString(locale) })}
                     >
                         {formatCostTime(costTimeMs)}
@@ -1294,7 +1294,7 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
                 )}
             </span>
             {expanded && (
-                <span className="assistant-stats-details absolute right-0 top-full z-20 max-w-full rounded border border-[#d0d7de] dark:border-[#505050] bg-white dark:bg-[#252526] p-2 text-left text-[#1e1e1e] dark:text-[#cccccc] whitespace-normal break-words shadow-lg">
+                <span className="assistant-stats-details absolute right-0 top-full z-20 max-w-full rounded border border-gh-line dark:border-[#505050] bg-white dark:bg-panel-dark p-2 text-left text-ink dark:text-ink-dark whitespace-normal break-words shadow-lg">
                     {detail}
                 </span>
             )}
@@ -1368,7 +1368,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                 >
                     {text.title}
                 </div>
-                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]" data-testid="interrupted-turn-body">
+                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-ink-dark" data-testid="interrupted-turn-body">
                     {text.body}
                 </div>
                 {reason && !stopped && !notDelivered && (
@@ -1387,7 +1387,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                                 className={cn(
                                     'inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-[12px] font-medium leading-none',
                                     'border-amber-300 bg-white text-amber-800 hover:bg-amber-100',
-                                    'dark:border-amber-700 dark:bg-[#1e1e1e] dark:text-amber-200 dark:hover:bg-amber-950/70',
+                                    'dark:border-amber-700 dark:bg-page-dark dark:text-amber-200 dark:hover:bg-amber-950/70',
                                     'transition-colors',
                                 )}
                                 onClick={onContinue}
@@ -1919,16 +1919,16 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                 <div
                     ref={actionBarRef}
                     className={cn(
-                        'turn-header select-none text-[11px] leading-4 text-[#848484]',
+                        'turn-header select-none text-[11px] leading-4 text-ink-faint',
                         isScript
                             ? 'relative mb-1 flex min-h-[16px] flex-wrap items-center gap-1.5'
                             : cn(
                                 'turn-action-bar absolute z-20 flex flex-nowrap items-center rounded-lg p-0.5',
                                 // User bubbles float the bar on their top edge; replies keep it on the row under the text, like the Claude app.
                                 isUser
-                                    ? '-top-4 right-2 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
+                                    ? '-top-4 right-2 border border-line bg-white shadow-sm dark:border-line-dark dark:bg-panel-dark'
                                     : toolOnlyReply
-                                        ? '-top-4 right-10 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
+                                        ? '-top-4 right-10 border border-line bg-white shadow-sm dark:border-line-dark dark:bg-panel-dark'
                                         : 'bottom-0 left-0',
                                 'transition-opacity',
                                 moreOpen
@@ -1951,8 +1951,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                     parsedScript?.status === 'success'
                                         ? 'text-[#15703a] dark:text-[#4ade80]'
                                         : parsedScript?.status === 'failed' || parsedScript?.status === 'timeout'
-                                            ? 'text-[#cf222e] dark:text-[#f87171]'
-                                            : 'text-[#848484]'
+                                            ? 'text-gh-danger dark:text-[#f87171]'
+                                            : 'text-ink-faint'
                                 )}
                                 data-testid="script-exit-label"
                                 title={parsedScript?.durationMs != null ? tr('chat.durationMsMs', { durationMs: parsedScript.durationMs }) : undefined}
@@ -2019,7 +2019,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     <button
                         type="button"
-                        className={cn(BAR_BUTTON, 'bubble-more-btn', moreOpen && 'bg-[#f0f0f0] dark:bg-[#333]')}
+                        className={cn(BAR_BUTTON, 'bubble-more-btn', moreOpen && 'bg-hover-soft dark:bg-[#333]')}
                         title={tr('chat.moreActions')}
                         aria-label={tr('chat.moreActions')}
                         aria-haspopup="menu"
@@ -2043,7 +2043,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         className={cn(
                             'turn-more-menu absolute z-30',
                             isUser ? 'right-0' : 'left-0',
-                            'rounded-lg border border-[#e0e0e0] bg-white py-1 text-left text-[13px] leading-5 text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]',
+                            'rounded-lg border border-line bg-white py-1 text-left text-[13px] leading-5 text-ink shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark',
                             moreOpensUp ? 'bottom-full mb-1' : 'top-full mt-1',
                             !moreOpen && 'hidden'
                         )}
@@ -2051,7 +2051,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         style={{ width: moreWidth }}
                     >
                         {(!isScript || turn.timestamp || turn.tokenUsage || turn.costTimeMs != null) && (
-                            <div className="turn-more-meta mb-1 flex flex-col gap-0.5 border-b border-[#eee] px-3 pb-1.5 pt-0.5 text-[11.5px] leading-4 text-[#848484] dark:border-[#3c3c3c]">
+                            <div className="turn-more-meta mb-1 flex flex-col gap-0.5 border-b border-[#eee] px-3 pb-1.5 pt-0.5 text-[11.5px] leading-4 text-ink-faint dark:border-line-dark">
                                 {!isUser && !isScript && (
                                     <span
                                         className="assistant-attribution truncate"
@@ -2140,21 +2140,21 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             data-testid="error-strip"
                         >
                             <span
-                                className="err-icon shrink-0 text-[#cf222e] dark:text-[#f87171] text-[14px] leading-[1.4] select-none"
+                                className="err-icon shrink-0 text-gh-danger dark:text-[#f87171] text-[14px] leading-[1.4] select-none"
                                 aria-hidden="true"
                             >
                                 ⚠
                             </span>
                             <div className="err-body flex-1 min-w-0">
                                 <div
-                                    className="err-title text-[12.5px] font-semibold text-[#cf222e] dark:text-[#f87171] mb-0.5"
+                                    className="err-title text-[12.5px] font-semibold text-gh-danger dark:text-[#f87171] mb-0.5"
                                     data-testid="error-strip-title"
                                 >
                                     {tr('chat.streamInterrupted')}
                                 </div>
                                 {turn.content && (
                                     <div
-                                        className="err-detail text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc] [&_code]:font-mono [&_code]:text-[12px] [&_code]:px-1 [&_code]:py-[1px] [&_code]:rounded [&_code]:bg-[#fff] dark:[&_code]:bg-[#1e1e1e] [&_code]:border [&_code]:border-[#f5c2c2] dark:[&_code]:border-[#7a3030]"
+                                        className="err-detail text-[12.5px] leading-snug text-[#2c2f33] dark:text-ink-dark [&_code]:font-mono [&_code]:text-[12px] [&_code]:px-1 [&_code]:py-[1px] [&_code]:rounded [&_code]:bg-[#fff] dark:[&_code]:bg-page-dark [&_code]:border [&_code]:border-[#f5c2c2] dark:[&_code]:border-[#7a3030]"
                                         data-testid="error-strip-detail"
                                     >
                                         <MarkdownView html={chatMarkdownToHtml(turn.content, wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled })} tableWrapToggle />
@@ -2166,9 +2166,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                         className={cn(
                                             'bubble-retry-btn mt-2 inline-flex items-center gap-1.5',
                                             'rounded border px-2.5 py-1 text-[12px] font-medium leading-none',
-                                            'border-[#f5c2c2] bg-white text-[#cf222e]',
-                                            'hover:bg-[#cf222e] hover:text-white hover:border-[#cf222e]',
-                                            'dark:border-[#7a3030] dark:bg-[#1e1e1e] dark:text-[#f87171]',
+                                            'border-[#f5c2c2] bg-white text-gh-danger',
+                                            'hover:bg-gh-danger hover:text-white hover:border-gh-danger',
+                                            'dark:border-[#7a3030] dark:bg-page-dark dark:text-[#f87171]',
                                             'dark:hover:bg-[#cf222e] dark:hover:text-white',
                                             'transition-colors disabled:opacity-70 disabled:cursor-wait',
                                         )}
@@ -2188,7 +2188,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             {turn.skillNames.map(skill => (
                                 <span
                                     key={skill}
-                                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#e5e2fb] dark:bg-[#0d2a42] text-[#4a3bcc] dark:text-[#8577f5] border border-[#cdc7f8] dark:border-[#2a4a66]"
+                                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#e5e2fb] dark:bg-[#0d2a42] text-accent-strong dark:text-accent-dark border border-[#cdc7f8] dark:border-[#2a4a66]"
                                     title={tr('chat.skillInvokedSkill', { skill })}
                                 >
                                     /{skill}
@@ -2198,7 +2198,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {isUser && turn.steered && (
                         <div
-                            className="text-[11px] leading-4 text-[#57606a] dark:text-[#a0a0a0]"
+                            className="text-[11px] leading-4 text-gh-ink-strong dark:text-ink-dark-soft"
                             data-testid="steered-label"
                         >
                             {tr('chat.followUpSentDuringReply')}
@@ -2233,7 +2233,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         />
                     ))}
                     {isUser && !showRaw && visibleUserContentText.trim() && (
-                        <div className="markdown-body break-words text-[13px] text-[#1e1e1e] dark:text-[#cccccc]" data-testid="user-plain-text"
+                        <div className="markdown-body break-words text-[13px] text-ink dark:text-ink-dark" data-testid="user-plain-text"
                             onClick={(e) => openFromTarget(e.target)}
                             dangerouslySetInnerHTML={{ __html: userContentHtml }}
                         />
@@ -2251,8 +2251,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         />
                     )}
                     {isUser && showRaw && (
-                        <div className="raw-content-view rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#ffffff] dark:bg-[#1e1e1e] overflow-auto max-h-[600px]">
-                            <pre className="p-3 font-mono text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                        <div className="raw-content-view rounded border border-line dark:border-line-dark bg-[#ffffff] dark:bg-page-dark overflow-auto max-h-[600px]">
+                            <pre className="p-3 font-mono text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                                 <code>{turn.content || ''}</code>
                             </pre>
                         </div>
@@ -2269,7 +2269,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {isUser && needsLazyImages && imageLoadState === 'idle' && (
                         <button
-                            className="text-[11px] text-[#848484] hover:text-[#4a3bcc] dark:hover:text-[#8577f5] cursor-pointer bg-transparent border-none p-0"
+                            className="text-[11px] text-ink-faint hover:text-accent-strong dark:hover:text-accent-dark cursor-pointer bg-transparent border-none p-0"
                             data-testid="load-images-btn"
                             onClick={handleLoadImages}
                         >
@@ -2284,7 +2284,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {isUser && needsLazyImages && imageLoadState === 'error' && (
                         <button
-                            className="text-[11px] text-[#f14c4c] hover:text-[#d32f2f] cursor-pointer bg-transparent border-none p-0"
+                            className="text-[11px] text-danger-bright hover:text-danger cursor-pointer bg-transparent border-none p-0"
                             data-testid="retry-images-btn"
                             onClick={handleLoadImages}
                         >
@@ -2304,8 +2304,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         <RepoGroupContextDisclosure context={turn.repoGroupContext} />
                     )}
                     {!isUser && !turn.isError && showRaw && (
-                        <div className="raw-content-view rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#ffffff] dark:bg-[#1e1e1e] overflow-auto max-h-[600px]">
-                            <pre className="p-3 font-mono text-xs whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                        <div className="raw-content-view rounded border border-line dark:border-line-dark bg-[#ffffff] dark:bg-page-dark overflow-auto max-h-[600px]">
+                            <pre className="p-3 font-mono text-xs whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                                 <code>{buildRawContent(logicalTurn)}</code>
                             </pre>
                         </div>
@@ -2468,8 +2468,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         />
                     )}
                     {!isUser && turn.streaming && (
-                        <div className="streaming-indicator flex min-w-0 select-none items-start gap-1.5 text-[11.5px] leading-4 text-[#848484]" role="status">
-                            <span aria-hidden="true" className="mt-[5px] h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" />
+                        <div className="streaming-indicator flex min-w-0 select-none items-start gap-1.5 text-[11.5px] leading-4 text-ink-faint" role="status">
+                            <span aria-hidden="true" className="mt-[5px] h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent dark:bg-accent-dark" />
                             {latestProgressNote ? (
                                 <span
                                     key={latestProgressNote.key}
@@ -2488,7 +2488,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                 </div>
                 {isUser && reaction && (
                     <span
-                        className="turn-reaction absolute top-full right-2 mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm leading-5 select-none bg-[#f3f4f6] text-[#57606a] dark:bg-[#2a2a2c] dark:text-[#9aa0a6] border border-[#e5e7eb] dark:border-[#3c3c3c]"
+                        className="turn-reaction absolute top-full right-2 mt-1.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-sm leading-5 select-none bg-[#f3f4f6] text-gh-ink-strong dark:bg-[#2a2a2c] dark:text-[#9aa0a6] border border-[#e5e7eb] dark:border-line-dark"
                         data-testid="turn-reaction"
                         title={tr('chat.aiReactedWithReaction', { reaction })}
                         aria-label={tr('chat.aiReactedWithReaction', { reaction })}

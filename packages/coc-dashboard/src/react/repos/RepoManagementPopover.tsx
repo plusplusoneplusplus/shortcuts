@@ -24,7 +24,7 @@ export function RepoManagementPopover({ open, onClose, repos, onRefresh }: RepoM
         <div
             ref={containerRef}
             data-testid="repo-management-popover"
-            className="fixed top-10 md:top-12 left-0 z-50 w-[320px] max-h-[70vh] overflow-y-auto rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] shadow-lg"
+            className="fixed top-10 md:top-12 left-0 z-50 w-[320px] max-h-[70vh] overflow-y-auto rounded-md border border-line dark:border-line-dark bg-panel dark:bg-panel-dark shadow-lg"
             role="dialog"
             aria-label={tr('repos.repositoryManagement')}
             aria-modal="true"

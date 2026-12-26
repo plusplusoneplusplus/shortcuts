@@ -3,16 +3,15 @@
 //! (skipped when `node` is missing). What a real extension does is checked by
 //! coc's `rust-front-canvas-extensions.conformance.test.ts`.
 
-mod common;
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use crate::common;
+use crate::common::{Answers, Front};
 use coc_server::canvas_extensions::CanvasExtensions;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::stores::Stores;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 const WAIT: Duration = Duration::from_secs(20);

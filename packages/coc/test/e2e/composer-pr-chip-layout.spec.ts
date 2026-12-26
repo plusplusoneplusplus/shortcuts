@@ -40,7 +40,7 @@ test.beforeAll(async () => {
                 root.render(<Fixture />);
                 window.showThread = projects => {
                     window.prItems = [{ ...ready, url: 'https://github.com/owner/repo/pull/850' }];
-                    root.render(<div className="flex h-screen min-w-0 flex-col bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]" data-testid="thread">
+                    root.render(<div className="flex h-screen min-w-0 flex-col bg-white text-ink dark:bg-page-dark dark:text-ink-dark" data-testid="thread">
                         {projects
                             ? <ThreadPanelHeader title="Thread title" stage="review" href="#thread" meta={null} onBack={() => {}} />
                             : <header className="shrink-0 p-3">Thread title</header>}

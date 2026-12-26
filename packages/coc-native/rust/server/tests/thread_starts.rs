@@ -2,11 +2,11 @@
 //! being asked. That a thread starts once with real servers that are killed is
 //! coc's `test/conformance/rust-front-thread-starts.conformance.test.ts`.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::remote::Remote;
+use crate::common::{Answers, Front};
 use coc_api::v1::PeerEvent;
 use coc_native_core::peer_channel::{HandleFuture, Inbound, Options, Peer, PeerChannel};
 use coc_native_core::store::documents::Documents;
@@ -17,8 +17,6 @@ use coc_server::sandboxes::Sandboxes;
 use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts, THREAD_START};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
-use common::remote::Remote;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 /// The other server; `None` is one that does not know `thread.start`.

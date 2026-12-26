@@ -197,8 +197,8 @@ export function FloatingDialog({
     const panelClass = cn(
         'fixed z-[10002]',
         hasMaxWOverride
-            ? `w-full ${isMaximized ? 'rounded-none' : 'rounded-lg'} bg-white dark:bg-[#252526] border border-[#c8c8c8] dark:border-[#555555] shadow-xl flex flex-col`
-            : `w-full max-w-[600px] min-w-[480px] ${isMaximized ? 'rounded-none' : 'rounded-lg'} bg-white dark:bg-[#252526] border border-[#c8c8c8] dark:border-[#555555] shadow-xl flex flex-col`,
+            ? `w-full ${isMaximized ? 'rounded-none' : 'rounded-lg'} bg-white dark:bg-panel-dark border border-[#c8c8c8] dark:border-line-dark-strong shadow-xl flex flex-col`
+            : `w-full max-w-[600px] min-w-[480px] ${isMaximized ? 'rounded-none' : 'rounded-lg'} bg-white dark:bg-panel-dark border border-[#c8c8c8] dark:border-line-dark-strong shadow-xl flex flex-col`,
         noPadding ? '' : 'p-6 gap-4',
         className,
     );
@@ -272,13 +272,13 @@ export function FloatingDialog({
                 <div
                     className={cn(
                         'flex items-center gap-2 cursor-move select-none',
-                        noPadding && 'px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]',
+                        noPadding && 'px-4 py-2 border-b border-line dark:border-line-dark',
                     )}
                     onMouseDown={handleTitleBarMouseDown}
                     data-testid="floating-dialog-drag-handle"
                 >
                     {title && (
-                        <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc] select-text cursor-text"
+                        <h2 className="text-base font-semibold text-ink dark:text-ink-dark select-text cursor-text"
                             onMouseDown={e => e.stopPropagation()}>
                             {title}
                         </h2>
@@ -286,7 +286,7 @@ export function FloatingDialog({
                     {onMinimize && (
                         <button
                             data-testid="dialog-minimize-btn"
-                            className="ml-auto text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1"
+                            className="ml-auto text-ink-faint hover:text-ink dark:hover:text-ink-dark text-lg leading-none px-1"
                             onClick={onMinimize}
                             onMouseDown={e => e.stopPropagation()}
                             aria-label={tr('ui.minimize')}
@@ -300,7 +300,7 @@ export function FloatingDialog({
                         data-testid="dialog-close-btn"
                         className={cn(
                             !onMinimize && 'ml-auto',
-                            'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1',
+                            'text-ink-faint hover:text-ink dark:hover:text-ink-dark text-lg leading-none px-1',
                             closeDisabled && 'pointer-events-none opacity-40',
                         )}
                         onClick={closeDisabled ? undefined : onClose}
@@ -314,10 +314,10 @@ export function FloatingDialog({
                 </div>
             ))}
             <div className={cn(
-                noPadding ? 'flex-1 min-h-0 overflow-hidden flex flex-col' : cn('text-sm text-[#1e1e1e] dark:text-[#cccccc]', resizable && size && 'overflow-y-auto flex-1 min-h-0'),
+                noPadding ? 'flex-1 min-h-0 overflow-hidden flex flex-col' : cn('text-sm text-ink dark:text-ink-dark', resizable && size && 'overflow-y-auto flex-1 min-h-0'),
             )}>{children}</div>
             {footer && (
-                <div className="flex justify-end gap-2 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex justify-end gap-2 pt-2 border-t border-line dark:border-line-dark">
                     {footer}
                 </div>
             )}

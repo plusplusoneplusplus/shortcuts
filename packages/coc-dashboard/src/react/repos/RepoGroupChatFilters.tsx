@@ -28,7 +28,7 @@ export function RepoGroupChatFilters({ filters, sources, onChange }: {
             <option value="exclude">{tr('repos.unarchived')}</option><option value="only">{tr('repos.archived')}</option><option value="include">{tr('repos.allChats')}</option>
         </select>
     </div>;
-    return <div className="border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+    return <div className="border-b border-line dark:border-line-dark">
         <input type="search" aria-label={tr('repos.searchProjectConversations')} placeholder={tr('repos.searchConversationText')}
             className="w-full px-2 py-1 text-xs bg-transparent"
             value={filters.q ?? ''} onChange={e => onChange({ ...filters, q: e.target.value })} />

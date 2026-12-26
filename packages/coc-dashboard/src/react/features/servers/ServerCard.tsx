@@ -42,7 +42,7 @@ function isRemoteServer(server: CardServer): server is RemoteServer {
 function StatusDot({ status }: { status: ServerCardHealth['status'] }) {
     const cls =
         status === 'online' ? 'bg-[#16c060]' :
-        status === 'offline' ? 'bg-[#f14c4c]' :
+        status === 'offline' ? 'bg-danger-bright' :
         'bg-[#e5a92b] animate-pulse';
     return (
         <span
@@ -107,9 +107,9 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
 
     return (
         <Card className="p-0 flex flex-col" data-testid="server-card">
-            <div className="flex items-center gap-2 px-4 py-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-line dark:border-line-dark">
                 <StatusDot status={health.status} />
-                <span className="flex-1 min-w-0 text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate" title={health.server.label}>
+                <span className="flex-1 min-w-0 text-sm font-medium text-ink dark:text-ink-dark truncate" title={health.server.label}>
                     {health.server.label}
                 </span>
                 {!isLocal && (
@@ -117,7 +117,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                         <button
                             type="button"
                             data-testid="server-card-menu-btn"
-                            className="p-1 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.06] text-[#848484] dark:text-[#999]"
+                            className="p-1 rounded hover:bg-black/[0.06] dark:hover:bg-white/[0.06] text-ink-faint dark:text-ink-dark-faint"
                             onClick={() => setMenuOpen(o => !o)}
                             aria-label={tr('servers.serverOptions')}
                         >
@@ -126,12 +126,12 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                         {menuOpen && (
                             <div
                                 data-testid="server-card-menu"
-                                className="absolute right-0 top-full mt-1 z-20 min-w-[140px] rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-md text-sm"
+                                className="absolute right-0 top-full mt-1 z-20 min-w-[140px] rounded border border-line dark:border-line-dark bg-white dark:bg-panel-dark shadow-md text-sm"
                             >
                                 <button
                                     type="button"
                                     data-testid="server-card-menu-edit"
-                                    className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-ink dark:text-ink-dark"
                                     onClick={() => { setMenuOpen(false); onEdit?.(health.server.id); }}
                                 >
                                     {tr('servers.editServer2')}
@@ -139,7 +139,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                 <button
                                     type="button"
                                     data-testid="server-card-menu-copy"
-                                    className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
+                                    className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-ink dark:text-ink-dark"
                                     onClick={handleCopyUrl}
                                 >
                                     {tr('servers.copyUrl')}
@@ -148,7 +148,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                     <button
                                         type="button"
                                         data-testid="server-card-menu-copy-public"
-                                        className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
+                                        className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-ink dark:text-ink-dark"
                                         onClick={handleCopyPublicUrl}
                                     >
                                         {tr('servers.copyPublicUrl')}
@@ -158,7 +158,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                     <button
                                         type="button"
                                         data-testid="server-card-menu-reconnect"
-                                        className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc]"
+                                        className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-ink dark:text-ink-dark"
                                         disabled={reconnecting}
                                         onClick={() => { setMenuOpen(false); void onReconnect(health.server.id); }}
                                     >
@@ -169,7 +169,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                     <button
                                         type="button"
                                         data-testid="server-card-menu-restart"
-                                        className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#1e1e1e] dark:text-[#cccccc] disabled:opacity-40 disabled:cursor-not-allowed"
+                                        className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-ink dark:text-ink-dark disabled:opacity-40 disabled:cursor-not-allowed"
                                         disabled={health.status !== 'online' || restarting}
                                         title={health.status !== 'online' ? tr('servers.restartIsAvailableOnlyWhenThe') : undefined}
                                         onClick={() => { setMenuOpen(false); void onRestart(health.server.id); }}
@@ -180,7 +180,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                 <button
                                     type="button"
                                     data-testid="server-card-menu-remove"
-                                    className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-[#f14c4c] dark:text-[#f48771]"
+                                    className="w-full text-left px-3 py-2 hover:bg-black/[0.04] dark:hover:bg-white/[0.04] text-danger-bright dark:text-danger-dark"
                                     onClick={() => { setMenuOpen(false); void onRemove?.(health.server.id); }}
                                 >
                                     {tr('common.remove')}
@@ -191,14 +191,14 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                 )}
             </div>
 
-            <div className="px-4 py-3 flex flex-col gap-1.5 text-xs text-[#848484] dark:text-[#999] flex-1">
+            <div className="px-4 py-3 flex flex-col gap-1.5 text-xs text-ink-faint dark:text-ink-dark-faint flex-1">
                 {restarting && (
                     <div className="text-[#e5a92b] font-medium" data-testid="server-card-restarting">
                         {tr('servers.restarting2')}
                     </div>
                 )}
                 {health.serverName && (
-                    <div className="text-[#1e1e1e] dark:text-[#cccccc] font-medium text-xs truncate" data-testid="server-card-hostname">
+                    <div className="text-ink dark:text-ink-dark font-medium text-xs truncate" data-testid="server-card-hostname">
                         {tr('servers.coCServerName', { serverName: health.serverName })}
                     </div>
                 )}
@@ -213,7 +213,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                             {tr('servers.tunnelTunnelId', { tunnelId: health.server.tunnelId })}
                         </div>
                         {health.publicUrl && (
-                            <div className="truncate" data-testid="server-card-public-url"><Tr k="servers.publicPublicUrl" vars={{ publicUrl: health.publicUrl }} tags={{ link: <a href={health.publicUrl} target="_blank" rel="noopener noreferrer" className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline" /> }} />
+                            <div className="truncate" data-testid="server-card-public-url"><Tr k="servers.publicPublicUrl" vars={{ publicUrl: health.publicUrl }} tags={{ link: <a href={health.publicUrl} target="_blank" rel="noopener noreferrer" className="text-accent dark:text-accent-dark hover:underline" /> }} />
                             </div>
                         )}
                         {health.localPort !== undefined && (
@@ -254,7 +254,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                     </div>
                 )}
                 {health.error && (
-                    <div className="text-[#f14c4c] truncate" data-testid="server-card-error">
+                    <div className="text-danger-bright truncate" data-testid="server-card-error">
                         {health.error}
                     </div>
                 )}
@@ -264,7 +264,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                 {isLocal ? (
                     <span
                         data-testid="server-card-current-label"
-                        className="inline-block text-xs text-[#5b4bdb] dark:text-[#8577f5] font-medium"
+                        className="inline-block text-xs text-accent dark:text-accent-dark font-medium"
                     >
                         {tr('servers.currentYoureHere')}
                     </span>
@@ -274,14 +274,14 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                         target="_blank"
                         rel="noopener noreferrer"
                         data-testid="server-card-open-link"
-                        className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline font-medium"
+                        className="text-xs text-accent dark:text-accent-dark hover:underline font-medium"
                     >
                         {tr('servers.openDashboard')}
                     </a>
                 ) : (
                     <span
                         data-testid="server-card-open-unavailable"
-                        className="text-xs text-[#848484] dark:text-[#999] font-medium"
+                        className="text-xs text-ink-faint dark:text-ink-dark-faint font-medium"
                     >
                         {tr('servers.endpointUnavailable')}
                     </span>

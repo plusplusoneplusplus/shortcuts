@@ -30,16 +30,16 @@ function NoticeCard({ notice }: { notice: BrowserControlNotice }) {
         finally { setStopping(false); }
     };
     return <div role="alert" data-testid="browser-control-notice"
-        className="rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-lg p-3 text-sm text-[#1f2328] dark:text-[#cccccc]">
+        className="rounded-md border border-line dark:border-line-dark bg-white dark:bg-panel-dark shadow-lg p-3 text-sm text-gh-ink dark:text-ink-dark">
         <div><Tr k="shared.aiBrowserControlInWorkspaceName" vars={{ workspaceName }} tags={{ b: <strong /> }} />{chatTitle ? <> · <strong>{chatTitle}</strong></> : null}{' '}<Tr k="shared.needsItsBrowserTabOnScreen" vars={{ actions: notice.actions.join(', ') }} tags={{ b: <strong /> }} /></div>
         <div className="mt-2 flex items-center gap-2">
             <button type="button" data-testid="browser-control-switch-back" onClick={notice.switchBack}
-                className="rounded bg-[#5b4bdb] text-white px-2 py-0.5 text-xs hover:bg-[#0860c4]">{tr('shared.switchBack')}</button>
+                className="rounded bg-accent text-white px-2 py-0.5 text-xs hover:bg-[#0860c4]">{tr('shared.switchBack')}</button>
             <button type="button" data-testid="browser-control-notice-stop" onClick={() => { void stop(); }} disabled={stopping}
-                className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] px-2 py-0.5 text-xs hover:bg-black/5 dark:hover:bg-white/5">
+                className="rounded border border-line dark:border-line-dark px-2 py-0.5 text-xs hover:bg-black/5 dark:hover:bg-white/5">
                 {stopping ? tr('shared.stopping') : tr('shared.stop')}
             </button>
-            {error && <span className="text-xs text-[#cf222e]">{error}</span>}
+            {error && <span className="text-xs text-gh-danger">{error}</span>}
         </div>
     </div>;
 }

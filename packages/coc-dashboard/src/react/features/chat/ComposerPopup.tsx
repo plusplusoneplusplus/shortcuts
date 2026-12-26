@@ -24,7 +24,7 @@ export interface ComposerPopupProps {
 
 const SURFACE = cn(
     'absolute z-[10000] py-0.5 rounded-md shadow-lg overflow-y-auto',
-    'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
+    'bg-white dark:bg-panel-dark border border-line dark:border-line-dark',
     'max-h-48',
 );
 
@@ -69,8 +69,8 @@ export function popupRowClass(highlighted: boolean, extra?: string): string {
     return cn(
         'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] cursor-pointer transition-colors min-w-0',
         highlighted
-            ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc]'
-            : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
+            ? 'bg-panel dark:bg-hover-dark text-ink dark:text-ink-dark'
+            : 'text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark',
         extra,
     );
 }
@@ -85,4 +85,4 @@ export function PopupGlyph({ className, children }: { className?: string; childr
 }
 
 /** Secondary text after a row's label. */
-export const POPUP_HINT = 'text-[10px] text-[#848484] dark:text-[#999]';
+export const POPUP_HINT = 'text-[10px] text-ink-faint dark:text-ink-dark-faint';

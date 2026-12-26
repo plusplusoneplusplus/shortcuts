@@ -43,9 +43,9 @@ export function RailOutgoingCommits(props: Props) {
     else if (sync.kind === 'no-upstream') message = tr('repoDetail.noUpstreamOutgoingCommitsCannotBe');
     if (compact && !message && sync.kind === 'compared' && info?.ahead === 0) return null;
     return <section aria-label={tr('repoDetail.outgoingCommits')} className={cn('min-w-0', compact ? 'mt-1' : 'mt-2')} data-testid="rail-outgoing">
-        {(!compact || !message) && <div className={cn('text-[10px] font-semibold text-[#656d76] dark:text-[#aaa]', !compact && 'mb-1')}>{tr('repoDetail.outgoingCommits')}</div>}
+        {(!compact || !message) && <div className={cn('text-[10px] font-semibold text-gh-ink-soft dark:text-[#aaa]', !compact && 'mb-1')}>{tr('repoDetail.outgoingCommits')}</div>}
         {message
-            ? <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">{message}</div>
+            ? <div role="status" className="text-[11px] text-gh-ink-soft dark:text-[#aaa]">{message}</div>
             : <OutgoingHistory key={key} client={client} workspaceId={workspaceId} ahead={info?.ahead ?? 0} onOpen={props.onOpen} onRetry={onRetry} />}
     </section>;
 }
@@ -110,7 +110,7 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
         <ul aria-label={tr('repoDetail.outgoingCommitHistory')} aria-busy={loading} onScroll={gestures.dismissTooltip}
             className="max-h-48 overflow-y-auto overscroll-contain min-w-0" data-testid="rail-outgoing-list">
             {commits.map(commit => <li key={commit.hash}>
-                <button type="button" className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-[#f0f0f0] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#2a2d2e]"
+                <button type="button" className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-hover-soft focus-visible:outline focus-visible:outline-accent dark:hover:bg-hover-dark"
                     aria-label={tr('repoDetail.openCommitShortHashSubject', { shortHash: commit.shortHash, subject: commit.subject })}
                     onMouseEnter={isTouchOnly() ? undefined : event => gestures.handleRowMouseEnter(commit, event)}
                     onMouseLeave={() => { if (focusWithin.current !== document.activeElement) gestures.handleRowMouseLeave(); }}
@@ -120,13 +120,13 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
                 </button>
             </li>)}
         </ul>
-        {loading && <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">{tr('repoDetail.loadingOutgoingCommits')}</div>}
-        {error && <div role="alert" className="break-words text-[11px] text-[#b42318] dark:text-[#f48771]">
+        {loading && <div role="status" className="text-[11px] text-gh-ink-soft dark:text-[#aaa]">{tr('repoDetail.loadingOutgoingCommits')}</div>}
+        {error && <div role="alert" className="break-words text-[11px] text-[#b42318] dark:text-danger-dark">
             {error} <button type="button" className="underline" onClick={onRetry}>{tr('repoDetail.retryOutgoingRead')}</button>
         </div>}
-        {!loading && !error && total === 0 && <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">{tr('repoDetail.noOutgoingCommits')}</div>}
+        {!loading && !error && total === 0 && <div role="status" className="text-[11px] text-gh-ink-soft dark:text-[#aaa]">{tr('repoDetail.noOutgoingCommits')}</div>}
         {!error && total !== undefined && commits.length < total && <button type="button" disabled={loading}
-            className="mt-1 text-[11px] text-[#5b4bdb] focus-visible:outline dark:text-[#8577f5]"
+            className="mt-1 text-[11px] text-accent focus-visible:outline dark:text-accent-dark"
             onClick={() => setSkip(commits.length)}>{tr('repoDetail.loadMoreOutgoingCommitsCountOf', { count: commits.length, total })}</button>}
         {hovered && gestures.tooltipAnchorRect && <CommitTooltip commit={hovered} anchorRect={gestures.tooltipAnchorRect}
             fixupEntry={fixupEntry} targetGroup={targetGroup} groupColor={colorSlot === undefined ? undefined : colors[colorSlot]}

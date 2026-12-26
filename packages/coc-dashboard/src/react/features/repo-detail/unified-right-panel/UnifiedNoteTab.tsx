@@ -59,7 +59,7 @@ export function UnifiedNoteTab({
     if (resource === null) {
         return (
             <div
-                className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]"
+                className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-ink-soft dark:text-ink-dark-muted"
                 data-testid="unified-panel-note-invalid"
             >
                 <span>{tr('repoDetail.thisNoteTabCannotBeOpened')}</span>
@@ -67,7 +67,7 @@ export function UnifiedNoteTab({
                 <button
                     type="button"
                     onClick={onClose}
-                    className="mt-1 rounded border border-[#e0e0e0] px-2 py-1 hover:bg-black/[0.06] dark:border-[#474749] dark:hover:bg-white/[0.08]"
+                    className="mt-1 rounded border border-line px-2 py-1 hover:bg-black/[0.06] dark:border-[#474749] dark:hover:bg-white/[0.08]"
                     data-testid="unified-panel-note-invalid-close"
                 >
                     {tr('repoDetail.closeTab')}

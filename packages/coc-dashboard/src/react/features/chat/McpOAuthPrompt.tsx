@@ -110,20 +110,20 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                 <div className="flex-1 min-w-0 break-words">
                     {status === 'waiting' && (
                         <>
-                            <p className="text-sm font-medium text-[#1f2328] dark:text-[#e6edf3]">
+                            <p className="text-sm font-medium text-gh-ink dark:text-[#e6edf3]">
                                 <Tr k="chat.serverNameRequiresAuthentication" vars={{ serverName: data.serverName }} tags={{ b: <strong /> }} /></p>
-                            <p className="text-xs text-[#656d76] dark:text-[#8b949e] mt-1">
+                            <p className="text-xs text-gh-ink-soft dark:text-gh-ink-dark-soft mt-1">
                                 {tr('chat.authorizeAccessToContinueUsingThis')}
                             </p>
                             {data.authorizationUrl ? (
                                 <button
                                     onClick={handleAuthorize}
-                                    className="mt-3 px-3 py-1.5 text-xs font-medium rounded-md bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] transition-colors"
+                                    className="mt-3 px-3 py-1.5 text-xs font-medium rounded-md bg-accent text-white hover:bg-accent-strong transition-colors"
                                 >
                                     {tr('chat.authorizeInBrowser')}
                                 </button>
                             ) : (
-                                <p className="text-xs text-[#656d76] dark:text-[#8b949e] mt-2 italic">
+                                <p className="text-xs text-gh-ink-soft dark:text-gh-ink-dark-soft mt-2 italic">
                                     {tr('chat.pleaseAuthenticateWithServerNameAtServerUrl', { serverName: data.serverName, serverUrl: data.serverUrl })}
                                 </p>
                             )}
@@ -132,10 +132,10 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
 
                     {status === 'authorizing' && (
                         <>
-                            <p className="text-sm font-medium text-[#1f2328] dark:text-[#e6edf3]">
+                            <p className="text-sm font-medium text-gh-ink dark:text-[#e6edf3]">
                                 {tr('chat.waitingForServerNameAuthorization', { serverName: data.serverName })}
                             </p>
-                            <p className="text-xs text-[#656d76] dark:text-[#8b949e] mt-1">
+                            <p className="text-xs text-gh-ink-soft dark:text-gh-ink-dark-soft mt-1">
                                 {tr('chat.completeTheSignInInYour')}
                             </p>
                             {data.authorizationUrl && (
@@ -143,14 +143,14 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                                     href={data.authorizationUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-xs text-[#5b4bdb] hover:underline mt-2 inline-block"
+                                    className="text-xs text-accent hover:underline mt-2 inline-block"
                                 >
                                     {tr('chat.openAuthorizationPageAgain')}
                                 </a>
                             )}
                             <div className="mt-2 flex items-center gap-2">
-                                <div className="w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin" />
-                                <span className="text-xs text-[#656d76] dark:text-[#8b949e]">{tr('chat.polling')}</span>
+                                <div className="w-3 h-3 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                                <span className="text-xs text-gh-ink-soft dark:text-gh-ink-dark-soft">{tr('chat.polling')}</span>
                             </div>
                         </>
                     )}
@@ -172,7 +172,7 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                             {data.authorizationUrl && (
                                 <button
                                     onClick={() => { activeRef.current = true; setStatus('waiting'); setErrorMessage(undefined); handleAuthorize(); }}
-                                    className="mt-2 px-3 py-1.5 text-xs font-medium rounded-md bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] transition-colors"
+                                    className="mt-2 px-3 py-1.5 text-xs font-medium rounded-md bg-accent text-white hover:bg-accent-strong transition-colors"
                                 >
                                     {tr('chat.tryAgain')}
                                 </button>
@@ -181,7 +181,7 @@ export function McpOAuthPrompt({ data, auth, onDismiss, onCompleted, onFailed }:
                     )}
                     <button type="button" onClick={handleDismiss}
                         aria-label={tr('chat.dismissAuthenticationRequestForServerName', { serverName: data.serverName })}
-                        className="mt-2 min-h-8 px-2 text-xs rounded text-[#656d76] dark:text-[#8b949e] hover:underline focus-visible:outline focus-visible:outline-2">
+                        className="mt-2 min-h-8 px-2 text-xs rounded text-gh-ink-soft dark:text-gh-ink-dark-soft hover:underline focus-visible:outline focus-visible:outline-2">
                         {tr('common.dismiss')}
                     </button>
                 </div>
@@ -195,10 +195,10 @@ export function McpOAuthPrompts({ controls }: { controls: ReturnType<typeof useC
     if (controls.prompts.length === 0 && !controls.cancellationFailed) return null;
     return <section aria-label={tr('chat.mcpAuthenticationRequests')}>
         {controls.prompts.length > 1 && <div className="mx-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-[#656d76] dark:text-[#8b949e]">{tr('chat.mcpAuthentication')}</span>
+            <span className="text-xs text-gh-ink-soft dark:text-gh-ink-dark-soft">{tr('chat.mcpAuthentication')}</span>
             <button type="button" onClick={() => controls.dismiss(controls.prompts.map(p => p.requestId))}
                 aria-label={tr('chat.dismissAllMcpAuthenticationRequestsShown')}
-                className="min-h-8 px-2 text-xs rounded text-[#656d76] dark:text-[#8b949e] hover:underline focus-visible:outline focus-visible:outline-2">
+                className="min-h-8 px-2 text-xs rounded text-gh-ink-soft dark:text-gh-ink-dark-soft hover:underline focus-visible:outline focus-visible:outline-2">
                 {tr('chat.dismissAllCount', { count: controls.prompts.length })}
             </button>
         </div>}

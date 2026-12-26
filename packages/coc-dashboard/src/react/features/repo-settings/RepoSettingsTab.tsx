@@ -80,8 +80,8 @@ function isVirtualWorkspaceId(workspaceId: string): boolean {
 
 const STATUS_DOT: Record<string, string> = {
     running:   'bg-[#8577f5]',
-    completed: 'bg-[#1f883d] dark:bg-[#3fb950]',
-    failed:    'bg-[#cf222e] dark:bg-[#f85149]',
+    completed: 'bg-[#1f883d] dark:bg-success-dark',
+    failed:    'bg-gh-danger dark:bg-[#f85149]',
     cancelled: 'bg-[#848484]',
     queued:    'bg-[#bf8700] dark:bg-[#d29922]',
 };
@@ -121,8 +121,8 @@ function MetaRow({
                 last ? '' : 'border-b border-dashed border-[#e6e6e6] dark:border-[#2d2d30]'
             }`}
         >
-            <span className="text-[#6e7781] dark:text-[#8b949e]">{label}</span>
-            <span className="font-mono text-[12.5px] text-[#1f2328] dark:text-[#cccccc] break-all">{children}</span>
+            <span className="text-[#6e7781] dark:text-gh-ink-dark-soft">{label}</span>
+            <span className="font-mono text-[12.5px] text-gh-ink dark:text-ink-dark break-all">{children}</span>
         </div>
     );
 }
@@ -141,13 +141,13 @@ function StatCard({
     return (
         <div
             data-testid={testId}
-            className="flex-1 min-w-0 rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] px-3 py-2.5"
+            className="flex-1 min-w-0 rounded-md border border-line dark:border-line-dark bg-white dark:bg-page-dark px-3 py-2.5"
         >
             <div className="flex items-center gap-1.5 leading-none">
                 {dotClass && <span className={`inline-block w-1.5 h-1.5 rounded-full ${dotClass}`} />}
-                <span className="text-[20px] font-semibold text-[#1f2328] dark:text-[#e6edf3] leading-none">{value}</span>
+                <span className="text-[20px] font-semibold text-gh-ink dark:text-[#e6edf3] leading-none">{value}</span>
             </div>
-            <div className="mt-1 text-[10.5px] uppercase tracking-wide text-[#6e7781] dark:text-[#8b949e]">{label}</div>
+            <div className="mt-1 text-[10.5px] uppercase tracking-wide text-[#6e7781] dark:text-gh-ink-dark-soft">{label}</div>
         </div>
     );
 }
@@ -357,16 +357,16 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                 <div className="flex items-center gap-1 flex-shrink-0">
                     {(savingDesc || savedAgoLabel) && (
                         <span
-                            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-[#d8dee4] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-[11.5px] text-[#1f2328] dark:text-[#e6edf3]"
+                            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-[#d8dee4] dark:border-line-dark bg-white dark:bg-panel-dark text-[11.5px] text-gh-ink dark:text-[#e6edf3]"
                             data-testid="settings-saved-indicator"
                         >
-                            <span className={`inline-block w-1.5 h-1.5 rounded-full ${savingDesc ? 'bg-[#bf8700] dark:bg-[#d29922] animate-pulse' : 'bg-[#1f883d] dark:bg-[#3fb950]'}`} />
+                            <span className={`inline-block w-1.5 h-1.5 rounded-full ${savingDesc ? 'bg-[#bf8700] dark:bg-[#d29922] animate-pulse' : 'bg-[#1f883d] dark:bg-success-dark'}`} />
                             {savingDesc ? (
-                               <><Tr k="repoSettings.saving" tags={{ span: <span className="text-[#6e7781] dark:text-[#8b949e]" /> }} /></>
+                               <><Tr k="repoSettings.saving" tags={{ span: <span className="text-[#6e7781] dark:text-gh-ink-dark-soft" /> }} /></>
                             ) : (
                                <>
                                    <span className="font-semibold">{tr('repoSettings.saved')}</span>
-                                   <span className="text-[#6e7781] dark:text-[#8b949e]">{savedAgoLabel}</span>
+                                   <span className="text-[#6e7781] dark:text-gh-ink-dark-soft">{savedAgoLabel}</span>
                                </>
                             )}
                         </span>
@@ -376,7 +376,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                         onClick={handleCopyPath}
                         title={tr('repoSettings.copyWorkspacePath')}
                         aria-label={tr('repoSettings.copyWorkspacePath')}
-                        className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-transparent text-[#6e7781] dark:text-[#8b949e] hover:bg-[#eaeef2] dark:hover:bg-[#252526] hover:text-[#1f2328] dark:hover:text-[#e6edf3]"
+                        className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-transparent text-[#6e7781] dark:text-gh-ink-dark-soft hover:bg-[#eaeef2] dark:hover:bg-panel-dark hover:text-gh-ink dark:hover:text-[#e6edf3]"
                         data-testid="settings-header-copy"
                     >
                         <CopyIcon />
@@ -386,7 +386,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                         onClick={() => void fetchProcesses()}
                         title={tr('repoSettings.refreshRecentRuns')}
                         aria-label={tr('repoSettings.refreshRecentRuns')}
-                        className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-transparent text-[#6e7781] dark:text-[#8b949e] hover:bg-[#eaeef2] dark:hover:bg-[#252526] hover:text-[#1f2328] dark:hover:text-[#e6edf3]"
+                        className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-transparent text-[#6e7781] dark:text-gh-ink-dark-soft hover:bg-[#eaeef2] dark:hover:bg-panel-dark hover:text-gh-ink dark:hover:text-[#e6edf3]"
                         data-testid="settings-header-refresh"
                     >
                         <RefreshIcon />
@@ -410,7 +410,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                                 </span>
                                             )}
                                             {ahead === 0 && behind === 0 && (
-                                                <span className="text-[11.5px] text-[#6e7781] dark:text-[#8b949e]">{tr('repoSettings.synced')}</span>
+                                                <span className="text-[11.5px] text-[#6e7781] dark:text-gh-ink-dark-soft">{tr('repoSettings.synced')}</span>
                                             )}
                                         </span>
                                     </MetaRow>
@@ -418,7 +418,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                     <MetaRow label={tr('repoSettings.color')} last>
                                         <span className="inline-flex items-center gap-2">
                                             <span className="repo-color-dot inline-block w-3 h-3 rounded-full" style={{ background: color }} />
-                                            <span className="text-[#1f2328] dark:text-[#e6edf3]">{color}</span>
+                                            <span className="text-gh-ink dark:text-[#e6edf3]">{color}</span>
                                         </span>
                                     </MetaRow>
                                 </div>
@@ -427,7 +427,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                             <SectionCard label={tr('repoSettings.description')} testId="info-description-card">
                                 <textarea
                                     id="repo-description-textarea"
-                                    className="w-full text-[12.5px] text-[#1f2328] dark:text-[#e6edf3] bg-transparent border border-[#d8dee4] dark:border-[#3c3c3c] rounded-md px-3 py-2 resize-none focus:outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
+                                    className="w-full text-[12.5px] text-gh-ink dark:text-[#e6edf3] bg-transparent border border-[#d8dee4] dark:border-line-dark rounded-md px-3 py-2 resize-none focus:outline-none focus:border-accent dark:focus:border-accent-dark"
                                     rows={3}
                                     placeholder={tr('repoSettings.addADescriptionForThisRepo')}
                                     value={desc}
@@ -441,7 +441,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                 label={tr('repoSettings.activity')}
                                 testId="info-activity-card"
                                 right={
-                                    <span className="inline-flex items-center gap-1 text-[11px] text-[#6e7781] dark:text-[#8b949e]" data-testid="info-activity-range">
+                                    <span className="inline-flex items-center gap-1 text-[11px] text-[#6e7781] dark:text-gh-ink-dark-soft" data-testid="info-activity-range">
                                         {tr('repoSettings.last30Days')}
                                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden>
                                             <path d="m6 9 6 6 6-6" />
@@ -453,19 +453,19 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                     2-up grid below `md` gives each label room. */}
                                 <div className="grid grid-cols-2 gap-2.5 md:flex">
                                     <StatCard value={repo.taskCount || 0} label={tr('repoSettings.plans')} testId="info-stat-plans" />
-                                    <StatCard value={stats.running} label={tr('repoSettings.running')} dotClass="bg-[#5b4bdb] dark:bg-[#8577f5]" testId="info-stat-running" />
-                                    <StatCard value={stats.success} label={tr('repoSettings.completed')} dotClass="bg-[#1f883d] dark:bg-[#3fb950]" testId="info-stat-completed" />
-                                    <StatCard value={stats.failed} label={tr('repoSettings.failed')} dotClass="bg-[#cf222e] dark:bg-[#f85149]" testId="info-stat-failed" />
+                                    <StatCard value={stats.running} label={tr('repoSettings.running')} dotClass="bg-accent dark:bg-accent-dark" testId="info-stat-running" />
+                                    <StatCard value={stats.success} label={tr('repoSettings.completed')} dotClass="bg-[#1f883d] dark:bg-success-dark" testId="info-stat-completed" />
+                                    <StatCard value={stats.failed} label={tr('repoSettings.failed')} dotClass="bg-gh-danger dark:bg-[#f85149]" testId="info-stat-failed" />
                                 </div>
 
                                 <div className="mt-5">
-                                    <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6e7781] dark:text-[#8b949e] mb-1.5">
+                                    <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-[#6e7781] dark:text-gh-ink-dark-soft mb-1.5">
                                         {tr('repoSettings.recentRuns')}
                                     </div>
                                     {loadingProcesses ? (
-                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-[#8b949e] py-2">{tr('common.loading')}</div>
+                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-gh-ink-dark-soft py-2">{tr('common.loading')}</div>
                                     ) : processes.length === 0 ? (
-                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-[#8b949e] py-2">{tr('repoSettings.noProcessesYet')}</div>
+                                        <div id="repo-processes-list" className="text-[12px] text-[#6e7781] dark:text-gh-ink-dark-soft py-2">{tr('repoSettings.noProcessesYet')}</div>
                                     ) : (
                                         <ul id="repo-processes-list" className="flex flex-col">
                                             {processes.map((p, idx) => {
@@ -483,8 +483,8 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
                                                         }`}
                                                     >
                                                         <span className={`inline-block w-1.5 h-1.5 rounded-full ${dot}`} aria-hidden />
-                                                        <span className="flex-1 truncate text-[#1f2328] dark:text-[#e6edf3]">{display}</span>
-                                                        <span className="text-[#6e7781] dark:text-[#8b949e] text-[11px] flex-shrink-0">{time}</span>
+                                                        <span className="flex-1 truncate text-gh-ink dark:text-[#e6edf3]">{display}</span>
+                                                        <span className="text-[#6e7781] dark:text-gh-ink-dark-soft text-[11px] flex-shrink-0">{time}</span>
                                                     </li>
                                                 );
                                             })}

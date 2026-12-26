@@ -27,14 +27,14 @@ export function RestartResumeBanner({ state, onResumeNow, onCancel }: RestartRes
 
     return (
         <div
-            className="rounded border border-[#d4a72c]/50 bg-[#fff8c5] dark:bg-[#3b2e00]/60 px-3 py-2 text-sm text-[#1f2328] dark:text-[#e6e6e6]"
+            className="rounded border border-[#d4a72c]/50 bg-[#fff8c5] dark:bg-[#3b2e00]/60 px-3 py-2 text-sm text-gh-ink dark:text-[#e6e6e6]"
             data-testid="restart-resume-banner"
             role="status"
         >
             <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1">
                     <strong>{tr('chat.theServerRestartedDuringThisTurn')}</strong>{' '}{tr('chat.resumingAutomatically')}
-                    {state.attempt > 1 && <span className="text-[#57606a] dark:text-[#9da5b4]">{' '}{tr('chat.attemptAttempt', { attempt: state.attempt })}</span>}
+                    {state.attempt > 1 && <span className="text-gh-ink-strong dark:text-[#9da5b4]">{' '}{tr('chat.attemptAttempt', { attempt: state.attempt })}</span>}
                 </span>
                 <Button size="sm" variant="secondary" loading={busy === 'resume'} disabled={busy !== null}
                     onClick={() => run('resume', onResumeNow)} data-testid="restart-resume-now">
@@ -45,7 +45,7 @@ export function RestartResumeBanner({ state, onResumeNow, onCancel }: RestartRes
                     {tr('common.cancel')}
                 </Button>
             </div>
-            {error && <div className="mt-1 text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</div>}
+            {error && <div className="mt-1 text-xs text-danger dark:text-danger-dark">{error}</div>}
         </div>
     );
 }
