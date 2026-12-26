@@ -499,7 +499,7 @@ impl QueuePersistence {
         if task.get("processId").is_some_and(raw_truthy)
             && task_process_id.as_deref() != Some(queue_process_id.as_str())
         {
-            return Err(Error::InvalidArgument("Restart chat process identity mismatch".into()));
+            return self.refuse(&task, repo_id, "its queue entry names another chat", now);
         }
         let existing = self
             .database
@@ -511,17 +511,14 @@ impl QueuePersistence {
         if let Some(existing) = existing {
             let workspace_matches = is_text(existing.get("workspace_id"), repo_id);
             let payload_workspace = payload.get("workspaceId").and_then(decode_string);
-            let task_id_matches = task
-                .get("id")
-                .and_then(decode_string)
-                .is_some_and(|id| is_text(existing.get("queue_task_id"), &id));
-            if !workspace_matches
-                || payload_workspace.as_deref() != Some(repo_id)
-                || !task_id_matches
+            if !workspace_matches || payload_workspace.is_some_and(|workspace| workspace != repo_id)
             {
-                return Err(Error::InvalidArgument(
-                    "Restart chat workspace or admission identity mismatch".into(),
-                ));
+                let why = "its queue entry and its chat belong to different repos";
+                return self.refuse(&task, repo_id, why, now);
+            }
+            if !is_text(existing.get("queue_task_id"), &task_id) {
+                let why = "its chat was started by another queue entry";
+                return self.refuse(&task, repo_id, why, now);
             }
             if is_text(existing.get("status"), "cancelling")
                 || is_text(existing.get("status"), "cancelled")
@@ -541,9 +538,7 @@ impl QueuePersistence {
                     _ => f64::NAN,
                 }),
                 None if self.has_begun(&queue_process_id)? => {
-                    return Err(Error::InvalidArgument(
-                        "Restart chat origin turn is unavailable".into(),
-                    ));
+                    return self.refuse(&task, repo_id, "its first message is missing", now);
                 }
                 None => None,
             };
@@ -553,6 +548,34 @@ impl QueuePersistence {
             process_id: Some(queue_process_id),
             history_cutoff_turn_index: cutoff,
         })
+    }
+
+    /// Fail a task whose records contradict each other, and its chat, so that
+    /// the rest of the queues can start. `why` goes into both and into the log.
+    fn refuse(&self, task: &Object, repo_id: &str, why: &str, now: f64) -> Result<RunningRestore> {
+        let task_id = nullish_string(task.get("id")).unwrap_or_default();
+        let error = format!("Not continued after the restart: {why}");
+        eprintln!("[Queue] task '{task_id}' of the repo '{repo_id}' failed. {error}");
+        let chat = to_queue_process_id(&task_id);
+        let now_iso = iso(now)?;
+        self.database.transaction(|| {
+            let mut failed = task.clone();
+            failed.set("status", "\"failed\"".into());
+            failed.set("error", json_string(&error));
+            failed.set("completedAt", js_number(now));
+            queue_domain::upsert_queue_task_json(&self.database, &object_json(&failed), None)?;
+            self.database
+                .prepare(
+                    "UPDATE processes SET status = 'failed', error = ?, end_time = ?
+                    WHERE id = ? AND status NOT IN ('completed', 'failed', 'cancelled')",
+                )
+                .run(&positional(vec![text(&error), text(&now_iso), text(&chat)]))?;
+            self.database
+                .prepare("UPDATE conversation_turns SET streaming = 0 WHERE process_id = ? AND streaming = 1")
+                .run(&positional(vec![text(&chat)]))?;
+            Ok(())
+        })?;
+        Ok(RunningRestore::Settled)
     }
 
     /// Whether the chat got as far as its first message. A new chat is stored

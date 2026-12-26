@@ -2481,11 +2481,12 @@
         "retainedCalls": [],
         "steps": [
           {
-            "restore": "error",
-            "message": "Restart chat process identity mismatch"
+            "restore": "ok"
           }
         ],
-        "logs": [],
+        "logs": [
+          "[SqliteQueuePersistence] Cleaned up 1 terminal task(s) from queue_tasks"
+        ],
         "queues": [
           {
             "rootPath": "/repo/a",
@@ -2506,35 +2507,7 @@
           }
         ],
         "db": {
-          "queueTasks": [
-            {
-              "process_id": "queue_other",
-              "result": null,
-              "scope": null,
-              "type": "chat",
-              "admitted": 0,
-              "id": "bad1",
-              "kind": "task",
-              "payload": "{\"kind\":\"chat\",\"prompt\":\"Prompt bad1\",\"workspaceId\":\"ws-a\"}",
-              "completed_at": null,
-              "bot_control": null,
-              "config": "{}",
-              "status": "running",
-              "error": null,
-              "folder_path": null,
-              "frozen": 0,
-              "priority": "normal",
-              "created_at": 1799999999000,
-              "queue_position": null,
-              "duration_hours": null,
-              "started_at": null,
-              "frozen_until": null,
-              "display_name": null,
-              "concurrency_mode": null,
-              "repo_id": "ws-a",
-              "retry_count": 0
-            }
-          ],
+          "queueTasks": [],
           "repoState": [],
           "repoPaths": [
             {
@@ -2605,11 +2578,12 @@
         "retainedCalls": [],
         "steps": [
           {
-            "restore": "error",
-            "message": "Restart chat workspace or admission identity mismatch"
+            "restore": "ok"
           }
         ],
-        "logs": [],
+        "logs": [
+          "[SqliteQueuePersistence] Cleaned up 1 terminal task(s) from queue_tasks"
+        ],
         "queues": [
           {
             "rootPath": "/repo/a",
@@ -2630,35 +2604,7 @@
           }
         ],
         "db": {
-          "queueTasks": [
-            {
-              "scope": null,
-              "kind": "task",
-              "config": "{}",
-              "duration_hours": null,
-              "status": "running",
-              "completed_at": null,
-              "frozen": 0,
-              "payload": "{\"kind\":\"chat\",\"prompt\":\"Prompt bad2\",\"workspaceId\":\"ws-a\"}",
-              "display_name": null,
-              "priority": "normal",
-              "result": null,
-              "frozen_until": null,
-              "concurrency_mode": null,
-              "admitted": 0,
-              "bot_control": null,
-              "folder_path": null,
-              "created_at": 1799999999000,
-              "error": null,
-              "process_id": null,
-              "queue_position": null,
-              "started_at": null,
-              "type": "chat",
-              "retry_count": 0,
-              "repo_id": "ws-a",
-              "id": "bad2"
-            }
-          ],
+          "queueTasks": [],
           "repoState": [],
           "repoPaths": [
             {
@@ -2668,7 +2614,7 @@
           ],
           "processes": [
             {
-              "status": "running",
+              "status": "failed",
               "workspace_id": "ws-b",
               "id": "queue_bad2",
               "metadata": "{\"type\":\"chat\",\"queueTaskId\":\"bad2\"}"
@@ -2736,11 +2682,12 @@
         "retainedCalls": [],
         "steps": [
           {
-            "restore": "error",
-            "message": "Restart chat workspace or admission identity mismatch"
+            "restore": "ok"
           }
         ],
-        "logs": [],
+        "logs": [
+          "[SqliteQueuePersistence] Cleaned up 1 terminal task(s) from queue_tasks"
+        ],
         "queues": [
           {
             "rootPath": "/repo/a",
@@ -2761,35 +2708,7 @@
           }
         ],
         "db": {
-          "queueTasks": [
-            {
-              "frozen_until": null,
-              "queue_position": null,
-              "bot_control": null,
-              "duration_hours": null,
-              "folder_path": null,
-              "id": "bad3",
-              "process_id": null,
-              "payload": "{\"kind\":\"chat\",\"prompt\":\"Prompt bad3\",\"workspaceId\":\"ws-a\"}",
-              "repo_id": "ws-a",
-              "result": null,
-              "started_at": null,
-              "admitted": 0,
-              "config": "{}",
-              "type": "chat",
-              "kind": "task",
-              "priority": "normal",
-              "completed_at": null,
-              "retry_count": 0,
-              "status": "running",
-              "created_at": 1799999999000,
-              "display_name": null,
-              "scope": null,
-              "concurrency_mode": null,
-              "frozen": 0,
-              "error": null
-            }
-          ],
+          "queueTasks": [],
           "repoState": [],
           "repoPaths": [
             {
@@ -2802,7 +2721,7 @@
               "id": "queue_bad3",
               "metadata": "{\"type\":\"chat\",\"queueTaskId\":\"other\"}",
               "workspace_id": "ws-a",
-              "status": "running"
+              "status": "failed"
             }
           ]
         }
@@ -2867,11 +2786,12 @@
         "retainedCalls": [],
         "steps": [
           {
-            "restore": "error",
-            "message": "Restart chat origin turn is unavailable"
+            "restore": "ok"
           }
         ],
-        "logs": [],
+        "logs": [
+          "[SqliteQueuePersistence] Cleaned up 1 terminal task(s) from queue_tasks"
+        ],
         "queues": [
           {
             "rootPath": "/repo/a",
@@ -2892,35 +2812,7 @@
           }
         ],
         "db": {
-          "queueTasks": [
-            {
-              "retry_count": 0,
-              "concurrency_mode": null,
-              "frozen_until": null,
-              "id": "bad4",
-              "frozen": 0,
-              "folder_path": null,
-              "completed_at": null,
-              "display_name": null,
-              "duration_hours": null,
-              "queue_position": null,
-              "admitted": 0,
-              "process_id": null,
-              "result": null,
-              "scope": null,
-              "started_at": null,
-              "status": "running",
-              "payload": "{\"kind\":\"chat\",\"prompt\":\"Prompt bad4\",\"workspaceId\":\"ws-a\"}",
-              "type": "chat",
-              "kind": "task",
-              "created_at": 1799999999000,
-              "bot_control": null,
-              "priority": "normal",
-              "config": "{}",
-              "repo_id": "ws-a",
-              "error": null
-            }
-          ],
+          "queueTasks": [],
           "repoState": [],
           "repoPaths": [
             {
@@ -2932,7 +2824,7 @@
             {
               "id": "queue_bad4",
               "metadata": "{\"type\":\"chat\",\"queueTaskId\":\"bad4\"}",
-              "status": "running",
+              "status": "failed",
               "workspace_id": "ws-a"
             }
           ]

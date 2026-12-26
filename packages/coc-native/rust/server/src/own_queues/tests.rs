@@ -271,6 +271,31 @@ async fn queues_come_back_after_a_restart() {
 }
 
 #[tokio::test]
+async fn a_task_whose_records_contradict_each_other_fails_alone() {
+    let server = Server::new("{}");
+    let mut ids = Vec::new();
+    for prompt in ["another chat's", "without its workspace", "waits"] {
+        let mut task = chat_task(json!({ "prompt": prompt, "workingDirectory": folder("repo") }));
+        task["payload"].as_object_mut().unwrap().remove("workspaceId");
+        task["repoId"] = "repo".into();
+        ids.push(server.add(task).await);
+    }
+    let [other, cut, waits] = ids.try_into().unwrap();
+    server.change("markStarted", json!([other])).await;
+    server.change("markStarted", json!([cut])).await;
+    let metadata = json!({ "metadata": { "queueTaskId": "x" } }).to_string();
+    let (database, chat) = (server.database(), format!("queue_{other}"));
+    update_process_json(&database, &chat, &metadata, &["metadata".into()]).unwrap();
+
+    let options = QueueOptions { restart_policy: RestartPolicy::Requeue, ..Default::default() };
+    let server = server.restarted(options);
+    assert_eq!(server.queued()[0].3, [cut, waits]);
+    let failed = server.chat(&other).unwrap();
+    let error = "Not continued after the restart: its chat was started by another queue entry";
+    assert_eq!([&failed["status"], &failed["error"]], ["failed", error]);
+}
+
+#[tokio::test]
 async fn a_task_cut_off_ends_when_it_may_not_run_again() {
     let server = Server::new("{}");
     let script = json!({
