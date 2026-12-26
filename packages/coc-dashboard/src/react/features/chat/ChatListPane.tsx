@@ -1,6 +1,6 @@
 /** ChatListPane — shared queue-style left rail for Activity and Queue tabs. */
 
-import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef, useContext } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef, useContext } from 'react';
 import { Button, cn } from '../../ui';
 import { formatRelativeTime, statusLabel } from '../../utils/format';
 import { ensureQueueProcessId, isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
@@ -14,7 +14,6 @@ import { BotManagementBadge } from './BotManagementBadge';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { useContainerWidth } from './hooks/useContainerWidth';
 import type { BotControlPresentation, QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
-import type { QueueFreezeDurationHours } from './chat-list-context-menu';
 import { ScheduledSlideSchedules } from '../schedules/ScheduledSlideSchedules';
 import { getDraft } from './hooks/useDraftStore';
 import { useLongPress } from '../../hooks/ui/useLongPress';
@@ -30,77 +29,51 @@ import { SwipeableHistoryItem } from './SwipeableHistoryItem';
 import { SummarizeChatDialog } from './SummarizeChatDialog';
 import { CopilotCliSessionsSection } from './CopilotCliSessionsSection';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { groupHistoryByPlanFile, type HistoryGroup } from '../git/history-grouping';
 import { HistoryGroupHeader, computeAggregateMode } from '../git/commits/HistoryGroupHeader';
-import { groupByRalphSession, type RalphHistoryEntry, type RalphSession } from './ralph-session-grouping';
+import { type RalphHistoryEntry, type RalphSession } from './ralph-session-grouping';
 import { RalphSessionRow } from './RalphSessionRow';
-import { useTaskGroupExpansion } from './task-group-expansion';
-import { buildSpawnedTreeChatView, isSpawnedTreeEntry, partitionSpawnedTreesByArchived, type SpawnedTreeEntry } from './spawned-tree-grouping';
+import { isSpawnedTreeEntry, type SpawnedTreeEntry } from './spawned-tree-grouping';
 import { SpawnedTreeRow } from './SpawnedTreeRow';
-import { isSpawnedTreeViewEnabled, loadCollapsedSpawnedRootIds, toggleCollapsedSpawnedRoot } from './spawned-tree-view-state';
-import { getGroupPinKey, isPinnedGroupEntry, mergePinnedEntries, partitionPinnedGroups, type PinnedGroupEntry, type PinnedListEntry } from './group-pinning';
-import { isRalphEnabled, isCronEnabled } from '../../utils/config';
-import { getListModeConfig } from './list-mode-config';
+import { getGroupPinKey, isPinnedGroupEntry, type PinnedListEntry } from './group-pinning';
+import { isCronEnabled } from '../../utils/config';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
-import { useChatFolders } from './hooks/useChatFolders';
-import { useChatFolderMembership } from './hooks/useChatFolderMembership';
-import { useGroupFolders } from './hooks/useGroupFolders';
 import { ChatFolderSection, ChatFolderChip } from './ChatFolderSection';
 import { ChatFolderArchiveDialog } from './ChatFolderArchiveDialog';
 import { ChatFolderDeleteDialog } from './ChatFolderDeleteDialog';
 import { ChatFolderUndoToast } from './ChatFolderUndoToast';
-import { folderNameExists } from './chat-folder-mutations';
-import { useChatFolderMutations } from './hooks/useChatFolderMutations';
-import { useChatFolderAssignment } from './hooks/useChatFolderAssignment';
 import { useChatFolderDragDrop } from './hooks/useChatFolderDragDrop';
 import { usePinnedReorderDragDrop } from './hooks/usePinnedReorderDragDrop';
 import { buildPinnedFullOrder, pinnedEntryKey } from './pinned-reorder-drag';
 import { useChatListDragAutoScroll } from './hooks/useChatListDragAutoScroll';
-import { useChatFolderArchive } from './hooks/useChatFolderArchive';
-import { buildArchiveUndoMessage, canArchiveFolder } from './chat-folder-archive';
-import {
-    anySelectionFiled,
-    buildMoveToFolderLabel,
-    shouldShowFolderFilter,
-} from './chat-folder-assignment';
-import { CHAT_FOLDER_COLORS } from '@plusplusoneplusplus/coc-shared/coc';
-import type { ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
-import {
-    buildChatFolderRows,
-    buildFolderMemberCounts,
-    buildGroupFolderIndex,
-    buildSearchChatFolderRows,
-    groupEntriesByFolder,
-    partitionFiledEntries,
-    resolveEntryFolderId,
-    type ChatFolderRow,
-} from './chat-folder-tree';
-import { getGroupFolderKey, type GroupFolderTarget } from './group-folder-key';
-import { collapseAllChatFolders, loadCollapsedChatFolderIds, toggleCollapsedChatFolder } from './chat-folder-view-state';
+import { buildArchiveUndoMessage } from './chat-folder-archive';
+import { resolveEntryFolderId, type ChatFolderRow } from './chat-folder-tree';
+import { type GroupFolderTarget } from './group-folder-key';
 import { useAllCrons } from './hooks/useAllCrons';
 import { CronIcon } from './icons/CronIcon';
 import { getTaskChatProvider } from './ProviderBadge';
 import { CHAT_ROW_LAYOUT_CLASSES, CHAT_ROW_SELECTED_CLASSES, getChatRowDotClasses, getChatRowModeBadgeClasses } from './chat-row-style';
 import { normalizeChatMode } from '../../repos/modeConfig';
 import { getSessionCategory, isChatTask, taskMatchesFilter } from './task-type-filter';
-import { compareChatRecency, getChatRowTitle } from './chatRowHelpers';
+import { getChatRowTitle } from './chatRowHelpers';
 import { createRalphSessionContextDragPayload, createSessionContextDragPayload, writeSessionContextDragBundle, writeSessionContextDragData, type SessionContextDragPayload } from './sessionContextDrag';
 import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { getMostConstrainedProviderQuota, getQuotaRiskClass } from '../../shared/quotaUtils';
-import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseInsertOptions, type QueuePauseOptions, formatPauseRemaining, formatPauseResumeTime } from './ChatListPauseMenus';
-import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, formatFrozenRemaining, getChatTitle, getTaskModeKey, getTaskModeLabel, isAutomation, isChat, isRalphTask, isScheduledTask, taskIdentityMatches, taskInScope, taskMatchesSearch } from './chat-list-task-utils';
-import { type HistoryRangeInput, addHistoryRangeRowSelectionIds, buildHistoryRangeRows, entryHasUnseen, getEntryChildTasks, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, resolveHistoryRangeSelection, resolveListEntryTimestamp } from './chat-list-history-range';
+import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseOptions } from './ChatListPauseMenus';
+import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, formatFrozenRemaining, getChatTitle, getTaskModeKey, getTaskModeLabel, isRalphTask } from './chat-list-task-utils';
+import { type HistoryRangeInput, entryHasUnseen, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, resolveHistoryRangeSelection } from './chat-list-history-range';
 import { RepoGateBanner } from './RepoGateBanner';
 import { useNewChatSessionDrop } from './hooks/useNewChatSessionDrop';
 import { useActivityScope } from './hooks/useActivityScope';
+import { useChatListFolders } from './hooks/useChatListFolders';
+import { useChatListGroups } from './hooks/useChatListGroups';
+import { useChatListQueueControls } from './hooks/useChatListQueueControls';
+import { useChatListTasks } from './hooks/useChatListTasks';
 import { buildChatListContextMenuItems, type ChatListContextMenuState, type GroupPinMenuTarget } from './chat-list-context-menu';
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
 import { SnippetText } from '../../layout/quick-switcher/SnippetText';
 import { summarizeChats } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
-import { chatIdOfQueueTask } from '@plusplusoneplusplus/coc-api';
-import { addPauseMarker, admitQueuedTask, cancelQueuedTask, freezeQueuedTask, moveQueuedTask, moveQueuedTaskToTop, moveQueuedTaskUp, removePauseMarker } from '../../queue/queueControls';
 import { locale, tr } from '../../../i18n';
 import { Tr } from '../../../i18n/Tr';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
@@ -397,257 +370,14 @@ export function ChatListPane({
     const { pinnedChatIds, archivedChatIds, pinChat: onPinChat, unpinChat: onUnpinChat, archiveChat: onArchiveChat, unarchiveChat: onUnarchiveChat, archiveChats: onArchiveChats, unarchiveChats: onUnarchiveChats } = useChatPrefs();
 
     // ── Chat folders (AC-04) ───────────────────────────────────────────────
-    const { folders: chatFolders, setFolders: setChatFolders, refresh: refreshChatFolders } = useChatFolders(workspaceId);
-    /**
-     * `processId -> folderId`, fetched workspace-scoped through the clone registry — the queue and history endpoints
-     * that feed the list rows do not carry the field, and the global `appState.processes` index only ever holds
-     * page-origin processes, so a remote SSH workspace's membership would read as empty from it. It is a field lookup
-     * on the summaries, not a join against a folder-members endpoint.
-     */
     const {
-        folderIdByProcess,
-        refresh: refreshFolderMembership,
-        applyOverride: applyFolderMembershipOverride,
-    } = useChatFolderMembership(workspaceId);
-    /**
-     * `"<type>:<groupId>" -> folderId` for whole chat *groups* — ralph sessions, spawned trees. Kept separate from
-     * the per-chat map because a group is filed as a unit against a server-side sidecar keyed on the group, which is
-     * what lets a child enqueued after the move inherit the folder with no extra write.
-     */
-    const {
-        groupFolderMap,
-        refresh: refreshGroupFolders,
-        moveGroupToFolder,
-    } = useGroupFolders(workspaceId, { onError: message => { toastCtx?.addToast?.(message, 'error'); } });
-    const foldersById = useMemo(() => new Map(chatFolders.map(f => [f.id, f])), [chatFolders]);
-    const [collapsedFolderIds, setCollapsedFolderIds] = useState<Set<string>>(() => loadCollapsedChatFolderIds(workspaceId));
-    // Re-seed when the workspace changes; collapse state is per-workspace, like the folder set itself.
-    useEffect(() => {
-        setCollapsedFolderIds(loadCollapsedChatFolderIds(workspaceId));
-    }, [workspaceId]);
-    const toggleFolderCollapsed = useCallback((folderId: string) => {
-        setCollapsedFolderIds(prev => toggleCollapsedChatFolder(workspaceId, prev, folderId));
-    }, [workspaceId]);
-    const [showFolders, setShowFolders] = useState(true);
-
-    /**
-     * The one seam every optimistic membership change goes through: layer the move onto the membership map so it is
-     * visible before the next workspace-scoped summaries fetch reconciles it.
-     */
-    const handleProcessFoldersChanged = useCallback((processIds: string[], folderId: string | null) => {
-        applyFolderMembershipOverride(processIds, folderId);
-    }, [applyFolderMembershipOverride]);
-    const handleFolderError = useCallback((message: string) => { toastCtx?.addToast?.(message, 'error'); }, [toastCtx]);
-    /** Folders and membership reconcile together — a failed write rolls both back against the server. */
-    const refreshChatFoldersAndMembership = useCallback(() => {
-        refreshChatFolders();
-        refreshFolderMembership();
-        // Deleting a folder unfiles the groups keyed to it as well, so the
-        // group map has to be re-read alongside the per-chat membership.
-        refreshGroupFolders();
-    }, [refreshChatFolders, refreshFolderMembership, refreshGroupFolders]);
-
-    // ── Folder mutations (AC-05) ───────────────────────────────────────────
-    // Create / rename / recolor / delete, with a single-level undo. The
-    // inline-editing state lives in the hook so this renderer only wires it up.
-    const chatFolderMutations = useChatFolderMutations({
-        workspaceId,
-        setFolders: setChatFolders,
-        refresh: refreshChatFoldersAndMembership,
-        folderIdByProcess,
-        folders: chatFolders,
-        // Undo re-files the remembered members into a brand-new folder id, so the process-summary index has to be
-        // patched or the tree would keep pointing every restored row at the folder that no longer exists.
-        onProcessFoldersChanged: handleProcessFoldersChanged,
-        onError: handleFolderError,
-    });
-
-    // ── Folder archive (AC-09) ─────────────────────────────────────────────
-    // Archiving is a chat preference, so membership rows are untouched and an
-    // unarchived chat comes back to the folder it never left.
-    const chatFolderArchive = useChatFolderArchive({
-        folderIdByProcess,
-        pinnedChatIds,
-        archivedChatIds,
-        archiveChats: onArchiveChats,
-        unarchiveChats: onUnarchiveChats,
-    });
-
-    // ── Folder assignment (AC-06) ──────────────────────────────────────────
-    const { moveToFolder } = useChatFolderAssignment({
-        workspaceId,
-        folderIdByProcess,
-        onProcessFoldersChanged: handleProcessFoldersChanged,
-        onError: handleFolderError,
-    });
-    /**
-     * Rows waiting on "+ New folder…" — the submenu opens the same inline create row AC-05 already owns, and the ids
-     * are filed once that row commits.
-     */
-    const pendingFileIdsRef = useRef<string[]>([]);
-    /**
-     * The group waiting on "+ New folder…". Kept apart from the id list because a group is filed with one write
-     * against its own key, never as a batch over its children.
-     */
-    const pendingFileGroupRef = useRef<GroupFolderTarget | null>(null);
-    const startCreateFolderAndFile = useCallback((ids: readonly string[]) => {
-        pendingFileIdsRef.current = [...ids];
-        pendingFileGroupRef.current = null;
-        chatFolderMutations.startCreate();
-    }, [chatFolderMutations]);
-    const startCreateFolderAndFileGroup = useCallback((target: GroupFolderTarget) => {
-        pendingFileIdsRef.current = [];
-        pendingFileGroupRef.current = target;
-        chatFolderMutations.startCreate();
-    }, [chatFolderMutations]);
-    const handleCommitFolderCreate = useCallback(async (name: string, color: ChatFolderColor) => {
-        const ids = pendingFileIdsRef.current;
-        const group = pendingFileGroupRef.current;
-        pendingFileIdsRef.current = [];
-        pendingFileGroupRef.current = null;
-        const folder = await chatFolderMutations.commitCreate(name, color);
-        if (!folder) {return;}
-        if (group) {
-            await moveGroupToFolder(group.type, group.groupId, folder.id);
-        } else if (ids.length > 0) {
-            await moveToFolder(ids, folder.id);
-        }
-    }, [chatFolderMutations, moveToFolder, moveGroupToFolder]);
-    const handleCancelFolderCreate = useCallback(() => {
-        pendingFileIdsRef.current = [];
-        pendingFileGroupRef.current = null;
-        chatFolderMutations.cancelCreate();
-    }, [chatFolderMutations]);
-    const isDuplicateFolderName = useCallback(
-        (name: string, excludeId?: string) => folderNameExists(chatFolders, name, excludeId),
-        [chatFolders],
-    );
-    const collapseAllFolders = useCallback(() => {
-        setCollapsedFolderIds(collapseAllChatFolders(workspaceId, chatFolders.map(f => f.id)));
-    }, [workspaceId, chatFolders]);
-
-    /** The folder ⋯ menu. Kept apart from the chat-row menu: different subject, different items. */
-    const [folderMenu, setFolderMenu] = useState<{ x: number; y: number; folderId: string } | null>(null);
-    const openFolderMenu = useCallback((folderId: string, event: React.MouseEvent) => {
-        setFolderMenu({ x: event.clientX, y: event.clientY, folderId });
-    }, []);
-    const closeFolderMenu = useCallback(() => setFolderMenu(null), []);
-    const folderMenuItems = useMemo<ContextMenuItem[]>(() => {
-        if (!folderMenu) {return [];}
-        const folder = chatFolders.find(f => f.id === folderMenu.folderId);
-        if (!folder) {return [];}
-        return [
-            {
-                label: tr('chat.rename'),
-                icon: '✏️',
-                title: 'F2',
-                onClick: () => chatFolderMutations.startRename(folder.id),
-            },
-            {
-                label: tr('chat.folderColor'),
-                icon: '🎨',
-                onClick: () => { /* submenu parent */ },
-                children: CHAT_FOLDER_COLORS.map(color => ({
-                    label: color.charAt(0).toUpperCase() + color.slice(1),
-                    icon: color === folder.color ? '●' : '○',
-                    onClick: () => { void chatFolderMutations.recolorFolder(folder.id, color); },
-                })),
-            },
-            {
-                label: tr('chat.collapseAll'),
-                icon: '⇱',
-                onClick: collapseAllFolders,
-            },
-            { label: '', separator: true, onClick: () => {} },
-            {
-                // Disabled rather than hidden when there is nothing to archive:
-                // an empty folder, or one holding only archived or pinned rows.
-                label: tr('chat.archiveAllChats'),
-                icon: '📥',
-                disabled: !canArchiveFolder(chatFolderArchive.resolveTargets(folder.id)),
-                title: tr('chat.movesEveryChatInThisFolder'),
-                onClick: () => chatFolderArchive.requestArchiveAll(folder),
-            },
-            {
-                label: tr('chat.deleteFolder'),
-                icon: '🗑️',
-                onClick: () => chatFolderMutations.requestDelete(folder.id, chatFolders),
-            },
-        ];
-    }, [folderMenu, chatFolders, chatFolderMutations, chatFolderArchive, collapseAllFolders]);
-    /** The "Move to folder ▸" block for the *row* context menu. */
-    const buildMoveToFolderItems = useCallback((ids: readonly string[]): ContextMenuItem[] => {
-        if (ids.length === 0) {return [];}
-        const children: ContextMenuItem[] = [
-            ...chatFolders.map(folder => ({
-                label: folder.name,
-                icon: '●',
-                onClick: () => { void moveToFolder(ids, folder.id); },
-            })),
-            ...(chatFolders.length > 0 ? [{ label: '', separator: true, onClick: () => {} }] : []),
-            {
-                label: tr('chat.newFolder2'),
-                // The escape hatch must survive any filter query, or a user who
-                // typed a name that matches nothing would have no way to make it.
-                keepOnFilter: true,
-                onClick: () => startCreateFolderAndFile(ids),
-            },
-        ];
-        return [
-            {
-                label: buildMoveToFolderLabel(ids.length),
-                icon: '🗂️',
-                filterable: shouldShowFolderFilter(chatFolders.length),
-                filterPlaceholder: tr('chat.filterFolders'),
-                children,
-                onClick: () => { /* submenu parent */ },
-            },
-            // Mixed selections get the item as soon as ANY row is filed; it is a
-            // plain action, not a toggle, so it never has to reflect a mix.
-            ...(anySelectionFiled(ids, folderIdByProcess) ? [{
-                label: tr('chat.removeFromFolder'),
-                icon: '↩',
-                onClick: () => { void moveToFolder(ids, null); },
-            }] : []),
-        ];
-    }, [chatFolders, folderIdByProcess, moveToFolder, startCreateFolderAndFile]);
-    /**
-     * The same "Move to folder ▸" block for a whole *group* row. Files the group with one PATCH against
-     * `"<type>:<groupId>"` instead of a batch over its children, which is what lets a child enqueued later inherit
-     * the folder for free.
-     */
-    const buildGroupMoveToFolderItems = useCallback((target: GroupFolderTarget): ContextMenuItem[] => {
-        const currentFolderId = groupFolderMap.get(getGroupFolderKey(target.type, target.groupId));
-        const children: ContextMenuItem[] = [
-            ...chatFolders.map(folder => ({
-                label: folder.name,
-                icon: '●',
-                onClick: () => { void moveGroupToFolder(target.type, target.groupId, folder.id); },
-            })),
-            ...(chatFolders.length > 0 ? [{ label: '', separator: true, onClick: () => {} }] : []),
-            {
-                label: tr('chat.newFolder2'),
-                keepOnFilter: true,
-                onClick: () => startCreateFolderAndFileGroup(target),
-            },
-        ];
-        return [
-            {
-                label: buildMoveToFolderLabel(1),
-                icon: '🗂️',
-                filterable: shouldShowFolderFilter(chatFolders.length),
-                filterPlaceholder: tr('chat.filterFolders'),
-                children,
-                onClick: () => { /* submenu parent */ },
-            },
-            ...(currentFolderId ? [{
-                label: tr('chat.removeFromFolder'),
-                icon: '↩',
-                onClick: () => { void moveGroupToFolder(target.type, target.groupId, null); },
-            }] : []),
-        ];
-    }, [chatFolders, groupFolderMap, moveGroupToFolder, startCreateFolderAndFileGroup]);
-
+        chatFolders, foldersById, folderIdByProcess, groupFolderMap,
+        collapsedFolderIds, toggleFolderCollapsed, collapseAllFolders, showFolders, setShowFolders,
+        chatFolderMutations, chatFolderArchive, moveToFolder, moveGroupToFolder,
+        handleCommitFolderCreate, handleCancelFolderCreate, isDuplicateFolderName,
+        folderMenu, openFolderMenu, closeFolderMenu, folderMenuItems,
+        buildMoveToFolderItems, buildGroupMoveToFolderItems,
+    } = useChatListFolders({ workspaceId, pinnedChatIds, archivedChatIds, onArchiveChats, onUnarchiveChats });
 
     // The desktop "+ New chat" button is a drop target for session-context drags.
     const {
@@ -738,48 +468,22 @@ export function ChatListPane({
 
     const isServerSearchActive = searchResults != null;
     const [contextMenu, setContextMenu] = useState<ChatListContextMenuState | null>(null);
-    const [insertingPauseAt, setInsertingPauseAt] = useState<number | null>(null);
-    const [pauseMarkerMenuIndex, setPauseMarkerMenuIndex] = useState<number | null>(null);
     const [selectedHistoryIds, setSelectedHistoryIds] = useState<Set<string>>(new Set());
     const [anchorHistoryId, setAnchorHistoryId] = useState<string | null>(null);
     const [summarizeDialogOpen, setSummarizeDialogOpen] = useState(false);
     const [summarizeDialogIds, setSummarizeDialogIds] = useState<string[]>([]);
     const [renameTarget, setRenameTarget] = useState<{ taskId: string; title: string } | null>(null);
-    const [pauseMenuScope, setPauseMenuScope] = useState<PauseMenuScope | null>(null);
-    const pauseMenuSession = useMemo(() => ({}), [pauseMenuScope, workspaceId, quotaRoutingTarget, cloneClient]);
-    const pauseMenuSessionRef = useRef(pauseMenuSession);
-    pauseMenuSessionRef.current = pauseMenuSession;
-    useLayoutEffect(() => {
-        setPauseMenuScope(null);
-        setInsertingPauseAt(null);
-        setPauseMarkerMenuIndex(null);
-    }, [workspaceId, quotaRoutingTarget, cloneClient]);
-    const queuePauseRemaining = formatPauseRemaining(pausedUntil, now);
-    const autopilotPauseRemaining = formatPauseRemaining(autopilotPausedUntil, now);
-    const queueTaskDelayRemaining = formatPauseRemaining(taskDelayUntil, now);
-    const autopilotTaskDelayRemaining = formatPauseRemaining(autopilotTaskDelayUntil, now);
-    const queuePauseResumeTime = formatPauseResumeTime(pausedUntil);
-
-    const selectPauseDuration = useCallback((scope: PauseMenuScope, options?: QueuePauseOptions) => {
-        if (scope === 'all') {
-            onPauseResume(options);
-        } else {
-            onPauseResumeAutopilot?.(options);
-        }
-        setPauseMenuScope(null);
-    }, [onPauseResume, onPauseResumeAutopilot]);
-
-    const selectTaskDelay = useCallback(async (scope: PauseMenuScope, minutes: number | null) => {
-        const session = pauseMenuSessionRef.current;
-        await onSetTaskDelay(scope, minutes);
-        if (pauseMenuSessionRef.current === session) setPauseMenuScope(null);
-    }, [onSetTaskDelay]);
-
-    const skipTaskDelay = useCallback(async (scope: PauseMenuScope) => {
-        const session = pauseMenuSessionRef.current;
-        await onSkipTaskDelay(scope);
-        if (pauseMenuSessionRef.current === session) setPauseMenuScope(null);
-    }, [onSkipTaskDelay]);
+    const {
+        pauseMenuScope, setPauseMenuScope, selectPauseDuration, selectTaskDelay, skipTaskDelay,
+        queuePauseRemaining, queuePauseResumeTime, autopilotPauseRemaining, queueTaskDelayRemaining, autopilotTaskDelayRemaining,
+        insertingPauseAt, setInsertingPauseAt, pauseMarkerMenuIndex, setPauseMarkerMenuIndex,
+        openPauseMarkerMenu, handleInsertPauseMarker, handleRemovePauseMarker,
+        isAdmitting, handleAdmit, handleUnadmit, handleCancel, handleFreeze, handleUnfreeze,
+        handleMoveUp, handleMoveToTop, handleMoveToPosition, deleteChatDirect, handleDeleteChat,
+    } = useChatListQueueControls({
+        workspaceId, quotaRoutingTarget, now, pausedUntil, autopilotPausedUntil, taskDelayUntil, autopilotTaskDelayUntil,
+        onPauseResume, onPauseResumeAutopilot, onSetTaskDelay, onSkipTaskDelay, fetchQueue, cloneClient,
+    });
 
     const groupPinKeys = useMemo(
         () => new Set(groupPins.map(pin => getGroupPinKey(pin.type, pin.groupId))),
@@ -970,414 +674,14 @@ export function ChatListPane({
             onDragEnd: handleChatRowDragEnd,
         };
     }, [workspaceId, folderDnd.writeGroupRowMoveData, handleChatRowDragEnd]);
-    const filteredRunning = useMemo(() => running.filter(t => taskMatchesFilter(t, excludedTypes) && taskMatchesSearch(t, searchQuery)), [running, excludedTypes, searchQuery]);
-    const filteredQueued = useMemo(
-        () => queued.filter(t => t.kind === 'pause-marker' || (taskMatchesFilter(t, excludedTypes) && taskMatchesSearch(t, searchQuery))),
-        [queued, excludedTypes, searchQuery],
-    );
-    const filteredHistory = useMemo(() => history.filter(t => taskMatchesFilter(t, excludedTypes) && taskMatchesSearch(t, searchQuery)), [history, excludedTypes, searchQuery]);
-
-    // Tab-aware filtered arrays for empty state detection
-    const isTaskItem = useCallback((t: any) => !isChat(t), []);
-
-    /** Scope filter applied inside the Activity branch (`!activeTab`). The
-     *  Chats and Tasks branches keep their existing per-tab filters intact. */
-    const passesScope = useCallback((task: any): boolean => {
-        if (activeTab === 'chats' || activeTab === 'tasks') return true;
-        const hasCron = processIdsWithCrons.has(task.id) || processIdsWithCrons.has(task.processId);
-        return taskInScope(activeScope, task, hasCron);
-    }, [activeTab, activeScope, processIdsWithCrons]);
-
-    const tabFilteredRunning = useMemo(() => {
-        if (activeTab === 'chats') return filteredRunning.filter(isChat);
-        if (activeTab === 'tasks') return filteredRunning.filter(isTaskItem);
-        return filteredRunning.filter(passesScope);
-    }, [activeTab, filteredRunning, isTaskItem, passesScope]);
-    const tabFilteredQueued = useMemo(() => {
-        if (activeTab === 'chats') return [];
-        if (activeTab === 'tasks') return filteredQueued.filter(isTaskItem);
-        return filteredQueued.filter((t: any) => t.kind === 'pause-marker' || passesScope(t));
-    }, [activeTab, filteredQueued, isTaskItem, passesScope]);
-    const tabFilteredHistory = useMemo(() => {
-        if (activeTab === 'chats') return filteredHistory.filter(isChat);
-        if (activeTab === 'tasks') return filteredHistory.filter(isTaskItem);
-        return filteredHistory.filter(passesScope);
-    }, [activeTab, filteredHistory, isTaskItem, passesScope]);
-
-    // Group chats that spawned others (via `send_message`) into recursive trees by `parentProcessId`, behind a
-    // default-ON toggle.
-    const spawnedTreeEnabled = isSpawnedTreeViewEnabled();
-    const spawnedTreeView = useMemo(() => {
-        const queueTasks = tabFilteredQueued.filter((task: any) => task.kind !== 'pause-marker');
-        // Individual pins render in Pinned (or Running), never inside a spawn
-        // tree. Keep parent links intact so unpinning restores normal grouping.
-        const treeTasks = [...tabFilteredRunning, ...queueTasks, ...tabFilteredHistory]
-            .filter(task => !pinnedChatIds || !taskIdentityMatches(task, pinnedChatIds));
-        return buildSpawnedTreeChatView(
-            treeTasks,
-            { enabled: spawnedTreeEnabled, unseenIds: unseenProcessIds },
-        );
-    }, [spawnedTreeEnabled, tabFilteredRunning, tabFilteredQueued, tabFilteredHistory, unseenProcessIds, pinnedChatIds]);
-    const spawnedTreeGroups = spawnedTreeView.groups;
-
-    // When a chat that is a spawned-tree node is archived, its whole subtree must leave COMPLETED and render as a
-    // nested tree under ARCHIVED. Split each tree at the shallowest explicitly-archived node (display-only,
-    // recomputed from `archivedChatIds` each render — no cascade write): the active remainder stays in COMPLETED, the
-    // archived subtree(s) move to ARCHIVED, and a root/leaf pruned to a childless node demotes to a flat row. When
-    // the flag is off `spawnedTreeGroups` is empty, so the partition is inert.
-    const spawnedArchivePartition = useMemo(
-        () => partitionSpawnedTreesByArchived(spawnedTreeGroups, archivedChatIds, unseenProcessIds),
-        [spawnedTreeGroups, archivedChatIds, unseenProcessIds],
-    );
-    const activeSpawnedTreeGroups = spawnedArchivePartition.activeGroups;
-    const archivedSpawnedTreeGroups = spawnedArchivePartition.archivedGroups;
-
-    const groupedTaskIds = useMemo(() => {
-        if (spawnedTreeView.hiddenIds.size === 0) return spawnedTreeView.hiddenIds;
-        const ids = new Set(spawnedTreeView.hiddenIds);
-        // Roots/leaves demoted to a childless node by archiving no longer render inside a tree — surface them back
-        // into the flat lists so an active demoted root lands in COMPLETED and an archived demoted node lands in
-        // ARCHIVED, each keyed on its own per-chat state.
-        for (const task of spawnedArchivePartition.activeTasks) {
-            ids.delete(task.id);
-            if (typeof task.processId === 'string') ids.delete(task.processId);
-        }
-        for (const task of spawnedArchivePartition.archivedTasks) {
-            ids.delete(task.id);
-            if (typeof task.processId === 'string') ids.delete(task.processId);
-        }
-        return ids;
-    }, [spawnedTreeView, spawnedArchivePartition]);
-
-    const visibleTabFilteredRunning = useMemo(
-        () => tabFilteredRunning.filter(task => !taskIdentityMatches(task, groupedTaskIds)),
-        [tabFilteredRunning, groupedTaskIds],
-    );
-
-    const visibleTabFilteredQueued = useMemo(
-        () => tabFilteredQueued.filter((task: any) => task.kind === 'pause-marker' || !taskIdentityMatches(task, groupedTaskIds)),
-        [tabFilteredQueued, groupedTaskIds],
-    );
-
-    /** Frozen tasks get their own "Frozen Tasks" section; the Queued section
-     *  keeps pause markers and the tasks that will actually run next. */
-    const { activeQueued, frozenQueued } = useMemo(() => {
-        const active: any[] = [];
-        const frozen: any[] = [];
-        for (const item of visibleTabFilteredQueued) {
-            if (item.kind !== 'pause-marker' && item.frozen) frozen.push(item);
-            else active.push(item);
-        }
-        return { activeQueued: active, frozenQueued: frozen };
-    }, [visibleTabFilteredQueued]);
-
-    /** Source-bucketed counts for the scope segmented control. Counts come
-     *  from the unfiltered task lists so the chips stay meaningful regardless
-     *  of which scope the user is currently viewing. */
-    const scopeCounts = useMemo(() => {
-        const liveQueue = queued.filter((t: any) => t.kind !== 'pause-marker');
-        const allRaw = [...running, ...liveQueue, ...history];
-        const all = allRaw.filter((task: any) => !taskIdentityMatches(task, groupedTaskIds));
-        let chat = activeSpawnedTreeGroups.length + archivedSpawnedTreeGroups.length;
-        let auto = 0;
-        for (const t of all) {
-            // Scheduled runs are pulled out of Chats/Automations and shown under
-            // the "Scheduled" scope instead, so exclude them from those counts.
-            if (isScheduledTask(t)) continue;
-            if (isChat(t)) chat++;
-            else if (isAutomation(t)) auto++;
-        }
-        // "Scheduled" scope (internal id `loops`) = scheduled runs ∪ chats with a
-        // `/cron`. A task that is BOTH is counted once via the single guard.
-        let loops = 0;
-        let hasScheduledRuns = false;
-        for (const t of allRaw) {
-            const scheduled = isScheduledTask(t);
-            if (scheduled) hasScheduledRuns = true;
-            if (scheduled || processIdsWithCrons.has(t.id) || processIdsWithCrons.has(t.processId)) loops++;
-        }
-        return { chat, auto, loops, all: all.length + activeSpawnedTreeGroups.length + archivedSpawnedTreeGroups.length, hasScheduledRuns };
-    }, [running, queued, history, processIdsWithCrons, groupedTaskIds, activeSpawnedTreeGroups.length, archivedSpawnedTreeGroups.length]);
-
-    // Separate archived from non-archived history (uses tab-filtered history for proper exclusions)
-    const { activeHistory, filteredArchived } = useMemo(() => {
-        const base = tabFilteredHistory;
-        if (!archivedChatIds || archivedChatIds.size === 0) {
-            return { activeHistory: base, filteredArchived: [] };
-        }
-        const active: any[] = [];
-        const archived: any[] = [];
-        for (const task of base) {
-            if (archivedChatIds.has(task.id)) archived.push(task);
-            else active.push(task);
-        }
-        return { activeHistory: active, filteredArchived: archived };
-    }, [tabFilteredHistory, archivedChatIds]);
-
-    // Split active history into pinned and non-pinned, preserving pin order
-    const { filteredPinned, filteredUnpinned } = useMemo(() => {
-        if (!pinnedChatIds || pinnedChatIds.size === 0) {
-            return { filteredPinned: [], filteredUnpinned: activeHistory };
-        }
-        const pinned: any[] = [];
-        const unpinned: any[] = [];
-        const historyById = new Map(activeHistory.map((t: any) => [t.id, t]));
-        // Preserve pin order (newest pinned first)
-        for (const id of pinnedChatIds) {
-            const task = historyById.get(id);
-            if (task) pinned.push(task);
-        }
-        for (const task of activeHistory) {
-            if (!pinnedChatIds.has(task.id)) unpinned.push(task);
-        }
-        return { filteredPinned: pinned, filteredUnpinned: unpinned };
-    }, [activeHistory, pinnedChatIds]);
-
-    const visibleFilteredPinned = useMemo(
-        () => filteredPinned.filter(task => !taskIdentityMatches(task, groupedTaskIds)),
-        [filteredPinned, groupedTaskIds],
-    );
-
-    const visibleFilteredUnpinned = useMemo(
-        () => filteredUnpinned.filter(task => !taskIdentityMatches(task, groupedTaskIds)),
-        [filteredUnpinned, groupedTaskIds],
-    );
-
-    const visibleFilteredArchived = useMemo(
-        () => filteredArchived.filter(task => !taskIdentityMatches(task, groupedTaskIds)),
-        [filteredArchived, groupedTaskIds],
-    );
-
-    // Chats tab: merge running chats + history chats into a single time-sorted list
-    const chatAllItems = useMemo(() => {
-        if (activeTab !== 'chats') return { pinned: [] as any[], unpinned: [] as any[], archived: [] as any[] };
-        const runningChats = filteredRunning.filter(isChat);
-        const historyChats = filteredHistory.filter(isChat);
-        const all = [...runningChats, ...historyChats];
-        // Deduplicate by processId — running tasks take priority
-        const seenProcessIds = new Set<string>();
-        const deduped = all.filter(t => {
-            if (taskIdentityMatches(t, groupedTaskIds)) return false;
-            const key = t.processId || t.payload?.processId || t.id;
-            if (seenProcessIds.has(key)) return false;
-            seenProcessIds.add(key);
-            return true;
-        });
-        deduped.sort(compareChatRecency);
-        const pinned: any[] = [];
-        const unpinned: any[] = [];
-        const archived: any[] = [];
-        const pinnedById = new Map<string, any>();
-        for (const t of deduped) {
-            if (archivedChatIds?.has(t.id)) { archived.push(t); continue; }
-            if (pinnedChatIds?.has(t.id)) { pinnedById.set(t.id, t); continue; }
-            unpinned.push(t);
-        }
-        if (pinnedChatIds) {
-            for (const id of pinnedChatIds) {
-                const t = pinnedById.get(id);
-                if (t) pinned.push(t);
-            }
-        }
-        return { pinned, unpinned, archived };
-    }, [activeTab, filteredRunning, filteredHistory, pinnedChatIds, archivedChatIds, groupedTaskIds]);
-
-    const groupedUnpinned = useMemo(
-        () => groupHistoryByPlanFile(visibleFilteredUnpinned, unseenProcessIds),
-        [visibleFilteredUnpinned, unseenProcessIds],
-    );
-
-    /** Resolved list-mode config for the active tab — drives ralph/plan grouping
-     *  in the Activity branch. The Chats branch still uses its own `chatGroups`
-     *  pipeline below, so this config is currently consumed only by
-     *  {@link dateBucketedHistory} and the Activity render branch. */
-    const listModeConfig = useMemo(() => getListModeConfig(activeTab), [activeTab]);
-
-    const activityRalphGrouping = useMemo(() => {
-        if (!listModeConfig.enableRalphGrouping || !isRalphEnabled()) {
-            return {
-                pinnedRalphGroups: [] as Array<PinnedGroupEntry<RalphSession>>,
-                unpinnedRalphGroups: [] as RalphSession[],
-                nonRalphEntries: visibleFilteredUnpinned,
-            };
-        }
-        const ralphEntries = groupByRalphSession(visibleFilteredUnpinned, unseenProcessIds);
-        const ralphSessions = ralphEntries.filter((entry: any) => entry.kind === 'ralph-session') as RalphSession[];
-        const nonRalphEntries = ralphEntries.filter((entry: any) => entry.kind !== 'ralph-session');
-        const { pinnedGroups, unpinnedGroups } = partitionPinnedGroups(ralphSessions, groupPins);
-        return {
-            pinnedRalphGroups: pinnedGroups,
-            unpinnedRalphGroups: unpinnedGroups,
-            nonRalphEntries,
-        };
-    }, [listModeConfig.enableRalphGrouping, visibleFilteredUnpinned, unseenProcessIds, groupPins]);
-
-    const pinnedActivityEntries = useMemo(
-        () => mergePinnedEntries(visibleFilteredPinned, [
-            ...activityRalphGrouping.pinnedRalphGroups,
-                    ]),
-        [visibleFilteredPinned, activityRalphGrouping.pinnedRalphGroups],
-    );
-
-    const pinnedActivityMarkReadTasks = useMemo(
-        () => pinnedActivityEntries.flatMap(getEntryChildTasks),
-        [pinnedActivityEntries],
-    );
-
-    /**
-     * Bucket the completed-history entries (ralph sessions + plan-file groups
-     * + standalone tasks) into Today / This week / Older time windows so the
-     * activity tab matches the activity-compact reference UI. The bucketing is
-     * purely visual — the underlying entries (and their plan-file children) are
-     * unchanged.
-     *
-     * Precedence: when a ralph iteration also has a `planFilePath`, the ralph
-     * session wins. We split filteredUnpinned via {@link groupByRalphSession}
-     * first, then plan-group only the non-ralph residuals.
-     */
-    const rawDateBucketedHistory = useMemo(() => {
-        // Resolve the sort timestamp for any entry kind. ralph-session and plan-file group entries carry a
-        // precomputed timestamp (already phase-aware for ralph — completed sessions use end-time, not lastActivityAt;
-        // see ralph-session-grouping.ts). Standalone tasks fall back to the activity-aware chain.
-        let entries: Array<HistoryGroup | RalphSession | (any & { kind?: undefined })>;
-        if (listModeConfig.enableRalphGrouping && isRalphEnabled()) {
-            const planned = listModeConfig.enablePlanGrouping
-                ? groupHistoryByPlanFile(activityRalphGrouping.nonRalphEntries, unseenProcessIds)
-                : activityRalphGrouping.nonRalphEntries;
-            // Merge ralph sessions and plan-file groups, then sort by their resolved timestamp descending. Without
-            // this sort, ralph sessions would always cluster at the top regardless of recency, even after
-            // lastActivityAt drift was fixed in ralph-session-grouping.
-            entries = [...activeSpawnedTreeGroups, ...activityRalphGrouping.unpinnedRalphGroups, ...planned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
-        } else {
-            entries = [...activeSpawnedTreeGroups, ...groupedUnpinned].sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a)) as any;
-        }
-        const today: typeof entries = [];
-        const week: typeof entries = [];
-        const older: typeof entries = [];
-        const nowMs = Date.now();
-        for (const entry of entries) {
-            const time = resolveListEntryTimestamp(entry);
-            const ageH = time ? (nowMs - time) / 3600000 : Infinity;
-            if (ageH < 24) today.push(entry);
-            else if (ageH < 24 * 7) week.push(entry);
-            else older.push(entry);
-        }
-        return { today, week, older };
-    }, [groupedUnpinned, activeSpawnedTreeGroups, listModeConfig, unseenProcessIds, activityRalphGrouping]);
-
-    /**
-     * Which of the currently rendered group rows are filed, and which chats live inside them. Built from the group
-     * entries themselves rather than from the bucketed output, so one index serves both the Activity and the Chats
-     * pipelines — a group's key is the same whichever pipeline built the row. Groups absent from this render are not
-     * indexed, so a stale server assignment cannot inflate a folder's count badge.
-     */
-    const groupFolderIndex = useMemo(() => buildGroupFolderIndex([
-        ...activeSpawnedTreeGroups,
-        ...archivedSpawnedTreeGroups,
-        ...activityRalphGrouping.pinnedRalphGroups,
-        ...activityRalphGrouping.unpinnedRalphGroups,
-    ], groupFolderMap), [
-        activeSpawnedTreeGroups,
-        archivedSpawnedTreeGroups, activityRalphGrouping, groupFolderMap,
-    ]);
-
-    // Archived members are excluded so a folder whose chats are all archived reads as "empty everywhere" and stays on
-    // screen at count 0, rather than as "has members, none on this tab" — which would hide it.
-    const folderMemberCounts = useMemo(
-        () => buildFolderMemberCounts(folderIdByProcess, archivedChatIds, groupFolderIndex),
-        [folderIdByProcess, archivedChatIds, groupFolderIndex],
-    );
-
-    /** Ids of rows currently running, for the folder row's live-run dot. */
-    const runningRowIds = useMemo(() => new Set<string>(running.map((r: any) => r.id)), [running]);
-
-    /** True when a text search is narrowing the list and folders must flatten. */
-    const folderSearchQuery = searchQuery;
-
-    /**
-     * Every member of every folder for the current tab, deliberately *not* filtered by the search query.
-     *
-     * A folder whose name matches the query renders expanded with all of its contents — that is the whole point of
-     * matching on folder names — so the search path cannot reuse the query-filtered candidate lists the tree is built
-     * from. The type filter, pin/archive precedence and grouped-row exclusions still apply, exactly as they do in the
-     * unsearched pipelines.
-     */
-    const searchFolderMembersByFolder = useMemo(() => {
-        if (!folderSearchQuery || chatFolders.length === 0) {return new Map<string, any[]>();}
-        const known = new Set(chatFolders.map(f => f.id));
-        const candidates = history
-            .filter((t: any) => (activeTab === 'chats' ? isChat(t) : true))
-            .filter((t: any) => taskMatchesFilter(t, excludedTypes))
-            .filter((t: any) => !runningRowIds.has(t.id))
-            .filter((t: any) => !(pinnedChatIds?.has(t.id) ?? false))
-            .filter((t: any) => !(archivedChatIds?.has(t.id) ?? false))
-            .filter((t: any) => !taskIdentityMatches(t, groupedTaskIds))
-            .sort((a: any, b: any) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a));
-        return groupEntriesByFolder(candidates, folderIdByProcess, known, groupFolderIndex);
-    }, [folderSearchQuery, chatFolders, history, activeTab, excludedTypes, runningRowIds, pinnedChatIds, archivedChatIds, groupedTaskIds, folderIdByProcess, groupFolderIndex]);
-
-    /**
-     * Folder rows for the Activity / Tasks surfaces, derived from the *unfiled* date-bucket candidates. Folder
-     * membership is computed first so the date buckets below can drop exactly the rows the folder section adopted — a
-     * row is never in both places, and never in neither.
-     */
-    const activityFolderRows = useMemo<ChatFolderRow[]>(() => {
-        if (chatFolders.length === 0) {return [];}
-        // While searching, the tree flattens: only name-matched folders survive, and every other folder's matching
-        // members fall back into the date buckets, which happens for free because the visible-folder-id set below is
-        // derived from these rows.
-        if (folderSearchQuery) {
-            return buildSearchChatFolderRows({
-                folders: chatFolders,
-                query: folderSearchQuery,
-                matches: taskMatchesSearch,
-                membersByFolder: searchFolderMembersByFolder,
-                folderMemberCounts,
-                runningIds: runningRowIds,
-            });
-        }
-        return buildChatFolderRows({
-            folders: chatFolders,
-            entries: [
-                ...rawDateBucketedHistory.today,
-                ...rawDateBucketedHistory.week,
-                ...rawDateBucketedHistory.older,
-            ],
-            folderIdByProcess,
-            groupIndex: groupFolderIndex,
-            folderMemberCounts,
-            collapsedIds: collapsedFolderIds,
-            runningIds: runningRowIds,
-        });
-    }, [chatFolders, folderSearchQuery, searchFolderMembersByFolder, rawDateBucketedHistory, folderIdByProcess, groupFolderIndex, folderMemberCounts, collapsedFolderIds, runningRowIds]);
-
-    const activityVisibleFolderIds = useMemo(
-        () => new Set(activityFolderRows.map(row => row.folder.id)),
-        [activityFolderRows],
-    );
-
-    const dateBucketedHistory = useMemo(() => {
-        if (activityVisibleFolderIds.size === 0) {return rawDateBucketedHistory;}
-        return {
-            today: partitionFiledEntries(rawDateBucketedHistory.today, folderIdByProcess, activityVisibleFolderIds, groupFolderIndex).unfiled,
-            week: partitionFiledEntries(rawDateBucketedHistory.week, folderIdByProcess, activityVisibleFolderIds, groupFolderIndex).unfiled,
-            older: partitionFiledEntries(rawDateBucketedHistory.older, folderIdByProcess, activityVisibleFolderIds, groupFolderIndex).unfiled,
-        };
-    }, [rawDateBucketedHistory, folderIdByProcess, activityVisibleFolderIds, groupFolderIndex]);
-
-    const activityCompletedEntries = useMemo(
-        () => [
-            ...dateBucketedHistory.today,
-            ...dateBucketedHistory.week,
-            ...dateBucketedHistory.older,
-        ],
-        [dateBucketedHistory],
-    );
-
-    const activityCompletedMarkReadTasks = useMemo(
-        () => activityCompletedEntries.flatMap(getEntryChildTasks),
-        [activityCompletedEntries],
-    );
+    const tasks = useChatListTasks({
+        running, queued, history, activeTab, unseenProcessIds,
+        excludedTypes, searchQuery, activeScope, processIdsWithCrons, pinnedChatIds, archivedChatIds,
+    });
+    const {
+        tabFilteredRunning, tabFilteredQueued, visibleTabFilteredRunning, visibleTabFilteredQueued, activeQueued, frozenQueued,
+        archivedSpawnedTreeGroups, scopeCounts, visibleFilteredArchived, chatAllItems,
+    } = tasks;
 
     // Only explicit user expansions are tracked; groups otherwise render
     // collapsed immediately, including the first paint after workspace changes.
@@ -1422,302 +726,18 @@ export function ChatListPane({
     const kbdLabel = useMemo(() => platformShortcutLabel('F'), []);
     const newChatKbdLabel = useMemo(() => platformShortcutLabel('N'), []);
 
-    // Time-bucketed groups for the redesigned chats tab. Splits the chats list into Running / Pinned / Today / This
-    // Week / Older (and a separate Archived bucket).
-    const rawChatGroups = useMemo(() => {
-        if (activeTab !== 'chats') return null;
-
-        const runningIdSet = new Set(running.map((r: any) => r.id));
-        const isRunningTask = (t: any) => runningIdSet.has(t.id);
-
-        const passesFilter = (t: any): boolean => {
-            if (chatFilter === 'all') return true;
-            if (chatFilter === 'running') return isRunningTask(t);
-            if (chatFilter === 'failed') return t.status === 'failed';
-            return true;
-        };
-
-        const allActive = chatAllItems.pinned.concat(chatAllItems.unpinned);
-        const runningChats = allActive.filter(t => isRunningTask(t) && passesFilter(t));
-        const pinnedChats = chatAllItems.pinned.filter(t => !isRunningTask(t) && passesFilter(t));
-        const recentNonRunning = chatAllItems.unpinned.filter(t => !isRunningTask(t) && passesFilter(t));
-        const archivedChats = chatAllItems.archived.filter(passesFilter);
-
-        const recentRalphEntries = isRalphEnabled()
-            ? groupByRalphSession(recentNonRunning, unseenProcessIds)
-            : recentNonRunning;
-        const recentRalphSessions = recentRalphEntries.filter((entry: any) => entry.kind === 'ralph-session') as RalphSession[];
-        const recentNonRalph = recentRalphEntries.filter((entry: any) => entry.kind !== 'ralph-session');
-        const {
-            pinnedGroups: pinnedRalphGroups,
-            unpinnedGroups: unpinnedRalphGroups,
-        } = partitionPinnedGroups(recentRalphSessions, groupPins);
-        const pinnedChatsAndGroups = mergePinnedEntries(pinnedChats, [
-            ...pinnedRalphGroups,
-                    ]);
-
-        const today: Array<any | RalphSession | SpawnedTreeEntry> = [];
-        const week: Array<any | RalphSession | SpawnedTreeEntry> = [];
-        const older: Array<any | RalphSession | SpawnedTreeEntry> = [];
-        const nowMs = Date.now();
-        for (const t of [...recentNonRalph, ...unpinnedRalphGroups, ...activeSpawnedTreeGroups]) {
-            const time = resolveListEntryTimestamp(t);
-            const ageH = time ? (nowMs - time) / 3600000 : Infinity;
-            if (ageH < 24) today.push(t);
-            else if (ageH < 24 * 7) week.push(t);
-            else older.push(t);
-        }
-
-        const counts = {
-            all: allActive.length + activeSpawnedTreeGroups.length,
-            running: allActive.filter(isRunningTask).length,
-            failed: allActive.filter(t => t.status === 'failed').length,
-        };
-
-        // Flat list across visible sections, used for shift-click range selection
-        const flatVisible = [...runningChats, ...pinnedChatsAndGroups, ...today, ...week, ...older];
-
-        return {
-            runningChats: [...runningChats],
-            pinnedChats: pinnedChatsAndGroups,
-            today,
-            week,
-            older,
-            archivedChats,
-            archivedSpawnedTrees: archivedSpawnedTreeGroups,
-            counts,
-            flatVisible,
-        };
-    }, [activeTab, running, chatAllItems, chatFilter, activeSpawnedTreeGroups, archivedSpawnedTreeGroups, groupPins, unseenProcessIds]);
-
-    /**
-     * Folder rows for the Chats surface. Same shape as the Activity path — one builder, one set of rules; only the
-     * candidate list differs, which is what makes the count badge tab-filtered by construction.
-     */
-    const chatFolderRows = useMemo<ChatFolderRow[]>(() => {
-        if (chatFolders.length === 0 || !rawChatGroups) {return [];}
-        if (folderSearchQuery) {
-            return buildSearchChatFolderRows({
-                folders: chatFolders,
-                query: folderSearchQuery,
-                matches: taskMatchesSearch,
-                membersByFolder: searchFolderMembersByFolder,
-                folderMemberCounts,
-                runningIds: runningRowIds,
-            });
-        }
-        return buildChatFolderRows({
-            folders: chatFolders,
-            entries: [...rawChatGroups.today, ...rawChatGroups.week, ...rawChatGroups.older],
-            folderIdByProcess,
-            groupIndex: groupFolderIndex,
-            folderMemberCounts,
-            collapsedIds: collapsedFolderIds,
-            runningIds: runningRowIds,
-        });
-    }, [chatFolders, folderSearchQuery, searchFolderMembersByFolder, rawChatGroups, folderIdByProcess, groupFolderIndex, folderMemberCounts, collapsedFolderIds, runningRowIds]);
-
-    const chatVisibleFolderIds = useMemo(
-        () => new Set(chatFolderRows.map(row => row.folder.id)),
-        [chatFolderRows],
-    );
-
-    const chatGroups = useMemo(() => {
-        if (!rawChatGroups || chatVisibleFolderIds.size === 0) {return rawChatGroups;}
-        const today = partitionFiledEntries(rawChatGroups.today, folderIdByProcess, chatVisibleFolderIds, groupFolderIndex).unfiled;
-        const week = partitionFiledEntries(rawChatGroups.week, folderIdByProcess, chatVisibleFolderIds, groupFolderIndex).unfiled;
-        const older = partitionFiledEntries(rawChatGroups.older, folderIdByProcess, chatVisibleFolderIds, groupFolderIndex).unfiled;
-        return {
-            ...rawChatGroups,
-            today,
-            week,
-            older,
-            // Folder members are still visible rows: they belong in the flat list so shift-click spans them, and so a
-            // list whose every chat is filed does not fall through to the "no chat sessions yet" state.
-            flatVisible: [
-                ...rawChatGroups.runningChats,
-                ...rawChatGroups.pinnedChats,
-                ...chatFolderRows.filter(row => !row.collapsed).flatMap(row => row.members),
-                ...today,
-                ...week,
-                ...older,
-            ],
-        };
-    }, [rawChatGroups, folderIdByProcess, chatVisibleFolderIds, groupFolderIndex, chatFolderRows]);
-
-    /** Folder members in section order — shift-click spans them like any chat row. */
-    const visibleFolderMemberRows = useMemo(
-        () => (activeTab === 'chats' ? chatFolderRows : activityFolderRows)
-            .filter(row => !row.collapsed)
-            .flatMap(row => row.members),
-        [activeTab, chatFolderRows, activityFolderRows],
-    );
-
-    const applyRalphGrouping = useCallback((items: any[]): Array<RalphHistoryEntry | SpawnedTreeEntry> => {
-        const spawnedTreeEntries = items.filter(isSpawnedTreeEntry);
-        const nonWorkflowGroups = items.filter(entry => entry.kind !== 'spawned-tree');
-        const grouped = isRalphEnabled() ? groupByRalphSession(nonWorkflowGroups, unseenProcessIds) : nonWorkflowGroups;
-        return [...grouped, ...spawnedTreeEntries].sort((a, b) => resolveListEntryTimestamp(b) - resolveListEntryTimestamp(a));
-    }, [unseenProcessIds]);
-
-    const todayGrouped = useMemo(
-        () => chatGroups ? applyRalphGrouping(chatGroups.today) : [],
-        [chatGroups, applyRalphGrouping],
-    );
-    const weekGrouped = useMemo(
-        () => chatGroups ? applyRalphGrouping(chatGroups.week) : [],
-        [chatGroups, applyRalphGrouping],
-    );
-    const olderGrouped = useMemo(
-        () => chatGroups ? applyRalphGrouping(chatGroups.older) : [],
-        [chatGroups, applyRalphGrouping],
-    );
-
-    // Workspace-scoped expand/collapse for all task-group kinds (Ralph sessions, ...) lives in one keyed state.
-    const taskGroupExpansion = useTaskGroupExpansion(workspaceId);
-    const expandedRalphSessionIds = taskGroupExpansion.expandedIds('ralph');
-    const toggleTaskGroup = taskGroupExpansion.toggle;
-    const toggleRalphSession = useCallback((sessionId: string) => toggleTaskGroup('ralph', sessionId), [toggleTaskGroup]);
-
-    // Per-root collapse state for spawned-conversation trees. Seeded from localStorage so a collapsed root survives
-    // reload; default expanded for roots the user has never touched. Keyed globally by root process id (unique), so
-    // unlike the workflow-group expand state it is not reset per workspace.
-    const [collapsedSpawnedIds, setCollapsedSpawnedIds] = useState<Set<string>>(() => loadCollapsedSpawnedRootIds());
-    const toggleSpawnedCollapsed = useCallback((nodeId: string) => {
-        setCollapsedSpawnedIds(prev => toggleCollapsedSpawnedRoot(prev, nodeId));
-    }, []);
-
-    const activityRunningEntries = useMemo<Array<any>>(
-        () => [...visibleTabFilteredRunning],
-        [visibleTabFilteredRunning],
-    );
-
-    const chatRangeRows = useMemo(
-        () => chatGroups
-            ? buildHistoryRangeRows(
-                [
-                    ...chatGroups.runningChats,
-                    ...chatGroups.pinnedChats,
-                    ...visibleFolderMemberRows,
-                    ...todayGrouped,
-                    ...weekGrouped,
-                    ...olderGrouped,
-                ],
-                expandedRalphSessionIds,
-                collapsedSpawnedIds,
-            )
-            : [],
-        [chatGroups, visibleFolderMemberRows, todayGrouped, weekGrouped, olderGrouped, expandedRalphSessionIds, collapsedSpawnedIds],
-    );
-
-    const activityRangeRows = useMemo(
-        () => buildHistoryRangeRows(
-            [
-                ...activityRunningEntries,
-                ...pinnedActivityEntries,
-                ...visibleFolderMemberRows,
-                ...dateBucketedHistory.today,
-                ...dateBucketedHistory.week,
-                ...dateBucketedHistory.older,
-            ],
-            expandedRalphSessionIds,
-            collapsedSpawnedIds,
-        ),
-        [activityRunningEntries, pinnedActivityEntries, visibleFolderMemberRows, dateBucketedHistory, expandedRalphSessionIds, collapsedSpawnedIds],
-    );
-
-    const visibleHistoryRangeRows = activeTab === 'chats' ? chatRangeRows : activityRangeRows;
-
-    const visibleHistorySelectionIds = useMemo(() => {
-        const ids = new Set<string>();
-        for (const row of visibleHistoryRangeRows) {
-            addHistoryRangeRowSelectionIds(row, ids);
-        }
-        return ids;
-    }, [visibleHistoryRangeRows]);
-
-    const handleCancel = async (taskId: string) => {
-        await cancelQueuedTask(chatRpc(cloneClient), taskId);
-        fetchQueue();
-    };
-
-    const deleteChatDirect = async (taskId: string) => {
-        if (workspaceId) {
-            await chatRpc(cloneClient).deleteChat({ id: taskId });
-        } else {
-            await chatRpc(cloneClient).deleteChat({ id: chatIdOfQueueTask(taskId) });
-        }
-        fetchQueue();
-    };
-
-    const handleDeleteChat = async (taskId: string) => {
-        if (!confirm(tr('chat.deleteThisChatThisCannotBe'))) return;
-        await deleteChatDirect(taskId);
-    };
-
-    const handleMoveUp = async (taskId: string) => {
-        await moveQueuedTaskUp(chatRpc(cloneClient), taskId);
-        fetchQueue();
-    };
-
-    const handleMoveToTop = async (taskId: string) => {
-        await moveQueuedTaskToTop(chatRpc(cloneClient), taskId);
-        fetchQueue();
-    };
-
-    const handleMoveToPosition = async (taskId: string, newIndex: number) => {
-        await moveQueuedTask(chatRpc(cloneClient), taskId, newIndex);
-        fetchQueue();
-    };
-
-    const handleFreeze = async (taskId: string, durationHours?: QueueFreezeDurationHours) => {
-        await freezeQueuedTask(chatRpc(cloneClient), taskId, true, durationHours);
-        fetchQueue();
-    };
-
-    const handleUnfreeze = async (taskId: string) => {
-        await freezeQueuedTask(chatRpc(cloneClient), taskId, false);
-        fetchQueue();
-    };
-
-    const [isAdmitting, setIsAdmitting] = useState(false);
-
-    const handleAdmit = async (taskId: string) => {
-        setIsAdmitting(true);
-        try {
-            await admitQueuedTask(chatRpc(cloneClient), taskId, true);
-            await fetchQueue();
-        } finally {
-            setIsAdmitting(false);
-        }
-    };
-
-    const handleUnadmit = async (taskId: string) => {
-        await admitQueuedTask(chatRpc(cloneClient), taskId, false);
-        fetchQueue();
-    };
-
-    const handleInsertPauseMarker = async (afterIndex: number, options?: QueuePauseInsertOptions) => {
-        setInsertingPauseAt(null);
-        setPauseMarkerMenuIndex(null);
-        await addPauseMarker(chatRpc(cloneClient), {
-            afterIndex,
-            repoId: workspaceId,
-            durationHours: options?.durationHours,
-            scope: options?.scope === 'autopilot' ? 'autopilot' : undefined,
-        });
-        fetchQueue();
-    };
-
-    const openPauseMarkerMenu = useCallback((afterIndex: number) => {
-        setInsertingPauseAt(afterIndex);
-        setPauseMarkerMenuIndex(current => current === afterIndex ? null : afterIndex);
-    }, []);
-
-    const handleRemovePauseMarker = async (markerId: string) => {
-        await removePauseMarker(chatRpc(cloneClient), markerId);
-        fetchQueue();
-    };
+    const {
+        folderSearchQuery, groupFolderIndex, activityFolderRows, chatFolderRows,
+        activityRunningEntries, pinnedActivityEntries, pinnedActivityMarkReadTasks,
+        dateBucketedHistory, activityCompletedEntries, activityCompletedMarkReadTasks,
+        chatGroups, todayGrouped, weekGrouped, olderGrouped,
+        expandedRalphSessionIds, toggleRalphSession, collapsedSpawnedIds, toggleSpawnedCollapsed,
+        chatRangeRows, activityRangeRows, visibleHistorySelectionIds,
+    } = useChatListGroups({
+        running, history, activeTab, workspaceId, unseenProcessIds,
+        tasks, groupPins, excludedTypes, searchQuery, chatFilter, pinnedChatIds, archivedChatIds,
+        chatFolders, folderIdByProcess, groupFolderMap, collapsedFolderIds,
+    });
 
     const {
         draggedTaskId,
