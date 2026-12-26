@@ -107,3 +107,13 @@ export const DEFAULT_CRON_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 /** Crons in the shared `processes.db` (coc-native's store). */
 export type CronStore = NativeCronStore<CronEntry>;
+
+export type CronEventEmit = (event: CronChangeEvent) => void;
+
+/** The clocks of the crons, which coc-server keeps (`front-chat-timers.ts`). */
+export interface CronTimers {
+    armTimer(cron: CronEntry): void;
+    disarmTimer(cronId: string): void;
+    onTickComplete(cronId: string, success: boolean): Promise<void>;
+    shutdownAll(): void;
+}

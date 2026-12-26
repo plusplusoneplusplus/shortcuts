@@ -25,6 +25,17 @@ describe('language servers that coc-server owns', () => {
         expect(getActiveLanguageServerHost()).toBeUndefined();
     });
 
+    it('keeps the newer host when an older one closes, and does nothing without one', async () => {
+        const start = () => createFrontLanguageServers({ call: vi.fn(), upgrade: vi.fn() });
+        const older = start();
+        const newer = start();
+        const host = getActiveLanguageServerHost();
+        await older.dispose();
+        expect(getActiveLanguageServerHost()).toBe(host);
+        await newer.dispose();
+        await expect(disposeLanguageServersForWorkspace('ws')).resolves.toBeUndefined();
+    });
+
     it('says where a repo is, how many servers may run and what CoC ships', async () => {
         const store = { getWorkspaces: async () => [{ id: 'ws', name: 'Repo', rootPath: '/repo' }] };
         const config = () => ({ languageServers: { maxSessions: 5, maxSessionsPerWorkspace: 2 } }) as never;

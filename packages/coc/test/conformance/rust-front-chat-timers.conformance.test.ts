@@ -1,6 +1,5 @@
 /**
- * Crons and wake-ups with coc-server keeping their timers
- * (`COC_STORE_OWNER_CHAT_TIMERS=server`):
+ * Crons and wake-ups, whose timers coc-server keeps:
  * what came due while the server was down fires at the next start, once, and
  * the rows say how it went. No agent is installed here, so every message ends
  * in an error, which is recorded the same way whether Node or coc-server sends it.
@@ -33,7 +32,7 @@ describe.skipIf(why !== undefined)(`Rust front chat timers${why ? ` [skipped: ${
 
     describe.each(['node', 'server'])('messages sent by %s', sender => {
         const ENV = {
-            COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender,
+            COC_STORE_OWNER_CHAT_DELIVERY: sender,
         };
         const start = (dataDir?: string) => startRustFront('127.0.0.1', ENV, false, dataDir, ['cron:', '  enabled: true']);
         let front: RustFront;

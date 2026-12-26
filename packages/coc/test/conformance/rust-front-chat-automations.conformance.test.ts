@@ -81,7 +81,7 @@ describe.skipIf(why !== undefined)(`Rust front chat automations${why ? ` [skippe
 
     beforeAll(async () => {
         const start = (dataDir?: string) => startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_SCHEDULES: 'server',
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_SCHEDULES: 'server',
             COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server',
         }, false, dataDir, ['cron:', '  enabled: true']);
         front = await start();

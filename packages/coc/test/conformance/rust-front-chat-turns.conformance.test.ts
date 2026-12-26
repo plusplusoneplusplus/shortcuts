@@ -1519,7 +1519,7 @@ describe.skipIf(why !== undefined).each([
 });
 
 describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages coc-server sends itself, turns by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
-    const host = new Host(owner, { COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' });
+    const host = new Host(owner, { COC_STORE_OWNER_CHAT_DELIVERY: 'server' });
 
     beforeAll(() => host.start(), 180_000);
     afterAll(() => host.close());
@@ -1754,7 +1754,6 @@ describe.skipIf(why !== undefined)(`what follows a turn${why ? ` [skipped: ${why
             COC_STORE_OWNER_TURN_AFTER: owner,
             COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
             COC_STORE_OWNER_CHAT_DELIVERY: 'server',
-            COC_STORE_OWNER_CHAT_TIMERS: 'server',
             COC_STORE_OWNER_PR_WATCHES: 'server',
             COC_TEST_GITHUB_API: github.url,
         }));
@@ -2068,9 +2067,9 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
     });
     const settings = 'dreams:\n  enabled: true\n  minIdleMs: 1\n';
     const hosts = [
-        ...(['node', 'server'] as const).map(owner => new Host(owner, { COC_STORE_OWNER_DREAMS: owner, FAKE_COPILOT_SAYS: FOUND }, settings)),
+        new Host('server', { FAKE_COPILOT_SAYS: FOUND }, settings),
         // No Node server: coc-server says when a dream is due, queues it and runs it.
-        new Host('server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1', COC_STORE_OWNER_DREAMS: 'server', FAKE_COPILOT_SAYS: FOUND }, settings),
+        new Host('server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1', FAKE_COPILOT_SAYS: FOUND }, settings),
     ];
 
     beforeAll(async () => {
@@ -2105,9 +2104,9 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
     const plain = <T>(host: Host, value: T): T => host.plain(JSON.parse(JSON.stringify(value)
         .replace(/dream-(run|card)-\d+-[a-z0-9]+(-[0-9a-f]{8})?/g, '<$1>')) as T);
 
-    /** Wait for the dream that `start` starts on both servers, and compare all it left. */
+    /** Wait for the dream that `start` starts on both hosts, and compare all it left. */
     async function dreams(start: (host: Host) => Promise<unknown>, status: string): Promise<{ chats: Record<string, unknown>[][]; documents: string[] }> {
-        const [node, ...others] = await Promise.all(hosts.map(async host => {
+        const [first, other] = await Promise.all(hosts.map(async host => {
             const known = new Set(host.chats());
             const asked = host.sent().length;
             await start(host);
@@ -2127,14 +2126,12 @@ describe.skipIf(why !== undefined)(`dreams${why ? ` [skipped: ${why}]` : ''}`, (
                 sent: host.sent().slice(asked).filter(({ method }) => /^session\.(create|send)$/.test(method ?? '')),
             });
         }));
-        for (const other of others) {
-            expect(other.chats).toEqual(node.chats);
-            expect(other.documents).toEqual(node.documents);
-            expect(other.groups).toEqual(node.groups);
-            expect(other.members).toEqual(node.members);
-            expect(other.sent).toEqual(node.sent);
-        }
-        return node;
+        expect(other.chats).toEqual(first.chats);
+        expect(other.documents).toEqual(first.documents);
+        expect(other.groups).toEqual(first.groups);
+        expect(other.members).toEqual(first.members);
+        expect(other.sent).toEqual(first.sent);
+        return first;
     }
 
     const run = (provider: string) => (host: Host) => host.client(ChatService).createChat({ task: {

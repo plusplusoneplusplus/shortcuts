@@ -402,7 +402,7 @@ describe('buildChatToolBundle', () => {
             getActive: vi.fn().mockReturnValue([]),
         } as any;
 
-        const mockCronExecutor = {
+        const mockCronTimers = {
             armTimer: vi.fn(),
             disarmTimer: vi.fn(),
         } as any;
@@ -414,7 +414,7 @@ describe('buildChatToolBundle', () => {
             followUpSuggestions: { enabled: false, count: 0 },
             cronTools: {
                 store: mockCronStore,
-                executor: mockCronExecutor,
+                executor: mockCronTimers,
                 processId: 'proc-1',
             },
         });

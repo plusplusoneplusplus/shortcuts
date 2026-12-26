@@ -64,10 +64,8 @@ import { createQueueInfrastructure } from './infrastructure/queue-infrastructure
 import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } from './processes/finalize-orphaned-turn';
 import { clearStaleBackgroundCommandStatus, watchBackgroundCommandStatus } from './processes/background-command-status';
 import { backgroundCommandsTracker } from './streaming/background-tasks-registry';
-import { ServerBrowser } from './server-browser/server-browser';
-import { BrowserStreamServer } from './server-browser/browser-stream-server';
 import { FrontServerBrowser } from './server-browser/front-server-browser';
-import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/server-browser-runtime';
+import { ServerBrowserRuntime } from './server-browser/server-browser-runtime';
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from '@plusplusoneplusplus/coc-native';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
@@ -90,7 +88,6 @@ import { createWebSocketInfrastructure } from './infrastructure/websocket-infras
 import { createWatcherInfrastructure } from './infrastructure/watcher-infrastructure';
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
 import { createMissingTerminalSockets } from './terminal/missing-terminal-sockets';
-import { createLanguageServerInfrastructure, type LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
@@ -160,12 +157,10 @@ interface CloseHandlerDeps {
     queueLink?: { close(): Promise<void> };
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
-    serverBrowser?: { stop(): Promise<void> };
-    browserStream?: { closeAll(): void };
+    serverBrowser?: { closeAll(): void };
     rpcWsServer?: { close(): void };
     languageServerInfra?: { dispose(): Promise<void> };
     cronExecutor?: { shutdownAll(): void };
-    cronInfraDispose?: () => void;
     turnPerformanceInfraDispose?: () => void;
     triggerManager?: { shutdownAll(): void };
     triggerInfraDispose?: () => void;
@@ -181,7 +176,6 @@ interface CloseHandlerDeps {
     accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
-    dreamIdleScheduler?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
     activeSockets: Set<import('net').Socket>;
@@ -213,7 +207,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         schedules.dispose();
         deps.watchService.dispose();
         deps.cronExecutor?.shutdownAll();
-        deps.cronInfraDispose?.();
         deps.turnPerformanceInfraDispose?.();
         deps.triggerManager?.shutdownAll();
         deps.triggerInfraDispose?.();
@@ -225,7 +218,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await (deps.whatsappMessagingManager?.disconnectForShutdown?.() ?? deps.whatsappMessagingManager?.disconnect());
         deps.whatsappMessagingManager?.dispose();
         deps.activeWorkspaceBackgroundRefresher?.dispose();
-        deps.dreamIdleScheduler?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
 
@@ -243,8 +235,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.kustoDispose?.();
         deps.adoDispose?.();
 
-        deps.browserStream?.closeAll();
-        await deps.serverBrowser?.stop();
+        deps.serverBrowser?.closeAll();
         deps.terminalWsServer?.closeAll();
         deps.rpcWsServer?.close();
         await deps.languageServerInfra?.dispose();
@@ -347,7 +338,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Forward declaration — terminal infra is created after the HTTP server
 
     // Forward declaration — language-server infra is created after the HTTP server
-    let languageServerInfra: ReturnType<typeof createFrontLanguageServers> | LanguageServerInfrastructure | undefined;
+    let languageServerInfra: ReturnType<typeof createFrontLanguageServers> | undefined;
 
     // Forward declaration — cron infra is created after queue infra
     // One owner for server-side background timers (cron and trigger ticks so far).
@@ -377,9 +368,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const serverBrowserEnabled = () => useServerBrowser() && wsServer.browserControl.getEnabled();
     const shareSignInEnabled = () => runtimeConfigService.config.browserControl.shareSignInEnabled === true;
     const appPreviewEnabled = () => useServerBrowser() && runtimeConfigService.config.browserControl.appPreviewEnabled === true;
-    const serverBrowser = storeOwner('server_browser') === 'server'
-        ? new FrontServerBrowser(() => ({ enabled: serverBrowserEnabled(), sharing: shareSignInEnabled(), apps: appPreviewEnabled() }))
-        : new ServerBrowser();
+    const serverBrowser = new FrontServerBrowser(() => ({ enabled: serverBrowserEnabled(), sharing: shareSignInEnabled(), apps: appPreviewEnabled() }));
     let getBrowserRuntime: (() => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined) | undefined;
     let browserState: import('./llm-tools/browser-tools').BrowserToolStateStore | undefined;
     let sendToConversationRuntime: import('./llm-tools/send-to-conversation-tool').SendToConversationRuntimeOptions | undefined;
@@ -722,7 +711,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     if (cronEnabled) {
         cronInfra = await createCronInfrastructure({
             dataDir,
-            scheduler: backgroundScheduler,
             queueFacade,
             store,
             emit: (event) => {
@@ -925,7 +913,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel, prWatches: triggerInfra.frontWatches,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
@@ -1090,7 +1078,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         chatTimers: cronInfra?.frontTimers,
         prWatches: triggerInfra?.frontWatches,
         frontCanvasExtensions,
-        serverBrowser: serverBrowser instanceof FrontServerBrowser ? serverBrowser : undefined,
+        serverBrowser,
         remoteServers,
         peerChannel: frontPeerChannel,
         onRemoteServerChanged,
@@ -1144,15 +1132,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Language-server infrastructure. Always composed: nothing spawns until a
     // browser attaches a document in a workspace that enabled language support.
-    languageServerInfra = storeOwner('language_servers') === 'server' ? createFrontLanguageServers() : createLanguageServerInfrastructure(store, dataDir, {
-        maxSessions: () => runtimeConfigService.config.languageServers.maxSessions,
-        maxSessionsPerWorkspace: () => runtimeConfigService.config.languageServers.maxSessionsPerWorkspace,
-    });
+    languageServerInfra = createFrontLanguageServers();
 
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
-    const browserStream = serverBrowser instanceof FrontServerBrowser ? serverBrowser
-        : new BrowserStreamServer(store, serverBrowser, serverBrowserEnabled, shareSignInEnabled);
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
@@ -1169,8 +1152,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             if (typeof workspaceId !== 'string') return;
             browserState?.delete(workspaceId, process.id);
             wsServer.browserControl.forgetConversation(workspaceId, process.id);
-            void (serverBrowser instanceof FrontServerBrowser ? serverBrowser.closeChat(workspaceId, process.id)
-                : serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id))).catch(() => {});
+            void serverBrowser.closeChat(workspaceId, process.id).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
             pageCommentStore.deleteChat(workspaceId, process.id)
                 .catch(error => getServerLogger().warn({ err: error }, 'Could not delete a chat\'s page comments'));
@@ -1180,7 +1162,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
         rpcWsServer,
-        browserStream,
+        serverBrowser,
         storeOwner('page_sockets') === 'server' ? new FrontPageSockets(dataDir) : undefined,
         () => runtimeConfigService.config.serve.webSocketOrigins,
     );
@@ -1231,8 +1213,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => {
         wsServer.browserControl.syncPolicies();
-        if (serverBrowser instanceof ServerBrowser && !serverBrowserEnabled()) void serverBrowser.stop();
-        browserStream.syncEnabled();
+        serverBrowser.syncEnabled();
     });
     const { taskWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, watchService);
@@ -1304,7 +1285,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
 
     activeWorkspaceBackgroundRefresher.start();
-    dreamIdleScheduler?.start();
 
     const address = server.address();
     const actualPort = typeof address === 'object' && address ? address.port : port;
@@ -1335,11 +1315,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             schedules, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalWs,
             rpcWsServer,
-            serverBrowser: serverBrowser instanceof ServerBrowser ? serverBrowser : undefined,
-            browserStream,
+            serverBrowser,
             languageServerInfra,
             cronExecutor: cronInfra?.cronExecutor,
-            cronInfraDispose: cronInfra?.dispose,
             turnPerformanceInfraDispose: turnPerformanceInfra?.dispose,
             triggerManager: triggerInfra?.triggerManager,
             triggerInfraDispose: triggerInfra?.dispose,
@@ -1349,7 +1327,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats: [accountChats].flat(),
             whatsappMessagingManager,
             activeWorkspaceBackgroundRefresher,
-            dreamIdleScheduler,
             agentProvidersQuotaCache,
             quotaPauseWatcher,
             activeSockets, server, stopPeerTraffic, closePeerChannel,
@@ -1388,8 +1365,6 @@ export type { WSClient, ProcessSummary, MarkdownCommentSummary, ServerMessage, C
 
 // Terminal
 export type { TerminalServerMessage, TerminalSessionInfo } from './terminal/types';
-export { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
-export type { LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 
 // SSE
 
@@ -1439,9 +1414,8 @@ export type { AdminRouteOptions } from './admin/admin-handler';
 export { validateCronExpression, nextCronTime, describeCron, inspectCron } from '@plusplusoneplusplus/coc-native';
 
 // Crons
-export { CronExecutor } from './cron';
 export type { CronStore } from './cron';
-export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps } from './cron';
+export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit } from './cron';
 export { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 export type { CronInfrastructure, CronInfrastructureOptions } from './infrastructure/cron-infrastructure';
 

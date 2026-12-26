@@ -2,6 +2,7 @@ export type {
     CronEntry,
     CronStatus,
     CronChangeEvent,
+    CronEventEmit,
     CronStore,
 } from './cron-types';
 
@@ -10,6 +11,3 @@ export {
     MIN_WAKEUP_DELAY_MS,
     DEFAULT_CRON_TTL_MS,
 } from './cron-types';
-
-export { CronExecutor } from './cron-executor';
-export type { CronEventEmit, CronExecutorDeps } from './cron-executor';

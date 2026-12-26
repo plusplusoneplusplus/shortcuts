@@ -1,7 +1,7 @@
-//! The running language servers (`COC_STORE_OWNER_LANGUAGE_SERVERS=server`):
-//! their processes, the editors attached to them and `/ws/language-server`.
-//! All of it is `coc_native_core::language_servers::host`, which the addon
-//! runs when Node owns them; this module gives it sockets and callers.
+//! The running language servers: their processes, the editors attached to them
+//! and `/ws/language-server`. All of it is
+//! `coc_native_core::language_servers::host`; this module gives it sockets and
+//! callers.
 //!
 //! `/ws/language-server` is answered here for the pages the registry would
 //! answer (`Registry::socket`). Every other socket (a phone's, another

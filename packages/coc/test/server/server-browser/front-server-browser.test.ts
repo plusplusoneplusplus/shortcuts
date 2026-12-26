@@ -28,8 +28,14 @@ describe('front server browser', () => {
         expect(lines).toEqual([{ enabled: true, sharing: false, apps: false }, { enabled: true, sharing: true, apps: false }]);
     });
 
-    it('has no stream for a server that runs its own browser', () => {
-        expect(serverBrowserFrontRegistration({ serverBrowser: undefined, store, dataDir: '/data' }).streams!['browser-updates']({}, () => {})).toBeUndefined();
+    it('leaves commands to the desktop while the setting is off', async () => {
+        const { front, channel } = browser();
+        const desktop = { getEnabled: () => true, execute: vi.fn(async () => ({ title: 'desktop' })) };
+        const runtime = new ServerBrowserRuntime(desktop, front, () => false);
+        await expect(runtime.execute('ws', 'p', { action: 'tabs' })).resolves.toEqual({ title: 'desktop' });
+        expect(desktop.execute).toHaveBeenCalledWith('ws', 'p', { action: 'tabs' });
+        expect(runtime.getGuidance()).toBeUndefined();
+        expect(channel.stream).not.toHaveBeenCalled();
     });
 
     it('knows which chats may be watched, and where their app runs', async () => {

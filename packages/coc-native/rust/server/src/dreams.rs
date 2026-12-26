@@ -1,6 +1,5 @@
-//! Dreams, when this front owns them (`COC_STORE_OWNER_DREAMS=server`, which
-//! needs the chat database and the queue): when one is due, and running it. For
-//! `node` they are coc's `server/dreams/` and its dream executors.
+//! Dreams, which need the chat database and the queue here: when one is due,
+//! and running it.
 //!
 //! - **When**: [`Dreams::watch`] looks at each repo with dreams on, at the start
 //!   and then every `dreams.idleCheckIntervalMs`. The chats and the queue are

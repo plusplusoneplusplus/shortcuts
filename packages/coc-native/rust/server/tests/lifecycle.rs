@@ -57,7 +57,6 @@ impl Front {
             "SETTINGS",
             "ACCOUNTS",
             "QUEUE",
-            "CHAT_TIMERS",
             "AGENT_CATALOG",
             "SANDBOXES",
             "PEER_CHANNEL",

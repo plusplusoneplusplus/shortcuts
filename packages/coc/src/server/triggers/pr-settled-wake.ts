@@ -12,12 +12,11 @@
 
 import { pickPrSettledWake } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { WakeupExecutor } from '../cron/wakeup-executor';
-import type { WakeupEntry, WakeupStore } from '../cron/wakeup-types';
+import type { WakeupEntry, WakeupStore, WakeupTimers } from '../cron/wakeup-types';
 
 export interface PrSettledWakeDeps {
     store: Pick<WakeupStore, 'getByProcess'>;
-    executor: Pick<WakeupExecutor, 'fireNow'>;
+    executor: Pick<WakeupTimers, 'fireNow'>;
 }
 
 /** The wake-ups CoC schedules for itself: usage-limit retries, and resuming after a restart. */

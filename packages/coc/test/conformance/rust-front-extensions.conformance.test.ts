@@ -2,9 +2,8 @@
  * ExtensionService's language server calls and its list of canvas extensions
  * must be the same whichever way a call comes: straight to coc-server, or
  * through its Node server (`?node`), as from a phone. The files that are saved
- * must match too; a snapshot keeps the answers of the saves. The sessions run in one of the two
- * servers (COC_STORE_OWNER_LANGUAGE_SERVERS) and are shared by both; editors
- * must see the same wherever they run. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * must match too; a snapshot keeps the answers of the saves. The sessions run in
+ * coc-server and are shared by both ways; a snapshot keeps what editors see. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -33,10 +32,7 @@ interface Extensions { extensions?: { id: string }[]; code?: string }
 /** Answers of two restarts differ in when they ran. */
 const untimed = (body: unknown) => JSON.parse(JSON.stringify(body).replace(/"lastAttemptAt":"[^"]+"/g, '"lastAttemptAt":"then"')) as Answer;
 
-/** What editors saw, by the server that ran the sessions. */
-const seen: Record<string, unknown> = {};
-
-describe.skipIf(why !== undefined).each(['node', 'server'])(`Rust front extensions, language servers in %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+describe.skipIf(why !== undefined)(`Rust front extensions${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: RustFront;
     let dir: string;
     let home: string;
@@ -107,7 +103,7 @@ printf '#!/bin/sh\\nexec "${process.execPath}" "${ECHO_SERVER}"\\n' > "$root/nod
 chmod +x "$root/node_modules/.bin/yaml-language-server"
 `, { mode: 0o755 });
         front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_LANGUAGE_SERVERS: owner, HOME: home, USERPROFILE: home,
+            COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', HOME: home, USERPROFILE: home,
             PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         });
         const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
@@ -242,8 +238,7 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
         }
         expect(talks[1]).toEqual(talks[0]);
         expect(JSON.stringify(talks[0])).toContain('"é"');
-        seen[owner] = talks[0];
-        if (seen.node && seen.server) {expect(seen.server).toEqual(seen.node);}
+        expect(talks[0]).toMatchSnapshot();
         await expect(talk('http://evil.example', editor)).rejects.toThrow('403');
     }, 60_000);
 

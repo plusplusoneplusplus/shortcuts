@@ -1,7 +1,4 @@
-//! The timers of chats, when this front owns them
-//! (`COC_STORE_OWNER_CHAT_TIMERS=server`): repeating messages (crons) and
-//! one-shot wake-ups. For `node` they are coc's `server/cron/cron-executor.ts`
-//! and `wakeup-executor.ts`.
+//! The timers of chats: repeating messages (crons) and one-shot wake-ups.
 //!
 //! Both processes write the rows (`store::cron`): each adds, pauses, resumes
 //! and cancels them for the requests it answers, and Node then says which one
