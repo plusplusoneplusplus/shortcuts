@@ -1,11 +1,14 @@
 //! The chat apps answered by this process: what somebody writes in the group,
 //! what Node is asked, and what goes back. WhatsApp, Teams and Node are made up.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::queue::Queue;
+use crate::common::remote::remotes;
+use crate::common::{Answers, Front, NodeAnswer};
 use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
@@ -21,11 +24,6 @@ use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::whatsapp_connection::WhatsAppConnection;
-use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
-use common::phone::{connection, inbound, Phone};
-use common::queue::Queue;
-use common::remote::remotes;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const GROUP: &str = "1@g.us";
@@ -355,7 +353,10 @@ async fn a_message_starts_a_chat_and_its_answer_comes_back() {
     let server = start(None).await;
     let request = server.request().await;
     assert_eq!(request["followUp"], false);
-    assert_eq!((&request["text"], &request["attachments"]), (&json!("Run the tests"), &Value::Null));
+    assert_eq!(
+        (&request["text"], &request["attachments"]),
+        (&json!("Run the tests"), &Value::Null)
+    );
     let (task, chat) =
         (request["taskId"].as_str().unwrap(), request["processId"].as_str().unwrap());
     assert_eq!(chat, format!("queue_{task}"));

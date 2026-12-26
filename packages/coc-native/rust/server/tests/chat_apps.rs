@@ -2,19 +2,23 @@
 //! the settings, and the questions of a chat. WhatsApp, Teams, Graph and Microsoft are
 //! made up.
 
-mod common;
-
+use crate::common;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
+use crate::common::microsoft::Microsoft;
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::remote::remotes;
+use crate::common::teams::SignIn;
 use coc_base::store_owner::StoreOwners;
-use coc_server::chat_apps::{ChatApps, NotSignedIn};
 use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::process_ops::{
     get_process_json, insert_process_json, register_workspace_json, update_process_json,
 };
+use coc_server::chat_apps::{ChatApps, NotSignedIn};
 use coc_server::mcp_sign_ins::Filter;
 use coc_server::messaging::{AppChats, Apps, Messaging};
 use coc_server::messaging_admission::{Admission, Failed};
@@ -29,11 +33,6 @@ use coc_server::turn_writes::Line;
 use coc_server::whatsapp_answers::requests::RequestQueue;
 use coc_server::whatsapp_answers::OwnChats;
 use coc_server::without_node::stand_in;
-use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
-use common::microsoft::Microsoft;
-use common::phone::{connection, inbound, Phone};
-use common::remote::remotes;
-use common::teams::SignIn;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockTeamsServer};

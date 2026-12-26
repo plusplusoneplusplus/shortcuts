@@ -94,8 +94,8 @@ export function RepoGroupMemberGitStatus({ memberId, gitInfo, inheritColor = fal
                     aria-label={tr('repos.uncommittedChanges')}
                 />
             )}
-            {(info.ahead ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-[#16825d] dark:text-[#4ec9b0]'}>↑{info.ahead}</span>}
-            {(info.behind ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-[#c42b1c] dark:text-[#f48771]'}>↓{info.behind}</span>}
+            {(info.ahead ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-success dark:text-[#4ec9b0]'}>↑{info.ahead}</span>}
+            {(info.behind ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-[#c42b1c] dark:text-danger-dark'}>↓{info.behind}</span>}
         </span>
     );
 }
@@ -273,13 +273,13 @@ export function RepoGroupGitMemberPicker({
                 className={cn(
                     // Borderless: reads as the first segment of the header's `repo / branch` breadcrumb.
                     'inline-flex h-6 min-w-0 max-w-[10rem] items-center gap-1 rounded px-1',
-                    'bg-transparent text-xs text-[#1e1e1e] dark:text-[#cccccc]',
-                    'hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                    'bg-transparent text-xs text-ink dark:text-ink-dark',
+                    'hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                     'disabled:cursor-not-allowed disabled:opacity-50',
                     open && 'bg-black/[0.06] dark:bg-white/[0.08]',
                 )}
             >
-                {triggerLabel === undefined && <span className="text-[#5b4bdb] dark:text-[#8577f5]"><RepoIcon /></span>}
+                {triggerLabel === undefined && <span className="text-accent dark:text-accent-dark"><RepoIcon /></span>}
                 <span className="min-w-0 truncate font-medium" data-testid="repo-group-git-member-label">
                     {triggerLabel ?? selectedLabel}
                 </span>
@@ -298,7 +298,7 @@ export function RepoGroupGitMemberPicker({
                     data-testid="repo-group-git-member-list"
                     className={cn(
                         'fixed z-[10000] flex flex-col overflow-hidden rounded-lg border text-xs shadow-xl',
-                        'border-[#d0d0d0] bg-white text-[#1e1e1e] dark:border-[#454545] dark:bg-[#252526] dark:text-[#cccccc]',
+                        'border-line-strong bg-white text-ink dark:border-[#454545] dark:bg-panel-dark dark:text-ink-dark',
                     )}
                     style={{
                         top: position.top,
@@ -310,11 +310,11 @@ export function RepoGroupGitMemberPicker({
                 >
                     <div className="flex items-center justify-between px-2.5 pb-1 pt-2">
                         <span className="font-semibold">{tr('repos.switchRepository')}</span>
-                        <span className="text-[10px] text-[#848484] dark:text-[#999]">{tr('repos.countAvailable', { count: selectable.length })}</span>
+                        <span className="text-[10px] text-ink-faint dark:text-ink-dark-faint">{tr('repos.countAvailable', { count: selectable.length })}</span>
                     </div>
                     {members.length >= 5 && (
-                        <label className="mx-2 mb-1.5 flex h-7 items-center gap-1.5 rounded border border-[#d0d0d0] bg-[#f7f7f7] px-2 focus-within:border-[#5b4bdb] focus-within:ring-1 focus-within:ring-[#5b4bdb]/30 dark:border-[#454545] dark:bg-[#1f1f1f]">
-                            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="h-3 w-3 shrink-0 text-[#848484]">
+                        <label className="mx-2 mb-1.5 flex h-7 items-center gap-1.5 rounded border border-line-strong bg-[#f7f7f7] px-2 focus-within:border-accent focus-within:ring-1 focus-within:ring-accent/30 dark:border-[#454545] dark:bg-[#1f1f1f]">
+                            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="h-3 w-3 shrink-0 text-ink-faint">
                                 <path d="M11.4 10.7l3.1 3.1-.7.7-3.1-3.1a5.5 5.5 0 11.7-.7zM7 11.5A4.5 4.5 0 107 2a4.5 4.5 0 000 9.5z" />
                             </svg>
                             <input
@@ -335,14 +335,14 @@ export function RepoGroupGitMemberPicker({
                                     type="button"
                                     aria-label={tr('repos.clearRepositorySearch')}
                                     onClick={() => setQuery('')}
-                                    className="text-sm leading-none text-[#848484] hover:text-[#1e1e1e] dark:hover:text-white"
+                                    className="text-sm leading-none text-ink-faint hover:text-ink dark:hover:text-white"
                                 >×</button>
                             )}
                         </label>
                     )}
                     <div className="min-h-0 flex-1 overflow-y-auto p-1">
                         {filtered.length === 0 ? (
-                            <div className="px-3 py-6 text-center text-[11px] text-[#848484] dark:text-[#999]" data-testid="repo-group-git-member-empty-search">
+                            <div className="px-3 py-6 text-center text-[11px] text-ink-faint dark:text-ink-dark-faint" data-testid="repo-group-git-member-empty-search">
                                 {tr('repos.noRepositoriesMatchQuery', { query })}
                             </div>
                         ) : filtered.map(member => {
@@ -367,13 +367,13 @@ export function RepoGroupGitMemberPicker({
                                         member.missing
                                             ? 'cursor-not-allowed text-[#999] opacity-65 dark:text-[#777]'
                                             : 'cursor-pointer hover:bg-[#f0f4f8] dark:hover:bg-[#2a3440]',
-                                        atCursor && !member.missing && 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25',
+                                        atCursor && !member.missing && 'bg-accent/10 dark:bg-accent/25',
                                     )}
                                 >
-                                    <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#5b4bdb] dark:text-[#8577f5]">
+                                    <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-accent dark:text-accent-dark">
                                         {isSelected ? '✓' : ''}
                                     </span>
-                                    <span className="shrink-0 text-[#616161] dark:text-[#999]"><RepoIcon /></span>
+                                    <span className="shrink-0 text-ink-soft dark:text-ink-dark-faint"><RepoIcon /></span>
                                     <span className="min-w-0 flex-1">
                                         <span className="flex min-w-0 items-center gap-1.5">
                                             <span className="truncate font-medium">{repoGroupMemberLabel(member)}</span>
@@ -383,13 +383,13 @@ export function RepoGroupGitMemberPicker({
                                                 </span>
                                             )}
                                         </span>
-                                        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-[#848484] dark:text-[#999]">
+                                        <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-ink-faint dark:text-ink-dark-faint">
                                             {member.missing ? (
                                                 <span className="truncate">{repoGroupMemberStaleReason(member)}{member.rootPath ? ` · ${member.rootPath}` : ''}</span>
                                             ) : (
                                                 <>
                                                     {info?.isGitRepo && info.branch && (
-                                                        <span className="flex max-w-[42%] shrink-0 items-center gap-0.5 truncate text-[#616161] dark:text-[#aaa]">
+                                                        <span className="flex max-w-[42%] shrink-0 items-center gap-0.5 truncate text-ink-soft dark:text-[#aaa]">
                                                             <BranchIcon />
                                                             <span className="truncate">{info.branch}</span>
                                                         </span>
@@ -405,7 +405,7 @@ export function RepoGroupGitMemberPicker({
                             );
                         })}
                     </div>
-                    <div className="flex items-center gap-3 border-t border-[#e0e0e0] bg-[#f7f7f7] px-2.5 py-1 text-[9px] text-[#848484] dark:border-[#3c3c3c] dark:bg-[#2a2a2b] dark:text-[#999]">
+                    <div className="flex items-center gap-3 border-t border-line bg-[#f7f7f7] px-2.5 py-1 text-[9px] text-ink-faint dark:border-line-dark dark:bg-[#2a2a2b] dark:text-ink-dark-faint">
                         <span>{tr('repos.navigate')}</span><span>{tr('repos.select')}</span><span>{tr('repos.escClose')}</span>
                     </div>
                 </div>,

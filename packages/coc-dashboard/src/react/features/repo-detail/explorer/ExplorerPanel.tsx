@@ -1525,7 +1525,7 @@ export function ExplorerPanel({
     // shown as a banner above the tree instead, so a failed refresh never blanks the hierarchy.
     if (error && !hasRootSnapshot) {
         return (
-            <div className="p-4 text-sm text-[#d32f2f]" data-testid="explorer-error">
+            <div className="p-4 text-sm text-danger" data-testid="explorer-error">
                 {error}
             </div>
         );
@@ -1539,11 +1539,11 @@ export function ExplorerPanel({
     return (
         <div ref={rootRef} className={`flex flex-col lg:flex-row h-full overflow-hidden${isDragging ? ' select-none' : ''}`} data-testid="explorer-panel">
             {fileIdentity.error}
-            {invalidLink && <div role="alert" className="p-3 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>}
+            {invalidLink && <div role="alert" className="p-3 text-sm text-danger">{tr('layout.invalidLink')}</div>}
             {/* Left aside — file tree (hidden on mobile when previewing a file) */}
             <aside
                 ref={sidebarRef}
-                className={`w-full flex-1 min-h-0 border-b lg:border-b-0 border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] overflow-hidden flex flex-col${navigatorMode ? '' : ' lg:flex-none lg:border-r'}`}
+                className={`w-full flex-1 min-h-0 border-b lg:border-b-0 border-line dark:border-line-dark bg-panel dark:bg-panel-dark overflow-hidden flex flex-col${navigatorMode ? '' : ' lg:flex-none lg:border-r'}`}
                 style={showMobilePreview ? { display: 'none' } : { width: undefined }}
                 data-testid="explorer-sidebar"
                 data-navigator={navigatorMode ? 'true' : undefined}
@@ -1568,8 +1568,8 @@ export function ExplorerPanel({
                                     onClick={() => setView(target)}
                                     className={`h-full text-[11px] uppercase tracking-[0.04em] bg-transparent border-0 border-b border-solid px-0 cursor-pointer transition-colors ${
                                         view === target
-                                            ? 'font-semibold text-[#1e1e1e] dark:text-[#e7e7e7] border-[#1e1e1e] dark:border-[#e7e7e7]'
-                                            : 'text-[#717171] dark:text-[#9d9d9d] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#e7e7e7]'
+                                            ? 'font-semibold text-ink dark:text-[#e7e7e7] border-[#1e1e1e] dark:border-[#e7e7e7]'
+                                            : 'text-[#717171] dark:text-ink-dark-muted border-transparent hover:text-ink dark:hover:text-[#e7e7e7]'
                                     }`}
                                     data-testid={`explorer-view-${target}`}
                                 >
@@ -1630,7 +1630,7 @@ export function ExplorerPanel({
                 </div>
                 {error && (
                     <div
-                        className="px-3 py-1 text-xs text-[#d32f2f] border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                        className="px-3 py-1 text-xs text-danger border-b border-line dark:border-line-dark"
                         data-testid="explorer-error"
                     >
                         {error}
@@ -1667,7 +1667,7 @@ export function ExplorerPanel({
                             placeholder={tr('repoDetail.filterFiles')}
                         />
                         {serverSearchLoading && (
-                            <div className="px-3 py-0.5 text-xs text-[#848484]" data-testid="explorer-server-search-loading">
+                            <div className="px-3 py-0.5 text-xs text-ink-faint" data-testid="explorer-server-search-loading">
                                 {tr('repoDetail.searching')}
                             </div>
                         )}
@@ -1699,7 +1699,7 @@ export function ExplorerPanel({
             {!navigatorMode && (<>
             {/* Resize handle — desktop only */}
             <div
-                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors flex-shrink-0"
+                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-accent/30 active:bg-accent/50 transition-colors flex-shrink-0"
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 data-testid="explorer-resize-handle"
@@ -1711,7 +1711,7 @@ export function ExplorerPanel({
 
             {/* Right main — preview pane (full-screen on mobile when file is open) */}
             <main
-                className={`flex-1 min-h-0 min-w-0 bg-white dark:bg-[#1e1e1e] overflow-hidden${editorHasContent ? '' : ' flex items-center justify-center'}`}
+                className={`flex-1 min-h-0 min-w-0 bg-white dark:bg-page-dark overflow-hidden${editorHasContent ? '' : ' flex items-center justify-center'}`}
                 style={isMobile && !showMobilePreview ? { display: 'none' } : undefined}
                 data-testid="explorer-preview-pane"
             >
@@ -1719,11 +1719,11 @@ export function ExplorerPanel({
                     {/* Mobile back bar — leaves every tab open. */}
                     {isMobile && (
                         <div
-                            className="flex items-center gap-2 h-10 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex-shrink-0"
+                            className="flex items-center gap-2 h-10 px-3 border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark flex-shrink-0"
                             data-testid="explorer-mobile-back-bar"
                         >
                             <button
-                                className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex items-center gap-1"
+                                className="text-xs text-accent dark:text-accent-dark hover:underline flex items-center gap-1"
                                 onClick={() => setMobileTreeVisible(true)}
                                 data-testid="explorer-mobile-back-btn"
                             >
@@ -1732,7 +1732,7 @@ export function ExplorerPanel({
                                 </svg>
                                 {tr('repoDetail.files2')}
                             </button>
-                            <span className="text-xs text-[#848484] truncate flex-1 text-right">{tabs.active?.name ?? ''}</span>
+                            <span className="text-xs text-ink-faint truncate flex-1 text-right">{tabs.active?.name ?? ''}</span>
                         </div>
                     )}
                     <ExplorerTabStrip
@@ -1753,7 +1753,7 @@ export function ExplorerPanel({
                     <div className="flex-1 min-h-0">
                         {tabsState.tabs.length === 0 ? (
                             <div className="flex items-center justify-center w-full h-full">
-                                <p className="text-[#848484] text-sm">{tr('repoDetail.clickAFileToPreview')}</p>
+                                <p className="text-ink-faint text-sm">{tr('repoDetail.clickAFileToPreview')}</p>
                             </div>
                         ) : tabsState.tabs.map(tab => {
                             // Every tab stays mounted: its buffer owns its own loading, error, content, dirty and

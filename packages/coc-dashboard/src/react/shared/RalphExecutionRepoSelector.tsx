@@ -280,15 +280,15 @@ export function RalphExecutionRepoSelector({
 
     return (
         <div data-testid={`${testIdPrefix}-execution-repo-selector`}>
-            <label className="block text-xs text-[#848484] mb-1" htmlFor={`${testIdPrefix}-execution-repo-select`}>
+            <label className="block text-xs text-ink-faint mb-1" htmlFor={`${testIdPrefix}-execution-repo-select`}>
                 {tr('shared.runRalphIn')}
             </label>
             {loading ? (
-                <div className="text-xs rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#1f1f1f] px-2 py-1 text-[#5a5a5a] dark:text-[#cccccc]">
+                <div className="text-xs rounded border border-line-strong dark:border-line-dark bg-[#f8f8f8] dark:bg-[#1f1f1f] px-2 py-1 text-[#5a5a5a] dark:text-ink-dark">
                     {tr('shared.loadingRepositories')}
                 </div>
             ) : loadError ? (
-                <p className="text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-execution-repo-error`}>
+                <p className="text-xs text-danger-bright" data-testid={`${testIdPrefix}-execution-repo-error`}>
                     {loadError}
                 </p>
             ) : hasOptions ? (
@@ -299,7 +299,7 @@ export function RalphExecutionRepoSelector({
                         value={selectedKey}
                         onChange={event => onSelectedKeyChange(event.target.value)}
                         disabled={disabled}
-                        className="w-full rounded border border-[#d0d0d0] dark:border-[#4a4a4a] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc] px-2 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="w-full rounded border border-line-strong dark:border-[#4a4a4a] bg-white dark:bg-page-dark text-xs text-ink dark:text-ink-dark px-2 py-1 focus:outline-none focus:ring-2 focus:ring-purple-500/30 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                         {!selectedKey && (
                             <option value="" disabled>
@@ -317,13 +317,13 @@ export function RalphExecutionRepoSelector({
                         ))}
                     </select>
                     {selectedTarget && (
-                        <p className="mt-1 text-[11px] text-[#848484]" data-testid={`${testIdPrefix}-execution-repo-summary`}>
+                        <p className="mt-1 text-[11px] text-ink-faint" data-testid={`${testIdPrefix}-execution-repo-summary`}>
                             {tr('shared.ralphWillRunInWorkspaceNameOn', { workspaceName: selectedTarget.workspaceName || selectedTarget.workspaceId, serverLabel: selectedTarget.serverLabel })}
                         </p>
                     )}
                 </>
             ) : (
-                <p className="text-xs text-[#f14c4c]" data-testid={`${testIdPrefix}-execution-repo-empty`}>
+                <p className="text-xs text-danger-bright" data-testid={`${testIdPrefix}-execution-repo-empty`}>
                     {tr('shared.registerAWorkspaceOrBringA')}
                 </p>
             )}

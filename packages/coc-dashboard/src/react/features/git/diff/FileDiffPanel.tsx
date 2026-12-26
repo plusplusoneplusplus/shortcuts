@@ -498,14 +498,14 @@ export function FileDiffPanel({
             onKeyDownCapture={handleDefinitionBackKey}>
             {/* ── Sticky header ── */}
             <div
-                className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center justify-between gap-1 border-b border-[#e0e0e0] bg-[#fafafa] px-4 py-2 dark:border-[#3c3c3c] dark:bg-[#252526]"
+                className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center justify-between gap-1 border-b border-line bg-[#fafafa] px-4 py-2 dark:border-line-dark dark:bg-panel-dark"
                 data-testid="file-diff-header"
             >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                     {onBack && (
                         <button
                             onClick={onBack}
-                            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex-shrink-0"
+                            className="text-xs text-accent dark:text-accent-dark hover:underline flex-shrink-0"
                             data-testid={backTestId}
                         >
                             ← {backLabel}
@@ -515,7 +515,7 @@ export function FileDiffPanel({
                         <button
                             type="button"
                             onClick={goBackFromDefinition}
-                            className="flex-shrink-0 max-w-[16rem] truncate rounded border border-[#5b4bdb]/40 px-1.5 text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#5b4bdb]/10"
+                            className="flex-shrink-0 max-w-[16rem] truncate rounded border border-accent/40 px-1.5 text-[10px] text-accent dark:text-accent-dark hover:bg-accent/10"
                             title={tr('git.backToWhereGoToDefinition')}
                             data-testid="diff-definition-back-chip"
                         >
@@ -527,12 +527,12 @@ export function FileDiffPanel({
                         className="flex min-w-0" onClick={handlePathClick} data-testid="file-diff-path">
                         <span className="flex min-w-0 items-baseline gap-2 text-xs font-mono" title={panelHost ? tr('git.filePathCtrlClickToOpenFile', { filePath }) : filePath}>
                             <strong className="truncate font-medium">{reviewFileParts(filePath).name}</strong>
-                            <span className="truncate text-[10px] text-[#848484]">{reviewFileParts(filePath).directory}</span>
+                            <span className="truncate text-[10px] text-ink-faint">{reviewFileParts(filePath).directory}</span>
                         </span>
                     </DiffFilePicker>
                     {allFiles.length > 1 && (
                         <span
-                            className="text-[10px] text-[#848484] flex-shrink-0"
+                            className="text-[10px] text-ink-faint flex-shrink-0"
                             data-testid="file-position-indicator"
                         >
                             {allFiles.indexOf(filePath) + 1}/{allFiles.length}
@@ -557,7 +557,7 @@ export function FileDiffPanel({
                             title={fullContextMode ? tr('git.switchToHunkOnlyDiff') : tr('git.showFullFileContext')}
                             className={
                                 fullContextMode
-                                    ? 'inline-flex h-6 items-center gap-1 rounded border border-[#5b4bdb] bg-[#ddeeff] px-2 text-[11px] font-medium text-[#4a3bcc] hover:bg-[#cce0ff] dark:border-[#8577f5] dark:bg-[#2b2752] dark:text-[#79c0ff] dark:hover:bg-[#1e4a7a]'
+                                    ? 'inline-flex h-6 items-center gap-1 rounded border border-accent bg-[#ddeeff] px-2 text-[11px] font-medium text-accent-strong hover:bg-[#cce0ff] dark:border-accent-dark dark:bg-[#2b2752] dark:text-[#79c0ff] dark:hover:bg-[#1e4a7a]'
                                     : 'inline-flex h-6 items-center gap-1 rounded border border-gray-300 bg-white px-2 text-[11px] font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
                             }
                             data-testid="full-context-toggle-btn"
@@ -567,7 +567,7 @@ export function FileDiffPanel({
                         </button>
                     )}
                     {showSourceLabel && source.label && (
-                        <span className="text-xs text-[#616161] dark:text-[#999] flex-shrink-0">
+                        <span className="text-xs text-ink-soft dark:text-ink-dark-faint flex-shrink-0">
                             {source.label}
                         </span>
                     )}
@@ -675,16 +675,16 @@ export function FileDiffPanel({
                     {markdownRendered && markdownContent ? (
                         <MarkdownRenderedDiff base={markdownContent.base.content} head={markdownContent.head.content} />
                     ) : showEditor ? null : editorLoading ? (
-                        <div className="flex items-center gap-2 text-xs text-[#848484]" data-testid="file-diff-editor-loading">
+                        <div className="flex items-center gap-2 text-xs text-ink-faint" data-testid="file-diff-editor-loading">
                             <Spinner size="sm" />{' '}{tr('git.loadingFileContent')}
                         </div>
                     ) : loading ? (
-                        <div className="flex items-center gap-2 text-xs text-[#848484]" data-testid="file-diff-loading">
+                        <div className="flex items-center gap-2 text-xs text-ink-faint" data-testid="file-diff-loading">
                             <Spinner size="sm" />{' '}{tr('git.loadingDiff')}
                         </div>
                     ) : error ? (
                         <div className="flex items-center gap-2" data-testid="file-diff-error">
-                            <span className="text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</span>
+                            <span className="text-xs text-danger dark:text-danger-dark">{error}</span>
                             <Button
                                 variant="secondary"
                                 size="sm"
@@ -718,7 +718,7 @@ export function FileDiffPanel({
                             {fullContextUnavailable && classicActive && <FullContextUnavailableBanner />}
                         </>
                     ) : (
-                        <div className="text-xs text-[#848484]" data-testid="file-diff-empty">
+                        <div className="text-xs text-ink-faint" data-testid="file-diff-empty">
                             {tr('git.emptyDiff')}
                         </div>
                     )}

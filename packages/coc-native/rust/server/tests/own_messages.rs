@@ -1,12 +1,12 @@
 //! What a chat starts and sends when no Node server runs, with another CoC
 //! server at the other end of the event channel.
 
-mod common;
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::remote::Remote;
+use crate::common::{Answers, Front};
 use coc_api::v1::PeerEvent;
 use coc_native_core::chat_tools::image_ids_block;
 use coc_native_core::peer_channel::{HandleFuture, Inbound, Options, Peer, PeerChannel};
@@ -21,8 +21,6 @@ use coc_server::sandboxes::Sandboxes;
 use coc_server::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
-use common::remote::Remote;
-use common::{Answers, Front};
 use serde_json::{json, Value};
 
 const LEAD: &str = "queue_lead";

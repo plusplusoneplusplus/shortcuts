@@ -52,7 +52,7 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
             className={cn(
                 'repo-item p-1.5',
                 inGroup && 'ml-4',
-                isSelected && 'ring-2 ring-[#5b4bdb] dark:ring-[#8577f5]'
+                isSelected && 'ring-2 ring-accent dark:ring-accent-dark'
             )}
         >
             {/* Line 1 — identity: dot + name + branch badge + task count */}
@@ -61,24 +61,24 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
                     className="repo-color-dot inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
                     style={{ background: color }}
                 />
-                <span className="repo-item-name text-xs font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">
+                <span className="repo-item-name text-xs font-medium text-ink dark:text-ink-dark truncate">
                     {ws.name}
                 </span>
                 {gitInfoLoading ? (
                     <span
                         data-testid="git-info-loading"
-                        className="text-[10px] px-1 py-px rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] text-transparent animate-pulse flex-shrink-0 select-none"
+                        className="text-[10px] px-1 py-px rounded bg-line dark:bg-line-dark text-transparent animate-pulse flex-shrink-0 select-none"
                         aria-label={tr('repos.loadingBranchInfo')}
                     >
                         {'···'}
                     </span>
                 ) : branch !== 'n/a' && (
-                    <span className="text-[10px] px-1 py-px rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#616161] dark:text-[#999] flex-shrink-0">
+                    <span className="text-[10px] px-1 py-px rounded bg-line dark:bg-line-dark text-ink-soft dark:text-ink-dark-faint flex-shrink-0">
                         {branch}
                     </span>
                 )}
                 {taskCount > 0 && (
-                    <span className="text-[10px] text-[#848484] flex-shrink-0">· {taskCount}</span>
+                    <span className="text-[10px] text-ink-faint flex-shrink-0">· {taskCount}</span>
                 )}
                 {isRemote && serverLabel && (
                     <span
@@ -106,7 +106,7 @@ export function RepoCard({ repo, isSelected, inGroup, onClick }: RepoCardProps) 
             </div>
 
             {/* Line 2 — path + stats */}
-            <div className="flex items-center gap-2 mt-0.5 text-[10px] text-[#848484]">
+            <div className="flex items-center gap-2 mt-0.5 text-[10px] text-ink-faint">
                 <span className="truncate min-w-0" title={ws.rootPath || ''}>{truncPath}</span>
                 {(queueStats.running > 0 || queueStats.queued > 0) && (
                     <span className="queue-status flex-shrink-0" data-testid="repo-card-queue-status">

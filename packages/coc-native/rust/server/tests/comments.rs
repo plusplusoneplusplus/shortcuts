@@ -3,12 +3,10 @@
 //! Node server that records the events it gets. The answers' bytes are
 //! compared with Node's in coc's `rust-front-comments.conformance.test.ts`.
 
-mod common;
-
 use base64::Engine;
 use serde_json::{json, Value};
 
-use common::{Front, NodeAnswer};
+use crate::common::{Front, NodeAnswer};
 
 fn draft(comment: &str) -> Value {
     json!({

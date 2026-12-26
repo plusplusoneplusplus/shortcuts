@@ -1,7 +1,7 @@
 /** Matches ChatHeader's ICON_BTN_CLASS for visual consistency. */
 export const ICON_BTN_CLASS =
-    'inline-flex items-center justify-center w-[26px] h-[26px] rounded text-[#848484] '
-    + 'hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] '
+    'inline-flex items-center justify-center w-[26px] h-[26px] rounded text-ink-faint '
+    + 'hover:text-ink dark:hover:text-ink-dark hover:bg-hover dark:hover:bg-raised-dark '
     + 'disabled:opacity-40 disabled:cursor-not-allowed shrink-0';
 
 export function PopOutIcon() {

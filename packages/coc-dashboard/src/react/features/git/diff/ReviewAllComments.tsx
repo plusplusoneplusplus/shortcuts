@@ -38,7 +38,7 @@ function ReviewAllCommentsBody({ workspaceId, attachmentDestinationId, scope, ti
 
     if (review.loading && review.comments.length === 0) {
         return (
-            <div className="flex items-center gap-2 px-4 py-4 text-xs text-[#848484]" data-testid={`${testId}-loading`}>
+            <div className="flex items-center gap-2 px-4 py-4 text-xs text-ink-faint" data-testid={`${testId}-loading`}>
                 <Spinner size="sm" />{' '}{tr('git.loadingComments')}
             </div>
         );
@@ -46,7 +46,7 @@ function ReviewAllCommentsBody({ workspaceId, attachmentDestinationId, scope, ti
 
     if (review.error) {
         return (
-            <div role="alert" className="px-4 py-4 text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid={`${testId}-error`}>
+            <div role="alert" className="px-4 py-4 text-xs text-danger dark:text-danger-dark" data-testid={`${testId}-error`}>
                 {review.error}
             </div>
         );
@@ -54,7 +54,7 @@ function ReviewAllCommentsBody({ workspaceId, attachmentDestinationId, scope, ti
 
     return (
         <div className="flex flex-col h-full overflow-hidden" data-testid={testId}>
-            <div className="px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-xs font-semibold text-[#616161] dark:text-[#999]">
+            <div className="px-4 py-2 border-b border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark text-xs font-semibold text-ink-soft dark:text-ink-dark-faint">
                 {title}
             </div>
             <CommentSidebar

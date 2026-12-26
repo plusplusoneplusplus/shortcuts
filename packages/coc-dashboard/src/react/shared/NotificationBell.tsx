@@ -92,7 +92,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                 className={cn(
                     'h-7 w-7 md:h-8 md:w-8 inline-flex items-center justify-center rounded touch-target relative',
                     open
-                        ? 'bg-[#5b4bdb] text-white'
+                        ? 'bg-accent text-white'
                         : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]',
                 )}
                 aria-label={tr('shared.notifications')}
@@ -114,7 +114,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
             {open && ReactDOM.createPortal(
                 <div
                     ref={panelRef}
-                    className="fixed w-[340px] max-h-[400px] flex flex-col rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg z-[10002]"
+                    className="fixed w-[340px] max-h-[400px] flex flex-col rounded-lg border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg z-[10002]"
                     style={{ top: panelPos.top, left: panelPos.left }}
                     data-testid="notification-panel"
                     data-placement={placement}
@@ -122,10 +122,10 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                     aria-label={tr('shared.notificationsPanel')}
                 >
                     {/* Header */}
-                    <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('shared.notifications')}</span>
+                    <div className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark">
+                        <span className="text-sm font-semibold text-ink dark:text-ink-dark">{tr('shared.notifications')}</span>
                         <button
-                            className="text-xs text-[#5b4bdb] hover:underline"
+                            className="text-xs text-accent hover:underline"
                             onClick={markAllRead}
                             data-testid="mark-all-read"
                         >
@@ -136,7 +136,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                     {/* Entry list */}
                     <div className="flex-1 overflow-y-auto">
                         {notifications.length === 0 ? (
-                            <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-[#999]" data-testid="empty-state">
+                            <div className="py-8 text-center text-sm text-[#6e6e6e] dark:text-ink-dark-faint" data-testid="empty-state">
                                 {tr('shared.noNotificationsYet')}
                             </div>
                         ) : (
@@ -155,13 +155,13 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                     </span>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-1">
-                                            <span className="text-sm font-medium truncate text-[#1e1e1e] dark:text-[#cccccc]" data-testid="notification-title">
+                                            <span className="text-sm font-medium truncate text-ink dark:text-ink-dark" data-testid="notification-title">
                                                 {(() => {
                                                     const parsed = parseRepoTag(entry.title);
                                                     if (!parsed) return entry.title;
                                                     return (
                                                         <>
-                                                            <span className="inline-block px-1 py-0.5 rounded text-[10px] font-semibold bg-[#e8e8e8] dark:bg-[#3c3c3c] text-[#6e6e6e] dark:text-[#999] mr-1 shrink-0" data-testid="notification-repo-tag">
+                                                            <span className="inline-block px-1 py-0.5 rounded text-[10px] font-semibold bg-hover dark:bg-line-dark text-[#6e6e6e] dark:text-ink-dark-faint mr-1 shrink-0" data-testid="notification-repo-tag">
                                                                 {parsed.tag}
                                                             </span>
                                                             {parsed.rest}
@@ -169,12 +169,12 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                                     );
                                                 })()}
                                             </span>
-                                            <span className="text-[10px] text-[#6e6e6e] dark:text-[#999] whitespace-nowrap ml-auto">
+                                            <span className="text-[10px] text-[#6e6e6e] dark:text-ink-dark-faint whitespace-nowrap ml-auto">
                                                 {formatTimeAgo(entry.timestamp)}
                                             </span>
                                         </div>
                                         {entry.detail && (
-                                            <span className="text-xs text-[#6e6e6e] dark:text-[#999] truncate block" data-testid="notification-detail">
+                                            <span className="text-xs text-[#6e6e6e] dark:text-ink-dark-faint truncate block" data-testid="notification-detail">
                                                 {entry.detail}
                                             </span>
                                         )}
@@ -182,7 +182,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                     {entry.processId && (
                                         <div className="flex items-center gap-1 shrink-0 mt-0.5">
                                             <button
-                                                className="text-sm text-[#5b4bdb] hover:underline"
+                                                className="text-sm text-accent hover:underline"
                                                 aria-label={tr('shared.openProcessProcessIdAsFloatingDialog', { processId: entry.processId })}
                                                 data-testid="notification-float"
                                                 onClick={() => openAsFloating(entry)}
@@ -191,7 +191,7 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
                                                 ⧉
                                             </button>
                                             <button
-                                                className="text-sm text-[#5b4bdb] hover:underline"
+                                                className="text-sm text-accent hover:underline"
                                                 aria-label={tr('shared.goToProcessProcessId', { processId: entry.processId })}
                                                 data-testid="notification-navigate"
                                                 onClick={() => navigateToProcess(entry.processId!, entry.workspaceId)}
@@ -208,9 +208,9 @@ export function NotificationBell({ placement = 'down' }: NotificationBellProps =
 
                     {/* Footer */}
                     {notifications.length > 0 && (
-                        <div className="flex items-center justify-center px-3 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                        <div className="flex items-center justify-center px-3 py-2 border-t border-line dark:border-line-dark">
                             <button
-                                className="text-xs text-[#f14c4c] hover:underline"
+                                className="text-xs text-danger-bright hover:underline"
                                 onClick={clearAll}
                                 data-testid="clear-all"
                             >

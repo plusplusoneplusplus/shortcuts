@@ -52,7 +52,7 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
 
     return (
         <Card
-            className={cn(dense ? "px-2 py-2.5 md:py-1 cursor-pointer" : "p-2 cursor-pointer", selected && "ring-2 ring-[#5b4bdb]", task.frozen && "task-frozen", isPinned && "border-l-2 border-l-amber-400 dark:border-l-amber-500", isHeld && !isPinned && "border-l-2 border-l-amber-500 dark:border-l-amber-400 opacity-60", isAdmitted && !isPinned && "border-l-2 border-l-green-500 dark:border-l-green-400")}
+            className={cn(dense ? "px-2 py-2.5 md:py-1 cursor-pointer" : "p-2 cursor-pointer", selected && "ring-2 ring-accent", task.frozen && "task-frozen", isPinned && "border-l-2 border-l-amber-400 dark:border-l-amber-500", isHeld && !isPinned && "border-l-2 border-l-amber-500 dark:border-l-amber-400 opacity-60", isAdmitted && !isPinned && "border-l-2 border-l-green-500 dark:border-l-green-400")}
             onClick={handleClick}
             onContextMenu={onContextMenu}
             onTouchStart={longPress.onTouchStart}
@@ -61,7 +61,7 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
             data-task-id={task.id}
         >
             <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] min-w-0">
+                <div className="flex items-center gap-1.5 text-xs text-ink dark:text-ink-dark min-w-0">
                     <span className="shrink-0">{task.frozen ? '❄️' : isAdmitted ? '🚀' : isHeld ? '🤖⏸' : icon}</span>
                     <span className="truncate" title={name}>{name}</span>
                     {isPinned && <span className="shrink-0 text-[10px]" data-testid="running-pin-badge">📌</span>}
@@ -81,16 +81,16 @@ export function QueueTaskItem({ task, status, now, selected, isPinned, isAutopil
                             {tr('chat.scheduled')}
                         </span>
                     )}
-                    {hasDraft && <span className="shrink-0 text-[10px] text-[#848484] dark:text-[#bbb]" title={tr('chat.unsentDraft')} data-testid="draft-badge">✏️</span>}
+                    {hasDraft && <span className="shrink-0 text-[10px] text-ink-faint dark:text-[#bbb]" title={tr('chat.unsentDraft')} data-testid="draft-badge">✏️</span>}
                 </div>
                 {elapsed && (
-                    <span className="text-[10px] text-[#848484] dark:text-[#bbb] shrink-0 whitespace-nowrap tabular-nums">
+                    <span className="text-[10px] text-ink-faint dark:text-[#bbb] shrink-0 whitespace-nowrap tabular-nums">
                         {elapsed}
                     </span>
                 )}
             </div>
             {!dense && promptPreview && (
-                <div className="text-[10px] text-[#848484] dark:text-[#bbb] mt-0.5 truncate" title={promptPreview}>{promptPreview}</div>
+                <div className="text-[10px] text-ink-faint dark:text-[#bbb] mt-0.5 truncate" title={promptPreview}>{promptPreview}</div>
             )}
         </Card>
     );

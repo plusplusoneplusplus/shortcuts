@@ -119,7 +119,7 @@ describe('TopBar — connection status indicator', () => {
         renderTopBar();
         const indicator = screen.getByTestId('ws-status-indicator');
         const dot = indicator.querySelector('span[aria-hidden="true"]');
-        expect(dot?.className).toContain('bg-[#f14c4c]');
+        expect(dot?.className).toContain('bg-danger-bright');
         expect(dot?.className).not.toContain('animate-pulse');
     });
 });
@@ -160,7 +160,7 @@ describe('TopBar — My Work icon button', () => {
             fireEvent.click(document.getElementById('my-work-toggle')!);
         });
         const btn = document.getElementById('my-work-toggle')!;
-        expect(btn.className).toContain('bg-[#5b4bdb]');
+        expect(btn.className).toContain('bg-accent');
         expect(btn.className).toContain('text-white');
     });
 });

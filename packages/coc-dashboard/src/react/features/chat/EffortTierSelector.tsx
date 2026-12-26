@@ -199,23 +199,23 @@ export function EffortTierSelector({
         const chipClass = (active: boolean) => cn(
             'flex-1 px-1 py-1 rounded-sm text-[11.5px] transition-colors',
             active
-                ? 'bg-[#4a3bcc] text-white font-semibold'
-                : 'text-[#5a5a5a] dark:text-[#bbb] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                ? 'bg-accent-strong text-white font-semibold'
+                : 'text-[#5a5a5a] dark:text-[#bbb] hover:bg-panel dark:hover:bg-hover-dark',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
         );
         return (
-            <div className="px-2.5 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc]" data-testid="effort-tier-custom-panel">
-                <div className="flex items-center gap-1.5 pb-1.5 mb-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="px-2.5 py-1.5 text-[12px] text-ink dark:text-ink-dark" data-testid="effort-tier-custom-panel">
+                <div className="flex items-center gap-1.5 pb-1.5 mb-1.5 border-b border-line dark:border-line-dark">
                     <button
                         type="button"
                         onClick={() => setView('tiers')}
                         aria-label={tr('chat.backToEffortTiers')}
-                        className="px-1 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
+                        className="px-1 text-ink-faint hover:text-ink dark:hover:text-ink-dark"
                         data-testid="effort-tier-custom-back"
                     >‹</button>
                     <span className="font-semibold">{tr('chat.customModelEffort')}</span>
                 </div>
-                <label className="block text-[11px] text-[#848484] dark:text-[#999] mb-0.5" htmlFor={`${testId}-custom-model`}>{tr('common.model')}</label>
+                <label className="block text-[11px] text-ink-faint dark:text-ink-dark-faint mb-0.5" htmlFor={`${testId}-custom-model`}>{tr('common.model')}</label>
                 <select
                     id={`${testId}-custom-model`}
                     value={draft.model}
@@ -223,14 +223,14 @@ export function EffortTierSelector({
                         const model = models.find(m => m.id === e.target.value);
                         setDraft(d => ({ model: e.target.value, reasoningEffort: effortForModel(d.reasoningEffort, model) }));
                     }}
-                    className="w-full h-7 px-1.5 rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] font-mono text-[11.5px] focus:outline-none focus:border-[#5b4bdb]"
+                    className="w-full h-7 px-1.5 rounded border border-line-strong dark:border-line-dark bg-white dark:bg-page-dark font-mono text-[11.5px] focus:outline-none focus:border-accent"
                     data-testid="effort-tier-custom-model"
                 >
                     {models.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
                 </select>
-                <div className="mt-2 mb-0.5 text-[11px] text-[#848484] dark:text-[#999]">{tr('chat.reasoningEffort')}</div>
+                <div className="mt-2 mb-0.5 text-[11px] text-ink-faint dark:text-ink-dark-faint">{tr('chat.reasoningEffort')}</div>
                 {efforts.length > 0 ? (
-                    <div role="radiogroup" aria-label={tr('chat.reasoningEffort')} className="flex gap-0.5 p-0.5 rounded border border-[#d0d0d0] dark:border-[#3c3c3c]" data-testid="effort-tier-custom-efforts">
+                    <div role="radiogroup" aria-label={tr('chat.reasoningEffort')} className="flex gap-0.5 p-0.5 rounded border border-line-strong dark:border-line-dark" data-testid="effort-tier-custom-efforts">
                         {[null, ...efforts].map(effort => (
                             <button
                                 key={effort ?? 'auto'}
@@ -244,27 +244,27 @@ export function EffortTierSelector({
                         ))}
                     </div>
                 ) : (
-                    <div className="text-[11px] text-[#848484] dark:text-[#777]" data-testid="effort-tier-custom-no-efforts">{tr('chat.thisModelHasNoReasoningEffort')}</div>
+                    <div className="text-[11px] text-ink-faint dark:text-[#777]" data-testid="effort-tier-custom-no-efforts">{tr('chat.thisModelHasNoReasoningEffort')}</div>
                 )}
-                <div className="mt-2 text-[10.5px] leading-snug text-[#848484] dark:text-[#777]">
+                <div className="mt-2 text-[10.5px] leading-snug text-ink-faint dark:text-[#777]">
                     {startedFrom?.model && !activeCustom && (
                         <div>{tr('chat.startedFromTierLabelsModelReasoningEffort', { TIER_LABELS: TIER_LABELS[selectedTier], model: modelLabel(startedFrom.model, models), reasoningEffort: formatReasoningEffort(startedFrom.reasoningEffort).toLowerCase() })}</div>
                     )}
                     <div>{tr('chat.appliesToThisChatOnlyTiers')}</div>
                 </div>
-                <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center justify-between mt-2 pt-2 border-t border-line dark:border-line-dark">
                     <button
                         type="button"
                         disabled={!activeCustom}
                         onClick={() => { onCustomChange?.(null); closeMenu(); }}
-                        className="text-[12px] text-[#5a5a5a] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="text-[12px] text-[#5a5a5a] dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark disabled:opacity-40 disabled:cursor-not-allowed"
                         data-testid="effort-tier-custom-reset"
                     >{tr('chat.resetToTier')}</button>
                     <button
                         type="button"
                         disabled={!draftModel}
                         onClick={() => { onCustomChange?.({ model: draft.model, reasoningEffort: draft.reasoningEffort }); closeMenu(); }}
-                        className="px-4 h-[26px] rounded bg-[#4a3bcc] hover:bg-[#6a5ce0] text-white text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-4 h-[26px] rounded bg-accent-strong hover:bg-[#6a5ce0] text-white text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                         data-testid="effort-tier-custom-apply"
                     >{tr('chat.use')}</button>
                 </div>
@@ -308,12 +308,12 @@ export function EffortTierSelector({
                     'ctool shrink-0 inline-flex items-center gap-1 rounded-sm text-[11px]',
                     // Phones show the chosen value too ("Medium"), as wide screens do; it truncates only when the row is truly full.
                     mobileTapTarget ? 'h-8 px-2 lg:h-[22px] lg:px-1.5' : 'h-[22px] px-1.5',
-                    'text-[#5a5a5a] dark:text-[#cccccc]',
-                    'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                    'text-[#5a5a5a] dark:text-ink-dark',
+                    'hover:bg-panel dark:hover:bg-hover-dark hover:text-ink',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                     'min-w-0 max-w-[40vw] transition-colors',
                     activeCustom
-                        ? 'sm:max-w-[220px] bg-[#e5f1fb] dark:bg-[#2b2752] ring-1 ring-[#5b4bdb]/40 dark:ring-[#8577f5]/50'
+                        ? 'sm:max-w-[220px] bg-[#e5f1fb] dark:bg-[#2b2752] ring-1 ring-accent/40 dark:ring-accent-dark/50'
                         : 'sm:max-w-[140px]',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
@@ -325,11 +325,11 @@ export function EffortTierSelector({
                 aria-describedby={hover.describedBy}
             >
                 <span
-                    className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate"
+                    className="font-mono text-[10.5px] font-medium text-ink-faint dark:text-ink-dark-faint truncate"
                     data-testid="effort-tier-label"
                 >
                     {activeCustom
-                        ? <span className="text-[#4a3bcc] dark:text-[#cfe6ff]">✎ {selectedLabel}</span>
+                        ? <span className="text-accent-strong dark:text-[#cfe6ff]">✎ {selectedLabel}</span>
                         : <>{!compact && <span className={cn(prefixClassName, mobileTapTarget && 'hidden sm:inline')}>{tr('chat.effort')}{' '}</span>}{selectedLabel}</>}
                 </span>
                 <svg
@@ -349,7 +349,7 @@ export function EffortTierSelector({
                         'z-[10003] overflow-y-auto',
                         view === 'custom' ? 'w-[300px]' : autoProviderMode ? 'min-w-[160px]' : 'min-w-[240px]',
                         'max-w-[calc(100vw-16px)] py-0.5 rounded-md shadow-lg',
-                        'bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]',
+                        'bg-white dark:bg-panel-dark border border-line dark:border-line-dark',
                     )}
                     ref={menuRef}
                     style={{ position: 'fixed', ...menuPosition }}
@@ -381,10 +381,10 @@ export function EffortTierSelector({
                                     className={cn(
                                         'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors',
                                         !isConfigured
-                                            ? 'opacity-50 cursor-not-allowed text-[#848484] dark:text-[#666]'
+                                            ? 'opacity-50 cursor-not-allowed text-ink-faint dark:text-[#666]'
                                             : isSelected
-                                                ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e] text-[#1e1e1e] dark:text-[#cccccc] cursor-pointer'
-                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] cursor-pointer',
+                                                ? 'bg-panel dark:bg-hover-dark text-ink dark:text-ink-dark cursor-pointer'
+                                                : 'text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark cursor-pointer',
                                     )}
                                     data-testid={`effort-tier-option-${tier}`}
                                     data-selected={isSelected ? 'true' : 'false'}
@@ -392,13 +392,13 @@ export function EffortTierSelector({
                                 >
                                     <span className="font-medium leading-tight min-w-0 truncate">{TIER_LABELS[tier]}</span>
                                     {!autoProviderMode && tiers[tier]?.model && (
-                                        <span className="ml-auto pl-3 font-mono text-[10.5px] text-[#848484] dark:text-[#777] truncate" data-testid={`effort-tier-hint-${tier}`}>
+                                        <span className="ml-auto pl-3 font-mono text-[10.5px] text-ink-faint dark:text-[#777] truncate" data-testid={`effort-tier-hint-${tier}`}>
                                             {modelLabel(tiers[tier]!.model, models)}
                                             {!fixedEffortNote && <> · {formatReasoningEffort(tiers[tier]!.reasoningEffort).toLowerCase()}</>}
                                         </span>
                                     )}
                                     {isSelected && isConfigured && (
-                                        <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={cn('shrink-0 text-[#5b4bdb] dark:text-[#8577f5]', !tiers[tier]?.model || autoProviderMode ? 'ml-auto' : 'ml-1')}>
+                                        <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={cn('shrink-0 text-accent dark:text-accent-dark', !tiers[tier]?.model || autoProviderMode ? 'ml-auto' : 'ml-1')}>
                                             <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                         </svg>
                                     )}
@@ -407,13 +407,13 @@ export function EffortTierSelector({
                         })}
                     </div>
                     {fixedEffortNote && (
-                        <div className="mt-0.5 border-t border-[#e0e0e0] px-2 py-1.5 text-[11px] leading-snug text-[#848484] dark:border-[#3c3c3c] dark:text-[#999]" data-testid="effort-tier-fixed-note">
+                        <div className="mt-0.5 border-t border-line px-2 py-1.5 text-[11px] leading-snug text-ink-faint dark:border-line-dark dark:text-ink-dark-faint" data-testid="effort-tier-fixed-note">
                             {fixedEffortNote}
                         </div>
                     )}
                     {onCustomChange && (
                         <>
-                            <div role="presentation" className="my-0.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" />
+                            <div role="presentation" className="my-0.5 border-t border-line dark:border-line-dark" />
                             <button
                                 type="button"
                                 disabled={!customAvailable}
@@ -422,9 +422,9 @@ export function EffortTierSelector({
                                 data-selected={activeCustom ? 'true' : 'false'}
                                 className={cn(
                                     'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
-                                    activeCustom ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e]' : '',
-                                    'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-                                    'disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                                    activeCustom ? 'bg-panel dark:bg-hover-dark' : '',
+                                    'text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark',
+                                    'disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-accent/50',
                                 )}
                                 data-testid="effort-tier-custom"
                             >
@@ -435,7 +435,7 @@ export function EffortTierSelector({
                     )}
                     <div
                         role="presentation"
-                        className="my-0.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c]"
+                        className="my-0.5 border-t border-line dark:border-line-dark"
                     />
                     <button
                         type="button"
@@ -448,8 +448,8 @@ export function EffortTierSelector({
                         title={canConfigure ? tr('chat.configureProviderEffortMappingsForAll') : tr('chat.theOwningServerOrProviderIs')}
                         className={cn(
                             'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
-                            'text-[#5a5a5a] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-                            'hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                            'text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark',
+                            'hover:text-ink dark:hover:text-ink-dark disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-accent/50',
                         )}
                         data-testid="effort-tier-configure"
                     >

@@ -50,13 +50,13 @@ function levelBadgeClass(level: LogLevel): string {
     switch (level) {
         case 'fatal':
         case 'error':
-            return 'bg-[#f14c4c]/20 text-[#f14c4c] dark:bg-[#f14c4c]/30 dark:text-[#f48771]';
+            return 'bg-danger-bright/20 text-danger-bright dark:bg-[#f14c4c]/30 dark:text-danger-dark';
         case 'warn':
             return 'bg-[#cca700]/20 text-[#a07500] dark:bg-[#cca700]/30 dark:text-[#cca700]';
         case 'info':
-            return 'bg-[#5b4bdb]/15 text-[#5b4bdb] dark:bg-[#5b4bdb]/30 dark:text-[#4fc3f7]';
+            return 'bg-accent/15 text-accent dark:bg-accent/30 dark:text-[#4fc3f7]';
         default:
-            return 'bg-[#888]/15 text-[#616161] dark:bg-[#888]/20 dark:text-[#999]';
+            return 'bg-[#888]/15 text-ink-soft dark:bg-[#888]/20 dark:text-ink-dark-faint';
     }
 }
 
@@ -64,7 +64,7 @@ function rowTextClass(level: LogLevel): string {
     switch (level) {
         case 'fatal':
         case 'error':
-            return 'text-[#f14c4c] dark:text-[#f48771]';
+            return 'text-danger-bright dark:text-danger-dark';
         case 'warn':
             return 'text-[#a07500] dark:text-[#cca700]';
         default:
@@ -74,19 +74,19 @@ function rowTextClass(level: LogLevel): string {
 
 function methodBadgeClass(method: string): string {
     switch (method.toUpperCase()) {
-        case 'GET': return 'bg-[#5b4bdb]/15 text-[#5b4bdb] dark:bg-[#5b4bdb]/30 dark:text-[#4fc3f7]';
-        case 'POST': return 'bg-[#16825d]/15 text-[#16825d] dark:bg-[#16825d]/30 dark:text-[#89d185]';
+        case 'GET': return 'bg-accent/15 text-accent dark:bg-accent/30 dark:text-[#4fc3f7]';
+        case 'POST': return 'bg-success/15 text-success dark:bg-[#16825d]/30 dark:text-[#89d185]';
         case 'PATCH':
         case 'PUT': return 'bg-[#cca700]/20 text-[#a07500] dark:bg-[#cca700]/30 dark:text-[#cca700]';
-        case 'DELETE': return 'bg-[#f14c4c]/20 text-[#f14c4c] dark:bg-[#f14c4c]/30 dark:text-[#f48771]';
-        default: return 'bg-[#888]/15 text-[#616161] dark:bg-[#888]/20 dark:text-[#999]';
+        case 'DELETE': return 'bg-danger-bright/20 text-danger-bright dark:bg-[#f14c4c]/30 dark:text-danger-dark';
+        default: return 'bg-[#888]/15 text-ink-soft dark:bg-[#888]/20 dark:text-ink-dark-faint';
     }
 }
 
 function statusTextClass(status: number): string {
-    if (status >= 500) return 'text-[#f14c4c] dark:text-[#f48771]';
+    if (status >= 500) return 'text-danger-bright dark:text-danger-dark';
     if (status >= 400) return 'text-[#a07500] dark:text-[#cca700]';
-    return 'text-[#16825d] dark:text-[#89d185]';
+    return 'text-success dark:text-[#89d185]';
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -208,7 +208,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 )}
                 {hasUnknown && (
                     <button
-                        className="shrink-0 text-[#888] dark:text-[#666] hover:text-[#5b4bdb] px-0.5 leading-none"
+                        className="shrink-0 text-[#888] dark:text-[#666] hover:text-accent px-0.5 leading-none"
                         onClick={() => setExpanded(v => !v)}
                         title={expanded ? tr('layout.collapseDetails') : tr('layout.expandDetails')}
                         data-testid="log-expand-toggle"
@@ -225,7 +225,7 @@ function LogRow({ entry, search }: { entry: LogEntry; search: string }) {
                 >
                     {unknownFields.map(k => (
                         <span key={k}>
-                            <span className="text-[#5b4bdb] dark:text-[#4fc3f7]">{k}</span>
+                            <span className="text-accent dark:text-[#4fc3f7]">{k}</span>
                             <span>{': '}</span>
                             <span>{JSON.stringify((entry as Record<string, unknown>)[k])}</span>
                         </span>
@@ -350,8 +350,8 @@ export function LogsView() {
 
     const statusDot = {
         connecting: 'bg-[#cca700] animate-pulse',
-        open: 'bg-[#16825d] dark:bg-[#89d185]',
-        closed: 'bg-[#f14c4c]',
+        open: 'bg-success dark:bg-[#89d185]',
+        closed: 'bg-danger-bright',
     }[sseStatus];
 
     const statusLabel = {
@@ -363,7 +363,7 @@ export function LogsView() {
     return (
         <div id="view-logs" className="flex flex-col h-full overflow-hidden" data-testid="logs-view">
             {/* Toolbar */}
-            <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] shrink-0">
+            <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark shrink-0">
                 <div className="flex items-center gap-1">
                     {FILTER_LEVELS.map(({ label, value }) => (
                         <button
@@ -371,8 +371,8 @@ export function LogsView() {
                             className={cn(
                                 'tap-target h-6 px-2 rounded text-xs font-medium transition-colors',
                                 filterLevel === value
-                                    ? 'bg-[#5b4bdb] text-white'
-                                    : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
+                                    ? 'bg-accent text-white'
+                                    : 'text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
                             )}
                             data-testid={`level-filter-${value}`}
                             onClick={() => setFilterLevel(value)}
@@ -385,7 +385,7 @@ export function LogsView() {
                 {/* Search */}
                 <input
                     type="text"
-                    className="tap-target h-6 px-2 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb] w-40"
+                    className="tap-target h-6 px-2 rounded border border-line-strong dark:border-line-dark-strong bg-white dark:bg-page-dark text-xs placeholder-[#aaa] focus:outline-none focus:border-accent w-40"
                     placeholder={tr('layout.search')}
                     value={search}
                     onChange={e => setSearch(e.target.value)}
@@ -405,8 +405,8 @@ export function LogsView() {
                     className={cn(
                         'tap-target h-6 px-2 rounded text-xs font-medium transition-colors',
                         paused
-                            ? 'bg-[#5b4bdb] text-white'
-                            : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
+                            ? 'bg-accent text-white'
+                            : 'text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
                     )}
                     data-testid="pause-btn"
                     onClick={() => setPaused(p => !p)}
@@ -416,7 +416,7 @@ export function LogsView() {
 
                 {/* Clear */}
                 <button
-                    className="tap-target h-6 px-2 rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] transition-colors"
+                    className="tap-target h-6 px-2 rounded text-xs text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.07] dark:hover:bg-white/[0.1] transition-colors"
                     data-testid="clear-btn"
                     onClick={handleClear}
                 >
@@ -425,11 +425,11 @@ export function LogsView() {
             </div>
 
             {sessionFilter && (
-                <div className="flex items-center gap-2 px-3 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fff8e1] dark:bg-[#3e2c00] shrink-0" data-testid="session-filter-chip">
+                <div className="flex items-center gap-2 px-3 py-1.5 border-b border-line dark:border-line-dark bg-[#fff8e1] dark:bg-[#3e2c00] shrink-0" data-testid="session-filter-chip">
                     <span className="text-xs text-[#a07500] dark:text-[#cca700]"><Tr k="layout.sessionSessionFilter" vars={{ sessionFilter: sessionFilter.length > 20 ? sessionFilter.slice(0, 20) + '…' : sessionFilter }} tags={{ span: <span className="font-mono" /> }} />
                     </span>
                     <button
-                        className="text-xs text-[#a07500] dark:text-[#cca700] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors"
+                        className="text-xs text-[#a07500] dark:text-[#cca700] hover:text-ink dark:hover:text-ink-dark transition-colors"
                         onClick={handleClearSessionFilter}
                         data-testid="clear-session-filter"
                     >
@@ -459,7 +459,7 @@ export function LogsView() {
             </div>
 
             {/* Footer: entry count */}
-            <div className="shrink-0 px-3 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] text-[10px] text-[#888]">
+            <div className="shrink-0 px-3 py-1 border-t border-line dark:border-line-dark bg-panel dark:bg-panel-dark text-[10px] text-[#888]">
                 {tr('layout.countEntriesShown', { count: filtered.length })}
                 {entries.length !== filtered.length && ` ${tr('layout.countTotal', { count: entries.length })}`}
             </div>

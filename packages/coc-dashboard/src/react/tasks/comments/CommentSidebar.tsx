@@ -175,7 +175,7 @@ export function CommentSidebar({
                 </span>
             )}
             {groupByFile && (
-                <span className="block px-1 pb-0.5 text-[10px] font-mono text-[#848484]" data-testid="comment-location">
+                <span className="block px-1 pb-0.5 text-[10px] font-mono text-ink-faint" data-testid="comment-location">
                     {diffCommentLocation(comment as DiffComment)}
                 </span>
             )}
@@ -207,7 +207,7 @@ export function CommentSidebar({
     return (
         <div
             className={cn(
-                'flex flex-col border-l border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#1e1e1e] overflow-hidden',
+                'flex flex-col border-l border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-page-dark overflow-hidden',
                 !fullWidth && 'w-[280px] min-w-[220px]',
                 !fullWidth && compact && 'w-[240px] min-w-[200px]',
                 fullWidth && 'w-full min-w-0',
@@ -218,8 +218,8 @@ export function CommentSidebar({
             aria-label={tr('tasks.comments')}
         >
             {showHeader && (
-                <div className="flex flex-wrap items-center justify-between gap-1 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                    <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                <div className="flex flex-wrap items-center justify-between gap-1 px-3 py-2 border-b border-line dark:border-line-dark">
+                    <span className="text-xs font-semibold text-ink dark:text-ink-dark">
                         {tr('tasks.commentsCountValue', { count: comments.length, value: groupByFile && comments.length > 0 ? tr('tasks.countFiles', { count: fileCount }) : '' })}
                     </span>
                     {(comments.length > 0 || onClose || onSendPrompt) && (
@@ -234,8 +234,8 @@ export function CommentSidebar({
                                     className={cn(
                                         'inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]',
                                         copyState === 'failed'
-                                            ? 'text-[#d32f2f] dark:text-[#f48771]'
-                                            : 'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                            ? 'text-danger dark:text-danger-dark'
+                                            : 'text-ink-faint hover:text-ink dark:hover:text-ink-dark',
                                     )}
                                 >
                                     {copyState === 'copied' ? tr('tasks.copied') : copyState === 'failed' ? tr('tasks.copyFailed') : tr('tasks.copyAsPrompt')}
@@ -249,7 +249,7 @@ export function CommentSidebar({
                                     aria-label={tr('tasks.sendCommentsToCurrentChat')}
                                     aria-busy={sendState === 'sending'}
                                     data-testid="send-comments-btn"
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-50 disabled:cursor-not-allowed"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                                         <path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13" />
@@ -263,7 +263,7 @@ export function CommentSidebar({
                                     title={tr('tasks.resolveAllOpenCommentsWithAi')}
                                     aria-label={tr('tasks.resolveAllWithAi')}
                                     data-testid="resolve-all-ai-btn"
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] rounded transition-colors text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
                                 >
                                     {tr('tasks.resolveAll')}
                                 </button>
@@ -274,7 +274,7 @@ export function CommentSidebar({
                                     title={tr('tasks.closeComments')}
                                     aria-label={tr('tasks.closeComments')}
                                     data-testid="close-sidebar-btn"
-                                    className="inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-xs"
+                                    className="inline-flex items-center justify-center w-6 h-6 rounded transition-colors text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-xs"
                                 >
                                     ✕
                                 </button>
@@ -301,17 +301,17 @@ export function CommentSidebar({
                 </>}
             >
                 <p>{tr('tasks.thisChatIsInAskMode')}</p>
-                {sendReason && <p role="status" className="mt-2 text-xs text-[#848484]">{sendReason}</p>}
+                {sendReason && <p role="status" className="mt-2 text-xs text-ink-faint">{sendReason}</p>}
             </Dialog>
 
             {onSendPrompt && (sendError || sendReason || sendState === 'sent') && (
-                <div role={sendError ? 'alert' : 'status'} className="px-3 py-1 text-[11px] text-[#848484]">
+                <div role={sendError ? 'alert' : 'status'} className="px-3 py-1 text-[11px] text-ink-faint">
                     {sendError ?? sendReason ?? tr('tasks.commentsSentToTheOpenChat')}
                 </div>
             )}
 
             {showFilters && (
-                <div className="flex flex-col border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex flex-col border-b border-line dark:border-line-dark">
                     <div className="flex gap-1 px-2 py-1.5">
                         {statusTabs.map(tab => (
                             <button
@@ -320,8 +320,8 @@ export function CommentSidebar({
                                 className={cn(
                                     'px-2 py-0.5 text-[11px] rounded transition-colors',
                                     statusFilter === tab.key
-                                        ? 'bg-[#5b4bdb] text-white'
-                                        : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
+                                        ? 'bg-accent text-white'
+                                        : 'text-ink-faint hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
                                 )}
                                 data-testid={`status-filter-${tab.key}`}
                             >
@@ -336,8 +336,8 @@ export function CommentSidebar({
                                 className={cn(
                                     'px-2 py-0.5 text-[11px] rounded transition-colors',
                                     categoryFilter === 'all'
-                                        ? 'bg-[#5b4bdb] text-white'
-                                        : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
+                                        ? 'bg-accent text-white'
+                                        : 'text-ink-faint hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
                                 )}
                                 data-testid="category-filter-all"
                             >
@@ -350,8 +350,8 @@ export function CommentSidebar({
                                     className={cn(
                                         'px-2 py-0.5 text-[11px] rounded transition-colors capitalize',
                                         categoryFilter === cat
-                                            ? 'bg-[#5b4bdb] text-white'
-                                            : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
+                                            ? 'bg-accent text-white'
+                                            : 'text-ink-faint hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
                                     )}
                                     data-testid={`category-filter-${cat}`}
                                 >
@@ -373,15 +373,15 @@ export function CommentSidebar({
                 data-testid="comment-list"
             >
                 {loading && (
-                    <div className="text-center text-xs text-[#848484] py-4">{tr('tasks.loadingComments')}</div>
+                    <div className="text-center text-xs text-ink-faint py-4">{tr('tasks.loadingComments')}</div>
                 )}
                 {!loading && error && (
-                    <div role="alert" className="text-center text-xs text-[#d32f2f] dark:text-[#f48771] py-4" data-testid="comments-error">
+                    <div role="alert" className="text-center text-xs text-danger dark:text-danger-dark py-4" data-testid="comments-error">
                         {error}
                     </div>
                 )}
                 {!loading && !error && filtered.length === 0 && (
-                    <div className="text-center text-xs text-[#848484] py-4" data-testid="empty-comments">
+                    <div className="text-center text-xs text-ink-faint py-4" data-testid="empty-comments">
                         {groupByFile && comments.length === 0
                             ? tr('tasks.noCommentsYetCommentsYouAdd')
                             : tr('tasks.noCommentsMatchTheCurrentFilter')}
@@ -389,9 +389,9 @@ export function CommentSidebar({
                 )}
                 {!loading && !error && groups && groups.map(([filePath, list]) => (
                     <div key={filePath} className="flex flex-col gap-1.5" role="group" aria-label={tr('tasks.filePathCountCommentS', { filePath, count: list.length })} data-testid="comment-file-group">
-                        <div className="flex items-center gap-1 px-1 text-[11px] font-mono text-[#616161] dark:text-[#999]" title={filePath}>
+                        <div className="flex items-center gap-1 px-1 text-[11px] font-mono text-ink-soft dark:text-ink-dark-faint" title={filePath}>
                             <span className="truncate" dir="rtl"><bdi>{filePath}</bdi></span>
-                            <span className="ml-auto shrink-0 text-[10px] text-[#848484]">{list.length}</span>
+                            <span className="ml-auto shrink-0 text-[10px] text-ink-faint">{list.length}</span>
                         </div>
                         {list.map(renderCard)}
                     </div>

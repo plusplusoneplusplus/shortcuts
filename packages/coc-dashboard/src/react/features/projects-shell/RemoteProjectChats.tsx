@@ -235,7 +235,7 @@ export function runOnHint(serverId: string): string {
     return tr('projects.newChatsRunInASandbox');
 }
 
-const SELECT = 'min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]';
+const SELECT = 'min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-line-dark dark:bg-panel-dark';
 
 /** "Run chats on": this computer, or one of the remote servers. Local projects only. */
 export function RunOnPicker({ project, runServerId, onChanged }: { project: ShellProject; runServerId: string; onChanged: () => void }) {
@@ -257,7 +257,7 @@ export function RunOnPicker({ project, runServerId, onChanged }: { project: Shel
     };
     const known = !value || value === LOCAL_SANDBOX_SERVER_ID || (servers?.some(s => s.id === value) ?? true);
     return (
-        <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-run-on">
+        <div className="flex flex-col gap-1.5 border-t border-line pt-3 dark:border-[#2b2b2b]" data-testid="projects-run-on">
             <div className="text-[12.5px] font-semibold">{tr('projects.runChatsOn')}</div>
             <select value={value} disabled={busy || servers === null} onChange={e => void change(e.target.value)} aria-label={tr('projects.runChatsOn')}
                 data-testid="projects-run-on-select" className={SELECT}>
@@ -266,7 +266,7 @@ export function RunOnPicker({ project, runServerId, onChanged }: { project: Shel
                 {!known && <option value={value}>{tr('projects.valueNotConnected', { value })}</option>}
                 {servers?.map(s => <option key={s.id} value={s.id}>{s.label || s.id}{s.status === 'online' ? '' : ` ${tr('projects.offline2')}`}</option>)}
             </select>
-            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{runOnHint(value)}</p>
+            <p className="m-0 text-[11.5px] text-ink-soft dark:text-ink-dark-soft">{runOnHint(value)}</p>
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
         </div>
     );
@@ -305,7 +305,7 @@ function SandboxSetupRow({ project, member, local, setup, onChanged }: {
     };
     const name = member.name || member.id;
     return (
-        <div className="flex flex-col gap-1 rounded-lg bg-[#f3f3f3] px-3 py-2 dark:bg-[#252526]" data-testid="projects-sandbox-setup-row">
+        <div className="flex flex-col gap-1 rounded-lg bg-panel px-3 py-2 dark:bg-panel-dark" data-testid="projects-sandbox-setup-row">
             <span className="truncate text-[12.5px] font-medium">{name}</span>
             <input value={command} onChange={e => setCommand(e.target.value)} placeholder={tr('projects.setupCommandEGNpmCi')}
                 aria-label={tr('projects.setupCommandForName', { name })} data-testid="projects-sandbox-setup-command" className={SELECT} />
@@ -315,7 +315,7 @@ function SandboxSetupRow({ project, member, local, setup, onChanged }: {
             )}
             {dirty && (
                 <button type="button" disabled={busy} onClick={() => void save()} data-testid="projects-sandbox-setup-save"
-                    className="self-start rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-60 dark:border-[#3c3c3c]">
+                    className="self-start rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-60 dark:border-line-dark">
                     {busy ? tr('common.saving') : tr('common.save')}
                 </button>
             )}
@@ -330,9 +330,9 @@ export function SandboxSetupEditor({ project, members, runServerId, setup, onCha
 }) {
     const local = runServerId === LOCAL_SANDBOX_SERVER_ID;
     return (
-        <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-sandbox-setup">
+        <div className="flex flex-col gap-1.5 border-t border-line pt-3 dark:border-[#2b2b2b]" data-testid="projects-sandbox-setup">
             <div className="text-[12.5px] font-semibold">{tr('projects.sandboxSetup')}</div>
-            <p className="m-0 text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">
+            <p className="m-0 text-[11.5px] text-ink-soft dark:text-ink-dark-soft">
                 {local
                     ? tr('projects.runsInEachNewSandboxBefore')
                     : tr('projects.runsInEachNewSandboxBefore2')}
@@ -427,7 +427,7 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
     const where = serverLabel === serverId && registered ? registered : serverLabel;
     return (
         <div className={cn('mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6', className)} data-testid="projects-remote-composer">
-            <div className="flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+            <div className="flex items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
                 <span>{tr('projects.runsOn')}</span>
                 {serverId && <RemoteStatusDot serverId={serverId} label={where} testId="projects-run-on-status" />}
                 <span>{tr('projects.serverLabelInItsOwnNewSandbox', { serverLabel: where })}</span>
@@ -438,18 +438,18 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted, draf
                 onKeyDown={e => {
                     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
                 }}
-                className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-accent dark:border-line-dark dark:bg-panel-dark" />
             <AttachmentPreviews attachments={attachments} onRemove={removeAttachment} />
             <input ref={fileInputRef} type="file" accept="image/*" multiple hidden aria-label={tr('projects.attachImages')}
                 onChange={e => { if (e.target.files) addFromFileInput(e.target.files); e.target.value = ''; }} />
             <div className="flex items-center gap-2">
                 <select value={mode} onChange={e => setMode(e.target.value as 'ask' | 'autopilot')} aria-label={tr('projects.mode')} data-testid="projects-remote-mode"
-                    className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                    className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-line-dark dark:bg-panel-dark">
                     <option value="autopilot">{tr('projects.autopilot')}</option>
                     <option value="ask">{tr('projects.ask')}</option>
                 </select>
                 <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={tr('projects.attachImage')} title={tr('projects.attachImage')}
-                    className="rounded-md px-2 py-1 text-[12.5px] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">
+                    className="rounded-md px-2 py-1 text-[12.5px] hover:bg-[#ececec] dark:hover:bg-hover-dark">
                     {tr('projects.attachImage')}
                 </button>
                 <button type="button" onClick={() => void send()} disabled={!content.trim() || busy || pending} data-testid="projects-remote-send"
@@ -500,7 +500,7 @@ export function NewThreadButton({ project, serverId, serverLabel }: { project: S
     return (
         <>
             <button type="button" onClick={() => setOpen(true)} aria-label={tr('projects.newThread')} title={tr('projects.newThreadStartWorkWithoutThe')} data-testid="projects-new-thread"
-                className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-[#616161] hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white">
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-ink-soft hover:bg-[#ececec] hover:text-ink dark:text-ink-dark-soft dark:hover:bg-hover-dark dark:hover:text-white">
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
             </button>
             <Dialog open={open} onClose={close} title={tr('projects.newThread')} id="new-thread-dialog" className="max-w-[560px]">
@@ -518,10 +518,10 @@ export function RemoteChatRows({ project, chats }: { project: ShellProject; chat
     if (chats.length === 0) return null;
     return (
         <div className="mt-2 flex w-full max-w-[640px] flex-col gap-1 text-left" data-testid="projects-remote-chats">
-            <div className="px-1 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]">{tr('projects.chatsInSandboxes')}</div>
+            <div className="px-1 text-[11.5px] font-medium text-ink-soft dark:text-ink-dark-soft">{tr('projects.chatsInSandboxes')}</div>
             {chats.map(chat => (
                 <a key={chat.id} href={remoteChatHash(project.selectionId, chat.id)} data-testid="projects-remote-chat"
-                    className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
+                    className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] text-ink no-underline hover:border-[#a0a0a0] dark:border-line-dark dark:text-ink-dark">
                     <span className="min-w-0 flex-1 truncate">{chat.title}</span>
                     <RunLocationIcon location={sandboxRunLocation(project, chat)} testId="projects-remote-chat-row-location" />
                     <span className="flex-none text-[11px] text-[#8a8a8a]">{remoteChatLabel(chat)}</span>
@@ -579,7 +579,7 @@ function RestoreSandbox({ chat, onChanged }: { chat: SandboxThread; onChanged: (
     };
     return (
         <div className="flex flex-none items-center gap-2 px-4 py-1.5 text-[12px]" data-testid="projects-sandbox-restore-bar">
-            <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="rounded border border-[#d0d0d0] px-2 py-0.5 hover:bg-[#f3f3f3] disabled:opacity-50 dark:border-[#3a3a3a] dark:hover:bg-[#2a2a2a]">
+            <button type="button" disabled={busy} onClick={() => void restore()} data-testid="projects-sandbox-restore" className="rounded border border-line-strong px-2 py-0.5 hover:bg-panel disabled:opacity-50 dark:border-[#3a3a3a] dark:hover:bg-hover-dark-soft">
                 {busy ? tr('projects.restoring') : tr('projects.restoreSandbox')}
             </button>
             {error && <span role="alert" className="text-[#dc2626]">{error}</span>}
@@ -640,15 +640,15 @@ function SandboxMoreMenu({ items, disabled }: { items: Array<{ label: string; te
         <div ref={ref} className="relative flex-none">
             <button type="button" aria-label={tr('projects.moreSandboxActions')} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
                 onClick={() => setOpen(o => !o)} data-testid="projects-sandbox-more"
-                className={`flex h-[24px] w-[26px] items-center justify-center rounded-md border border-[#d4d4d4] text-[#616161] hover:bg-[#f3f3f3] disabled:opacity-40 dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2a2a] ${open ? 'bg-[#f3f3f3] dark:bg-[#2a2a2a]' : ''}`}>
+                className={`flex h-[24px] w-[26px] items-center justify-center rounded-md border border-[#d4d4d4] text-ink-soft hover:bg-panel disabled:opacity-40 dark:border-line-dark dark:text-ink-dark-soft dark:hover:bg-hover-dark-soft ${open ? 'bg-panel dark:bg-hover-dark-soft' : ''}`}>
                 <MoreIcon />
             </button>
             {open && (
-                <div role="menu" className="absolute right-0 top-[calc(100%+4px)] z-20 min-w-[190px] rounded-lg border border-[#e0e0e0] bg-white p-1 text-[12.5px] shadow-[0_4px_14px_rgba(0,0,0,0.12)] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                <div role="menu" className="absolute right-0 top-[calc(100%+4px)] z-20 min-w-[190px] rounded-lg border border-line bg-white p-1 text-[12.5px] shadow-[0_4px_14px_rgba(0,0,0,0.12)] dark:border-line-dark dark:bg-panel-dark">
                     {items.map(item => (
                         <button key={item.testId} type="button" role="menuitem" title={item.title} data-testid={item.testId}
                             onClick={() => { setOpen(false); item.onSelect(); }}
-                            className={`block w-full rounded px-2 py-1.5 text-left hover:bg-[#f3f3f3] dark:hover:bg-[#2f2f2f] ${item.danger ? 'text-[#dc2626] dark:text-[#f87171]' : 'text-[#1e1e1e] dark:text-[#cccccc]'}`}>
+                            className={`block w-full rounded px-2 py-1.5 text-left hover:bg-panel dark:hover:bg-[#2f2f2f] ${item.danger ? 'text-[#dc2626] dark:text-[#f87171]' : 'text-ink dark:text-ink-dark'}`}>
                             {item.label}
                         </button>
                     ))}
@@ -787,7 +787,7 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     ];
     const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
     const controls = (
-        <div className="flex flex-none items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-sandbox-controls">
+        <div className="flex flex-none items-center gap-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-sandbox-controls">
             {(status || (compact && busy === 'pr')) && <span role="status" className="whitespace-nowrap text-[12px]">{status ?? prLabel}</span>}
             {!compact && chat.pullRequests.map(pr => <PrLinkChip key={pr.url} url={pr.url} name={pr.repo} testId="projects-sandbox-pr-link"
                 autoFix={chat.chatId ? { baseUrl: chat.baseUrl || undefined, workspaceId: chat.workspaceId, processId: chat.chatId } : undefined} />)}
@@ -802,11 +802,11 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
     );
     const notices = Boolean(chat.setupFailures.length || summary || error);
     return (
-        <div className={`flex flex-none flex-col ${slot && !notices ? '' : 'border-b border-[#e0e0e0] dark:border-[#2b2b2b]'}`} data-testid="projects-sandbox-actions">
+        <div className={`flex flex-none flex-col ${slot && !notices ? '' : 'border-b border-line dark:border-[#2b2b2b]'}`} data-testid="projects-sandbox-actions">
             {slot
                 ? createPortal(controls, slot)
                 : (
-                    <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                    <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">
                         {header}
                         <div className="ml-auto flex flex-none items-center">{controls}</div>
                     </div>
@@ -815,17 +815,17 @@ function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { pr
             {chat.setupFailures.map(f => (
                 <details key={f.repo} className="px-4 pb-1.5 text-[12px] text-[#c2410c]" data-testid="projects-sandbox-setup-failed">
                     <summary>{tr('projects.setupCommandFailedInRepoThe', { repo: f.repo })}</summary>
-                    {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-[#616161] dark:text-[#a0a0a0]">{f.output}</pre>}
+                    {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-ink-soft dark:text-ink-dark-soft">{f.output}</pre>}
                 </details>
             ))}
             {summary && (
                 <div role="status" data-testid={`projects-sandbox-${summary.kind === 'pr' ? 'pr' : summary.kind === 'apply' ? 'apply' : 'add'}-results`}
-                    className={`flex items-start gap-1.5 px-4 pb-1.5 text-[12px] ${summary.problems.length ? 'text-[#c2410c] dark:text-[#f0a060]' : 'text-[#616161] dark:text-[#a0a0a0]'}`}>
+                    className={`flex items-start gap-1.5 px-4 pb-1.5 text-[12px] ${summary.problems.length ? 'text-[#c2410c] dark:text-[#f0a060]' : 'text-ink-soft dark:text-ink-dark-soft'}`}>
                     <span aria-hidden="true">{summary.problems.length ? '⚠' : '✓'}</span>
                     <span className="min-w-0 flex-1">{[summary.done, ...summary.problems].filter(Boolean).join(' · ')}</span>
                     {summary.problems.length > 0 && (
                         <button type="button" aria-label={tr('common.dismiss')} data-testid="projects-sandbox-result-dismiss" onClick={() => setSummary(null)}
-                            className="flex-none text-[#8a8a8a] hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]">✕</button>
+                            className="flex-none text-[#8a8a8a] hover:text-ink dark:hover:text-[#e0e0e0]">✕</button>
                     )}
                 </div>
             )}
@@ -890,10 +890,10 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const moving = useThreadMove(project.workspaceId, owned ? chat : null, reload);
     const [choosing, setChoosing] = useState(false);
     const [forgetError, setForgetError] = useState<string | null>(null);
-    if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-remote-chat-view">{tr('common.loading')}</div>;
+    if (chats === null && !error) return <div className="p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-remote-chat-view">{tr('common.loading')}</div>;
     if (!chat) {
         return (
-            <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-remote-chat-view">
+            <div className="p-6 text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-remote-chat-view">
                 {error ?? tr('projects.thisRemoteChatIsNotLinked')}
             </div>
         );
@@ -949,12 +949,12 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                 ? canForget && createPortal(
                     <>
                         {startAgainButton}
-                        <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-[#616161] hover:text-[#dc2626] dark:text-[#a0a0a0]">{tr('projects.removeFromProject')}</button>
+                        <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-ink-soft hover:text-[#dc2626] dark:text-ink-dark-soft">{tr('projects.removeFromProject')}</button>
                     </>,
                     slot,
                 )
                 : (
-                    <div className="flex min-w-0 flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
+                    <div className="flex min-w-0 flex-none items-center gap-2 border-b border-line px-4 py-1.5 text-[12px] text-ink-soft dark:border-[#2b2b2b] dark:text-ink-dark-soft">
                         {where}
                         {canForget && (
                             <span className="ml-auto flex flex-none items-center gap-3">
@@ -967,9 +967,9 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             {moving.move && <ThreadMoveBar key={moving.move.id} projectId={project.workspaceId} move={moving.move} onChanged={() => void moving.reload()} />}
             {choosing && <MoveThreadDialog projectId={project.workspaceId} thread={chat} onClose={() => setChoosing(false)} onStarted={() => void moving.reload()} />}
             {owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.PARKED && <RestoreSandbox chat={chat} onChanged={reload} />}
-            {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-[#a0a0a0]"><SkillErrorLink message={note} /></div>}
+            {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-line bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-ink-soft dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-ink-dark-soft"><SkillErrorLink message={note} /></div>}
             {owned && chat.chatLost && !chat.brief && chat.title && (
-                <details data-testid="projects-remote-lost-brief" className="flex-none border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
+                <details data-testid="projects-remote-lost-brief" className="flex-none border-b border-line px-4 py-1.5 text-[12px] text-ink-soft dark:border-[#2b2b2b] dark:text-ink-dark-soft">
                     <summary className="cursor-pointer">{tr('projects.threadTitle')}</summary>
                     <p className="mt-1 whitespace-pre-wrap break-words">{chat.title}</p>
                     <button type="button" onClick={() => void copyText(chat.title)} data-testid="projects-remote-lost-brief-copy" className="mt-1 text-[#0078d4] hover:underline">{tr('common.copy')}</button>

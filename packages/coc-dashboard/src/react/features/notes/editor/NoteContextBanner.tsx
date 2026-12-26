@@ -61,7 +61,7 @@ export function NoteContextBanner({
     return (
         <div
             className={cn(
-                'px-3 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fff8c5] dark:bg-[#3d2e00]',
+                'px-3 py-1 border-b border-line dark:border-line-dark bg-[#fff8c5] dark:bg-[#3d2e00]',
                 className,
             )}
             data-testid={props['data-testid'] ?? 'note-context-banner'}

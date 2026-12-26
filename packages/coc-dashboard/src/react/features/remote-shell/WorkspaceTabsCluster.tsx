@@ -233,8 +233,8 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                 className={
                     'relative inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md text-[13px] whitespace-nowrap shrink-0 transition-colors ' +
                     (isActive
-                        ? 'font-bold text-[#5b4bdb] dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
-                        : 'font-semibold text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
+                        ? 'font-bold text-accent dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
+                        : 'font-semibold text-gh-ink-soft dark:text-ink-dark-faint hover:text-gh-ink dark:hover:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark-soft')
                 }
             >
                 {t.label}
@@ -307,12 +307,12 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                                 selectClone(selectionId);
                             }}
                             className={
-                                'inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md border text-[12.5px] whitespace-nowrap shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] ' +
+                                'inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md border text-[12.5px] whitespace-nowrap shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ' +
                                 (isSel
-                                    ? 'border-[#5b4bdb] dark:border-[#8577f5] bg-[#eeecfc] dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#79c0ff] font-semibold'
+                                    ? 'border-accent dark:border-accent-dark bg-accent-tint dark:bg-accent-dark/15 text-accent dark:text-[#79c0ff] font-semibold'
                                     : isOffline
-                                        ? 'border-[#d0d7de] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] opacity-50 grayscale cursor-not-allowed'
-                                        : 'border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:border-[#5b4bdb] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
+                                        ? 'border-gh-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint opacity-50 grayscale cursor-not-allowed'
+                                        : 'border-gh-line dark:border-line-dark text-gh-ink dark:text-ink-dark hover:border-accent hover:bg-gh-panel dark:hover:bg-hover-dark-soft')
                             }
                         >
                             <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: cloneStatusColor(st, getRepoHashColor(c.workspace, getHostname() ?? 'local')) }} aria-hidden />
@@ -321,12 +321,12 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                                 data-testid="clone-pill-machine"
                                 aria-hidden
                                 style={isRemote ? { color: getServerHashColor(machine) } : undefined}
-                                className={'truncate max-w-[140px] text-[11px] font-normal ' + (isRemote ? '' : 'text-[#656d76] dark:text-[#999]')}
+                                className={'truncate max-w-[140px] text-[11px] font-normal ' + (isRemote ? '' : 'text-gh-ink-soft dark:text-ink-dark-faint')}
                             >
                                 {machine}
                             </span>
                             {duplicateLabels.has(label) && (
-                                <span data-testid="clone-pill-path" aria-hidden className="truncate max-w-[110px] font-mono text-[10.5px] font-normal text-[#848484] dark:text-[#777]">{shortPath(c.workspace.rootPath || '')}</span>
+                                <span data-testid="clone-pill-path" aria-hidden className="truncate max-w-[110px] font-mono text-[10.5px] font-normal text-ink-faint dark:text-[#777]">{shortPath(c.workspace.rootPath || '')}</span>
                             )}
                             {isOffline && (
                                 <span
@@ -355,10 +355,10 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                     role="tooltip"
                     data-testid="clone-pill-tooltip"
                     style={{ left: hoverPill.left }}
-                    className="absolute z-50 top-full mt-1 pointer-events-none w-max max-w-[min(28rem,80vw)] whitespace-normal break-all rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] px-2 py-1 text-xs text-[#1f2328] dark:text-[#cccccc] shadow-lg"
+                    className="absolute z-50 top-full mt-1 pointer-events-none w-max max-w-[min(28rem,80vw)] whitespace-normal break-all rounded border border-gh-line dark:border-line-dark bg-white dark:bg-panel-dark px-2 py-1 text-xs text-gh-ink dark:text-ink-dark shadow-lg"
                 >
                     <span className="block font-semibold">{getWorkspaceCloneLabel(hoverRepo)}{isRepoOffline(hoverRepo) ? ` ${tr('layout.offlineServerUnreachable')}` : ''}</span>
-                    <span className="block font-mono text-[11px] text-[#656d76] dark:text-[#999]">{hoverRepo.workspace.rootPath || '-'}</span>
+                    <span className="block font-mono text-[11px] text-gh-ink-soft dark:text-ink-dark-faint">{hoverRepo.workspace.rootPath || '-'}</span>
                 </span>
             )}
 
@@ -381,19 +381,19 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                         className={
                             'inline-flex items-center justify-center h-[26px] px-2 rounded-md text-[15px] leading-none transition-colors ' +
                             (overflowActive
-                                ? 'font-bold text-[#5b4bdb] dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
-                                : 'text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
+                                ? 'font-bold text-accent dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
+                                : 'text-gh-ink-soft dark:text-ink-dark-faint hover:text-gh-ink dark:hover:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark-soft')
                         }
                     >
                         <span aria-hidden className="-mt-1">...</span>
                     </button>
                     {ovOpen && (
                         <div
-                            className="absolute z-50 top-full right-0 mt-1 min-w-[190px] rounded-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] shadow-lg p-1.5"
+                            className="absolute z-50 top-full right-0 mt-1 min-w-[190px] rounded-md border border-line dark:border-line-dark bg-white dark:bg-page-dark shadow-lg p-1.5"
                             role="menu"
                             data-testid="subbar-overflow-menu"
                         >
-                            <div className="px-2 pt-1 pb-2 text-[10px] font-bold uppercase tracking-[0.07em] text-[#848484] dark:text-[#777]">{tr('layout.moreThisClone')}</div>
+                            <div className="px-2 pt-1 pb-2 text-[10px] font-bold uppercase tracking-[0.07em] text-ink-faint dark:text-[#777]">{tr('layout.moreThisClone')}</div>
                             {hiddenCloneTabs.map(t => {
                                 const isActive = activeTab === t.key;
                                 return (
@@ -406,8 +406,8 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                                         className={
                                             'w-full text-left flex items-center px-2 py-2 rounded-md text-[12.5px] transition-colors ' +
                                             (isActive
-                                                ? 'bg-[#eeecfc] dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#79c0ff] font-semibold'
-                                                : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]')
+                                                ? 'bg-accent-tint dark:bg-accent-dark/15 text-accent dark:text-[#79c0ff] font-semibold'
+                                                : 'text-ink dark:text-ink-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06]')
                                         }
                                     >
                                         {t.label}
@@ -436,7 +436,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                     footer={
                         <button
                             onClick={() => setInfoRepo(null)}
-                            className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-[#f6f8fa] dark:bg-[#2a2a2a] border border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:bg-[#eaeef2] dark:hover:bg-[#3c3c3c] transition-colors"
+                            className="px-3 py-1.5 rounded-md text-[12px] font-semibold bg-gh-panel dark:bg-hover-dark-soft border border-gh-line dark:border-line-dark text-gh-ink dark:text-ink-dark hover:bg-[#eaeef2] dark:hover:bg-line-dark transition-colors"
                         >
                             {tr('common.close')}
                         </button>
@@ -444,26 +444,26 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                 >
                     <div className="flex flex-col gap-2 text-[13px]" data-testid="clone-info-content">
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('common.name')}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-ink-faint dark:text-[#777]">{tr('common.name')}</span>
                             <span className="font-semibold">{infoRepo.workspace.name}</span>
                         </div>
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.path')}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-ink-faint dark:text-[#777]">{tr('layout.path')}</span>
                             <span className="font-mono text-[12px] break-all" data-testid="clone-info-path">{infoRepo.workspace.rootPath ?? '-'}</span>
                         </div>
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.branch')}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-ink-faint dark:text-[#777]">{tr('layout.branch')}</span>
                             <span className="font-mono text-[12px]" data-testid="clone-info-branch">{infoRepo.gitInfo?.branch || '-'}</span>
                         </div>
                         {(infoRepo.workspace.remoteUrl || infoRepo.gitInfo?.remoteUrl) && (
                             <div className="flex flex-col gap-0.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.remoteUrl')}</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-ink-faint dark:text-[#777]">{tr('layout.remoteUrl')}</span>
                                 <span className="font-mono text-[12px] break-all">{infoRepo.workspace.remoteUrl ?? infoRepo.gitInfo?.remoteUrl ?? '-'}</span>
                             </div>
                         )}
                         {(infoRepo.gitInfo?.ahead != null || infoRepo.gitInfo?.behind != null || infoRepo.gitInfo?.dirty != null) && (
                             <div className="flex flex-col gap-0.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.gitStatus')}</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-ink-faint dark:text-[#777]">{tr('layout.gitStatus')}</span>
                                 <span className="font-mono text-[12px]">
                                     {infoRepo.gitInfo?.dirty ? `${tr('layout.dirty')} ` : `${tr('layout.clean')} `}
                                     {infoRepo.gitInfo?.ahead != null && <>↑{infoRepo.gitInfo.ahead} </>}
@@ -472,14 +472,14 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                             </div>
                         )}
                         <div className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">{tr('layout.workspaceId')}</span>
-                            <span className="font-mono text-[12px] text-[#848484] dark:text-[#777]">{infoRepo.workspace.id}</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-ink-faint dark:text-[#777]">{tr('layout.workspaceId')}</span>
+                            <span className="font-mono text-[12px] text-ink-faint dark:text-[#777]">{infoRepo.workspace.id}</span>
                         </div>
                         <div className="flex items-center gap-2 pt-1">
                             {isRemoteRepo(infoRepo) ? (
                                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#8250df]/12 text-[#8250df] dark:bg-[#a371f7]/15 dark:text-[#a371f7]">{tr('layout.remote')}</span>
                             ) : (
-                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#eeecfc] dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#79c0ff]">{tr('layout.local')}</span>
+                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-accent-tint dark:bg-accent-dark/20 text-accent dark:text-[#79c0ff]">{tr('layout.local')}</span>
                             )}
                         </div>
                     </div>

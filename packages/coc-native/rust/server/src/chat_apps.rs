@@ -139,8 +139,7 @@ impl ChatApps {
     }
 
     async fn follow_settings(self) {
-        let (Some(settings), Some(teams)) = (&self.0.settings, &self.0.teams_connection)
-        else {
+        let (Some(settings), Some(teams)) = (&self.0.settings, &self.0.teams_connection) else {
             return;
         };
         let (mut settings, mut region) = (settings.changes(), teams.changes());

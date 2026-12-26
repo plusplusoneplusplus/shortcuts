@@ -261,10 +261,7 @@ impl AccountChats {
     pub fn configure(&self, config: Config) -> Result<(), String> {
         for account in &self.accounts {
             let config = config.clone();
-            account
-                .config
-                .set(config)
-                .map_err(|_| "the account_chats store is open already")?;
+            account.config.set(config).map_err(|_| "the account_chats store is open already")?;
             account.open();
         }
         Ok(())
@@ -291,7 +288,6 @@ impl AccountChats {
     pub fn follow(&self) -> WatchedAccounts {
         WatchedAccounts { chats: self.clone(), events: self.hub.live.subscribe() }
     }
-
 }
 
 /// One stream's live events.

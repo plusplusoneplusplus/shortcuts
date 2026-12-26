@@ -14,7 +14,7 @@ export function CreatedFilesDropdown({ files }: CreatedFilesDropdownProps) {
         <div className="relative inline-flex items-center gap-1">
             <FilePathLink path={latest.filePath} />
             <button
-                className="text-xs text-[#848484] hover:text-[#5b4bdb]"
+                className="text-xs text-ink-faint hover:text-accent"
                 onClick={() => setOpen(o => !o)}
             >
                 {tr('ui.countFiles', { count: files.length - 1 })}

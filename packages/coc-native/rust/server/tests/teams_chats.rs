@@ -1,13 +1,12 @@
 //! The Teams chats against messaging-sdk's mock Teams server: nothing here
 //! reaches Teams, and the sign-in is a made-up token.
 
-mod common;
-
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::common::Front;
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use coc_api::v1::watch_messages_response::Event;
@@ -17,7 +16,6 @@ use coc_server::services::watch_messaging::WatchedMessaging;
 use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::{Network, TokenSource};
 use coc_server::teams_chats::{Pace, TeamsChats};
-use common::Front;
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockController, MockTeamsServer};
 use tokio::task::AbortHandle;

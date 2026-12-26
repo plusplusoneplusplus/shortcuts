@@ -197,7 +197,7 @@ function DraftAnswer({ text }: { text: string }) {
     const long = text.split('\n').length > 6;
     return <>
         <pre className="whitespace-pre-wrap break-words font-[inherit]" style={!expanded && long ? { maxHeight: '9em', overflow: 'hidden' } : undefined}>{text}</pre>
-        {long && <button type="button" className="text-xs text-[#5b4bdb] hover:underline" aria-expanded={expanded}
+        {long && <button type="button" className="text-xs text-accent hover:underline" aria-expanded={expanded}
             onClick={() => setExpanded(value => !value)}>{expanded ? tr('common.showLess') : tr('common.showMore')}</button>}
     </>;
 }
@@ -224,19 +224,19 @@ function AskUserClosedCard({ closed }: { closed: AskUserClosedQuestion[] }) {
 function AskUserPostedCard({ questions, callId }: { questions: AskUserHistoryQuestion[]; callId?: string }) {
     return (
         <div
-            className="mx-0 my-1.5 rounded-md border border-[#5b4bdb]/25 bg-[#f8fbff] dark:bg-[#17202b] px-2.5 py-2 shadow-sm"
+            className="mx-0 my-1.5 rounded-md border border-accent/25 bg-[#f8fbff] dark:bg-[#17202b] px-2.5 py-2 shadow-sm"
             data-testid="ask-user-history-card"
         >
             <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#79c0ff]" aria-hidden="true">Q</span>
-                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('chat.askedUser')}</p>
+                <span className="text-xs font-semibold text-accent dark:text-[#79c0ff]" aria-hidden="true">Q</span>
+                <p className="text-xs font-semibold text-ink dark:text-[#e0e0e0]">{tr('chat.askedUser')}</p>
                 <span
-                    className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]"
+                    className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-accent dark:text-[#79c0ff]"
                     data-testid="ask-user-history-status"
                 >
                     {tr('chat.sent')}
                 </span>
-                <p className="text-[11px] text-[#848484]">
+                <p className="text-[11px] text-ink-faint">
                     {questions.length === 1 ? tr('chat.n1Question') : tr('chat.countQuestions', { count: questions.length })}
                 </p>
             </div>
@@ -246,17 +246,17 @@ function AskUserPostedCard({ questions, callId }: { questions: AskUserHistoryQue
                     <div
                         key={question.questionId ?? `${callId ?? 'ask-user'}-${index}`}
                         className={questions.length > 1
-                            ? 'rounded border border-[#d4d4d4]/70 dark:border-[#3e3e3e] bg-white/75 dark:bg-[#1e1e1e]/65 px-2 py-1.5'
+                            ? 'rounded border border-[#d4d4d4]/70 dark:border-[#3e3e3e] bg-white/75 dark:bg-page-dark/65 px-2 py-1.5'
                             : ''}
                         data-testid="ask-user-history-question"
                     >
-                        <div className="flex items-start gap-1.5 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#e0e0e0]">
-                            {questions.length > 1 && <span className="shrink-0 text-[#848484]">{index + 1}.</span>}
+                        <div className="flex items-start gap-1.5 text-[13px] leading-5 text-ink dark:text-[#e0e0e0]">
+                            {questions.length > 1 && <span className="shrink-0 text-ink-faint">{index + 1}.</span>}
                             <AskUserMarkdown markdown={question.question} className="markdown-body ask-user-markdown min-w-0 flex-1" />
                         </div>
 
                         {question.options && question.options.length > 0 && (
-                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[#848484]" data-testid="ask-user-history-options">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-faint" data-testid="ask-user-history-options">
                                 <span className="text-[10px] font-medium uppercase tracking-wide">{tr('chat.options')}</span>
                                 {question.options.map(option => (
                                     <span

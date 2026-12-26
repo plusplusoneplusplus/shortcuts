@@ -117,9 +117,9 @@ export interface ProjectSidebarProps {
     titleBarNav?: ReactNode;
 }
 
-const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(pointer:coarse)]:py-2 text-left text-[13px] text-[#1e1e1e] no-underline dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]';
+const ROW = 'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 [@media(pointer:coarse)]:py-2 text-left text-[13px] text-ink no-underline dark:text-ink-dark hover:bg-hover dark:hover:bg-hover-dark';
 const ACTIVE = 'bg-[#e4e4e4] dark:bg-[#37373d] font-semibold';
-const HEADING = 'flex w-full items-center gap-1 px-2 pb-1 pt-3 text-[11.5px] font-medium text-[#616161] dark:text-[#a0a0a0]';
+const HEADING = 'flex w-full items-center gap-1 px-2 pb-1 pt-3 text-[11.5px] font-medium text-ink-soft dark:text-ink-dark-soft';
 
 function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 'scheduled' | 'inbox' | 'plugins' | 'messages' | 'group' | 'repo' | 'chat' }) {
     const paths: Record<typeof name, JSX.Element> = {
@@ -136,7 +136,7 @@ function Icon({ name }: { name: 'new' | 'search' | 'projects' | 'artifacts' | 's
         repo: <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3H6l1.5 1.5h5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z" />,
     };
     return (
-        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" className="flex-none text-[#616161] dark:text-[#a0a0a0]" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" className="flex-none text-ink-soft dark:text-ink-dark-soft" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round">
             {paths[name]}
         </svg>
     );
@@ -154,7 +154,7 @@ function PinButton({ pinned, label, onClick }: { pinned: boolean; label: string;
     return (
         <button type="button" onClick={onClick} aria-label={`${pinned ? tr('projects.unpin') : tr('projects.pin')} ${label}`} aria-pressed={pinned} title={pinned ? tr('projects.unpin') : tr('projects.pin')}
             data-testid="projects-pin-toggle"
-            className="pointer-events-none absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] opacity-0 hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(pointer:coarse)]:hidden dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]">
+            className="pointer-events-none absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-soft opacity-0 hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(pointer:coarse)]:hidden dark:text-ink-dark-soft dark:hover:bg-[#3a3a3a]">
             <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill={pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
                 <path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14" />
             </svg>
@@ -192,7 +192,7 @@ function RepoRow({ repo, active, expanded, taskId, onToggle, onOpen }: {
                 <button type="button" onClick={onToggle} aria-expanded={expanded}
                     aria-label={expanded ? tr('projects.hideNameChats', { name: repo.name }) : tr('projects.showNameChats', { name: repo.name })} title={expanded ? tr('projects.hideChats') : tr('projects.showChats')}
                     data-testid="projects-repo-expand"
-                    className={cn('absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[#616161] hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:h-9 [@media(hover:none)]:w-9 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9 dark:text-[#a0a0a0] dark:hover:bg-[#3a3a3a]',
+                    className={cn('absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-soft hover:bg-[#dcdcdc] focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 [@media(hover:none)]:h-9 [@media(hover:none)]:w-9 [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9 dark:text-ink-dark-soft dark:hover:bg-[#3a3a3a]',
                         expanded ? 'opacity-100' : '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none [@media(hover:hover)_and_(pointer:fine)]:opacity-0')}>
                     <Chevron open={expanded} />
                 </button>
@@ -221,7 +221,7 @@ function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null
             ))}
             {(chats.length > REPO_SIDEBAR_CHATS || truncated) && (
                 <a href={projectHash(repo.selectionId)} data-testid="projects-repo-show-more"
-                    className="flex w-full items-center rounded-md py-1 pl-[34px] pr-2 text-left text-[12px] text-[#616161] no-underline hover:bg-[#e8e8e8] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                    className="flex w-full items-center rounded-md py-1 pl-[34px] pr-2 text-left text-[12px] text-ink-soft no-underline hover:bg-hover dark:text-ink-dark-soft dark:hover:bg-hover-dark">
                     {tr('common.showMore')}
                 </a>
             )}
@@ -321,7 +321,7 @@ export function ProjectSidebar({
     /** The line that shows where a dragged row will land. */
     const dropLine = (project: ShellProject) => dropAt?.id === project.selectionId && dragging && dragging.id !== project.selectionId ? (
         <span aria-hidden="true" data-testid="projects-drop-line"
-            className={cn('pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]', dropAt.position === 'above' ? '-top-px' : '-bottom-px')} />
+            className={cn('pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-accent dark:bg-accent-dark', dropAt.position === 'above' ? '-top-px' : '-bottom-px')} />
     ) : null;
     const draggingClass = (project: ShellProject) => dragging?.id === project.selectionId && 'opacity-50';
     // Pinned projects, one list per server.
@@ -358,7 +358,7 @@ export function ProjectSidebar({
                     <span className="truncate">{project.name}</span>
                     {runningProjects?.has(project.selectionId) && (
                         <span className="ml-auto flex flex-none items-center gap-1 text-[11px] text-[#8a8a8a] [@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible" data-testid="projects-project-running">
-                            <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-[#5b4bdb] border-t-transparent" />
+                            <span aria-hidden="true" className="h-2.5 w-2.5 animate-spin rounded-full border-[1.5px] border-accent border-t-transparent" />
                             {tr('projects.running')}
                         </span>
                     )}
@@ -379,14 +379,14 @@ export function ProjectSidebar({
 
     return (
         <nav aria-label={tr('projects.coC')} data-testid="projects-sidebar"
-            className={cn('relative flex h-full flex-none flex-col border-r border-[#e0e0e0] bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]', className, isDragging && 'select-none')}
+            className={cn('relative flex h-full flex-none flex-col border-r border-line bg-[#f7f7f7] dark:border-[#2b2b2b] dark:bg-[#181818]', className, isDragging && 'select-none')}
             style={resizable ? { width } : undefined}>
             {macTitleBar ? (
                 // Like the Claude app: the controls sit right after the traffic lights, no title.
-                <div className="drag-region flex h-10 flex-none items-center pl-[84px] pr-2 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]"
+                <div className="drag-region flex h-10 flex-none items-center pl-[84px] pr-2 text-[15px] font-bold text-ink dark:text-[#e0e0e0]"
                     data-testid="projects-sidebar-titlebar">{titleBarNav ?? tr('projects.coC')}</div>
             ) : (
-                <div className="drag-region flex items-center px-4 pb-1 pt-3 text-[15px] font-bold text-[#1e1e1e] dark:text-[#e0e0e0]">
+                <div className="drag-region flex items-center px-4 pb-1 pt-3 text-[15px] font-bold text-ink dark:text-[#e0e0e0]">
                     <span className="min-w-0 flex-1 truncate">{tr('projects.coC')}</span>
                     {titleBarNav}
                 </div>
@@ -417,7 +417,7 @@ export function ProjectSidebar({
                 {messagesUnread !== null && (
                     <a href={MESSAGES_HASH} data-testid="projects-messages" className={cn(ROW, route.kind === 'messages' && ACTIVE)}>
                         <Icon name="messages" /><span className="flex-1">{tr('projects.messages')}</span>
-                        {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-[#5b4bdb] px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
+                        {messagesUnread > 0 && <span data-testid="projects-messages-unread" className="rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white">{messagesUnread}</span>}
                     </a>
                 )}
             </div>
@@ -454,15 +454,15 @@ export function ProjectSidebar({
                 <div className={HEADING}>
                     <span className="flex-1">{tr('projects.projects')}</span>
                     <button type="button" onClick={onNewProject} data-testid="projects-new-project" aria-label={tr('projects.newProject')}
-                        className="tap-target rounded px-1.5 text-[15px] leading-none text-[#616161] hover:bg-[#e0e0e0] dark:text-[#a0a0a0] dark:hover:bg-[#37373d]">
+                        className="tap-target rounded px-1.5 text-[15px] leading-none text-ink-soft hover:bg-line dark:text-ink-dark-soft dark:hover:bg-[#37373d]">
                         +
                     </button>
                 </div>
                 {projectCount === 0 && projectsState !== 'ready' && (
-                    <ProjectListProblem state={projectsState} retry={onRetryProjects} className="px-2 py-1 text-[12px] text-[#616161] dark:text-[#a0a0a0]" />
+                    <ProjectListProblem state={projectsState} retry={onRetryProjects} className="px-2 py-1 text-[12px] text-ink-soft dark:text-ink-dark-soft" />
                 )}
                 {projectCount === 0 && projectsState === 'ready' && (
-                    <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
+                    <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-accent hover:underline dark:text-accent-dark">
                         {tr('projects.createYourFirstProject')}
                     </button>
                 )}
@@ -485,7 +485,7 @@ export function ProjectSidebar({
                                     {...reorderProps(`section:${section.label}`, section.projects, project)}>
                                     {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
-                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.offline')}</span> : undefined)}
+                                        project.offline ? <span className="ml-auto text-[11px] text-ink-soft dark:text-ink-dark-soft">{tr('projects.offline')}</span> : undefined)}
                                 </div>
                             ))}
                         </div>
@@ -569,8 +569,8 @@ export function ProjectSidebar({
                     data-testid="projects-sidebar-resize-handle"
                     onMouseDown={handleMouseDown} onTouchStart={handleTouchStart}
                     onDoubleClick={resetWidth} onKeyDown={onHandleKeyDown}
-                    className={cn('absolute -right-[3px] bottom-0 top-10 z-10 w-[5px] cursor-col-resize transition-colors hover:bg-[#5b4bdb]/30 focus-visible:bg-[#5b4bdb]/50 focus-visible:outline-none [@media(pointer:coarse)]:hidden',
-                        isDragging && 'bg-[#5b4bdb]/50')} />
+                    className={cn('absolute -right-[3px] bottom-0 top-10 z-10 w-[5px] cursor-col-resize transition-colors hover:bg-accent/30 focus-visible:bg-accent/50 focus-visible:outline-none [@media(pointer:coarse)]:hidden',
+                        isDragging && 'bg-accent/50')} />
             )}
         </nav>
     );

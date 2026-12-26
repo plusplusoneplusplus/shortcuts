@@ -46,7 +46,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
         <div ref={ref} className="relative shrink-0" data-testid="chat-plugins">
             <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
                 aria-label={tr('chat.pluginsOnCountOfCountOn', { onCount, count: plugins.length })} title={tr('chat.pluginsOnCountOfCountOnFor', { onCount, count: plugins.length })}
-                className="ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50"
+                className="ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
                 data-testid="chat-plugins-btn">
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
                     <path d="M6 2.5h4v3h3v4h-3v4H6v-4H3v-4h3z" strokeLinejoin="round" />
@@ -55,8 +55,8 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
             </button>
             {open && (
                 <div role="menu" aria-label={tr('chat.pluginsForThisChat')} data-testid="chat-plugins-menu"
-                    className="absolute bottom-full mb-1 right-0 z-[10000] w-[260px] py-1 rounded-md shadow-lg bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]">
-                    <div className="px-2.5 py-1 text-[11px] text-[#616161] dark:text-[#a0a0a0]">{tr('chat.pluginsForThisChatFromThe')}</div>
+                    className="absolute bottom-full mb-1 right-0 z-[10000] w-[260px] py-1 rounded-md shadow-lg bg-white dark:bg-panel-dark border border-line dark:border-line-dark">
+                    <div className="px-2.5 py-1 text-[11px] text-ink-soft dark:text-ink-dark-soft">{tr('chat.pluginsForThisChatFromThe')}</div>
                     {plugins.map(p => {
                         const override = chatOverrides[p.id];
                         const value: Choice = override === undefined ? 'default' : override ? 'on' : 'off';
@@ -65,7 +65,7 @@ export function ChatPluginsButton({ workspaceId, processId, provider }: { worksp
                             <div key={p.id} className="flex items-center justify-between gap-2 px-2.5 py-1" data-testid={`chat-plugin-${p.id}`}>
                                 <span className={cn('min-w-0 truncate text-[12px]', !isOnForChat(state.enablement, p.id, context) && 'text-[#9a9a9a]')}>{p.name}</span>
                                 <select value={value} aria-label={tr('chat.nameInThisChat', { name: p.name })} data-testid={`chat-plugin-select-${p.id}`}
-                                    className="rounded border border-[#d4d4d4] bg-[#fafafa] px-1 text-[11px] dark:border-[#3c3c3c] dark:bg-[#1e1e1e]"
+                                    className="rounded border border-[#d4d4d4] bg-[#fafafa] px-1 text-[11px] dark:border-line-dark dark:bg-page-dark"
                                     onChange={async e => {
                                         const next = e.target.value as Choice;
                                         setError(null);

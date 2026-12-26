@@ -85,8 +85,8 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
     return (
         <section
             className={compact
-                ? 'worktree-list border-l-[3px] border-l-[#8250df] dark:border-l-[#a371f7] bg-white dark:bg-[#1e1e1e] overflow-hidden'
-                : 'worktree-list rounded-md border border-[#8250df]/30 dark:border-[#a371f7]/35 border-l-[3px] border-l-[#8250df] dark:border-l-[#a371f7] bg-white dark:bg-[#1e1e1e] overflow-hidden'}
+                ? 'worktree-list border-l-[3px] border-l-[#8250df] dark:border-l-[#a371f7] bg-white dark:bg-page-dark overflow-hidden'
+                : 'worktree-list rounded-md border border-[#8250df]/30 dark:border-[#a371f7]/35 border-l-[3px] border-l-[#8250df] dark:border-l-[#a371f7] bg-white dark:bg-page-dark overflow-hidden'}
             data-testid="worktree-list"
             aria-label={tr('git.coCGitWorktrees')}
         >
@@ -99,7 +99,7 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(prev => !prev); } }}
                 data-testid="worktree-list-header"
             >
-                <span className="text-[10px] text-[#848484] dark:text-[#9d9d9d] flex-shrink-0 w-3 text-center">{expanded ? '▼' : '▶'}</span>
+                <span className="text-[10px] text-ink-faint dark:text-ink-dark-muted flex-shrink-0 w-3 text-center">{expanded ? '▼' : '▶'}</span>
                 <span className="flex-1 min-w-0 flex items-center gap-1.5">
                     <span
                         className="inline-flex items-center gap-1 px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-[#8250df] dark:text-[#a371f7] bg-[#8250df]/10 dark:bg-[#a371f7]/15 border border-[#8250df]/30 dark:border-[#a371f7]/35 whitespace-nowrap flex-shrink-0"
@@ -108,7 +108,7 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
                         <span aria-hidden="true">🌳</span>{' '}{tr('git.worktrees')}
                     </span>
                     <span
-                        className="text-[10.5px] text-[#616161] dark:text-[#999] truncate min-w-0"
+                        className="text-[10.5px] text-ink-soft dark:text-ink-dark-faint truncate min-w-0"
                         data-testid="worktree-list-summary"
                     >
                         {tr('git.activeCountActiveCountTotal', { activeCount, count: records.length })}
@@ -117,9 +117,9 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
             </div>
 
             {expanded && (
-                <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-2.5 py-2 space-y-2" data-testid="worktree-list-content">
+                <div className="border-t border-line dark:border-line-dark px-2.5 py-2 space-y-2" data-testid="worktree-list-content">
                     {error && (
-                        <div className="text-[11px] text-[#cf222e] dark:text-[#f85149]" data-testid="worktree-list-error">
+                        <div className="text-[11px] text-gh-danger dark:text-[#f85149]" data-testid="worktree-list-error">
                             {error}
                         </div>
                     )}
@@ -135,7 +135,7 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
                                     cleanupError={errors[record.id]}
                                 />
                                 {linked && (
-                                    <div className="pl-1 text-[10.5px] text-[#848484]" data-testid={`worktree-list-linked-${i}`}>
+                                    <div className="pl-1 text-[10.5px] text-ink-faint" data-testid={`worktree-list-linked-${i}`}>
                                         {linked}
                                     </div>
                                 )}

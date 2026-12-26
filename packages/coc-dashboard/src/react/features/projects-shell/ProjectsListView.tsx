@@ -40,10 +40,10 @@ function ProjectCardStatus({ status, ready }: { status: ProjectStatus | undefine
     const parts = ready ? allParts : allParts.filter(part => part.key !== 'activity');
     if (allParts.length === 0) {return null;}
     return (
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-status">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-[12px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-list-card-status">
             {parts.map(part => (
                 <span key={part.key} className="flex items-center gap-1.5 whitespace-nowrap" data-testid={`projects-list-card-${part.key}`}>
-                    {part.key === 'working' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
+                    {part.key === 'working' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />}
                     {part.key === 'needs-you' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#c27c0e]" />}
                     <span className={part.key === 'needs-you' ? 'font-semibold text-[#9a5b00] dark:text-[#e0a040]' : undefined}>{part.text}</span>
                 </span>
@@ -86,17 +86,17 @@ export function ProjectsListView({ projectSections, statuses, statusesReady = tr
                         </button>
                     </div>
                 </header>
-                <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
+                <p className="m-0 text-[13px] text-ink-soft dark:text-ink-dark-soft">
                     {tr('projects.aProjectGroupsTheReposAnd')}
                 </p>
                 {total > 0 && (
                     <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchProjects')} aria-label={tr('projects.searchProjects')}
-                        className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                        className="rounded-lg border border-line px-3 py-2 text-[13px] outline-none focus:border-accent dark:border-line-dark dark:bg-panel-dark" />
                 )}
-                {total === 0 && loading && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-loading">{tr('common.loading')}</div>}
+                {total === 0 && loading && <div className="text-[13px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-list-loading">{tr('common.loading')}</div>}
                 {total === 0 && !loading && loadError && <ProjectListProblem state="error" retry={onRetry ? () => { void onRetry(); } : undefined} className="text-[13px] text-[#b3261e]" />}
                 {(total === 0 && !loading && !loadError && !hasErrors) || (total > 0 && sections.length === 0) ? (
-                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]" data-testid="projects-list-empty">
+                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-ink-soft dark:text-ink-dark-soft dark:border-line-dark" data-testid="projects-list-empty">
                         {total > 0 ? tr('projects.noProjectsMatch') : tr('projects.noProjectsYetCreateOneThen')}
                     </div>
                 ) : null}
@@ -104,7 +104,7 @@ export function ProjectsListView({ projectSections, statuses, statusesReady = tr
                     <RemoteSectionBoundary key={section.label} section={section} onRetry={onRetry}>{state => (
                     <section className="flex flex-col gap-2">
                         {(projectSections.length > 1 || (section.error && !section.error.unreachable) || state.offline) && (
-                            <h2 className="m-0 flex items-center gap-1.5 text-[12px] font-medium text-[#616161] dark:text-[#a0a0a0]">
+                            <h2 className="m-0 flex items-center gap-1.5 text-[12px] font-medium text-ink-soft dark:text-ink-dark-soft">
                                 {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
                                     fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} settleMs={OFFLINE_SETTLE_MS} retrying={state.retrying} />}
                                 {section.remote ? tr('projects.labelRemote', { label: section.label }) : section.label}
@@ -116,9 +116,9 @@ export function ProjectsListView({ projectSections, statuses, statusesReady = tr
                         <div className={cn('grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]', state.offline && 'opacity-60')}>
                             {section.projects.map(project => (
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"
-                                    className="flex min-h-[96px] flex-col gap-1 rounded-xl border border-[#e0e0e0] p-4 text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:shadow-sm dark:border-[#3c3c3c] dark:text-[#e0e0e0]">
+                                    className="flex min-h-[96px] flex-col gap-1 rounded-xl border border-line p-4 text-ink no-underline hover:border-[#a0a0a0] hover:shadow-sm dark:border-line-dark dark:text-[#e0e0e0]">
                                     <span className="flex items-center gap-2"><ProjectIcon icon={project.icon} color={project.color} /><span className="truncate text-[14px] font-semibold">{project.name}</span></span>
-                                    <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-location">
+                                    <span className="truncate text-[12px] text-ink-soft dark:text-ink-dark-soft" data-testid="projects-list-card-location">
                                         {[projectLocationLabel(project), repoCountLabel(statuses?.get(project.selectionId)?.repoCount)].filter(Boolean).join(' · ')}
                                     </span>
                                     <ProjectCardStatus status={statuses?.get(project.selectionId)} ready={statusesReady} />

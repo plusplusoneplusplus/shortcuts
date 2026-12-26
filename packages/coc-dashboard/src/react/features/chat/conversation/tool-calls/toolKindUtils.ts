@@ -73,7 +73,7 @@ export function getToolKindInfo(toolName: string): ToolKindInfo {
 
 /** Tailwind class string for the kind pill, keyed off ToolKindClass. */
 export const KIND_PILL_CLASSES: Record<ToolKindClass, string> = {
-    read:  'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#5b4bdb]/20 dark:text-[#79c0ff]',
+    read:  'bg-accent-tint text-accent dark:bg-accent/20 dark:text-[#79c0ff]',
     grep:  'bg-[#dafbe1] text-[#15703a] dark:bg-[#15703a]/30 dark:text-[#85e89d]',
     glob:  'bg-[#dafbe1] text-[#15703a] dark:bg-[#15703a]/30 dark:text-[#85e89d]',
     edit:  'bg-[#fff1d6] text-[#9a6700] dark:bg-[#9a6700]/25 dark:text-[#d4a72c]',
@@ -82,7 +82,7 @@ export const KIND_PILL_CLASSES: Record<ToolKindClass, string> = {
     sql:   'bg-[#f0e7ff] text-[#6f42c1] dark:bg-[#6f42c1]/25 dark:text-[#b392f0]',
     agent: 'bg-[#f0e7ff] text-[#6f42c1] dark:bg-[#6f42c1]/25 dark:text-[#b392f0]',
     task:  'bg-[#dafbe1] text-[#15703a] dark:bg-[#15703a]/30 dark:text-[#85e89d]',
-    other: 'bg-[#f5f5f4] text-[#6b7280] dark:bg-[#3c3c3c] dark:text-[#9aa0a6]',
+    other: 'bg-[#f5f5f4] text-[#6b7280] dark:bg-line-dark dark:text-[#9aa0a6]',
 };
 
 /** Counts visible (non-empty) lines in a string of result text. */

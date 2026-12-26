@@ -108,7 +108,7 @@ describe('ConversationTurnBubble — script output (run-script)', () => {
         );
         const exitLabel = getByTestId('script-exit-label');
         expect(exitLabel.textContent).toBe('exit 127');
-        expect(exitLabel.className).toContain('text-[#cf222e]');
+        expect(exitLabel.className).toContain('text-gh-danger');
     });
 
     it('shows "timed out" with failure palette for timeouts', () => {
@@ -120,7 +120,7 @@ describe('ConversationTurnBubble — script output (run-script)', () => {
         );
         const exitLabel = getByTestId('script-exit-label');
         expect(exitLabel.textContent).toBe('timed out');
-        expect(exitLabel.className).toContain('text-[#cf222e]');
+        expect(exitLabel.className).toContain('text-gh-danger');
     });
 
     it('falls back to standard markdown rendering when content is not the formatScriptResponse shape', () => {

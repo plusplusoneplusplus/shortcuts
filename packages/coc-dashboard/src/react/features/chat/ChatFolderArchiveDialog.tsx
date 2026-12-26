@@ -49,7 +49,7 @@ export function ChatFolderArchiveDialog({
             }
         >
             <p
-                className="text-[13px] leading-relaxed text-[#1e1e1e] dark:text-[#cccccc]"
+                className="text-[13px] leading-relaxed text-ink dark:text-ink-dark"
                 data-testid="chat-folder-archive-copy"
             >
                 {tr('chat.archiveCountInFolderNameWillMoveTo', { archiveCount: formatChatCount(archiveCount), folderName })}

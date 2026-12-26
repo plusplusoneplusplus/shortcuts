@@ -2,12 +2,14 @@
 //! (`messaging_admission`), with a made-up Node that keeps the queue. And the
 //! bridges use it.
 
-mod common;
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::queue::Queue;
+use crate::common::remote::remotes;
+use crate::common::{node_answering, Answers, Front, NodeAnswer, Seen};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{
@@ -25,10 +27,6 @@ use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::whatsapp_answers::requests::{ChatRequest, NotAdded};
-use common::phone::{connection, inbound, Phone};
-use common::queue::Queue;
-use common::remote::remotes;
-use common::{node_answering, Answers, Front, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
 const NOW: &str = "2100-01-01T00:00:00.000Z";
@@ -433,8 +431,8 @@ async fn the_bridges_queue_what_somebody_asks_for() {
 /// What becomes of a request in each state of its chat and of the queue.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_scenario_is_admitted_or_refused() {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/messaging-admission.json");
+    let file =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/messaging-admission.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let scenarios = fixture["scenarios"].as_array().unwrap();
     assert!(scenarios.len() >= 10);

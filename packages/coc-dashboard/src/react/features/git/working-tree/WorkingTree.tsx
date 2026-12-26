@@ -153,9 +153,9 @@ function FileLineCounts({ change }: { change: WorkingTreeChange }) {
     return (
         <span role="img" aria-label={label} title={label} className="inline-flex gap-1 whitespace-nowrap text-[10px] tabular-nums flex-shrink-0">
             {available && !isBinary ? <>
-                <span aria-hidden="true" className="text-[#16825d] dark:text-[#3fb950]">+{additions}</span>
-                <span aria-hidden="true" className="text-[#d32f2f] dark:text-[#f48771]">−{deletions}</span>
-            </> : <span aria-hidden="true" className="text-[#848484]">{isBinary ? tr('git.binary2') : '—'}</span>}
+                <span aria-hidden="true" className="text-success dark:text-success-dark">+{additions}</span>
+                <span aria-hidden="true" className="text-danger dark:text-danger-dark">−{deletions}</span>
+            </> : <span aria-hidden="true" className="text-ink-faint">{isBinary ? tr('git.binary2') : '—'}</span>}
         </span>
     );
 }
@@ -184,7 +184,7 @@ function FileActions({
     return (
         <span className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex-shrink-0">
             <button
-                className="tap-target w-5 h-5 flex items-center justify-center rounded text-[10px] text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#3c3c3c] transition-colors"
+                className="tap-target w-5 h-5 flex items-center justify-center rounded text-[10px] text-ink-faint hover:bg-hover dark:hover:bg-line-dark transition-colors"
                 title={copied ? tr('common.copiedExclaim') : tr('git.copyPath')}
                 onClick={handleCopyPath}
                 data-testid={`copy-path-btn-${change.filePath}`}
@@ -199,7 +199,7 @@ function FileActions({
                         title={tr('git.stage')}
                         onClick={() => onAction('stage')}
                         disabled={busy}
-                        colorClass="text-[#16825d] hover:bg-[#d4edda] dark:hover:bg-[#1a3a22]"
+                        colorClass="text-success hover:bg-[#d4edda] dark:hover:bg-[#1a3a22]"
                         testId={`stage-btn-${change.filePath}`}
                     />
                     <ActionButton
@@ -207,7 +207,7 @@ function FileActions({
                         title={tr('git.discardChanges')}
                         onClick={() => onAction('discard')}
                         disabled={busy}
-                        colorClass="text-[#d32f2f] hover:bg-[#fdecea] dark:hover:bg-[#3c2020]"
+                        colorClass="text-danger hover:bg-[#fdecea] dark:hover:bg-[#3c2020]"
                         testId={`discard-btn-${change.filePath}`}
                     />
                 </>
@@ -229,7 +229,7 @@ function FileActions({
                         title={tr('git.stageAdd')}
                         onClick={() => onAction('stage')}
                         disabled={busy}
-                        colorClass="text-[#16825d] hover:bg-[#d4edda] dark:hover:bg-[#1a3a22]"
+                        colorClass="text-success hover:bg-[#d4edda] dark:hover:bg-[#1a3a22]"
                         testId={`stage-btn-${change.filePath}`}
                     />
                     <ActionButton
@@ -237,7 +237,7 @@ function FileActions({
                         title={tr('git.deleteFile')}
                         onClick={() => onAction('delete')}
                         disabled={busy}
-                        colorClass="text-[#d32f2f] hover:bg-[#fdecea] dark:hover:bg-[#3c2020]"
+                        colorClass="text-danger hover:bg-[#fdecea] dark:hover:bg-[#3c2020]"
                         testId={`delete-btn-${change.filePath}`}
                     />
                 </>
@@ -274,19 +274,19 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
             <div
                 role="button"
                 tabIndex={0}
-                className="w-full flex items-center gap-1.5 pl-7 pr-4 py-1.5 bg-transparent border-b border-[#e0e0e0] dark:border-[#3c3c3c] text-left cursor-pointer hover:bg-[#ececec] dark:hover:bg-[#2a2d2e] transition-colors"
+                className="w-full flex items-center gap-1.5 pl-7 pr-4 py-1.5 bg-transparent border-b border-line dark:border-line-dark text-left cursor-pointer hover:bg-[#ececec] dark:hover:bg-hover-dark transition-colors"
                 onClick={() => setExpanded(prev => !prev)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(prev => !prev); } }}
                 data-testid={`${testId}-header`}
             >
-                <span className="text-[10px] text-[#848484] flex-shrink-0">{expanded ? '▼' : '▶'}</span>
-                <span className="text-xs font-medium tracking-wide text-[#616161] dark:text-[#999] flex-1">
+                <span className="text-[10px] text-ink-faint flex-shrink-0">{expanded ? '▼' : '▶'}</span>
+                <span className="text-xs font-medium tracking-wide text-ink-soft dark:text-ink-dark-faint flex-1">
                     {title}
                 </span>
-                <span className="text-xs text-[#848484] flex-shrink-0 mr-1">{count}</span>
+                <span className="text-xs text-ink-faint flex-shrink-0 mr-1">{count}</span>
                 {onStageAll && count > 0 && (
                     <button
-                        className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white dark:border-[#8577f5] dark:text-[#8577f5] dark:hover:bg-[#8577f5] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
+                        className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-accent text-accent hover:bg-accent hover:text-white dark:border-accent-dark dark:text-accent-dark dark:hover:bg-accent-dark dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
                         onClick={(e) => { e.stopPropagation(); onStageAll(); }}
                         disabled={stagingAll}
                         title={tr('git.stageAll')}
@@ -308,12 +308,12 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
                 )}
             </div>
             {expanded && count === 0 && (
-                <div className="pl-10 pr-4 py-1.5 text-xs text-[#848484] italic border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="pl-10 pr-4 py-1.5 text-xs text-ink-faint italic border-b border-line dark:border-line-dark">
                     {tr('git.noChanges2')}
                 </div>
             )}
             {expanded && count > 0 && (
-                <div className="pl-5 pr-2 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="pl-5 pr-2 py-1 border-b border-line dark:border-line-dark">
                     {children}
                 </div>
             )}
@@ -331,14 +331,14 @@ export function CompactWorkingTreeSummary({ staged, modified, untracked }: { sta
     if (staged + modified + untracked === 0) {
         return (
             <span data-testid="working-tree-clean">
-                <Tr k="git.clean2" tags={{ span: <span className="text-[#16825d] dark:text-[#3fb950]" aria-hidden="true" /> }} /></span>
+                <Tr k="git.clean2" tags={{ span: <span className="text-success dark:text-success-dark" aria-hidden="true" /> }} /></span>
         );
     }
     return (
         <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-            {staged > 0 && <span className="text-[#16825d] dark:text-[#3fb950]" data-testid="working-tree-count-staged">+{staged}</span>}
+            {staged > 0 && <span className="text-success dark:text-success-dark" data-testid="working-tree-count-staged">+{staged}</span>}
             {modified > 0 && <span className="text-[#b45309] dark:text-[#e2c08d]" data-testid="working-tree-count-modified">~{modified}</span>}
-            {untracked > 0 && <span className="text-[#616161] dark:text-[#999]" data-testid="working-tree-count-untracked">?{untracked}</span>}
+            {untracked > 0 && <span className="text-ink-soft dark:text-ink-dark-faint" data-testid="working-tree-count-untracked">?{untracked}</span>}
         </span>
     );
 }
@@ -609,7 +609,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
 
     if (loading) {
         return (
-            <div className="flex items-center gap-2 px-4 py-2 text-xs text-[#848484]" data-testid="working-tree-loading">
+            <div className="flex items-center gap-2 px-4 py-2 text-xs text-ink-faint" data-testid="working-tree-loading">
                 <Spinner size="sm" />{' '}{tr('git.loadingChanges')}
             </div>
         );
@@ -617,7 +617,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
 
     if (error) {
         return (
-            <div className="px-4 py-2 text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid="working-tree-error">
+            <div className="px-4 py-2 text-xs text-danger dark:text-danger-dark" data-testid="working-tree-error">
                 {error}
             </div>
         );
@@ -630,13 +630,13 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     return (
         <section
             className={compact
-                ? 'working-tree border-l-[3px] border-l-[#16825d] dark:border-l-[#3fb950] bg-white dark:bg-[#1e1e1e] overflow-hidden'
-                : 'working-tree rounded-md border border-[#16825d]/30 dark:border-[#3fb950]/35 border-l-[3px] border-l-[#16825d] dark:border-l-[#3fb950] bg-white dark:bg-[#1e1e1e] overflow-hidden'}
+                ? 'working-tree border-l-[3px] border-l-success dark:border-l-success-dark bg-white dark:bg-page-dark overflow-hidden'
+                : 'working-tree rounded-md border border-success/30 dark:border-success-dark/35 border-l-[3px] border-l-success dark:border-l-success-dark bg-white dark:bg-page-dark overflow-hidden'}
             data-testid="working-tree"
             aria-label={tr('git.workingChanges')}
         >
             {actionError && (
-                <div className="px-4 py-1.5 text-xs text-[#d32f2f] dark:text-[#f48771] bg-[#fdecea] dark:bg-[#3c2020] border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="working-tree-action-error">
+                <div className="px-4 py-1.5 text-xs text-danger dark:text-danger-dark bg-[#fdecea] dark:bg-[#3c2020] border-b border-line dark:border-line-dark" data-testid="working-tree-action-error">
                     {actionError}
                 </div>
             )}
@@ -646,21 +646,21 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                     role="button"
                     tabIndex={0}
                     aria-expanded={workingChangesExpanded}
-                    className={`w-full flex items-center text-left cursor-pointer transition-colors bg-[#16825d]/[0.05] dark:bg-[#3fb950]/[0.08] hover:bg-[#16825d]/[0.09] dark:hover:bg-[#3fb950]/[0.14] ${compact ? 'gap-1.5 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'}`}
+                    className={`w-full flex items-center text-left cursor-pointer transition-colors bg-success/[0.05] dark:bg-success-dark/[0.08] hover:bg-success/[0.09] dark:hover:bg-success-dark/[0.14] ${compact ? 'gap-1.5 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'}`}
                     onClick={() => setWorkingChangesExpanded(prev => !prev)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setWorkingChangesExpanded(prev => !prev); } }}
                     data-testid="working-changes-header"
                 >
-                    <span className="text-[10px] text-[#848484] dark:text-[#9d9d9d] flex-shrink-0 w-3 text-center">{workingChangesExpanded ? '▼' : '▶'}</span>
+                    <span className="text-[10px] text-ink-faint dark:text-ink-dark-muted flex-shrink-0 w-3 text-center">{workingChangesExpanded ? '▼' : '▶'}</span>
                     <span className="flex-1 min-w-0 flex items-center gap-1.5">
                         <span
-                            className="inline-flex items-center px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-[#16825d] dark:text-[#3fb950] bg-[#dafbe1] dark:bg-[#3fb950]/15 border border-[#16825d]/30 dark:border-[#3fb950]/35 whitespace-nowrap flex-shrink-0"
+                            className="inline-flex items-center px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-success dark:text-success-dark bg-[#dafbe1] dark:bg-success-dark/15 border border-success/30 dark:border-success-dark/35 whitespace-nowrap flex-shrink-0"
                             data-testid="working-tree-badge"
                         >
                             {compact ? tr('git.local') : tr('git.localTree')}
                         </span>
                         <span
-                            className="text-[10.5px] text-[#616161] dark:text-[#999] truncate min-w-0"
+                            className="text-[10.5px] text-ink-soft dark:text-ink-dark-faint truncate min-w-0"
                             data-testid="working-tree-summary"
                             title={tr('git.countStagedCount2ModifiedCount3Untracked', { count: staged.length, count2: unstaged.length, count3: untracked.length })}
                         >
@@ -672,7 +672,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                     {/* The compact summary already carries every count, so the total is dropped there. */}
                     {!compact && (
                         <span
-                            className="ml-auto inline-flex items-center justify-center rounded-full bg-white dark:bg-[#1e1e1e] border border-[#16825d]/35 dark:border-[#3fb950]/40 text-[#16825d] dark:text-[#3fb950] font-mono font-semibold text-[10px] tabular-nums whitespace-nowrap flex-shrink-0 min-w-[44px] px-1.5 py-0.5"
+                            className="ml-auto inline-flex items-center justify-center rounded-full bg-white dark:bg-page-dark border border-success/35 dark:border-success-dark/40 text-success dark:text-success-dark font-mono font-semibold text-[10px] tabular-nums whitespace-nowrap flex-shrink-0 min-w-[44px] px-1.5 py-0.5"
                             data-testid="working-tree-file-count"
                             title={tr('git.totalCountFiles', { totalCount })}
                         >
@@ -683,7 +683,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         onClick={(e) => { e.stopPropagation(); openCommitDialog(); }}
                         disabled={totalCount === 0 || stagingAll || discardingAll}
                         title={staged.length > 0 ? tr('git.commitTheStagedFilesWithAn') : tr('git.stageAndCommitAllChangesWith')}
-                        className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-[#16825d]/35 dark:border-[#3fb950]/40 text-[#16825d] dark:text-[#3fb950] hover:bg-[#16825d] hover:text-white dark:hover:bg-[#3fb950] dark:hover:text-[#1e1e1e] transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-success/35 dark:border-success-dark/40 text-success dark:text-success-dark hover:bg-success hover:text-white dark:hover:bg-success-dark dark:hover:text-[#1e1e1e] transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         data-testid="working-tree-commit-btn"
                     >
                         {compact ? tr('git.commit3') : tr('git.commit4')}
@@ -692,7 +692,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllChangesClick(); }}
                             title={tr('git.showAllWorkingChangesInOne')}
-                            className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-accent/35 dark:hover:border-accent-dark/35 text-ink-soft dark:text-ink-dark-muted hover:text-accent dark:hover:text-accent-dark transition-colors flex-shrink-0"
                             data-testid="working-tree-all-changes-btn"
                         >
                             {compact ? '≡' : tr('git.allDiffs')}
@@ -702,7 +702,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllCommentsClick(); }}
                             title={tr('git.showAllWorkingTreeComments')}
-                            className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-accent/35 dark:hover:border-accent-dark/35 text-ink-soft dark:text-ink-dark-muted hover:text-accent dark:hover:text-accent-dark transition-colors flex-shrink-0"
                             data-testid="working-tree-all-comments-btn"
                         >
                             💬 {compact ? (allWorkingComments.length || '') : tr('git.commentsCount', { count: allWorkingComments.length > 0 ? allWorkingComments.length : '' })}
@@ -710,14 +710,14 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                     )}
                 </div>
                 {workingChangesExpanded && (
-                    <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="working-changes-content">
+                    <div className="border-t border-line dark:border-line-dark" data-testid="working-changes-content">
                         {totalCount > 0 && (
                             <div
-                                className="flex items-center justify-end gap-1.5 pl-7 pr-4 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                                className="flex items-center justify-end gap-1.5 pl-7 pr-4 py-1.5 border-b border-line dark:border-line-dark"
                                 data-testid="working-tree-bulk-actions"
                             >
                                 <button
-                                    className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-[#d32f2f] text-[#d32f2f] hover:bg-[#d32f2f] hover:text-white dark:border-[#f48771] dark:text-[#f48771] dark:hover:bg-[#f48771] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 flex-shrink-0"
+                                    className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-danger text-danger hover:bg-danger hover:text-white dark:border-danger-dark dark:text-danger-dark dark:hover:bg-danger-dark dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 flex-shrink-0"
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         setPendingLoss({ question: tr('git.discardAllQuestion'), confirmLabel: tr('git.discard'), run: () => { void handleDiscardAll(); } });
@@ -762,7 +762,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                             {renderSectionFiles(untracked)}
                             {untrackedTruncated && (
                                 <div
-                                    className="pl-5 pr-2 py-1.5 text-[11px] text-[#848484] dark:text-[#9d9d9d] italic"
+                                    className="pl-5 pr-2 py-1.5 text-[11px] text-ink-faint dark:text-ink-dark-muted italic"
                                     data-testid="working-tree-untracked-truncated"
                                 >
                                     {tr('git.untrackedTotalMoreUntrackedFilesNotShown', { untrackedTotal: untrackedTotal - untracked.length })}

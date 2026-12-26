@@ -35,7 +35,7 @@ export function useFileIdentityOpen(context: string) {
     }, [context]);
     return {
         open,
-        error: failure && <div role="alert" className="p-2 text-sm text-[#d32f2f]">
+        error: failure && <div role="alert" className="p-2 text-sm text-danger">
             {failure.message} <button type="button" onClick={failure.retry}>{tr('common.retry')}</button>
         </div>,
     };

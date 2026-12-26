@@ -366,7 +366,7 @@ function AppInner() {
                 {/* Neutral app background so the strip to the right of the left-column-width GlobalStatusDock (which
                     only spans the sidebar) paints the app background rather than the bare (black) window, matching the
                     detail-pane fill on the chat view. */}
-                <div className="flex flex-col h-full bg-white dark:bg-[#1e1e1e]">
+                <div className="flex flex-col h-full bg-white dark:bg-page-dark">
                     <div className={projectsShell ? 'contents' : 'max-h-[50%] shrink-0 overflow-y-auto md:contents'}>
                         <ServerUpdateBanner
                             visible={serverUpdate.visible}

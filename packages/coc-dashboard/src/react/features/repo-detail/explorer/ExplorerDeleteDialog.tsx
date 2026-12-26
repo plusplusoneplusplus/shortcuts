@@ -31,7 +31,7 @@ export function ExplorerDeleteDialog({
                         data-dialog-initial-focus
                         disabled={pending}
                         onClick={onCancel}
-                        className="rounded border border-[#c8c8c8] px-3 py-2 text-sm disabled:opacity-50 dark:border-[#555]"
+                        className="rounded border border-[#c8c8c8] px-3 py-2 text-sm disabled:opacity-50 dark:border-line-dark-strong"
                     >{tr('common.cancel')}</button>
                     <Button variant="danger" onClick={onConfirm} disabled={blocked || pending} loading={pending}>
                         {pending ? tr('repoDetail.deleting') : tr('repoDetail.deletePermanently')}
@@ -40,11 +40,11 @@ export function ExplorerDeleteDialog({
             }
         >
             <div className="flex flex-col gap-3">
-                <p className="text-xs text-[#848484] break-all">{tr('repoDetail.workspaceWorkspaceId', { workspaceId })}</p>
+                <p className="text-xs text-ink-faint break-all">{tr('repoDetail.workspaceWorkspaceId', { workspaceId })}</p>
                 <p className="font-mono text-sm break-all" data-testid="explorer-delete-path">{entry.path}</p>
                 <p>{tr('repoDetail.thisDeletionIsPermanentAndCannot')}</p>
                 {entry.type === 'dir' && <p>{tr('repoDetail.deletingThisFolderRemovesAllIts')}</p>}
-                <p className="text-xs text-[#848484]">
+                <p className="text-xs text-ink-faint">
                     {tr('repoDetail.unsavedEditProtectionAppliesToThis')}
                 </p>
                 {blocked && (
@@ -56,7 +56,7 @@ export function ExplorerDeleteDialog({
                     </div>
                 )}
                 {pending && <p role="status">{tr('repoDetail.deletingTheSelectedEntry')}</p>}
-                {error && <p role="alert" className="text-[#d32f2f] dark:text-[#f48771] break-words">{error}</p>}
+                {error && <p role="alert" className="text-danger dark:text-danger-dark break-words">{error}</p>}
             </div>
         </Dialog>
     );

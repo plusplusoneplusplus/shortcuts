@@ -58,7 +58,7 @@ describe('ContextMenu mobile rendering', () => {
         ]} />);
         expect(screen.getByRole('separator')).toBeInTheDocument();
         const remove = screen.getByRole('menuitem', { name: 'Delete' });
-        expect(remove.className).toContain('text-[#d32f2f]');
+        expect(remove.className).toContain('text-danger');
         expect(remove.className).toContain('min-h-[44px]');
     });
 

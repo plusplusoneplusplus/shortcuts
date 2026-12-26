@@ -18,7 +18,7 @@ export function RemoteShellHeader({ repo, repos, hideIdentity }: RemoteShellHead
             {!hideIdentity && <WorkspaceIdentityChip repo={repo} repos={repos} />}
             {repo && (
                 <>
-                    <span className="w-px h-[18px] bg-[#d8dee4] dark:bg-[#3c3c3c] flex-shrink-0" aria-hidden />
+                    <span className="w-px h-[18px] bg-[#d8dee4] dark:bg-line-dark flex-shrink-0" aria-hidden />
                     <WorkspaceTabsCluster repo={repo} repos={repos} />
                 </>
             )}

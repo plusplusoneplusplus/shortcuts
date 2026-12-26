@@ -113,7 +113,7 @@ export function RepoGroupSettingsTab({ workspaceId, selectionId = workspaceId, b
                     {activeSection === 'members' && (
                         members
                             ? <RepoGroupMemberList key={selectionId} workspaceId={workspaceId} selectionId={selectionId} baseUrl={baseUrl} members={members} />
-                            : <div className="text-xs text-[#848484] px-3 py-2" data-testid="repo-group-settings-loading">{tr('common.loading')}</div>
+                            : <div className="text-xs text-ink-faint px-3 py-2" data-testid="repo-group-settings-loading">{tr('common.loading')}</div>
                     )}
                     {activeSection === 'mcp' && (
                         <McpServersPanel

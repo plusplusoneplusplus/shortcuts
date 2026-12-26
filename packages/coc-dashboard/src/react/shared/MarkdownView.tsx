@@ -337,7 +337,7 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
         <>
             <div
                 ref={containerRef}
-                className="markdown-body md-document text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                className="markdown-body md-document text-sm text-ink dark:text-ink-dark"
                 dangerouslySetInnerHTML={{ __html: html }}
             />
             {headingPortals.map(p =>

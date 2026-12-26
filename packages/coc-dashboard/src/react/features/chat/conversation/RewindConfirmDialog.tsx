@@ -39,7 +39,7 @@ export function RewindConfirmDialog({ open, pending = false, onConfirm, onCancel
         >
             <div className="space-y-2">
                 <p><Tr k="chat.thisPermanentlyDiscardsThisMessageAnd" tags={{ b: <strong /> }} /></p>
-                <p className="text-[#848484]">
+                <p className="text-ink-faint">
                     {tr('chat.chatHistoryOnlyYourWorkspaceFiles')}
                 </p>
             </div>

@@ -27,7 +27,7 @@ function toDataUrl(text: string): string {
 }
 
 const button = 'rounded-lg border border-black/10 dark:border-white/15 px-2 py-1 hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline focus-visible:outline-2 disabled:opacity-50 disabled:cursor-default';
-const field = 'w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1 dark:border-[#555]';
+const field = 'w-full rounded border border-[#c8c8c8] bg-transparent px-2 py-1 dark:border-line-dark-strong';
 
 /**
  * Review a stopped demo before anything leaves this window: remove steps, add notes and made-up example values,
@@ -173,7 +173,7 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
                                     <input type="text" className={`${field} italic`} aria-label={tr('shared.exampleValueForStepIndex', { index: index + 1 })} maxLength={BROWSER_DEMO_EXAMPLE_MAX}
                                         autoComplete="off" spellCheck={false} placeholder={tr('shared.safeExampleNotYourRealValue')} value={example}
                                         onChange={event => { const next = event.target.value; update(value => ({ ...value, examples: { ...value.examples, [step.id]: next } })); }} />
-                                    {example && looksLikeSecret(example) && <span role="alert" className="text-xs text-[#a1260d] dark:text-[#f48771]">
+                                    {example && looksLikeSecret(example) && <span role="alert" className="text-xs text-[#a1260d] dark:text-danger-dark">
                                         {tr('shared.thisLooksLikeARealSecret')}
                                     </span>}
                                 </>}
@@ -199,14 +199,14 @@ export function BrowserDemoReview({ demoId, client, onClose }: BrowserDemoReview
                     </span>
                     {preview ? <>
                         <button type="button" className={button} disabled={pending} onClick={() => setPreview(false)}>{tr('common.back')}</button>
-                        <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
+                        <button type="button" className={`${button} bg-accent text-white hover:bg-accent-strong`} disabled={!canSend}
                             onClick={() => { void send(); }}>{pending ? tr('shared.sending') : error ? tr('shared.retrySend') : tr('shared.sendDemo')}</button>
                     </> : <>
                         <button type="button" className={button} disabled={pending} onClick={() => setConfirmDiscard(true)}>{tr('shared.discard')}</button>
                         <button type="button" className={button} disabled={pending || !inView}
                             title={!inView ? tr('shared.openTheRecordingChatToContinue') : undefined}
                             onClick={() => { void resume(); }}>{tr('shared.resumeRecording')}</button>
-                        <button type="button" className={`${button} bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`} disabled={!canSend}
+                        <button type="button" className={`${button} bg-accent text-white hover:bg-accent-strong`} disabled={!canSend}
                             onClick={() => setPreview(true)}>{tr('shared.sendToChat')}</button>
                     </>}
                 </>}

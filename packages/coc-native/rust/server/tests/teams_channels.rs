@@ -1,18 +1,16 @@
 //! The Teams channel methods against a made-up Microsoft Graph: nothing here
 //! reaches Teams or a credential store.
 
-mod common;
-
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::common::Front;
 use async_trait::async_trait;
 use coc_server::teams_chats::channels::GraphTokens;
 use coc_server::teams_chats::client::{Network, TokenSource};
 use coc_server::teams_chats::{Pace, TeamsChats};
 use coc_server::teams_sign_in::TeamsSignIn;
-use common::Front;
 use serde_json::{json, Value};
 use teams::http::{HttpRequest, HttpResponse, HttpTransport};
 use teams::mock::MockTeamsServer;

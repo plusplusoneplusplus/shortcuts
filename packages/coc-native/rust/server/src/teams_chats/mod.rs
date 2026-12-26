@@ -737,7 +737,6 @@ impl TeamsChats {
         // An error means that no stream follows now.
         let _ = self.0.live.send(event);
     }
-
 }
 
 /// One stream's live events. The live watch may stop with the last of these.

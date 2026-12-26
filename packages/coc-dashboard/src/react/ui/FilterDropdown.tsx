@@ -64,8 +64,8 @@ export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui
                 className={cn(
                     'text-xs rounded px-2 py-0.5 border transition-colors flex items-center gap-1',
                     activeCount > 0
-                        ? 'border-[#5b4bdb] dark:border-[#8577f5] text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10'
-                        : 'border-[#e0e0e0] dark:border-[#474749] text-[#616161] dark:text-[#a0a0a0]',
+                        ? 'border-accent dark:border-accent-dark text-accent dark:text-accent-dark bg-accent/10 dark:bg-accent-dark/10'
+                        : 'border-line dark:border-[#474749] text-ink-soft dark:text-ink-dark-soft',
                 )}
                 data-testid="filter-dropdown-trigger"
                 aria-haspopup="listbox"
@@ -74,7 +74,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui
                 <span>⚙ {label}</span>
                 {activeCount > 0 && (
                     <span
-                        className="rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] text-white px-1 leading-none text-[10px]"
+                        className="rounded-full bg-accent dark:bg-accent-dark text-white px-1 leading-none text-[10px]"
                         data-testid="filter-dropdown-badge"
                     >
                         {activeCount}
@@ -85,19 +85,19 @@ export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui
 
             {open && (
                 <div
-                    className="absolute left-0 top-full mt-1 z-50 min-w-[160px] rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#252526] shadow-lg py-1"
+                    className="absolute left-0 top-full mt-1 z-50 min-w-[160px] rounded border border-line dark:border-[#474749] bg-white dark:bg-panel-dark shadow-lg py-1"
                     data-testid="filter-dropdown-popover"
                 >
                     {items.map(item => {
                         const parentExcluded = excludedValues.has(item.value);
                         return (
                             <div key={item.value}>
-                                <label className="flex items-center gap-2 px-3 py-1 cursor-pointer hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] text-xs select-none">
+                                <label className="flex items-center gap-2 px-3 py-1 cursor-pointer hover:bg-panel dark:hover:bg-hover-dark text-xs select-none">
                                     <input
                                         type="checkbox"
                                         checked={!parentExcluded}
                                         onChange={() => toggle(item.value, item)}
-                                        className="accent-[#5b4bdb]"
+                                        className="accent-accent"
                                         data-testid={`filter-checkbox-${item.value}`}
                                     />
                                     {item.label}
@@ -106,7 +106,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui
                                     <label
                                         key={child.value}
                                         className={cn(
-                                            'flex items-center gap-2 pl-7 pr-3 py-1 cursor-pointer hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] text-xs select-none',
+                                            'flex items-center gap-2 pl-7 pr-3 py-1 cursor-pointer hover:bg-panel dark:hover:bg-hover-dark text-xs select-none',
                                             parentExcluded && 'opacity-50 cursor-not-allowed',
                                         )}
                                     >
@@ -115,7 +115,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui
                                             checked={!excludedValues.has(child.value) && !parentExcluded}
                                             onChange={() => !parentExcluded && toggle(child.value)}
                                             disabled={parentExcluded}
-                                            className="accent-[#5b4bdb]"
+                                            className="accent-accent"
                                             data-testid={`filter-checkbox-${child.value}`}
                                         />
                                         {child.label}
@@ -124,11 +124,11 @@ export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui
                             </div>
                         );
                     })}
-                    <div className="border-t border-[#e0e0e0] dark:border-[#474749] mt-1 pt-1 px-3 flex gap-2">
+                    <div className="border-t border-line dark:border-[#474749] mt-1 pt-1 px-3 flex gap-2">
                         <button
                             type="button"
                             onClick={selectAll}
-                            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
+                            className="text-xs text-accent dark:text-accent-dark hover:underline"
                             data-testid="filter-dropdown-select-all"
                         >
                             {tr('ui.selectAll')}
@@ -136,7 +136,7 @@ export function FilterDropdown({ items, excludedValues, onChange, label = tr('ui
                         <button
                             type="button"
                             onClick={clearAll}
-                            className="text-xs text-[#616161] dark:text-[#a0a0a0] hover:underline"
+                            className="text-xs text-ink-soft dark:text-ink-dark-soft hover:underline"
                             data-testid="filter-dropdown-clear"
                         >
                             {tr('ui.clear')}

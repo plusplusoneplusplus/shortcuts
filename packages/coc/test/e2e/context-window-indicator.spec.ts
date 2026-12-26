@@ -156,7 +156,7 @@ test.describe('ContextWindowIndicator – Token data via SSE', () => {
             await expect(page.locator('[data-testid="composer-ctx-fuel"]')).toBeVisible({ timeout: 8_000 });
             await expect(page.locator('[data-testid="composer-ctx-bar"]')).toBeVisible();
             await expect(page.locator('[data-testid="composer-ctx-pct"]')).toHaveText('90%', { timeout: 8_000 });
-            await expect(page.locator('[data-testid="composer-ctx-fill"]')).toHaveClass(/bg-\[#f14c4c\]/);
+            await expect(page.locator('[data-testid="composer-ctx-fill"]')).toHaveClass(/bg-danger-bright/);
         } finally {
             cleanup();
         }

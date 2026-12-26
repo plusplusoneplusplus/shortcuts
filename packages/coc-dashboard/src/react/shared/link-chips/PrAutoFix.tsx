@@ -149,11 +149,11 @@ export function PrAutoFixRow({ autoFix }: { autoFix: UsePrAutoFixResult }) {
                     title={on ? tr('shared.stopFixingCiFailuresAndMerge') : tr('shared.fixCiFailuresAndMergeConflicts')}
                     data-testid="pr-card-autofix-toggle"
                     onClick={event => { event.preventDefault(); event.stopPropagation(); void toggle(); }}
-                    className={`relative h-4 w-7 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? 'bg-[#5b4bdb] dark:bg-[#8577f5]' : 'bg-[#c8c8c8] dark:bg-[#4a4a4a]'}`}>
+                    className={`relative h-4 w-7 flex-none rounded-full transition-colors disabled:opacity-50 ${on ? 'bg-accent dark:bg-accent-dark' : 'bg-[#c8c8c8] dark:bg-[#4a4a4a]'}`}>
                     <span aria-hidden="true" className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${on ? 'left-[14px]' : 'left-0.5'}`} />
                 </button>
             </div>
-            {error && <div className="mt-0.5 text-[11.5px] text-[#cf222e] dark:text-[#f85149]" data-testid="pr-card-autofix-error">{error}</div>}
+            {error && <div className="mt-0.5 text-[11.5px] text-gh-danger dark:text-[#f85149]" data-testid="pr-card-autofix-error">{error}</div>}
         </div>
     );
 }

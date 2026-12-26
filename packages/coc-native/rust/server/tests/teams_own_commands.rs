@@ -1,11 +1,14 @@
 //! `@coc` commands in the user's own Teams chats, on messaging-sdk's mock
 //! Teams server: nothing here reaches Teams. Node and its queue are made up.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::phone::connection;
+use crate::common::queue::Queue;
+use crate::common::remote::remotes;
+use crate::common::teams::{SignIn, ANN, ME};
+use crate::common::{copilot_saying, Front};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
@@ -18,11 +21,6 @@ use coc_server::task_queues::TaskQueues;
 use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
-use common::phone::connection;
-use common::queue::Queue;
-use common::remote::remotes;
-use common::teams::{SignIn, ANN, ME};
-use common::{copilot_saying, Front};
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockController, MockTeamsServer};
 

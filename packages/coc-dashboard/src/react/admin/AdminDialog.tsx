@@ -32,7 +32,7 @@ export function AdminDialog({ open, onClose }: AdminDialogProps) {
             renderHeader={() => (
                 <button
                     data-testid="dialog-close-btn"
-                    className="absolute top-2 right-2 z-20 flex h-7 w-7 max-md:h-9 max-md:w-9 items-center justify-center rounded-md bg-white/70 dark:bg-black/40 text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 text-lg leading-none backdrop-blur-sm"
+                    className="absolute top-2 right-2 z-20 flex h-7 w-7 max-md:h-9 max-md:w-9 items-center justify-center rounded-md bg-white/70 dark:bg-black/40 text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/5 dark:hover:bg-white/10 text-lg leading-none backdrop-blur-sm"
                     onClick={onClose}
                     aria-label={tr('common.close')}
                     title={tr('common.close')}

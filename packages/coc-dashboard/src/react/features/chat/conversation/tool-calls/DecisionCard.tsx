@@ -168,7 +168,7 @@ export function DecisionCard({ decision }: { decision: DecisionCardData }) {
     return (
         <div data-testid="decision-card" data-state="open" role="group" aria-label={decision.question}
             className="my-2 w-full max-w-[640px] rounded-xl border border-[#e3e3e3] bg-white px-4 py-3 dark:border-[#3a3a3a] dark:bg-[#1f1f1f]">
-            <div className="text-[14.5px] font-medium text-[#1e1e1e] dark:text-[#e6e6e6]">{decision.question}</div>
+            <div className="text-[14.5px] font-medium text-ink dark:text-[#e6e6e6]">{decision.question}</div>
             <div className="mt-2.5 flex flex-col gap-1.5">
                 {decision.options.map((option, index) => (
                     <button key={option.label} type="button" onClick={() => pick(index)} disabled={!host?.answer || pending !== null}
@@ -177,20 +177,20 @@ export function DecisionCard({ decision }: { decision: DecisionCardData }) {
                             'w-full rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-default',
                             index === decision.recommended
                                 ? 'border-[#c9c2f5] bg-[#f6f4ff] hover:bg-[#eeebff] dark:border-[#4a4280] dark:bg-[#24213a] dark:hover:bg-[#2c2848]'
-                                : 'border-[#e3e3e3] hover:bg-[#f6f6f6] dark:border-[#3a3a3a] dark:hover:bg-[#2a2a2a]',
+                                : 'border-[#e3e3e3] hover:bg-[#f6f6f6] dark:border-[#3a3a3a] dark:hover:bg-hover-dark-soft',
                             pending === index && 'opacity-70',
                         )}>
-                        <span className="flex items-center gap-2 text-[13.5px] font-medium text-[#1e1e1e] dark:text-[#e6e6e6]">
+                        <span className="flex items-center gap-2 text-[13.5px] font-medium text-ink dark:text-[#e6e6e6]">
                             {option.label}
                             {index === decision.recommended && (
-                                <span className="rounded-full bg-[#5b4bdb] px-1.5 py-px text-[10.5px] font-medium text-white" data-testid="decision-recommended">{tr('chat.recommended')}</span>
+                                <span className="rounded-full bg-accent px-1.5 py-px text-[10.5px] font-medium text-white" data-testid="decision-recommended">{tr('chat.recommended')}</span>
                             )}
                         </span>
-                        {option.consequence && <span className="mt-0.5 block whitespace-pre-line text-[12.5px] text-[#666] dark:text-[#a0a0a0]">{option.consequence}</span>}
+                        {option.consequence && <span className="mt-0.5 block whitespace-pre-line text-[12.5px] text-[#666] dark:text-ink-dark-soft">{option.consequence}</span>}
                     </button>
                 ))}
             </div>
-            {decision.reason && <div className="mt-2 text-[12.5px] text-[#666] dark:text-[#a0a0a0]">{tr('chat.whyRecommendedReason', { reason: decision.reason })}</div>}
+            {decision.reason && <div className="mt-2 text-[12.5px] text-[#666] dark:text-ink-dark-soft">{tr('chat.whyRecommendedReason', { reason: decision.reason })}</div>}
             {error && <div role="alert" className="mt-2 text-[12.5px] text-[#dc2626]">{error}</div>}
         </div>
     );

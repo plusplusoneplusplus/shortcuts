@@ -301,7 +301,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                 aria-modal="true"
                 aria-label={title}
                 data-testid="content-search-overlay"
-                className="content-search-overlay-dialog max-w-6xl flex flex-col rounded-lg border border-[#c8c8c8] dark:border-[#555555] bg-white dark:bg-[#252526] shadow-xl overflow-hidden"
+                className="content-search-overlay-dialog max-w-6xl flex flex-col rounded-lg border border-[#c8c8c8] dark:border-line-dark-strong bg-white dark:bg-panel-dark shadow-xl overflow-hidden"
                 onKeyDown={onKeyDown}
             >
                 <div className="flex flex-wrap items-center gap-2 p-3">
@@ -311,7 +311,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         aria-label={tr('repoDetail.searchQuery')}
                         data-testid="content-search-overlay-query"
                         placeholder={tr('repoDetail.searchTrackedFiles')}
-                        className="flex-1 min-w-[12rem] resize-none px-2 py-1 text-sm bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
+                        className="flex-1 min-w-[12rem] resize-none px-2 py-1 text-sm bg-transparent border border-[#c8c8c8] dark:border-line-dark-strong rounded outline-none focus:border-accent"
                         value={query}
                         onChange={(event) => onQueryChange(event.target.value)}
                     />
@@ -325,7 +325,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                             className={cn(
                                 'px-1.5 py-0.5 rounded border border-transparent font-mono text-xs',
                                 controls.modes[mode.id]
-                                    && 'border-[#5b4bdb] bg-[#e8e8e8] dark:bg-[#37373d]',
+                                    && 'border-accent bg-hover dark:bg-[#37373d]',
                             )}
                             onClick={() => onControlsChange?.(current => ({
                                 ...current,
@@ -348,19 +348,19 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         data-content-search-action="close"
                         aria-label={tr('repoDetail.closeSearch')}
                         data-testid="content-search-overlay-close"
-                        className="px-2 text-[#616161] dark:text-[#cccccc]"
+                        className="px-2 text-ink-soft dark:text-ink-dark"
                         onClick={onClose}
                     >
                         ✕
                     </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs border-b border-[#e5e5e5] dark:border-[#3c3c3c]">
+                <div className="flex flex-wrap items-center gap-2 px-3 pb-2 text-xs border-b border-[#e5e5e5] dark:border-line-dark">
                     <input
                         type="text"
                         aria-label={tr('repoDetail.filesToInclude')}
                         data-testid="content-search-overlay-include"
                         placeholder={tr('repoDetail.filesToInclude2')}
-                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
+                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-line-dark-strong rounded outline-none focus:border-accent"
                         value={controls.include}
                         onChange={event => {
                             const include = event.target.value;
@@ -372,7 +372,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         aria-label={tr('repoDetail.filesToExclude')}
                         data-testid="content-search-overlay-exclude"
                         placeholder={tr('repoDetail.filesToExclude2')}
-                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-[#555555] rounded outline-none focus:border-[#5b4bdb]"
+                        className="w-32 px-2 py-0.5 bg-transparent border border-[#c8c8c8] dark:border-line-dark-strong rounded outline-none focus:border-accent"
                         value={controls.exclude}
                         onChange={event => {
                             const exclude = event.target.value;
@@ -396,7 +396,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                     role="status"
                     aria-live="polite"
                     data-testid="content-search-overlay-status"
-                    className="px-3 py-1 text-xs text-[#616161] dark:text-[#a0a0a0] min-h-[1.5rem]"
+                    className="px-3 py-1 text-xs text-ink-soft dark:text-ink-dark-soft min-h-[1.5rem]"
                 >
                     {busy ? tr('repoDetail.searching') : status}
                 </div>
@@ -412,7 +412,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                     <ul
                         data-testid="content-search-overlay-failures"
                         aria-label={tr('repoDetail.repositoriesThatCouldNotBeSearched')}
-                        className="px-3 py-1 text-xs text-[#a1260d] dark:text-[#f48771] space-y-0.5"
+                        className="px-3 py-1 text-xs text-[#a1260d] dark:text-danger-dark space-y-0.5"
                     >
                         {failures.map((failure) => (
                             <li
@@ -426,12 +426,12 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                 ) : null}
                 <div className="content-search-overlay-body min-h-0 flex-1" data-view={mobileView}>
                     <div className="content-search-overlay-results-pane min-w-0 flex flex-col">
-                        <div className="flex items-center justify-between px-3 py-2 border-b border-[#e5e5e5] dark:border-[#3c3c3c]">
+                        <div className="flex items-center justify-between px-3 py-2 border-b border-[#e5e5e5] dark:border-line-dark">
                             <strong className="text-sm">{tr('repoDetail.results')}</strong>
                             <button
                                 type="button"
                                 data-content-search-action="preview"
-                                className="content-search-overlay-mobile text-sm text-[#4a3bcc] dark:text-[#a69cf8] disabled:opacity-50"
+                                className="content-search-overlay-mobile text-sm text-accent-strong dark:text-[#a69cf8] disabled:opacity-50"
                                 disabled={selected < 0 || !rows[selected]}
                                 onClick={() => setMobileView('preview')}
                             >
@@ -463,12 +463,12 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                         data-testid="content-search-overlay-preview"
                         className="content-search-overlay-preview-pane min-w-0 flex flex-col"
                     >
-                        <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e5e5e5] dark:border-[#3c3c3c]">
+                        <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e5e5e5] dark:border-line-dark">
                             <button
                                 ref={backRef}
                                 type="button"
                                 data-content-search-action="back"
-                                className="content-search-overlay-mobile text-sm text-[#4a3bcc] dark:text-[#a69cf8]"
+                                className="content-search-overlay-mobile text-sm text-accent-strong dark:text-[#a69cf8]"
                                 onClick={() => setMobileView('results')}
                             >
                                 {tr('common.back')}
@@ -482,7 +482,7 @@ export function ContentSearchOverlay(props: ContentSearchOverlayProps) {
                                 onOpen={onOpenMatch}
                             />
                         ) : (
-                            <p className="p-4 text-sm text-[#616161] dark:text-[#a0a0a0]">
+                            <p className="p-4 text-sm text-ink-soft dark:text-ink-dark-soft">
                                 {selected >= 0 && rows[selected]
                                     ? `${rows[selected].repoLabel || rows[selected].workspaceId} / ${rows[selected].path}`
                                     : tr('repoDetail.selectAMatchToPreviewIts')}
@@ -544,7 +544,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                 >
                     <span aria-hidden="true">{repoExpanded ? '▾' : '▸'}</span>
                     <span className="truncate">{label}</span>
-                    <span className="rounded-full bg-[#edf3ff] dark:bg-[#37373d] px-1.5 text-[#4e617d] dark:text-[#cccccc]">
+                    <span className="rounded-full bg-[#edf3ff] dark:bg-[#37373d] px-1.5 text-[#4e617d] dark:text-ink-dark">
                         {repo.matchCount}
                     </span>
                 </button>,
@@ -573,7 +573,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                 >
                     <span aria-hidden="true">{fileExpanded ? '▾' : '▸'}</span>
                     <span className="truncate">{file.path}</span>
-                    <span className="rounded-full bg-[#edf3ff] dark:bg-[#37373d] px-1.5 text-[#4e617d] dark:text-[#cccccc]">
+                    <span className="rounded-full bg-[#edf3ff] dark:bg-[#37373d] px-1.5 text-[#4e617d] dark:text-ink-dark">
                         {file.matches.length}
                     </span>
                 </button>,
@@ -612,7 +612,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                         }}
                         onDoubleClick={() => onOpenMatch(match)}
                     >
-                        <span className="shrink-0 tabular-nums text-[#616161] dark:text-[#a0a0a0]">
+                        <span className="shrink-0 tabular-nums text-ink-soft dark:text-ink-dark-soft">
                             {match.line}
                         </span>
                         <span className="truncate font-mono">
@@ -635,7 +635,7 @@ function renderGroups(args: RenderGroupsArgs): ReactNode[] {
                         {...{ [TOGGLE_ATTRIBUTE]: 'reveal' }}
                         data-testid={`content-search-overlay-reveal-${file.key}`}
                         className={cn(
-                            'w-full py-1 text-left text-xs text-[#4a3bcc] dark:text-[#a69cf8] hover:underline',
+                            'w-full py-1 text-left text-xs text-accent-strong dark:text-[#a69cf8] hover:underline',
                             showRepoLevel ? 'pl-10 pr-2' : 'pl-6 pr-2',
                         )}
                         onClick={() => onReveal(file.key)}

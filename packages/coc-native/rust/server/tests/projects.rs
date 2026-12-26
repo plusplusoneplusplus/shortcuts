@@ -3,11 +3,10 @@
 //! `rust-front-project-changes`, `rust-front-repo-changes` and
 //! `rust-front-saved-environments` tests.
 
-mod common;
-
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
+use crate::common::{node_answering, Front, NodeAnswer, Seen};
 use coc_native_core::canvas::{js, CanvasStore};
 use coc_native_core::chat_tools::side_notes::file_name;
 use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
@@ -19,7 +18,6 @@ use coc_native_core::store::process_ops::{
 use coc_server::chat_database::ChatDatabase;
 use coc_server::services::project_upkeep::ProjectUpkeep;
 use coc_server::services::thread_resolves::{ReadState, ThreadResolves};
-use common::{node_answering, Front, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
 const GET: &str = "ProjectService/GetProject";

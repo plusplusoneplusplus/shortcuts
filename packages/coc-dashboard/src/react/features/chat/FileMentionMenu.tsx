@@ -82,7 +82,7 @@ export function FileMentionMenu({
                         className={popupRowClass(isHighlighted)}
                         onMouseDown={e => { e.preventDefault(); onSelect(result); }}
                     >
-                        <PopupGlyph className="text-[#848484] dark:text-[#999]">
+                        <PopupGlyph className="text-ink-faint dark:text-ink-dark-faint">
                             <path d="M9 1.5H4.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5.5L9 1.5Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
                             <path d="M9 1.5V5.5H13" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
                         </PopupGlyph>

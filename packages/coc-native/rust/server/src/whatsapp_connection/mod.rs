@@ -336,7 +336,6 @@ impl State {
         fields.push(("qr".into(), text(&self.qr)));
         Js::Obj(fields)
     }
-
 }
 
 #[derive(Clone)]

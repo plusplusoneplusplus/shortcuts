@@ -127,14 +127,14 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     return (
         <>
         <header
-            className="h-10 md:h-10 shrink-0 md:shrink px-3 flex items-center justify-between border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc] drag-region"
+            className="h-10 md:h-10 shrink-0 md:shrink px-3 flex items-center justify-between border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark text-ink dark:text-ink-dark drag-region"
             style={isMacDesktop ? { paddingLeft: '88px' } : undefined}
             data-react
             data-mac-desktop={isMacDesktop ? 'true' : undefined}
         >
             <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button
-                    className="h-7 w-7 flex-shrink-0 rounded border border-transparent hover:border-[#c8c8c8] dark:hover:border-[#3c3c3c] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-base leading-none touch-target"
+                    className="h-7 w-7 flex-shrink-0 rounded border border-transparent hover:border-[#c8c8c8] dark:hover:border-line-dark hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-base leading-none touch-target"
                     id="hamburger-btn"
                     aria-label={isOnReposTab ? tr('layout.manageRepositories') : tr('layout.goToRepositories')}
                     aria-pressed={isOnReposTab ? popoverOpen : false}
@@ -146,14 +146,14 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                 <a
                     href="#"
                     data-tab-mobile="repos"
-                    className={`text-sm font-semibold truncate min-w-0 shrink md:hidden px-1 md:px-2 h-7 transition-colors inline-flex items-center ${isOnReposTab ? 'active border-b-2 border-[#5b4bdb] text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]' : 'hover:underline'}`}
+                    className={`text-sm font-semibold truncate min-w-0 shrink md:hidden px-1 md:px-2 h-7 transition-colors inline-flex items-center ${isOnReposTab ? 'active border-b-2 border-accent text-accent dark:border-accent-dark dark:text-accent-dark' : 'hover:underline'}`}
                     title={brandTooltip}
                     onClick={e => { e.preventDefault(); goToRepos(); }}
                 >{brandLabel}</a>
                 <a
                     href="#"
                     data-tab="repos"
-                    className={`text-sm font-semibold whitespace-nowrap hidden md:inline-flex flex-shrink-0 px-2 h-7 transition-colors items-center ${isOnReposTab ? 'active border-b-2 border-[#5b4bdb] text-[#5b4bdb] dark:border-[#8577f5] dark:text-[#8577f5]' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'}`}
+                    className={`text-sm font-semibold whitespace-nowrap hidden md:inline-flex flex-shrink-0 px-2 h-7 transition-colors items-center ${isOnReposTab ? 'active border-b-2 border-accent text-accent dark:border-accent-dark dark:text-accent-dark' : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'}`}
                     title={brandTooltip}
                     onClick={e => { e.preventDefault(); goToRepos(); }}
                 >{brandLabel}</a>
@@ -163,7 +163,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                         className={
                             `h-7 w-7 flex-shrink-0 inline-flex items-center justify-center rounded touch-target ` +
                             (isOnReposTab && state.selectedRepoId === MY_WORK_WORKSPACE_ID
-                                ? 'bg-[#5b4bdb] text-white'
+                                ? 'bg-accent text-white'
                                 : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]')
                         }
                         aria-label={tr('layout.myWork')}

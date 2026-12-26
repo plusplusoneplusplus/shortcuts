@@ -64,7 +64,7 @@ export function SwipeableHistoryItem({
             </div>
             {/* Foreground row */}
             <div
-                className="relative bg-[#ffffff] dark:bg-[#1e1e1e]"
+                className="relative bg-[#ffffff] dark:bg-page-dark"
                 style={{
                     transform: `translateX(${swipeOffset}px)`,
                     transition: isSwiping ? 'none' : 'transform 200ms ease-out',

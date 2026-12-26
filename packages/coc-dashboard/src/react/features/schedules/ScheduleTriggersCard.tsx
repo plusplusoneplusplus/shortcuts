@@ -18,10 +18,10 @@ const SKIP_REASON_LABELS: Record<string, string> = {
     'queue-full': tr('schedules.queueFull'),
 };
 
-const dtClass = 'text-[#656d76] dark:text-[#777] whitespace-nowrap font-medium';
-const ddClass = 'text-[#1f2328] dark:text-[#cccccc] min-w-0 m-0';
-const mutedClass = 'text-[#656d76] dark:text-[#848484]';
-const linkClass = 'text-xs text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline';
+const dtClass = 'text-gh-ink-soft dark:text-[#777] whitespace-nowrap font-medium';
+const ddClass = 'text-gh-ink dark:text-ink-dark min-w-0 m-0';
+const mutedClass = 'text-gh-ink-soft dark:text-ink-faint';
+const linkClass = 'text-xs text-accent dark:text-[#4fc3f7] hover:underline';
 
 /** The URL an external caller POSTs to, with `Authorization: Bearer <token>`. */
 export function buildFireUrl(firePath: string): string {
@@ -124,8 +124,8 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
     const skips = eventStatus?.skips ?? [];
 
     return (
-        <section className="bg-white dark:bg-[#1e1e1e] border border-[#d0d7de] dark:border-[#3c3c3c] rounded-md overflow-hidden" data-testid="schedule-triggers">
-            <header className="px-4 py-2.5 text-xs font-semibold text-[#1f2328] dark:text-[#cccccc] bg-[#f6f8fa] dark:bg-[#252526] border-b border-[#d0d7de] dark:border-[#3c3c3c]">
+        <section className="bg-white dark:bg-page-dark border border-gh-line dark:border-line-dark rounded-md overflow-hidden" data-testid="schedule-triggers">
+            <header className="px-4 py-2.5 text-xs font-semibold text-gh-ink dark:text-ink-dark bg-gh-panel dark:bg-panel-dark border-b border-gh-line dark:border-line-dark">
                 {tr('schedules.triggers')}
             </header>
             <div className="px-4 py-3">
@@ -135,7 +135,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                         {schedule.cron ? (
                             <>
                                 <span className="block">{describeScheduleTimer(schedule) ?? schedule.cron}</span>
-                                <code className="text-[10px] font-mono bg-[#eaeef2] dark:bg-[#252526] px-1.5 py-0.5 rounded inline-block mt-0.5">
+                                <code className="text-[10px] font-mono bg-[#eaeef2] dark:bg-panel-dark px-1.5 py-0.5 rounded inline-block mt-0.5">
                                     {schedule.cron}
                                 </code>
                             </>
@@ -159,7 +159,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                                     {events.map((t, i) => (
                                         <span
                                             key={i}
-                                            className="text-[11px] px-[7px] py-px rounded-full bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] leading-4"
+                                            className="text-[11px] px-[7px] py-px rounded-full bg-accent-tint dark:bg-[#2b2752] text-accent dark:text-[#4fc3f7] leading-4"
                                             data-testid={`event-chip-${i}`}
                                         >
                                             {describeEventTrigger(t)}
@@ -200,7 +200,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                                             <ul className="mt-1 flex flex-col gap-0.5" data-testid="event-skips">
                                                 {skips.map((s, i) => (
                                                     <li key={i} className={mutedClass}>
-                                                        <a href={s.url} target="_blank" rel="noreferrer" className="text-[#1f2328] dark:text-[#cccccc] hover:underline">{s.summary}</a>
+                                                        <a href={s.url} target="_blank" rel="noreferrer" className="text-gh-ink dark:text-ink-dark hover:underline">{s.summary}</a>
                                                         {` · ${SKIP_REASON_LABELS[s.reason] ?? s.reason} · ${formatRelativeTime(s.at)}`}
                                                     </li>
                                                 ))}
@@ -229,7 +229,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                                 </Button>
                             )}
                         </div>
-                        {apiError && <div className="mt-1 text-[#cf222e]" role="alert">{apiError}</div>}
+                        {apiError && <div className="mt-1 text-gh-danger" role="alert">{apiError}</div>}
                         {token && (
                             <div className="mt-2 flex flex-col gap-1.5 p-2.5 rounded border border-[#d4a72c] bg-[#fff8c5] dark:bg-amber-900/30 dark:border-amber-700/60" data-testid="api-token-reveal">
                                 <span>{tr('schedules.copyThisTokenNowItIs')}</span>
@@ -247,7 +247,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, baseUrl, onChanged
                             </div>
                         )}
                         {schedule.api && !token && (
-                            <code className="block mt-1 text-[10px] font-mono break-all text-[#656d76] dark:text-[#848484]" data-testid="api-fire-url">
+                            <code className="block mt-1 text-[10px] font-mono break-all text-gh-ink-soft dark:text-ink-faint" data-testid="api-fire-url">
                                 {tr('schedules.postFireUrl', { fireUrl })}
                             </code>
                         )}

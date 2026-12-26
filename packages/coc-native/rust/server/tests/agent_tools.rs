@@ -2,12 +2,11 @@
 //! the tools do is tested in core; that both owners answer the same is coc's
 //! `test/conformance/rust-front-agent-tools.conformance.test.ts`.
 
-mod common;
-
+use crate::common;
+use crate::common::{copilot_saying, Answers, Front, NodeAnswer};
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_pads::ChatPads;
 use coc_native_core::store::process_ops::insert_process_json;
-use common::{copilot_saying, Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 /// Node, which runs any tool it is asked for, knows one other operation, and

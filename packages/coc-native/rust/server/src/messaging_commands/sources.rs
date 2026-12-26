@@ -193,8 +193,7 @@ impl Sources for OwnSources {
         server_id: &str,
         workspace_id: &str,
     ) -> Result<Vec<Topic>, RemoteFailure> {
-        let latest =
-            self.remotes.latest_chats(server_id, workspace_id, REMOTE_TOPIC_LIMIT as i32);
+        let latest = self.remotes.latest_chats(server_id, workspace_id, REMOTE_TOPIC_LIMIT as i32);
         match latest.await.map_err(RemoteFailure::Failed)? {
             Some(chats) => Ok(chats.iter().map(topics::topic).collect()),
             None => Err(RemoteFailure::Offline),

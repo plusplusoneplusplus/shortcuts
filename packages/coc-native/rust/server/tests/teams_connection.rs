@@ -1,11 +1,14 @@
 //! The Teams channel bridge against a made-up Microsoft Graph and a made-up
 //! reader of the channel: nothing here reaches Teams or a credential store.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::graph::{
+    network, page, post, sign_in, Graph, AFTER, BEFORE, CHANNELS, ME, POSTS, SEND, TEAMS, TENANT,
+};
+use crate::common::microsoft::Microsoft;
+use crate::common::{Answers, Front};
 use async_trait::async_trait;
 use auth::Account;
 use coc_native_core::sqlite::Database;
@@ -22,11 +25,6 @@ use coc_server::teams_connection::{
     ChannelReader, Known, NewMessage, Pace, Refused, SignInPage, TeamsConnection, Threads,
 };
 use coc_server::teams_sign_in::TeamsSignIn;
-use common::graph::{
-    network, page, post, sign_in, Graph, AFTER, BEFORE, CHANNELS, ME, POSTS, SEND, TEAMS, TENANT,
-};
-use common::microsoft::Microsoft;
-use common::{Answers, Front};
 use messaging_connector::ImageDownloadOptions;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;

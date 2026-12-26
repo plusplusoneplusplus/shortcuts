@@ -67,7 +67,7 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
 
             {menuOpen && (
                 <div
-                    className="absolute top-full right-0 mt-1 z-50 py-1 rounded shadow-md border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="absolute top-full right-0 mt-1 z-50 py-1 rounded shadow-md border border-line dark:border-line-dark bg-white dark:bg-page-dark text-xs text-ink dark:text-ink-dark"
                     data-testid="note-zoom-menu"
                     role="menu"
                 >
@@ -78,8 +78,8 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
                             role="menuitemradio"
                             aria-checked={level === preset}
                             className={
-                                'block w-full text-left px-3 py-1 tabular-nums hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] ' +
-                                (level === preset ? 'font-semibold bg-[#f0f0f0] dark:bg-[#2a2a2a]' : '')
+                                'block w-full text-left px-3 py-1 tabular-nums hover:bg-line dark:hover:bg-line-dark ' +
+                                (level === preset ? 'font-semibold bg-hover-soft dark:bg-hover-dark-soft' : '')
                             }
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={() => {
@@ -91,11 +91,11 @@ export function NoteZoomControl({ zoom }: NoteZoomControlProps) {
                             {preset}%
                         </button>
                     ))}
-                    <div className="my-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" />
+                    <div className="my-1 border-t border-line dark:border-line-dark" />
                     <button
                         type="button"
                         role="menuitem"
-                        className="block w-full text-left px-3 py-1 hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c]"
+                        className="block w-full text-left px-3 py-1 hover:bg-line dark:hover:bg-line-dark"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                             reset();

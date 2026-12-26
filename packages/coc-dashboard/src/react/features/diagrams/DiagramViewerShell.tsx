@@ -122,19 +122,19 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
     }, []);
 
     return (
-        <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="diagram-viewer-shell">
+        <div className="flex flex-col h-dvh bg-white dark:bg-page-dark" data-testid="diagram-viewer-shell">
             {/* Top bar */}
-            <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#333] bg-[#f5f5f5] dark:bg-[#252526] shrink-0">
+            <div className="flex items-center gap-2 px-3 py-2 border-b border-line dark:border-[#333] bg-[#f5f5f5] dark:bg-panel-dark shrink-0">
                 <button
                     type="button"
                     onClick={handleBack}
-                    className="text-sm px-2 py-1 rounded hover:bg-[#e0e0e0] dark:hover:bg-[#3a3a3a] text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="text-sm px-2 py-1 rounded hover:bg-line dark:hover:bg-[#3a3a3a] text-ink dark:text-ink-dark"
                     data-testid="diagram-viewer-back"
                 >
                     {tr('canvas.back')}
                 </button>
                 <span
-                    className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] truncate"
+                    className="text-sm font-semibold text-ink dark:text-ink-dark truncate"
                     data-testid="diagram-viewer-title"
                     title={name}
                 >
@@ -145,19 +145,19 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
             {/* Canvas area */}
             <div className="flex-1 relative" data-testid="diagram-viewer-canvas">
                 {state === 'loading' && (
-                    <div className="flex items-center justify-center h-full text-sm text-[#848484]">
+                    <div className="flex items-center justify-center h-full text-sm text-ink-faint">
                         {tr('canvas.loadingDiagram')}
                     </div>
                 )}
                 {state === 'error' && (
                     <div className="flex flex-col items-center justify-center h-full gap-3">
-                        <span className="text-sm text-[#848484]">
+                        <span className="text-sm text-ink-faint">
                             ⚠️ {errorMsg || tr('canvas.failedToLoadDiagram')}
                         </span>
                         <button
                             type="button"
                             onClick={handleBack}
-                            className="text-sm px-3 py-1 rounded bg-[#e0e0e0] dark:bg-[#3a3a3a] hover:bg-[#d0d0d0] dark:hover:bg-[#4a4a4a] text-[#1e1e1e] dark:text-[#cccccc]"
+                            className="text-sm px-3 py-1 rounded bg-line dark:bg-[#3a3a3a] hover:bg-[#d0d0d0] dark:hover:bg-[#4a4a4a] text-ink dark:text-ink-dark"
                         >
                             {tr('canvas.goBack')}
                         </button>
@@ -199,7 +199,7 @@ export function DiagramViewerShell() {
     if (!SHOW_EXCALIDRAW_DIAGRAMS) {
         return (
             <ThemeProvider>
-                <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
+                <div className="flex items-center justify-center h-dvh text-sm text-ink-faint">
                     {tr('canvas.pageNotFound')}
                 </div>
             </ThemeProvider>
@@ -209,7 +209,7 @@ export function DiagramViewerShell() {
     if (!params) {
         return (
             <ThemeProvider>
-                <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
+                <div className="flex items-center justify-center h-dvh text-sm text-ink-faint">
                     {tr(hasInvalidHashPath(window.location.pathname) ? 'layout.invalidLink' : 'canvas.invalidDiagramUrl')}
                 </div>
             </ThemeProvider>

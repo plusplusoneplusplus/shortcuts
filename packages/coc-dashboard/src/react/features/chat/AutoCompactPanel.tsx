@@ -117,30 +117,30 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
 
     return (
         <section aria-label={tr('chat.autoCompactForThisChat')} data-testid="auto-compact-panel"
-            className="mt-2 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]">
+            className="mt-2 pt-2 border-t border-line dark:border-line-dark text-ink dark:text-ink-dark">
             <div className="flex min-w-0 items-center gap-1.5" data-testid="auto-compact-row">
                 <button type="button" role="switch" aria-checked={draftEnabled} aria-label={tr('chat.autoCompact')} disabled={switchDisabled}
                     aria-describedby={`${id}-status`} data-testid="auto-compact-switch" onClick={() => props.onDraftChange({ enabled: !draftEnabled })}
-                    className={cn('relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bdb]',
-                        draftEnabled ? 'bg-[#5b4bdb] dark:bg-[#8577f5]' : 'bg-[#c8c8c8] dark:bg-[#5a5a5a]')}>
+                    className={cn('relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent',
+                        draftEnabled ? 'bg-accent dark:bg-accent-dark' : 'bg-[#c8c8c8] dark:bg-[#5a5a5a]')}>
                     <span aria-hidden="true" className={cn('inline-block h-3 w-3 rounded-full bg-white transition-transform', draftEnabled ? 'translate-x-3.5' : 'translate-x-0.5')} />
                 </button>
                 <label htmlFor={`${id}-input`} className="min-w-0">{tr('chat.autoCompactAt')}</label>
-                <span className={cn('inline-flex flex-shrink-0 items-center rounded border bg-white dark:bg-[#252526]', !draftEnabled && 'opacity-60',
-                    invalid ? 'border-[#f14c4c]' : 'border-[#c8c8c8] dark:border-[#3c3c3c]')}>
+                <span className={cn('inline-flex flex-shrink-0 items-center rounded border bg-white dark:bg-panel-dark', !draftEnabled && 'opacity-60',
+                    invalid ? 'border-danger-bright' : 'border-[#c8c8c8] dark:border-line-dark')}>
                     <input id={`${id}-input`} type="text" inputMode="decimal" value={draftThreshold} disabled={!draftEnabled || locked}
                         aria-label={tr('chat.autoCompactThresholdInKTokens')} aria-invalid={invalid || undefined} aria-describedby={`${id}-status`}
                         data-testid="auto-compact-input" onChange={event => props.onDraftChange({ threshold: event.target.value })}
                         onBlur={props.onSave} onKeyDown={event => {
                             if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); props.onSave(); }
                         }}
-                        className="w-12 min-w-0 px-1 py-0.5 bg-transparent text-right tabular-nums focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]" />
-                    <span aria-hidden="true" className="pr-1 text-[#848484] dark:text-[#999999]">k</span>
+                        className="w-12 min-w-0 px-1 py-0.5 bg-transparent text-right tabular-nums focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent" />
+                    <span aria-hidden="true" className="pr-1 text-ink-faint dark:text-ink-dark-faint">k</span>
                 </span>
                 {props.manualCompact && <button type="button" title={tr('chat.compactNow')} aria-label={tr('chat.compactNow')}
                     aria-busy={props.manualCompact.pending || undefined} disabled={props.manualCompact.disabled || props.manualCompact.pending}
                     onClick={() => { void props.manualCompact?.onCompact(); }}
-                    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]">
+                    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent">
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
                         className={props.manualCompact.pending ? 'animate-spin' : undefined}>
                         {props.manualCompact.pending ? <path d="M13 8a5 5 0 1 1-5-5" /> : <path d="M1 3l4 5-4 5M15 3l-4 5 4 5M5 8h6" />}
@@ -148,7 +148,7 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
                 </button>}
             </div>
             <div id={`${id}-status`} role="status" aria-live="polite" data-testid="auto-compact-status" data-status={status}
-                className={cn('mt-1 min-h-[1em] flex items-baseline gap-2', error ? 'text-[#f14c4c] dark:text-[#f48771]' : 'text-[#848484] dark:text-[#999999]')}>
+                className={cn('mt-1 min-h-[1em] flex items-baseline gap-2', error ? 'text-danger-bright dark:text-danger-dark' : 'text-ink-faint dark:text-ink-dark-faint')}>
                 <span title={status === 'running' ? RUNNING_DETAILS : undefined}>{message}</span>
                 {status === 'queued' && <button type="button" disabled={props.readOnly || props.actionPending || saveState.kind === 'saving'} data-testid="auto-compact-cancel" onClick={props.onCancelQueued}
                     className="underline flex-shrink-0 disabled:opacity-50">{tr('common.cancel')}</button>}

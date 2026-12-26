@@ -14,8 +14,8 @@ import { BottomSheet } from '../../../ui/BottomSheet';
 import { buildQuickAskTranscript, type ClientSideNote, type QuickAskTurn } from './types';
 import { locale, tr } from '../../../../i18n';
 
-const ACTION_BTN = 'inline-flex items-center justify-center h-6 px-1.5 gap-1 rounded transition-colors text-[11px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
-const ICON_BTN = 'inline-flex items-center justify-center h-6 w-6 shrink-0 rounded transition-colors text-[12px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
+const ACTION_BTN = 'inline-flex items-center justify-center h-6 px-1.5 gap-1 rounded transition-colors text-[11px] text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
+const ICON_BTN = 'inline-flex items-center justify-center h-6 w-6 shrink-0 rounded transition-colors text-[12px] text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08]';
 
 /**
  * Optional reply control that turns the one-shot popover into a multi-turn thread (notes editor + PDF/paper surfaces
@@ -68,7 +68,7 @@ function ThreadTurn({ turn, index, onRetry }: {
         <div className="flex flex-col gap-1" data-testid="quick-ask-thread-turn">
             {turn.question && (
                 <div
-                    className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="text-[11px] text-ink dark:text-ink-dark"
                     data-testid="quick-ask-popover-question"
                 >
                     <span className="font-medium text-[#8577f5]">Q:</span>{' '}
@@ -76,7 +76,7 @@ function ThreadTurn({ turn, index, onRetry }: {
                 </div>
             )}
             {turn.status === 'asking' && (
-                <div className="flex items-center gap-2 text-[11px] text-[#848484]" data-testid="quick-ask-popover-loading">
+                <div className="flex items-center gap-2 text-[11px] text-ink-faint" data-testid="quick-ask-popover-loading">
                     <Spinner size="sm" />{' '}{tr('chat.asking')}
                 </div>
             )}
@@ -92,7 +92,7 @@ function ThreadTurn({ turn, index, onRetry }: {
                 </div>
             )}
             {turn.status === 'ready' && (
-                <div className="text-[12px] text-[#1e1e1e] dark:text-[#cccccc]" data-testid="quick-ask-popover-answer">
+                <div className="text-[12px] text-ink dark:text-ink-dark" data-testid="quick-ask-popover-answer">
                     {/* A quick-ask answer IS chat content, so it renders with the chat renderer (clean
                         <strong>/<code>), not the notes live-preview highlighter, which deliberately keeps the raw ** /
                         ` markers. No wsId and no html/excalidraw/canvas embeds: these are short AI answers in a small
@@ -245,7 +245,7 @@ export function QuickAskSidenotePopover({
                 )}
                 {!isMobile && (
                     <button
-                        className={`shrink-0 w-5 h-5 inline-flex items-center justify-center rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm leading-none ${note.createdAt && note.status === 'ready' ? '' : 'ml-auto'}`}
+                        className={`shrink-0 w-5 h-5 inline-flex items-center justify-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-black/[0.06] dark:hover:bg-white/[0.08] text-sm leading-none ${note.createdAt && note.status === 'ready' ? '' : 'ml-auto'}`}
                         onClick={onClose}
                         data-testid="quick-ask-popover-close"
                         aria-label={tr('common.close')}
@@ -256,7 +256,7 @@ export function QuickAskSidenotePopover({
             </div>
 
             {/* Quoted term */}
-            <blockquote className="border-l-2 border-[#8577f5] pl-2 text-[11px] text-[#848484] italic line-clamp-2">
+            <blockquote className="border-l-2 border-[#8577f5] pl-2 text-[11px] text-ink-faint italic line-clamp-2">
                 {note.anchor.selectedText.length > 200
                     ? note.anchor.selectedText.slice(0, 200) + '…'
                     : note.anchor.selectedText}
@@ -266,7 +266,7 @@ export function QuickAskSidenotePopover({
                 its own Q line. */}
             {!reply && note.question && (
                 <div
-                    className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc]"
+                    className="text-[11px] text-ink dark:text-ink-dark"
                     data-testid="quick-ask-popover-question"
                 >
                     <span className="font-medium text-[#8577f5]">Q:</span>{' '}
@@ -288,7 +288,7 @@ export function QuickAskSidenotePopover({
             ) : (
                 <>
                     {note.status === 'asking' && (
-                        <div className="flex items-center gap-2 text-[11px] text-[#848484]" data-testid="quick-ask-popover-loading">
+                        <div className="flex items-center gap-2 text-[11px] text-ink-faint" data-testid="quick-ask-popover-loading">
                             <Spinner size="sm" />{' '}{tr('chat.asking')}
                         </div>
                     )}
@@ -304,7 +304,7 @@ export function QuickAskSidenotePopover({
                         </div>
                     )}
                     {note.status === 'ready' && (
-                        <div className={`overflow-y-auto text-[12px] text-[#1e1e1e] dark:text-[#cccccc] ${answerScrollCls}`} data-testid="quick-ask-popover-answer">
+                        <div className={`overflow-y-auto text-[12px] text-ink dark:text-ink-dark ${answerScrollCls}`} data-testid="quick-ask-popover-answer">
                             {/* Chat renderer, not the notes live-preview highlighter — see the
                                 per-turn answer above for why (no wsId, no embeds). */}
                             <MarkdownView html={chatMarkdownToHtml(note.answer)} tableWrapToggle />
@@ -326,10 +326,10 @@ export function QuickAskSidenotePopover({
             {/* Actions / reply row. In reply mode Copy + Dismiss collapse to
                 icon-only buttons sharing the always-visible follow-up input row. */}
             {reply ? (
-                <div className="flex items-center gap-1 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center gap-1 pt-1 border-t border-line dark:border-line-dark">
                     <textarea
                         rows={1}
-                        className="flex-1 min-w-0 resize-none bg-transparent text-[12px] text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#a0a0a0] outline-none disabled:opacity-50"
+                        className="flex-1 min-w-0 resize-none bg-transparent text-[12px] text-ink dark:text-ink-dark placeholder:text-[#a0a0a0] outline-none disabled:opacity-50"
                         placeholder={reply.atCap ? tr('chat.followUpLimitReached') : tr('chat.askAFollowUp')}
                         value={replyText}
                         disabled={replyBlocked}
@@ -363,7 +363,7 @@ export function QuickAskSidenotePopover({
                     </button>
                 </div>
             ) : (
-                <div className="flex items-center gap-1 pt-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center gap-1 pt-1 border-t border-line dark:border-line-dark">
                     {note.status === 'ready' && (
                         <button className={ACTION_BTN} onClick={handleCopy} title={tr('chat.copyAnswer')} data-testid="quick-ask-popover-copy">
                             {copied ? tr('chat.copied') : tr('chat.copy')}
@@ -405,7 +405,7 @@ export function QuickAskSidenotePopover({
     return ReactDOM.createPortal(
         <div
             ref={ref}
-            className={`fixed z-[10003] min-w-[300px] ${size ? '' : 'max-w-[380px]'} rounded-lg bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] shadow-xl p-2.5 flex flex-col gap-1.5 overflow-hidden`}
+            className={`fixed z-[10003] min-w-[300px] ${size ? '' : 'max-w-[380px]'} rounded-lg bg-white dark:bg-panel-dark border border-line dark:border-line-dark shadow-xl p-2.5 flex flex-col gap-1.5 overflow-hidden`}
             style={{ top: clampedPos.top, left: clampedPos.left, width: size?.width, height: size?.height }}
             data-testid="quick-ask-popover"
         >

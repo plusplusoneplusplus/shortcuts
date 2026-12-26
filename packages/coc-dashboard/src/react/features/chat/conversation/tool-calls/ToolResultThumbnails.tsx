@@ -10,7 +10,7 @@ export function ToolResultThumbnails({ images, onImageClick }: {
             key={index}
             type="button"
             aria-label={tr('chat.enlargeAlt', { alt: image.alt })}
-            className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] overflow-hidden cursor-zoom-in"
+            className="rounded border border-line dark:border-line-dark overflow-hidden cursor-zoom-in"
             disabled={!onImageClick}
             onClick={event => { event.stopPropagation(); onImageClick?.(image.src, image.alt); }}
         >

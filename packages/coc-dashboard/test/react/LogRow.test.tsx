@@ -201,7 +201,7 @@ describe('LogRow — status color coding', () => {
         fireHistory([{ ts: BASE_TS, level: 'info', msg: 'request', method: 'GET', path: '/x', status: 200, durationMs: 1 }]);
 
         const el = document.querySelector('[data-testid="log-field-status"]') as HTMLElement;
-        expect(el.className).toContain('text-[#16825d]');
+        expect(el.className).toContain('text-success');
     });
 
     it('4xx status gets amber class', () => {
@@ -217,6 +217,6 @@ describe('LogRow — status color coding', () => {
         fireHistory([{ ts: BASE_TS, level: 'error', msg: 'request', method: 'POST', path: '/y', status: 500, durationMs: 3 }]);
 
         const el = document.querySelector('[data-testid="log-field-status"]') as HTMLElement;
-        expect(el.className).toContain('text-[#f14c4c]');
+        expect(el.className).toContain('text-danger-bright');
     });
 });

@@ -3,11 +3,10 @@
 //! arrives once whatever a restart cuts off. That both owners answer an agent
 //! the same is coc's `test/conformance/rust-front-agent-tools.conformance.test.ts`.
 
-mod common;
-
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::common::{Answers, Front, NodeAnswer};
 use coc_native_core::chat_tools::image_ids_block;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{get_process_json, insert_process_json};
@@ -17,7 +16,6 @@ use coc_server::chat_delivery::ChatDelivery;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const IMAGE: &str = "data:image/png;base64,iVBORw0KGgo=";

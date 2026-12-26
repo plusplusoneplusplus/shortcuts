@@ -706,12 +706,8 @@ impl Answers {
         }
         let workspace_id = command.workspace_id.clone();
         lock(&self.0.pending).insert(id.clone(), command);
-        let command = OwnCommand {
-            id: &id,
-            workspace_id: &workspace_id,
-            conversation_id: &chat_id,
-            prompt,
-        };
+        let command =
+            OwnCommand { id: &id, workspace_id: &workspace_id, conversation_id: &chat_id, prompt };
         let queued = self.0.parts.launches.own_command(&command).await;
         if let Err(error) = queued {
             lock(&self.0.pending).remove(&id);

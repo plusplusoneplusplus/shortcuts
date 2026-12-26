@@ -59,7 +59,7 @@ function newTrigger(): DraftTrigger {
     return { event: 'pull_request', actions: ['opened'], filters: [] };
 }
 
-const selectClass = 'px-2 py-1 border border-[#d0d0d0] dark:border-[#555] rounded bg-white dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ccc] text-xs';
+const selectClass = 'px-2 py-1 border border-line-strong dark:border-line-dark-strong rounded bg-white dark:bg-hover-dark-soft text-ink dark:text-ink-dark text-xs';
 
 export interface RepoEventTriggerEditorProps {
     triggers: RepoEventTrigger[];
@@ -103,9 +103,9 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
             {drafts.map((d, i) => {
                 const fields = REPO_EVENT_FILTER_FIELDS[d.event];
                 return (
-                    <div key={i} className="border border-[#d0d7de] dark:border-[#3c3c3c] rounded p-2.5 flex flex-col gap-2" data-testid={`repo-event-row-${i}`}>
+                    <div key={i} className="border border-gh-line dark:border-line-dark rounded p-2.5 flex flex-col gap-2" data-testid={`repo-event-row-${i}`}>
                         <div className="flex items-center gap-2">
-                            <span className="text-xs text-[#656d76] dark:text-[#848484]">{tr('schedules.whenA')}</span>
+                            <span className="text-xs text-gh-ink-soft dark:text-ink-faint">{tr('schedules.whenA')}</span>
                             <select
                                 className={selectClass}
                                 value={d.event}
@@ -121,7 +121,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                             <span className="flex-1" />
                             <button
                                 type="button"
-                                className="text-xs text-[#cf222e] hover:underline"
+                                className="text-xs text-gh-danger hover:underline"
                                 onClick={() => setDrafts(prev => prev.filter((_, j) => j !== i))}
                                 data-testid={`repo-event-remove-${i}`}
                             >
@@ -130,7 +130,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                         </div>
                         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs" role="group" aria-label={tr('schedules.actions')}>
                             {REPO_EVENT_ACTIONS[d.event].map(action => (
-                                <label key={action} className="inline-flex items-center gap-1 text-[#1f2328] dark:text-[#cccccc]">
+                                <label key={action} className="inline-flex items-center gap-1 text-gh-ink dark:text-ink-dark">
                                     <input
                                         type="checkbox"
                                         checked={d.actions.includes(action)}
@@ -145,11 +145,11 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                     {action.replace(/_/g, ' ')}
                                 </label>
                             ))}
-                            <span className="text-[#656d76] dark:text-[#848484]">{d.actions.length ? '' : tr('schedules.noneCheckedAnyChange')}</span>
+                            <span className="text-gh-ink-soft dark:text-ink-faint">{d.actions.length ? '' : tr('schedules.noneCheckedAnyChange')}</span>
                         </div>
                         {d.filters.map((f, k) => (
                             <div key={k} className="flex items-center gap-1.5" data-testid={`repo-event-filter-${i}-${k}`}>
-                                <span className="text-xs text-[#656d76] dark:text-[#848484]">{k === 0 ? tr('schedules.where') : tr('schedules.and')}</span>
+                                <span className="text-xs text-gh-ink-soft dark:text-ink-faint">{k === 0 ? tr('schedules.where') : tr('schedules.and')}</span>
                                 <select
                                     className={selectClass}
                                     value={f.field}
@@ -185,7 +185,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                                 />
                                 <button
                                     type="button"
-                                    className="text-xs text-[#656d76] hover:text-[#cf222e]"
+                                    className="text-xs text-gh-ink-soft hover:text-gh-danger"
                                     aria-label={tr('schedules.removeFilter')}
                                     onClick={() => update(i, cur => ({ ...cur, filters: cur.filters.filter((_, m) => m !== k) }))}
                                 >
@@ -196,7 +196,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                         {d.filters.length < MAX_REPO_EVENT_FILTERS && (
                             <button
                                 type="button"
-                                className="self-start text-xs text-[#5b4bdb] hover:underline"
+                                className="self-start text-xs text-accent hover:underline"
                                 data-testid={`repo-event-add-filter-${i}`}
                                 onClick={() => update(i, cur => ({
                                     ...cur,
@@ -212,14 +212,14 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
             {drafts.length < MAX_REPO_EVENT_TRIGGERS && (
                 <button
                     type="button"
-                    className="self-start text-xs text-[#5b4bdb] hover:underline"
+                    className="self-start text-xs text-accent hover:underline"
                     onClick={() => setDrafts(prev => [...prev, newTrigger()])}
                     data-testid="repo-event-add"
                 >
                     {tr('schedules.event2')}
                 </button>
             )}
-            {error && <div className="text-xs text-[#cf222e]" role="alert" data-testid="repo-event-error">{error}</div>}
+            {error && <div className="text-xs text-gh-danger" role="alert" data-testid="repo-event-error">{error}</div>}
             <div className="flex items-center gap-2">
                 <Button size="sm" variant="primary" disabled={saving} onClick={save} data-testid="repo-event-save">
                     {saving ? tr('common.saving') : tr('common.save')}

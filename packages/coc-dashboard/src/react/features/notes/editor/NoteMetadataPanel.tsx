@@ -67,7 +67,7 @@ export function NoteMetadataPanel({ frontMatter }: NoteMetadataPanelProps) {
 
     return (
         <section
-            className="mx-4 mt-4 mb-1 rounded-md border border-[#d0d7de] bg-[#f6f8fa] text-[#24292f] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#d4d4d4]"
+            className="mx-4 mt-4 mb-1 rounded-md border border-gh-line bg-gh-panel text-[#24292f] dark:border-line-dark dark:bg-panel-dark dark:text-[#d4d4d4]"
             aria-label={tr('notes.metadata')}
             data-testid="note-metadata-panel"
         >
@@ -80,38 +80,38 @@ export function NoteMetadataPanel({ frontMatter }: NoteMetadataPanelProps) {
                 data-testid="note-metadata-toggle"
                 onClick={() => setExpanded((value) => !value)}
             >
-                <span aria-hidden="true" className="text-[#57606a] dark:text-[#9a9a9a]">
+                <span aria-hidden="true" className="text-gh-ink-strong dark:text-[#9a9a9a]">
                     {expanded ? '▾' : '▸'}
                 </span>
                 {chips.map((chip) => (
                     <span
                         key={chip}
-                        className="rounded-full border border-[#d0d7de] bg-white px-2 py-0.5 text-[11px] text-[#57606a] dark:border-[#505050] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+                        className="rounded-full border border-gh-line bg-white px-2 py-0.5 text-[11px] text-gh-ink-strong dark:border-[#505050] dark:bg-page-dark dark:text-ink-dark"
                     >
                         {chip}
                     </span>
                 ))}
                 <span className="font-medium">{tr('notes.metadata')}</span>
-                <span className="text-[#57606a] dark:text-[#9a9a9a]">· {fieldCount} {fieldCount === 1 ? tr('notes.field') : tr('notes.fields')}</span>
+                <span className="text-gh-ink-strong dark:text-[#9a9a9a]">· {fieldCount} {fieldCount === 1 ? tr('notes.field') : tr('notes.fields')}</span>
             </button>
 
             {expanded && (
                 <dl
                     id="note-metadata-fields"
-                    className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-[#d0d7de] px-3 py-3 text-xs dark:border-[#3c3c3c]"
+                    className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-gh-line px-3 py-3 text-xs dark:border-line-dark"
                     data-testid="note-metadata-fields"
                 >
                     {fields.length === 0 && (
                         <>
-                            <dt className="font-medium text-[#57606a] dark:text-[#9a9a9a]">{tr('notes.fields2')}</dt>
-                            <dd className="min-w-0 text-[#57606a] dark:text-[#9a9a9a]">{tr('notes.empty')}</dd>
+                            <dt className="font-medium text-gh-ink-strong dark:text-[#9a9a9a]">{tr('notes.fields2')}</dt>
+                            <dd className="min-w-0 text-gh-ink-strong dark:text-[#9a9a9a]">{tr('notes.empty')}</dd>
                         </>
                     )}
                     {fields.map(([key, value]) => {
                         const formatted = formatMetadataValue(value);
                         return (
                             <div className="contents" key={key}>
-                                <dt className="font-medium text-[#57606a] dark:text-[#9a9a9a]">{humanizeKey(key)}</dt>
+                                <dt className="font-medium text-gh-ink-strong dark:text-[#9a9a9a]">{humanizeKey(key)}</dt>
                                 <dd
                                     className={`min-w-0 break-words ${formatted.empty ? 'italic text-[#8c959f] dark:text-[#8f8f8f]' : ''}`}
                                     data-testid={`note-metadata-value-${key}`}

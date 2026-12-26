@@ -2,11 +2,14 @@
 //! Teams server: nothing here reaches Teams. Node and its queue are made up,
 //! and so are the notifications about reactions, which the mock doesn't send.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::phone::connection;
+use crate::common::queue::Queue;
+use crate::common::remote::remotes;
+use crate::common::teams::{SignIn, ANN, ME};
+use crate::common::{copilot_saying, Front};
 use async_trait::async_trait;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
@@ -21,11 +24,6 @@ use coc_server::task_queues::TaskQueues;
 use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
-use common::phone::connection;
-use common::queue::Queue;
-use common::remote::remotes;
-use common::teams::{SignIn, ANN, ME};
-use common::{copilot_saying, Front};
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockController, MockTeamsServer};
 use teams::notifications::{NotificationConnector, NotificationSocket};
@@ -138,10 +136,7 @@ async fn start(allowed: bool) -> Server {
         let context = prompt.rsplit("\n\n").next().unwrap();
         let context: Value = serde_json::from_str(context).unwrap();
         let context = &context["messageContext"];
-        asking
-            .lock()
-            .unwrap()
-            .push(json!({ "requestId": task["id"], "messageContext": context }));
+        asking.lock().unwrap().push(json!({ "requestId": task["id"], "messageContext": context }));
         match *how.lock().unwrap() {
             Launch::Queue => None,
             Launch::Refuse => Some(json!({ "result": { "refused": "full" } })),

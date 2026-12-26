@@ -34,7 +34,7 @@ function ConfigRow({ label, sub, error, children }: { label: string; sub: string
                 <div className="text-[13px] font-medium">{label}</div>
                 {error
                     ? <div role="alert" className="mt-0.5 break-words text-[12px] text-[#dc2626] dark:text-[#f87171]">{error}</div>
-                    : <div className="mt-0.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">{sub}</div>}
+                    : <div className="mt-0.5 text-[12px] text-ink-soft dark:text-ink-dark-soft">{sub}</div>}
             </div>
             {children}
         </div>
@@ -57,7 +57,7 @@ export function ProjectConfigRows({ project, onImported }: { project: ShellProje
         setExporting(false);
     };
     return (
-        <div className="mt-2 border-t border-[#ececec] pt-2 dark:border-[#3c3c3c]" data-testid="project-settings-config">
+        <div className="mt-2 border-t border-[#ececec] pt-2 dark:border-line-dark" data-testid="project-settings-config">
             <ConfigRow label={tr('projects.exportSettings')} sub={tr('projects.exportSettingsNote')} error={error}>
                 <Button variant="secondary" size="sm" className="flex-none" loading={exporting} onClick={() => void save()} data-testid="project-settings-export">{tr('projects.export')}</Button>
             </ConfigRow>

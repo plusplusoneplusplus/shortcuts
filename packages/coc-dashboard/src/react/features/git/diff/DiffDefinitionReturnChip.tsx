@@ -18,11 +18,11 @@ export function DiffDefinitionReturnChip({ scopeWorkspaceId, tabId }: DiffDefini
     useEffect(() => () => clearDiffDefinitionReturn(scopeWorkspaceId, tabId), [scopeWorkspaceId, tabId]);
     if (!entry) return null;
     return (
-        <div className="flex flex-shrink-0 items-center px-2 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+        <div className="flex flex-shrink-0 items-center px-2 py-1 border-b border-line dark:border-line-dark">
             <button
                 type="button"
                 onClick={() => returnToDiffDefinitionOrigin(scopeWorkspaceId, tabId)}
-                className="max-w-full truncate rounded border border-[#5b4bdb]/40 px-1.5 text-[10px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#5b4bdb]/10"
+                className="max-w-full truncate rounded border border-accent/40 px-1.5 text-[10px] text-accent dark:text-accent-dark hover:bg-accent/10"
                 title={tr('git.backToTheDiffWhereGo')}
                 data-testid="diff-definition-return-chip"
             >

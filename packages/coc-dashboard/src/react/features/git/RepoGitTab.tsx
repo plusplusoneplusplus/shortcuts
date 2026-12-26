@@ -685,11 +685,11 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
 
     if (data.error) {
         return (
-            <div className="p-4 text-sm text-[#d32f2f] dark:text-[#f48771]" data-testid="git-tab-error">
+            <div className="p-4 text-sm text-danger dark:text-danger-dark" data-testid="git-tab-error">
                 {repositorySelector}
                 <p>{data.error}</p>
                 <button
-                    className="mt-2 px-3 py-1 text-xs rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#333] dark:text-[#ccc] hover:opacity-80"
+                    className="mt-2 px-3 py-1 text-xs rounded bg-line dark:bg-line-dark text-[#333] dark:text-ink-dark hover:opacity-80"
                     onClick={data.retry}
                     data-testid="git-tab-retry"
                 >
@@ -901,14 +901,14 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
                 {detailActive && detailContainer
                     ? createPortal(
                         <div
-                            className="h-full flex flex-col overflow-hidden bg-white dark:bg-[#1e1e1e]"
+                            className="h-full flex flex-col overflow-hidden bg-white dark:bg-page-dark"
                             data-testid="git-split-workspace-detail"
                             data-pane="detail"
                         >
                             <div className="flex-1 min-h-0 overflow-hidden">
                                 {!view && selection.restoreNotFound ? (
                                     <div
-                                        className="flex h-full items-center justify-center p-4 text-center text-sm text-[#848484]"
+                                        className="flex h-full items-center justify-center p-4 text-center text-sm text-ink-faint"
                                         data-testid="git-detail-restore-not-found"
                                     >
                                         {selection.restoreNotFound}
