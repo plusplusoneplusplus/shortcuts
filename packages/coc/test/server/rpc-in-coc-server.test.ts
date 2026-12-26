@@ -3,9 +3,9 @@
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Code, ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { CommentService, WatchRequestSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { CommentService, ServerService, WatchRequestSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { InternalChannelError } from '@plusplusoneplusplus/coc-native';
 
 const channel = vi.hoisted(() => ({ configured: true, call: vi.fn(), stream: vi.fn() }));
@@ -51,6 +51,21 @@ it('says when coc-server is not there', async () => {
     expect(await refusal(client().getComment({ id: 'x' }))).toMatchObject({ code: Code.Unavailable, rawMessage: 'coc-server is not answering' });
     channel.configured = false;
     expect(await refusal(client().getComment({ id: 'x' }))).toMatchObject({ code: Code.FailedPrecondition, rawMessage: expect.stringMatching(/^Comments need CoC's Rust server/) });
+});
+
+it('answers kept methods and streams here', async () => {
+    channel.call.mockResolvedValue({ message: '{"server":{"name":"box"}}' });
+    const transport = createRouterTransport(router => registerInCocServer(router, ServerService, 'The server page needs', {
+        listDevices: async () => ({ devices: [{ id: 'phone' }] }),
+        async *batchReads() { yield { index: 7 }; },
+        async *watchLogs() { yield {}; },
+    }));
+    const api = createClient(ServerService, transport);
+    expect((await api.listDevices({})).devices).toMatchObject([{ id: 'phone' }]);
+    for await (const { index } of api.batchReads({})) {expect(index).toBe(7);}
+    expect(channel.call).not.toHaveBeenCalled();
+    expect((await api.getServer({})).server?.name).toBe('box');
+    expect(() => createRouterTransport(router => registerInCocServer(router, ServerService, 'The server page needs'))).toThrow('is a stream, which cannot be passed on');
 });
 
 describe('live updates', () => {

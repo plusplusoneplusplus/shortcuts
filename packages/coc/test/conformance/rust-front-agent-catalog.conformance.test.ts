@@ -36,7 +36,6 @@ import { createFrontEventHandler } from '../../src/server/front-events';
 import { clearInstallStates, getInstallState, noteProviderInstall, providerInstallSpec, CODEX_SDK_VERSION } from '../../src/server/providers/provider-install';
 import { registerInCocServer } from '../../src/server/rpc/in-coc-server';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { fixDictationWithAI } from '../../src/server/voice/dictation-ai-fixes';
 import { loggedAnswer } from './answer-log';
 import { oneServiceAnswer, sameServiceAnswer } from './front-parity';
 import { builtCocServer, rustFrontUnavailable } from './targets';
@@ -442,16 +441,14 @@ describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped
             expect((await both({ provider: 'claude', prompt: 'please wait', timeoutMs: 1500 })).answer.message).toBe('Request timed out after 1500ms');
         }, 60_000);
 
-        it('Copilot fixes dictated words, asked the same', async () => {
-            extra.FAKE_COPILOT_SAYS = '[{"find":"sink","replace":"sync"}]';
-            const ask = async (prompt: string, timeoutMs: number) => (await tools.copilot.transform(prompt, { model: 'gpt-6-luna', timeoutMs })).text;
+        it('Copilot fixes dictated words', async () => {
             told();
-            expect(await fixDictationWithAI('sink it', { context: 'The PR is on GitHub.', terms: ['GitHub'], ask })).toBe('sync it');
-            const node = told();
+            extra.FAKE_COPILOT_SAYS = '[{"find":"sink","replace":"sync"}]';
             const { text } = await createCocClient(ServerService, createCocTransport({ baseUrl })).fixDictation({ text: 'sink it', context: 'The PR is on GitHub.' });
             expect(text).toBe('sync it');
-            expect(told()).toEqual(node);
-            expect(node.join('\n')).toContain('gpt-6-luna');
+            const asked = told().join('\n');
+            expect(asked).toContain('gpt-6-luna');
+            expect(asked).toContain('sink it');
         }, 60_000);
 
         it('Freehand is asked by Node, which runs it', async () => {

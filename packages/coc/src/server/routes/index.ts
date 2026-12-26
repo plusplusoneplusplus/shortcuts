@@ -44,8 +44,6 @@ import { ProcessMessageDeliveryService } from '../processes/process-message-deli
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
-import { createFrontVoiceOps } from '../voice/front-voice';
-import { createMissingVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { setPageCommentListener } from '../comments/page-comments';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
@@ -56,8 +54,6 @@ import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullReque
 import { RepoTreeService } from '../repos/tree-service';
 import { registerNotesImageRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
-import { createStatsOps, type StatsOps } from '../admin/stats-ops';
-import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
@@ -70,8 +66,7 @@ import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import type { NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
 import { tryDeleteHistoryEntry } from '../processes/repo-chat-history-ops';
-import { createFrontTerminalOps } from '../terminal/front-terminals';
-import { createMissingTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
+import { hasTerminals } from '../terminal/front-terminals';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
@@ -79,7 +74,7 @@ import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, getConfigF
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import { createRemoteServers, frontOwnedRemoteServers, type RemoteServers } from '../servers/remote-servers';
+import { createRemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
@@ -211,7 +206,6 @@ export interface RegisterRoutesOptions {
     hostname?: string;
     syncEngines?: Map<string, NotesMirrorEngine>;
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
-    getTurnPerformanceStore?: () => TurnPerformanceStore | undefined;
     toolInventoryStore?: import('./api-shared').ApiRouteContext['toolInventoryStore'];
     /**
      * Publish the bound in-process enqueue capability back to the server layer so
@@ -279,13 +273,9 @@ export interface RpcRouteDeps {
     pullRequestActions: PullRequestActions;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
-    remoteServers: RemoteServers;
     sandboxes: SandboxServiceDeps;
-    stats: StatsOps;
     tasks: TasksFileOps;
-    terminals: TerminalOps;
     turnActions: TurnActions;
-    voice: VoiceOps;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: WorkspaceDirectory;
 }
@@ -592,7 +582,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
     const repoTreeService = new RepoTreeService(dataDir, store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
-    const remoteServers = opts.frontRemoteServers ? frontOwnedRemoteServers(opts.frontRemoteServers, { getLocalBaseUrl: opts.getLocalBaseUrl }) : createRemoteServers({
+    const remoteServerRuntime = opts.frontRemoteServers ?? createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase()),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
         sshConnector: opts.remoteServerSshConnector,
@@ -606,7 +596,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         },
     });
-    const remoteServerRuntime = remoteServers.runtime;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
     const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, peers: opts.peerChannel });
@@ -664,7 +653,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
-    const terminalOps = storeOwner('terminals') === 'server' ? createFrontTerminalOps() : createMissingTerminalOps();
 
     // Queue routes receive the bridge directly for per-repo routing
     const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
@@ -686,10 +674,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    const voiceOps = (storeOwner('voice') === 'server' ? createFrontVoiceOps : createMissingVoiceOps)({
-        dataDir,
-        getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
-    });
     const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
     registerRalphSessionChangeListener(dataDir, record => {
@@ -842,7 +826,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         opts.onRestartResumesScheduled?.();
     }
 
-    const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
     const projectExclusiveWriter = () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
     const onProjectCreated = async (ws: WorkspaceInfo) => {
@@ -1124,7 +1107,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             hasScheduledWork: processIds => processIds.some(id =>
                 (opts.wakeupStore?.getByProcess(id) ?? []).some(wakeup => wakeup.status === 'pending')
                 || (opts.cronStore?.getByProcess(id) ?? []).some(cron => cron.status === 'active')),
-            hasOpenTerminal: workspaceId => terminalOps.hasAny(workspaceId),
+            hasOpenTerminal: workspaceId => hasTerminals(workspaceId),
             copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
@@ -1439,7 +1422,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             compactFromMessaging,
             workspaceDirectory,
             chatMessages,
-            stats: statsOps,
             promptSuggestions,
             chatUpdates,
             chatActions,
@@ -1447,7 +1429,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatSettings,
             defaultAgent: resolveConcreteDefaultProvider,
             turnActions,
-            remoteServers,
             notesMirror,
             projectActivity: createProjectActivityOps({
                 store,
@@ -1462,8 +1443,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             }),
             tasks: taskOps,
             pullRequestActions,
-            terminals: terminalOps,
-            voice: voiceOps,
             queue: queueOps,
             sandboxes: sandboxRpc,
             mcpSignIns,

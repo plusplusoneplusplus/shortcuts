@@ -7,7 +7,7 @@
 import { fromJsonString, toJsonString } from '@bufbuild/protobuf';
 import { LogEntrySchema, WatchLogsRequestSchema, WatchLogsResponseSchema, type WatchLogsRequest, type WatchLogsResponse } from '@plusplusoneplusplus/coc-api';
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
-import { toLogEntry } from '../rpc/admin-service';
+import { toLogEntry } from './log-entry';
 import { setLogKeeper } from './server-log-capture';
 
 /** How long lines gather before they are sent. */

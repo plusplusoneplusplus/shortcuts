@@ -3,7 +3,6 @@ import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler, SLOW_RPC_MS } from '../../src/server/rpc/rpc-handler';
-import { registerServerService } from '../../src/server/rpc/server-service';
 import * as serverLogger from '../../src/server/logging/server-logger';
 
 describe('slow RPC log', () => {
@@ -18,9 +17,8 @@ describe('slow RPC log', () => {
         const warn = vi.fn();
         vi.spyOn(serverLogger, 'getServerLogger').mockReturnValue({ warn, debug: vi.fn(), info: vi.fn(), error: vi.fn() } as unknown as ReturnType<typeof serverLogger.getServerLogger>);
         let delay = 0;
-        const handleRpc = createRpcHandler(router => registerServerService(router, {
-            getName: () => 'devbox', version: '1', identity: 'id', startedAt: new Date(),
-            chatCount: async () => { await new Promise(resolve => setTimeout(resolve, delay)); return 1; },
+        const handleRpc = createRpcHandler(router => router.service(ServerService, {
+            getServer: async () => { await new Promise(resolve => setTimeout(resolve, delay)); return {}; },
         }));
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) {res.writeHead(404).end();} });
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));

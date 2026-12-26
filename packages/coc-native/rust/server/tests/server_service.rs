@@ -1,9 +1,8 @@
-//! With `COC_SERVICE_OWNER_SERVER_SERVICE=server` the front answers the
-//! usage aggregates (`ListTokenUsage`, `ListTurnPerformance`) from the chat
-//! database it owns, and the phone pairing methods while it owns the pairings.
-//! `RestartServer` without a serve loop is asked of Node, and `WipeData`
-//! deletes only once Node has closed the canvases. Every other `ServerService`
-//! method is left to Node.
+//! `ServerService`: the usage aggregates (`ListTokenUsage`,
+//! `ListTurnPerformance`) from the chat database, and the phone pairing
+//! methods while the front owns the pairings. `RestartServer` without a serve
+//! loop is asked of Node, and `WipeData` deletes only once Node has closed the
+//! canvases.
 //! That the answers equal Node's is checked by coc's
 //! `test/conformance/rust-front-server.conformance.test.ts`.
 
@@ -33,8 +32,13 @@ const USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
 const PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
 const RESTART: &str = "coc.v1.ServerService/RestartServer";
 
-fn registry(stores: &Stores, owner: &str) -> Registry {
-    let owners = [("COC_SERVICE_OWNER_SERVER_SERVICE".to_owned(), owner.to_owned())];
+fn registry(stores: &Stores) -> Registry {
+    registry_of(stores, &["COC_SERVICE_OWNER_SERVER_SERVICE"])
+}
+
+/// The registry with only `services` switched on.
+fn registry_of(stores: &Stores, services: &[&str]) -> Registry {
+    let owners = services.iter().map(|&service| (service.to_owned(), "server".to_owned()));
     let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     // Nothing here asks the Node server.
     let node =
@@ -152,28 +156,26 @@ fn its_own_methods_need_stores_but_no_switch() {
     let stores = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_SETTINGS"];
     let owned = |key: &str| stores.contains(&key).then(|| "server".to_owned());
     let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
-    assert_eq!(registry(&stores, "node").methods(), services::ONLY_HERE);
+    assert_eq!(registry_of(&stores, &[]).methods(), services::ONLY_HERE);
 }
 
 #[tokio::test]
-async fn left_to_node_without_the_switch_the_store_or_an_open_database() {
+async fn needs_the_chat_database_and_that_it_is_open() {
     let stores = chat_stores();
-    assert!(registry(&stores, "node").handler(USAGE).is_none());
-    // The chat database stays in Node.
-    assert!(registry(&Stores::default(), "server").handler(USAGE).is_none());
-    let registry = registry(&stores, "server");
+    assert!(registry(&Stores::default()).handler(USAGE).is_none());
+    let registry = registry(&stores);
     let mut switched = registry.methods();
     switched.retain(|method| !services::ONLY_HERE.contains(method));
-    assert_eq!(switched, [USAGE, PERFORMANCE, RESTART], "every other method is Node's");
-    // Node has not opened the database yet.
-    assert_eq!(ask(&registry, USAGE, json!({})).await, Answer::Decline);
-    assert_eq!(ask(&registry, PERFORMANCE, json!({})).await, Answer::Decline);
+    assert_eq!(switched, [USAGE, PERFORMANCE, RESTART]);
+    for method in [USAGE, PERFORMANCE] {
+        assert_eq!(error(ask(&registry, method, json!({})).await).0, Code::Unavailable);
+    }
 }
 
 #[tokio::test]
 async fn adds_up_token_usage_per_day_and_model_in_node_s_order() {
     let stores = chat_stores();
-    let registry = registry(&stores, "server");
+    let registry = registry(&stores);
     let (_data, node) = open(&stores).await;
     assert_eq!(timeless(ask(&registry, USAGE, json!({})).await), "{}");
 
@@ -241,7 +243,7 @@ async fn adds_up_token_usage_per_day_and_model_in_node_s_order() {
 #[tokio::test]
 async fn attributes_usage_by_turn_date_and_model_and_keeps_chat_total_remainder() {
     let stores = chat_stores();
-    let registry = registry(&stores, "server");
+    let registry = registry(&stores);
     let (_data, node) = open(&stores).await;
     let usage = |input: i64, output: i64| {
         json!({
@@ -298,7 +300,7 @@ async fn attributes_usage_by_turn_date_and_model_and_keeps_chat_total_remainder(
 #[tokio::test]
 async fn damaged_chats_are_errors_named_by_what_failed() {
     let stores = chat_stores();
-    let registry = registry(&stores, "server");
+    let registry = registry(&stores);
     let (_data, node) = open(&stores).await;
     let usage = json!({ "inputTokens": 1 });
     add_chat(&node, "bad-time", json!("not a time"), json!({}), usage);
@@ -341,7 +343,7 @@ async fn damaged_chats_are_errors_named_by_what_failed() {
 #[tokio::test]
 async fn groups_turn_performance_as_node_does() {
     let stores = chat_stores();
-    let registry = registry(&stores, "server");
+    let registry = registry(&stores);
     let (_data, node) = open(&stores).await;
     // Node creates the table when it starts; without it the read fails.
     let (code, message) = error(ask(&registry, PERFORMANCE, json!({})).await);
@@ -428,19 +430,14 @@ async fn groups_turn_performance_as_node_does() {
 #[tokio::test]
 async fn answers_through_the_front_and_in_batches() {
     let front = Front::start("SERVER_SERVICE").await;
-    assert_eq!(front.rpc("ServerService/ListTokenUsage", json!({})).await, "node", "not open yet");
-    assert_eq!(front.rpc("ServerService/ListRemoteServers", json!({})).await, "node");
+    let early = front.rpc("ServerService/ListTokenUsage", json!({})).await;
+    assert_eq!(early["code"], "unavailable", "not open yet");
     let data = tempfile::tempdir().unwrap();
     front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
     front.node_got();
     let answer = front.rpc("ServerService/ListTokenUsage", json!({})).await;
     assert!(answer["generatedAt"].is_string(), "{answer}");
-    for method in
-        ["ListRemoteServers", "GetRemoteServer", "ListTerminals", "ListDevices", "GetServer"]
-    {
-        assert_eq!(front.rpc(&format!("ServerService/{method}"), json!({})).await, "node");
-    }
-    assert_eq!(front.node_got().len(), 5);
+    assert!(front.node_got().is_empty());
 
     let read = json!({ "method": USAGE, "requestJson": "{}" }).to_string().into_bytes();
     let body = [br#"{"reads":["#.as_slice(), &read, b"]}"].concat();

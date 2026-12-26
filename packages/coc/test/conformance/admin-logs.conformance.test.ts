@@ -8,7 +8,7 @@ describe.each(conformanceTargets())('Admin logs ($name)', (factory) => {
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    // Only coc-server keeps the lines; the refusal of a Node server without it is in rpc-admin-service.test.ts.
+    // Only coc-server keeps the lines.
     it.skipIf(factory.name === 'node server')('starts a watch with the recent entries, oldest first, at the asked level', async () => {
         const abort = new AbortController();
         const iter = t.client(ServerService).watchLogs({ minLevel: LogLevel.WARN }, { signal: abort.signal })[Symbol.asyncIterator]();

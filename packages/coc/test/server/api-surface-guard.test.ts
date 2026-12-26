@@ -17,7 +17,8 @@ import * as path from 'path';
 import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import type { DescService } from '@bufbuild/protobuf';
+import * as api from '@plusplusoneplusplus/coc-api';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 
@@ -49,6 +50,8 @@ const ALLOWLIST = new Map<string, string>([
 // ---------------------------------------------------------------------------
 // Source scan
 // ---------------------------------------------------------------------------
+
+const isService = (value: unknown): value is DescService => typeof value === 'object' && value !== null && 'kind' in value && value.kind === 'service';
 
 /** Stands for a `${...}` substitution while matching. */
 const HOLE = '\u0000';
@@ -171,8 +174,15 @@ describe('API surface guard', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-surface-guard-'));
         store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir });
-        const client = createCocClient(ServerService, createCocTransport({ baseUrl: `http://127.0.0.1:${server.port}` }));
-        methods = (await client.getServer({})).server?.methods ?? [];
+        // A method that is served refuses this content type; any other is not found.
+        const declared = Object.values(api).flatMap(value => isService(value) ? value.methods.map(method => `${value.typeName}/${method.name}`) : []);
+        const statuses = await Promise.all(declared.map(async method => {
+            const answer = await fetch(`http://127.0.0.1:${server.port}/rpc/${method}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' });
+            await answer.arrayBuffer();
+            return answer.status;
+        }));
+        methods = declared.filter((_, i) => statuses[i] !== 404);
+        expect(new Set(statuses.filter(status => status !== 404))).toEqual(new Set([415]));
     });
 
     afterAll(async () => {

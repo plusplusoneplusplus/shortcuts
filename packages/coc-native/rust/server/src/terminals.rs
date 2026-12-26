@@ -224,12 +224,10 @@ impl Terminals {
         }
     }
 
-    async fn context(&self, repo: &str) -> Result<Context, Refusal> {
-        let node = self.node.get().ok_or_else(|| {
-            Refusal::Node(RpcError::Transport("the CoC server is still starting".into()))
-        })?;
-        let body = json!({ "repoId": repo });
-        rpc::query_as(node, CONTEXT_QUERY, &body).await.map_err(Refusal::Node)
+    async fn context(&self, repo: &str) -> Result<Context, RpcError> {
+        let starting = || RpcError::Transport("the CoC server is still starting".into());
+        let node = self.node.get().ok_or_else(starting)?;
+        rpc::query_as(node, CONTEXT_QUERY, &json!({ "repoId": repo })).await
     }
 
     /// Runs `work` for a registered repo, off the async threads; `None` while
@@ -239,7 +237,7 @@ impl Terminals {
         repo: &str,
         work: impl FnOnce(&Terminals, &Context, &str) -> Result<T, Refusal> + Send + 'static,
     ) -> Result<Option<T>, Refusal> {
-        let context = self.context(repo).await?;
+        let context = self.context(repo).await.map_err(Refusal::Node)?;
         if !context.enabled {
             return Ok(None);
         }
@@ -306,12 +304,12 @@ impl Terminals {
     }
 
     /// Whether the repo, registered or not, has any session.
-    async fn has_any(&self, repo: String) -> Result<bool, Refusal> {
-        let context = self.context(&repo).await?;
+    async fn has_any(&self, repo: String) -> Result<bool, String> {
+        let context = self.context(&repo).await.map_err(|error| error.to_string())?;
         let terminals = self.clone();
         let has_any = move || context.enabled && terminals.any_of(&context.data_dir, &repo);
         let done = tokio::task::spawn_blocking(has_any).await;
-        done.map_err(|error| Refusal::Failed(error.to_string()))
+        done.map_err(|error| error.to_string())
     }
 
     /// Whether the repo has any session, for a caller that knows that
@@ -571,48 +569,20 @@ impl Terminals {
         }
     }
 
-    /// Serve the operations on the internal channel. A refusal is an answer:
-    /// `{ error: { kind, message } }`.
+    /// Serve what Node asks on the internal channel: whether a repo has any
+    /// session, and the live connections it hands on.
     pub fn register(&self, registry: &mut internal::Registry) {
-        macro_rules! serve {
-            ($op:literal, |$terminals:ident, $repo:ident, $id:ident| $work:expr) => {
-                let terminals = self.clone();
-                registry.register(StoreId::Terminals.as_str(), $op, move |body| {
-                    let $terminals = terminals.clone();
-                    async move {
-                        let text = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
-                        let ($repo, $id) = (text("repoId"), text("id"));
-                        channel_answer($work)
-                    }
-                });
-            };
-        }
-        serve!("list", |terminals, repo, _id| terminals.list(repo).await.map(|list| json!(list)));
-        serve!("delete", |terminals, repo, id| {
-            terminals.delete(&repo, id).await.map(|()| Value::Null)
+        let terminals = self.clone();
+        registry.register(StoreId::Terminals.as_str(), "has-any", move |body| {
+            let terminals = terminals.clone();
+            async move {
+                let repo = body["repoId"].as_str().unwrap_or_default().to_owned();
+                let any = terminals.has_any(repo).await.map(Value::Bool);
+                any.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
+            }
         });
-        serve!("restart", |terminals, repo, id| {
-            let restarted = terminals.restart(repo, id).await;
-            restarted.map(|(session, notice)| json!({ "session": session, "notice": notice }))
-        });
-        serve!("has-any", |terminals, repo, _id| terminals.has_any(repo).await.map(Value::Bool));
         registry.accept_sockets("terminal", self.sockets());
     }
-}
-
-fn channel_answer(done: Result<Value, Refusal>) -> Result<Value, ChannelError> {
-    let (kind, message) = match done {
-        Ok(value) => return Ok(json!({ "value": value })),
-        Err(Refusal::NotFound(message)) => ("not-found", message),
-        Err(Refusal::Running(message)) => ("running", message),
-        Err(Refusal::Failed(message)) => {
-            return Err(ChannelError::new(ErrorCode::Internal, message));
-        }
-        Err(Refusal::Node(error)) => {
-            return Err(ChannelError::new(ErrorCode::Internal, error.to_string()));
-        }
-    };
-    Ok(json!({ "error": { "kind": kind, "message": message } }))
 }
 
 /// Shows the session on the client's connection, with what it printed so far

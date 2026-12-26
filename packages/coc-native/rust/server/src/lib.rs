@@ -1236,6 +1236,10 @@ mod tests {
             needs(services::project_service::SERVICE),
             Some(vec![StoreId::Sqlite, StoreId::GitStatus, StoreId::Sandboxes])
         );
+        assert_eq!(
+            needs(services::server_service::SERVICE),
+            Some(vec![StoreId::Sqlite, StoreId::Settings, StoreId::RemoteServers])
+        );
         assert_eq!(needs(services::setting_service::SERVICE), None);
     }
 }

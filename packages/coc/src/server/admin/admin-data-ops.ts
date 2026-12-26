@@ -1,28 +1,15 @@
 /**
- * Server data and lifecycle operations behind ServerService (and the export /
- * import REST routes, which share the wiper): data stats, wipe, restart.
+ * This server's part of an import, a wipe and a restart (`admin-front.ts`), and
+ * the wiper of the export / import REST routes.
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
-import { DataWiper, type WipeResult } from '../storage/data-wiper';
+import { DataWiper } from '../storage/data-wiper';
 import { getLiveServeLoopPid } from './serve-loop-pid';
 import { recordRestartIntent } from '@plusplusoneplusplus/coc-native';
 import type { AdminRouteOptions } from './admin-route-types';
 
-export interface AdminDataStats {
-    /** What a wipe would delete now. */
-    wipe: WipeResult;
-    backend: 'sqlite';
-    /** The database file, when it exists. */
-    dbPath?: string;
-}
-
 export interface AdminDataOps {
     readonly wiper: DataWiper;
-    stats(): Promise<AdminDataStats>;
-    /** Deletes all runtime data and tells connected dashboards. */
-    wipe(): Promise<WipeResult>;
     /** Asks the serve loop to build and restart, or exits with the restart code shortly after the caller has answered. */
     restart(): void;
     /** Broadcasts an admin data event to every WebSocket client. */
@@ -55,17 +42,6 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
                 await options.getQueuePersistence?.()?.stored?.();
             },
             restoreQueue() { options.getQueuePersistence?.()?.restore(); },
-        },
-        async stats() {
-            const wipe = await wiper.getDryRunSummary();
-            const dbPath = path.join(dataDir, 'processes.db');
-            const exists = await fs.promises.access(dbPath).then(() => true, () => false);
-            return { wipe, backend: 'sqlite', ...(exists ? { dbPath } : {}) };
-        },
-        async wipe() {
-            const result = await wiper.wipeData();
-            broadcast({ type: 'data-wiped', timestamp: Date.now() });
-            return result;
         },
         restart() {
             // Under coc-serve-loop.sh: let the loop build first and stop this server only

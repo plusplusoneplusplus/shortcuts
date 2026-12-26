@@ -1,45 +1,32 @@
-//! `coc.v1.ServerService` reads answered by this front, with
-//! `COC_SERVICE_OWNER_SERVER_SERVICE=server`: `ListTokenUsage` and
-//! `ListTurnPerformance`, the usage aggregates, read from the chat database
-//! (`processes.db`) it owns (`Stores.chats`, `COC_STORE_OWNER_SQLITE=server`).
-//! While that store is Node's, or before Node has opened it (`sqlite/open`),
-//! both are left to Node. Any database error is answered with `failed`. The
-//! reading and the encoding are in `server_stats`.
+//! `coc.v1.ServerService`, which only this front answers, but for the methods
+//! that pair phones: `ListTokenUsage` and `ListTurnPerformance`, the usage
+//! aggregates, are read from the chat database. Any database error is answered
+//! with `failed`. The reading and the encoding are in `server_stats`.
 //!
-//! The Node implementation is coc's `server/rpc/server-service.ts` over
-//! `server/admin/stats-ops.ts`. `ListTurnPerformance` checks `group_by` first,
-//! with Node's `InvalidArgument` text. Every request shape is answered.
+//! `GetServer` is in `server_info`, the remote servers with `TransferCommits`
+//! in `remote_servers`, `WatchLogs` in `server_logs`, the terminals in
+//! `terminals` and voice in `voice`.
 //!
-//! `WipeData`, and the export and import of all data, are in `data_transfer`,
-//! while this process owns the chat database, the settings and the schedules.
+//! `WipeData`, and the export and import of all data, are in `data_transfer`.
 //!
 //! `RestartServer` asks the serve loop to build first (`serve_loop`). Without
 //! one Node's `restart` query notes the runs that the restart cuts off, whose
 //! queue and turns it has, and ends that server with the restart code, which
 //! this process passes on.
 //!
-//! Left to Node, and why:
-//! - `GetServer`, unless this process holds the live config (`server_info`,
-//!   `COC_STORE_OWNER_SETTINGS=server`).
-//! - `BatchReads`: split by `batch.rs`, which runs the reads registered here.
-//! - The remote server methods, unless this process owns the connections
-//!   (`remote_servers`, `COC_STORE_OWNER_REMOTE_SERVERS=server`), with
-//!   `TransferCommits`.
-//! - `WatchLogs`, unless this process keeps the log lines (`server_logs`,
-//!   `COC_STORE_OWNER_LOGS=server`).
-//! - The terminal methods, unless this process owns the terminals (`terminals`,
-//!   `COC_STORE_OWNER_TERMINALS=server`).
+//! Left to Node:
 //! - The device methods, unless this process owns the paired phones
 //!   (`pairings`, `COC_STORE_OWNER_PAIRINGS=server`).
-//! - The voice methods, unless this process owns voice (`voice`,
-//!   `COC_STORE_OWNER_VOICE=server`).
-//! - Every other method that changes something, and delegation.
+//! - `BatchReads` of a caller Node lets in: it is split there. The others are
+//!   split by `batch.rs`.
 
+use coc_base::store_owner::StoreId;
 use coc_api::v1::{
     ListTokenUsageRequest, ListTurnPerformanceRequest, RestartServerRequest, RestartServerResponse,
 };
 use serde_json::json;
 
+use super::project_service::not_open;
 use super::server_stats::{self, Answered, TurnQuery};
 use super::{failed, node_query_failed, server_info, Answer, Registry, ServiceContext};
 use crate::{
@@ -47,6 +34,8 @@ use crate::{
 };
 
 pub const SERVICE: &str = "ServerService";
+/// The start refuses this service without them.
+pub const STORES: &[StoreId] = &[StoreId::Sqlite, StoreId::Settings, StoreId::RemoteServers];
 pub const LIST_TOKEN_USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
 pub const LIST_TURN_PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
 pub const RESTART_SERVER: &str = "coc.v1.ServerService/RestartServer";
@@ -80,13 +69,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     if let Some(logs) = &context.stores.logs {
         server_logs::register(registry, logs);
     }
-    // Without the chat database the usage aggregates are Node's.
     let Some(chats) = context.stores.chats.clone() else { return };
     let of = chats.clone();
     registry.register_encoded(LIST_TOKEN_USAGE, move |codec, request: ListTokenUsageRequest| {
         let database = of.get();
         async move {
-            let database = database.ok_or(Answer::Decline)?;
+            let database = database.ok_or_else(not_open)?;
             let ListTokenUsageRequest { days, time_zone } = request;
             let read = move || server_stats::token_usage(&database, days, &time_zone);
             Ok(blocking("reading the token usage", read).await?.encode(codec))
@@ -97,7 +85,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         move |codec, request: ListTurnPerformanceRequest| {
             let database = chats.get();
             async move {
-                let database = database.ok_or(Answer::Decline)?;
+                let database = database.ok_or_else(not_open)?;
                 let dims = server_stats::group_by(&request.group_by)?;
                 let read = move || {
                     let query = TurnQuery {

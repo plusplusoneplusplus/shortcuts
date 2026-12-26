@@ -949,12 +949,11 @@ pub fn refuse(status: StatusCode, request: &HeaderMap) -> Response<ProxyBody> {
     res
 }
 
-/// Headers a method's handler in Node sets on its answer (`ctx.responseHeader`),
-/// by the path of the call (`/coc.v1.<Service>/<Method>`, with or without `/rpc`).
+/// Headers a method's answer always has, by the path of the call (`/coc.v1.<Service>/<Method>`, with or without `/rpc`).
 pub fn method_headers(path: &str) -> &'static [(&'static str, &'static str)] {
     let method = path.trim_start_matches("/rpc").trim_start_matches('/');
     match method {
-        // coc's `rpc/server-service.ts`: the live state of the server.
+        // The live state of the server.
         server_info::GET_SERVER => &[("cache-control", "no-store")],
         _ => &[],
     }
