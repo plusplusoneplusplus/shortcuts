@@ -1688,8 +1688,8 @@
             "totalChanges": 4,
             "unstaged": [
               "a.md",
-              "\"caf\\303\\251.md\"",
-              "\"with space.md\""
+              "café.md",
+              "with space.md"
             ],
             "untracked": []
           }
@@ -1708,14 +1708,14 @@
                 "status": "M"
               },
               {
+                "diff": "diff --git a/café.md b/café.md\nindex 4de4f93..d544cdb 100644\n--- a/café.md\n+++ b/café.md\n@@ -1 +1 @@\n-unicode\n+unicode 2\n",
+                "path": "café.md",
+                "status": "M"
+              },
+              {
                 "diff": "diff --git a/with space.md b/with space.md\ndeleted file mode 100644\nindex bd4269f..0000000\n--- a/with space.md\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-spaced",
                 "path": "with space.md",
                 "status": "D"
-              },
-              {
-                "diff": "",
-                "path": "\"caf\\303\\251.md\"",
-                "status": "M"
               }
             ]
           }
@@ -1828,13 +1828,13 @@
                 "status": "A"
               },
               {
-                "diff": "diff --git a/with space.md b/with space.md\nnew file mode 100644\nindex 0000000..bd4269f\n--- /dev/null\n+++ b/with space.md\t\n@@ -0,0 +1 @@\n+spaced",
-                "path": "with space.md",
+                "diff": "diff --git a/café.md b/café.md\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ b/café.md\n@@ -0,0 +1 @@\n+unicode\n",
+                "path": "café.md",
                 "status": "A"
               },
               {
-                "diff": "",
-                "path": "\"caf\\303\\251.md\"",
+                "diff": "diff --git a/with space.md b/with space.md\nnew file mode 100644\nindex 0000000..bd4269f\n--- /dev/null\n+++ b/with space.md\t\n@@ -0,0 +1 @@\n+spaced",
+                "path": "with space.md",
                 "status": "A"
               }
             ]
@@ -1849,6 +1849,11 @@
                 "status": "M"
               },
               {
+                "diff": "diff --git a/café.md b/café.md\nindex 4de4f93..d544cdb 100644\n--- a/café.md\n+++ b/café.md\n@@ -1 +1 @@\n-unicode\n+unicode 2\n",
+                "path": "café.md",
+                "status": "M"
+              },
+              {
                 "diff": "diff --git a/new.md b/new.md\nnew file mode 100644\nindex 0000000..3e75765\n--- /dev/null\n+++ b/new.md\n@@ -0,0 +1 @@\n+new\n",
                 "path": "new.md",
                 "status": "A"
@@ -1857,11 +1862,6 @@
                 "diff": "diff --git a/with space.md b/with space.md\ndeleted file mode 100644\nindex bd4269f..0000000\n--- a/with space.md\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-spaced",
                 "path": "with space.md",
                 "status": "D"
-              },
-              {
-                "diff": "",
-                "path": "\"caf\\303\\251.md\"",
-                "status": "M"
               }
             ]
           }
@@ -2240,7 +2240,7 @@
               ],
               [
                 "a.md",
-                "version 1"
+                "version 1\n"
               ],
               [
                 "sub",
@@ -2252,7 +2252,7 @@
               ],
               [
                 "sub/deep/n.md",
-                "deep 1"
+                "deep 1\n"
               ]
             ],
             "gitDir": true,
@@ -2276,10 +2276,8 @@
             "hasUpstream": false,
             "initialized": true,
             "staged": [],
-            "totalChanges": 2,
-            "unstaged": [
-              "a.md"
-            ],
+            "totalChanges": 1,
+            "unstaged": [],
             "untracked": [
               "sub/"
             ]
@@ -2295,7 +2293,7 @@
               ],
               [
                 "a.md",
-                "version 2"
+                "version 2\n"
               ],
               [
                 "sub",
@@ -2307,7 +2305,7 @@
               ],
               [
                 "sub/deep/n.md",
-                "deep 1"
+                "deep 1\n"
               ]
             ],
             "gitDir": true,
