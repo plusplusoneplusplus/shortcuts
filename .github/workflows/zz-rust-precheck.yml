@@ -4,50 +4,38 @@ on:
     branches: [claude/project-thread-mysrlv]
 permissions:
   contents: read
+  actions: read
   packages: read
 jobs:
-  rust:
+  snapshot:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    container:
-      image: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-    env:
-      CARGO_PROFILE_DEV_DEBUG: '0'
-    services:
-      postgres:
-        image: ghcr.io/plusplusoneplusplus/shortcuts/ci-postgres:16-alpine
-        credentials:
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: aa7dd4cffb351c33afe910a7b003ae9ac13fc10a
+          ref: 2e23800d02ffde9c0eeed28101c8a109f4ea5cb8
           submodules: recursive
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            packages/coc-native/rust
-            packages/coc-native/sdks/connector
-          shared-key: native-rust-checks
-          save-if: false
-      - name: Lint everything
-        shell: bash
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          cargo clippy --locked --workspace --all-targets --keep-going --manifest-path packages/coc-native/rust/Cargo.toml -- -D warnings
-      - name: Rust formatting, lint and crate suites
-        shell: bash
+      - uses: ./.github/actions/node-deps
+      - name: Take the programs the pull request's own run built
         env:
-          COC_TEST_POSTGRES: postgres://postgres@postgres/postgres?sslmode=disable
-        run: bash scripts/ci/native-rust-checks.sh
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51899671099 -n server-build -D .
+          gh run download 51899671099 -n coc-native-ubuntu-latest -D packages/coc-native
+          gh run download 51899671099 -n coc-server-ubuntu-latest -D packages/coc-native
+          chmod +x packages/coc-native/coc-server.*
+          tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      - name: Update this one test's snapshot
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+          CI: ''
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu); export COC_SERVER_BIN
+          npx vitest run -u test/conformance/rust-front-chat-search.conformance.test.ts
+          npx vitest run test/conformance/rust-front-chat-search.conformance.test.ts
+          git diff --stat; git diff -- test/conformance/__snapshots__ | head -400
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chat-search-snapshot
+          path: packages/coc/test/conformance/__snapshots__/rust-front-chat-search*
