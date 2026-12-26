@@ -10,6 +10,18 @@ import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../src/pino-set
 import type { ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { setColorEnabled } from '../src/logger';
 
+/**
+ * Wait until `file` holds `text`. The files are SonicBoom streams that open and
+ * write asynchronously, and a multistream logger's `flush(cb)` calls back at
+ * once, so a fixed delay after it can end before a slow disk (Windows CI) has
+ * even created the file.
+ */
+async function waitForLogLine(file: string, text: string): Promise<void> {
+    await vi.waitFor(() => {
+        expect(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').toContain(text);
+    }, { timeout: 10_000, interval: 20 });
+}
+
 function makeResolved(overrides: Partial<ResolvedLoggingConfig> = {}): ResolvedLoggingConfig {
     return { level: 'info', pretty: false, stores: {}, ...overrides };
 }
@@ -92,14 +104,8 @@ describe('pino-setup', () => {
             ai.info({ category: 'test' }, 'ai message');
             coc.info({ category: 'test' }, 'coc message');
 
-            await new Promise<void>((resolve) => {
-                ai.flush(() => setTimeout(resolve, 100));
-            });
-
-            const aiFile = path.join(logDir, 'ai-service.ndjson');
-            const cocFile = path.join(logDir, 'coc-service.ndjson');
-            expect(fs.existsSync(aiFile)).toBe(true);
-            expect(fs.existsSync(cocFile)).toBe(true);
+            await waitForLogLine(path.join(logDir, 'ai-service.ndjson'), 'ai message');
+            await waitForLogLine(path.join(logDir, 'coc-service.ndjson'), 'coc message');
         });
 
         it('creates dir if it does not exist', async () => {
@@ -107,11 +113,7 @@ describe('pino-setup', () => {
             const { ai } = createCLIPinoLogger(makeResolved({ level: 'trace', dir: logDir }));
             ai.info({ category: 'test' }, 'msg');
 
-            await new Promise<void>((resolve) => {
-                ai.flush(() => setTimeout(resolve, 100));
-            });
-
-            expect(fs.existsSync(path.join(logDir, 'ai-service.ndjson'))).toBe(true);
+            await waitForLogLine(path.join(logDir, 'ai-service.ndjson'), 'msg');
         });
 
         it('does not create log files when dir is not set', () => {
@@ -179,10 +181,9 @@ describe('pino-setup', () => {
 
             ai.info({}, 'ai message');
             coc.info({}, 'coc message');
-            await new Promise<void>((resolve) => { ai.flush(() => setTimeout(resolve, 100)); });
+            await waitForLogLine(path.join(logDir, 'coc-service.ndjson'), 'coc message');
 
             expect(fs.existsSync(path.join(logDir, 'ai-service.ndjson'))).toBe(false);
-            expect(fs.existsSync(path.join(logDir, 'coc-service.ndjson'))).toBe(true);
         });
     });
 
