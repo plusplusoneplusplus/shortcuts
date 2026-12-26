@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { sandboxWorktreeHoldsWork as holdsWork } from '@plusplusoneplusplus/coc-native';
-import { ENGINES } from './engines';
+import { openManager } from './open-manager';
 
 describe('sandbox work preservation', () => {
     it('uses the native worktree decision for uncommitted, unpushed, and unmerged work', () => {
@@ -22,7 +22,7 @@ describe('sandbox work preservation', () => {
         })).toBe(false);
     });
 
-    it.each(ENGINES)('does not inspect worktrees when force removes a sandbox (%s)', async (_engine, openManager) => {
+    it('does not inspect worktrees when force removes a sandbox', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-force-release-'));
         const root = path.join(tmp, 'sandbox');
         const repoPath = path.join(root, 'app');

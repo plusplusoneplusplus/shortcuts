@@ -4,9 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
-import { ENGINES } from './engines';
+import { openManager } from './open-manager';
 
-describe.each(ENGINES)('sandbox cache identity (%s)', (_engine, openManager) => {
+describe('sandbox cache identity', () => {
     it('reports cached clones and their sizes through the native scan', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-cache-status-'));
         try {

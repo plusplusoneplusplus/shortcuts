@@ -4,7 +4,7 @@
  */
 
 import type { SandboxInfo, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
-import { resolveCanonicalOriginId, runSandboxOpSync } from '@plusplusoneplusplus/coc-native';
+import { runSandboxOpSync } from '@plusplusoneplusplus/coc-native';
 import type { RepoInfo } from '../repos/types';
 
 export type SandboxPullRequestRepoSelection =
@@ -18,11 +18,6 @@ export type SandboxPullRequestRepoSelection =
  */
 export function selectSandboxPullRequestRepo(record: SandboxInfo | undefined, name?: string): SandboxPullRequestRepoSelection {
     return runSandboxOpSync('pullRequests.selectRepo', { record, name });
-}
-
-/** Canonical origin id of a sandbox repo, from the URL the sandbox cloned. */
-export function sandboxRepoOriginId(record: Pick<SandboxInfo, 'workspaceId'>, repo: Pick<SandboxRepo, 'url'>): string {
-    return resolveCanonicalOriginId({ remoteUrl: repo.url, workspaceId: record.workspaceId });
 }
 
 /**
