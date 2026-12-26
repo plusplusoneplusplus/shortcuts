@@ -66,7 +66,7 @@ fn titles(database: &Database, query: &str, workspace: Option<&str>) -> Vec<Stri
 
 #[test]
 fn the_pattern_keeps_percent_and_underscore_literal_and_folds_ascii() {
-    assert_eq!(like_contains("  Fix THE  bug "), "%fix the%bug%");
+    assert_eq!(like_contains("  Fix THE  bug "), "%fix%the%bug%");
     assert_eq!(like_contains("50% off_banner\\"), "%50\\%%off\\_banner\\\\%");
     assert_eq!(like_contains("中文 Привет"), "%中文%______%");
     assert_eq!(like_contains(" \u{3000} "), "%%");
