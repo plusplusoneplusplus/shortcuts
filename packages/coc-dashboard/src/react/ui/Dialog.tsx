@@ -122,12 +122,12 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
     const hasMaxWOverride = className ? /\bmax-w-\[/.test(className) : false;
 
     const overlayClass = isMobile
-        ? 'fixed inset-0 z-[10002] bg-white dark:bg-[#252526]'
+        ? 'fixed inset-0 z-[10002] bg-white dark:bg-panel-dark'
         : 'fixed inset-0 z-[10002] flex items-center justify-center bg-black/40 dark:bg-black/60';
 
     const desktopBase = cn(
-        'relative w-full max-h-[90vh] overflow-hidden rounded-lg bg-white dark:bg-[#252526] shadow-xl flex flex-col',
-        !borderless && 'border border-[#c8c8c8] dark:border-[#555555]',
+        'relative w-full max-h-[90vh] overflow-hidden rounded-lg bg-white dark:bg-panel-dark shadow-xl flex flex-col',
+        !borderless && 'border border-[#c8c8c8] dark:border-line-dark-strong',
     );
     const desktopSpacing = borderless ? undefined : (dense ? 'p-3 gap-2' : 'p-6 gap-4');
     const panelClass = isMobile
@@ -166,11 +166,11 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                     ? renderHeader()
                     : (showCloseBtn && (
                     <div className="flex items-center gap-2">
-                        {title && <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{title}</h2>}
+                        {title && <h2 className="text-base font-semibold text-ink dark:text-ink-dark">{title}</h2>}
                         {onMinimize && (
                             <button
                                 data-testid="dialog-minimize-btn"
-                                className="ml-auto text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1"
+                                className="ml-auto text-ink-faint hover:text-ink dark:hover:text-ink-dark text-lg leading-none px-1"
                                 onClick={onMinimize}
                                 aria-label={tr('ui.minimize')}
                                 title={tr('ui.minimize')}
@@ -183,7 +183,7 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                             className={cn(
                                 !onMinimize && !title && 'ml-auto',
                                 !onMinimize && title && 'ml-auto',
-                                'text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] text-lg leading-none px-1 max-md:h-9 max-md:w-9 max-md:flex-none',
+                                'text-ink-faint hover:text-ink dark:hover:text-ink-dark text-lg leading-none px-1 max-md:h-9 max-md:w-9 max-md:flex-none',
                                 closeDisabled && 'pointer-events-none opacity-40'
                             )}
                             onClick={closeDisabled ? undefined : onClose}
@@ -195,9 +195,9 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
                         </button>
                     </div>
                 ))}
-                <div className={cn('text-sm text-[#1e1e1e] dark:text-[#cccccc] flex-1 min-h-0 overflow-y-auto')}>{children}</div>
+                <div className={cn('text-sm text-ink dark:text-ink-dark flex-1 min-h-0 overflow-y-auto')}>{children}</div>
                 {footer && (
-                    <div className="flex justify-end gap-2 pt-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                    <div className="flex justify-end gap-2 pt-2 border-t border-line dark:border-line-dark">
                         {footer}
                     </div>
                 )}

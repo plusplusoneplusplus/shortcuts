@@ -44,12 +44,12 @@ function NotesGitInitPrompt({ onInit }: { onInit: () => void }) {
 
     return (
         <div className="flex items-center justify-center h-full" data-testid="notes-git-init-prompt">
-            <div className="max-w-md w-full mx-4 p-8 rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-center">
+            <div className="max-w-md w-full mx-4 p-8 rounded-lg border border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark text-center">
                 <div className="text-3xl mb-4">📝</div>
-                <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">
+                <h2 className="text-base font-semibold text-ink dark:text-ink-dark mb-2">
                     {tr('notes.enableVersionTrackingForYourNotes')}
                 </h2>
-                <p className="text-sm text-[#848484] mb-6">
+                <p className="text-sm text-ink-faint mb-6">
                     {tr('notes.trackChangesToYourNotesWith')}
                 </p>
                 <Button
@@ -103,19 +103,19 @@ function NotesGitStatusSection({
                     {modifiedCount > 0 && (
                         <div className="flex items-center gap-1.5">
                             <span className="inline-block w-2 h-2 rounded-full bg-[#e5a100]" />
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('notes.modifiedCountModified', { modifiedCount })}</span>
+                            <span className="text-ink dark:text-ink-dark">{tr('notes.modifiedCountModified', { modifiedCount })}</span>
                         </div>
                     )}
                     {addedCount > 0 && (
                         <div className="flex items-center gap-1.5">
                             <span className="inline-block w-2 h-2 rounded-full bg-[#22863a]" />
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('notes.addedCountNew', { addedCount })}</span>
+                            <span className="text-ink dark:text-ink-dark">{tr('notes.addedCountNew', { addedCount })}</span>
                         </div>
                     )}
                     {deletedCount > 0 && (
                         <div className="flex items-center gap-1.5">
-                            <span className="inline-block w-2 h-2 rounded-full bg-[#d32f2f]" />
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc]">{tr('notes.deletedCountDeleted', { deletedCount })}</span>
+                            <span className="inline-block w-2 h-2 rounded-full bg-danger" />
+                            <span className="text-ink dark:text-ink-dark">{tr('notes.deletedCountDeleted', { deletedCount })}</span>
                         </div>
                     )}
                 </div>
@@ -162,7 +162,7 @@ function NotesGitSyncStatus({
             {aheadCount > 0 && (
                 <div className="flex items-center gap-1.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-[#e5a100]" />
-                    <span className="text-[#1e1e1e] dark:text-[#cccccc]">
+                    <span className="text-ink dark:text-ink-dark">
                         {tr('notes.countCommitsNotPushed', { count: aheadCount })}
                     </span>
                 </div>
@@ -170,7 +170,7 @@ function NotesGitSyncStatus({
             {behindCount > 0 && (
                 <div className="flex items-center gap-1.5">
                     <span className="inline-block w-2 h-2 rounded-full bg-[#848484]" />
-                    <span className="text-[#848484]"><Tr k="notes.behindCountBehindSinceLastSync" vars={{ behindCount }} tags={{ span: <span className="opacity-70" /> }} />
+                    <span className="text-ink-faint"><Tr k="notes.behindCountBehindSinceLastSync" vars={{ behindCount }} tags={{ span: <span className="opacity-70" /> }} />
                     </span>
                 </div>
             )}
@@ -208,7 +208,7 @@ function NotesGitHistoryList({
 }) {
     if (log.length === 0) {
         return (
-            <div className="px-4 py-6 text-xs text-[#848484] text-center" data-testid="notes-git-history">
+            <div className="px-4 py-6 text-xs text-ink-faint text-center" data-testid="notes-git-history">
                 {tr('notes.noCommitsYet')}
             </div>
         );
@@ -220,7 +220,7 @@ function NotesGitHistoryList({
                 <button
                     key={entry.hash}
                     onClick={() => onSelect(entry)}
-                    className={`w-full text-left px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e] transition-colors ${
+                    className={`w-full text-left px-4 py-2 border-b border-line dark:border-line-dark hover:bg-hover dark:hover:bg-hover-dark transition-colors ${
                         selectedHash === entry.hash
                             ? 'bg-[#e5e2fb] dark:bg-[#264f78]'
                             : ''
@@ -228,13 +228,13 @@ function NotesGitHistoryList({
                     data-testid={`notes-git-history-entry-${entry.shortHash}`}
                 >
                     <div className="flex items-center gap-2 text-xs">
-                        <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0">
+                        <span className="font-mono text-accent dark:text-accent-dark flex-shrink-0">
                             {entry.shortHash}
                         </span>
-                        <span className="text-[#1e1e1e] dark:text-[#cccccc] truncate flex-1">
+                        <span className="text-ink dark:text-ink-dark truncate flex-1">
                             {entry.message}
                         </span>
-                        <span className="text-[#848484] flex-shrink-0 ml-auto">
+                        <span className="text-ink-faint flex-shrink-0 ml-auto">
                             {formatRelativeTime(entry.date)}
                         </span>
                     </div>
@@ -274,10 +274,10 @@ function NotesGitDetailPane({
     return (
         <div className="flex flex-col h-full overflow-hidden">
             {/* Mobile back */}
-            <div className="lg:hidden shrink-0 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]">
+            <div className="lg:hidden shrink-0 px-3 py-2 border-b border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark">
                 <button
                     onClick={onBack}
-                    className="text-xs text-[#5b4bdb] dark:text-[#8577f5] flex items-center gap-1 hover:underline"
+                    className="text-xs text-accent dark:text-accent-dark flex items-center gap-1 hover:underline"
                     data-testid="notes-git-mobile-back-btn"
                 >
                     {tr('notes.backToList')}
@@ -285,40 +285,40 @@ function NotesGitDetailPane({
             </div>
             {/* Commit metadata */}
             {entry && (
-                <div className="px-4 py-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]" data-testid="notes-git-commit-meta">
+                <div className="px-4 py-3 border-b border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark" data-testid="notes-git-commit-meta">
                     <div className="flex items-center gap-2 mb-1">
                         <span
-                            className="font-mono text-xs text-[#5b4bdb] dark:text-[#8577f5] cursor-pointer hover:underline"
+                            className="font-mono text-xs text-accent dark:text-accent-dark cursor-pointer hover:underline"
                             onClick={() => copyText(entry.hash)}
                             title={tr('notes.clickToCopyFullHash')}
                         >
                             {entry.hash}
                         </span>
                     </div>
-                    <div className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc] mb-1">
+                    <div className="text-sm font-medium text-ink dark:text-ink-dark mb-1">
                         {entry.message}
                     </div>
-                    <div className="text-xs text-[#848484]">
+                    <div className="text-xs text-ink-faint">
                         {new Date(entry.date).toLocaleString()}
                     </div>
                 </div>
             )}
             {/* Files changed badges */}
             {diffData && diffData.files.length > 0 && (
-                <div className="px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-wrap gap-1.5" data-testid="notes-git-changed-files">
+                <div className="px-4 py-2 border-b border-line dark:border-line-dark flex flex-wrap gap-1.5" data-testid="notes-git-changed-files">
                     {diffData.files.map(f => {
                         const statusColor = f.status === 'A'
                             ? 'text-[#22863a] dark:text-[#85e89d]'
                             : f.status === 'D'
-                                ? 'text-[#d32f2f] dark:text-[#f48771]'
+                                ? 'text-danger dark:text-danger-dark'
                                 : 'text-[#e5a100] dark:text-[#e5c07b]';
                         return (
                             <span
                                 key={f.path}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-[#f0f0f0] dark:bg-[#2d2d2d] ${statusColor}`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-hover-soft dark:bg-raised-dark ${statusColor}`}
                             >
                                 <span className="font-semibold">{f.status}</span>
-                                <span className="text-[#1e1e1e] dark:text-[#cccccc]">{f.path}</span>
+                                <span className="text-ink dark:text-ink-dark">{f.path}</span>
                             </span>
                         );
                     })}
@@ -333,7 +333,7 @@ function NotesGitDetailPane({
                         data-testid="notes-git-diff-viewer"
                     />
                 ) : (
-                    <div className="flex items-center justify-center h-full text-sm text-[#848484]">
+                    <div className="flex items-center justify-center h-full text-sm text-ink-faint">
                         {tr('notes.noChangesInThisCommit')}
                     </div>
                 )}
@@ -364,19 +364,19 @@ function ResetFromOriginConfirm({
             role="dialog"
             aria-modal="true"
         >
-            <div className="max-w-md w-full rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-[#252526] p-5 shadow-xl">
+            <div className="max-w-md w-full rounded-lg border border-red-300 dark:border-red-800 bg-white dark:bg-panel-dark p-5 shadow-xl">
                 <div className="flex items-center gap-2 mb-2">
                     <span className="text-xl" aria-hidden>⚠️</span>
                     <h2 className="text-base font-semibold text-red-700 dark:text-red-300">
                         {tr('notes.resetNotesFromOrigin')}
                     </h2>
                 </div>
-                <p className="text-sm text-[#1e1e1e] dark:text-[#cccccc] mb-2">
+                <p className="text-sm text-ink dark:text-ink-dark mb-2">
                     {tr('notes.thisWipesAllLocalNotesAnd')}
                 </p>
-                <div className="text-xs font-mono break-all mb-3 px-2 py-1 rounded bg-[#f0f0f0] dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc]">
+                <div className="text-xs font-mono break-all mb-3 px-2 py-1 rounded bg-hover-soft dark:bg-raised-dark text-ink dark:text-ink-dark">
                     {remoteUrl}
-                    <span className="text-[#848484]"> @ {branch || tr('notes.main')}</span>
+                    <span className="text-ink-faint"> @ {branch || tr('notes.main')}</span>
                 </div>
                 <p className="text-xs text-red-600 dark:text-red-400 mb-4">
                     {tr('notes.thereIsNoBackupAndThis')}
@@ -386,7 +386,7 @@ function ResetFromOriginConfirm({
                         type="button"
                         disabled={resetting}
                         onClick={onCancel}
-                        className="px-3 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2a2a] disabled:opacity-60"
+                        className="px-3 py-1 text-xs rounded border border-line dark:border-line-dark text-ink dark:text-ink-dark hover:bg-hover-soft dark:hover:bg-hover-dark-soft disabled:opacity-60"
                         data-testid="notes-git-reset-cancel-btn"
                     >
                         {tr('common.cancel')}
@@ -519,15 +519,15 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
     if (!isDefaultRoot) {
         return (
             <div className="flex items-center justify-center h-full" data-testid="notes-git-non-default-root">
-                <div className="max-w-md w-full mx-4 p-8 rounded-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526] text-center">
+                <div className="max-w-md w-full mx-4 p-8 rounded-lg border border-line dark:border-line-dark bg-[#fafafa] dark:bg-panel-dark text-center">
                     <div className="text-3xl mb-4">📂</div>
-                    <h2 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">
+                    <h2 className="text-base font-semibold text-ink dark:text-ink-dark mb-2">
                         {tr('notes.gitTrackingNotAvailable')}
                     </h2>
-                    <p className="text-sm text-[#848484] mb-2">
+                    <p className="text-sm text-ink-faint mb-2">
                         {tr('notes.versionTrackingIsOnlyAvailableFor')}
                     </p>
-                    <p className="text-xs text-[#848484]">
+                    <p className="text-xs text-ink-faint">
                         {tr('notes.thisFolderIsPartOfYour')}
                     </p>
                 </div>
@@ -538,10 +538,10 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
     // Error state
     if (error) {
         return (
-            <div className="p-4 text-sm text-[#d32f2f] dark:text-[#f48771]" data-testid="notes-git-error">
+            <div className="p-4 text-sm text-danger dark:text-danger-dark" data-testid="notes-git-error">
                 <p>{error}</p>
                 <button
-                    className="mt-2 px-3 py-1 text-xs rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] text-[#333] dark:text-[#ccc] hover:opacity-80"
+                    className="mt-2 px-3 py-1 text-xs rounded bg-line dark:bg-line-dark text-[#333] dark:text-ink-dark hover:opacity-80"
                     onClick={refresh}
                     data-testid="notes-git-retry-btn"
                 >
@@ -569,7 +569,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     value={commitMsg}
                     onChange={e => setCommitMsg(e.target.value)}
                     placeholder={tr('notes.commitMessage')}
-                    className="px-2 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] w-40"
+                    className="px-2 py-1 text-xs rounded border border-line dark:border-[#474749] bg-white dark:bg-line-dark text-ink dark:text-ink-dark outline-none focus:border-accent w-40"
                     data-testid="notes-git-commit-msg-input"
                     onKeyDown={e => { if (e.key === 'Enter') handleCommitNow(); }}
                 />
@@ -633,7 +633,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
             )}
             {/* Left panel — sidebar */}
             <aside
-                className={`w-full lg:shrink-0 overflow-y-auto border-b lg:border-b-0 lg:border-r border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex flex-col${selectedHash ? ' hidden lg:flex' : ''}`}
+                className={`w-full lg:shrink-0 overflow-y-auto border-b lg:border-b-0 lg:border-r border-line dark:border-line-dark bg-panel dark:bg-panel-dark flex flex-col${selectedHash ? ' hidden lg:flex' : ''}`}
                 data-testid="notes-git-sidebar"
             >
                 <style>{`@media (min-width: 1024px) { [data-testid="notes-git-sidebar"] { width: ${sidebarWidth}px !important; } }`}</style>
@@ -641,7 +641,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     title={tr('notes.notesGit')}
                     onRefresh={refresh}
                     actions={commitActions}
-                    className="px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]"
+                    className="px-4 py-2 border-b border-line dark:border-line-dark"
                 />
                 {status && <NotesGitStatusSection status={status} hasRemote={hasRemote} />}
                 <NotesGitHistoryList log={log} selectedHash={selectedHash} onSelect={handleSelectCommit} />
@@ -651,7 +651,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
             </aside>
             {/* Resize handle — desktop only */}
             <div
-                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors flex-shrink-0"
+                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-accent/30 active:bg-accent/50 transition-colors flex-shrink-0"
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 data-testid="notes-git-resize-handle"
@@ -661,7 +661,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                 tabIndex={0}
             />
             {/* Right panel — detail */}
-            <main className={`flex-1 min-w-0 min-h-0 overflow-hidden bg-white dark:bg-[#1e1e1e] flex flex-col${!selectedHash ? ' hidden lg:flex' : ''}`} data-testid="notes-git-detail-panel">
+            <main className={`flex-1 min-w-0 min-h-0 overflow-hidden bg-white dark:bg-page-dark flex flex-col${!selectedHash ? ' hidden lg:flex' : ''}`} data-testid="notes-git-detail-panel">
                 {selectedHash ? (
                     <NotesGitDetailPane
                         diffData={diffData}
@@ -671,7 +671,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                         onBack={handleMobileBack}
                     />
                 ) : (
-                    <div className="flex-1 flex items-center justify-center text-sm text-[#848484]" data-testid="notes-git-detail-empty">
+                    <div className="flex-1 flex items-center justify-center text-sm text-ink-faint" data-testid="notes-git-detail-empty">
                         {tr('notes.selectACommitToViewDetails')}
                     </div>
                 )}

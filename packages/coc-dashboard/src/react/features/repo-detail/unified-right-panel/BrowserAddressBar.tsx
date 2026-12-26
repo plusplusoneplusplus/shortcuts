@@ -212,7 +212,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
 
     return <>
         <form
-            className={`flex items-center ${nativeViewAddressField} ${leading ? 'pl-0.5' : ''} hover:border-[#c8c8c8] has-[input:focus]:border-[#5b4bdb] has-[input:focus]:ring-1 has-[input:focus]:ring-[#5b4bdb]/30 dark:hover:border-[#4a4a4a] dark:has-[input:focus]:border-[#5b4bdb] ${invalid ? '!border-[#a1260d] dark:!border-[#f48771]' : ''}`}
+            className={`flex items-center ${nativeViewAddressField} ${leading ? 'pl-0.5' : ''} hover:border-[#c8c8c8] has-[input:focus]:border-accent has-[input:focus]:ring-1 has-[input:focus]:ring-accent/30 dark:hover:border-[#4a4a4a] dark:has-[input:focus]:border-accent ${invalid ? '!border-[#a1260d] dark:!border-danger-dark' : ''}`}
             onSubmit={event => { event.preventDefault(); submitAddress(); }}
             data-testid="browser-address-pill"
         >
@@ -351,19 +351,19 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
         </form>
         {shown && createPortal(
             <div data-native-view-overlay style={position}
-                className="fixed z-50 overflow-auto rounded border border-[#c8c8c8] bg-white text-xs text-[#1f1f1f] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]">
+                className="fixed z-50 overflow-auto rounded border border-[#c8c8c8] bg-white text-xs text-[#1f1f1f] shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark">
                 <div id={id} role="listbox" aria-label={localSuggest ? tr('repoDetail.addressSuggestions') : tr('repoDetail.browserHistorySuggestions')} aria-busy={loading}>
                     {entries.map((entry, index) => <div key={entry.url}>
                         {entry.group && entry.group !== entries[index - 1]?.group && <div role="presentation"
-                            className="px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#616161] dark:text-[#9d9d9d]"
+                            className="px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-soft dark:text-ink-dark-muted"
                             onMouseDown={event => event.preventDefault()}>{entry.group}</div>}
                         <div id={`${id}-${index}`} role="option"
                             aria-selected={selected === index}
-                            className={`cursor-pointer px-2 py-1 ${selected === index ? 'bg-[#e8e8e8] dark:bg-[#37373d]' : 'hover:bg-[#e8e8e8] dark:hover:bg-[#37373d]'}`}
+                            className={`cursor-pointer px-2 py-1 ${selected === index ? 'bg-hover dark:bg-[#37373d]' : 'hover:bg-hover dark:hover:bg-[#37373d]'}`}
                             onMouseDown={event => event.preventDefault()}
                             onClick={() => activate(entry.url)}>
                             <div className="truncate">{entry.title || entry.url}</div>
-                            <div className="truncate text-[#616161] dark:text-[#9d9d9d]">{entry.detail ?? entry.url}</div>
+                            <div className="truncate text-ink-soft dark:text-ink-dark-muted">{entry.detail ?? entry.url}</div>
                         </div>
                     </div>)}
                 </div>

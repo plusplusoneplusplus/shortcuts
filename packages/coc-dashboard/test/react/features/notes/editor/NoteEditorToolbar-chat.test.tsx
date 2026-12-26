@@ -79,7 +79,7 @@ describe('NoteEditorToolbar — chat toggle', () => {
         renderToolbar({ onToggleChatPanel: vi.fn(), hasExistingChat: true, chatPanelOpen: true });
 
         const cls = screen.getByTestId('chat-panel-toggle').className;
-        expect(cls).toContain('bg-[#e8e8e8]');
+        expect(cls).toContain('bg-hover');
         expect(cls).not.toContain('#5b4bdb');
     });
 

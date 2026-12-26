@@ -20,7 +20,7 @@ import { tr } from '../../../../i18n';
 const STATUS_STYLES: Record<string, string> = {
     active: 'text-[#15703a] dark:text-[#4ade80] bg-[#e6f4ea] dark:bg-[#1a3a2a]',
     paused: 'text-[#8a5a00] dark:text-[#fbbf24] bg-[#fff4ce] dark:bg-[#3a2f12]',
-    finished: 'text-[#5d6670] dark:text-[#9ca3af] bg-[#f0f0f0] dark:bg-[#2d2d2d]',
+    finished: 'text-[#5d6670] dark:text-[#9ca3af] bg-hover-soft dark:bg-raised-dark',
 };
 
 function statusLabel(item: ChatAutomationItem): string {
@@ -100,22 +100,22 @@ export function AutomationRow({ item, automation, chatHref }: {
     };
     const live = item.status !== 'finished';
     return (
-        <li className="flex items-start gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid={`automation-item-${item.id}`}>
+        <li className="flex items-start gap-2 px-3 py-2 border-b border-line dark:border-line-dark" data-testid={`automation-item-${item.id}`}>
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">
                     <span className={cn('flex-shrink-0 px-1 rounded text-[9px] font-semibold uppercase tracking-wider', STATUS_STYLES[item.status])}>
                         {statusLabel(item)}
                     </span>
                     {href
-                        ? <a className="truncate text-[12px] text-[#4a3bcc] dark:text-[#8577f5] hover:underline" href={href} target="_blank" rel="noopener noreferrer" title={fullTitle ?? title}>{title}</a>
-                        : <span className="truncate text-[12px] text-[#1e1e1e] dark:text-[#cccccc]" title={fullTitle ?? title}>{title}</span>}
+                        ? <a className="truncate text-[12px] text-accent-strong dark:text-accent-dark hover:underline" href={href} target="_blank" rel="noopener noreferrer" title={fullTitle ?? title}>{title}</a>
+                        : <span className="truncate text-[12px] text-ink dark:text-ink-dark" title={fullTitle ?? title}>{title}</span>}
                 </div>
                 <div className="mt-0.5 text-[10px] text-[#6b6b6b] dark:text-[#9ca3af]">{meta}</div>
                 {note && <div className="mt-0.5 text-[10px] text-[#8a5a00] dark:text-[#fbbf24] break-words">{note}</div>}
             </div>
             <div className="flex flex-shrink-0 items-center gap-1">
                 {chatHref && (
-                    <a className="text-[11px] px-1.5 text-[#4a3bcc] dark:text-[#8577f5] hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>{tr('common.chat')}</a>
+                    <a className="text-[11px] px-1.5 text-accent-strong dark:text-accent-dark hover:underline" href={chatHref} data-testid={`automation-chat-${item.id}`}>{tr('common.chat')}</a>
                 )}
                 {item.source === 'usage-limit-retry' && (
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(() => automation.resume(item))}
@@ -150,20 +150,20 @@ export function UnifiedAutomationTab({ automation }: {
     const [finishedOpen, setFinishedOpen] = useState(false);
     const { groups, loading, error, unavailable } = automation;
     return (
-        <div className="h-full overflow-y-auto bg-white dark:bg-[#1e1e1e]" data-testid="automation-tab">
-            <div className="flex items-center gap-1.5 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+        <div className="h-full overflow-y-auto bg-white dark:bg-page-dark" data-testid="automation-tab">
+            <div className="flex items-center gap-1.5 px-3 py-2 border-b border-line dark:border-line-dark">
                 <CronIcon className="w-3.5 h-3.5 text-[#6b6b6b] dark:text-[#9ca3af]" />
-                <span className="text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('repoDetail.automation')}</span>
+                <span className="text-[12px] font-semibold text-ink dark:text-ink-dark">{tr('repoDetail.automation')}</span>
                 <span className="text-[11px] text-[#6b6b6b] dark:text-[#9ca3af]">{tr('repoDetail.whatRunsInThisChatOn')}</span>
                 <Button className="ml-auto" size="sm" variant="ghost" onClick={automation.refresh} data-testid="automation-refresh">{tr('common.refresh')}</Button>
             </div>
             {unavailable && <p role="status" className="px-3 py-3 text-[12px] text-[#6b6b6b]">{tr('repoDetail.automationIsUnavailableTheChatsServer')}</p>}
-            {error && <p role="alert" className="px-3 py-2 text-[11px] text-[#cf222e] dark:text-[#f87171]">{error}</p>}
+            {error && <p role="alert" className="px-3 py-2 text-[11px] text-gh-danger dark:text-[#f87171]">{error}</p>}
             {!unavailable && groups.length === 0 && (loading
                 ? <p role="status" className="px-3 py-3 text-[12px] text-[#6b6b6b]">{tr('repoDetail.loadingAutomation')}</p>
                 : (
                     <div className="px-3 py-6 text-center text-[12px] text-[#6b6b6b] dark:text-[#9ca3af]" data-testid="automation-empty">
-                        <p className="font-medium text-[#1e1e1e] dark:text-[#cccccc]">{tr('repoDetail.noAutomationInThisChatYet')}</p>
+                        <p className="font-medium text-ink dark:text-ink-dark">{tr('repoDetail.noAutomationInThisChatYet')}</p>
                         <p className="mt-1">{tr('repoDetail.askTheAgentToCheckSomething')}</p>
                         <p className="mt-1">{tr('repoDetail.orTurnOnAutoFixCi')}</p>
                     </div>
@@ -172,7 +172,7 @@ export function UnifiedAutomationTab({ automation }: {
                 const folded = group === 'finished' && !finishedOpen;
                 return (
                     <section key={group} data-testid={`automation-group-${group}`}>
-                        <h3 className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#6b6b6b] bg-[#f8f8f8] dark:bg-[#252525] border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                        <h3 className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#6b6b6b] bg-[#f8f8f8] dark:bg-[#252525] border-b border-line dark:border-line-dark">
                             {group === 'finished' ? (
                                 <button type="button" aria-expanded={!folded} onClick={() => setFinishedOpen(open => !open)}>
                                     <span aria-hidden="true">{folded ? '▸' : '▾'}</span> {CHAT_AUTOMATION_GROUP_LABELS[group]} ({items.length})

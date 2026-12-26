@@ -83,7 +83,7 @@ export function ModePillSelector({
             className={cn(
                 // h-[22px] + p-px keeps the segmented container at the same 22px height as the sibling ghost chips
                 // (agent / model / effort), so all four toolbar elements share one baseline and visual row-height.
-                'inline-flex items-center gap-0 h-[22px] rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] p-px',
+                'inline-flex items-center gap-0 h-[22px] rounded-md border border-line-strong dark:border-line-dark bg-white dark:bg-[#1f1f1f] p-px',
                 className,
             )}
             data-testid={testId}
@@ -99,10 +99,10 @@ export function ModePillSelector({
                         title={opt.title ?? MODE_TOOLTIPS[opt.value]}
                         className={cn(
                             'inline-flex items-center gap-1 rounded-[3px] px-2 py-[2px] text-[11px] leading-tight font-medium cursor-pointer transition-colors -tracking-[0.005em]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                             selected
-                                ? 'bg-[#f3f3f3] dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#cccccc] shadow-[inset_0_0_0_1px_#d0d0d0] dark:shadow-[inset_0_0_0_1px_#4a4a4a]'
-                                : 'text-[#5a5a5a] dark:text-[#999999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                ? 'bg-panel dark:bg-hover-dark-soft text-ink dark:text-ink-dark shadow-[inset_0_0_0_1px_#d0d0d0] dark:shadow-[inset_0_0_0_1px_#4a4a4a]'
+                                : 'text-[#5a5a5a] dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark',
                         )}
                         onClick={() => onChange(opt.value)}
                         data-testid={`mode-pill-${opt.value}`}
@@ -129,10 +129,10 @@ export function ModePillSelector({
                         title={activeWorkflowOption?.title ?? tr('chat.workflowModes')}
                         className={cn(
                             'inline-flex items-center gap-1 rounded-[3px] px-2 py-[2px] text-[11px] leading-tight font-medium cursor-pointer transition-colors -tracking-[0.005em]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                             activeWorkflowOption
-                                ? 'bg-[#f3f3f3] dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#cccccc] shadow-[inset_0_0_0_1px_#d0d0d0] dark:shadow-[inset_0_0_0_1px_#4a4a4a]'
-                                : 'text-[#5a5a5a] dark:text-[#999999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                                ? 'bg-panel dark:bg-hover-dark-soft text-ink dark:text-ink-dark shadow-[inset_0_0_0_1px_#d0d0d0] dark:shadow-[inset_0_0_0_1px_#4a4a4a]'
+                                : 'text-[#5a5a5a] dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark',
                         )}
                         onClick={() => setWorkflowOpen(current => !current)}
                         data-testid="workflow-mode-trigger"
@@ -162,7 +162,7 @@ export function ModePillSelector({
                         <div
                             role="menu"
                             data-testid="workflow-mode-menu"
-                            className="absolute left-0 bottom-full z-50 mb-1 min-w-[130px] rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] py-1 shadow-lg"
+                            className="absolute left-0 bottom-full z-50 mb-1 min-w-[130px] rounded-md border border-line-strong dark:border-line-dark bg-white dark:bg-[#1f1f1f] py-1 shadow-lg"
                         >
                             {workflowOptions.map(option => {
                                 const selected = option.value === value;
@@ -173,8 +173,8 @@ export function ModePillSelector({
                                         role="menuitemradio"
                                         aria-checked={selected}
                                         className={cn(
-                                            'flex w-full items-center gap-2 px-2 py-1.5 text-left text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a]',
-                                            selected && 'bg-[#f3f3f3] dark:bg-[#2a2a2a] text-[#1e1e1e] dark:text-[#ffffff]',
+                                            'flex w-full items-center gap-2 px-2 py-1.5 text-left text-[11px] text-[#5a5a5a] hover:bg-panel dark:hover:bg-hover-dark-soft',
+                                            selected ? 'bg-panel dark:bg-hover-dark-soft dark:text-[#ffffff]' : 'dark:text-ink-dark',
                                         )}
                                         onClick={() => handleChange(option.value)}
                                         data-testid={`workflow-mode-option-${option.value}`}

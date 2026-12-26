@@ -72,7 +72,7 @@ export function ProgrammerCalculatorCard() {
 
     const bits = bitsOf(value, width);
     const inputClass =
-        'h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:border-[#5b4bdb]';
+        'h-8 px-2 rounded border border-gh-line dark:border-line-dark bg-white dark:bg-page-dark text-sm text-ink dark:text-ink-dark focus:outline-none focus:border-accent';
 
     return (
         <div className="flex flex-col gap-3 pt-2">
@@ -87,7 +87,7 @@ export function ProgrammerCalculatorCard() {
                     data-testid="calc-expression"
                     className={`${inputClass} flex-1 min-w-[200px] font-mono`}
                 />
-                <label className="flex items-center gap-1 text-[11px] text-[#656d76] dark:text-[#999]">
+                <label className="flex items-center gap-1 text-[11px] text-gh-ink-soft dark:text-ink-dark-faint">
                     {tr('devTools.width')}
                     <select
                         value={width}
@@ -103,7 +103,7 @@ export function ProgrammerCalculatorCard() {
                         ))}
                     </select>
                 </label>
-                <label className="flex items-center gap-1 text-[11px] text-[#656d76] dark:text-[#999]">
+                <label className="flex items-center gap-1 text-[11px] text-gh-ink-soft dark:text-ink-dark-faint">
                     <input
                         type="checkbox"
                         checked={signed}
@@ -116,7 +116,7 @@ export function ProgrammerCalculatorCard() {
             </div>
 
             {error && (
-                <p className="text-xs text-[#cf222e] dark:text-[#f85149]" data-testid="calc-error">
+                <p className="text-xs text-gh-danger dark:text-[#f85149]" data-testid="calc-error">
                     {error}
                 </p>
             )}
@@ -130,11 +130,11 @@ export function ProgrammerCalculatorCard() {
                     const shown = base === 'bin' ? formatBinaryGrouped(value, width) : text;
                     return (
                         <div key={base} className="flex items-center gap-2">
-                            <span className="w-8 flex-shrink-0 text-[10px] uppercase text-[#656d76] dark:text-[#999]">
+                            <span className="w-8 flex-shrink-0 text-[10px] uppercase text-gh-ink-soft dark:text-ink-dark-faint">
                                 {label}
                             </span>
                             <code
-                                className="flex-1 min-w-0 px-2 py-1 rounded bg-[#f6f8fa] dark:bg-[#252526] text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] break-all"
+                                className="flex-1 min-w-0 px-2 py-1 rounded bg-gh-panel dark:bg-panel-dark text-xs font-mono text-ink dark:text-ink-dark break-all"
                                 data-testid={`calc-readout-${base}`}
                             >
                                 {shown}
@@ -151,7 +151,7 @@ export function ProgrammerCalculatorCard() {
 
             {real !== null && !Number.isInteger(real) && (
                 <p
-                    className="text-[11px] text-[#656d76] dark:text-[#999]"
+                    className="text-[11px] text-gh-ink-soft dark:text-ink-dark-faint"
                     data-testid="calc-truncation-note"
                 >
                     {tr('devTools.bitViewsTruncatedFromReal', { real: formatReal(real) })}
@@ -178,8 +178,8 @@ export function ProgrammerCalculatorCard() {
                                             data-testid={`calc-bit-${index}`}
                                             className={`w-5 h-5 rounded-sm text-[11px] font-mono border ${
                                                 on
-                                                    ? 'bg-[#5b4bdb] border-[#5b4bdb] text-white'
-                                                    : 'bg-white dark:bg-[#1e1e1e] border-[#e0e0e0] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999]'
+                                                    ? 'bg-accent border-accent text-white'
+                                                    : 'bg-white dark:bg-page-dark border-line dark:border-line-dark text-gh-ink-soft dark:text-ink-dark-faint'
                                             }`}
                                         >
                                             {on ? '1' : '0'}
@@ -187,7 +187,7 @@ export function ProgrammerCalculatorCard() {
                                     );
                                 })}
                             </div>
-                            <span className="text-[9px] text-[#656d76] dark:text-[#999]">{high}</span>
+                            <span className="text-[9px] text-gh-ink-soft dark:text-ink-dark-faint">{high}</span>
                         </div>
                     );
                 })}

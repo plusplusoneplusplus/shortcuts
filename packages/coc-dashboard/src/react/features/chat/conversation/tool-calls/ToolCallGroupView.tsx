@@ -142,8 +142,8 @@ export function ToolCallGroupView({
             className={cn(
                 'tool-call-group my-0.5 md:my-1 rounded border text-xs',
                 isWhisperRow
-                    ? 'tool-call-group--whisper rounded-md border-[#e5e7eb] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#1e1e1e] overflow-hidden'
-                    : 'border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#1e1e1e]',
+                    ? 'tool-call-group--whisper rounded-md border-[#e5e7eb] dark:border-line-dark bg-[#fafafa] dark:bg-page-dark overflow-hidden'
+                    : 'border-line dark:border-line-dark bg-[#f8f8f8] dark:bg-page-dark',
                 isMinimal && !expanded && 'tool-call-group--minimal'
             )}
             data-category={category}
@@ -157,7 +157,7 @@ export function ToolCallGroupView({
                 className={cn(
                     'tool-call-group-header flex items-center select-none cursor-pointer',
                     isWhisperRow
-                        ? 'gap-2 px-3 py-2 text-[12.5px] text-[#1f2328] dark:text-[#cccccc] hover:bg-[#f5f5f4] dark:hover:bg-[#252525]'
+                        ? 'gap-2 px-3 py-2 text-[12.5px] text-gh-ink dark:text-ink-dark hover:bg-[#f5f5f4] dark:hover:bg-[#252525]'
                         : 'gap-1.5 px-2 py-1 md:gap-2 md:px-2.5 md:py-1.5 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]',
                     isMinimal && !expanded &&
                         'tool-call-group-header--minimal overflow-hidden max-h-6 transition-[max-height] duration-200'
@@ -181,8 +181,8 @@ export function ToolCallGroupView({
                     className={cn(
                         'tool-call-group-label truncate min-w-0',
                         isWhisperRow
-                            ? 'font-medium text-[#1f2328] dark:text-[#cccccc]'
-                            : 'font-medium text-[#5b4bdb] dark:text-[#8577f5]',
+                            ? 'font-medium text-gh-ink dark:text-ink-dark'
+                            : 'font-medium text-accent dark:text-accent-dark',
                     )}
                 >
                     {summaryLabel}
@@ -190,7 +190,7 @@ export function ToolCallGroupView({
                         <span
                             className={cn(
                                 'font-normal',
-                                isWhisperRow ? 'text-[#6b7280] dark:text-[#9aa0a6]' : 'text-[#848484]',
+                                isWhisperRow ? 'text-[#6b7280] dark:text-[#9aa0a6]' : 'text-ink-faint',
                             )}
                         >
                             {tr('chat.countMessages', { count: messageCount })}
@@ -215,7 +215,7 @@ export function ToolCallGroupView({
                             'shrink-0 ml-auto',
                             isWhisperRow
                                 ? 'text-[#6b7280] dark:text-[#9aa0a6] font-mono text-[11.5px]'
-                                : 'text-[#848484]',
+                                : 'text-ink-faint',
                         )}
                     >
                         {startLabel}
@@ -228,7 +228,7 @@ export function ToolCallGroupView({
                             (!startLabel || isMobile) && 'ml-auto',
                             isWhisperRow
                                 ? 'text-[#6b7280] dark:text-[#9aa0a6] font-mono text-[11.5px] before:content-["·"] before:mx-1.5 before:text-[#9aa0a6]'
-                                : 'text-[#848484]',
+                                : 'text-ink-faint',
                         )}
                     >
                         {duration}
@@ -239,7 +239,7 @@ export function ToolCallGroupView({
                     <span
                         className={cn(
                             'tool-call-group-toggle inline-flex items-center gap-1 shrink-0',
-                            'text-[#5b4bdb] dark:text-[#79c0ff] text-[12px]',
+                            'text-accent dark:text-[#79c0ff] text-[12px]',
                             !duration && (!startLabel || isMobile) && 'ml-auto',
                         )}
                         data-testid="whisper-group-toggle"
@@ -248,7 +248,7 @@ export function ToolCallGroupView({
                         <span className="text-[9px]">{expanded ? '▾' : '▸'}</span>
                     </span>
                 ) : (
-                    <span className={cn('text-[#848484] shrink-0', !duration && (!startLabel || isMobile) && 'ml-auto')}>
+                    <span className={cn('text-ink-faint shrink-0', !duration && (!startLabel || isMobile) && 'ml-auto')}>
                         {expanded ? '▼' : '▶'}
                     </span>
                 )}
@@ -265,8 +265,8 @@ export function ToolCallGroupView({
                     className={cn(
                         'tool-call-group-body border-t',
                         isWhisperRow
-                            ? 'border-[#e5e7eb] dark:border-[#3c3c3c] bg-white dark:bg-[#252525]'
-                            : 'border-[#e0e0e0] dark:border-[#3c3c3c] py-1',
+                            ? 'border-[#e5e7eb] dark:border-line-dark bg-white dark:bg-[#252525]'
+                            : 'border-line dark:border-line-dark py-1',
                     )}
                 >
                     {orderedItems ? (
@@ -281,8 +281,8 @@ export function ToolCallGroupView({
                                     className={cn(
                                         'tool-call-group-content px-2 py-0.5 md:px-3 md:py-1 text-xs italic',
                                         isWhisperRow
-                                            ? 'text-[#6b7280] dark:text-[#9aa0a6] border-b border-dashed border-[#ececec] dark:border-[#3c3c3c]'
-                                            : 'text-[#616161] dark:text-[#a0a0a0] border-t border-dashed border-[#e0e0e0] dark:border-[#3c3c3c] mt-1',
+                                            ? 'text-[#6b7280] dark:text-[#9aa0a6] border-b border-dashed border-[#ececec] dark:border-line-dark'
+                                            : 'text-ink-soft dark:text-ink-dark-soft border-t border-dashed border-line dark:border-line-dark mt-1',
                                     )}
                                     dangerouslySetInnerHTML={{ __html: item.html }}
                                 />
@@ -300,8 +300,8 @@ export function ToolCallGroupView({
                                     className={cn(
                                         'tool-call-group-content px-2 py-0.5 md:px-3 md:py-1 text-xs italic',
                                         isWhisperRow
-                                            ? 'text-[#6b7280] dark:text-[#9aa0a6] border-t border-dashed border-[#ececec] dark:border-[#3c3c3c]'
-                                            : 'text-[#616161] dark:text-[#a0a0a0] border-t border-dashed border-[#e0e0e0] dark:border-[#3c3c3c] mt-1',
+                                            ? 'text-[#6b7280] dark:text-[#9aa0a6] border-t border-dashed border-[#ececec] dark:border-line-dark'
+                                            : 'text-ink-soft dark:text-ink-dark-soft border-t border-dashed border-line dark:border-line-dark mt-1',
                                     )}
                                 >
                                     {contentItems.map(item => (

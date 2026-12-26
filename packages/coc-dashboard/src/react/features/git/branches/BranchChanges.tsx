@@ -154,7 +154,7 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
     const renderDiffContent = () => {
         if (fileDiff === null) return null;
         if (fileDiff === '') {
-            return <div className="text-xs text-[#848484] italic" data-testid="branch-file-diff-empty">{tr('git.emptyDiff')}</div>;
+            return <div className="text-xs text-ink-faint italic" data-testid="branch-file-diff-empty">{tr('git.emptyDiff')}</div>;
         }
 
         return (
@@ -192,13 +192,13 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
     return (
         <section
             className={compact
-                ? 'branch-changes border-l-[3px] border-l-[#5b4bdb] dark:border-l-[#8577f5] bg-white dark:bg-[#1e1e1e] overflow-hidden'
-                : 'branch-changes rounded-md border border-[#5b4bdb]/30 dark:border-[#8577f5]/35 border-l-[3px] border-l-[#5b4bdb] dark:border-l-[#8577f5] bg-white dark:bg-[#1e1e1e] overflow-hidden'}
+                ? 'branch-changes border-l-[3px] border-l-accent dark:border-l-accent-dark bg-white dark:bg-page-dark overflow-hidden'
+                : 'branch-changes rounded-md border border-accent/30 dark:border-accent-dark/35 border-l-[3px] border-l-accent dark:border-l-accent-dark bg-white dark:bg-page-dark overflow-hidden'}
             data-testid="branch-changes"
             aria-label={tr('git.branchChangesBranchLabel', { branchLabel })}
         >
             <button
-                className={`w-full flex items-center text-left cursor-pointer transition-colors bg-[#5b4bdb]/[0.05] dark:bg-[#8577f5]/[0.08] hover:bg-[#5b4bdb]/[0.09] dark:hover:bg-[#8577f5]/[0.14] ${compact ? 'gap-1.5 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'}`}
+                className={`w-full flex items-center text-left cursor-pointer transition-colors bg-accent/[0.05] dark:bg-accent-dark/[0.08] hover:bg-accent/[0.09] dark:hover:bg-accent-dark/[0.14] ${compact ? 'gap-1.5 px-1.5 py-0.5' : 'gap-2 px-2.5 py-1'}`}
                 onClick={() => { setExpanded(prev => !prev); onBranchRangeSelect?.(); }}
                 onContextMenu={(e) => { if (e.shiftKey) return; e.preventDefault(); e.stopPropagation(); onBranchContextMenu?.(e); }}
                 draggable={!!sessionContextPayload}
@@ -209,18 +209,18 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
                 title={sessionContextPayload ? tr('git.labelDragToAttachAsRange', { label: sessionContextPayload.label }) : undefined}
                 aria-expanded={expanded}
             >
-                <span className="text-[10px] text-[#848484] dark:text-[#9d9d9d] flex-shrink-0 w-3 text-center">
+                <span className="text-[10px] text-ink-faint dark:text-ink-dark-muted flex-shrink-0 w-3 text-center">
                     {expanded ? '▼' : '▶'}
                 </span>
                 <span className="flex-1 min-w-0 flex items-center gap-1.5">
                     <span
-                        className="inline-flex items-center px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-[#5b4bdb] dark:text-[#8577f5] bg-[#eeecfc] dark:bg-[#8577f5]/15 border border-[#5b4bdb]/30 dark:border-[#8577f5]/35 whitespace-nowrap flex-shrink-0"
+                        className="inline-flex items-center px-1.5 py-px rounded-full font-mono font-semibold uppercase tracking-[0.06em] text-[9px] leading-[1.4] text-accent dark:text-accent-dark bg-accent-tint dark:bg-accent-dark/15 border border-accent/30 dark:border-accent-dark/35 whitespace-nowrap flex-shrink-0"
                         data-testid="branch-changes-badge"
                     >
                         {compact ? tr('git.range') : tr('git.branchRange')}
                     </span>
                     <span
-                        className="text-[10.5px] text-[#616161] dark:text-[#999] truncate min-w-0"
+                        className="text-[10.5px] text-ink-soft dark:text-ink-dark-faint truncate min-w-0"
                         data-testid="branch-changes-summary"
                         title={tr('git.baseShortHeadShortCountCommitsAheadAdditions', { count: rangeInfo.commitCount, baseShort, headShort, additions: rangeInfo.additions, deletions: rangeInfo.deletions })}
                     >
@@ -230,13 +230,13 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
                             ? rangeInfo.commitCount
                             : <>{tr('git.countCommitsAheadOfBaseShort', { count: rangeInfo.commitCount, baseShort })}</>}
                         {' · '}
-                        <span className="text-[#16825d] dark:text-[#3fb950]">+{rangeInfo.additions}</span>
+                        <span className="text-success dark:text-success-dark">+{rangeInfo.additions}</span>
                         {' '}
-                        <span className="text-[#d32f2f] dark:text-[#f85149]">−{rangeInfo.deletions}</span>
+                        <span className="text-danger dark:text-[#f85149]">−{rangeInfo.deletions}</span>
                     </span>
                 </span>
                 <span
-                    className={`ml-auto inline-flex items-center justify-center rounded-full bg-white dark:bg-[#1e1e1e] border border-[#5b4bdb]/35 dark:border-[#8577f5]/40 text-[#5b4bdb] dark:text-[#8577f5] font-mono font-semibold text-[10px] tabular-nums whitespace-nowrap flex-shrink-0 ${compact ? 'px-1.5 py-0' : 'min-w-[44px] px-1.5 py-0.5'}`}
+                    className={`ml-auto inline-flex items-center justify-center rounded-full bg-white dark:bg-page-dark border border-accent/35 dark:border-accent-dark/40 text-accent dark:text-accent-dark font-mono font-semibold text-[10px] tabular-nums whitespace-nowrap flex-shrink-0 ${compact ? 'px-1.5 py-0' : 'min-w-[44px] px-1.5 py-0.5'}`}
                     data-testid="branch-changes-file-count"
                     title={tr('git.fileCountFiles', { fileCount: rangeInfo.fileCount })}
                 >
@@ -245,13 +245,13 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
             </button>
 
             {expanded && (
-                <div className="px-2 py-1.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="branch-changes-files">
+                <div className="px-2 py-1.5 border-t border-line dark:border-line-dark" data-testid="branch-changes-files">
                     {filesLoading ? (
-                        <div className="flex items-center gap-2 text-xs text-[#848484]" data-testid="branch-changes-files-loading">
+                        <div className="flex items-center gap-2 text-xs text-ink-faint" data-testid="branch-changes-files-loading">
                             <Spinner size="sm" />{' '}{tr('git.loadingFiles')}
                         </div>
                     ) : filesError ? (
-                        <div className="text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid="branch-changes-files-error">
+                        <div className="text-xs text-danger dark:text-danger-dark" data-testid="branch-changes-files-error">
                             {filesError}
                         </div>
                     ) : (
@@ -269,11 +269,11 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
                                             {!onFileSelect && expandedFile === node.path && (
                                                 <div className="pl-6 pr-2 py-2" data-testid={`branch-file-diff-${node.path}`}>
                                                     {fileDiffLoading ? (
-                                                        <div className="flex items-center gap-2 text-xs text-[#848484]">
+                                                        <div className="flex items-center gap-2 text-xs text-ink-faint">
                                                             <Spinner size="sm" />{' '}{tr('git.loadingDiff')}
                                                         </div>
                                                     ) : fileDiffError ? (
-                                                        <div className="text-xs text-[#d32f2f] dark:text-[#f48771]">
+                                                        <div className="text-xs text-danger dark:text-danger-dark">
                                                             {tr('git.failedToLoadDiff')}
                                                         </div>
                                                     ) : (
@@ -297,11 +297,11 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
                                             {!onFileSelect && expandedFile === file.path && (
                                                 <div className="pl-6 pr-2 py-2" data-testid={`branch-file-diff-${file.path}`}>
                                                     {fileDiffLoading ? (
-                                                        <div className="flex items-center gap-2 text-xs text-[#848484]">
+                                                        <div className="flex items-center gap-2 text-xs text-ink-faint">
                                                             <Spinner size="sm" />{' '}{tr('git.loadingDiff')}
                                                         </div>
                                                     ) : fileDiffError ? (
-                                                        <div className="text-xs text-[#d32f2f] dark:text-[#f48771]">
+                                                        <div className="text-xs text-danger dark:text-danger-dark">
                                                             {tr('git.failedToLoadDiff')}
                                                         </div>
                                                     ) : (

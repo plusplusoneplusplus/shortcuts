@@ -94,7 +94,7 @@ function PrChip({ anchor, prRef, repo }: { anchor: HTMLAnchorElement; prRef: PrL
         anchor.classList.toggle('coc-link-chip-resolved', state === 'closed');
         anchor.dataset.linkChipState = state ?? '';
     }, [anchor, state]);
-    return <span className={state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-[#8b949e]'}><PrStateIcon state={state} /></span>;
+    return <span className={state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-gh-ink-dark-soft'}><PrStateIcon state={state} /></span>;
 }
 
 // ── Hover cards ──────────────────────────────────────────────────────────────
@@ -107,8 +107,8 @@ function ChatHoverCard({ chatRef, repos }: { chatRef: ChatLinkRef; repos: readon
         hasRepo ? `chat-prs:${chatChipKey(chatRef)}` : null,
         () => loadChatPrCounts(chatRef, workspaceId as string, repos),
     );
-    if (entry.status === 'loading') {return <span className="text-[#848484]">{tr('common.loading')}</span>;}
-    if (entry.status === 'error') {return <span className="text-[#848484]">{tr('shared.chatUnavailable')}</span>;}
+    if (entry.status === 'loading') {return <span className="text-ink-faint">{tr('common.loading')}</span>;}
+    if (entry.status === 'error') {return <span className="text-ink-faint">{tr('shared.chatUnavailable')}</span>;}
     const counts = prs.status === 'ready' ? prs.value : null;
     // A finished chat with PRs is "Ready for review", as in the Projects Threads tab.
     const info = counts ? chatChipInfo(entry.value.process, counts.total) : entry.value.info;

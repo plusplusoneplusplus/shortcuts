@@ -189,7 +189,7 @@ export function RailHoverPreview({ controls, scopeLabel, hoverEnabled, onExpand,
                     className={cn(
                         'relative flex items-center justify-center rounded-md border transition-colors',
                         control.sizeClassName ?? 'h-7 w-7',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50',
                         control.className,
                     )}
                     onPointerEnter={event => {
@@ -255,7 +255,7 @@ export function RailHoverPreview({ controls, scopeLabel, hoverEnabled, onExpand,
                         aria-labelledby={`${id}-heading`}
                         data-testid="rail-job-preview"
                         data-native-view-overlay
-                        className="fixed z-50 w-[310px] overflow-auto rounded-md border border-[#d0d7de] bg-white text-[#1e1e1e] shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#cccccc]"
+                        className="fixed z-50 w-[310px] overflow-auto rounded-md border border-gh-line bg-white text-ink shadow-lg dark:border-line-dark dark:bg-panel-dark dark:text-ink-dark"
                         style={{ ...position }}
                         onKeyDown={event => {
                             // Embedded controls (such as the branch picker) own handled keys.
@@ -267,16 +267,16 @@ export function RailHoverPreview({ controls, scopeLabel, hoverEnabled, onExpand,
                             if (next) { event.preventDefault(); next.focus(); }
                         }}
                     >
-                        <header className="flex items-start justify-between gap-2 border-b border-[#e5e5e5] px-3 py-2 dark:border-[#3c3c3c]">
+                        <header className="flex items-start justify-between gap-2 border-b border-[#e5e5e5] px-3 py-2 dark:border-line-dark">
                             <div className="min-w-0">
                                 <div id={`${id}-heading`} className="text-xs font-semibold">
-                                    {current.heading}{current.headingCount !== false && <> <span className="font-normal text-[#848484]">({count})</span></>}
+                                    {current.heading}{current.headingCount !== false && <> <span className="font-normal text-ink-faint">({count})</span></>}
                                 </div>
-                                <div className="mt-0.5 break-words text-[11px] text-[#656d76] dark:text-[#aaa]">{scopeLabel}</div>
+                                <div className="mt-0.5 break-words text-[11px] text-gh-ink-soft dark:text-[#aaa]">{scopeLabel}</div>
                             </div>
                             <div className="flex flex-shrink-0 items-center gap-2">
                                 {current.headerActions}
-                                <button type="button" aria-label={current.closeLabel ?? tr('repoDetail.closeJobPreview')} className="h-[22px] w-[22px] flex-shrink-0 rounded text-xs text-[#848484] hover:bg-[#f3f3f3] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#333]" onClick={() => dismiss(true)}>x</button>
+                                <button type="button" aria-label={current.closeLabel ?? tr('repoDetail.closeJobPreview')} className="h-[22px] w-[22px] flex-shrink-0 rounded text-xs text-ink-faint hover:bg-panel focus-visible:outline focus-visible:outline-accent dark:hover:bg-[#333]" onClick={() => dismiss(true)}>x</button>
                             </div>
                         </header>
                         <ul>{current.renderRows(close, focusAfterRemoval)}</ul>
@@ -298,13 +298,13 @@ interface RowProps {
 /** One compact preview row: clamped title, status/type meta, and an Open job link. */
 export function RailPreviewRow({ title, meta, href, onOpen, action }: RowProps) {
     return (
-        <li className="flex items-start gap-2 border-b border-[#e5e5e5] px-3 py-2 last:border-0 dark:border-[#3c3c3c]">
+        <li className="flex items-start gap-2 border-b border-[#e5e5e5] px-3 py-2 last:border-0 dark:border-line-dark">
             <div className="min-w-0 flex-1">
                 <div className="line-clamp-2 break-words text-xs font-medium" title={title}>{title}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-[#656d76] dark:text-[#aaa]">{meta}</div>
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-gh-ink-soft dark:text-[#aaa]">{meta}</div>
             </div>
             {href && <a href={href} aria-label={tr('repoDetail.openJobTitle', { title })}
-                className="flex-shrink-0 rounded border border-[#d0d7de] px-1.5 py-0.5 text-[10px] text-[#5b4bdb] hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:border-[#3c3c3c] dark:text-[#8577f5] dark:hover:bg-[#2b2752]"
+                className="flex-shrink-0 rounded border border-gh-line px-1.5 py-0.5 text-[10px] text-accent hover:bg-[#f2f1fd] focus-visible:outline focus-visible:outline-accent dark:border-line-dark dark:text-accent-dark dark:hover:bg-[#2b2752]"
                 onClick={onOpen}>{tr('repoDetail.openJob')}</a>}
             {action}
         </li>

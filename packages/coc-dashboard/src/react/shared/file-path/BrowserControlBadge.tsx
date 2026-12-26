@@ -53,11 +53,11 @@ export function BrowserControlBadge({ workspaceId, tabId, routingRef, viewId }: 
     };
 
     return <div className="flex items-center gap-1.5 shrink-0" data-testid="browser-control-badge">
-        <span className="rounded bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#5b4bdb]/20 dark:text-[#79c0ff] px-2 py-0.5 text-xs" role="status">{tr('shared.aiControlling')}</span>
-        <button type="button" className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] px-2 py-0.5 text-xs hover:bg-black/5 dark:hover:bg-white/5"
+        <span className="rounded bg-accent-tint text-accent dark:bg-accent/20 dark:text-[#79c0ff] px-2 py-0.5 text-xs" role="status">{tr('shared.aiControlling')}</span>
+        <button type="button" className="rounded border border-line dark:border-line-dark px-2 py-0.5 text-xs hover:bg-black/5 dark:hover:bg-white/5"
             onClick={() => { void stop(); }} disabled={stopping} aria-label={tr('shared.stopAiBrowserControl')}>
             {stopping ? tr('shared.stopping') : tr('shared.stop')}
         </button>
-        {error && <span role="alert" className="text-xs text-[#cf222e]">{error}</span>}
+        {error && <span role="alert" className="text-xs text-gh-danger">{error}</span>}
     </div>;
 }

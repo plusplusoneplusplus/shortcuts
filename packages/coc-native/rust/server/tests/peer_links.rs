@@ -3,15 +3,13 @@
 //! run each received event (`peer-event`). The other server here is the
 //! channel itself, dialing this front as a real peer would.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::{Answers, Front, NodeAnswer};
 use coc_api::v1::PeerEvent;
 use coc_native_core::peer_channel::{HandleFuture, Inbound, Options, Peer, PeerChannel};
 use coc_server::peer_links::PeerLinks;
-use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
 /// The other server's handlers: they keep what came and answer `"<type> done"`.

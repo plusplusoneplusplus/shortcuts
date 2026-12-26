@@ -251,7 +251,7 @@ export function UnifiedTabView({
         default:
             return (
                 <div
-                    className="flex h-full flex-col items-center justify-center gap-1 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]"
+                    className="flex h-full flex-col items-center justify-center gap-1 p-4 text-center text-xs text-ink-soft dark:text-ink-dark-muted"
                     data-testid="unified-panel-unsupported"
                 >
                     <span>{tr('repoDetail.thisResourceCannotBeShownHere')}</span>

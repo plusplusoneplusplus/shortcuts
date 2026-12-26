@@ -387,7 +387,7 @@ const MATCH_BASE_PX = 20;
 const ROW_CLASS = cn(
     'w-full flex items-center gap-1.5 pr-2 py-1.5 text-xs text-left',
     'bg-transparent border-none cursor-pointer',
-    'hover:bg-[#f3f4f6] dark:hover:bg-[#2a2d2e]',
+    'hover:bg-[#f3f4f6] dark:hover:bg-hover-dark',
     'focus:outline-none focus:bg-[#eaf3ff] dark:focus:bg-[#25364d]',
 );
 
@@ -446,9 +446,9 @@ function DismissButton({ label, onDismiss }: { label: string; onDismiss: () => v
             type="button"
             onClick={onDismiss}
             className={cn(
-                'px-1 text-xs leading-none text-[#848484]',
+                'px-1 text-xs leading-none text-ink-faint',
                 'bg-transparent border-none cursor-pointer',
-                'hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                'hover:text-ink dark:hover:text-ink-dark',
             )}
             title={label}
             aria-label={label}
@@ -469,9 +469,9 @@ function ReplaceButton({ label, onReplace }: { label: string; onReplace: () => v
             type="button"
             onClick={onReplace}
             className={cn(
-                'px-1 text-xs leading-none text-[#848484]',
+                'px-1 text-xs leading-none text-ink-faint',
                 'bg-transparent border-none cursor-pointer',
-                'hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
+                'hover:text-ink dark:hover:text-ink-dark',
             )}
             title={label}
             aria-label={label}
@@ -485,7 +485,7 @@ function ReplaceButton({ label, onReplace }: { label: string; onReplace: () => v
 function Twisty({ collapsed }: { collapsed: boolean }) {
     return (
         <span
-            className="flex-shrink-0 w-3 text-[#848484] leading-none"
+            className="flex-shrink-0 w-3 text-ink-faint leading-none"
             aria-hidden="true"
             data-testid="content-search-twisty"
         >
@@ -552,11 +552,11 @@ function FileGroupRows(props: RowProps & {
                 >
                     <Twisty collapsed={isCollapsed} />
                     <span className="flex-1 min-w-0 py-0.5">
-                        <span className="block font-medium text-[#1e1e1e] dark:text-[#cccccc] truncate">
+                        <span className="block font-medium text-ink dark:text-ink-dark truncate">
                             {name}
                         </span>
                         {directory && (
-                            <span className="block text-[10px] leading-4 text-[#848484] truncate">
+                            <span className="block text-[10px] leading-4 text-ink-faint truncate">
                                 {trimDirectoryForDisplay(directory)}
                             </span>
                         )}
@@ -566,8 +566,8 @@ function FileGroupRows(props: RowProps & {
                 {(onReplace || onDismiss) && (
                     <div className={cn(
                         'absolute inset-y-0 right-0 flex items-center pl-4 pr-1',
-                        'bg-gradient-to-l from-[#e8e8e8] via-[#e8e8e8] to-transparent',
-                        'dark:from-[#2a2d2e] dark:via-[#2a2d2e]',
+                        'bg-gradient-to-l from-hover via-hover to-transparent',
+                        'dark:from-hover-dark dark:via-hover-dark',
                         'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity',
                     )}>
                         {onReplace && (
@@ -591,7 +591,7 @@ function FileGroupRows(props: RowProps & {
                             className={cn(
                                 'flex-1 min-w-0 grid grid-cols-[2.5rem_minmax(0,1fr)] pr-3 text-left text-xs',
                                 'bg-transparent border-none cursor-pointer',
-                                'hover:bg-[#f3f4f6] dark:hover:bg-[#2a2d2e]',
+                                'hover:bg-[#f3f4f6] dark:hover:bg-hover-dark',
                                 'focus:outline-none focus:bg-[#eaf3ff] dark:focus:bg-[#25364d]',
                                 'focus:shadow-[inset_2px_0_0_#5b4bdb]',
                             )}
@@ -606,8 +606,8 @@ function FileGroupRows(props: RowProps & {
                             >
                                 {match.line}
                             </span>
-                            <span className="min-w-0 border-l border-[#e1e5ea] dark:border-[#3c3c3c] px-2 py-1.5 font-mono">
-                                <span className="block min-w-0 overflow-hidden text-ellipsis whitespace-pre text-[#1e1e1e] dark:text-[#cccccc]">
+                            <span className="min-w-0 border-l border-[#e1e5ea] dark:border-line-dark px-2 py-1.5 font-mono">
+                                <span className="block min-w-0 overflow-hidden text-ellipsis whitespace-pre text-ink dark:text-ink-dark">
                                     {before}
                                     <mark className="bg-[#fff2a8] dark:bg-[#623315] text-inherit rounded-sm">
                                         {hit}
@@ -627,8 +627,8 @@ function FileGroupRows(props: RowProps & {
                         {(onReplace || onDismiss) && (
                             <div className={cn(
                                 'absolute inset-y-0 right-0 flex items-center pl-4 pr-1',
-                                'bg-gradient-to-l from-[#e8e8e8] via-[#e8e8e8] to-transparent',
-                                'dark:from-[#2a2d2e] dark:via-[#2a2d2e]',
+                                'bg-gradient-to-l from-hover via-hover to-transparent',
+                                'dark:from-hover-dark dark:via-hover-dark',
                                 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity',
                             )}>
                                 {onReplace && (
@@ -688,7 +688,7 @@ function TreeRows({ nodes, depth, ...rows }: RowProps & {
                             title={node.path}
                         >
                             <Twisty collapsed={isCollapsed} />
-                            <span className="text-[#1e1e1e] dark:text-[#cccccc] truncate flex-1 min-w-0 text-left">
+                            <span className="text-ink dark:text-ink-dark truncate flex-1 min-w-0 text-left">
                                 {node.name}
                             </span>
                             <CountBadge count={node.matchCount} />

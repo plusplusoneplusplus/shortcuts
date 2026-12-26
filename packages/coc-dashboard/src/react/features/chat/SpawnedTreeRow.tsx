@@ -66,7 +66,7 @@ function SpawnedTreeNodeRow({ node, depth, collapsedIds, onToggleCollapsed, rend
             type="button"
             className={cn(
                 'justify-self-center shrink-0 inline-flex items-center justify-center w-4 h-4 rounded',
-                'text-[#848484] dark:text-[#a0a0a0] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]',
+                'text-ink-faint dark:text-ink-dark-soft hover:bg-black/[0.06] dark:hover:bg-white/[0.08]',
                 'transition-transform',
                 isExpanded && 'rotate-90',
             )}
@@ -87,7 +87,7 @@ function SpawnedTreeNodeRow({ node, depth, collapsedIds, onToggleCollapsed, rend
                 </span>
                 {node.descendantCount > 0 && (
                     <span
-                        className="shrink-0 mr-2 text-[10px] font-mono tabular-nums text-[#848484] dark:text-[#9d9d9d]"
+                        className="shrink-0 mr-2 text-[10px] font-mono tabular-nums text-ink-faint dark:text-ink-dark-muted"
                         data-testid="spawned-tree-child-count"
                         title={descendantLabel(node.descendantCount)}
                     >
@@ -97,7 +97,7 @@ function SpawnedTreeNodeRow({ node, depth, collapsedIds, onToggleCollapsed, rend
             </div>
             {hasChildren && isExpanded && (
                 <div
-                    className="flex flex-col ml-3 pl-2 border-l border-[#e0e0e0] dark:border-[#3c3c3c]"
+                    className="flex flex-col ml-3 pl-2 border-l border-line dark:border-line-dark"
                     data-testid="spawned-tree-children"
                 >
                     {node.children.map(child => (

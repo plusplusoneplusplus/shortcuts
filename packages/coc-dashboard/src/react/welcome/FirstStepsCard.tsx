@@ -68,7 +68,7 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
         return (
             <Card className="mx-2 my-4 p-4 text-center" data-testid="first-steps-celebration">
                 <div className="text-2xl mb-2">🎉</div>
-                <p className="text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">
+                <p className="text-sm font-medium text-ink dark:text-ink-dark">
                     {tr('tasks.youreAllSet')}
                 </p>
             </Card>
@@ -79,10 +79,10 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
         <Card className="mx-2 my-4 p-4" data-testid="first-steps-card">
             {/* Header */}
             <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">
                     {tr('tasks.getStarted')}
                 </h3>
-                <span className="text-xs text-[#848484]" data-testid="first-steps-progress">
+                <span className="text-xs text-ink-faint" data-testid="first-steps-progress">
                     {tr('tasks.completedCountOfCountComplete', { completedCount, count: STEPS.length })}
                 </span>
             </div>
@@ -97,7 +97,7 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
                             data-testid={`first-step-${step.id}`}
                             className={cn(
                                 'flex items-start gap-3 rounded-md p-2 transition-colors',
-                                isActive && 'bg-[#e8e8e8]/50 dark:bg-[#ffffff08]'
+                                isActive && 'bg-hover/50 dark:bg-[#ffffff08]'
                             )}
                         >
                             {/* Number / check circle */}
@@ -105,8 +105,8 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
                                 className={cn(
                                     'flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold',
                                     done
-                                        ? 'bg-[#16825d] text-white'
-                                        : 'border-2 border-[#c8c8c8] dark:border-[#555] text-[#848484]'
+                                        ? 'bg-success text-white'
+                                        : 'border-2 border-[#c8c8c8] dark:border-line-dark-strong text-ink-faint'
                                 )}
                                 aria-label={done ? tr('tasks.stepIdxComplete', { idx: idx + 1 }) : tr('tasks.stepIdx', { idx: idx + 1 })}
                             >
@@ -118,13 +118,13 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
                                 <p className={cn(
                                     'text-xs font-medium',
                                     done
-                                        ? 'text-[#848484] line-through'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc]'
+                                        ? 'text-ink-faint line-through'
+                                        : 'text-ink dark:text-ink-dark'
                                 )}>
                                     {step.title}
                                 </p>
                                 {!done && (
-                                    <p className="text-[11px] text-[#848484] mt-0.5">
+                                    <p className="text-[11px] text-ink-faint mt-0.5">
                                         {step.helper}
                                     </p>
                                 )}
@@ -149,7 +149,7 @@ export function FirstStepsCard({ onAddRepo }: FirstStepsCardProps) {
             <div className="mt-3 text-right">
                 <button
                     type="button"
-                    className="text-[11px] text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] underline"
+                    className="text-[11px] text-ink-faint hover:text-ink dark:hover:text-ink-dark underline"
                     data-testid="first-steps-dismiss"
                     onClick={handleDismiss}
                 >

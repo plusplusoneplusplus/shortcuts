@@ -9,8 +9,8 @@ export interface GoalCheckNoticesProps {
 }
 
 const PHASE_CLASS: Record<string, string> = {
-    met: 'text-[#1a7f37] dark:text-[#3fb950]',
-    impossible: 'text-[#cf222e] dark:text-[#f85149]',
+    met: 'text-[#1a7f37] dark:text-success-dark',
+    impossible: 'text-gh-danger dark:text-[#f85149]',
     error: 'text-[#b45309] dark:text-[#f59e0b]',
 };
 

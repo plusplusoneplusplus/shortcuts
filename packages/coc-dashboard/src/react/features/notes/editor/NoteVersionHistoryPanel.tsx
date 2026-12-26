@@ -57,7 +57,7 @@ function DiffPreview({ chunks }: { chunks: DiffChunk[] }) {
 
     if (lines.every(l => l.type === 'equal')) {
         return (
-            <p className="text-xs text-[#848484] dark:text-[#666] italic py-2">
+            <p className="text-xs text-ink-faint dark:text-[#666] italic py-2">
                 {tr('notes.noDifferencesFromCurrentVersion')}
             </p>
         );
@@ -97,7 +97,7 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
 
     return (
         <div
-            className="px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2a] group"
+            className="px-3 py-2 border-b border-line dark:border-line-dark hover:bg-[#f5f5f5] dark:hover:bg-hover-dark-soft group"
             data-testid={`version-row-${version.shortHash}`}
         >
             <div className="flex items-start justify-between gap-1">
@@ -105,21 +105,21 @@ function VersionRow({ version, onPreview, onRestore, restoring }: VersionRowProp
                     <span
                         className={`text-xs font-medium truncate block ${
                             version.isNamedCheckpoint
-                                ? 'text-[#5b4bdb] dark:text-[#8577f5]'
-                                : 'text-[#1e1e1e] dark:text-[#cccccc]'
+                                ? 'text-accent dark:text-accent-dark'
+                                : 'text-ink dark:text-ink-dark'
                         }`}
                         title={displayName(version)}
                     >
                         {displayName(version)}
                     </span>
-                    <span className="text-[10px] text-[#848484] dark:text-[#666]">
+                    <span className="text-[10px] text-ink-faint dark:text-[#666]">
                         {version.shortHash} · {relativeDate(version.date)}
                     </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                     <button
                         type="button"
-                        className="text-[10px] px-1.5 py-0.5 rounded text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#e0eef9] dark:hover:bg-[#2b2752] opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="text-[10px] px-1.5 py-0.5 rounded text-accent dark:text-accent-dark hover:bg-[#e0eef9] dark:hover:bg-[#2b2752] opacity-0 group-hover:opacity-100 transition-opacity"
                         title={tr('notes.previewThisVersion')}
                         onClick={() => onPreview(version)}
                         data-testid={`version-preview-${version.shortHash}`}
@@ -203,15 +203,15 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
             onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
             data-testid="version-preview-dialog"
         >
-            <div className="bg-white dark:bg-[#1e1e1e] rounded-lg shadow-xl w-[640px] max-w-[90vw] max-h-[80vh] flex flex-col border border-[#e0e0e0] dark:border-[#3c3c3c]">
+            <div className="bg-white dark:bg-page-dark rounded-lg shadow-xl w-[640px] max-w-[90vw] max-h-[80vh] flex flex-col border border-line dark:border-line-dark">
                 {/* Header */}
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center justify-between px-4 py-2.5 border-b border-line dark:border-line-dark">
                     <div>
-                        <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                        <span className="text-sm font-semibold text-ink dark:text-ink-dark">
                             {version.isNamedCheckpoint ? '📌 ' : ''}
                             {displayName(version)}
                         </span>
-                        <span className="ml-2 text-xs text-[#848484] dark:text-[#666]">
+                        <span className="ml-2 text-xs text-ink-faint dark:text-[#666]">
                             {version.shortHash} · {relativeDate(version.date)}
                         </span>
                     </div>
@@ -221,8 +221,8 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                                 type="button"
                                 className={`text-xs px-2 py-0.5 rounded transition-colors ${
                                     showDiff
-                                        ? 'bg-[#5b4bdb] text-white'
-                                        : 'text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-[#555]'
+                                        ? 'bg-accent text-white'
+                                        : 'text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-line-dark-strong'
                                 }`}
                                 onClick={() => setShowDiff(v => !v)}
                                 data-testid="version-diff-toggle"
@@ -244,7 +244,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                 {/* Content */}
                 <div className="flex-1 overflow-y-auto px-4 py-3">
                     {loading && (
-                        <div className="flex items-center gap-2 text-xs text-[#848484]">
+                        <div className="flex items-center gap-2 text-xs text-ink-faint">
                             <Spinner size="sm" />{' '}{tr('common.loading')}
                         </div>
                     )}
@@ -255,7 +255,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                         showDiff && diffChunks ? (
                             <DiffPreview chunks={diffChunks} />
                         ) : (
-                            <pre className="text-[11px] font-mono whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                            <pre className="text-[11px] font-mono whitespace-pre-wrap break-words text-ink dark:text-ink-dark">
                                 {content}
                             </pre>
                         )
@@ -263,12 +263,12 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                 </div>
 
                 {/* Footer */}
-                <div className="flex items-center justify-end gap-2 px-4 py-2.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
+                <div className="flex items-center justify-end gap-2 px-4 py-2.5 border-t border-line dark:border-line-dark">
                     {!confirmRestore ? (
                         <>
                             <button
                                 type="button"
-                                className="text-xs px-3 py-1 rounded text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-[#555]"
+                                className="text-xs px-3 py-1 rounded text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-line-dark-strong"
                                 onClick={onClose}
                             >
                                 {tr('common.close')}
@@ -290,7 +290,7 @@ function PreviewDialog({ version, workspaceId, notePath, currentContent, onClose
                             </span>
                             <button
                                 type="button"
-                                className="text-xs px-3 py-1 rounded text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-[#555]"
+                                className="text-xs px-3 py-1 rounded text-[#888] hover:text-[#333] dark:hover:text-white border border-[#ccc] dark:border-line-dark-strong"
                                 onClick={() => setConfirmRestore(false)}
                             >
                                 {tr('common.cancel')}
@@ -398,13 +398,13 @@ export function NoteVersionHistoryPanel({
 
     return (
         <div
-            className="flex flex-col h-full border-l border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e]"
+            className="flex flex-col h-full border-l border-line dark:border-line-dark bg-white dark:bg-page-dark"
             data-testid="version-history-panel"
             style={{ width: 280 }}
         >
             {/* Header */}
-            <div className="flex items-center justify-between px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+            <div className="flex items-center justify-between px-3 py-2 border-b border-line dark:border-line-dark">
+                <span className="text-xs font-semibold text-ink dark:text-ink-dark">
                     {tr('notes.versionHistory')}
                 </span>
                 <button
@@ -421,24 +421,24 @@ export function NoteVersionHistoryPanel({
             {!gitInitialized ? (
                 <div className="flex flex-col items-center justify-center py-8 gap-2 px-4 text-center">
                     <span className="text-2xl">🔒</span>
-                    <p className="text-xs text-[#848484] dark:text-[#666] italic">
+                    <p className="text-xs text-ink-faint dark:text-[#666] italic">
                         {tr('notes.gitTrackingIsNotEnabledFor')}
                     </p>
-                    <p className="text-[10px] text-[#5b4bdb] dark:text-[#8577f5]">
+                    <p className="text-[10px] text-accent dark:text-accent-dark">
                         {tr('notes.enableItInRepoSettingsNotes')}
                     </p>
                 </div>
             ) : (
                 <div className="flex flex-col flex-1 overflow-hidden">
                     {/* Save checkpoint form */}
-                    <div className="px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
-                        <p className="text-[10px] font-medium text-[#616161] dark:text-[#999] mb-1">
+                    <div className="px-3 py-2 border-b border-line dark:border-line-dark">
+                        <p className="text-[10px] font-medium text-ink-soft dark:text-ink-dark-faint mb-1">
                             {tr('notes.saveNamedCheckpoint')}
                         </p>
                         <div className="flex gap-1">
                             <input
                                 type="text"
-                                className="flex-1 text-xs px-2 py-1 rounded border border-[#ccc] dark:border-[#555] bg-white dark:bg-[#2d2d2d] text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb]"
+                                className="flex-1 text-xs px-2 py-1 rounded border border-[#ccc] dark:border-line-dark-strong bg-white dark:bg-raised-dark text-ink dark:text-ink-dark placeholder-[#aaa] focus:outline-none focus:border-accent"
                                 placeholder={tr('notes.checkpointName')}
                                 value={checkpointName}
                                 onChange={e => setCheckpointName(e.target.value)}
@@ -448,7 +448,7 @@ export function NoteVersionHistoryPanel({
                             />
                             <button
                                 type="button"
-                                className="text-xs px-2 py-1 rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="text-xs px-2 py-1 rounded bg-accent text-white hover:bg-accent-strong disabled:opacity-50 disabled:cursor-not-allowed"
                                 onClick={handleSaveCheckpoint}
                                 disabled={savingCheckpoint || !checkpointName.trim()}
                                 data-testid="checkpoint-save-btn"
@@ -465,12 +465,12 @@ export function NoteVersionHistoryPanel({
 
                     {/* Restore status messages */}
                     {restoreSuccess && (
-                        <div className="px-3 py-1.5 text-[10px] text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="restore-success">
+                        <div className="px-3 py-1.5 text-[10px] text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20 border-b border-line dark:border-line-dark" data-testid="restore-success">
                             {tr('notes.versionRestoredSuccessfully')}
                         </div>
                     )}
                     {restoreError && (
-                        <div className="px-3 py-1.5 text-[10px] text-red-500 bg-red-50 dark:bg-red-900/20 border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="restore-error">
+                        <div className="px-3 py-1.5 text-[10px] text-red-500 bg-red-50 dark:bg-red-900/20 border-b border-line dark:border-line-dark" data-testid="restore-error">
                             {restoreError}
                         </div>
                     )}
@@ -478,7 +478,7 @@ export function NoteVersionHistoryPanel({
                     {/* Version list */}
                     <div className="flex-1 overflow-y-auto">
                         {loading && (
-                            <div className="flex items-center gap-2 justify-center py-6 text-xs text-[#848484]" data-testid="version-history-loading">
+                            <div className="flex items-center gap-2 justify-center py-6 text-xs text-ink-faint" data-testid="version-history-loading">
                                 <Spinner size="sm" />{' '}{tr('notes.loadingHistory')}
                             </div>
                         )}
@@ -486,7 +486,7 @@ export function NoteVersionHistoryPanel({
                         {error && !loading && (
                             <div className="px-3 py-2" data-testid="version-history-error">
                                 <span className="text-xs text-red-500">{error}</span>
-                                <button className="ml-2 text-xs text-[#5b4bdb] underline" onClick={loadHistory}>
+                                <button className="ml-2 text-xs text-accent underline" onClick={loadHistory}>
                                     {tr('common.retry')}
                                 </button>
                             </div>
@@ -494,7 +494,7 @@ export function NoteVersionHistoryPanel({
 
                         {!loading && !error && versions.length === 0 && (
                             <div
-                                className="flex flex-col items-center justify-center py-8 gap-2 text-xs text-[#848484] dark:text-[#666] italic"
+                                className="flex flex-col items-center justify-center py-8 gap-2 text-xs text-ink-faint dark:text-[#666] italic"
                                 data-testid="version-history-empty"
                             >
                                 <span className="text-2xl">📜</span>
@@ -507,7 +507,7 @@ export function NoteVersionHistoryPanel({
                                 {/* Named checkpoints section */}
                                 {checkpoints.length > 0 && (
                                     <>
-                                        <div className="px-3 py-1 bg-[#f0f6ff] dark:bg-[#1a2a3a] text-[10px] font-semibold text-[#5b4bdb] dark:text-[#8577f5] sticky top-0">
+                                        <div className="px-3 py-1 bg-[#f0f6ff] dark:bg-[#1a2a3a] text-[10px] font-semibold text-accent dark:text-accent-dark sticky top-0">
                                             {tr('notes.namedCheckpoints')}
                                         </div>
                                         {checkpoints.map(v => (
@@ -525,7 +525,7 @@ export function NoteVersionHistoryPanel({
                                 {/* Auto-commits section */}
                                 {autoCommits.length > 0 && (
                                     <>
-                                        <div className="px-3 py-1 bg-[#f5f5f5] dark:bg-[#252525] text-[10px] font-semibold text-[#616161] dark:text-[#999] sticky top-0">
+                                        <div className="px-3 py-1 bg-[#f5f5f5] dark:bg-[#252525] text-[10px] font-semibold text-ink-soft dark:text-ink-dark-faint sticky top-0">
                                             {tr('notes.autoCommits')}
                                         </div>
                                         {autoCommits.map(v => (

@@ -47,7 +47,7 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
     if (!selectedTaskId) {
         if (readOnly) {
             return (
-                <div className="flex items-center justify-center h-full text-sm text-[#848484]" data-testid="activity-tasks-empty">
+                <div className="flex items-center justify-center h-full text-sm text-ink-faint" data-testid="activity-tasks-empty">
                     <div className="text-center space-y-2">
                         <div className="text-2xl opacity-40">☑</div>
                         <div>{tr('chat.selectATaskToViewIts')}</div>
@@ -60,12 +60,12 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
 
     if (poppedOutTasks.has(stateKey!)) {
         return (
-            <div className="flex items-center justify-center h-full text-sm text-[#848484]" data-testid="activity-popped-out-placeholder">
+            <div className="flex items-center justify-center h-full text-sm text-ink-faint" data-testid="activity-popped-out-placeholder">
                 <div className="text-center space-y-3">
                     <div className="text-2xl">↗</div>
                     <div>{tr('chat.chatIsOpenInASeparate')}</div>
                     <button
-                        className="text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] underline"
+                        className="text-sm text-accent hover:text-accent-strong dark:text-accent-dark dark:hover:text-[#a69cf8] underline"
                         onClick={() => markRestored(stateKey!)}
                         data-testid="activity-chat-restore-btn"
                     >
@@ -78,12 +78,12 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
 
     if (floatingChats.has(stateKey!)) {
         return (
-            <div className="flex items-center justify-center h-full text-sm text-[#848484]" data-testid="activity-floating-placeholder">
+            <div className="flex items-center justify-center h-full text-sm text-ink-faint" data-testid="activity-floating-placeholder">
                 <div className="text-center space-y-3">
                     <div className="text-2xl">💬</div>
                     <div>{tr('chat.chatIsFloating')}</div>
                     <button
-                        className="text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] underline"
+                        className="text-sm text-accent hover:text-accent-strong dark:text-accent-dark dark:hover:text-[#a69cf8] underline"
                         onClick={() => unfloatChat(stateKey!)}
                         data-testid="activity-chat-restore-inline-btn"
                     >

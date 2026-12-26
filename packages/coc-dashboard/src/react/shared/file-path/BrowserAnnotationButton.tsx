@@ -209,7 +209,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
         return () => window.removeEventListener('keydown', escape);
     });
 
-    const alert = error && <span role="alert" className="w-full text-xs text-[#cf222e]">{error}</span>;
+    const alert = error && <span role="alert" className="w-full text-xs text-gh-danger">{error}</span>;
     if (!resolved || props.excluded) return alert;
     const agent = takeover?.status === 'agent' || Boolean(activity && (!takeover || takeover.status === 'terminated'));
     const reason = !props.bridge.supported ? tr('shared.commentingIsUnavailableInThisDesktop')
@@ -222,7 +222,7 @@ export function BrowserAnnotationButton(props: BrowserAnnotationButtonProps) {
     return <>
         <button type="button" aria-label={tr('shared.commentOnPage')} aria-pressed={phase === 'on'} disabled={pending || Boolean(reason)}
             title={reason ?? (phase === 'on' ? tr('shared.stopCommentingEsc') : agent ? tr('shared.takeOverAndCommentOnThis') : tr('shared.commentOnThisPage'))}
-            className="shrink-0 rounded-lg border border-black/10 dark:border-white/15 px-2 py-1 text-xs hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 aria-pressed:border-[#5b4bdb] aria-pressed:bg-[#5b4bdb]/10 aria-pressed:text-[#5b4bdb] dark:aria-pressed:border-[#8577f5] dark:aria-pressed:bg-[#8577f5]/15 dark:aria-pressed:text-[#8577f5]"
+            className="shrink-0 rounded-lg border border-black/10 dark:border-white/15 px-2 py-1 text-xs hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:text-accent dark:aria-pressed:border-accent-dark dark:aria-pressed:bg-accent-dark/15 dark:aria-pressed:text-accent-dark"
             onClick={() => { void toggle(); }}>{phase === 'starting' ? tr('shared.starting') : phase === 'stopping' ? tr('shared.exiting') : tr('shared.comment2')}</button>
         {alert}
     </>;

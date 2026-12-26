@@ -702,7 +702,7 @@ describe('NewChatArea', () => {
         render(<NewChatArea workspaceId="ws-1" />);
         const root = screen.getByTestId('new-chat-area');
         expect(root.className).toContain('bg-white');
-        expect(root.className).toContain('dark:bg-[#1e1e1e]');
+        expect(root.className).toContain('dark:bg-page-dark');
     });
 
     it('send button is disabled when input is empty', () => {
@@ -1384,7 +1384,7 @@ describe('NewChatArea', () => {
 
             expect(dataTransfer.dropEffect).toBe('copy');
             expect(screen.getByTestId('session-context-drop-hint').textContent).toBe('Drop to copy context');
-            expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#5b4bdb]/60');
+            expect(screen.getByTestId('chat-input-bar').className).toContain('ring-accent/60');
 
             fireEvent.drop(screen.getByTestId('chat-input-stack'), { dataTransfer });
             expect(screen.queryByTestId('session-context-drop-hint')).toBeNull();

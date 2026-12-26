@@ -59,7 +59,7 @@ function PopOutCanvasContent({ params }: { params: PopOutCanvasParams }) {
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
-            <div className="h-dvh bg-[#fafafa] dark:bg-[#1e1e1e]" data-testid="popout-canvas-shell">
+            <div className="h-dvh bg-[#fafafa] dark:bg-page-dark" data-testid="popout-canvas-shell">
                 <CanvasPanel
                     workspaceId={params.wsId}
                     canvasId={params.canvasId}
@@ -77,7 +77,7 @@ export function PopOutCanvasShell() {
 
     if (!params) {
         return (
-            <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
+            <div className="flex items-center justify-center h-dvh text-sm text-ink-faint">
                 {tr('layout.invalidCanvasPopOutUrl')}
             </div>
         );

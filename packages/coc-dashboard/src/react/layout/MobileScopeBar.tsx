@@ -102,7 +102,7 @@ function MobileScopeBarBody() {
     return (
         <>
             <nav
-                className="shrink-0 h-10 flex items-center gap-1 px-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+                className="shrink-0 h-10 flex items-center gap-1 px-2 border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark"
                 aria-label={tr('layout.scopeNavigation')}
                 data-testid="mobile-scope-bar"
             >
@@ -113,7 +113,7 @@ function MobileScopeBarBody() {
                     aria-expanded={pickerOpen}
                     aria-label={activeScope ? tr('layout.switchWorkspaceCurrentlyName', { name: activeScope.name }) : tr('layout.selectWorkspace')}
                     onClick={() => setPickerOpen(true)}
-                    className="flex-1 min-w-0 inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-[13px] font-semibold text-[#1f2328] dark:text-[#cccccc] text-left"
+                    className="flex-1 min-w-0 inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-[13px] font-semibold text-gh-ink dark:text-ink-dark text-left"
                 >
                     <span className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: activeScope?.color ?? '#848484' }} aria-hidden />
                     {activeScope?.isGroup && <RepoGroupGlyph />}
@@ -129,7 +129,7 @@ function MobileScopeBarBody() {
                     aria-label={tr('layout.moreDestinations')}
                     aria-expanded={moreOpen}
                     onClick={() => setMoreOpen(true)}
-                    className="flex-shrink-0 inline-flex items-center justify-center w-9 h-8 rounded-md text-[#616161] dark:text-[#999999]"
+                    className="flex-shrink-0 inline-flex items-center justify-center w-9 h-8 rounded-md text-ink-soft dark:text-ink-dark-faint"
                 >
                     <span className="text-[13px] font-medium">⋯</span>
                 </button>
@@ -146,7 +146,7 @@ function MobileScopeBarBody() {
                                 key={tab}
                                 data-tab={tab}
                                 aria-current={active ? 'page' : undefined}
-                                className="w-full flex items-center gap-3 text-left px-4 min-h-[44px] text-sm text-[#1e1e1e] dark:text-[#cccccc]"
+                                className="w-full flex items-center gap-3 text-left px-4 min-h-[44px] text-sm text-ink dark:text-ink-dark"
                                 onClick={() => switchTab(tab)}
                             >
                                 {icon(active)}

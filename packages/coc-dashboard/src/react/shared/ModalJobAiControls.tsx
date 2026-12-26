@@ -430,7 +430,7 @@ export function ModalJobAiControls({
             <span
                 aria-hidden="true"
                 data-testid={`${testIdPrefix}-provider-divider`}
-                className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0"
+                className="inline-block w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0"
             />
             {useEffortTierMode ? (
                 <EffortTierSelector
@@ -451,7 +451,7 @@ export function ModalJobAiControls({
                     <div className="relative shrink-0" data-testid={`${testIdPrefix}-model-picker-chip-container`}>
                         <button
                             type="button"
-                            className="ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                             onClick={() => {
                                 if (modelCommand.modelMenuVisible) {
                                     modelCommand.dismissModelMenu();
@@ -477,7 +477,7 @@ export function ModalJobAiControls({
                                     strokeLinejoin="round"
                                 />
                             </svg>
-                            <span className="truncate font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999]">
+                            <span className="truncate font-mono text-[10.5px] font-medium text-ink-faint dark:text-ink-dark-faint">
                                 {validModelOverride || defaultModelLabel || tr('shared.model')}
                             </span>
                             <svg width="7" height="7" viewBox="0 0 8 6" fill="none" aria-hidden="true" className="shrink-0 opacity-60">

@@ -84,11 +84,11 @@ export function ModelCommandMenu({
                         onClearOverride?.();
                         onDismiss();
                     }}
-                    className={popupRowClass(false, 'border-b border-[#e0e0e0] dark:border-[#3c3c3c]')}
+                    className={popupRowClass(false, 'border-b border-line dark:border-line-dark')}
                     data-testid="model-command-menu-clear"
                     title={tr('chat.clearTheOverrideAndUseThe')}
                 >
-                    <ModelIcon className="text-[#848484] dark:text-[#999]" />
+                    <ModelIcon className="text-ink-faint dark:text-ink-dark-faint" />
                     <span className="font-medium leading-tight min-w-0 truncate">{tr('chat.useDefault')}</span>
                 </button>
             )}
@@ -106,7 +106,7 @@ export function ModelCommandMenu({
                         className={popupRowClass(isHighlighted || isCurrent)}
                         onMouseDown={e => { e.preventDefault(); onSelect(model.id); }}
                     >
-                        <ModelIcon className={isCurrent ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#848484] dark:text-[#999]'} />
+                        <ModelIcon className={isCurrent ? 'text-accent dark:text-accent-dark' : 'text-ink-faint dark:text-ink-dark-faint'} />
                         <span className="font-medium leading-tight truncate">{model.name || model.id}</span>
                         {model.name && model.name !== model.id && (
                             <span className={`${POPUP_HINT} font-mono truncate min-w-0`}>
@@ -114,7 +114,7 @@ export function ModelCommandMenu({
                             </span>
                         )}
                         {isCurrent && (
-                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#5b4bdb] dark:text-[#8577f5]">
+                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-accent dark:text-accent-dark">
                                 <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                         )}

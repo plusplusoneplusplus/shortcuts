@@ -14,13 +14,13 @@ export interface SkillDetailPanelProps {
 export function SkillDetailPanel({ detail, loading }: SkillDetailPanelProps) {
     if (loading) {
         return (
-            <div className="px-3 pb-3 text-xs text-[#848484]" data-testid="skill-detail-loading">{tr('shared.loadingDetail')}</div>
+            <div className="px-3 pb-3 text-xs text-ink-faint" data-testid="skill-detail-loading">{tr('shared.loadingDetail')}</div>
         );
     }
     if (!detail) {return null;}
 
     return (
-        <div className="px-3 pb-3 border-t border-[#e0e0e0] dark:border-[#3c3c3c] pt-2 flex flex-col gap-2" data-testid="skill-detail-panel">
+        <div className="px-3 pb-3 border-t border-line dark:border-line-dark pt-2 flex flex-col gap-2" data-testid="skill-detail-panel">
             <div className="flex flex-wrap gap-1.5">
                 <SkillVersionBadge version={detail.version} testId="skill-detail-version" />
                 {detail.variables && detail.variables.length > 0 && (
@@ -34,7 +34,7 @@ export function SkillDetailPanel({ detail, loading }: SkillDetailPanelProps) {
                     </span>
                 )}
                 {detail.relativePath && (
-                    <span className="text-[10px] text-[#848484] font-mono" data-testid="skill-detail-path">
+                    <span className="text-[10px] text-ink-faint font-mono" data-testid="skill-detail-path">
                         {detail.relativePath}
                     </span>
                 )}
@@ -42,10 +42,10 @@ export function SkillDetailPanel({ detail, loading }: SkillDetailPanelProps) {
 
             {detail.references && detail.references.length > 0 && (
                 <div data-testid="skill-detail-references">
-                    <div className="text-[10px] font-medium text-[#616161] dark:text-[#999] mb-0.5">{tr('shared.references')}</div>
+                    <div className="text-[10px] font-medium text-ink-soft dark:text-ink-dark-faint mb-0.5">{tr('shared.references')}</div>
                     <div className="flex flex-wrap gap-1">
                         {detail.references.map(ref => (
-                            <span key={ref} className="text-[10px] text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#333] px-1.5 py-0.5 rounded font-mono">{ref}</span>
+                            <span key={ref} className="text-[10px] text-ink dark:text-ink-dark bg-panel dark:bg-[#333] px-1.5 py-0.5 rounded font-mono">{ref}</span>
                         ))}
                     </div>
                 </div>
@@ -53,10 +53,10 @@ export function SkillDetailPanel({ detail, loading }: SkillDetailPanelProps) {
 
             {detail.scripts && detail.scripts.length > 0 && (
                 <div data-testid="skill-detail-scripts">
-                    <div className="text-[10px] font-medium text-[#616161] dark:text-[#999] mb-0.5">{tr('shared.scripts')}</div>
+                    <div className="text-[10px] font-medium text-ink-soft dark:text-ink-dark-faint mb-0.5">{tr('shared.scripts')}</div>
                     <div className="flex flex-wrap gap-1">
                         {detail.scripts.map(script => (
-                            <span key={script} className="text-[10px] text-[#1e1e1e] dark:text-[#cccccc] bg-[#f3f3f3] dark:bg-[#333] px-1.5 py-0.5 rounded font-mono">{script}</span>
+                            <span key={script} className="text-[10px] text-ink dark:text-ink-dark bg-panel dark:bg-[#333] px-1.5 py-0.5 rounded font-mono">{script}</span>
                         ))}
                     </div>
                 </div>
@@ -64,8 +64,8 @@ export function SkillDetailPanel({ detail, loading }: SkillDetailPanelProps) {
 
             {detail.promptBody && (
                 <div data-testid="skill-detail-prompt">
-                    <div className="text-[10px] font-medium text-[#616161] dark:text-[#999] mb-0.5">{tr('shared.prompt')}</div>
-                    <pre className="text-[11px] text-[#1e1e1e] dark:text-[#cccccc] bg-[#f9f9f9] dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded p-2 overflow-auto max-h-48 whitespace-pre-wrap font-mono">
+                    <div className="text-[10px] font-medium text-ink-soft dark:text-ink-dark-faint mb-0.5">{tr('shared.prompt')}</div>
+                    <pre className="text-[11px] text-ink dark:text-ink-dark bg-[#f9f9f9] dark:bg-page-dark border border-line dark:border-line-dark rounded p-2 overflow-auto max-h-48 whitespace-pre-wrap font-mono">
                         {detail.promptBody}
                     </pre>
                 </div>

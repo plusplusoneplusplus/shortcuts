@@ -803,7 +803,7 @@ describe('CanvasPanel', () => {
         expect(compose.textContent).toContain('“beta”');
         expect(screen.getByTestId('canvas-panel-comments')).toBeTruthy();
         expect(document.activeElement).toBe(screen.getByTestId('canvas-panel-comment-input'));
-        expect(screen.getByTestId('canvas-panel-comment-submit').className).toContain('bg-[#5b4bdb]');
+        expect(screen.getByTestId('canvas-panel-comment-submit').className).toContain('bg-accent');
     });
 
     it('appends selection context to the owning draft without sending and stays dismissed until a new selection', async () => {

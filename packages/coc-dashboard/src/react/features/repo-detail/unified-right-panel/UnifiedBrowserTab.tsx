@@ -560,12 +560,12 @@ export function UnifiedBrowserTab({
             {historyScope === historyKey && active && visible && bridge?.history && onOpenHistoryUrl && <BrowserHistoryPanel
                 key={historyKey} history={bridge.history} onOpen={onOpenHistoryUrl} onClose={() => setHistoryScope(null)} />}
             {error && (
-                <div role="alert" className="px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="browser-address-error">
+                <div role="alert" className="px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-danger-dark" data-testid="browser-address-error">
                     {error}
                 </div>
             )}
             {notice && (
-                <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]" data-testid="browser-notice">
+                <div role="status" className="px-3 py-1.5 text-[11px] text-ink-soft dark:text-ink-dark-muted" data-testid="browser-notice">
                     {notice}
                 </div>
             )}
@@ -608,13 +608,13 @@ export function UnifiedBrowserTab({
                         </div>
                     )}
                     {!webUrl && (
-                        <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-xs text-[#616161] dark:text-[#9d9d9d]">
+                        <div className="flex min-h-0 flex-1 items-center justify-center p-4 text-xs text-ink-soft dark:text-ink-dark-muted">
                             <p>{tr('repoDetail.enterAWebAddressAbove')}</p>
                         </div>
                     )}
                 </>
             ) : (
-                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-[#616161] dark:text-[#9d9d9d]" data-testid="browser-web-fallback">
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-ink-soft dark:text-ink-dark-muted" data-testid="browser-web-fallback">
                     {webUrl ? (
                         <>
                             <p>{tr('repoDetail.embeddedBrowsingIsAvailableInThe')}</p>

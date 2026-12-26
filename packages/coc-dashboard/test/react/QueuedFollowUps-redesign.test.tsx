@@ -85,7 +85,7 @@ describe('QueuedFollowUps — redesign', () => {
             expect(btn.getAttribute('aria-label')).toBe('Cancel queued message');
             expect(btn.textContent?.trim()).toBe('✕');
             expect(btn.className).toContain('hover:bg-[#ffebe9]');
-            expect(btn.className).toContain('hover:text-[#cf222e]');
+            expect(btn.className).toContain('hover:text-gh-danger');
         });
     });
 

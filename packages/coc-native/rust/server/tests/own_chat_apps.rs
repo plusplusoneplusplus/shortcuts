@@ -2,12 +2,15 @@
 //! Node, and the questions of a chat. WhatsApp, Teams, Graph and Microsoft are
 //! made up.
 
-mod common;
-
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common;
+use crate::common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
+use crate::common::microsoft::Microsoft;
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::teams::SignIn;
 use coc_base::store_owner::StoreOwners;
 use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
@@ -26,10 +29,6 @@ use coc_server::teams_launches::{Launches, OwnCommand};
 use coc_server::turn_writes::Line;
 use coc_server::whatsapp_answers::OwnChats;
 use coc_server::without_node::stand_in;
-use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
-use common::microsoft::Microsoft;
-use common::phone::{connection, inbound, Phone};
-use common::teams::SignIn;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 use teams::mock::{MockChatKind, MockTeamsServer};

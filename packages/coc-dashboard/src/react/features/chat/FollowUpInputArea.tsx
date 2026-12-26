@@ -750,7 +750,7 @@ export function FollowUpInputArea({
         <button
             type="button"
             className={cn(
-                'shrink-0 inline-flex items-center justify-center rounded-md bg-[#f14c4c] text-white hover:bg-[#d93636] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-[#f14c4c]',
+                'shrink-0 inline-flex items-center justify-center rounded-md bg-danger-bright text-white hover:bg-[#d93636] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:bg-danger-bright',
                 'h-8 w-8 lg:h-[24px] lg:w-[26px]',
             )}
             onClick={() => {
@@ -782,7 +782,7 @@ export function FollowUpInputArea({
                 'shrink-0 inline-flex items-center justify-center rounded-md h-[22px] w-[22px] mr-1 self-center text-[10px] font-medium border',
                 modHeld
                     ? 'bg-[#e8912d] text-white border-transparent'
-                    : 'text-[#5a5a5a] dark:text-[#999999] border-[#d0d0d0] dark:border-[#3c3c3c]',
+                    : 'text-[#5a5a5a] dark:text-ink-dark-faint border-line-strong dark:border-line-dark',
             )}
             data-testid="follow-up-delivery-mode-hint"
             data-mode={modHeld ? 'steer' : 'queue'}
@@ -857,13 +857,13 @@ export function FollowUpInputArea({
             ref={rootRef}
             onFocusCapture={() => activeChatAttachBumpRef.current?.()}
             className={cn(
-                'border-t border-[#e0e0e0] dark:border-[#3c3c3c]',
+                'border-t border-line dark:border-line-dark',
                 'px-3 py-2 space-y-1.5',
             )}
         >
             {nonRetryableError && (
                 <div
-                    className="chat-error-bubble bubble-error text-xs text-[#f14c4c]"
+                    className="chat-error-bubble bubble-error text-xs text-danger-bright"
                     data-testid="follow-up-inline-error"
                 >
                     <div>{nonRetryableError}</div>
@@ -873,14 +873,14 @@ export function FollowUpInputArea({
                             data-testid="retry-task-button"
                             onClick={onRetryTask}
                             disabled={retryingTask}
-                            className="mt-2 px-3 py-1.5 text-sm rounded bg-[#4a3bcc] hover:bg-[#6a5ce0] text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="mt-2 px-3 py-1.5 text-sm rounded bg-accent-strong hover:bg-[#6a5ce0] text-white disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {retryingTask ? tr('chat.retrying') : tr('chat.retryTask')}
                         </button>
                     )}
                 </div>
             )}
-            {!nonRetryableError && error && <div className="chat-error-bubble bubble-error text-xs text-[#f14c4c]">{error}</div>}
+            {!nonRetryableError && error && <div className="chat-error-bubble bubble-error text-xs text-danger-bright">{error}</div>}
             {!nonRetryableError && error && onRetry && (
                 <Button
                     variant="danger"
@@ -918,16 +918,16 @@ export function FollowUpInputArea({
             )}
             <BrowserAnnotationChips owner={browserChatOwner} />
             {sessionContextDropError && (
-                <div role="alert" className="text-xs text-[#f14c4c]" data-testid="follow-up-session-context-error">{sessionContextDropError}</div>
+                <div role="alert" className="text-xs text-danger-bright" data-testid="follow-up-session-context-error">{sessionContextDropError}</div>
             )}
             {demoCapturing && (
-                <div role="status" className="flex items-center gap-1.5 text-xs text-[#616161] dark:text-[#9d9d9d]" data-testid="follow-up-demo-recording">
+                <div role="status" className="flex items-center gap-1.5 text-xs text-ink-soft dark:text-ink-dark-muted" data-testid="follow-up-demo-recording">
                     <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#d13438]" />
                     {tr('chat.recordingABrowserDemoForThis')}
                 </div>
             )}
             {attachmentError && (
-                <div className="text-xs text-[#f14c4c]" data-testid="follow-up-attachment-error">{attachmentError}</div>
+                <div className="text-xs text-danger-bright" data-testid="follow-up-attachment-error">{attachmentError}</div>
             )}
             <AttachmentPreviews attachments={attachments} onRemove={onAttachmentRemove} />
             {pastePreview && pastePreview.charCount > 0 && (
@@ -977,12 +977,12 @@ export function FollowUpInputArea({
                             'relative flex flex-col rounded-lg border bg-white dark:bg-[#1f1f1f] focus-within:ring-2 transition-[box-shadow,border-color]',
                             MODE_BORDER_COLORS[selectedMode].border,
                             MODE_BORDER_COLORS[selectedMode].ring,
-                            sessionContextDragActive && 'border-[#5b4bdb] ring-2 ring-[#5b4bdb]/60 shadow-sm',
+                            sessionContextDragActive && 'border-accent ring-2 ring-accent/60 shadow-sm',
                         )}
                     >
                         {sessionContextDragActive && (
                             <div
-                                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
+                                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-accent/70 bg-[#f2f1fd]/80 text-xs font-medium text-accent-strong dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                                 data-testid="session-context-drop-hint"
                             >
                                 {tr('chat.dropToCopyContext')}
@@ -1009,7 +1009,7 @@ export function FollowUpInputArea({
                             // border or ring inside the outer card. The card itself owns the visible mode-coloured
                             // focus-within ring (see chat-input-bar above), and the toolbar above carries the only
                             // horizontal divider via its own border-t.
-                            className="w-full min-h-[28px] max-h-40 overflow-y-auto rounded-t-lg border-transparent bg-transparent px-3 pt-2 pb-1 text-[13.5px] leading-[1.55] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-transparent disabled:opacity-60"
+                            className="w-full min-h-[28px] max-h-40 overflow-y-auto rounded-t-lg border-transparent bg-transparent px-3 pt-2 pb-1 text-[13.5px] leading-[1.55] text-ink dark:text-ink-dark focus:outline-none focus:ring-transparent disabled:opacity-60"
                             onChange={handleEditorChange}
                             onKeyDown={handleEditorKeyDown}
                             onPaste={(e: React.ClipboardEvent) => {
@@ -1020,7 +1020,7 @@ export function FollowUpInputArea({
                         />
                         <div
                             ref={toolbarRef}
-                            className="flex flex-nowrap items-center gap-x-px pl-2 pr-1.5 py-1 border-t border-[#e0e0e0] dark:border-[#3c3c3c] [container-type:inline-size]"
+                            className="flex flex-nowrap items-center gap-x-px pl-2 pr-1.5 py-1 border-t border-line dark:border-line-dark [container-type:inline-size]"
                             data-testid="chat-input-toolbar"
                         >
                             {/* The active session stays unchanged until Send. A different
@@ -1037,7 +1037,7 @@ export function FollowUpInputArea({
                                 buttonRef={providerChipRef}
                                 model={composerModel}
                             />}
-                            {!settingsPending && <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />}
+                            {!settingsPending && <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0" />}
                             {/* Mode pill selector — desktop (≥1024px viewport) with a pane wide enough for the
                                 segmented control. */}
                             {!hideModeSelector && !settingsPending && !isToolbarTight && (
@@ -1058,7 +1058,7 @@ export function FollowUpInputArea({
                                     type="button"
                                     onClick={() => setSelectedMode(cycleMode(selectedMode, allowedModes))}
                                     className={cn(
-                                        'ctool shrink-0 inline-flex items-center gap-0.5 h-8 px-2 lg:h-[22px] lg:px-1.5 mr-0.5 rounded-sm border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors',
+                                        'ctool shrink-0 inline-flex items-center gap-0.5 h-8 px-2 lg:h-[22px] lg:px-1.5 mr-0.5 rounded-sm border border-line-strong dark:border-line-dark bg-white dark:bg-[#1f1f1f] text-[11px] text-[#5a5a5a] dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-colors',
                                         !isToolbarTight && 'lg:hidden [@container_(max-width:639px)]:!inline-flex',
                                     )}
                                     data-testid="mode-cycle-btn-compact"
@@ -1066,12 +1066,12 @@ export function FollowUpInputArea({
                                     title={tr('chat.modeTooltipsTapToCycle', { MODE_TOOLTIPS: MODE_TOOLTIPS[selectedMode] })}
                                 >
                                     <span>{MODE_ICONS[selectedMode]}</span>
-                                    <span className="text-[10px] text-[#848484] leading-none" aria-hidden="true">▾</span>
+                                    <span className="text-[10px] text-ink-faint leading-none" aria-hidden="true">▾</span>
                                 </button>
                             )}
                             {/* Divider between the mode zone and the model/tier zone. */}
                             {!hideModeSelector && !settingsPending && (modelCommand || useEffortTierMode) && (
-                                <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0" />
                             )}
                             {/* Effort tier sits here, or in the "⋯" menu when the toolbar is minimal. */}
                             {effortTierSelector()}
@@ -1081,7 +1081,7 @@ export function FollowUpInputArea({
                                 <div className="relative shrink-0" data-testid="model-picker-chip-container">
                                     <button
                                         type="button"
-                                        className="ctool inline-flex items-center gap-1 h-8 px-2 lg:h-[22px] lg:px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors"
+                                        className="ctool inline-flex items-center gap-1 h-8 px-2 lg:h-[22px] lg:px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors"
                                         onClick={() => {
                                             if (modelCommand.modelMenuVisible) {
                                                 modelCommand.dismissModelMenu();
@@ -1111,7 +1111,7 @@ export function FollowUpInputArea({
                                         {!isToolbarNarrow && (
                                             <span
                                                 data-testid="model-picker-chip-label"
-                                                className="truncate font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999]"
+                                                className="truncate font-mono text-[10.5px] font-medium text-ink-faint dark:text-ink-dark-faint"
                                             >
                                                 {modelCommand.modelOverride || sessionModel || tr('chat.model')}
                                             </span>
@@ -1203,7 +1203,7 @@ export function FollowUpInputArea({
                                 <button
                                     ref={toolsMenuButtonRef}
                                     type="button"
-                                    className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
+                                    className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark hover:text-ink dark:hover:text-ink-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-colors"
                                     onClick={() => setToolsMenuOpen(o => !o)}
                                     aria-label={tr('chat.moreActions')}
                                     title={tr('chat.moreActionsSlashAttach')}
@@ -1220,34 +1220,34 @@ export function FollowUpInputArea({
                                 {toolsMenuOpen && (
                                     <div
                                         ref={toolsMenuPopupRef}
-                                        className="absolute bottom-full mb-1 right-0 z-[10000] min-w-[160px] py-0.5 rounded-md shadow-lg bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c]"
+                                        className="absolute bottom-full mb-1 right-0 z-[10000] min-w-[160px] py-0.5 rounded-md shadow-lg bg-white dark:bg-panel-dark border border-line dark:border-line-dark"
                                         role="menu"
                                         aria-label={tr('chat.moreComposerActions')}
                                         data-testid="chat-toolbar-overflow-menu"
                                     >
-                                        <div className="flex flex-col items-start px-1 pb-0.5 mb-0.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] [@container_(min-width:400px)]:hidden" data-testid="chat-toolbar-overflow-selectors">
+                                        <div className="flex flex-col items-start px-1 pb-0.5 mb-0.5 border-b border-line dark:border-line-dark [@container_(min-width:400px)]:hidden" data-testid="chat-toolbar-overflow-selectors">
                                             {effortTierSelector(true)}
                                             {chatStyleSelector(true)}
                                         </div>
                                         <button
                                             type="button"
                                             role="menuitem"
-                                            className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] cursor-pointer"
+                                            className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-[12px] text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark cursor-pointer"
                                             onClick={() => { focusInputAndInsertSlash(); setToolsMenuOpen(false); }}
                                             data-testid="chat-toolbar-overflow-slash"
                                         >
-                                            <span aria-hidden="true" className="font-mono text-[12px] w-4 text-center text-[#848484]">/</span>
+                                            <span aria-hidden="true" className="font-mono text-[12px] w-4 text-center text-ink-faint">/</span>
                                             {tr('chat.slashCommand')}
                                         </button>
                                         <button
                                             type="button"
                                             role="menuitem"
                                             disabled={inputDisabled}
-                                            className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-[12px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                            className="w-full flex items-center gap-2 px-2.5 py-2 text-left text-[12px] text-ink dark:text-ink-dark hover:bg-panel dark:hover:bg-hover-dark disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                             onClick={() => { fileInputRef.current?.click(); setToolsMenuOpen(false); }}
                                             data-testid="chat-toolbar-overflow-attach"
                                         >
-                                            <span aria-hidden="true" className="w-4 text-center text-[#848484]">＋</span>
+                                            <span aria-hidden="true" className="w-4 text-center text-ink-faint">＋</span>
                                             {tr('chat.attachFiles')}
                                         </button>
                                     </div>
@@ -1258,7 +1258,7 @@ export function FollowUpInputArea({
                             {!isToolbarTight && <>
                             <button
                                 type="button"
-                                className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark hover:text-ink dark:hover:text-ink-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-colors"
                                 onClick={focusInputAndInsertSlash}
                                 aria-label={tr('chat.insertSlashCommand')}
                                 title={tr('chat.insertSlashCommand2')}
@@ -1267,13 +1267,13 @@ export function FollowUpInputArea({
                                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                                     <path d="M6 13l4-10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                                 </svg>
-                                <span aria-hidden="true" className="font-mono text-[9px] text-[#848484]">/</span>
+                                <span aria-hidden="true" className="font-mono text-[9px] text-ink-faint">/</span>
                             </button>
                             <button
                                 type="button"
                                 disabled={inputDisabled}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex [@container_(max-width:639px)]:!hidden items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-ink-dark-faint hover:bg-panel dark:hover:bg-hover-dark hover:text-ink dark:hover:text-ink-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 data-testid="follow-up-attach-btn"
                                 aria-label={tr('chat.attachFile')}
                                 title={tr('chat.attachFiles')}
@@ -1302,7 +1302,7 @@ export function FollowUpInputArea({
                                 onActiveChange={dictation.onActiveChange}
                                 controlRef={dictation.controlRef}
                             />
-                            <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                            <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-line dark:bg-line-dark mx-1 self-center shrink-0" />
                             <WarmIndicatorDot status={warmStatus} className="mr-1 self-center" />
                             {isActiveGeneration && deliveryModeHint}
                             {isActiveGeneration ? stopButton : (

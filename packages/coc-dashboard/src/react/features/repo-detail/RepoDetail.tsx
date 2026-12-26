@@ -322,7 +322,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     function headerContextDropClass(mode: 'task' | 'ask'): string {
         return cn(
             'rounded-md transition-[box-shadow,background-color]',
-            headerContextDropTarget === mode && 'ring-2 ring-[#5b4bdb] ring-offset-1 ring-offset-white dark:ring-[#8577f5] dark:ring-offset-[#1e1e1e] bg-[#eeecfc]/60 dark:bg-[#8577f5]/15',
+            headerContextDropTarget === mode && 'ring-2 ring-accent ring-offset-1 ring-offset-white dark:ring-accent-dark dark:ring-offset-[#1e1e1e] bg-accent-tint/60 dark:bg-accent-dark/15',
         );
     }
 
@@ -375,7 +375,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                 className="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0"
                 style={{ background: color }}
             />
-            <h1 className="text-[10px] font-semibold text-[#1e1e1e] dark:text-[#cccccc] truncate group-active:opacity-70 min-w-0">{getRepoDisplayName(ws)}</h1>
+            <h1 className="text-[10px] font-semibold text-ink dark:text-ink-dark truncate group-active:opacity-70 min-w-0">{getRepoDisplayName(ws)}</h1>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3 flex-shrink-0 text-[#999999] dark:text-[#666666]">
                 <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
             </svg>
@@ -393,7 +393,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                 Suppressed when chromeless (the remote-first shell's header lives in the global TopBar). */}
             {!isMobile && !chromeless && (
             <div
-                className="repo-detail-header px-3 border-b border-[#d0d7de] dark:border-[#3c3c3c] flex flex-row items-center bg-white dark:bg-[#1e1e1e] gap-2"
+                className="repo-detail-header px-3 border-b border-gh-line dark:border-line-dark flex flex-row items-center bg-white dark:bg-page-dark gap-2"
                 style={{ minHeight: 32 }}
             >
                 <>
@@ -403,27 +403,27 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                 className="inline-block w-3 h-3 md:w-3.5 md:h-3.5 rounded-full flex-shrink-0"
                                 style={{ background: color }}
                             />
-                            <h1 className="text-base font-semibold text-[#1e1e1e] dark:text-[#cccccc] flex-1 truncate">{getRepoDisplayName(ws)}</h1>
+                            <h1 className="text-base font-semibold text-ink dark:text-ink-dark flex-1 truncate">{getRepoDisplayName(ws)}</h1>
                         </div>
                         {/* Sub-tab bar */}
                         <div className="relative flex-1 min-w-0" data-testid="repo-sub-tab-strip-container">
                             {/* Left scroll fade */}
                             {tabScrollState.canScrollLeft && (
                                 <div
-                                    className="absolute left-0 top-0 bottom-0 w-6 pointer-events-none z-10 bg-gradient-to-r from-white dark:from-[#1e1e1e] to-transparent"
+                                    className="absolute left-0 top-0 bottom-0 w-6 pointer-events-none z-10 bg-gradient-to-r from-white dark:from-page-dark to-transparent"
                                     data-testid="tab-scroll-fade-left"
                                 />
                             )}
                             {/* Right scroll fade */}
                             {tabScrollState.canScrollRight && (
                                 <div
-                                    className="absolute right-0 top-0 bottom-0 w-6 pointer-events-none z-10 bg-gradient-to-l from-white dark:from-[#1e1e1e] to-transparent"
+                                    className="absolute right-0 top-0 bottom-0 w-6 pointer-events-none z-10 bg-gradient-to-l from-white dark:from-page-dark to-transparent"
                                     data-testid="tab-scroll-fade-right"
                                 />
                             )}
                             <div
                                 ref={tabStripRef}
-                                className="flex items-center gap-0.5 pl-1.5 pr-0 overflow-x-auto scrollbar-hide border-l border-[#d8dee4] dark:border-[#3c3c3c]"
+                                className="flex items-center gap-0.5 pl-1.5 pr-0 overflow-x-auto scrollbar-hide border-l border-[#d8dee4] dark:border-line-dark"
                                 style={{ WebkitOverflowScrolling: 'touch' }}
                                 data-testid="repo-sub-tab-strip"
                             >
@@ -434,7 +434,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                 return (
                                 <Fragment key={t.key}>
                                     {groupChanged && (
-                                        <span className="flex-shrink-0 inline-block w-px h-[18px] mx-1 bg-[#d8dee4] dark:bg-[#3c3c3c]" data-testid="repo-sub-tab-divider" aria-hidden />
+                                        <span className="flex-shrink-0 inline-block w-px h-[18px] mx-1 bg-[#d8dee4] dark:bg-line-dark" data-testid="repo-sub-tab-divider" aria-hidden />
                                     )}
                                     <button
                                         data-subtab={t.key}
@@ -443,8 +443,8 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                         className={cn(
                                             'repo-sub-tab relative inline-flex items-center gap-1.5 min-h-[26px] px-2.5 rounded-md text-[13px] whitespace-nowrap shrink-0 transition-colors',
                                             isActive
-                                                ? 'active bg-[#eeecfc] dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#79c0ff] font-bold ring-1 ring-inset ring-[#5b4bdb]/30 dark:ring-[#8577f5]/40'
-                                                : 'font-semibold text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]'
+                                                ? 'active bg-accent-tint dark:bg-accent-dark/20 text-accent dark:text-[#79c0ff] font-bold ring-1 ring-inset ring-accent/30 dark:ring-accent-dark/40'
+                                                : 'font-semibold text-gh-ink-soft dark:text-ink-dark-faint hover:text-gh-ink dark:hover:text-ink-dark hover:bg-gh-panel dark:hover:bg-hover-dark-soft'
                                         )}
                                         onClick={() => switchSubTab(t.key)}
                                     >
@@ -456,19 +456,19 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             </span>
                                         )}
                                         {t.key === 'chats' && queueRunningCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title={tr('repoDetail.running')}>{queueRunningCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-success text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title={tr('repoDetail.running')}>{queueRunningCount}</span>
                                         )}
                                         {t.key === 'chats' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title={tr('repoDetail.queued')}>{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-accent text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title={tr('repoDetail.queued')}>{queueQueuedCount}</span>
                                         )}
                                         {t.key === 'activity' && queueRunningCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#16825d] text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title={tr('repoDetail.running')}>{queueRunningCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-success text-white px-1 py-px rounded-full" data-testid="activity-running-badge" title={tr('repoDetail.running')}>{queueRunningCount}</span>
                                         )}
                                         {t.key === 'activity' && queueQueuedCount > 0 && (
-                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title={tr('repoDetail.queued')}>{queueQueuedCount}</span>
+                                            <span className="ml-1 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-accent text-white px-1 py-px rounded-full" data-testid="activity-queued-badge" title={tr('repoDetail.queued')}>{queueQueuedCount}</span>
                                         )}
                                         {isActive && (
-                                            <span className="absolute left-1.5 right-1.5 -bottom-[2px] h-[3px] rounded-sm bg-[#5b4bdb] dark:bg-[#8577f5]" />
+                                            <span className="absolute left-1.5 right-1.5 -bottom-[2px] h-[3px] rounded-sm bg-accent dark:bg-accent-dark" />
                                         )}
                                     </button>
                                 </Fragment>
@@ -477,7 +477,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                             </div>
                         </div>
                         {/* Vertical splitter between tabs and action buttons */}
-                        <div className="w-px self-stretch bg-[#d8dee4] dark:bg-[#3c3c3c] mx-1 my-2 flex-shrink-0" data-testid="repo-header-splitter" />
+                        <div className="w-px self-stretch bg-[#d8dee4] dark:bg-line-dark mx-1 my-2 flex-shrink-0" data-testid="repo-header-splitter" />
                         {/* Action buttons */}
                         <div ref={overflowContainerRef} className="flex items-center gap-1 flex-shrink-0 relative">
                             {/* Chromeless shells render the same panel toggle in TopBar. */}
@@ -519,7 +519,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                             onClick={() => queueDispatch({ type: 'OPEN_DIALOG', workspaceId: ws.id, mode: 'ask' })}
                                             title={tr('repoDetail.askAiAQuestionReadOnly')}
                                             data-testid="repo-ask-btn"
-                                            className="!h-[26px] !rounded-md !px-2.5 !text-[13px] !font-semibold !min-h-0 !bg-yellow-500 hover:!bg-yellow-600 dark:!bg-yellow-400 dark:hover:!bg-yellow-300 !text-[#1e1e1e] !border-transparent !shadow-[0_1px_0_rgba(31,35,40,0.1)]"
+                                            className="!h-[26px] !rounded-md !px-2.5 !text-[13px] !font-semibold !min-h-0 !bg-yellow-500 hover:!bg-yellow-600 dark:!bg-yellow-400 dark:hover:!bg-yellow-300 !text-ink !border-transparent !shadow-[0_1px_0_rgba(31,35,40,0.1)]"
                                         >
                                             {tr('projects.ask')}
                                         </Button>
@@ -530,7 +530,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                     className={cn(
                                         'absolute right-0 top-full z-30 mt-1 max-w-[260px] rounded-md border px-2 py-1 text-[11px] shadow-sm',
                                         headerContextDropFeedback.type === 'error'
-                                            ? 'border-[#f14c4c]/40 bg-[#fff1f1] text-[#b42318] dark:bg-[#3b1d1d] dark:text-[#ffb4a9]'
+                                            ? 'border-danger-bright/40 bg-[#fff1f1] text-[#b42318] dark:bg-[#3b1d1d] dark:text-[#ffb4a9]'
                                             : 'border-[#1f883d]/40 bg-[#dafbe1] text-[#116329] dark:bg-[#16351f] dark:text-[#7ee787]',
                                     )}
                                     data-testid="repo-header-context-drop-feedback"
@@ -541,8 +541,8 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                             )}
                             {/* Deferred actions share the overflow popover, preserving source order. */}
                             {(() => {
-                                const containerCls = 'absolute top-full right-0 mt-1 z-20 flex flex-col items-stretch gap-0.5 min-w-[200px] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] shadow-lg p-1.5';
-                                const secondaryItemCls = '!font-semibold !w-full !justify-start !min-h-[34px] !h-[34px] !px-2 !rounded-md !bg-transparent !border-transparent !text-[#1f2328] dark:!text-[#cccccc] hover:!bg-[#f6f8fa] dark:hover:!bg-[#2d2d2d]';
+                                const containerCls = 'absolute top-full right-0 mt-1 z-20 flex flex-col items-stretch gap-0.5 min-w-[200px] rounded-md border border-gh-line dark:border-line-dark bg-white dark:bg-panel-dark shadow-lg p-1.5';
+                                const secondaryItemCls = '!font-semibold !w-full !justify-start !min-h-[34px] !h-[34px] !px-2 !rounded-md !bg-transparent !border-transparent !text-gh-ink dark:!text-ink-dark hover:!bg-gh-panel dark:hover:!bg-raised-dark';
                                 return (
                                 <div
                                     className={containerCls}
@@ -595,7 +595,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
                                     aria-haspopup="menu"
                                     title={tr('repoDetail.moreActions')}
                                     data-testid="repo-overflow-toggle-btn"
-                                    className="inline-flex items-center justify-center h-[26px] w-[31px] rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#2a2a2a] text-[#656d76] dark:text-[#999] hover:bg-[#eaeef2] dark:hover:bg-[#333] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]"
+                                    className="inline-flex items-center justify-center h-[26px] w-[31px] rounded-md border border-gh-line dark:border-line-dark bg-gh-panel dark:bg-hover-dark-soft text-gh-ink-soft dark:text-ink-dark-faint hover:bg-[#eaeef2] dark:hover:bg-[#333] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                                 >
                                     <span className="text-[15px] leading-none -mt-1" aria-hidden>…</span>
                                 </button>

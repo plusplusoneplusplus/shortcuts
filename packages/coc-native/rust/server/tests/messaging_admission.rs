@@ -2,12 +2,13 @@
 //! (`messaging_admission`): each rule of Node's `admit`, with a made-up Node
 //! that keeps the queue. And the bridges use it once `chat_delivery` is here.
 
-mod common;
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common::phone::{connection, inbound, Phone};
+use crate::common::queue::Queue;
+use crate::common::{node_answering, Answers, Front, NodeAnswer, Seen};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{
@@ -26,9 +27,6 @@ use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::whatsapp_answers::requests::{ChatRequest, NotAdded};
-use common::phone::{connection, inbound, Phone};
-use common::queue::Queue;
-use common::{node_answering, Answers, Front, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
 const NOW: &str = "2100-01-01T00:00:00.000Z";

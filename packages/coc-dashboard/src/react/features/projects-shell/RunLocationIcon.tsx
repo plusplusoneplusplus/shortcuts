@@ -115,7 +115,7 @@ function CopyBranchButton({ branch }: { branch: string }) {
     return (
         <button type="button" onClick={copy} data-testid="run-location-copy-branch"
             aria-label={copied ? tr('projects.copiedBranchName') : tr('projects.copyBranchName')} title={copied ? tr('common.copied') : tr('projects.copyBranchName')}
-            className="inline-flex flex-none items-center justify-center w-5 h-5 rounded text-[#6b6b6b] dark:text-[#a0a0a0] hover:bg-black/5 dark:hover:bg-white/10 hover:text-[#1a1a1a] dark:hover:text-white">
+            className="inline-flex flex-none items-center justify-center w-5 h-5 rounded text-[#6b6b6b] dark:text-ink-dark-soft hover:bg-black/5 dark:hover:bg-white/10 hover:text-[#1a1a1a] dark:hover:text-white">
             <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
                 {copied ? CHECK_ICON : COPY_ICON}
             </svg>
@@ -160,7 +160,7 @@ function StartupTimes({ startup }: { startup: ThreadStartupTimes }) {
             <div className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">{tr('projects.startup')}</div>
             {startup.milestones.map(row => <StartupLine key={row.label} row={row} testId="run-location-startup-milestone" />)}
             {startup.steps.length > 0 && (
-                <div className="mt-1 text-[#6b6b6b] dark:text-[#a0a0a0]">
+                <div className="mt-1 text-[#6b6b6b] dark:text-ink-dark-soft">
                     {startup.steps.map((row, i) => <StartupLine key={`${row.label}-${i}`} row={row} strong={row === startup.slowest} testId="run-location-startup-step" />)}
                 </div>
             )}
@@ -182,8 +182,8 @@ export function RunLocationIcon({ location, size = 13, className, focusable = fa
         <HoverCard className="inline-flex flex-none" testId={`${testId}-hover`} card={() => <RunLocationCard location={location} />}>
             <span role="img" aria-label={`${tip.heading}. ${tip.line}`}
                 tabIndex={focusable ? 0 : undefined} data-testid={testId} data-kind={location.kind} data-closed={location.closed}
-                className={cn('inline-flex flex-none items-center justify-center rounded outline-none focus-visible:ring-1 focus-visible:ring-[#5b4bdb]',
-                    remote && !location.closed ? 'text-[#0b5cad] dark:text-[#7ab8ff]' : 'text-[#6b6b6b] dark:text-[#a0a0a0]', className)}>
+                className={cn('inline-flex flex-none items-center justify-center rounded outline-none focus-visible:ring-1 focus-visible:ring-accent',
+                    remote && !location.closed ? 'text-[#0b5cad] dark:text-[#7ab8ff]' : 'text-[#6b6b6b] dark:text-ink-dark-soft', className)}>
                 <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
                     {location.closed && (location.kind === 'local-sandbox' || location.kind === 'remote-sandbox') ? BOX_CLOSED : GLYPHS[location.kind]}
                 </svg>

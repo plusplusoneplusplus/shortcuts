@@ -112,9 +112,9 @@ export function UnifiedPanelRepoPicker({
                 onClick={() => setOpen(prev => !prev)}
                 className={cn(
                     'flex h-[35px] flex-shrink-0 items-center gap-1 border-l border-[#e5e5e5] px-1.5 dark:border-[#333]',
-                    'cursor-pointer border-y-0 border-r-0 bg-transparent text-[11px] leading-none text-[#616161]',
+                    'cursor-pointer border-y-0 border-r-0 bg-transparent text-[11px] leading-none text-ink-soft',
                     'hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset',
-                    'focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#8577f5]',
+                    'focus-visible:ring-accent dark:text-ink-dark-muted dark:hover:text-white dark:focus-visible:ring-accent-dark',
                 )}
             >
                 <span
@@ -133,7 +133,7 @@ export function UnifiedPanelRepoPicker({
                     data-testid="unified-panel-repo-picker-list"
                     className={cn(
                         'absolute left-0 top-[35px] z-30 flex max-h-[300px] w-[220px] max-w-[70vw] flex-col overflow-y-auto',
-                        'rounded border border-[#c8c8c8] bg-white py-1 text-xs shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]',
+                        'rounded border border-[#c8c8c8] bg-white py-1 text-xs shadow-lg dark:border-line-dark dark:bg-panel-dark',
                     )}
                 >
                     {targets.map(option => {
@@ -155,8 +155,8 @@ export function UnifiedPanelRepoPicker({
                                     'flex w-full items-center gap-1.5 border-none bg-transparent px-2 py-1 text-left',
                                     disabled
                                         ? 'cursor-default text-[#a0a0a0] dark:text-[#666]'
-                                        : 'cursor-pointer text-[#1f1f1f] hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
-                                    atCursor && !disabled && 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25',
+                                        : 'cursor-pointer text-[#1f1f1f] hover:bg-hover-soft dark:text-ink-dark dark:hover:bg-[#37373d]',
+                                    atCursor && !disabled && 'bg-accent/10 dark:bg-accent/25',
                                 )}
                             >
                                 <span aria-hidden="true" className="w-3 flex-shrink-0 text-center">

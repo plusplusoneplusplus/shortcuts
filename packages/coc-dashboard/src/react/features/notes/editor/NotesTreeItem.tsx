@@ -135,7 +135,7 @@ export function NotesTreeItem({
             {/* Drop indicator line — before */}
             {showBeforeIndicator && (
                 <div
-                    className="absolute left-0 right-0 top-0 h-0.5 bg-[#5b4bdb] z-10 pointer-events-none"
+                    className="absolute left-0 right-0 top-0 h-0.5 bg-accent z-10 pointer-events-none"
                     data-testid="drop-indicator-before"
                 />
             )}
@@ -144,10 +144,11 @@ export function NotesTreeItem({
                     'relative grid items-center gap-1.5 pr-2 py-[3px] min-h-[26px] cursor-pointer text-[13px] transition-colors',
                     'grid-cols-[14px_16px_minmax(0,1fr)_auto]',
                     'hover:bg-[#d0d7de]/[0.34] dark:hover:bg-white/[0.06]',
-                    selected && 'bg-[#eeecfc] dark:bg-[#5b4bdb]/20 text-[#1f2328] dark:text-[#cccccc]',
+                    selected && 'bg-accent-tint dark:bg-accent/20 text-gh-ink dark:text-ink-dark',
                     selected && 'shadow-[inset_3px_0_0_#5b4bdb] dark:shadow-[inset_3px_0_0_#8577f5]',
-                    !selected && isMultiSelected && 'bg-[#eeecfc] dark:bg-[#5b4bdb]/20 text-[#1f2328] dark:text-[#cccccc]',
-                    showInsideFolderHighlight && 'ring-1 ring-inset ring-[#5b4bdb] bg-[#5b4bdb]/10',
+                    !selected && isMultiSelected && 'bg-accent-tint dark:bg-accent/20 text-gh-ink dark:text-ink-dark',
+                    showInsideFolderHighlight && 'ring-1 ring-inset ring-accent',
+                    showInsideFolderHighlight && !selected && !isMultiSelected && 'bg-accent/10',
                     folder && 'font-semibold',
                     draggable && 'select-none',
                     isCut && 'opacity-50',
@@ -173,7 +174,7 @@ export function NotesTreeItem({
                 {/* Chevron column — folders show ▾/▸, pages get a blank spacer */}
                 {folder ? (
                     <span
-                        className="flex-shrink-0 text-[11px] leading-none text-[#656d76] dark:text-[#9d9d9d] inline-flex justify-center"
+                        className="flex-shrink-0 text-[11px] leading-none text-gh-ink-soft dark:text-ink-dark-muted inline-flex justify-center"
                         data-testid="chevron"
                         aria-hidden="true"
                     >
@@ -194,7 +195,7 @@ export function NotesTreeItem({
                 ) : (
                     <span
                         className={cn(
-                            'truncate text-[#1f2328] dark:text-[#cccccc]',
+                            'truncate text-gh-ink dark:text-ink-dark',
                             isSystemFolder && 'italic opacity-80',
                         )}
                         data-testid="notes-tree-item-name"
@@ -209,7 +210,7 @@ export function NotesTreeItem({
                 <span className="flex items-center justify-end gap-1 flex-shrink-0">
                     {folder && typeof pageCount === 'number' && pageCount > 0 && (
                         <span
-                            className="text-[12px] tabular-nums text-[#656d76] dark:text-[#9d9d9d] font-mono"
+                            className="text-[12px] tabular-nums text-gh-ink-soft dark:text-ink-dark-muted font-mono"
                             data-testid="folder-page-count"
                             aria-label={tr('notes.pageCountPages', { pageCount })}
                         >
@@ -222,7 +223,7 @@ export function NotesTreeItem({
                         <NoteChatInProgressIndicator />
                     ) : hasUpdate ? (
                         <span
-                            className="h-2 w-2 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
+                            className="h-2 w-2 rounded-full bg-accent dark:bg-accent-dark"
                             data-testid="note-update-indicator"
                             title={tr('notes.updatedSinceLastViewed')}
                             aria-label={tr('notes.updatedSinceLastViewed')}
@@ -230,7 +231,7 @@ export function NotesTreeItem({
                     ) : null}
                     {isSystemFolder && (
                         <span
-                            className="text-[#656d76] dark:text-[#9d9d9d] opacity-60"
+                            className="text-gh-ink-soft dark:text-ink-dark-muted opacity-60"
                             title={tr('notes.systemFolderCannotBeRenamedOr')}
                             aria-label={tr('notes.systemFolder')}
                         >
@@ -244,7 +245,7 @@ export function NotesTreeItem({
             {/* Drop indicator line — after */}
             {showAfterIndicator && (
                 <div
-                    className="absolute left-0 right-0 bottom-0 h-0.5 bg-[#5b4bdb] z-10 pointer-events-none"
+                    className="absolute left-0 right-0 bottom-0 h-0.5 bg-accent z-10 pointer-events-none"
                     data-testid="drop-indicator-after"
                 />
             )}
@@ -270,7 +271,7 @@ function NodeTypeIcon({ type }: { type: NoteTreeNode['type'] }) {
 
     return (
         <span
-            className="flex-shrink-0 inline-flex justify-center text-[#656d76] dark:text-[#9d9d9d] pointer-events-none"
+            className="flex-shrink-0 inline-flex justify-center text-gh-ink-soft dark:text-ink-dark-muted pointer-events-none"
             data-testid="notes-tree-item-icon"
             data-node-type={type}
             aria-hidden="true"
@@ -299,7 +300,7 @@ function NoteChatInProgressIndicator() {
                 <span
                     key={i}
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5] animate-bounce"
+                    className="h-1.5 w-1.5 rounded-full bg-accent dark:bg-accent-dark animate-bounce"
                     style={{ animationDelay: `${i * 150}ms` }}
                 />
             ))}
@@ -347,7 +348,7 @@ function InlineRenameInput({ initialValue, onCommit, onCancel }: InlineRenameInp
             type="text"
             value={value}
             data-testid="notes-inline-rename-input"
-            className="w-full min-w-0 px-1 py-0 text-[13px] leading-tight rounded-sm border border-[#5b4bdb] dark:border-[#8577f5] bg-white dark:bg-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] focus:outline-none"
+            className="w-full min-w-0 px-1 py-0 text-[13px] leading-tight rounded-sm border border-accent dark:border-accent-dark bg-white dark:bg-line-dark text-gh-ink dark:text-ink-dark focus:outline-none"
             onChange={e => setValue(e.target.value)}
             onKeyDown={e => {
                 e.stopPropagation();

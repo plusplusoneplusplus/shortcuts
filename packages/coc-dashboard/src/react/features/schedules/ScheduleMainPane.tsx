@@ -225,7 +225,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
     if (route.kind === 'new') {
         return (
             <div
-                className="flex flex-col h-full min-h-0 overflow-y-auto bg-white dark:bg-[#1e1e1e]"
+                className="flex flex-col h-full min-h-0 overflow-y-auto bg-white dark:bg-page-dark"
                 data-testid="schedule-main-pane"
                 data-schedule-pane-mode="new"
             >
@@ -260,7 +260,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
     return (
         <div
-            className="flex flex-col h-full min-h-0 overflow-y-auto bg-white dark:bg-[#1e1e1e]"
+            className="flex flex-col h-full min-h-0 overflow-y-auto bg-white dark:bg-page-dark"
             data-testid="schedule-main-pane"
             data-schedule-pane-mode="detail"
         >
@@ -302,15 +302,15 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         onSaved={() => { formDirtyRef.current = false; setFormDirty(false); setEditingId(null); fetchSchedules(); }}
                     />
                 ) : !loaded ? (
-                    <div className="p-6 text-sm text-[#656d76] dark:text-[#848484]" data-testid="schedule-main-pane-loading">
+                    <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-loading">
                         {tr('schedules.loadingSchedule')}
                     </div>
                 ) : (
-                    <div className="p-6 text-sm text-[#656d76] dark:text-[#848484]" data-testid="schedule-main-pane-not-found">
+                    <div className="p-6 text-sm text-gh-ink-soft dark:text-ink-faint" data-testid="schedule-main-pane-not-found">
                         {tr('schedules.scheduleNotFound')}{' '}
                         <button
                             type="button"
-                            className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
+                            className="text-accent dark:text-[#4fc3f7] hover:underline"
                             onClick={closeToSlide}
                             data-testid="schedule-main-pane-back"
                         >
@@ -325,16 +325,16 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
 
 function ScheduleMainPaneHeader({ title, onClose }: { title: string; onClose: () => void }) {
     return (
-        <div className="flex items-center gap-2 px-4 py-2 border-b border-[#eaeef2] dark:border-[#3c3c3c] flex-shrink-0 bg-white dark:bg-[#1e1e1e]">
+        <div className="flex items-center gap-2 px-4 py-2 border-b border-[#eaeef2] dark:border-line-dark flex-shrink-0 bg-white dark:bg-page-dark">
             <button
                 type="button"
-                className="inline-flex items-center gap-1 text-xs text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-accent dark:text-[#4fc3f7] hover:underline"
                 onClick={onClose}
                 data-testid="schedule-main-pane-close"
             >
                 {tr('schedules.schedules')}
             </button>
-            <span className="text-xs font-semibold text-[#1f2328] dark:text-[#cccccc] truncate">{title}</span>
+            <span className="text-xs font-semibold text-gh-ink dark:text-ink-dark truncate">{title}</span>
         </div>
     );
 }

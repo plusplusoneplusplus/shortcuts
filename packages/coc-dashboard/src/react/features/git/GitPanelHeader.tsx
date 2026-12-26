@@ -78,14 +78,14 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
              */
             className={compact
                 ? 'git-panel-header git-panel-header--compact flex flex-1 items-center gap-1 min-w-0 px-1 [container-type:inline-size]'
-                : 'git-panel-header flex items-center gap-1.5 px-2.5 py-1.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f5f5f5] dark:bg-[#252526] sticky top-0 z-20 min-h-[38px] [container-type:inline-size]'}
+                : 'git-panel-header flex items-center gap-1.5 px-2.5 py-1.5 border-b border-line dark:border-line-dark bg-[#f5f5f5] dark:bg-panel-dark sticky top-0 z-20 min-h-[38px] [container-type:inline-size]'}
             data-testid="git-panel-header"
         >
             {repositorySelector}
             {/* Branch: a breadcrumb segment after the repo selector, opening the branch dropdown */}
             {repositorySelector && <span className="text-[#c0c0c0] dark:text-[#555] shrink-0 [@container_(max-width:279px)]:hidden" aria-hidden="true">/</span>}
             <button
-                className={`tap-target inline-flex items-center font-mono text-[#1e1e1e] dark:text-[#ccc] rounded truncate ${repositorySelector ? 'min-w-[3.5rem] shrink-[3] max-w-[7rem] [@container_(max-width:279px)]:hidden' : `min-w-0 ${compact ? 'max-w-[160px]' : 'max-w-[360px]'}`} ${compact ? 'gap-1 px-1 py-0 text-[10px] leading-[16px]' : 'gap-1.5 px-1.5 py-[2px] text-[11px] leading-[18px]'} ${onBranchClick ? 'cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]' : 'cursor-default'}`}
+                className={`tap-target inline-flex items-center font-mono text-ink dark:text-ink-dark rounded truncate ${repositorySelector ? 'min-w-[3.5rem] shrink-[3] max-w-[7rem] [@container_(max-width:279px)]:hidden' : `min-w-0 ${compact ? 'max-w-[160px]' : 'max-w-[360px]'}`} ${compact ? 'gap-1 px-1 py-0 text-[10px] leading-[16px]' : 'gap-1.5 px-1.5 py-[2px] text-[11px] leading-[18px]'} ${onBranchClick ? 'cursor-pointer hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent' : 'cursor-default'}`}
                 title={branch}
                 data-testid="git-branch-pill"
                 onClick={e => onBranchClick?.(e.currentTarget.getBoundingClientRect())}
@@ -109,11 +109,11 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
             {/* Ahead/behind badge */}
             {hasAheadBehind && (
                 <span
-                    className={`inline-flex items-center gap-1 font-mono font-semibold text-[#616161] dark:text-[#999] tabular-nums whitespace-nowrap shrink-0 ${repositorySelector ? '[@container_(max-width:399px)]:hidden' : ''} ${compact ? 'text-[10px] leading-[15px]' : 'text-[11px] leading-[18px]'}`}
+                    className={`inline-flex items-center gap-1 font-mono font-semibold text-ink-soft dark:text-ink-dark-faint tabular-nums whitespace-nowrap shrink-0 ${repositorySelector ? '[@container_(max-width:399px)]:hidden' : ''} ${compact ? 'text-[10px] leading-[15px]' : 'text-[11px] leading-[18px]'}`}
                     data-testid="git-ahead-behind-badge"
                 >
-                    {ahead > 0 && <span className="text-[#16825d]" data-testid="git-ahead-count">↑{ahead}</span>}
-                    {behind > 0 && <span className="text-[#d32f2f]" data-testid="git-behind-count">↓{behind}</span>}
+                    {ahead > 0 && <span className="text-success" data-testid="git-ahead-count">↑{ahead}</span>}
+                    {behind > 0 && <span className="text-danger" data-testid="git-behind-count">↓{behind}</span>}
                 </span>
             )}
 
@@ -124,7 +124,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                 auto-pull interval share one bordered control. */}
             {(hasAnyAction || onAutoPullChange) && (
                 <div
-                    className={`tap-target inline-flex shrink-0 items-stretch rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#2d2d2d] ${compact ? 'h-[18px]' : 'h-6'}`}
+                    className={`tap-target inline-flex shrink-0 items-stretch rounded-md border border-line-strong dark:border-line-dark bg-white dark:bg-raised-dark ${compact ? 'h-[18px]' : 'h-6'}`}
                     data-testid="git-sync-group"
                 >
                     {hasAnyAction && (
@@ -136,7 +136,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                             <div className="flex items-stretch whitespace-nowrap rounded-l-md overflow-hidden">
                                 {/* Primary action: Pull */}
                                 <button
-                                    className={`git-action-btn tap-target justify-center flex items-center gap-1 hover:bg-[#f3f3f3] dark:hover:bg-[#3c3c3c] transition-colors text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50 ${compact ? 'px-1 text-[10px] leading-[16px]' : 'px-1.5 text-[11px] leading-[22px]'}`}
+                                    className={`git-action-btn tap-target justify-center flex items-center gap-1 hover:bg-panel dark:hover:bg-line-dark transition-colors text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark disabled:opacity-50 ${compact ? 'px-1 text-[10px] leading-[16px]' : 'px-1.5 text-[11px] leading-[22px]'}`}
                                     onClick={() => handleAction(onPull)}
                                     disabled={!!isActioning}
                                     title={tr('git.pullRebaseFromRemote')}
@@ -157,7 +157,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
 
                                 {/* Chevron toggle */}
                                 <button
-                                    className={`git-action-btn tap-target justify-center flex items-center px-1 border-l border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-[#f3f3f3] dark:hover:bg-[#3c3c3c] transition-colors text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50 ${compact ? 'text-[10px] leading-[16px]' : 'text-[11px] leading-[22px]'}`}
+                                    className={`git-action-btn tap-target justify-center flex items-center px-1 border-l border-line dark:border-line-dark hover:bg-panel dark:hover:bg-line-dark transition-colors text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark disabled:opacity-50 ${compact ? 'text-[10px] leading-[16px]' : 'text-[11px] leading-[22px]'}`}
                                     onClick={() => setDropdownOpen(prev => !prev)}
                                     disabled={!!isActioning}
                                     title={tr('git.moreGitActions')}
@@ -171,12 +171,12 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                             {/* Dropdown menu */}
                             {dropdownOpen && (
                                 <div
-                                    className="absolute right-0 top-full mt-1 z-30 min-w-[110px] bg-[#f5f5f5] dark:bg-[#2d2d2d] border border-[#d0d0d0] dark:border-[#555] rounded shadow-md py-1"
+                                    className="absolute right-0 top-full mt-1 z-30 min-w-[110px] bg-[#f5f5f5] dark:bg-raised-dark border border-line-strong dark:border-line-dark-strong rounded shadow-md py-1"
                                     data-testid="git-sync-dropdown"
                                 >
                                     {onFetch && (
                                         <button
-                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors"
+                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-ink dark:text-ink-dark hover:bg-line dark:hover:bg-line-dark transition-colors"
                                             onClick={() => handleAction(onFetch)}
                                             title={tr('git.fetchFromRemote')}
                                             data-testid="git-fetch-btn"
@@ -190,7 +190,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                     )}
                                     {onPull && (
                                         <button
-                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors"
+                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-ink dark:text-ink-dark hover:bg-line dark:hover:bg-line-dark transition-colors"
                                             onClick={() => handleAction(onPull)}
                                             title={tr('git.pullRebaseFromRemote')}
                                             data-testid="git-pull-btn"
@@ -204,7 +204,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                     )}
                                     {pullAll && (
                                         <button
-                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors whitespace-nowrap disabled:opacity-50"
+                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-ink dark:text-ink-dark hover:bg-line dark:hover:bg-line-dark transition-colors whitespace-nowrap disabled:opacity-50"
                                             onClick={() => handleAction(pullAll.onClick)}
                                             disabled={pullAll.running || pullAll.count === 0}
                                             title={tr('git.pullRebaseEveryRepoInThis')}
@@ -219,7 +219,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                     )}
                                     {onPush && (
                                         <button
-                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors"
+                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-ink dark:text-ink-dark hover:bg-line dark:hover:bg-line-dark transition-colors"
                                             onClick={() => handleAction(onPush)}
                                             title={tr('git.pushToRemote')}
                                             data-testid="git-push-btn"
@@ -233,7 +233,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
                                     )}
                                     {onRebaseAutosquash && (
                                         <button
-                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-[#1e1e1e] dark:text-[#ccc] hover:bg-[#e0e0e0] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50"
+                                            className="flex w-full items-center gap-2 px-3 py-1 text-xs text-ink dark:text-ink-dark hover:bg-line dark:hover:bg-line-dark transition-colors disabled:opacity-50"
                                             onClick={() => handleAction(onRebaseAutosquash)}
                                             disabled={!!rebasing}
                                             title={tr('git.nonInteractiveGitRebaseIAutosquash')}
@@ -273,7 +273,7 @@ export function GitPanelHeader({ repositorySelector, branch, ahead, behind, refr
             )}
 
             <button
-                className={`git-refresh-btn tap-target flex shrink-0 items-center justify-center gap-1 rounded-md hover:bg-white dark:hover:bg-[#2d2d2d] transition-colors text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc] disabled:opacity-50 ${compact ? 'min-w-[18px] h-[18px] px-0.5' : 'min-w-6 h-6 px-1'}`}
+                className={`git-refresh-btn tap-target flex shrink-0 items-center justify-center gap-1 rounded-md hover:bg-white dark:hover:bg-raised-dark transition-colors text-ink-soft dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark disabled:opacity-50 ${compact ? 'min-w-[18px] h-[18px] px-0.5' : 'min-w-6 h-6 px-1'}`}
                 onClick={onRefresh}
                 disabled={refreshing}
                 title={tr('git.refreshGitData')}

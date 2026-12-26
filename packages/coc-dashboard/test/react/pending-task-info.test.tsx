@@ -626,8 +626,8 @@ describe('PendingTaskInfoPanel', () => {
             (p.textContent || '').includes('FULLY RESOLVED PROMPT'),
         );
         expect(pre).toBeTruthy();
-        expect(pre!.className).toContain('text-[#1e1e1e]');
-        expect(pre!.className).toContain('dark:text-[#cccccc]');
+        expect(pre!.className).toContain('text-ink');
+        expect(pre!.className).toContain('dark:text-ink-dark');
     });
 
     it('existing Model row is unaffected when both model and effortTier are present', async () => {

@@ -344,8 +344,8 @@ export function RalphStartPanel({
         if (effectiveLaunched && (launchedView?.record || approvedGoalSpec)) {
             const status = launchedView?.record ? deriveLaunchedStatus(launchedView.record) : { label: tr('chat.ralphAdmitted'), iteration: undefined };
             return (
-                <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-4 py-2" data-testid="ralph-start-banner">
-                    <div className="flex items-center gap-2 text-xs text-[#1f2328] dark:text-[#c9d1d9]">
+                <div className="border-t border-line dark:border-line-dark px-4 py-2" data-testid="ralph-start-banner">
+                    <div className="flex items-center gap-2 text-xs text-gh-ink dark:text-[#c9d1d9]">
                         {renderRalphGlyph()}
                         <button
                             type="button"
@@ -373,22 +373,22 @@ export function RalphStartPanel({
         }
 
         return (
-            <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-4 py-2" data-testid="ralph-start-banner">
+            <div className="border-t border-line dark:border-line-dark px-4 py-2" data-testid="ralph-start-banner">
                 <button
                     type="button"
                     data-testid="ralph-start-btn"
                     onClick={handleOpen}
                     className={cn(
-                        'group flex w-full items-center gap-2 rounded-lg border border-[#d0d7de] bg-[#f6f8fa] px-3 py-1.5 text-left text-xs',
-                        'text-[#1f2328] transition-colors hover:border-purple-300 hover:bg-purple-50/60',
-                        'dark:border-[#3c3c3c] dark:bg-[#161b22] dark:text-[#c9d1d9] dark:hover:border-purple-500/60 dark:hover:bg-purple-500/10',
+                        'group flex w-full items-center gap-2 rounded-lg border border-gh-line bg-gh-panel px-3 py-1.5 text-left text-xs',
+                        'text-gh-ink transition-colors hover:border-purple-300 hover:bg-purple-50/60',
+                        'dark:border-line-dark dark:bg-[#161b22] dark:text-[#c9d1d9] dark:hover:border-purple-500/60 dark:hover:bg-purple-500/10',
                         'focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/40',
                     )}
                 >
                     {renderRalphGlyph()}
                     <span className="shrink-0 font-semibold">{tr('chat.ralphReady')}</span>
                     <span
-                        className="min-w-0 flex-1 truncate text-[#57606a] dark:text-[#8b949e]"
+                        className="min-w-0 flex-1 truncate text-gh-ink-strong dark:text-gh-ink-dark-soft"
                         data-testid="ralph-start-description"
                         title={bannerText}
                     >
@@ -403,21 +403,21 @@ export function RalphStartPanel({
     }
 
     return (
-        <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c] px-4 py-3 space-y-2" data-testid="ralph-start-panel">
+        <div className="border-t border-line dark:border-line-dark px-4 py-3 space-y-2" data-testid="ralph-start-panel">
             <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">
+                <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">
                     {tr('chat.reviewGoalSpec')}
                 </h3>
                 <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]"
+                    className="text-xs text-ink-faint hover:text-ink dark:hover:text-ink-dark"
                     aria-label={tr('common.cancel')}
                 >
                     ✕
                 </button>
             </div>
-            <p className="text-xs text-[#848484]"><Tr k="chat.editTheGoalSpecBelowThen" tags={{ b: <strong /> }} /></p>
+            <p className="text-xs text-ink-faint"><Tr k="chat.editTheGoalSpecBelowThen" tags={{ b: <strong /> }} /></p>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
                 <div className="flex-1 min-w-0">
                     <RalphExecutionRepoSelector
@@ -433,7 +433,7 @@ export function RalphStartPanel({
                     />
                 </div>
                 <div className="flex-1 min-w-0">
-                    <div className="block text-xs text-[#848484] mb-1">
+                    <div className="block text-xs text-ink-faint mb-1">
                         {tr('chat.agent')}
                     </div>
                     <ModalJobAiControls
@@ -460,10 +460,10 @@ export function RalphStartPanel({
                 onChange={e => setGoalSpec(e.target.value)}
                 disabled={starting || loadingFile}
                 rows={10}
-                className="w-full rounded-md border border-[#d0d0d0] dark:border-[#4a4a4a] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] p-2 font-mono resize-y focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+                className="w-full rounded-md border border-line-strong dark:border-[#4a4a4a] bg-white dark:bg-page-dark text-sm text-ink dark:text-ink-dark p-2 font-mono resize-y focus:outline-none focus:ring-2 focus:ring-purple-500/30"
                 placeholder={loadingFile ? tr('chat.loadingGoalFile') : '## Goal\n...'}
             />
-            {error && <p className="text-xs text-[#f14c4c]" data-testid="ralph-start-error">{error}</p>}
+            {error && <p className="text-xs text-danger-bright" data-testid="ralph-start-error">{error}</p>}
             <div className="flex items-center gap-2">
                 <button
                     type="button"
@@ -483,7 +483,7 @@ export function RalphStartPanel({
                     type="button"
                     onClick={() => setOpen(false)}
                     disabled={starting}
-                    className="text-sm text-[#5a5a5a] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#ccc]"
+                    className="text-sm text-[#5a5a5a] dark:text-ink-dark-faint hover:text-ink dark:hover:text-ink-dark"
                 >
                     {tr('common.cancel')}
                 </button>

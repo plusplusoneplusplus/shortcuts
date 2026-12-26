@@ -128,7 +128,7 @@ export function UnifiedPanelToolbar({
         >
             {breadcrumbs.repoLabel && (
                 <span
-                    className="max-w-[96px] flex-shrink-0 truncate rounded bg-[#f0f0f0] px-1 text-[10px] text-[#616161] dark:bg-[#2d2d2d] dark:text-[#9d9d9d]"
+                    className="max-w-[96px] flex-shrink-0 truncate rounded bg-hover-soft px-1 text-[10px] text-ink-soft dark:bg-raised-dark dark:text-ink-dark-muted"
                     data-testid="unified-panel-toolbar-repo"
                 >
                     {breadcrumbs.repoLabel}
@@ -144,7 +144,7 @@ export function UnifiedPanelToolbar({
                 ) : (
                     // Not repo-relative: orientation only.
                     <span
-                        className="block truncate px-2 py-1 text-[10px] text-[#848484]"
+                        className="block truncate px-2 py-1 text-[10px] text-ink-faint"
                         data-testid="unified-panel-toolbar-path"
                     >
                         {breadcrumbs.path}
@@ -161,10 +161,10 @@ export function UnifiedPanelToolbar({
                     data-testid="file-history-toggle"
                     className={cn(
                         'tap-target flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
-                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
+                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent dark:focus-visible:ring-accent-dark',
                         history.open
-                            ? 'bg-[#e0e0e0] text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
-                            : 'bg-transparent text-[#616161] hover:text-[#1f1f1f] dark:text-[#9d9d9d] dark:hover:text-white',
+                            ? 'bg-line text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
+                            : 'bg-transparent text-ink-soft hover:text-[#1f1f1f] dark:text-ink-dark-muted dark:hover:text-white',
                     )}
                 >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -185,10 +185,10 @@ export function UnifiedPanelToolbar({
                     data-testid="file-blame-toggle"
                     className={cn(
                         'tap-target flex h-5 w-5 flex-shrink-0 cursor-pointer items-center justify-center rounded border-none p-0',
-                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
+                        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent dark:focus-visible:ring-accent-dark',
                         blame.shown
-                            ? 'bg-[#e0e0e0] text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
-                            : 'bg-transparent text-[#616161] hover:text-[#1f1f1f] dark:text-[#9d9d9d] dark:hover:text-white',
+                            ? 'bg-line text-[#1f1f1f] dark:bg-[#37373d] dark:text-white'
+                            : 'bg-transparent text-ink-soft hover:text-[#1f1f1f] dark:text-ink-dark-muted dark:hover:text-white',
                     )}
                 >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -202,16 +202,16 @@ export function UnifiedPanelToolbar({
             {trailing}
             {directoryPath !== null && (
                 <div
-                    className="absolute left-1 top-full z-30 mt-1 flex max-h-72 w-[min(360px,calc(100%-8px))] flex-col overflow-hidden rounded border border-[#c8c8c8] bg-white shadow-lg dark:border-[#3c3c3c] dark:bg-[#252526]"
+                    className="absolute left-1 top-full z-30 mt-1 flex max-h-72 w-[min(360px,calc(100%-8px))] flex-col overflow-hidden rounded border border-[#c8c8c8] bg-white shadow-lg dark:border-line-dark dark:bg-panel-dark"
                     role="dialog"
                     aria-label={tr('repoDetail.filesInDirectoryPath', { directoryPath: directoryPath || tr('repoDetail.root') })}
                     data-testid="breadcrumb-directory-picker"
                 >
-                    <div className="flex items-center gap-1 border-b border-[#e5e5e5] px-2 py-1 text-[10px] text-[#848484] dark:border-[#3c3c3c]">
+                    <div className="flex items-center gap-1 border-b border-[#e5e5e5] px-2 py-1 text-[10px] text-ink-faint dark:border-line-dark">
                         {directoryPath && (
                             <button
                                 type="button"
-                                className="rounded px-1 hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]"
+                                className="rounded px-1 hover:bg-hover-soft dark:hover:bg-[#37373d]"
                                 onClick={browseParent}
                                 aria-label={tr('repoDetail.parentFolder')}
                                 data-testid="breadcrumb-directory-parent"
@@ -223,12 +223,12 @@ export function UnifiedPanelToolbar({
                     </div>
                     <div className="min-h-0 overflow-y-auto py-1" data-testid="breadcrumb-directory-entries">
                         {loading && (
-                            <div className="flex items-center gap-2 px-2.5 py-2 text-xs text-[#848484]">
+                            <div className="flex items-center gap-2 px-2.5 py-2 text-xs text-ink-faint">
                                 <Spinner size="sm" />{' '}{tr('common.loading')}
                             </div>
                         )}
                         {error && (
-                            <div className="px-2.5 py-2 text-xs text-[#a1260d] dark:text-[#f48771]" role="alert">
+                            <div className="px-2.5 py-2 text-xs text-[#a1260d] dark:text-danger-dark" role="alert">
                                 {error}
                             </div>
                         )}
@@ -236,7 +236,7 @@ export function UnifiedPanelToolbar({
                             <button
                                 key={entry.path}
                                 type="button"
-                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#37373d]"
+                                className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] hover:bg-hover-soft dark:text-ink-dark dark:hover:bg-[#37373d]"
                                 title={entry.path}
                                 onClick={() => {
                                     if (entry.type === 'dir') {
@@ -250,11 +250,11 @@ export function UnifiedPanelToolbar({
                             >
                                 <span className="flex-shrink-0"><FileTypeIcon entry={entry} /></span>
                                 <span className="truncate">{entry.name}</span>
-                                {entry.type === 'dir' && <span className="ml-auto text-[#848484]">›</span>}
+                                {entry.type === 'dir' && <span className="ml-auto text-ink-faint">›</span>}
                             </button>
                         ))}
                         {!loading && !error && entries.length === 0 && (
-                            <div className="px-2.5 py-2 text-xs text-[#848484]">{tr('repoDetail.thisFolderIsEmpty')}</div>
+                            <div className="px-2.5 py-2 text-xs text-ink-faint">{tr('repoDetail.thisFolderIsEmpty')}</div>
                         )}
                     </div>
                 </div>

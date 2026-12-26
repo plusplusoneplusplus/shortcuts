@@ -95,7 +95,7 @@ function ThumbnailBody({ kind, content, scale }: Loaded & { scale: number }) {
             style={{ ...page, height: PAGE_WIDTH * 0.75 }} />;
     }
     if (kind === 'markdown') {
-        return <div data-testid="artifact-thumbnail-doc" className="markdown-body md-document pointer-events-none select-none p-6 text-[14px] text-[#1e1e1e] dark:text-[#cccccc]"
+        return <div data-testid="artifact-thumbnail-doc" className="markdown-body md-document pointer-events-none select-none p-6 text-[14px] text-ink dark:text-ink-dark"
             style={page} dangerouslySetInnerHTML={{ __html: markdown }} />;
     }
     if (isSvg(kind, content)) {
@@ -150,7 +150,7 @@ export function ArtifactThumbnail({ artifact, workspaceId, width, height, fallba
         : loaded && hasPreview(loaded) ? <ThumbnailBody {...loaded} scale={tileWidth / PAGE_WIDTH} /> : null;
     return (
         <div ref={ref} aria-hidden="true" data-testid="artifact-thumbnail"
-            className="relative flex-none overflow-hidden rounded-md border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#1e1e1e]"
+            className="relative flex-none overflow-hidden rounded-md border border-line bg-white dark:border-line-dark dark:bg-page-dark"
             style={{ width: fill ? '100%' : width, height }}>
             {body || <span className="flex h-full w-full items-center justify-center text-[#9a9a9a]">{fallback}</span>}
         </div>

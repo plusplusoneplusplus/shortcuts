@@ -231,26 +231,26 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 {/* Server — which CoC box runs the clone and registers the result */}
                 <RepositoryServerField id="clone-repo-server-select" server={server} onChange={changeServer} disabled={cloning} />
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="clone-repo-url">
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint" htmlFor="clone-repo-url">
                     {tr('repos.gitUrl')}
                 </label>
                 <input
                     id="clone-repo-url"
                     data-testid="clone-repo-url"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
+                    className="px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent"
                     value={url}
                     onChange={event => setUrl(event.target.value)}
                     placeholder="https://github.com/org/repo.git or git@host:org/repo.git"
                     disabled={cloning}
                 />
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="clone-parent-dir">
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint" htmlFor="clone-parent-dir">
                     {tr('repos.parentFolder')}
                 </label>
                 <input
                     id="clone-parent-dir"
                     data-testid="clone-parent-dir"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
+                    className="px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent"
                     value={parentDir}
                     onChange={event => setParentDir(event.target.value)}
                     placeholder="/path/to/parent"
@@ -260,14 +260,14 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 <div
                     id="clone-folder-browser"
                     data-testid="clone-folder-browser"
-                    className="border border-[#e0e0e0] dark:border-[#3c3c3c] rounded p-2 max-h-52 overflow-y-auto text-xs"
+                    className="border border-line dark:border-line-dark rounded p-2 max-h-52 overflow-y-auto text-xs"
                 >
-                    <div className="flex items-center gap-1 mb-1 text-[10px] text-[#848484] truncate">
+                    <div className="flex items-center gap-1 mb-1 text-[10px] text-ink-faint truncate">
                         {browserPath || '...'}
                     </div>
                     <RepositoryBrowseRoots browser={browser} disabled={cloning} testIdPrefix="clone-browse-root" />
                     {browserLoading ? (
-                        <div className="text-[#848484]">{tr('common.loadingDots')}</div>
+                        <div className="text-ink-faint">{tr('common.loadingDots')}</div>
                     ) : (
                         <>
                             {browserError && (
@@ -276,7 +276,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                             {browserParent && (
                                 <button
                                     type="button"
-                                    className="block w-full text-left px-1 py-0.5 cursor-pointer hover:bg-[#e8e8e8] dark:hover:bg-[#333] rounded"
+                                    className="block w-full text-left px-1 py-0.5 cursor-pointer hover:bg-hover dark:hover:bg-[#333] rounded"
                                     disabled={cloning}
                                     onClick={() => navigateTo(browserParent)}
                                 >
@@ -284,20 +284,20 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                                 </button>
                             )}
                             {browserEntries.length === 0 && !browserError && (
-                                <div className="text-[#848484]">{tr('repos.noSubdirectories')}</div>
+                                <div className="text-ink-faint">{tr('repos.noSubdirectories')}</div>
                             )}
                             {browserEntries.map(entry => (
                                 <button
                                     key={entry.name}
                                     type="button"
-                                    className="clone-folder-browser-entry flex items-center gap-1 w-full text-left px-1 py-0.5 cursor-pointer hover:bg-[#e8e8e8] dark:hover:bg-[#333] rounded"
+                                    className="clone-folder-browser-entry flex items-center gap-1 w-full text-left px-1 py-0.5 cursor-pointer hover:bg-hover dark:hover:bg-[#333] rounded"
                                     data-testid="clone-folder-browser-entry"
                                     disabled={cloning}
                                     onClick={() => navigateTo(joinBrowserPath(browserPath, entry.name))}
                                 >
                                     📁 <span>{entry.name}</span>
                                     {entry.isGitRepo && (
-                                        <span className="text-[10px] px-1 bg-[#e0e0e0] dark:bg-[#3c3c3c] rounded">{tr('repos.git')}</span>
+                                        <span className="text-[10px] px-1 bg-line dark:bg-line-dark rounded">{tr('repos.git')}</span>
                                     )}
                                 </button>
                             ))}
@@ -305,13 +305,13 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                     )}
                 </div>
 
-                <label className="text-xs font-medium text-[#616161] dark:text-[#999]" htmlFor="clone-folder-name">
+                <label className="text-xs font-medium text-ink-soft dark:text-ink-dark-faint" htmlFor="clone-folder-name">
                     {tr('repos.folderName')}
                 </label>
                 <input
                     id="clone-folder-name"
                     data-testid="clone-folder-name"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
+                    className="px-2 py-1 text-sm rounded border border-line dark:border-line-dark bg-white dark:bg-page-dark text-ink dark:text-ink-dark outline-none focus:border-accent"
                     value={folderName}
                     onChange={handleFolderNameChange}
                     placeholder="my-repo"

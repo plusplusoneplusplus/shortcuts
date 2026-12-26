@@ -33,8 +33,8 @@ function DiffToolbarToggle<T extends string>({ value, onChange, buttons, testId 
             data-testid={testId}
             data-value={current.value}
             className={[
-                'inline-flex items-center whitespace-nowrap shrink-0 rounded border border-[#d0d7de] dark:border-[#30363d] px-2 py-0.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b4bdb]',
-                'bg-white dark:bg-[#161b22] text-[#1f2328] dark:text-[#c9d1d9] hover:bg-[#f3f4f6] dark:hover:bg-[#21262d]',
+                'inline-flex items-center whitespace-nowrap shrink-0 rounded border border-gh-line dark:border-[#30363d] px-2 py-0.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent',
+                'bg-white dark:bg-[#161b22] text-gh-ink dark:text-[#c9d1d9] hover:bg-[#f3f4f6] dark:hover:bg-[#21262d]',
             ].join(' ')}
         >
             <span aria-hidden="true">{current.icon}</span>
@@ -47,9 +47,9 @@ function DiffToolbarToggle<T extends string>({ value, onChange, buttons, testId 
  * Icon-only toolbar button, VS Code style: a 24px square with a 16px line icon, matching the hunk navigation buttons
  * beside it.
  */
-const DIFF_ICON_BUTTON_BASE = 'inline-flex items-center justify-center w-6 h-6 shrink-0 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b4bdb]';
-const DIFF_ICON_BUTTON_IDLE = 'text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-[#1f2328] dark:hover:text-[#e6edf3]';
-const DIFF_ICON_BUTTON_ACTIVE = 'bg-[#5b4bdb]/15 text-[#4a3bcc] dark:bg-[#8577f5]/20 dark:text-[#79c0ff] hover:bg-[#5b4bdb]/25 dark:hover:bg-[#8577f5]/30';
+const DIFF_ICON_BUTTON_BASE = 'inline-flex items-center justify-center w-6 h-6 shrink-0 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent';
+const DIFF_ICON_BUTTON_IDLE = 'text-ink-soft dark:text-ink-dark-faint hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-gh-ink dark:hover:text-[#e6edf3]';
+const DIFF_ICON_BUTTON_ACTIVE = 'bg-accent/15 text-accent-strong dark:bg-accent-dark/20 dark:text-[#79c0ff] hover:bg-accent/25 dark:hover:bg-accent-dark/30';
 
 function DiffIcon({ children }: { children: React.ReactNode }) {
     return (

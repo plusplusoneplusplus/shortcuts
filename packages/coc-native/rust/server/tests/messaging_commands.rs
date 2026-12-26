@@ -6,14 +6,14 @@
 //! The repo that isn't there has a drive in its path: without one, Windows takes
 //! it for a folder in WSL.
 
-mod common;
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::common;
+use crate::common::{node_answering, NodeAnswer};
 use async_trait::async_trait;
 use coc_native_core::connector::commands::{parse_command, Platform};
 use coc_native_core::messaging::status::{Compaction, ProviderQuota, QuotaWindow};
@@ -28,7 +28,6 @@ use coc_server::messaging_commands::{
 };
 use coc_server::question_relay::{Origin, Place};
 use coc_server::task_queues::TaskQueues;
-use common::{node_answering, NodeAnswer};
 use serde_json::json;
 
 fn list(value: &Js) -> Vec<Js> {

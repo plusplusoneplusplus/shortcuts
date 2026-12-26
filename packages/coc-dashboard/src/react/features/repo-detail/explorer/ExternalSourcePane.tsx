@@ -74,12 +74,12 @@ export function ExternalSourcePane({ resourceId, name, revealLine, revealColumn,
 
     return (
         <div className="flex flex-col w-full h-full" data-testid="external-source-pane">
-            <div className="flex items-center gap-2 h-9 px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] flex-shrink-0">
-                <span className="text-xs text-[#616161] dark:text-[#cccccc] truncate" title={name}>
+            <div className="flex items-center gap-2 h-9 px-3 border-b border-line dark:border-line-dark bg-panel dark:bg-panel-dark flex-shrink-0">
+                <span className="text-xs text-ink-soft dark:text-ink-dark truncate" title={name}>
                     {name}
                 </span>
                 <span
-                    className="text-[10px] px-1.5 py-0.5 rounded bg-[#e4e6f1] dark:bg-[#37373d] text-[#616161] dark:text-[#cccccc] flex-shrink-0"
+                    className="text-[10px] px-1.5 py-0.5 rounded bg-[#e4e6f1] dark:bg-[#37373d] text-ink-soft dark:text-ink-dark flex-shrink-0"
                     title={tr('repoDetail.thisFileIsOutsideTheWorkspace')}
                     data-testid="external-source-badge"
                 >
@@ -92,7 +92,7 @@ export function ExternalSourcePane({ resourceId, name, revealLine, revealColumn,
                         onClick={onClose}
                         title={tr('common.close')}
                         aria-label={tr('repoDetail.closeExternalSource')}
-                        className="text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] bg-transparent border-none cursor-pointer"
+                        className="text-xs text-ink-faint hover:text-ink dark:hover:text-ink-dark bg-transparent border-none cursor-pointer"
                         data-testid="external-source-close"
                     >
                         ✕
@@ -115,7 +115,7 @@ export function ExternalSourcePane({ resourceId, name, revealLine, revealColumn,
                         // The host says why a read failed — expired capability, missing file, too large. Repeating
                         // its sentence is the only thing here that tells the user what to do next.
                         <p
-                            className="px-3 py-2 m-0 text-xs text-[#848484]"
+                            className="px-3 py-2 m-0 text-xs text-ink-faint"
                             data-testid="external-source-unavailable"
                         >
                             {record?.failure ?? tr('repoDetail.definitionSourceUnavailable')}
