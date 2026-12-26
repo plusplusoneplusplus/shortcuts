@@ -7,7 +7,6 @@ import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { frontRegistrations } from './front-registrations';
 import { installRequestBoundary } from './shared/request-boundary';
-import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
  */
@@ -16,13 +15,11 @@ import { isArtifactsFolderMissing } from '@plusplusoneplusplus/coc-native';
 import { CanvasStore } from './canvas/canvas-store';
 import { createCanvasUpdateNotifier } from './canvas/canvas-update-notifier';
 import { createCanvasExtensionCallbacks } from './canvas-extensions/conversation-callbacks';
-import { resolveOwnerCanvasExtensions } from './canvas-extensions/generated-packages';
 import * as http from 'http';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
 import { FrontCanvasExtensions } from './canvas-extensions/front-canvas-extensions';
-import { CanvasExtensionHostRegistry, type CanvasExtensionRegistryOptions } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
@@ -49,7 +46,6 @@ import {
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
-import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
@@ -499,21 +495,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }
     }
     const canvasNotifier = createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer });
-    const canvasExtensionDeps = {
+    const canvasExtensionHosts = new FrontCanvasExtensions({
         getOwnerScriptRunner: () => bridge.runOwnerScript,
         listMcpServers: owner => listCanvasMcpServers({ store, dataDir, workspaceId: owner.workspaceId }),
         config: () => runtimeConfigService.config, store, dataDir,
         log: message => getServerLogger().warn(message),
         send: (...args) => canvasExtensionCallbacks.send(...args),
         ephemeralQuery: (...args) => canvasExtensionCallbacks.ephemeralQuery(...args),
-    } satisfies Partial<CanvasExtensionRegistryOptions>;
-    const frontCanvasExtensions = storeOwner('canvas_extensions') === 'server'
-        ? new FrontCanvasExtensions({ ...canvasExtensionDeps, canvasStore: extensionCanvasStore, notifier: canvasNotifier }) : undefined;
-    const canvasExtensionHosts = frontCanvasExtensions ?? new CanvasExtensionHostRegistry({
-        ...canvasExtensionDeps,
-        deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
-        loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
-        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
+        canvasStore: extensionCanvasStore, notifier: canvasNotifier,
     });
     const unsubscribeCanvasExtensionsConfig = runtimeConfigService.onChange(() => {
         void canvasExtensionHosts.syncConfig().catch(error => getServerLogger().warn({ error }, 'Canvas extension cleanup failed'));
@@ -525,17 +514,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         notifier: canvasNotifier,
     };
 
-    // Reconcile durable owners before exposing routes; never start extension code during recovery.
-    if (canvasExtensionHosts instanceof FrontCanvasExtensions) {await canvasExtensionHosts.start();}
-    else for (const owner of await listSessionWorkspaceOwners(dataDir)) {
-        const conversation = await store.getProcess(owner.processId, owner.workspaceId);
-        if (!conversation || conversation.metadata?.workspaceId !== owner.workspaceId) {
-            await canvasExtensionHosts.stopConversation(owner, true);
-        } else {
-            try { reconcileGeneratedPublications({ ...canvasExtensionRuntime, hosts: canvasExtensionHosts, ...owner, dataDir, processStore: store }); }
-            catch (error) { getServerLogger().warn({ error, ...owner }, 'Generated canvas recovery failed; retained for retry'); }
-        }
-    }
+    if (front) {await canvasExtensionHosts.start();}
 
     const { registry, bridge, queuePersistence, queueLink, queueFacade, activateQueueProcessing } = createQueueInfrastructure(
         store, dataDir, { ...options, aiService: resolvedAiService }, queueConfig,
@@ -1021,7 +1000,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
         } : undefined,
     };
-    const canvasExtensions = createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime });
+    const canvasExtensions = createCanvasExtensionOps(canvasExtensionRuntime);
     let rpcMethods: () => string[] = () => [];
     const rpcContext: RpcServerContext = {
         dataDir,
@@ -1077,7 +1056,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         queueConfig,
         chatTimers: cronInfra?.frontTimers,
         prWatches: triggerInfra?.frontWatches,
-        frontCanvasExtensions,
+        canvasExtensionHosts,
         serverBrowser,
         remoteServers,
         peerChannel: frontPeerChannel,

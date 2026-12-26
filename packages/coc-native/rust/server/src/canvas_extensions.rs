@@ -1,7 +1,6 @@
-//! The canvas extensions of the chats (`COC_STORE_OWNER_CANVAS_EXTENSIONS=server`,
-//! which needs `COC_STORE_OWNER_SQLITE=server`): Copilot extensions, each a
-//! Node process that joined CoC as if it were the Copilot CLI
-//! (`coc_native_core::canvas_extensions::host`).
+//! The canvas extensions of the chats, which only this server runs: Copilot
+//! extensions, each a Node process that joined CoC as if it were the Copilot
+//! CLI (`coc_native_core::canvas_extensions::host`). Needs the chat database.
 //!
 //! - [`registry`]: which of them run, for which chat, and until when.
 //! - [`canvases`]: the canvases a chat has open, their saved records, and

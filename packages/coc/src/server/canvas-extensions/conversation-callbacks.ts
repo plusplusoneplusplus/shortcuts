@@ -9,7 +9,7 @@ import { resolveChatTurnModel } from '../executors/chat-turn-policy-resolver';
 import { resolveActiveProvider } from '../processes/active-provider-session';
 import { emitDeliveryEvents, ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import type { ChatProvider } from '../tasks/task-types';
-import type { CanvasExtensionOwner, CanvasExtensionRegistryOptions } from './host-registry';
+import type { CanvasExtensionCallbackDeps, CanvasExtensionOwner } from './host-callbacks';
 
 interface ConversationCallbackOptions {
     config: () => Pick<CLIConfig, 'canvasExtensions'>;
@@ -22,7 +22,7 @@ interface ConversationCallbackOptions {
 
 /** Reuse ordinary follow-up admission and canvas one-shot completion, never provider sessions. */
 export function createCanvasExtensionCallbacks(options: ConversationCallbackOptions):
-    Required<Pick<CanvasExtensionRegistryOptions, 'send' | 'ephemeralQuery'>> {
+    Required<Pick<CanvasExtensionCallbackDeps, 'send' | 'ephemeralQuery'>> {
     const delivery = new ProcessMessageDeliveryService({ store: options.store, bridge: options.bridge });
 
     function validateOwner(owner: CanvasExtensionOwner, process: AIProcess | undefined): asserts process is AIProcess {

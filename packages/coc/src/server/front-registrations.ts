@@ -158,7 +158,7 @@ export interface FrontRegistrationDeps {
     /** The canvas extensions of the chats. */
     canvasExtensions: Pick<CanvasExtensionOps, 'runCommand'>;
     /** The canvas extensions when `coc-server` runs them. */
-    frontCanvasExtensions: FrontCanvasExtensions | undefined;
+    canvasExtensionHosts: FrontCanvasExtensions;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ResumeProvider>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -183,7 +183,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
         canvasExtensionsFrontRegistration(deps),
-        deps.frontCanvasExtensions?.registration() ?? {},
+        deps.canvasExtensionHosts.registration(),
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
         chatActsFrontRegistration(deps),

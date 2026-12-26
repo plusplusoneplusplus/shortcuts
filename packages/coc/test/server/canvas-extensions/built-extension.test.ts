@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
+import { CanvasExtensionHost } from '../../helpers/canvas-extension-host';
 import { discoverCanvasExtensions } from '../../../src/server/canvas-extensions/discovery';
 
 // The built-app sample ships the way npm-built extensions do: an esbuild bundle in each entry
@@ -54,7 +54,7 @@ describe('npm-built canvas extensions', () => {
         const extension = (await discover()).find(candidate => candidate.name === `built-${format}`)!;
         const send = vi.fn(async () => ({ messageId: 'message-1' }));
         const host = await CanvasExtensionHost.start({
-            config: { canvasExtensions: { enabled: true } }, extension, workspaceId: 'ws',
+            extension, workspaceId: 'ws',
             processId: `conversation-${format}`, dataDir, log: vi.fn(), send,
             ephemeralQuery: vi.fn(async () => ({ answer: '' })), timeoutMs: 20_000,
         });

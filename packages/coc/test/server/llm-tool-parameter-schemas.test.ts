@@ -21,7 +21,6 @@ import { createCreatePullRequestTool } from '../../src/server/llm-tools/create-p
 import { createSystemOneTool } from '../../src/server/llm-tools/system-one-tool';
 import { createMcpScriptTools } from '../../src/server/llm-tools/mcp-script-tools';
 import { createRunToolScriptTool } from '../../src/server/llm-tools/run-tool-script-tool';
-import { createCanvasExtensionTools, type CanvasExtensionToolsDeps } from '../../src/server/llm-tools/canvas-extension-tools';
 import { createPadSetTool } from '../../src/server/llm-tools/pad-tools';
 import { createQueryPullRequestTool } from '../../src/server/llm-tools/query-pull-request-tool';
 import { createReactTool } from '../../src/server/llm-tools/react-tool';
@@ -88,14 +87,9 @@ describe('settings list params', () => {
 describe('schema mirror drift guard', () => {
     // Tools whose factories are side-effect-free to construct (no fs/store
     // instantiation) so we can read their live `parameters` and compare.
-    const extensionTools = createCanvasExtensionTools({
-        workspaceId: 'workspace', processId: 'conversation',
-        config: () => ({ canvasExtensions: { enabled: true } }),
-    } as CanvasExtensionToolsDeps);
     const liveSchemas: Array<{ name: string; parameters: unknown }> = [
         ...createMcpScriptTools({} as any).filter(tool => tool.name === 'mcp_call')
             .map(tool => ({ name: tool.name, parameters: tool.parameters })),
-        ...extensionTools.map(tool => ({ name: tool.name, parameters: tool.parameters })),
         { name: 'create_pull_request', parameters: createCreatePullRequestTool({} as any).tool.parameters },
         { name: 'suggest_follow_ups', parameters: createSuggestFollowUpsTool().parameters },
         { name: 'react', parameters: createReactTool().parameters },

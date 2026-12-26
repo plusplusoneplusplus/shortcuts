@@ -1,11 +1,11 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { SqliteProcessStore, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { denyAllPermissions, type ISDKService } from '../../../src/agents';
 import { createCanvasExtensionCallbacks } from '../../../src/server/canvas-extensions/conversation-callbacks';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
+import { canvasAgent, installExtension, startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 import { CANVAS_COMPLETE_TIMEOUT_MS, MAX_CANVAS_COMPLETE_PROMPT_CHARS } from '../../../src/server/canvas-extensions/completion';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
@@ -17,7 +17,6 @@ const extensionKey = 'member-1:counter';
 describe('canvas extension conversation callbacks', () => {
     let root: string, store: SqliteProcessStore, enabled: boolean;
     let callbacks: ReturnType<typeof createCanvasExtensionCallbacks>;
-    let hosts: CanvasExtensionHostRegistry | undefined;
     let bridge: QueueExecutorBridge;
     let service: ReturnType<typeof createMockSDKService>['service'];
     let sendMessage: MockInstance<ISDKService['sendMessage']>;
@@ -47,8 +46,6 @@ describe('canvas extension conversation callbacks', () => {
     });
 
     afterEach(async () => {
-        await hosts?.dispose();
-        hosts = undefined;
         store.close();
         vi.restoreAllMocks();
         await rm(root, { recursive: true, force: true });
@@ -167,19 +164,19 @@ describe('canvas extension conversation callbacks', () => {
     });
 
     it('serves real SDK fixture callbacks through the conversation-bound registry', async () => {
-        const extensionPath = join(root, 'extension.mjs');
-        await copyFile(resolve('test/fixtures/canvas-extensions/minimal/extension.mjs'), extensionPath);
-        hosts = new CanvasExtensionHostRegistry({
-            config: () => ({ canvasExtensions: { enabled } }), store, dataDir: root, log, ...callbacks,
-        });
-        const extension = { extensionKey, name: 'counter', ownerWorkspaceId: 'member-1',
-            extensionPath, cwd: root, contentHash: 'fixture' };
-        await hosts.open(owner, extension, { canvasId: 'counter', instanceId: 'counter-1' });
-        const result = await hosts.invoke(owner, extension, { instanceId: 'counter-1', actionName: 'callbacks' });
-        expect(result).toEqual({ messageId: expect.any(String), answer: 'One-shot answer', eventId: expect.any(String) });
-        expect(bridge.enqueueAdmitted).toHaveBeenCalledOnce();
-        expect((await store.getProcess(owner.processId))?.conversationTurns).toHaveLength(1);
-        expect((await store.getProcess('sibling'))?.conversationTurns ?? []).toEqual([]);
-        expect(sendMessage).toHaveBeenCalledOnce();
-    });
+        const chat = { workspaceId: 'other-workspace', processId: 'sibling' };
+        installExtension(root, 'counter', resolve('test/fixtures/canvas-extensions/minimal/extension.mjs'));
+        await store.registerWorkspace({ id: chat.workspaceId, name: 'Repo', rootPath: root });
+        const running = await startCanvasExtensions({ ...callbacks, dataDir: root, enabled: () => enabled });
+        try {
+            const agent = canvasAgent(running);
+            await agent.open(chat, 'other-workspace:counter', { canvasId: 'counter', instanceId: 'counter-1' });
+            const result = await agent.invoke(chat, { instanceId: 'counter-1', actionName: 'callbacks' });
+            expect(result).toEqual({ messageId: expect.any(String), answer: 'One-shot answer', eventId: expect.any(String) });
+            expect(bridge.enqueueAdmitted).toHaveBeenCalledOnce();
+            expect((await store.getProcess(chat.processId))?.conversationTurns).toHaveLength(1);
+            expect((await store.getProcess(owner.processId))?.conversationTurns ?? []).toEqual([]);
+            expect(sendMessage).toHaveBeenCalledOnce();
+        } finally { await running.close(); }
+    }, 60_000);
 });

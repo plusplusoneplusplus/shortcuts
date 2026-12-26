@@ -47,7 +47,7 @@ import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { setPageCommentListener } from '../comments/page-comments';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
-import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
+import type { CanvasExtensionRuntime } from '../canvas-extensions/front-canvas-extensions';
 import { createMcpConfigOps, type McpConfigOps } from './mcp-config-ops';
 import type { ChangeFeed } from '../rpc/change-feed';
 import { refreshPullRequestList } from '../repos/pull-request-checks';

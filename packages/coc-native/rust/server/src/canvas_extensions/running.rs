@@ -17,6 +17,8 @@ use tokio_util::sync::CancellationToken;
 use super::{lock, parsed, Done, Fail};
 
 const NOT_RUNNING: &str = "Canvas extension is not running";
+const CANCELLED_SCRIPT: &str =
+    r#"{"ok":false,"code":"aborted","error":"Tool script cancelled","logs":[],"callCount":0}"#;
 
 /// Answers what the extension asks, by method and JSON parameters, with JSON.
 pub type Answers = Arc<
@@ -179,12 +181,17 @@ async fn follow(
             HostEvent::Call { id, method, params } => {
                 let cancelled = CancellationToken::new();
                 lock(&asked).insert(id, cancelled.clone());
+                // A cancelled script answers with its own outcome.
+                let stopped = match method {
+                    "runScript" => Ok(CANCELLED_SCRIPT.to_owned()),
+                    _ => Err(Fail::cancelled()),
+                };
                 let (answer, asked) = (answers(method, params), Arc::clone(&asked));
                 let weak = Arc::downgrade(&running);
                 tokio::spawn(async move {
                     let answer = tokio::select! {
                         answer = answer => answer,
-                        () = cancelled.cancelled() => Err(Fail::cancelled()),
+                        () = cancelled.cancelled() => stopped,
                     };
                     lock(&asked).remove(&id);
                     if let Some(running) = weak.upgrade() {

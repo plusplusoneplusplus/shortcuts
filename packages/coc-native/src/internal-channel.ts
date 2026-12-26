@@ -277,15 +277,15 @@ export class InternalChannelClient {
                     finish();
                 });
             });
+            req.on('error', (error: NodeJS.ErrnoException) => finish(new InternalChannelError(
+                'unavailable', `coc-server internal channel unreachable (${error.code ?? error.message})`,
+            )));
             const onAbort = (): void => {
                 req.destroy();
                 finish(new InternalChannelError('unavailable', 'the call was cancelled'));
             };
             if (signal?.aborted) {onAbort(); return;}
             signal?.addEventListener('abort', onAbort);
-            req.on('error', (error: NodeJS.ErrnoException) => finish(new InternalChannelError(
-                'unavailable', `coc-server internal channel unreachable (${error.code ?? error.message})`,
-            )));
             req.end(payload);
         });
     }

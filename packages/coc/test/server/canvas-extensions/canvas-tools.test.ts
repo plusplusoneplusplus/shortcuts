@@ -2,14 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
-import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
-import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
-import { CanvasExtensionHost as NativeCanvasExtensionHost, loadCanvasExtensionInstances, readCanvasExtensionInstance } from '@plusplusoneplusplus/coc-native';
-import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
+import { loadCanvasExtensionInstances, readCanvasExtensionInstance } from '@plusplusoneplusplus/coc-native';
+import { notingCounter, startCanvasExtensions, type NotingExtension, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
 
 vi.mock('os', async importOriginal => {
     const actual = await importOriginal<typeof import('os')>();
@@ -20,20 +17,13 @@ const qualifiedId = 'workspace-1:counter/counter';
 
 describe('canvas extension tool factories and persistence', () => {
     let root: string, repo: string, enabled: boolean;
-    let canvasStore: CanvasStore, processStore: ProcessStore, hosts: CanvasExtensionHostRegistry;
-    let emitProcessEvent: ReturnType<typeof vi.fn>, broadcastProcessEvent: ReturnType<typeof vi.fn>, startHost: ReturnType<typeof vi.fn>;
-    const config = () => ({ canvasExtensions: { enabled } });
-    function registry() {
-        return new CanvasExtensionHostRegistry({
-            config, dataDir: root, store: processStore, log: vi.fn(), startHost,
-            loadInstances: (scope, key) => loadCanvasExtensionInstances(canvasStore, scope, key),
-        });
-    }
+    let canvasStore: CanvasStore, running: RunningCanvasExtensions;
+    let emitProcessEvent: ReturnType<typeof vi.spyOn>, broadcastProcessEvent: ReturnType<typeof vi.fn>;
+    let counter: NotingExtension;
+    const starts = () => counter.noted('start');
+    const addChat = (scope: typeof owner) => running.addChat(scope.processId, scope.workspaceId);
     function tools(scope = owner) {
-        return createCanvasExtensionTools({
-            ...scope, config, dataDir: root, processStore, hosts, canvasStore,
-            notifier: createCanvasUpdateNotifier({ processStore, getWsServer: () => ({ broadcastProcessEvent }) as any }),
-        });
+        return running.hosts.tools(scope);
     }
     async function call(name: string, args: unknown = {}, scope = owner): Promise<any> {
         const result = await tools(scope).find(tool => tool.name === name)!.handler(args) as any;
@@ -53,56 +43,56 @@ describe('canvas extension tool factories and persistence', () => {
         });
         return open(count, instanceId);
     }
-    beforeEach(() => {
+    beforeEach(async () => {
         enabled = true;
-        root = fs.mkdtempSync(path.join(os.tmpdir(), 'coc canvas tools '));
+        root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc canvas tools ')));
         repo = path.join(root, 'repo');
         const folder = path.join(repo, '.github', 'extensions', 'counter');
         fs.mkdirSync(folder, { recursive: true });
-        fs.copyFileSync(path.resolve('test/fixtures/canvas-extensions/minimal/extension.mjs'), path.join(folder, 'extension.mjs'));
+        counter = notingCounter(root);
+        fs.writeFileSync(path.join(folder, 'extension.mjs'), counter.source);
         vi.mocked(os.homedir).mockReturnValue(path.join(root, 'home'));
-        canvasStore = new CanvasStore(root);
-        emitProcessEvent = vi.fn(); broadcastProcessEvent = vi.fn();
-        processStore = {
-            getWorkspaces: vi.fn(async () => [{ id: owner.workspaceId, rootPath: repo }]),
-            getProcess: vi.fn(async (id, workspaceId) => ({ id, metadata: { workspaceId } })), emitProcessEvent,
-        } as unknown as ProcessStore;
-        startHost = vi.fn(CanvasExtensionHost.start);
-        hosts = registry();
-    });
+        broadcastProcessEvent = vi.fn();
+        running = await startCanvasExtensions({
+            dataDir: root, enabled: () => enabled, workspaces: [{ id: owner.workspaceId, rootPath: repo }],
+            notifier: { canvasUpdated: (...update) => createCanvasUpdateNotifier({ processStore: running.store, getWsServer: () => ({ broadcastProcessEvent }) as any }).canvasUpdated(...update) },
+        });
+        canvasStore = running.runtime.canvasStore;
+        await addChat(owner);
+        emitProcessEvent = vi.spyOn(running.store, 'emitProcessEvent').mockImplementation(() => {});
+    }, 60_000);
     afterEach(async () => {
-        await hosts.dispose(); vi.restoreAllMocks();
-        fs.rmSync(root, { recursive: true, force: true });
-    });
+        await running.close(); vi.restoreAllMocks();
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }, 60_000);
 
     it('exposes four lazy fixed tools and lists real SDK declarations with qualified IDs', async () => {
         expect(tools().map(tool => tool.name)).toEqual(['extension_canvas', 'list_canvas_capabilities', 'manage_canvas', 'invoke_canvas_action']);
-        expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
         expect(await call('list_canvas_capabilities')).toMatchObject({ success: true, canvases: [{
             id: qualifiedId, extensionKey: 'workspace-1:counter', displayName: 'Counter',
             actions: expect.arrayContaining([expect.objectContaining({ name: 'increment' })]),
         }] });
-        expect(startHost).toHaveBeenCalledTimes(1);
+        expect(starts()).toHaveLength(1);
         expect(canvasStore.listCanvases(owner.workspaceId)).toEqual([]);
     });
     it('lists cached real SDK declarations across conversations and refreshes them after a file edit', async () => {
         const first = await call('list_canvas_capabilities');
         const sibling = { ...owner, processId: 'conversation-2' };
+        await addChat(sibling);
         expect(await call('list_canvas_capabilities', {}, sibling)).toEqual(first);
-        expect(startHost).toHaveBeenCalledTimes(1);
+        expect(starts()).toHaveLength(1);
         const entryPath = path.join(repo, '.github', 'extensions', 'counter', 'extension.mjs');
         fs.writeFileSync(entryPath, fs.readFileSync(entryPath, 'utf8').replace("displayName: 'Counter'", "displayName: 'Changed counter'"));
         const refreshed = await call('list_canvas_capabilities');
         expect(refreshed).toMatchObject({ success: true, canvases: [{ displayName: 'Changed counter' }] });
-        expect(startHost).toHaveBeenCalledTimes(2);
+        expect(starts()).toHaveLength(2);
         expect(await call('list_canvas_capabilities', {}, sibling)).toEqual(refreshed);
-        expect(startHost).toHaveBeenCalledTimes(2);
+        expect(starts()).toHaveLength(2);
         await open();
         await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'sibling-instance' }, sibling);
-        expect(startHost).toHaveBeenCalledTimes(3);
-        expect(startHost.mock.calls.map(([options]) => options.processId)).toEqual([
-            owner.processId, owner.processId, sibling.processId,
-        ]);
+        expect(starts()).toHaveLength(3);
+        expect(starts().map(({ chat }) => chat === starts()[0].chat)).toEqual([true, true, false]);
     });
     it('persists owner, input and title without URLs and emits both update channels', async () => {
         const opened = await open();
@@ -146,7 +136,7 @@ describe('canvas extension tool factories and persistence', () => {
         expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, closed.canvasId)!).runtimeReload).toBeUndefined();
         expect(emitProcessEvent).toHaveBeenCalledTimes(2);
         expect(broadcastProcessEvent).toHaveBeenCalledTimes(2);
-        expect(startHost).toHaveBeenCalledTimes(2);
+        expect(starts()).toHaveLength(2);
         const reopened = await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'two' });
         expect(await (await fetch(reopened.url)).json()).toEqual({ count: 40 });
         expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, second.canvasId)!).runtimeReload).toEqual(a.runtimeReload);
@@ -176,11 +166,13 @@ describe('canvas extension tool factories and persistence', () => {
     it('does not reset or notify other conversations, workspaces or extensions', async () => {
         const a = await open();
         const sibling = { ...owner, processId: 'sibling' };
+        await addChat(sibling);
         const b = await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'other' }, sibling);
         const foreign = { ...owner, workspaceId: 'foreign' };
-        vi.mocked(processStore.getWorkspaces).mockResolvedValue([
-            { id: owner.workspaceId, rootPath: repo }, { id: foreign.workspaceId, rootPath: repo },
-        ] as any);
+        await running.store.registerWorkspace({ id: foreign.workspaceId, name: 'Foreign', rootPath: path.join(root, 'foreign') });
+        fs.cpSync(repo, path.join(root, 'foreign'), { recursive: true });
+        await running.addChat('conversation-3', foreign.workspaceId);
+        foreign.processId = 'conversation-3';
         const c = await call('manage_canvas', { action: 'open', canvasId: 'foreign:counter/counter', instanceId: 'foreign' }, foreign);
         const folder = path.join(repo, '.github', 'extensions', 'other');
         fs.mkdirSync(folder); fs.copyFileSync(path.join(repo, '.github', 'extensions', 'counter', 'extension.mjs'), path.join(folder, 'extension.mjs'));
@@ -196,7 +188,6 @@ describe('canvas extension tool factories and persistence', () => {
     });
 
     it('validates reload before resetting and rejects unknown, foreign and closed instances', async () => {
-        const reset = vi.spyOn(hosts, 'reset');
         const opened = await open();
         for (const args of [
             { instanceId: '' }, { instanceId: 'missing' },
@@ -207,89 +198,68 @@ describe('canvas extension tool factories and persistence', () => {
         await call('manage_canvas', { action: 'close', instanceId: opened.instanceId });
         expect(await call('manage_canvas', { action: 'reload', instanceId: opened.instanceId }))
             .toMatchObject({ success: false, error: { message: expect.stringContaining('closed') } });
-        expect(reset).not.toHaveBeenCalled();
+        expect(starts()).toHaveLength(1);
     });
 
     it('waits for running actions before reload and never replays them', async () => {
         const opened = await open();
-        let release!: () => void;
-        const held = new Promise<void>(resolve => { release = resolve; });
-        const original = hosts.invoke.bind(hosts);
-        const invoking = vi.spyOn(hosts, 'invoke').mockImplementationOnce(async (...args) => {
-            await held; return original(...args);
-        });
-        const reset = vi.spyOn(hosts, 'reset');
+        fs.writeFileSync(counter.hold, '');
         const action = call('invoke_canvas_action', { instanceId: opened.instanceId, actionName: 'increment' });
-        await vi.waitFor(() => expect(invoking).toHaveBeenCalledOnce());
+        await vi.waitFor(() => expect(counter.noted('increment')).toHaveLength(1), 10_000);
         const reload = call('manage_canvas', { action: 'reload', instanceId: opened.instanceId });
-        try {
-            expect(reset).not.toHaveBeenCalled();
-            release();
-            expect(await action).toEqual({ success: true, result: 6 });
-            expect((await reload).success).toBe(true);
-            expect(invoking).toHaveBeenCalledOnce();
-        } finally { release(); await Promise.all([action, reload]); }
+        await new Promise(resolve => setTimeout(resolve, 200));
+        expect(starts()).toHaveLength(1);
+        fs.rmSync(counter.hold);
+        expect(await action).toEqual({ success: true, result: 6 });
+        expect((await reload).success).toBe(true);
+        expect(counter.noted('increment')).toHaveLength(1);
+        expect(starts()).toHaveLength(2);
     });
 
     it.each(['disabled', 'archived'] as const)('does not publish late results after the owner is %s', async state => {
         const opened = await open();
         const before = canvasStore.getCanvas(owner.workspaceId, opened.canvasId);
-        let release!: () => void;
-        const held = new Promise<void>(resolve => { release = resolve; });
-        const original = hosts.open.bind(hosts);
-        const opening = vi.spyOn(hosts, 'open').mockImplementationOnce(async (...args) => {
-            const value = await original(...args); await held; return value;
-        });
+        fs.writeFileSync(counter.hold, '');
         const request = call('manage_canvas', { action: 'reload', instanceId: opened.instanceId });
-        try {
-            await vi.waitFor(() => expect(opening).toHaveBeenCalledOnce());
-            if (state === 'disabled') { enabled = false; await hosts.syncConfig(); }
-            else vi.mocked(processStore.getProcess).mockResolvedValue({ archived: true, metadata: { workspaceId: owner.workspaceId } } as any);
-            release();
-            expect(await request).toMatchObject({ success: false });
-            expect(canvasStore.getCanvas(owner.workspaceId, opened.canvasId)).toEqual(before);
-        } finally { release(); await request; }
+        await vi.waitFor(() => expect(counter.noted('open')).toHaveLength(2), 10_000);
+        if (state === 'disabled') { enabled = false; await running.hosts.syncConfig(); }
+        else await running.store.updateProcess(owner.processId, { archived: true });
+        fs.rmSync(counter.hold);
+        expect(await request).toMatchObject({ success: false });
+        expect(canvasStore.getCanvas(owner.workspaceId, opened.canvasId)).toEqual(before);
     });
 
     it('reports persistence conflicts without overwriting concurrent input or retrying reload', async () => {
         const opened = await open();
-        const original = hosts.open.bind(hosts);
-        vi.spyOn(hosts, 'open').mockImplementationOnce(async (...args) => {
-            const value = await original(...args);
-            const canvas = canvasStore.getCanvas(owner.workspaceId, opened.canvasId)!;
-            const instance = readCanvasExtensionInstance(canvas);
-            canvasStore.updateCanvas(owner.workspaceId, canvas.id, {
-                content: JSON.stringify({ ...instance, input: { count: 99 } }), editor: 'user',
-            });
-            return value;
-        });
-        const reset = vi.spyOn(hosts, 'reset');
         emitProcessEvent.mockClear();
-        expect(await call('manage_canvas', { action: 'reload', instanceId: opened.instanceId }))
-            .toMatchObject({ success: false, error: { message: expect.stringContaining('revision-conflict') } });
+        fs.writeFileSync(counter.hold, '');
+        const reload = call('manage_canvas', { action: 'reload', instanceId: opened.instanceId });
+        await vi.waitFor(() => expect(counter.noted('open')).toHaveLength(2), 10_000);
+        const canvas = canvasStore.getCanvas(owner.workspaceId, opened.canvasId)!;
+        canvasStore.updateCanvas(owner.workspaceId, canvas.id, {
+            content: JSON.stringify({ ...readCanvasExtensionInstance(canvas), input: { count: 99 } }), editor: 'user',
+        });
+        fs.rmSync(counter.hold);
+        expect(await reload).toMatchObject({ success: false, error: { message: expect.stringContaining('revision-conflict') } });
         expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, opened.canvasId)!).input).toEqual({ count: 99 });
-        expect(reset).toHaveBeenCalledOnce();
+        expect(starts()).toHaveLength(2);
         expect(emitProcessEvent).not.toHaveBeenCalled();
     });
 
     it('honors tool cancellation and does not publish late reload results', async () => {
         const opened = await open();
         const before = canvasStore.getCanvas(owner.workspaceId, opened.canvasId);
-        const original = hosts.open.bind(hosts);
-        let release!: () => void;
-        const held = new Promise<void>(resolve => { release = resolve; });
-        const opening = vi.spyOn(hosts, 'open').mockImplementationOnce(async (...args) => {
-            const value = await original(...args); await held; return value;
-        });
+        fs.writeFileSync(counter.hold, '');
         const controller = new AbortController();
         const tool = tools().find(tool => tool.name === 'manage_canvas')!;
-        const request = tool.handler!({ action: 'reload', instanceId: opened.instanceId }, { signal: controller.signal } as any);
-        try {
-            await vi.waitFor(() => expect(opening).toHaveBeenCalledOnce());
-            controller.abort(new Error('Canceled reload')); release();
-            expect(await request).toMatchObject({ resultType: 'failure' });
-            expect(canvasStore.getCanvas(owner.workspaceId, opened.canvasId)).toEqual(before);
-        } finally { release(); await request; }
+        const request = expect(tool.handler!({ action: 'reload', instanceId: opened.instanceId }, { signal: controller.signal } as any)).rejects.toThrow('cancelled');
+        await vi.waitFor(() => expect(counter.noted('open')).toHaveLength(2), 10_000);
+        controller.abort();
+        await request;
+        fs.rmSync(counter.hold);
+        // Nothing late arrives: the next call of the chat waits for the cancelled one.
+        await call('list_canvas_capabilities');
+        expect(canvasStore.getCanvas(owner.workspaceId, opened.canvasId)).toEqual(before);
     });
 
     it('invokes real actions and returns structured CanvasError details', async () => {
@@ -317,28 +287,27 @@ describe('canvas extension tool factories and persistence', () => {
     it('restores all saved open instances after registry restart before an action', async () => {
         await open(5, 'one'); await openDuplicate(10, 'two');
         await call('invoke_canvas_action', { instanceId: 'one', actionName: 'increment' });
-        await hosts.dispose(); canvasStore = new CanvasStore(root); hosts = registry();
+        await running.restart();
         expect(await call('invoke_canvas_action', { instanceId: 'two', actionName: 'increment' })).toEqual({ success: true, result: 11 });
         expect(await call('invoke_canvas_action', { instanceId: 'one', actionName: 'increment' })).toEqual({ success: true, result: 6 });
-        expect(startHost).toHaveBeenCalledTimes(2);
+        expect(starts()).toHaveLength(2);
         expect(canvasStore.listCanvases(owner.workspaceId)).toHaveLength(2);
     });
     it('rejects corrupt persisted identity before starting a replacement runtime', async () => {
         const opened = await open();
-        await hosts.dispose();
         canvasStore.updateCanvas(owner.workspaceId, opened.canvasId, { content: '{}', editor: 'user' });
-        hosts = registry();
+        await running.restart();
         const result = await call('list_canvas_capabilities');
         expect(result).toMatchObject({ success: false, error: { message: expect.stringContaining('Invalid canvas extension record') } });
-        expect(startHost).toHaveBeenCalledTimes(1);
+        expect(starts()).toHaveLength(1);
         expect(canvasStore.getCanvas(owner.workspaceId, opened.canvasId)?.content).toBe('{}');
     });
     it('does not restore closed instances after restart', async () => {
         const opened = await open(); await call('manage_canvas', { action: 'close', instanceId: opened.instanceId });
-        await hosts.dispose(); hosts = registry();
+        await running.restart();
         expect(loadCanvasExtensionInstances(canvasStore, owner, 'workspace-1:counter')).toEqual([]);
         await call('manage_canvas', { action: 'close', instanceId: opened.instanceId });
-        expect(startHost).toHaveBeenCalledTimes(1);
+        expect(starts()).toHaveLength(1);
     });
     it('serializes concurrent opens across factories into one record', async () => {
         const args = { canvasId: qualifiedId, instanceId: 'same', input: { count: 3 } };
@@ -346,24 +315,25 @@ describe('canvas extension tool factories and persistence', () => {
         expect(results.every(result => result.success)).toBe(true);
         expect(results[0].canvasId).toBe(results[1].canvasId);
         expect(canvasStore.listCanvases(owner.workspaceId)).toHaveLength(1);
-        expect(startHost).toHaveBeenCalledTimes(1);
+        expect(starts()).toHaveLength(1);
     });
     it('isolates instance records and runtimes by conversation and workspace', async () => {
         await open();
         const sibling = { ...owner, processId: 'sibling' };
+        await addChat(sibling);
         expect(await call('invoke_canvas_action', { instanceId: 'instance-1', actionName: 'increment' }, sibling)).toMatchObject({ success: false });
         expect(await call('manage_canvas', { action: 'close', instanceId: 'instance-1' }, { ...owner, workspaceId: 'foreign' })).toMatchObject({ success: false });
         expect(loadCanvasExtensionInstances(canvasStore, sibling, 'workspace-1:counter')).toEqual([]);
         const second = await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'instance-1', input: { count: 9 } }, sibling);
         expect(second.success).toBe(true); expect(await (await fetch(second.url)).json()).toEqual({ count: 9 });
-        expect(startHost.mock.calls.map(([opts]) => opts.processId)).toEqual([owner.processId, sibling.processId]);
+        expect(new Set(starts().map(({ chat }) => chat)).size).toBe(2); expect(starts()).toHaveLength(2);
     });
     it('supports globals with extension-folder cwd and rejects cross-extension instance reuse', async () => {
         const folder = path.join(root, 'home', '.copilot', 'extensions', 'global-counter');
         fs.mkdirSync(folder, { recursive: true });
         fs.copyFileSync(path.join(repo, '.github', 'extensions', 'counter', 'extension.mjs'), path.join(folder, 'extension.mjs'));
         const result = await call('manage_canvas', { action: 'open', canvasId: 'global:global-counter/counter', instanceId: 'global' });
-        expect(result.success).toBe(true); expect(startHost.mock.calls[0][0].extension.cwd).toBe(folder);
+        expect(result.success).toBe(true); expect(starts()[0].cwd).toBe(folder);
         expect(canvasStore.getCanvas(owner.workspaceId, result.canvasId)?.processId).toBe(owner.processId);
         expect(await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'global' }))
             .toMatchObject({ success: false, error: { message: expect.stringContaining('another canvas') } });
@@ -373,14 +343,10 @@ describe('canvas extension tool factories and persistence', () => {
         const folder = path.join(secondRepo, '.github', 'extensions', 'counter');
         fs.mkdirSync(folder, { recursive: true });
         fs.copyFileSync(path.join(repo, '.github', 'extensions', 'counter', 'extension.mjs'), path.join(folder, 'extension.mjs'));
-        vi.mocked(processStore.getWorkspaces).mockResolvedValue([
-            { id: owner.workspaceId, name: 'One', rootPath: repo }, { id: 'workspace-2', name: 'Two', rootPath: secondRepo },
-        ]);
-        processStore.registerWorkspace = vi.fn();
-        const group = await createRepoGroup(root, processStore, { name: 'Both', members: [owner.workspaceId, 'workspace-2'] });
-        const members = await processStore.getWorkspaces();
-        vi.mocked(processStore.getWorkspaces).mockResolvedValue([...members, group]);
-        const scope = { ...owner, workspaceId: group.id };
+        await running.store.registerWorkspace({ id: 'workspace-2', name: 'Two', rootPath: secondRepo });
+        const group = await createRepoGroup(root, running.store, { name: 'Both', members: [owner.workspaceId, 'workspace-2'] });
+        const scope = { processId: 'group-chat', workspaceId: group.id };
+        await addChat(scope);
         const result = await call('list_canvas_capabilities', {}, scope);
         expect(result.canvases.map((canvas: any) => canvas.id)).toEqual([qualifiedId, 'workspace-2:counter/counter']);
         const opened = await call('manage_canvas', { action: 'open', canvasId: 'workspace-2:counter/counter', instanceId: 'member' }, scope);
@@ -391,19 +357,22 @@ describe('canvas extension tool factories and persistence', () => {
         expect(reloaded).toMatchObject({ success: true, canvasId: opened.canvasId, refreshedCanvasIds: [opened.canvasId] });
         expect(readCanvasExtensionInstance(canvasStore.getCanvas(group.id, opened.canvasId)!).runtimeReload).toEqual({ id: expect.any(String) });
         expect(canvasStore.listCanvases('workspace-2')).toEqual([]);
-        expect(startHost.mock.calls.map(([opts]) => opts.extension.cwd)).toEqual([repo, secondRepo, secondRepo]);
+        expect(starts().map(({ cwd }) => cwd)).toEqual([repo, secondRepo, secondRepo]);
     });
     it('closes a newly opened instance when its durable write fails', async () => {
-        const close = vi.spyOn(NativeCanvasExtensionHost.prototype, 'close');
-        vi.spyOn(canvasStore, 'createCanvas').mockImplementationOnce(() => { throw new Error('Disk full'); });
-        expect(await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'unpersisted' }))
-            .toMatchObject({ success: false, error: { message: 'Disk full' } });
-        expect(close).toHaveBeenCalledExactlyOnceWith({ canvasId: 'counter', instanceId: 'unpersisted' });
+        const folder = path.join(root, 'repos', owner.workspaceId, 'canvases');
+        fs.rmSync(folder, { recursive: true, force: true });
+        fs.mkdirSync(path.dirname(folder), { recursive: true });
+        fs.writeFileSync(folder, '');
+        expect(await call('manage_canvas', { action: 'open', canvasId: qualifiedId, instanceId: 'unpersisted' })).toMatchObject({ success: false });
+        expect(counter.noted('open')).toHaveLength(1);
+        expect(counter.noted('close')).toHaveLength(1);
+        fs.rmSync(folder);
         expect(canvasStore.listCanvases(owner.workspaceId)).toEqual([]);
         expect(emitProcessEvent).not.toHaveBeenCalled();
     });
     it('gates factories and captured handlers before discovery, persistence or spawn', async () => {
-        const captured = tools(); enabled = false;
+        const captured = tools(); enabled = false; await running.hosts.syncConfig();
         expect(tools()).toEqual([]);
         const results = await Promise.all(captured.map(tool => tool.handler({})));
         for (const result of results as any[]) {
@@ -412,15 +381,16 @@ describe('canvas extension tool factories and persistence', () => {
                 success: false, error: { message: 'Canvas extensions are disabled' },
             });
         }
-        expect(processStore.getWorkspaces).not.toHaveBeenCalled(); expect(processStore.getProcess).not.toHaveBeenCalled();
-        expect(startHost).not.toHaveBeenCalled(); expect(emitProcessEvent).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]); expect(emitProcessEvent).not.toHaveBeenCalled();
     });
     it('rejects archived, missing and foreign conversations before discovery', async () => {
-        for (const process of [undefined, { archived: true, metadata: { workspaceId: owner.workspaceId } }, { metadata: { workspaceId: 'other' } }]) {
-            vi.mocked(processStore.getProcess).mockResolvedValueOnce(process as any);
-            expect(await call('list_canvas_capabilities')).toMatchObject({ success: false });
+        await running.addChat('archived', owner.workspaceId, { archived: true });
+        await running.store.registerWorkspace({ id: 'other', name: 'Other', rootPath: path.join(root, 'other') });
+        await running.addChat('foreign', 'other');
+        for (const processId of ['missing', 'archived', 'foreign']) {
+            expect(await call('list_canvas_capabilities', {}, { ...owner, processId })).toMatchObject({ success: false });
         }
-        expect(processStore.getWorkspaces).not.toHaveBeenCalled(); expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
     });
     it('validates manage_canvas action and per-action parameters before touching runtimes or records', async () => {
         for (const args of [{}, { action: 'reopen', canvasId: qualifiedId }, { action: 'OPEN', canvasId: qualifiedId }]) {
@@ -439,7 +409,7 @@ describe('canvas extension tool factories and persistence', () => {
         expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, opened.canvasId)!).closed).not.toBe(true);
         expect(await call('manage_canvas', { action: 'close', instanceId: 'missing' }))
             .toMatchObject({ success: false, error: { message: 'Unknown canvas instance: missing' } });
-        expect(startHost).toHaveBeenCalledTimes(1);
+        expect(starts()).toHaveLength(1);
     });
     it('rejects malformed arguments, unknown canvases and removed extensions without extra records', async () => {
         for (const args of [{}, { canvasId: 'unknown/counter' }, { canvasId: qualifiedId, input: [] }, { canvasId: qualifiedId, instanceId: '' }]) {
@@ -449,7 +419,7 @@ describe('canvas extension tool factories and persistence', () => {
         expect(await call('manage_canvas', { action: 'close' })).toMatchObject({
             success: false, error: { message: 'instanceId must be a non-empty string' },
         });
-        expect(startHost).not.toHaveBeenCalled();
+        expect(starts()).toEqual([]);
         expect(await call('manage_canvas', { action: 'open', canvasId: 'workspace-1:counter/undeclared' })).toMatchObject({ success: false });
         expect(canvasStore.listCanvases(owner.workspaceId)).toEqual([]);
         const opened = await open(); fs.rmSync(path.join(repo, '.github', 'extensions'), { recursive: true });
@@ -471,7 +441,7 @@ describe('canvas extension tool factories and persistence', () => {
             expect(third).toMatchObject({ reused: true, instanceId: first.instanceId, canvasId: first.canvasId });
             expect(records()).toHaveLength(1);
             expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, first.canvasId)!).input).toEqual({ count: 7 });
-            expect(startHost).toHaveBeenCalledTimes(1);
+            expect(starts()).toHaveLength(1);
         });
         it('serializes concurrent opens without IDs into one record', async () => {
             const results = await Promise.all([openCanvas(), openCanvas(), openCanvas({ instanceId: 'other' })]);
@@ -487,7 +457,7 @@ describe('canvas extension tool factories and persistence', () => {
             expect(reopened).toMatchObject({ success: true, reused: true, instanceId: first.instanceId });
             expect(await (await fetch(reopened.url)).json()).toEqual({ count: 4 });
             expect(readCanvasExtensionInstance(canvasStore.getCanvas(owner.workspaceId, first.canvasId)!).closed).toBeUndefined();
-            await hosts.dispose(); hosts = registry();
+            await running.restart();
             expect(await call('invoke_canvas_action', { instanceId: first.instanceId, actionName: 'increment' })).toEqual({ success: true, result: 5 });
             expect(records()).toHaveLength(1);
         });
@@ -496,6 +466,7 @@ describe('canvas extension tool factories and persistence', () => {
             fs.mkdirSync(folder, { recursive: true });
             fs.copyFileSync(path.join(repo, '.github', 'extensions', 'counter', 'extension.mjs'), path.join(folder, 'extension.mjs'));
             const sibling = { ...owner, processId: 'conversation-2' };
+        await addChat(sibling);
             const a = await openCanvas();
             const b = await openCanvas({ canvasId: 'workspace-1:counter-two/counter' });
             const c = await openCanvas({}, sibling);
@@ -509,7 +480,7 @@ describe('canvas extension tool factories and persistence', () => {
             expect(await openCanvas()).toMatchObject({ reused: true, instanceId: 'old' });
             expect(await openCanvas({ instanceId: 'recent' })).toMatchObject({ reused: true, instanceId: 'recent' });
             expect(records()).toHaveLength(2);
-            await hosts.dispose(); hosts = registry();
+            await running.restart();
             expect(await call('invoke_canvas_action', { instanceId: 'old', actionName: 'increment' })).toEqual({ success: true, result: 2 });
             expect(await call('invoke_canvas_action', { instanceId: 'recent', actionName: 'increment' })).toEqual({ success: true, result: 3 });
         });

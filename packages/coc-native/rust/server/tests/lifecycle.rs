@@ -571,7 +571,6 @@ fn opens_its_data_folder_without_node() {
             ("COC_STORE_OWNER_SQLITE", "server"),
             ("COC_STORE_OWNER_WEB_PAGES", "server"),
             ("COC_STORE_OWNER_SCHEDULES", "server"),
-            ("COC_STORE_OWNER_CANVAS_EXTENSIONS", "server"),
             ("COC_SERVICE_OWNER_SERVER_SERVICE", "server"),
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),

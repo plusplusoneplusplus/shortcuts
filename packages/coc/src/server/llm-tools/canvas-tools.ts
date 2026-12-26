@@ -9,12 +9,10 @@ import * as os from 'os';
 import * as path from 'path';
 import type { Tool } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { LlmToolHost } from '@plusplusoneplusplus/coc-native';
+import { listGeneratedPackages, readCanvasExtensionInstance, readSource, type LlmToolHost } from '@plusplusoneplusplus/coc-native';
 import { CanvasStore, MAX_ARTIFACT_FILE_BYTES, type CanvasRecord } from '../canvas/canvas-store';
 import { emitCanvasUpdated } from '../streaming/sse-handler';
-import { listGeneratedPackages, readSource } from '../canvas-extensions/generated-packages';
 import { resolveRepoGroupReadRoots } from '../tasks/tasks-handler-utils';
-import { readCanvasExtensionInstance } from '../canvas-extensions/instance-records';
 import { nativeTool } from './native-tool';
 
 export interface CanvasToolsDeps {
