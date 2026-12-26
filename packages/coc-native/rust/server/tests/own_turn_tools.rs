@@ -1259,3 +1259,19 @@ async fn stopping_the_server_settles_a_pending_secret_and_no_card_survives() {
     server.own.restore().unwrap();
     assert!(open_questions(&server).is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_takes_a_stale_secret_card_from_a_chat_that_is_not_running() {
+    let server = setup(&sensitive_on()).await;
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let card = |id: &str, kind: &str| json!({ "batchId": "b", "questionId": id, "type": kind });
+    let stale = json!([card("plain", "text"), card("secret", "sensitive-input")]);
+    let kept = json!({ "pendingAskUser": stale, "status": "completed" }).to_string();
+    let keys = ["pendingAskUser".into(), "status".into()];
+    update_process_json(&database, CHAT, &kept, &keys).unwrap();
+    assert_eq!(open_questions(&server).len(), 2);
+    server.own.restore().unwrap();
+    let left = open_questions(&server);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0]["questionId"], "plain");
+}

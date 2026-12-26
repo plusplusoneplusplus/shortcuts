@@ -20,7 +20,7 @@ use coc_native_core::provider_rules::{
     recently_active, resume_change, resume_plan, EarlierResume, ResumeChange, ResumePlan,
 };
 use coc_native_core::ralph::json::Js;
-use coc_native_core::sqlite::{Database, Error as SqliteError};
+use coc_native_core::sqlite::{Database, Error as SqliteError, Parameters};
 use coc_native_core::store::process_ops::{get_turns_json, get_workspaces_json};
 use coc_native_core::store::{cron, process};
 use coc_native_core::transcripts::json::Json;
@@ -108,6 +108,7 @@ impl RestartRecovery {
             eprintln!("[coc-server] settled {settled} chat(s) that the restart cut off");
         }
         drop_status_lines(&database).map_err(failed)?;
+        drop_all_secret_cards(&database).map_err(failed)?;
         // Saved first: another stop before they have a plan finds them again.
         let (now, pid) = (now_millis() as f64, f64::from(std::process::id()));
         let mut intent = None;
@@ -374,6 +375,30 @@ fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> 
     }
     update(database, chat, fields)?;
     Ok(settled.resume)
+}
+
+/// The same for every chat, whatever its status: no call of this run waits for
+/// a card that an earlier run left. The stored cards are only looked at for
+/// their type; nothing answered is read.
+fn drop_all_secret_cards(database: &Database) -> Stored<()> {
+    let sql = "SELECT id FROM processes WHERE json_valid(metadata) \
+               AND json_extract(metadata, '$.__pendingAskUser') LIKE '%sensitive-input%'";
+    let chats = database.prepare(sql).all(&Parameters::None)?;
+    for row in chats {
+        let Some(chat) = text_of(&row, "id") else { continue };
+        database.transaction(|| match head(database, &chat)? {
+            Some(head) => drop_secret_cards(database, &chat, &head),
+            None => Ok(()),
+        })?;
+    }
+    Ok(())
+}
+
+fn text_of(row: &coc_native_core::sqlite::Row, column: &str) -> Option<String> {
+    match row.get(column) {
+        Some(coc_native_core::sqlite::Value::Text(text)) => Some(text.clone()),
+        _ => None,
+    }
 }
 
 /// The cards that asked for a secret belong to a call that this restart cut
