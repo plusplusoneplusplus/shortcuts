@@ -1,7 +1,7 @@
 /**
  * MessagingService connection checks that change nothing on the host:
- * turning Teams or WhatsApp on would connect to them, so writes stay in
- * test/server/messaging/rpc-messaging-connections.test.ts.
+ * turning Teams or WhatsApp on would connect to them, so writes are tested in
+ * coc-server's own tests, against stand-ins.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
