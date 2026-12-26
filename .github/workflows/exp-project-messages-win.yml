@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [file, shard]
+        how: [file]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,16 +41,18 @@ jobs:
       - name: Run
         shell: pwsh
         working-directory: packages/coc
+        env:
+          VITEST_VERBOSE_LOGS: '1'
         run: |
           $fails = 0
-          $n = if ('${{ matrix.how }}' -eq 'file') { 6 } else { 2 }
+          $n = if ('${{ matrix.how }}' -eq 'file') { 2 } else { 2 }
           for ($i = 1; $i -le $n; $i++) {
             if ('${{ matrix.how }}' -eq 'file') {
-              npx vitest run --project node test/server/peers/project-messages.test.ts *> "$env:RUNNER_TEMP\run.log"
+              npx vitest run --project node test/server/peers/project-messages.test.ts -t 'refusal of the project chat' *> "$env:RUNNER_TEMP\run.log"
             } else {
               npm run test:run -- --project node --shard=4/5 *> "$env:RUNNER_TEMP\run.log"
             }
             if ($LASTEXITCODE -ne 0) { $fails++; Write-Output "=== run $i failed" }
-            Get-Content "$env:RUNNER_TEMP\run.log" | Select-String -Pattern 'PM-DIAG|FAIL ' -Context 0,120
+            Get-Content "$env:RUNNER_TEMP\run.log" | Select-String -Pattern 'PM-DIAG|FAIL ' -Context 0,200
           }
           Write-Output "failures: $fails of $n"
