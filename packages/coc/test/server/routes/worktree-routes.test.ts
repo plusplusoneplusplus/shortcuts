@@ -14,6 +14,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { createCocClient, createCocTransport, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -119,7 +122,13 @@ describe('Git worktree management routes (AC-06)', () => {
         .prepare('INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)')
         .run(id, WS, status, new Date().toISOString());
     const flag = (on: boolean) => ({ features: { gitWorktreeExecution: on } });
-    const setFlag = (on: boolean) => fs.writeFileSync(path.join(dataDir, 'config.yaml'), JSON.stringify(flag(on)));
+    const setFlag = async (on: boolean) => {
+        const { url } = await gitServer({ store, dataDir });
+        await createCocClient(SettingService, createCocTransport({ baseUrl: url })).updateSettings({
+            scope: { kind: SettingScopeKind.SERVER, id: '' },
+            values: { 'features.gitWorktreeExecution': fromJson(ValueSchema, on) },
+        });
+    };
     const worktrees = () => new GitWorktrees(db, dataDir);
     const stored = (id: string) => worktrees().list(WS).find(w => w.id === id);
 
@@ -128,8 +137,7 @@ describe('Git worktree management routes (AC-06)', () => {
         sourceRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-routes-src-'));
         initRepo(sourceRepo);
 
-        store = createMockProcessStore({ initialWorkspaces: [{ id: WS, rootPath: sourceRepo } as any] });
-        setFlag(true);
+        store = createMockProcessStore({ initialWorkspaces: [{ id: WS, name: WS, rootPath: sourceRepo }] });
         db = (await gitServer({ store, dataDir, fileConfig: flag(true) })).store.getDatabase();
 
         const routes: Route[] = [];
@@ -186,7 +194,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
     it('returns an empty list when the feature flag is off', async () => {
         await seedWorktree('run-a');
-        setFlag(false);
+        await setFlag(false);
         const res = await get(baseUrl, `/api/workspaces/${WS}/worktrees`);
         expect(res.status).toBe(200);
         expect(res.json().worktrees).toEqual([]);
@@ -300,7 +308,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
     it('rejects cleanup when the feature flag is off (400)', async () => {
         await seedWorktree('run-a');
-        setFlag(false);
+        await setFlag(false);
         const res = await post(baseUrl, `/api/workspaces/${WS}/worktrees/run-a/cleanup`);
         expect(res.status).toBe(400);
         expect(res.body.toLowerCase()).toContain('not enabled');

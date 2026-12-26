@@ -10,6 +10,7 @@
 
 import { createClient, Code, ConnectError, type Transport } from '@connectrpc/connect';
 import { CompareBase, createCocTransport, GitService } from '@plusplusoneplusplus/coc-api';
+import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { GitRunError, createGitFacade, type GitRangeBase } from './git-rest-facade';
 import { sendJSON } from '../../../src/server/core/api-handler';
 import { parseBodyOrReject } from '../../../src/server/shared/handler-utils';
@@ -137,10 +138,38 @@ export function gitRpcContext(deps: GitServerDeps): Ctx {
     return { rpc, git: createGitFacade(rpc) };
 }
 
-/** Push the old git REST routes onto `routes`, answered by coc-server. */
-export function registerGitRestRoutes(routes: Route[], deps: GitServerDeps): void {
+/**
+ * Binding reads for suites that bind made-up commit hashes: GitService shows a
+ * binding only as `Commit.chat_id` on a commit it can read, so these two old
+ * reads go to coc-server's database.
+ */
+function bindingReads(deps: GitServerDeps): Wire[] {
+    const known = async (repo: string) => (await deps.store.getWorkspaces()).some(w => w.id === repo);
+    const bindings = async () => new CommitChatBindingStore((await gitServer(deps)).store.getDatabase());
+    return [
+        {
+            method: 'GET', pattern: re(`/commit-chat-bindings/${HASH}`),
+            run: async (_c, m) => {
+                if (!await known(id(m))) {return [404, { error: 'Workspace not found' }];}
+                const taskId = (await bindings()).get(id(m), m[2])?.taskId;
+                return taskId ? ok({ commitHash: m[2], taskId }) : [404, { error: 'Binding not found' }];
+            },
+        },
+        {
+            method: 'GET', pattern: re('/commit-chat-bindings'),
+            run: async (_c, m) => await known(id(m)) ? ok({ bindings: (await bindings()).load(id(m)) }) : [404, { error: 'Workspace not found' }],
+        },
+    ];
+}
+
+/**
+ * Push the old git REST routes onto `routes`, answered by coc-server. With
+ * `madeUpCommits`, the commit-chat bindings are read from its database.
+ */
+export function registerGitRestRoutes(routes: Route[], { madeUpCommits, ...deps }: GitServerDeps & { madeUpCommits?: boolean }): void {
     const ctx = gitRpcContext(deps);
-    for (const wire of WIRE) {
+    const reads = madeUpCommits ? bindingReads(deps) : [];
+    for (const wire of [...reads, ...WIRE]) {
         routes.push({
             method: wire.method, pattern: wire.pattern,
             handler: async (req, res, match) => {

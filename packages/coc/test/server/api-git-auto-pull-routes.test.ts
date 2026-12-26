@@ -17,7 +17,7 @@ import { createRouter } from '../../src/server/shared/router';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { closeGitServers, gitServer } from './helpers/git-server';
 import type { Route } from '../../src/server/types';
-import { createMockProcessStore } from '../helpers/mock-process-store';
+import { createMockProcessStore } from './helpers/mock-process-store';
 import { safeRm } from '../helpers/safe-rm';
 
 function get(url: string): Promise<{ status: number; json: () => any }> {

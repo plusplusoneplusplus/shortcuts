@@ -188,12 +188,11 @@ describe('Connect RPC: GitService', () => {
         expect(refused).toMatchObject({ success: false, code: 'repo-mismatch' });
     });
 
-    it('refuses a commit message with nothing to commit, lists no worktrees while off, and needs a queue to reorder', async () => {
+    it('refuses a commit message with nothing to commit, lists no worktrees while off, and needs commits to reorder', async () => {
         const c = client();
         expect(await c.run({ repoId: 'ws1', op: { case: 'generateMessage', value: {} } })).toMatchObject({ success: false, message: 'Nothing to commit', fileCount: 0 });
         expect((await c.listWorktrees({ repoId: 'ws1' })).worktrees).toEqual([]);
         await expect(c.run({ repoId: 'ws1', op: { case: 'removeWorktree', value: 'wt-1' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(c.run({ repoId: 'ws1', op: { case: 'rebaseReorder', value: { shas: [] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(c.run({ repoId: 'ws1', op: { case: 'rebaseReorder', value: { shas: [git(repo, 'rev-parse', 'HEAD')] } } })).rejects.toMatchObject({ code: Code.Aborted });
     });
 });

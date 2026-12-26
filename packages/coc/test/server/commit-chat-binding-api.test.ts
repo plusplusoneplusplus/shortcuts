@@ -73,7 +73,7 @@ describe('Commit-Chat Binding API endpoints', () => {
         bindingStore = new CommitChatBindingStore((await gitServer({ store })).store.getDatabase());
 
         const routes: Route[] = [];
-        registerGitRestRoutes(routes, { store });
+        registerGitRestRoutes(routes, { store, madeUpCommits: true });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
