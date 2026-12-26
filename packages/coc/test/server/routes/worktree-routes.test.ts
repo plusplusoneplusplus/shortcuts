@@ -21,7 +21,8 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerGitRestRoutes } from '../helpers/git-rest-routes';
-import { GitWorktrees, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { closeGitServers, gitServer } from '../helpers/git-server';
+import { GitWorktrees, RalphSessionStore, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -99,7 +100,7 @@ describe('Git worktree management routes (AC-06)', () => {
     let store: MockProcessStore;
     let dataDir: string;
     let sourceRepo: string;
-    let flagEnabled: boolean;
+    let db: NativeDatabase;
 
     const WS = 'ws-1';
 
@@ -114,10 +115,12 @@ describe('Git worktree management routes (AC-06)', () => {
         });
     }
 
-    const addChat = (id: string, status: string) => store.getDatabase()
+    const addChat = (id: string, status: string) => db
         .prepare('INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)')
         .run(id, WS, status, new Date().toISOString());
-    const worktrees = () => new GitWorktrees(store.getDatabase(), dataDir);
+    const flag = (on: boolean) => ({ features: { gitWorktreeExecution: on } });
+    const setFlag = (on: boolean) => fs.writeFileSync(path.join(dataDir, 'config.yaml'), JSON.stringify(flag(on)));
+    const worktrees = () => new GitWorktrees(db, dataDir);
     const stored = (id: string) => worktrees().list(WS).find(w => w.id === id);
 
     beforeEach(async () => {
@@ -126,13 +129,13 @@ describe('Git worktree management routes (AC-06)', () => {
         initRepo(sourceRepo);
 
         store = createMockProcessStore({ initialWorkspaces: [{ id: WS, rootPath: sourceRepo } as any] });
-        flagEnabled = true;
+        setFlag(true);
+        db = (await gitServer({ store, dataDir, fileConfig: flag(true) })).store.getDatabase();
 
         const routes: Route[] = [];
         registerGitRestRoutes(routes, {
             store,
             dataDir,
-            getGitWorktreeExecutionEnabled: () => flagEnabled,
         });
 
         const router = createRouter({ routes, spaHtml: '' });
@@ -144,6 +147,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
     afterEach(async () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
+        await closeGitServers();
         try { git(sourceRepo, 'worktree', 'prune'); } catch { /* ignore */ }
         try { fs.rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
         try { fs.rmSync(sourceRepo, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -182,7 +186,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
     it('returns an empty list when the feature flag is off', async () => {
         await seedWorktree('run-a');
-        flagEnabled = false;
+        setFlag(false);
         const res = await get(baseUrl, `/api/workspaces/${WS}/worktrees`);
         expect(res.status).toBe(200);
         expect(res.json().worktrees).toEqual([]);
@@ -296,7 +300,7 @@ describe('Git worktree management routes (AC-06)', () => {
 
     it('rejects cleanup when the feature flag is off (400)', async () => {
         await seedWorktree('run-a');
-        flagEnabled = false;
+        setFlag(false);
         const res = await post(baseUrl, `/api/workspaces/${WS}/worktrees/run-a/cleanup`);
         expect(res.status).toBe(400);
         expect(res.body.toLowerCase()).toContain('not enabled');

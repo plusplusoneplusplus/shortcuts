@@ -61,13 +61,9 @@ import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../pr
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
-import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
-import { createSafePullDepsFactory } from '../git/safe-pull';
-import type { NotesAutoCommits } from '../notes/git/notes-git-timer-manager';
 import { tryDeleteHistoryEntry } from '../processes/repo-chat-history-ops';
 import { hasTerminals } from '../terminal/front-terminals';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
-import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
@@ -78,7 +74,6 @@ import type { FrontRemoteServers } from '../servers/front-remote-servers';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-ops';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
-import type { GitServiceDeps } from '../rpc/git-service';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { pluginSnapshotForSandbox } from '../sandboxes/sandbox-plugin-snapshot';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
@@ -125,8 +120,6 @@ import { RestartResumeService } from '../agent-providers/restart-resume';
 import type { AutoProviderAvailabilityMap, AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { ChatLayout, LOCAL_SANDBOX_SERVER_ID, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
-import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
-import type { NotesMirrorEngine } from '../sync/sync-engine';
 import { createTeamsMessaging } from '../messaging/teams-messaging-handler';
 import type { TeamsConnection } from '../messaging/teams-messaging-manager';
 import { createWhatsAppMessaging } from '../messaging/whatsapp-messaging-handler';
@@ -170,7 +163,6 @@ export interface RegisterRoutesOptions {
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     schedules: Pick<FrontSchedules, 'fire' | 'reposChanged'>;
-    notesGitTimerManager: NotesAutoCommits;
     dataDir: string;
     configPath: string | undefined;
     globalWorkspaceRootPath: string;
@@ -195,7 +187,6 @@ export interface RegisterRoutesOptions {
     mcpOauthManager?: PendingSignIns;
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;
     hostname?: string;
-    syncEngines?: Map<string, NotesMirrorEngine>;
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
     toolInventoryStore?: import('./api-shared').ApiRouteContext['toolInventoryStore'];
     /**
@@ -248,16 +239,13 @@ export interface RpcRouteDeps {
     defaultAgent: () => Promise<ChatProvider>;
     /** What sign-ins to MCP servers share with coc-server; absent when MCP OAuth is off. */
     mcpSignIns?: McpOauthOpsContext;
-    gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Compacts a chat for somebody in a chat app. */
     compactFromMessaging: MessagingCompactor;
     /** What `coc-server` asks while it answers the chat apps. */
     messagingFront: FrontRegistration | undefined;
     /** Teams/WhatsApp connection ops (rpc/messaging-connections.ts). */
     messagingConnections: MessagingConnectionOps;
-    notesMirror: NotesMirrorOps;
     preferences: Omit<SettingsFrontDeps, 'runtimeConfig' | 'store'>;
-    projectActivity: ProjectActivityOps;
     projects: ProjectFrontDeps;
     providers?: AgentProvidersFrontDeps;
     queue: QueueOps;
@@ -273,7 +261,6 @@ export interface RpcRouteDeps {
 export interface RegisteredRoutes {
     teamsMessagingManager: TeamsConnection;
     whatsappMessagingManager: WhatsAppConnection;
-    autoPullManager: AutoPulls;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
     activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher;
@@ -297,17 +284,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     let sandboxOrigins: Promise<Array<string | undefined>> = Promise.resolve([]);
     const {
         store, bridge, queueFacade, schedules,
-        notesGitTimerManager,
         dataDir, configPath, globalWorkspaceRootPath,
         resolvedAiService, getWsServer, queuePersistence,
     } = opts;
     let agentProvidersQuotaCache: AgentProvidersQuotaCache | undefined;
     let quotaPauseWatcher: QuotaPauseWatcher | undefined;
-    // Server-side per-repo git auto-pull. Constructed here (rather than in the
-    // composition root) so the preferences routes below can re-arm a repo's
-    // timer the moment its `autoPull` preference changes; the caller owns
-    // `startAll()` and `dispose()`.
-    const autoPullManager = createAutoPulls({ dataDir, processStore: store, getWsServer });
     const concreteDefaultProvider = (): ChatProvider => {
         const defaultProvider = opts.runtimeConfigService?.config.defaultProvider
             ?? opts.resolvedConfig?.defaultProvider;
@@ -1347,29 +1328,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         refreshWorkspace: refreshPullRequestList,
     });
 
-    // Notes mirror of virtual workspaces (GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror})
-    const notesMirror = createNotesMirrorOps(
-        (workspaceId) => opts.syncEngines?.get(workspaceId),
-        (workspaceId) => {
-            try {
-                const prefsPath = path.join(opts.dataDir, 'repos', workspaceId, 'preferences.json');
-                if (fs.existsSync(prefsPath)) {
-                    return JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
-                }
-            } catch { /* return undefined */ }
-            return undefined;
-        },
-    );
-
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
-    return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
+    return { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
             admin: adminDataOps,
-            gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             messagingFront: frontMessaging?.front({
                 controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
@@ -1393,18 +1359,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatSettings,
             defaultAgent: resolveConcreteDefaultProvider,
             turnActions,
-            notesMirror,
-            projectActivity: createProjectActivityOps({
-                store,
-                dataDir,
-                readQueue: (workspaceId) => readRepoQueueSnapshot({
-                    bridge,
-                    store,
-                    botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
-                }, workspaceId),
-                getBotControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true,
-                safePullDeps: createSafePullDepsFactory({ dataDir, getWsServer }),
-            }),
             tasks: taskOps,
             queue: queueOps,
             sandboxes: sandboxRpc,
@@ -1442,13 +1396,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             preferences: {
                 dataDir,
                 tasks: taskOps,
-                getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),
-                onRepoPreferencesChanged: async (workspaceId) => {
-                    await Promise.all([
-                        autoPullManager.configureWorkspace(workspaceId),
-                        notesGitTimerManager?.configureWorkspace(workspaceId, dataDir),
-                    ]);
-                },
             },
         } };
 }

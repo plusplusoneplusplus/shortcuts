@@ -228,7 +228,6 @@ describe('registerAllRoutes', () => {
         } finally {
             composition.whatsappMessagingManager.dispose();
             composition.teamsMessagingManager.dispose();
-            composition.autoPullManager.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
             composition.dreamIdleScheduler.dispose();
             composition.agentProvidersQuotaCache?.dispose();
@@ -288,7 +287,6 @@ describe('registerAllRoutes', () => {
             await composition.teamsIc3OwnCommands?.dispose();
             composition.whatsappMessagingManager.dispose();
             composition.teamsMessagingManager.dispose();
-            composition.autoPullManager.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
             composition.dreamIdleScheduler.dispose();
             composition.agentProvidersQuotaCache?.dispose();

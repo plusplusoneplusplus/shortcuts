@@ -6,51 +6,18 @@
  * - DELETE /api/workspaces/:id/commit-chat-bindings/:hash (delete)
  * - POST /api/workspaces/:id/commit-chat-bindings/rebind  (rebind)
  *
- * Uses a temp directory for CommitChatBindingStore persistence.
+ * coc-server answers; the store under test shares its database.
  */
 
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
-import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
+import { gitServer } from './helpers/git-server';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';
-
-// ============================================================================
-// Mocks — child_process and forge services (required by api-handler)
-// ============================================================================
-
-vi.mock('child_process', function () { return ({
-    execSync: vi.fn(() => ''),
-    execFileSync: vi.fn(() => ''),
-}); });
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
-        GitRangeService: vi.fn().mockImplementation(function () { return ({
-            getCurrentBranch: vi.fn(),
-            getCurrentBranch: vi.fn(),
-            detectCommitRange: vi.fn(),
-        }); }),
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getBranchStatus: vi.fn(),
-            getBranchStatus: vi.fn(),
-            hasUncommittedChanges: vi.fn(),
-            hasUncommittedChanges: vi.fn(),
-        }); }),
-    };
-});
-
-// ============================================================================
-// Test Helpers
-// ============================================================================
 
 function request(
     url: string,
@@ -93,25 +60,20 @@ describe('Commit-Chat Binding API endpoints', () => {
     let server: http.Server;
     let port: number;
     let store: MockProcessStore;
-    let db: Database;
     let bindingStore: CommitChatBindingStore;
 
     const WORKSPACE_ID = 'ws-binding-test';
 
     beforeAll(async () => {
-        db = new Database(':memory:');
-        initializeDatabase(db);
-
         store = createMockProcessStore();
         (store.getWorkspaces as any).mockResolvedValue([
             { id: WORKSPACE_ID, name: 'Test Repo', rootPath: '/test/repo' },
         ]);
 
-        bindingStore = new CommitChatBindingStore(db);
+        bindingStore = new CommitChatBindingStore((await gitServer({ store })).store.getDatabase());
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, undefined, undefined, undefined, db);
-        registerGitRestRoutes(routes, { store, db });
+        registerGitRestRoutes(routes, { store });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -120,7 +82,6 @@ describe('Commit-Chat Binding API endpoints', () => {
 
     afterAll(async () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
-        db.close();
     });
 
     const base = () => `http://127.0.0.1:${port}`;

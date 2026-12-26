@@ -1,7 +1,5 @@
 //! The chats bound to commits: `GitService/Run`'s `bind_chat`, `unbind_chat`,
-//! `rebind_chat` and `fresh_chat`, as coc's `server/git/commit-chat-ops.ts`
-//! does them. The bindings are rows of the chat database, so Node answers while
-//! it owns that. Node hears of a chat that changed (`chat-changed`).
+//! `rebind_chat` and `fresh_chat`. The bindings are rows of the chat database. Node hears of a chat that changed (`chat-changed`).
 
 use coc_api::v1::run_request::Op;
 use coc_api::v1::RunResponse;
@@ -77,7 +75,7 @@ fn change(database: &Database, repo: &str, op: Op) -> Read<Done> {
                 (chat_id, changed) = (task_id, Some(chat));
             }
         }
-        _ => return Err(Answer::Decline),
+        _ => return Err(invalid("not an operation of a commit's chat")),
     }
     Ok(Done { chat_id, changed })
 }

@@ -24,8 +24,8 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use chrono::{SecondsFormat, Utc};
 use coc_api::v1::{
-    GetChatRequest, GetStatusRequest, ListMessagesRequest, ListReposRequest, ListReposResponse,
-    Repo, UpdateChatRequest,
+    GetChatRequest, ListMessagesRequest, ListReposRequest, ListReposResponse, Repo,
+    UpdateChatRequest,
 };
 use coc_base::logging::hostname;
 use coc_native_core::ralph::json::Js;
@@ -75,7 +75,6 @@ use crate::services::chat_reads::blocking;
 use crate::services::chat_service::{
     resolve_with, stored_ids, GET_CHAT, LIST_MESSAGES, UPDATE_CHAT,
 };
-use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::watch_chat::not_found;
@@ -196,7 +195,7 @@ impl OwnAnswers {
             program: std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned(),
             started_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
             build: Build::read(dist)?,
-            calls: calls(&stores, &data_dir),
+            calls: calls(&stores),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
@@ -851,6 +850,11 @@ impl OwnAnswers {
             if let Some(notes) = &self.stores.notes_sync {
                 notes.changed(repo, body["sync"] == "changed").await;
             }
+            if let Some(auto_pull) = &self.stores.auto_pull {
+                if let Err(error) = auto_pull.changed(repo).await {
+                    eprintln!("[coc-server] automatic pulls of {repo}: {}", error.message);
+                }
+            }
             return true;
         }
         let accounts = name == "accounts-changed";
@@ -1175,24 +1179,12 @@ impl OwnAnswers {
     }
 }
 
-fn calls(stores: &Stores, data_dir: &str) -> Registry {
+fn calls(stores: &Stores) -> Registry {
     let mut calls = Registry::default();
     let Some(chats) = stores.chats.clone() else { return calls };
-    let of = chats.clone();
     calls.register_unary(LIST_REPOS, move |request: ListReposRequest| {
-        let of = of.clone();
-        async move { list_repos(&of, request).await }
-    });
-    let (auto_pull, data_dir) = (stores.auto_pull.clone(), data_dir.to_owned());
-    calls.register_unary("coc.v1.GitService/GetStatus", move |request: GetStatusRequest| {
-        let (chats, auto_pull, data_dir) = (chats.clone(), auto_pull.clone(), data_dir.clone());
-        async move {
-            let asked = request.skip_branch && request.skip_changes;
-            if !asked || request.notes || request.notes_mirror {
-                return Err(Answer::Decline);
-            }
-            own_status(&chats, auto_pull.as_ref(), &data_dir, request.repo_id).await
-        }
+        let chats = chats.clone();
+        async move { list_repos(&chats, request).await }
     });
     calls
 }

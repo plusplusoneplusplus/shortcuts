@@ -1,18 +1,12 @@
 //! `coc.v1.GitService` reads of a repo answered by this front: `Diff`,
-//! `ListCommits`, `Compare`, `Blame`, `ListBranches` and `GetStatus`;
-//! `GetOperation` while this front owns the git operation jobs
-//! (`stores::GitOps`), and `GetCommit` and `ListWorktrees` ([`git_worktrees`])
-//! while it owns the chat database, which has a commit's chat and the worktrees.
+//! `ListCommits`, `Compare`, `Blame`, `ListBranches`, `GetStatus`,
+//! `GetOperation`, `GetCommit` and `ListWorktrees` ([`git_worktrees`]).
 //!
-//! Each composes the reads of `coc_native_core::server_git::git_reads`, which
-//! the Node server runs through the addon, and maps them like coc's
-//! `server/rpc/git-service.ts`. Nothing is cached here: Node changes the repos
-//! and could not tell this process what to forget.
+//! Each composes the reads of `coc_native_core::server_git::git_reads`. Nothing
+//! is cached here: agents change the repos too.
 //!
-//! `Run` is in [`git_run`], and a repo's notes, while this front owns their
-//! commits and sync, in [`super::git_notes`].
+//! `Run` is in [`git_run`], and a repo's notes in [`super::git_notes`].
 
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -23,6 +17,7 @@ use coc_api::v1::{
     ListBranchesResponse, ListCommitsRequest, ListCommitsResponse, Operation,
 };
 use coc_api_core::paging;
+use coc_base::store_owner::StoreId;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::safe_directory;
 use coc_native_core::forge_utils::js_trim;
@@ -39,48 +34,79 @@ use super::project_service::registered_repos;
 use super::sandbox_reads::sandbox_record;
 use super::{failed, git_run, git_worktrees, page_offset, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
+use crate::credentials::Credentials;
 use crate::json::json_struct;
-use crate::rpc::{repo_root, repo_status, Upstream};
+use crate::rpc::Upstream;
 use crate::stores::GitOps;
 
 pub const SERVICE: &str = "GitService";
+/// The start refuses this service without them.
+pub const STORES: &[StoreId] = &[
+    StoreId::Sqlite,
+    StoreId::GitOps,
+    StoreId::NotesSync,
+    StoreId::AgentCatalog,
+    StoreId::Queue,
+];
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let (stores, upstream) = (&context.stores, &context.node);
-    let node = upstream.addr;
-    let notes = stores.notes_sync.clone();
-    let notes = notes.map(|sync| Notes { sync, node: upstream.clone() });
-    git_run::register(registry, stores, upstream, notes.clone());
-    if let Some(git_ops) = stores.git_ops.clone() {
-        registry.register_unary("coc.v1.GitService/GetOperation", move |req| {
-            get_operation(node, Arc::clone(&git_ops), req)
-        });
-    }
-    if let Some(chats) = stores.chats.clone() {
-        git_worktrees::register(registry, &chats, upstream);
-        registry.register_unary("coc.v1.GitService/GetCommit", move |req| {
-            get_commit(node, chats.clone(), req)
-        });
-    }
+    // The start refuses this service without the stores in `STORES`.
+    let Some(sync) = stores.notes_sync.clone() else { return };
+    let Some(git_ops) = stores.git_ops.clone() else { return };
+    let Some(chats) = stores.chats.clone() else { return };
+    let Some(transforms) = stores.transforms.clone() else { return };
+    let Some(queues) = stores.queue.clone() else { return };
+    let repos = Repos { chats: chats.clone(), auto_pull: stores.auto_pull.clone() };
+    let notes = Notes { sync, repos: repos.clone(), node: upstream.clone() };
+    git_worktrees::register(registry, &repos, upstream);
+    registry.register_unary("coc.v1.GitService/GetOperation", {
+        let (repos, git_ops) = (repos.clone(), Arc::clone(&git_ops));
+        move |req| get_operation(repos.clone(), Arc::clone(&git_ops), req)
+    });
+    registry.register_unary("coc.v1.GitService/GetCommit", {
+        let repos = repos.clone();
+        move |req| get_commit(repos.clone(), req)
+    });
+    let credentials = Credentials::default();
+    let (node_of_runs, notes_of_runs) = (upstream.clone(), notes.clone());
+    git_run::register(
+        registry,
+        git_run::Runs {
+            node: node_of_runs,
+            repos: repos.clone(),
+            notes: notes_of_runs,
+            git_ops,
+            chats,
+            credentials,
+            transforms,
+            queues,
+        },
+    );
     registry.register_unary("coc.v1.GitService/Diff", {
-        let (node, notes) = (upstream.clone(), notes.clone());
-        move |req| diff(node.clone(), notes.clone(), req)
+        let (node, repos, notes) = (upstream.clone(), repos.clone(), notes.clone());
+        move |req| diff(node.clone(), repos.clone(), notes.clone(), req)
     });
     registry.register_unary("coc.v1.GitService/ListCommits", {
-        let notes = notes.clone();
-        move |req| list_commits(node, notes.clone(), req)
+        let (repos, notes) = (repos.clone(), notes.clone());
+        move |req| list_commits(repos.clone(), notes.clone(), req)
     });
-    registry.register_unary("coc.v1.GitService/Compare", move |req| compare(node, req));
-    registry.register_unary("coc.v1.GitService/Blame", move |req| blame(node, req));
-    registry.register_unary("coc.v1.GitService/ListBranches", move |req| list_branches(node, req));
+    let of = repos.clone();
+    registry.register_unary("coc.v1.GitService/Compare", move |req| compare(of.clone(), req));
+    let of = repos.clone();
+    registry.register_unary("coc.v1.GitService/Blame", move |req| blame(of.clone(), req));
+    let of = repos.clone();
+    registry.register_unary("coc.v1.GitService/ListBranches", move |req| {
+        list_branches(of.clone(), req)
+    });
     registry.register_unary("coc.v1.GitService/GetStatus", move |req| {
-        get_status(node, notes.clone(), req)
+        get_status(repos.clone(), notes.clone(), req)
     });
 }
 
 // ── Running a read ──────────────────────────────────────────────────────────
 
-/// A repo or sandbox checkout, as Node resolves its id.
+/// A repo or sandbox checkout.
 struct Repo {
     id: String,
     root: String,
@@ -96,8 +122,8 @@ impl Drop for CancelOnDrop {
 }
 
 impl Repo {
-    async fn find(node: SocketAddr, id: String) -> Result<Repo, Answer> {
-        let root = repo_root(node, &id).await?;
+    async fn find(repos: &Repos, id: String) -> Result<Repo, Answer> {
+        let root = repos.root(&id).await?;
         Ok(Repo { id, root })
     }
 
@@ -250,16 +276,17 @@ fn base_mode(base: i32) -> Json {
 
 async fn diff(
     node: Upstream,
-    notes: Option<Notes>,
+    repos: Repos,
+    notes: Notes,
     req: DiffRequest,
 ) -> Result<DiffResponse, Answer> {
     if req.notes {
-        return notes.ok_or(Answer::Decline)?.diff(req).await;
+        return notes.diff(req).await;
     }
     if let Some(Source::FormatPatch(shas)) = req.source {
-        return git_run::patches::export(&node, req.repo_id, shas).await;
+        return git_run::patches::export(&node, &repos, req.repo_id, shas).await;
     }
-    let repo = Repo::find(node.addr, req.repo_id).await?;
+    let repo = Repo::find(&repos, req.repo_id).await?;
     let stage = match req.source {
         Some(Source::Stage(stage)) => match ChangeStage::try_from(stage) {
             Ok(ChangeStage::Staged) => "staged",
@@ -381,16 +408,15 @@ fn is_sha(sha: &str) -> bool {
 }
 
 async fn get_commit(
-    node: SocketAddr,
-    chats: ChatDatabase,
+    repos: Repos,
     req: GetCommitRequest,
 ) -> Result<GetCommitResponse, Answer> {
     if !is_sha(&req.sha) {
         let message = format!("commit {} not found", req.sha);
         return Err(ConnectError::new(Code::NotFound, message).into());
     }
-    let bindings = ChatBindings::new(chats.get().ok_or(Answer::Decline)?, BoundTo::Commit);
-    let repo = Repo::find(node, req.repo_id).await?;
+    let bindings = ChatBindings::new(git_run::open(&repos.chats)?, BoundTo::Commit);
+    let repo = Repo::find(&repos, req.repo_id).await?;
     let hash = || vec![("hash", s(req.sha.as_str()))];
     // The commit's own answer decides the error: the files read answers 400,
     // not 404, for a commit it can't find.
@@ -418,27 +444,39 @@ async fn get_commit(
     })
 }
 
-/// `GetStatus` without the branch and the changes, for a start without Node:
-/// what Node says in [`repo_status`].
-pub(crate) async fn own_status(
-    chats: &ChatDatabase,
-    auto_pull: Option<&AutoPull>,
-    data_dir: &str,
-    id: String,
-) -> Result<GetStatusResponse, Answer> {
-    required(&id, "repo_id")?;
-    let registered = registered_repos(chats, vec![id.clone()]).await?.pop();
-    let root = match registered {
-        Some(repo) => Some(repo.root_path),
-        None => checkout(chats, &id)?,
-    };
-    let unknown = || ConnectError::new(Code::NotFound, format!("repo {id} not found"));
-    let repo = Repo { root: root.ok_or_else(unknown)?, id: id.clone() };
-    let mut status = GetStatusResponse::default();
-    stopped_operation(&repo.read("repoState", vec![]).await?, &mut status);
-    status.auto_pull = auto_pull.map(|pulls| pulls.status(data_dir, &repo.id));
-    status.root_path = repo.root;
-    Ok(status)
+/// The registered repos and the sandboxes' checkouts. Asked on every call and
+/// never kept: a repo can move or go away at any time.
+#[derive(Clone)]
+pub struct Repos {
+    pub chats: ChatDatabase,
+    pub auto_pull: Option<AutoPull>,
+}
+
+impl Repos {
+    /// The folder of repo `id`.
+    pub async fn root(&self, id: &str) -> Result<String, Answer> {
+        required(id, "repo_id")?;
+        git_run::open(&self.chats)?;
+        let registered = registered_repos(&self.chats, vec![id.to_owned()]).await?.pop();
+        let root = match registered {
+            Some(repo) => Some(repo.root_path),
+            None => checkout(&self.chats, id)?,
+        };
+        let unknown = || ConnectError::new(Code::NotFound, format!("repo {id} not found"));
+        Ok(root.ok_or_else(unknown)?)
+    }
+
+    /// `GetStatus` without the branch and the changes.
+    async fn status(&self, id: &str) -> Result<GetStatusResponse, Answer> {
+        let repo = Repo { root: self.root(id).await?, id: id.to_owned() };
+        let mut status = GetStatusResponse::default();
+        stopped_operation(&repo.read("repoState", vec![]).await?, &mut status);
+        let data_dir = self.chats.data_dir().unwrap_or_default();
+        let schedule = |pulls: &AutoPull| pulls.status(&data_dir.to_string_lossy(), id);
+        status.auto_pull = self.auto_pull.as_ref().map(schedule);
+        status.root_path = repo.root;
+        Ok(status)
+    }
 }
 
 /// The folder of the sandbox checkout `sandbox-<id>/<repo name>` (coc's
@@ -458,21 +496,19 @@ fn checkout(chats: &ChatDatabase, id: &str) -> Result<Option<String>, Answer> {
     Ok(path.map(|path| path.js_string()))
 }
 
-/// The branch and the changes are read here; the auto-pull schedule comes with
-/// the folder, from Node.
 async fn get_status(
-    node: SocketAddr,
-    notes: Option<Notes>,
+    repos: Repos,
+    notes: Notes,
     req: GetStatusRequest,
 ) -> Result<GetStatusResponse, Answer> {
     if req.notes_mirror {
-        let notes_mirror = Some(notes.ok_or(Answer::Decline)?.mirror(&req.repo_id)?);
+        let notes_mirror = Some(notes.mirror(&req.repo_id)?);
         return Ok(GetStatusResponse { notes_mirror, ..Default::default() });
     }
     if req.notes {
-        return notes.ok_or(Answer::Decline)?.status(&req.repo_id).await;
+        return notes.status(&req.repo_id).await;
     }
-    let mut status = repo_status(node, &req.repo_id).await?;
+    let mut status = repos.status(&req.repo_id).await?;
     if req.skip_branch && req.skip_changes {
         return Ok(status);
     }
@@ -545,14 +581,14 @@ fn working_tree_change(root: &str, change: &Json) -> FileChange {
 }
 
 async fn list_commits(
-    node: SocketAddr,
-    notes: Option<Notes>,
+    repos: Repos,
+    notes: Notes,
     req: ListCommitsRequest,
 ) -> Result<ListCommitsResponse, Answer> {
     if req.notes {
-        return notes.ok_or(Answer::Decline)?.commits(req).await;
+        return notes.commits(req).await;
     }
-    let repo = Repo::find(node, req.repo_id).await?;
+    let repo = Repo::find(&repos, req.repo_id).await?;
     let limit = page_limit(req.page_size, 50, 200);
     let skip = page_offset(&req.page_token)?;
     if !req.path.is_empty() {
@@ -584,8 +620,8 @@ async fn list_commits(
     })
 }
 
-async fn compare(node: SocketAddr, req: CompareRequest) -> Result<CompareResponse, Answer> {
-    let repo = Repo::find(node, req.repo_id).await?;
+async fn compare(repos: Repos, req: CompareRequest) -> Result<CompareResponse, Answer> {
+    let repo = Repo::find(&repos, req.repo_id).await?;
     let range = repo.read("branchRange", vec![("baseMode", base_mode(req.base))]).await?;
     let base = if text(&range, "baseMode") == "upstream" {
         CompareBase::Upstream
@@ -619,8 +655,8 @@ async fn compare(node: SocketAddr, req: CompareRequest) -> Result<CompareRespons
     })
 }
 
-async fn blame(node: SocketAddr, req: BlameRequest) -> Result<BlameResponse, Answer> {
-    let repo = Repo::find(node, req.repo_id).await?;
+async fn blame(repos: Repos, req: BlameRequest) -> Result<BlameResponse, Answer> {
+    let repo = Repo::find(&repos, req.repo_id).await?;
     let path = s(required(&req.path, "path")?);
     let blame = repo.read("blame", vec![("path", path)]).await?;
     let line = |line: &Json| BlameLine { sha: string(line, "hash"), text: string(line, "text") };
@@ -632,10 +668,10 @@ async fn blame(node: SocketAddr, req: BlameRequest) -> Result<BlameResponse, Ans
 }
 
 async fn list_branches(
-    node: SocketAddr,
+    repos: Repos,
     req: ListBranchesRequest,
 ) -> Result<ListBranchesResponse, Answer> {
-    let repo = Repo::find(node, req.repo_id).await?;
+    let repo = Repo::find(&repos, req.repo_id).await?;
     let limit = page_limit(req.page_size, 100, 500);
     let offset = page_offset(&req.page_token)?;
     let kind = if req.remote { "remote" } else { "local" };
@@ -668,12 +704,12 @@ async fn list_branches(
 }
 
 async fn get_operation(
-    node: SocketAddr,
+    repos: Repos,
     git_ops: Arc<GitOps>,
     req: GetOperationRequest,
 ) -> Result<GetOperationResponse, Answer> {
-    let repo = Repo::find(node, req.repo_id).await?;
-    let store = git_ops.store().ok_or(Answer::Decline)?;
+    let repo = Repo::find(&repos, req.repo_id).await?;
+    let store = git_ops.opened()?;
     let (id, kind) = (req.id.clone(), Some(req.kind).filter(|kind| !kind.is_empty()));
     let job = tokio::task::spawn_blocking(move || {
         if id.is_empty() {

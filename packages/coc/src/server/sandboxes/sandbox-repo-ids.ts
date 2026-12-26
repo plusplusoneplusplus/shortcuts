@@ -27,16 +27,3 @@ export function sandboxCheckoutRoots(store: RecordSource, workspaceId: string): 
     const record = readSandboxRecordByWorkspace(store, workspaceId);
     return record ? record.repos.flatMap(r => (r.path ? [r.path] : [])) : [];
 }
-
-/** The checkout a sandbox repo id names, as a workspace; undefined when it isn't one. */
-export function resolveSandboxRepo(store: RecordSource, repoId: string): WorkspaceInfo | undefined {
-    const slash = repoId.indexOf('/');
-    if (slash <= 0) {return undefined;}
-    const workspaceId = repoId.slice(0, slash);
-    const name = repoId.slice(slash + 1);
-    if (!isSandboxWorkspaceId(workspaceId) || !name) {return undefined;}
-    const record = readSandboxRecordByWorkspace(store, workspaceId);
-    const repo = record?.repos.find(r => r.name === name);
-    if (!record || !repo?.path) {return undefined;}
-    return { id: repoId, name, rootPath: repo.path, remoteUrl: repo.url };
-}

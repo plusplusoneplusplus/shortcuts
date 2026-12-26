@@ -1,18 +1,14 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
-import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ChangeStage, CompareBase, FileStatus, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerGitService } from '../../src/server/rpc/git-service';
-import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from './helpers/mock-process-store';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase } from '@plusplusoneplusplus/forge';
+import { gitServer } from './helpers/git-server';
+import type { RustServer } from '../helpers/rust-server';
+import { safeRmSync } from '../helpers/safe-rm';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { sandboxRepoIds } from '../../src/server/sandboxes/sandbox-repo-ids';
 
@@ -23,8 +19,7 @@ function git(cwd: string, ...args: string[]): string {
 describe('Connect RPC: GitService', () => {
     let tmp: string;
     let repo: string;
-    let rpcServer: http.Server;
-    let baseUrl: string;
+    let served: RustServer;
     let store: ReturnType<typeof createMockProcessStore>;
 
     beforeEach(async () => {
@@ -44,27 +39,16 @@ describe('Connect RPC: GitService', () => {
         git(repo, 'remote', 'set-head', 'origin', 'main');
         store = createMockProcessStore();
         (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }]);
-        const db = new NativeDatabase(':memory:');
-        initializeDatabase(db);
-        (store as any).getDatabase = () => db;
-        const handleRpc = createRpcHandler(router => registerGitService(router, { store, dataDir: tmp }));
-        rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
-        await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
-        baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
-        forgetGitReads();
+        // Another repo under the id: the calls of all tests share one server.
+        served = await gitServer({ store });
     });
 
-    afterEach(async () => {
-        rpcServer.closeAllConnections();
-        await new Promise<void>(resolve => rpcServer.close(() => resolve()));
-        fs.rmSync(tmp, { recursive: true, force: true });
-    });
+    afterEach(() => { safeRmSync(tmp); });
 
-    const client = () => createCocClient(GitService, createCocTransport({ baseUrl }));
+    const client = () => createCocClient(GitService, createCocTransport({ baseUrl: served.url }));
 
     it('reads a sandbox checkout by its sandbox-<id>/<repo> id', async () => {
-        const db = (store as any).getDatabase();
-        new DocumentCollection(db, 'sandboxes').put('_server', 'sb1', {
+        new DocumentCollection(served.store.getDatabase(), 'sandboxes').put('_server', 'sb1', {
             id: 'sb1', title: 'Sandbox', status: 'ready', workspaceId: 'sandbox-sb1', rootPath: tmp, branch: 'main',
             repos: [{ url: 'https://example.com/repo.git', name: 'repo', path: repo, readOnly: false }],
             createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
@@ -75,8 +59,8 @@ describe('Connect RPC: GitService', () => {
         expect(status.changes.map(c => c.path)).toEqual(['n.txt']);
         await expect(client().getStatus({ repoId: 'sandbox-sb1/other' })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(client().getStatus({ repoId: 'sandbox-nope/repo' })).rejects.toMatchObject({ code: Code.NotFound });
-        expect(sandboxRepoIds(store, 'sandbox-sb1')).toEqual(['sandbox-sb1/repo']);
-        expect(sandboxRepoIds(store, 'ws1')).toEqual([]);
+        expect(sandboxRepoIds(served.store, 'sandbox-sb1')).toEqual(['sandbox-sb1/repo']);
+        expect(sandboxRepoIds(served.store, 'ws1')).toEqual([]);
     });
 
     it('reports status: branch, changes relative to root_path, and the parts asked for', async () => {
@@ -194,6 +178,7 @@ describe('Connect RPC: GitService', () => {
         git(tmp, 'clone', path.join(tmp, 'remote.git'), other);
         git(other, 'reset', '--hard', 'HEAD~1');
         (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }, { id: 'ws2', name: 'Other', rootPath: other }]);
+        await gitServer({ store });
         const applied = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.diff, source: exported.patchSource } } });
         expect(applied).toMatchObject({ success: true, targetBranch: 'main', appliedCount: 1, stashed: false });
         expect(git(other, 'log', '-1', '--format=%s')).toBe('second');

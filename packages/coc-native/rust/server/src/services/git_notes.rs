@@ -1,7 +1,5 @@
 //! `coc.v1.GitService` on the history of a repo's notes (`notes = true`) and My
-//! Work's copy on a Git remote (`notes_mirror`), while this front owns both
-//! ([`NotesSync`]); without that they are Node's. The Node implementation is in
-//! coc's `server/rpc/git-service.ts`, over the same `coc_native_core::notes_git`.
+//! Work's copy on a Git remote (`notes_mirror`), both in [`NotesSync`].
 
 use coc_api::v1::diff_request::Source;
 use coc_api::v1::run_request::Op;
@@ -16,16 +14,17 @@ use coc_native_core::notes_git::{NotesGit, NotesGitError, NotesGitResult};
 use serde_json::Value;
 
 use super::git_run::op_name;
-use super::git_service::{continue_page, invalid, page_limit, required, time};
+use super::git_service::{continue_page, invalid, page_limit, required, time, Repos};
 use super::work_item_service::MY_WORK;
 use super::{failed, page_offset, Answer, Code, ConnectError};
 use crate::notes_sync::{commit_settings, on_notes, NotesSync};
-use crate::rpc::{self, repo_root, Upstream};
+use crate::rpc::{self, Upstream};
 
 /// The notes of the repos, for the Git service.
 #[derive(Clone)]
 pub struct Notes {
     pub sync: NotesSync,
+    pub repos: Repos,
     pub node: Upstream,
 }
 
@@ -44,7 +43,7 @@ impl Notes {
     /// The data directory, once the repo is known to exist.
     async fn data_dir(&self, repo: &str) -> Result<String, Answer> {
         required(repo, "repo_id")?;
-        repo_root(self.node.addr, repo).await?;
+        self.repos.root(repo).await?;
         let place = rpc::query(&self.node, "data-dir", &serde_json::json!({})).await;
         let place = place.map_err(|error| failed("finding the notes", error))?;
         let dir = place["dataDir"].as_str().map(str::to_owned);
