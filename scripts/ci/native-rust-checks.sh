@@ -7,7 +7,19 @@
 # skiff browser helper (submodule sdks/skiff) is likewise tested in its own
 # repo; the coc-native job builds it. Run it from the repository
 # root to reproduce CI locally.
+#
+# Usage: native-rust-checks.sh [lint|tests]. CI runs the two halves as two
+# jobs on Linux and Windows: clippy only checks (no code generation) and the
+# suites build test binaries, so they share no compiled crate and a split
+# compiles nothing twice. Without an argument it runs both, as macOS and
+# native-rust-warm do.
 set -euo pipefail
+
+part=${1:-all}
+case "$part" in
+    lint|tests|all) ;;
+    *) echo "usage: native-rust-checks.sh [lint|tests], got '$part'" >&2; exit 2 ;;
+esac
 
 manifest=packages/coc-native/rust/Cargo.toml
 
@@ -19,6 +31,7 @@ if [ "${RUNNER_OS:-}" = Windows ] && [ -x /c/Strawberry/perl/bin/perl.exe ]; the
 fi
 
 step() { echo "::endgroup::"; echo "::group::$*"; }
+if [ "$part" != tests ]; then
 echo "::group::Check formatting"
 cargo fmt --manifest-path "$manifest" --all -- --check
 cargo fmt --manifest-path packages/coc-native/sdks/addon/Cargo.toml -- --check
@@ -32,7 +45,11 @@ cargo clippy --manifest-path "$manifest" -p coc-native -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-server --all-targets -- -D warnings
 cargo clippy --manifest-path packages/coc-native/sdks/connector/Cargo.toml --all-targets -- -D warnings
 
-step "Rust unit tests"
+echo "::endgroup::"
+fi
+[ "$part" = lint ] && exit 0
+
+echo "::group::Rust unit tests"
 cargo test --no-fail-fast --locked --manifest-path "$manifest" -p coc-base -p coc-api
 env -u COC_TEST_POSTGRES cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core
 # Again on Postgres, with COC_TEST_POSTGRES set to an empty database's address:

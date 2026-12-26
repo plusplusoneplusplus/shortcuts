@@ -288,7 +288,9 @@ test("the Rust target cache is saved from main only", () => {
     const step = stepsOf("native-rust-checks").find((candidate) => candidate.uses === "Swatinem/rust-cache@v2");
     assert.ok(step, "native-rust-checks caches its Rust build");
     assert.equal(step.uses, "Swatinem/rust-cache@v2");
-    assert.equal(step.with["save-if"], "${{ github.ref == 'refs/heads/main' }}");
+    // Only a job that ran every part saves: an entry with half the build would
+    // keep the OS's key.
+    assert.equal(step.with["save-if"], "${{ github.ref == 'refs/heads/main' && !matrix.part }}");
 });
 
 test("desktop browser control builds its server contracts and runs the live relay workflow on every platform", () => {
@@ -1343,7 +1345,11 @@ test("the Rust suites build without debug info, the same way on main and on pull
 
 test("the Rust lint and crate suites run beside coc-native, not ahead of it", () => {
     assert.ok(!stepsOf("coc-native").some((step) => /native-rust-checks\.sh/.test(step.run ?? "")), "coc-native must not run the Rust suites");
-    assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh"));
+    assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh ${{ matrix.part }}"));
+    // Linux and Windows run clippy and the suites as two jobs; they compile
+    // no crate in common (clippy only checks). macOS runs both in one job.
+    assert.deepEqual(jobOf("native-rust-checks").strategy.matrix.part, ["lint", "tests"], "every part runs on Linux and Windows");
+    assert.deepEqual(jobOf("native-rust-checks-macos").strategy.matrix.part, [""], "macOS runs every part in one job");
     const waiting = Object.keys(ciWorkflow.jobs).filter((name) => needsOf(name).includes("native-rust-checks"));
     assert.deepEqual(waiting, ["macos-go", "ci"], "only the gates may wait on the Rust suites");
     assert.equal(jobOf("native-rust-checks").if, "inputs.warm != true && needs.changes.outputs.rust_changed == 'true'");
