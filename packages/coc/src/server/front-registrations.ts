@@ -61,8 +61,7 @@ import type { MessagingConnectionOps } from './rpc/messaging-connections';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import type { FrontSchedules } from './schedule/front-schedules';
-import { remoteServersFrontRegistration, type FrontRemoteServers } from './servers/front-remote-servers';
-import type { RemoteServerTopologyAction } from './servers/remote-servers';
+import { remoteServersFrontRegistration, type FrontRemoteServers, type RemoteServerTopologyAction } from './servers/front-remote-servers';
 import { skillsFrontRegistration } from './skills/front-registration';
 import { diffCommentsFrontRegistration } from './tasks/comments/front-registration';
 import { terminalFrontRegistration } from './terminal/front-terminals';
@@ -163,7 +162,7 @@ export interface FrontRegistrationDeps {
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ResumeProvider>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
-    remoteServers: FrontRemoteServers | undefined;
+    remoteServers: FrontRemoteServers;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** The event channel to other servers when `coc-server` keeps it. */
     peerChannel: FrontPeerChannel | undefined;

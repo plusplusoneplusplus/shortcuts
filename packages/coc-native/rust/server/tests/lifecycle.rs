@@ -59,7 +59,6 @@ impl Front {
             "CHAT_TIMERS",
             "AGENT_CATALOG",
             "SANDBOXES",
-            "REMOTE_SERVERS",
             "PEER_CHANNEL",
         ]
         .map(|store| format!("COC_STORE_OWNER_{store}"));

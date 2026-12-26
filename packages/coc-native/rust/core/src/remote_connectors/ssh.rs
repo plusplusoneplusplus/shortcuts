@@ -23,7 +23,6 @@ pub const DISPOSED_ERROR: &str = "SSH connector is disposed";
 pub const CANCELLED_ERROR: &str = "SSH connection attempt cancelled";
 
 #[derive(Clone, Debug, Default)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct SshConnectorCoreOptions {
     pub initial_reconnect_backoff_ms: Option<f64>,
     pub max_reconnect_backoff_ms: Option<f64>,
@@ -31,7 +30,6 @@ pub struct SshConnectorCoreOptions {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct SshServerRef {
     pub id: String,
     pub host: String,
@@ -39,7 +37,6 @@ pub struct SshServerRef {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct SshConnectionState {
     pub server_id: String,
     pub host: String,
@@ -74,7 +71,6 @@ impl SshConnectionState {
 
 /// What `connect`/`reconnect` asks the shell to do.
 #[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct SshStep {
     /// `join` the attempt in progress, return the `ready` state, or `start` an attempt.
     pub action: String,
@@ -85,7 +81,6 @@ pub struct SshStep {
 
 /// Start of an attempt: spawn `ssh` with `child` as its token when set.
 #[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct SshAttempt {
     pub effective_url: String,
     pub child: Option<u32>,
@@ -94,7 +89,6 @@ pub struct SshAttempt {
 }
 
 #[derive(Debug)]
-#[cfg_attr(feature = "napi", napi_derive::napi(object))]
 pub struct SshOutcome {
     /// False when disconnect, reconnect or dispose replaced the attempt.
     pub current: bool,

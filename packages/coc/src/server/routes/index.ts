@@ -74,12 +74,8 @@ import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, getConfigF
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
-import { createRemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
-import { RemoteServerStore } from '../servers/remote-server-store';
-import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { FrontRemoteServers } from '../servers/front-remote-servers';
-import type { SshConnector } from '../servers/ssh-connector';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-ops';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -187,11 +183,7 @@ export interface RegisterRoutesOptions {
     resolvedConfig?: ResolvedCLIConfig;
     runtimeConfigService?: RuntimeConfigService;
     canvasExtensionRuntime?: CanvasExtensionRuntime;
-    remoteServerStore?: RemoteServerStore;
-    /** Instead of the store and the connectors, when `coc-server` owns the remote servers. */
-    frontRemoteServers?: FrontRemoteServers;
-    remoteServerConnector?: DevTunnelConnector;
-    remoteServerSshConnector?: SshConnector;
+    remoteServers: FrontRemoteServers;
     getLocalBaseUrl?: () => string | undefined;
     cronStore?: CronStore;
     wakeupStore?: WakeupStore;
@@ -299,7 +291,6 @@ export interface RegisteredRoutes {
     handOffs: HandOffs;
     mcpConfig: McpConfigOps;
     projectUpkeep: ProjectUpkeep;
-    remoteServerRuntime: RemoteServerSource;
     rpc: RpcRouteDeps;
     /** The servers sandboxes here were made for, once recovery and the PR backfill are done. */
     sandboxOrigins: Promise<Array<string | undefined>>;
@@ -582,27 +573,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
     const repoTreeService = new RepoTreeService(dataDir, store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
-    const remoteServerRuntime = opts.frontRemoteServers ?? createRemoteServers({
-        store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase()),
-        connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
-        sshConnector: opts.remoteServerSshConnector,
-        getLocalBaseUrl: opts.getLocalBaseUrl,
-        onTopologyChanged: (serverId, action) => {
-            getWsServer().broadcastProcessEvent({
-                type: 'server-topology-changed',
-                serverId,
-                action,
-                timestamp: Date.now(),
-            });
-        },
-    });
+    const { remoteServers } = opts;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
-    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, peers: opts.peerChannel });
+    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers, peers: opts.peerChannel });
     const messagedProjectChat = createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message');
     if (opts.peerChannel) {
         projectMessages = createProjectMessages({
-            channel: opts.peerChannel, jobs: delegatedJobs, store, remotes: remoteServerRuntime, ready: delegatedResultsRestored,
+            channel: opts.peerChannel, jobs: delegatedJobs, store, remotes: remoteServers, ready: delegatedResultsRestored,
             projectChat: async projectId => {
                 const chatId = await messagedProjectChat(projectId);
                 const chat = chatId ? await store.getProcess(chatId, projectId) : undefined;
@@ -1110,7 +1088,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             hasOpenTerminal: workspaceId => hasTerminals(workspaceId),
             copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
-            serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
+            serverLabel: identity => remoteServers.list().find(server => server.serverIdentity === identity)?.label,
         });
         sandboxRpc.host = sandboxService;
         // Agents of sandboxes made in WSL run there too, also after the setting is turned off.
@@ -1136,12 +1114,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // Other servers start their project threads here over the event channel.
         if (opts.peerChannel && !threadStarts) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
-        sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
+        sendToConversationRuntime.updateServer = createServerActions({ remoteServers });
         const localSandboxClient = createCocClient(SandboxServiceDef, createRouterTransport(router => registerInCocServer(router, SandboxServiceDef, 'Sandboxes need')));
-        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, peers: opts.peerChannel, localClient: () => localSandboxClient });
+        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers, peers: opts.peerChannel, localClient: () => localSandboxClient });
         sendToConversationRuntime.localServerName = opts.hostname || 'This computer';
         sendToConversationRuntime.listServers = createServerList({
-            remoteServers: remoteServerRuntime,
+            remoteServers,
             peers: opts.peerChannel,
             localStatus: () => sandboxService.status({ forThisServer: true }),
             localName: () => sendToConversationRuntime.localServerName!,
@@ -1228,11 +1206,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
             } : undefined,
             pushesChanges: peerChannel ? serverId => {
-                const identity = remoteServerRuntime.list().find(server => server.id === serverId)?.serverIdentity;
+                const identity = remoteServers.list().find(server => server.id === serverId)?.serverIdentity;
                 return !!identity && peerChannel.status().some(link => link.peer === identity && link.connected && link.supported);
             } : undefined,
             store,
-            remoteServers: remoteServerRuntime,
+            remoteServers,
             peers: opts.peerChannel,
             serverIdentity: getOrCreateServerIdentity(dataDir),
             pluginSnapshot: async projectId => {
@@ -1399,7 +1377,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, sandboxOrigins,
+        teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
@@ -1447,7 +1425,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             sandboxes: sandboxRpc,
             mcpSignIns,
             projects: {
-                store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
+                store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers,
                 pause: projectPause,
                 usage: projectUsage,
                 notifier: projectNotifier,
