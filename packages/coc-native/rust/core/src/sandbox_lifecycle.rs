@@ -77,7 +77,22 @@ pub fn worktree_has_uncommitted_changes(
         .filter(|path| path != &current)
         .collect();
 
-    output.lines().any(|line| {
+    // `-z` output: records end in NUL, names are never quoted, and a rename
+    // carries its old name as a record of its own.
+    let records: Vec<&str> = if output.contains('\0') {
+        let mut names = output.split('\0').filter(|record| !record.is_empty());
+        let mut records = Vec::new();
+        while let Some(record) = names.next() {
+            records.push(record);
+            if record.bytes().take(2).any(|column| matches!(column, b'R' | b'C')) {
+                names.next();
+            }
+        }
+        records
+    } else {
+        output.lines().collect()
+    };
+    records.into_iter().any(|line| {
         if line.trim().is_empty() {
             return false;
         }
@@ -205,6 +220,9 @@ mod tests {
 
         assert!(!worktree_has_uncommitted_changes("?? nested/\n", &current, &worktrees));
         assert!(worktree_has_uncommitted_changes("?? other/\n", &current, &worktrees));
+        assert!(!worktree_has_uncommitted_changes("?? nested/\0", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes("R  a\0?? nested/\0", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes("?? a\"b\nc\0?? nested/\0", &current, &worktrees));
         assert!(worktree_has_uncommitted_changes(" M README.md\n", &current, &worktrees));
         assert!(worktree_has_uncommitted_changes(
             "?? nested/\n",
