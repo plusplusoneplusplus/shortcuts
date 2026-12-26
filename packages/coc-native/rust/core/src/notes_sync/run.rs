@@ -21,7 +21,7 @@ use super::conflict::{conflict_resolution_prompt, finish_ai_resolution, resolve_
 use super::copy_back::{copy_back_tree, read_optional, Base, Combined, CopiedOut};
 use super::files::{copy_tree, ignore_names, under, Deletes};
 use super::git::{RemoteChange, SyncGit, SyncGitRunner, EMPTY_TREE};
-use super::lock::{remove_left_git_locks, SyncLock, GIT_LOCK_GRACE};
+use super::lock::{remove_left_git_locks, SyncLock};
 use super::mirror::is_ignored;
 use super::reconcile::{
     build_conflict_blob, clear_pending_copy_back, is_notes_tree_non_empty,
@@ -143,7 +143,9 @@ impl<R: SyncGitRunner, H: SyncHost> Sync<'_, R, H> {
         // the mirror without having been deleted.
         let started_ms = self.host.now_ms() as f64;
 
-        let removed = remove_left_git_locks(&self.job.sync_repo_dir, GIT_LOCK_GRACE);
+        // Before anything touches git or a note: a git of a killed sync may
+        // still write the mirror, and this waits for it (up to a minute).
+        let removed = remove_left_git_locks(&self.job.sync_repo_dir);
         if !removed.is_empty() {
             self.warn(format!(
                 "Removed git lock files a stopped sync left: {}",

@@ -1104,7 +1104,11 @@ fn a_sync_killed_during_its_push_loses_nothing(home: &Path, name: &str, cut_mark
     assert!(world.root.join("mirror.lock").exists(), "the killed sync's lock is gone");
     assert_eq!(world.notes(), json!({ "a.md": "a\n", "b.md": "b, changed here\n" }));
     assert_eq!(world.remote_notes(), json!({ "a.md": "a, changed there\n", "b.md": "b\n" }));
+    // Older than a minute, as a lock a killed git left looks by then; a
+    // younger one is waited for (`notes_sync::lock`).
     fs::write(git.join("index.lock"), "").unwrap();
+    let index_lock = fs::File::options().write(true).open(git.join("index.lock")).unwrap();
+    index_lock.set_modified(std::time::SystemTime::now() - Duration::from_secs(61)).unwrap();
     let half = &commit.trim()[..20];
     let written_halfway =
         if cut_marker { marker.clone() } else { git.join("coc-copy-back-pending.tmp") };
