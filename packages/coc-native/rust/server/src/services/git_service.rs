@@ -45,6 +45,8 @@ pub const STORES: &[StoreId] = &[
     StoreId::Sqlite,
     StoreId::GitOps,
     StoreId::NotesSync,
+    // `NotesSync` needs these two.
+    StoreId::Settings,
     StoreId::AgentCatalog,
     StoreId::Queue,
 ];
