@@ -18,6 +18,7 @@ describe('front registrations', () => {
         getWsServer: () => undefined,
         config: () => ({}) as ResolvedCLIConfig,
         cronEnabled: false,
+        messaging: {},
         changes: new ServerChangeFeed(),
         chats: { store },
         projects: { store } as FrontRegistrationDeps['projects'],
