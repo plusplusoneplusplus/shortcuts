@@ -72,8 +72,7 @@ describe('useProjectChats older pages', () => {
 
         all = all.filter(c => c.id !== 'c4');
         act(() => { result.current.refresh(); });
-        await waitFor(() => expect(result.current.chats).toHaveLength(5));
-        expect(ids(result.current.chats)).toEqual(['c0', 'c1', 'c2', 'c3', 'c5']);
+        await waitFor(() => expect(ids(result.current.chats)).toEqual(['c0', 'c1', 'c2', 'c3', 'c5', 'c6']));
 
         act(() => { result.current.loadOlder(); });
         await waitFor(() => expect(result.current.chats).toHaveLength(7));
