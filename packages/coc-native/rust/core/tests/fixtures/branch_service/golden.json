@@ -1448,7 +1448,10 @@
    "expected": {
     "ok": {
      "success": false,
-     "error": "git merge conflict-a failed: "
+     "error": "git merge conflict-a failed: Auto-merging a.txt",
+     "conflicts": [
+      "a.txt"
+     ]
     }
    }
   },
@@ -1494,7 +1497,10 @@
    "expected": {
     "ok": {
      "success": false,
-     "error": "git merge conflict-a failed: "
+     "error": "git merge conflict-a failed: Auto-merging a.txt",
+     "conflicts": [
+      "a.txt"
+     ]
     }
    }
   },

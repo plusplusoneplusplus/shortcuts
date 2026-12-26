@@ -815,7 +815,7 @@ pub(crate) fn waiting(chat: &Js) -> Vec<Js> {
 /// `pendingMessageTask`: the task of a waiting message, without a repo, which
 /// the queue the turn ran in gives it.
 pub(crate) fn pending_message_task(chat: &Js, message: &Js) -> Js {
-    let mut task = waiting_message::task(chat, message, "", None);
+    let mut task = waiting_message::task(chat, message, "");
     task.remove("repoId");
     task
 }

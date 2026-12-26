@@ -103,8 +103,8 @@ test("Windows consumers are separate jobs gated on the Windows addon alone, and 
     assert.match(jobOf("coc-test-windows").if, /needs\.changes\.outputs\.coc_test_windows == 'true'/);
     assert.deepEqual(jobOf("coc-test-windows").strategy.matrix.shard, jobOf("coc-test").strategy.matrix.shard);
     assert.deepEqual(needsOf("wsl-sandbox-test"), ["coc-native", "coc-server", "changes"]);
-    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server"]);
-    assert.deepEqual(needsOf("e2e-without-node"), needsOf("everything-in-rust"));
+    assert.deepEqual(needsOf("everything-in-rust"), ["coc-native-linux", "coc-server-linux", "build-server", "changes"]);
+    assert.deepEqual(needsOf("e2e-without-node"), ["coc-native-linux", "coc-server-linux", "build-server"]);
     assert.deepEqual(jobOf("e2e-without-node").steps, jobOf("e2e").steps);
 });
 
@@ -158,6 +158,18 @@ test("the coc-server artifact carries the symbols language server, and every con
         "the upload must list the symbols server beside coc-server");
     const names = loadAction("native-artifact").runs.steps.filter((step) => step.uses === "actions/download-artifact@v4").map((step) => step.with.name);
     assert.deepEqual(names, ["coc-native-${{ inputs.os }}", "coc-server-${{ inputs.os }}"]);
+});
+
+// Dec 26: forge-test's coc-tool-bridge test began to start coc-server and
+// failed with EACCES, since a download drops the executable bit and only
+// some jobs named it. Every job that downloads coc-server can run it.
+test("every job that downloads coc-server can run it", () => {
+    const steps = loadAction("native-artifact").runs.steps;
+    const chmod = steps.find((step) => /^chmod \+x /.test(step.run ?? ""));
+    assert.ok(chmod, "the action marks binaries executable");
+    assert.equal(chmod.if, "runner.os != 'Windows'", "not only when a job names extra binaries");
+    assert.match(chmod.run, /^chmod \+x coc-server\.\* /);
+    assert.ok(steps.indexOf(chmod) > steps.findLastIndex((step) => step.uses === "actions/download-artifact@v4"));
 });
 
 // `if-no-files-found: error` only fires when every pattern misses, so an upload
@@ -1547,7 +1559,7 @@ test("a macOS leg GitHub never found a runner for drops out instead of blocking"
 
 // Drafts get the fast Linux tier; marking a pull request ready runs the rest.
 // Drafts cannot merge, so the gate lets the full-tier jobs skip on them.
-const FULL_TIER = ["e2e", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
+const FULL_TIER = ["e2e", "everything-in-rust", "coc-serve-smoke", "coc-serve-smoke-windows", "coc-desktop-test", "coc-desktop-test-windows", "coc-desktop-test-macos", "docker-build-smoke"];
 
 test("draft pull requests skip the full-tier jobs, and marking one ready runs them", () => {
     assert.deepEqual(ciWorkflow.on.pull_request.types, ["opened", "synchronize", "reopened", "ready_for_review"]);

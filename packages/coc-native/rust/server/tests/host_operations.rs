@@ -12,12 +12,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 
 /// Operations without an answer here, and why that is right.
-const GAPS: [(&str, &str); 5] = [
-    (
-        "askUser.wait",
-        "askUser.turn says `sensitive: false` here, so a secret question is refused before it \
-         would wait; the page that takes a secret needs Node",
-    ),
+const GAPS: [(&str, &str); 4] = [
     (
         "chats.children",
         "never asked: the turns here have `can.summaries`, so project_threads reads \

@@ -571,6 +571,7 @@ impl ChatDelivery {
         let (receipt, text, model) =
             (note.receipt.to_owned(), note.text.to_owned(), note.model.map(str::to_owned));
         let (source, kind) = (note.source, note.kind);
+        let name = message.name.map(Js::str);
         let stored = self.chats.transaction(move |database| {
             let Some(head) = head(database, &chat)? else { return Ok(Ok(false)) };
             let receipts = Documents::new(database.clone(), COLLECTION)?;
@@ -597,6 +598,9 @@ impl ChatDelivery {
             let chat_now = whole.as_ref().unwrap_or(&head);
             let mut waiting = waiting_message::waiting(chat_now, &note, &iso_from_millis(now));
             waiting_message::add_files(&mut waiting, &files);
+            if let Some(name) = &name {
+                waiting.set("taskName", name.clone());
+            }
             let waiting = PendingMessageEdit::Append(&waiting.to_json());
             edit_pending_messages(database, &chat, waiting)?;
             let mut stored = json!({ "chatId": chat });
@@ -640,12 +644,7 @@ impl ChatDelivery {
             return Ok(Place::Waits(chat_now));
         }
         let last = message.note.receipt;
-        let named = message.name.and_then(|name| {
-            let waiting = waiting_messages(&chat_now);
-            let own = waiting.iter().find(|waiting| waiting.prop("id") == Js::str(last))?;
-            Some(waiting_message::task(&chat_now, own, &repo, Some(name)))
-        });
-        self.queue_waiting(node, queue, &chat_now, last, named).await?;
+        self.queue_waiting(node, queue, &chat_now, last, None).await?;
         place(message.note.receipt).await
     }
 
@@ -666,7 +665,7 @@ impl ChatDelivery {
         for waiting in waiting_messages(chat) {
             let is_last = waiting.prop("id") == Js::str(last);
             let task = own.take_if(|_| is_last);
-            let task = task.unwrap_or_else(|| waiting_message::task(chat, &waiting, &repo, None));
+            let task = task.unwrap_or_else(|| waiting_message::task(chat, &waiting, &repo));
             let of = (chat.prop("id").js_string(), waiting.prop("id").js_string());
             let queued = self.chats.transaction(move |database| {
                 has_task_of_message(database, &task_id(&of.0, &of.1), &of.0, &of.1)
