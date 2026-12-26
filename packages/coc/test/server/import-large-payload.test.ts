@@ -93,7 +93,7 @@ describe('Import Large Payload — Section 4', () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'import-large-test-'));
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
         // No coc-server here to close the canvases of.
-        vi.spyOn(FrontCanvasExtensions.prototype, 'prepareDataWipe').mockResolvedValue(() => undefined);
+        vi.spyOn(FrontCanvasExtensions.prototype, 'prepareDataWipe').mockResolvedValue(async () => undefined);
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
         baseUrl = server.url;
     });

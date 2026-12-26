@@ -22,6 +22,7 @@ use coc_base::service_owner::ServiceOwners;
 use coc_server::accounts::{self, Providers};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
+use coc_server::chat_delivery::ChatDelivery;
 use coc_server::chat_skills::ChatSkills;
 use coc_server::chat_timers::ChatTimers;
 use coc_server::file_store::FileStore;
@@ -160,12 +161,17 @@ pub async fn node_answering(
     (Upstream { addr, secret: HeaderValue::from_static("s") }, seen)
 }
 
+/// What sends the chats their messages.
+pub fn delivery(chats: &ChatDatabase) -> ChatDelivery {
+    ChatDelivery::new(chats.clone(), TaskQueues::new(chats.clone()))
+}
+
 /// `stores` with everything the automations need besides the files.
 fn with_automation_parts(stores: Stores, chats: &ChatDatabase, schedules: &FileStore) -> Stores {
     let queue = stores.queue.unwrap_or_else(|| TaskQueues::new(chats.clone()));
     let runs = || ScheduleRuns::new(chats.clone(), schedules.clone(), queue.clone());
-    let timers = || ChatTimers::new(chats.clone(), None);
-    let watches = || PrWatches::new(chats.clone(), None);
+    let timers = || ChatTimers::new(chats.clone(), delivery(chats));
+    let watches = || PrWatches::new(chats.clone(), delivery(chats));
     Stores {
         schedule_runs: Some(stores.schedule_runs.unwrap_or_else(runs)),
         chat_timers: Some(stores.chat_timers.unwrap_or_else(timers)),

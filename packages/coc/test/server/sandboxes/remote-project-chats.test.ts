@@ -30,7 +30,7 @@ import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { PeerChannel } from '../../../src/server/peers/peer-channel';
 import { registerThreadStart, THREAD_START, type ThreadStartResult } from '../../../src/server/peers/thread-start';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
-import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
+import { threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
 import { chatImageId } from '../../helpers/chat-image-id';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
@@ -1414,19 +1414,25 @@ describe('remote project chats', () => {
         });
 
         it('delivers a held completed result once after the thread resolves and its parent becomes idle', async () => {
-            await localStore.addProcess({ id: ORCHESTRATOR, type: 'chat', status: 'running', startTime: new Date(),
-                promptPreview: '', workingDirectory: tmp, metadata: { workspaceId: groupId, type: 'chat' } } as any);
             let busy = true;
-            const deliverOnce = vi.fn(async () => ({ path: 'enqueued' as const, turnIndex: 0, pasteExternalized: false, events: [] }));
+            const delivered: string[] = [];
             const restart = () => {
-                const reporter = createThreadRunReporter({
-                    store: localStore, delivery: { deliverOnce, deliverNoticeOnce: vi.fn() },
-                    batching: () => DEFAULT_THREAD_RESULT_BATCHING,
-                    activeTask: () => busy ? { status: 'running' } : undefined,
-                });
+                // As coc-server holds a result until the chat is free.
+                const held = new Map<string, string>();
+                const posted = new Set<string>();
+                const reporter = async (report: ThreadRunReport) => {
+                    if (posted.has(report.key)) {return { state: 'reported' as const };}
+                    held.set(report.key, report.summary!);
+                    return { state: 'wait' as const };
+                };
+                reporter.endPass = async () => {
+                    if (busy) {return;}
+                    for (const [key, summary] of held) { delivered.push(summary); posted.add(key); }
+                    held.clear();
+                };
                 return new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
                     dataDir: localData, store: localStore, serverIdentity: 'local-identity',
-                    reportRun: reporter, endReportPass: running => reporter.endPass(running),
+                    reportRun: reporter, endReportPass: reporter.endPass,
                     peers: httpPeers(),
                     remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url,
                         effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
@@ -1436,24 +1442,22 @@ describe('remote project chats', () => {
             const { created, sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Final result.', '2026-12-14T01:00:00.000Z');
             await reporting.report();
-            expect(deliverOnce).not.toHaveBeenCalled();
+            expect(delivered).toEqual([]);
 
             const proc = hostStore.processes.get('queue_task-1')!;
             hostStore.processes.set('queue_task-1', { ...proc, metadata: { ...proc.metadata,
                 threadResolution: { resolved: true, at: new Date().toISOString() } } } as any);
             await reporting.report();
             expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report?.state).toBe('stopped');
-            expect(deliverOnce).not.toHaveBeenCalled();
+            expect(delivered).toEqual([]);
             expect(reporting.hasWatched()).toBe(true);
 
             reporting = restart();
             busy = false;
             await reporting.report();
-            expect(deliverOnce).toHaveBeenCalledOnce();
-            expect(deliverOnce).toHaveBeenCalledWith(groupId, ORCHESTRATOR, expect.any(String),
-                expect.objectContaining({ content: expect.stringContaining('Final result.') }));
+            expect(delivered).toEqual(['Final result.']);
             await reporting.report();
-            expect(deliverOnce).toHaveBeenCalledOnce();
+            expect(delivered).toEqual(['Final result.']);
             expect(reporting.hasWatched()).toBe(false);
         });
 

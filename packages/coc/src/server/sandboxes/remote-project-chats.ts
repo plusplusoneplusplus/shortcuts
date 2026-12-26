@@ -62,7 +62,8 @@ import { createCocClient, SandboxService as SandboxRpc } from '@plusplusoneplusp
 import type { PeerChannel } from '../peers/peer-channel';
 import { peerTransport } from '../peers/peer-rpc';
 import { sandboxJson } from './sandbox-messages';
-import { threadParentKey, threadRunSummary } from './thread-run-reports';
+import { threadRunSummary } from './thread-final-reply';
+import { threadParentKey } from './thread-run-reports';
 import { processFromChat } from '../rpc/chat-detail';
 import { serverMachineName } from './machine-name';
 

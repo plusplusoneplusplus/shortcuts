@@ -3,8 +3,10 @@ use coc_native_core::store::process_ops::{insert_process_json, insert_turn_json}
 
 use super::*;
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::ChatDelivery;
 use crate::chat_timers::ChatTimers;
 use crate::live_config::LiveConfig;
+use crate::task_queues::TaskQueues;
 
 struct Server {
     recovery: RestartRecovery,
@@ -22,7 +24,10 @@ impl Server {
         settings.open(&format!("{data_dir}/config.yaml"), Some(config)).unwrap();
         let recovery = RestartRecovery {
             plans: ChatPlans {
-                timers: Some(ChatTimers::new(chats.clone(), None)),
+                timers: Some(ChatTimers::new(
+                    chats.clone(),
+                    ChatDelivery::new(chats.clone(), TaskQueues::new(chats.clone())),
+                )),
                 chats,
                 settings,
                 kind: PLANS,

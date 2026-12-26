@@ -497,7 +497,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         listMcpServers: owner => listCanvasMcpServers({ store, dataDir, workspaceId: owner.workspaceId }),
         config: () => runtimeConfigService.config, store, dataDir,
         log: message => getServerLogger().warn(message),
-        send: (...args) => canvasExtensionCallbacks.send(...args),
         ephemeralQuery: (...args) => canvasExtensionCallbacks.ephemeralQuery(...args),
         canvasStore: extensionCanvasStore, notifier: canvasNotifier,
     });
@@ -567,7 +566,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         () => canvasExtensionRuntime,
     );
     const canvasExtensionCallbacks = createCanvasExtensionCallbacks({
-        config: () => runtimeConfigService.config, store, dataDir, bridge,
+        config: () => runtimeConfigService.config, store, dataDir,
         resolveAiService: resolveAiServiceForProvider,
         log: message => getServerLogger().info(message),
     });
@@ -677,7 +676,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     if (cronEnabled) {
         cronInfra = await createCronInfrastructure({
             dataDir,
-            queueFacade,
             store,
             emit: (event) => {
                 try {
@@ -692,8 +690,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 } catch { /* best-effort broadcast */ }
             },
             resolveWorkspaceId: resolveProcessWorkspaceId,
-            executeFollowUp: (processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource) =>
-                bridge.executeFollowUp(processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource),
             emitWakeup: (event) => {
                 try {
                     wsServer?.broadcastProcessEvent({

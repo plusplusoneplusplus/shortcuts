@@ -1,7 +1,5 @@
 //! What brings the reply to a message between projects back to the chat that
-//! sent it, when this front owns it (`COC_STORE_OWNER_PROJECT_REPLIES=server`).
-//! For `node` it is coc's `server/delegation/delegated-job-results.ts` and
-//! `delegated-job-reviews.ts`.
+//! sent it. Only this process does.
 //!
 //! A message is a row of its workspace's job ledger (`delegated-jobs` in the
 //! chat database); `coc_native_core::delegation` has the rules. Each time a task
@@ -16,14 +14,13 @@
 //!
 //! Node still writes rows too (new messages, results from other servers), so
 //! every change here reads and writes the ledger in one transaction. The reply
-//! goes into the chat through [`ChatDelivery`], or through Node
-//! (`project-reply-deliver`) while Node sends the chats their messages. Node
-//! hands a result to the channel between servers (`project-reply-send`).
+//! goes into the chat through [`ChatDelivery`]. Node hands a result to the
+//! channel between servers (`project-reply-send`).
 //!
 //! The ledger also has old rows of features that are gone; they stay as they are.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use coc_base::store_owner::StoreId;
@@ -41,7 +38,6 @@ use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{get_process_json, get_workspaces_json};
 use coc_native_core::store::queue::get_request_task_row;
 use coc_native_core::store::queue_domain::row_to_task;
-use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
 
@@ -54,7 +50,7 @@ use crate::task_queues::TaskQueues;
 const COLLECTION: &str = "delegated-jobs";
 /// A workspace's rows are one record.
 const LEDGER: &str = "ledger";
-/// When to try again after Node did not take a reply.
+/// When to try again after a reply could not go.
 const RETRY: Duration = Duration::from_secs(30);
 /// How long after the start the chats that a restart cut off are planned to go
 /// on, at the latest.
@@ -65,14 +61,10 @@ const REASON_MAX: usize = 2_000;
 pub struct ProjectReplies {
     chats: ChatDatabase,
     queues: TaskQueues,
-    /// `None` while Node sends the chats their messages.
-    delivery: Option<ChatDelivery>,
+    delivery: ChatDelivery,
     changed: Arc<Notify>,
     /// When this process started. A message from before it with no trace is lost.
     since: Since,
-    /// The receipts of the replies Node took since then: Node may still be
-    /// putting one into its queue when it is looked for.
-    taken: Arc<Mutex<HashSet<String>>>,
 }
 
 #[derive(Clone)]
@@ -90,19 +82,18 @@ enum Step {
 }
 
 /// What became of a reply that was to go to its chat.
-#[derive(Default, Deserialize)]
+#[derive(Default)]
 struct Delivered {
     /// The chat is busy: a notice waits until it is not.
-    #[serde(default)]
     deferred: bool,
     /// Why the chat can never take it.
     rejected: Option<String>,
 }
 
 impl ProjectReplies {
-    pub fn new(chats: ChatDatabase, queues: TaskQueues, delivery: Option<ChatDelivery>) -> Self {
+    pub fn new(chats: ChatDatabase, queues: TaskQueues, delivery: ChatDelivery) -> Self {
         let since = Since { iso: iso_from_millis(now_millis()), at: Instant::now() };
-        Self { chats, queues, delivery, changed: Arc::default(), since, taken: Arc::default() }
+        Self { chats, queues, delivery, changed: Arc::default(), since }
     }
 
     /// The call Node makes.
@@ -184,7 +175,7 @@ impl ProjectReplies {
         let mut failed = Ok(());
         for job in open.await? {
             let id = job.prop("id");
-            // One reply that Node does not take must not hold up the others.
+            // One reply that can't go must not hold up the others.
             if let Err(error) = self.message(node, workspace, id).await {
                 failed = Err(error);
             }
@@ -198,10 +189,6 @@ impl ProjectReplies {
         let next = self.ledger(workspace, move |ledger| ledger.step(&job, &since)).await?;
         let Some((job, step)) = next else { return Ok(()) };
         let name = receipt(&job);
-        let taken = || self.taken.lock().unwrap_or_else(PoisonError::into_inner);
-        if delivery_state(&job) == "queued" && taken().contains(&name) {
-            return Ok(());
-        }
         let queued = Js::obj(vec![("state", Js::str("queued")), ("receiptId", Js::str(&*name))]);
         let delivered = queued.spread(vec![("state", Js::str("delivered"))]);
         let next = match step {
@@ -223,23 +210,15 @@ impl ProjectReplies {
                     }
                     Delivered { deferred: true, .. } => return Ok(()),
                     _ if notice => vec![queued, delivered],
-                    _ => {
-                        if self.delivery.is_none() {
-                            taken().insert(name);
-                        }
-                        vec![queued]
-                    }
+                    _ => vec![queued],
                 }
             }
         };
-        let (own, since) = (self.delivery.is_some(), self.since.clone());
+        let since = self.since.clone();
         self.ledger(workspace, move |ledger| {
             next.into_iter().try_for_each(|next| ledger.deliver(&id, next))?;
             // Its turn may be over from before a restart: no task ends then.
-            if own {
-                ledger.step(&id, &since)?;
-            }
-            Ok(())
+            ledger.step(&id, &since).map(drop)
         })
         .await
     }
@@ -257,15 +236,6 @@ impl ProjectReplies {
         let parent = job.prop("parent");
         let (chat, workspace) =
             (parent.prop("processId").js_string(), parent.prop("workspaceId").js_string());
-        let Some(delivery) = &self.delivery else {
-            let body = json!({
-                "workspaceId": workspace, "chatId": chat,
-                "receipt": receipt, "content": content, "notice": notice,
-            });
-            let answer = rpc::query_and_wait(node, "project-reply-deliver", &body).await;
-            let answer = answer.map_err(|error| error.to_string())?;
-            return serde_json::from_value(answer).map_err(|error| error.to_string());
-        };
         let rejected = |why: String| Delivered { rejected: Some(why), ..Delivered::default() };
         let known = self.ledger(&workspace, move |ledger| ledger.chat(&parent)).await?;
         if known.is_none() {
@@ -274,12 +244,13 @@ impl ProjectReplies {
             return Ok(rejected(why));
         }
         if notice {
-            let there = delivery.post(node, &chat, receipt, content).await?;
+            let there = self.delivery.post(node, &chat, receipt, content).await?;
             return Ok(Delivered { deferred: !there, ..Delivered::default() });
         }
         let note =
             Note { receipt, text: content, model: None, source: Js::Undef, kind: Kind::Reply };
-        let sent = delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await?;
+        let sent =
+            self.delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await?;
         Ok(sent.map_or_else(rejected, |()| Delivered::default()))
     }
 

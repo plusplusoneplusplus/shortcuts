@@ -17,7 +17,7 @@ export interface AdminDataOps {
     /** What an import or wipe that `coc-server` runs needs done here (`admin-front.ts`). */
     readonly importSteps: {
         /** Closes the canvases, which stay closed until the returned function is called. */
-        closeCanvases(): Promise<(() => void) | undefined>;
+        closeCanvases(): Promise<(() => Promise<void>) | undefined>;
         /** Resolves once the empty queue is stored. */
         resetQueue(): Promise<void>;
         /** Reads the stored queue again. */

@@ -287,17 +287,17 @@ describe('generated extension publications with a real Node host', () => {
             expect(listGeneratedPackages(root, owner)).toEqual([]);
             expect(canvasStore.listCanvases(owner.workspaceId)).toEqual([]);
             await expect(publish()).rejects.toThrow('wiped');
-        } finally { release(); }
+        } finally { await release(); }
         expect((await publish()).success).toBe(true);
     });
 
     it('allows overlapping data wipes and keeps the gate closed until the last one releases', async () => {
         // A replace-mode import wipes while an explicit wipe may still run.
         const [first, second] = await Promise.all([running.hosts.prepareDataWipe(), running.hosts.prepareDataWipe()]);
-        first();
-        first();
+        await first();
+        await first();
         await expect(publish()).rejects.toThrow('wiped');
-        second();
+        await second();
         expect((await publish()).success).toBe(true);
     });
 

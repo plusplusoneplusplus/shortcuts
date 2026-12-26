@@ -646,8 +646,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
         return this.enqueueAdmitted(input);
     }
 
-    async enqueueAdmitted(input: CreateTaskInput,
-        validateAdmission?: (process: import('@plusplusoneplusplus/forge').AIProcess | undefined) => void): Promise<string> {
+    async enqueueAdmitted(input: CreateTaskInput): Promise<string> {
         const processIdForWorkspace = input.processId ?? input.payload.processId;
         const owner = typeof processIdForWorkspace === 'string'
             ? await getProcessInfo(this.store, processIdForWorkspace) : undefined;
@@ -685,18 +684,13 @@ export class MultiRepoQueueRouter extends EventEmitter {
         const processId = input.processId ?? input.payload.processId;
         if (typeof processId === 'string') {
             const proc = await this.store.getProcess(processId);
-            validateAdmission?.(proc);
             for (const message of proc?.pendingMessages ?? []) {
                 const pending = pendingMessageTask(proc!, message);
                 if (pending.id === input.id) break;
                 if (!queueManager.getTask(pending.id!)) {
-                    validateAdmission?.(proc);
                     queueManager.enqueue({ ...pending, repoId: input.repoId });
                 }
             }
-            validateAdmission?.(proc);
-        } else if (validateAdmission) {
-            throw new Error('Guarded queue admission requires a process identity');
         }
         return queueManager.enqueue(input);
     }

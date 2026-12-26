@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::process_ops::get_process_json;
 use coc_native_core::store::{cron, trigger};
 use coc_server::agent_tools::{AgentTools, Timers};
 use coc_server::chat_database::ChatDatabase;
@@ -48,8 +49,8 @@ async fn start() -> Server {
              VALUES ('o', '7', 'a', '2026-01-01T00:00:00.000Z')",
         )
         .unwrap();
-    let timers = ChatTimers::new(chats.clone(), None);
-    let watches = PrWatches::new(chats.clone(), None);
+    let timers = ChatTimers::new(chats.clone(), common::delivery(&chats));
+    let watches = PrWatches::new(chats.clone(), common::delivery(&chats));
     let owned = Timers { chats: Some(timers.clone()), pull_requests: Some(watches.clone()) };
     let tools = AgentTools::new(chats.clone(), Default::default(), None, Default::default(), owned);
     let stores = Stores {
@@ -61,7 +62,11 @@ async fn start() -> Server {
     };
     let answers = Answers::from([
         ("chat-timers-on", json!(true).into()),
-        ("wakeup-fire", json!({}).into()),
+        (
+            "queue-context",
+            json!({ "queue": 1, "global": {}, "commands": [], "botControl": false }).into(),
+        ),
+        ("queue-change", json!({ "results": ["id"] }).into()),
         ("agent-tool-op", json!(json!({ "ok": "from Node" }).to_string()).into()),
     ]);
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
@@ -174,14 +179,18 @@ async fn an_agents_wakeup_fires_from_here() {
     let soon = json!({ "prompt": "Go on", "delay": "1s" });
     let soon = server.call("queue_a", "scheduleWakeup", soon).await;
     let id = soon["wakeupId"].as_str().unwrap();
+    let mut asked = Vec::new();
     for _ in 0..500 {
-        if cron::get_wakeup(&server.database, id).unwrap().unwrap().status == "fired" {
+        asked.extend(server.node_got());
+        if asked.iter().any(|asked| asked == "queue-change") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert_eq!(cron::get_wakeup(&server.database, id).unwrap().unwrap().status, "fired");
-    assert_eq!(server.node_got()[0], "wakeup-fire");
+    let chat = get_process_json(&server.database, "queue_a").unwrap().unwrap();
+    let chat: Value = serde_json::from_str(&chat).unwrap();
+    assert_eq!(chat["pendingMessages"][0]["id"], format!("wakeup:{id}"));
+    assert!(asked.iter().any(|asked| asked == "queue-change"), "{asked:?}");
 }
 
 #[tokio::test]

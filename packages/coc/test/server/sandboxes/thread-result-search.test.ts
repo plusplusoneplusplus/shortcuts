@@ -12,12 +12,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SqliteProcessStore, TaskQueueManager, type CreateTaskInput } from '@plusplusoneplusplus/forge';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { isThreadResultReceipt, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, threadResultSearchText } from '@plusplusoneplusplus/coc-shared/coc';
-import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
-import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
-import { buildThreadResult, createThreadRunReporter, threadResultContent, threadRunReceipt } from '../../../src/server/sandboxes/thread-run-reports';
+import { buildThreadResult, threadResultContent, threadRunReceipt } from '../../helpers/thread-results';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 
 const PROJECT = 'group-shop';
@@ -52,29 +50,16 @@ describe('conversation search — thread result turns', () => {
     let directory: string;
     let dbPath: string;
     let store: SqliteProcessStore;
-    let queue: TaskQueueManager;
 
     async function openStore() {
         store = new SqliteProcessStore({ dbPath });
         return store;
     }
 
-    /** Runs the real reporter; the delivery service writes the turn into the idle orchestrator chat. */
+    /** Writes the turn as coc-server does. */
     async function deliverResult(report: ThreadRunReport): Promise<{ content: string; receipt: string }> {
-        const bridge = { enqueue: vi.fn(async (input: CreateTaskInput) => queue.enqueue(input)),
-            getTask: (id: string) => queue.getTask(id),
-            findTaskByProcessId: (id: string) => queue.getAll().find(task => task.processId === id),
-            steerProcess: vi.fn(), executeFollowUp: vi.fn(),
-        } as unknown as QueueExecutorBridge;
-        const reporter = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }) });
-        expect(await reporter(report)).toEqual({ state: 'reported' });
-        const receipt = threadRunReceipt(report);
-        const task = queue.getTask(receipt)!;
-        expect(task.payload.relayRequestId).toBe(receipt);
-        const content = task.payload.prompt as string;
-        const turns = (await store.getProcess(ORCHESTRATOR))!.conversationTurns!.filter(turn => turn.relayRequestId === receipt);
-        expect(turns.map(turn => [turn.role, turn.content])).toEqual([['user', content]]);
-        queue.removeTask(receipt);
+        const [content, receipt] = [threadResultContent(buildThreadResult(report)), threadRunReceipt(report)];
+        await appendTurn(content, receipt);
         return { content, receipt };
     }
 
@@ -99,7 +84,6 @@ describe('conversation search — thread result turns', () => {
         await store.registerWorkspace({ id: PROJECT, rootPath: path.join(directory, 'project'), name: 'Shop' });
         await store.addProcess({ id: ORCHESTRATOR, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Orchestrate',
             workingDirectory: path.join(directory, 'project'), metadata: { workspaceId: PROJECT, mode: 'ask', provider: 'claude', orchestrator: true } as never });
-        queue = new TaskQueueManager();
     });
 
     afterEach(() => {

@@ -4,9 +4,8 @@
  *
  * Here the rows are still added and changed, and each change is then named to
  * coc-server, which reads the row and sets the clock. When a watch is due it
- * asks this process for the repo, reads the pull request, decides, and asks
- * this process to reach the watch's chat; with
- * `COC_STORE_OWNER_CHAT_DELIVERY=server` only to add to a turn that runs. When
+ * asks this process for the repo, reads the pull request, decides, and writes
+ * to the watch's chat; only a turn that this process runs is added to here. When
  * a chat's turn ends it also looks for the pull requests the chat opened.
  * Watches travel as JSON text, so their keys stay in the order they are stored
  * in.
@@ -78,19 +77,8 @@ export class FrontPrWatches implements TriggerWatches {
         return this.deps.repoScope({ workspaceId, originId });
     }
 
-    /** Send the fix a watch holds to its chat. */
-    async deliver(trigger: Trigger): Promise<void> {
-        const receipt = trigger.event.monitor === 'ci-failure' ? trigger.event.repairDelivery : undefined;
-        if (!receipt) {throw new Error(`watch ${trigger.id} holds no fix`);}
-        await this.deps.actionExecutor.execute(trigger, trigger.action, receipt.prompt, receipt.prAutoFix);
-    }
-
     async steer(trigger: Trigger, receiptId: string, text: string): Promise<boolean> {
         return await this.deps.steer?.(trigger, receiptId, text) ?? false;
-    }
-
-    async notify(trigger: Trigger, receiptId: string, text: string): Promise<boolean> {
-        return await this.deps.notify?.(trigger, receiptId, text) ?? false;
     }
 
     async settled(trigger: Trigger, settled: { status: 'merged' | 'closed'; prNumber: string }): Promise<void> {
@@ -128,11 +116,6 @@ export function prWatchesFrontRegistration({ prWatches }: { prWatches: FrontPrWa
             return { error: message(error) };
         }
     };
-    const note = (send: 'steer' | 'notify') => async (body: Record<string, unknown>) => {
-        const trigger = watchOf(body);
-        const { receiptId, text } = body;
-        return trigger && typeof receiptId === 'string' && typeof text === 'string' ? watches()[send](trigger, receiptId, text) : undefined;
-    };
     return {
         events: {
             'pr-watch-changed': { fields: ['type', 'id'], handle: ({ type, id }) => watches().changed(type, id) },
@@ -140,12 +123,11 @@ export function prWatchesFrontRegistration({ prWatches }: { prWatches: FrontPrWa
         queries: {
             'pr-watch-repo': async ({ workspaceId, originId }) =>
                 typeof workspaceId === 'string' && typeof originId === 'string' ? answer(() => watches().repo(workspaceId, originId)) : undefined,
-            'pr-watch-deliver': async body => {
+            'pr-watch-steer': async body => {
                 const trigger = watchOf(body);
-                return trigger && answer(() => watches().deliver(trigger));
+                const { receiptId, text } = body;
+                return trigger && typeof receiptId === 'string' && typeof text === 'string' ? watches().steer(trigger, receiptId, text) : undefined;
             },
-            'pr-watch-steer': note('steer'),
-            'pr-watch-notify': note('notify'),
             'pr-watch-settled': async body => {
                 const trigger = watchOf(body);
                 if (!trigger || typeof body.settled !== 'string') {return undefined;}

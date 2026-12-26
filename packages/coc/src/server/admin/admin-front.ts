@@ -22,10 +22,11 @@ const texts = (value: unknown): string[] => Array.isArray(value) ? value.filter(
 export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps): FrontRegistration {
     const { importSteps } = admin;
     /** Lets canvases open again. */
-    let release: (() => void) | undefined;
-    const releaseCanvases = () => {
-        release?.();
+    let release: (() => Promise<void>) | undefined;
+    const releaseCanvases = async () => {
+        const held = release;
         release = undefined;
+        await held?.();
     };
     return {
         queries: {
@@ -35,22 +36,22 @@ export function adminFrontRegistration({ dataDir, store, admin }: AdminFrontDeps
                 try {
                     await importSteps.resetQueue();
                 } catch (error) {
-                    held?.();
+                    await held?.();
                     throw error;
                 }
-                releaseCanvases();
+                await releaseCanvases();
                 release = held;
                 return {};
             },
             /** The front deleted all data. */
             'import-wiped': async () => {
-                releaseCanvases();
+                await releaseCanvases();
                 store.onProcessChange?.({ type: 'processes-cleared' });
                 return {};
             },
             /** The front put the data back; `queueError`: why the queue could not be read again. */
             'import-end': async ({ mode, chatIds, repoIds }) => {
-                releaseCanvases();
+                await releaseCanvases();
                 let queueError: string | null = null;
                 if (mode === 'replace') {
                     try {

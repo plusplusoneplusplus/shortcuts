@@ -3,7 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
-import { getFileCategory, runSandboxOp, runSandboxOpSync, ThreadRunReports } from '../src';
+import { getFileCategory, runSandboxOp, runSandboxOpSync } from '../src';
 
 interface GoldenCase {
     op: string;
@@ -47,17 +47,6 @@ describe('native sandbox operations', () => {
             expect(error, at).toBe(entry.error);
             expect(calls, at).toEqual(entry.calls);
         }
-    });
-
-    it('raises the very error the chat store raised, and keeps the reporter usable', async () => {
-        const failure = new Error('database is locked');
-        let broken = true;
-        const reports = new ThreadRunReports({ parent: () => { if (broken) throw failure; } });
-        const report = { projectId: 'p', parentProcessId: 'c', key: 'k', summary: '', link: {} };
-        await expect(reports.report(report, { nowMs: 0 })).rejects.toBe(failure);
-        broken = false;
-        expect(await reports.report(report, { nowMs: 0 })).toMatchObject({ state: 'failed' });
-        await reports.endPass({ nowMs: 0, batching: {}, running: [] });
     });
 
     it('classifies files by MIME type, then by name', () => {

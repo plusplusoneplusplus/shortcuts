@@ -53,7 +53,7 @@ async fn start() -> Option<Server> {
             ))
             .unwrap();
     }
-    let extensions = CanvasExtensions::new(chats.clone(), None);
+    let extensions = CanvasExtensions::new(chats.clone(), common::delivery(&chats));
     let stores = Stores {
         chats: Some(chats),
         canvas_extensions: Some(extensions.clone()),
