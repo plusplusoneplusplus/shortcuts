@@ -1028,7 +1028,7 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
     });
 });
 
-describe.each(ENGINES)('SandboxManager status and sign-ins (%s)', (_engine, openManager) => {
+describe.each(ENGINES)('SandboxManager status and sign-ins (%s)', (engine, openManager) => {
     let tmp: string;
 
     beforeEach(() => {
@@ -1065,6 +1065,8 @@ describe.each(ENGINES)('SandboxManager status and sign-ins (%s)', (_engine, open
             expect(call.env).toEqual({
                 GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.https://git.example.test/.extraheader', GIT_CONFIG_VALUE_0: 'Authorization: Bearer t0k',
                 GIT_CONFIG_KEY_1: 'credential.https://git.example.test.helper', GIT_CONFIG_VALUE_1: '', GIT_ASKPASS: '',
+                // The Rust engine reads git's lock messages on fetch, so it asks for English.
+                ...(engine === 'rust' && call.args[0] === 'fetch' ? { LC_ALL: 'C' } : {}),
             });
         }
         expect(envs.filter(call => call.args[0] === 'worktree').every(call => !call.env)).toBe(true);
