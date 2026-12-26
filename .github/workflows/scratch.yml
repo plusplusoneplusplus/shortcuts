@@ -1,0 +1,30 @@
+name: scratch
+on: push
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, triple: win32-x64-msvc }
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive, ref: '${{ github.sha }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: 'coc-native-${{ matrix.triple }}', path: packages/coc-native/artifacts, run-id: 51815018088, github-token: '${{ github.token }}' }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24.x, cache: npm }
+      - run: npm ci
+      - run: node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
+      - run: npm run build -w packages/coc
+      - run: node scripts/build-server-archive.mjs ${{ matrix.triple }} server-archive
+      - shell: bash
+        run: node scripts/smoke-server-archive.mjs server-archive/coc-server-*.tar.gz
+      - if: startsWith(matrix.triple, 'linux-')
+        run: bash scripts/ci/smoke-server-image.sh server-archive
+
