@@ -519,7 +519,7 @@ pub fn write_failed(what: &str, error: impl std::fmt::Display) -> String {
     format!("coc-server could not {what} ({SWITCH}): {error}")
 }
 
-/// The final turn as stored, and every turn of the chat.
+/// The index of the stored final turn.
 pub struct Finished {
     pub turn_index: i64,
 }

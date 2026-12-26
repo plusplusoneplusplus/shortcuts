@@ -1016,7 +1016,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     (task.payload as any)?.workspaceId as string | undefined,
                 );
 
-                const replyTurns = (tokenUsage || !afterTurnInServer(task.id))
+                const afterHere = written && afterTurnInServer(task.id);
+                const replyTurns = (tokenUsage || !afterHere)
                     ? (await this.store.getProcess(processId))?.conversationTurns
                     : undefined;
 
@@ -1052,7 +1053,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     await reconcileRalphGoal(currentProc, { dataDir: this.dataDir, store: this.store });
                 }
 
-                const afterHere = written && afterTurnInServer(task.id);
                 if (finalStatus === 'completed' && opts.onResponseCompleted && !afterHere) {
                     await opts.onResponseCompleted(processId);
                 }
