@@ -117,6 +117,9 @@ async fn default_branch(clone: &str, repo: &Js, host: &impl Host) -> Option<Stri
 
 /// The commit `name` stands for, if any.
 async fn commit(name: &str, cwd: &str, host: &impl Host) -> Option<String> {
+    if name.starts_with('-') {
+        return None;
+    }
     let name = format!("{name}^{{commit}}");
     let sha = git(host, &["rev-parse", "--verify", "--quiet", &name], cwd).await.ok()?;
     Some(sha).filter(|sha| !sha.is_empty())

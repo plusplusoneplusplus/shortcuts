@@ -388,7 +388,7 @@ impl Admission {
             Failed::Refused(format!("no queue for the workspace {}", request.workspace_id))
         })?;
         for message in &waiting {
-            let task = waiting_message::task(&head, message, &request.workspace_id, None);
+            let task = waiting_message::task(&head, message, &request.workspace_id);
             if self.is_queued(text(&task, "id")).await {
                 continue;
             }

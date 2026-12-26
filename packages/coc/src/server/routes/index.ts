@@ -23,9 +23,9 @@ import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
 import type { QueueOps } from '../queue/queue-ops';
 import { claimProjectOrchestrator, decodeChatPayloadAttachments, prepareTaskForEnqueue } from './queue-enqueue';
-import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
+import { enqueueViaBridge } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
-import { buildChatTaskSpec, type EnqueueChatFn, type SendMessageFn, type SendToConversationEffortTier, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
 import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
@@ -35,7 +35,6 @@ import { deliverProjectMessage, createProjectMessages, type ProjectMessages } fr
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
-import { startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { createHandOffs, type HandOffs } from '../delegation/hand-offs';
@@ -84,7 +83,6 @@ import { createRouterTransport } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, SandboxService as SandboxServiceDef } from '@plusplusoneplusplus/coc-api';
 import { registerInCocServer } from '../rpc/in-coc-server';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
-import { queueFirstChatOnce } from '../sandboxes/first-chat';
 import { frontThreadStarts } from '../sandboxes/front-thread-starts';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
@@ -973,27 +971,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     let threadRunsReady: Promise<void> | undefined;
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
-        // A thread's first chat, queued once per task id however often it is asked for.
-        const enqueueFirstChat = async (taskSpec: Record<string, unknown>, taskId: string): Promise<string> => {
-            const validation = validateAndParseTask(taskSpec);
-            if (!validation.valid || !validation.input) throw new Error(validation.error ?? 'Invalid chat task');
-            const input = { ...validation.input, id: taskId };
-            await queueFirstChatOnce({
-                found: async () => !!bridge.getTask(taskId) || !!await store.getProcess(toQueueProcessId(taskId)),
-                queue: async () => {
-                    await prepareEnqueueTask(input);
-                    await queueOps.add(input);
-                },
-            });
-            return toQueueProcessId(taskId);
-        };
         // `sandboxes.wslEnabled` (off by default): new sandboxes go inside a WSL distribution of this Windows server.
         const wslSandboxes = new WslSandboxLocation(() => ({
             enabled: process.platform === 'win32' && (sandboxesConfig()?.wslEnabled ?? DEFAULT_CONFIG.sandboxes.wslEnabled),
             distro: sandboxesConfig()?.wslDistro,
             location: sandboxesConfig()?.location,
         }));
-        // Set when coc-server starts the sandbox threads, here and for other servers.
         const threadStarts = frontThreadStarts();
         const sandboxService = new SandboxService({
             starts: threadStarts,
@@ -1006,23 +989,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             deleteChat: (processId, workspaceId) => tryDeleteHistoryEntry(processId, store, bridge, workspaceId, undefined),
             // "Resolve and close sandbox" after the user confirmed stopping its running chats.
             cancelChat: (processId, workspaceId) => cancelConversation(store, bridge, processId, workspaceId),
-            // A sandbox thread's first chat (another server's send_message over /mcp).
-            startChat: (sandbox, request) => {
-                const taskSpec = buildChatTaskSpec({
-                    workspaceId: sandbox.workspaceId,
-                    mode: request.mode === 'ask' ? 'ask' : 'autopilot',
-                    content: request.content,
-                    autoCompact: request.autoCompact,
-                    priority: 'normal',
-                    title: sandbox.title,
-                    ...(request.provider ? { provider: request.provider as ChatProvider } : {}),
-                    ...(request.model ? { model: request.model } : {}),
-                    ...(request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
-                    ...(!request.model && request.effortTier ? { effortTier: request.effortTier as SendToConversationEffortTier } : {}),
-                });
-                if (request.attachments?.length) (taskSpec.payload as Record<string, unknown>).attachments = request.attachments;
-                return enqueueFirstChat(taskSpec, `first-${sandbox.id}`);
-            },
             isEnabled: () => sandboxesConfig()?.hostEnabled === true,
             maxSandboxes: () => sandboxesConfig()?.maxSandboxes ?? DEFAULT_CONFIG.sandboxes.maxSandboxes,
             location: () => wslSandboxes.current() ?? sandboxesConfig()?.location,
@@ -1144,17 +1110,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 quietMs: DEFAULT_THREAD_RESULT_BATCHING.quietMs,
             };
         });
-        const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
             starts: threadStarts,
-            peerThreads: peerChannel ? {
-                start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
-            } : undefined,
-            pushesChanges: peerChannel ? serverId => {
-                const identity = remoteServers.list().find(server => server.id === serverId)?.serverIdentity;
-                return !!identity && peerChannel.status().some(link => link.peer === identity && link.connected && link.supported);
-            } : undefined,
             store,
             remoteServers,
             peers: opts.peerChannel,
@@ -1166,9 +1124,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 const snapshot = await pluginSnapshotForSandbox(store, dataDir, projectId, config.skills, skipped);
                 return { snapshot, skipped };
             },
-            scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
-            enqueueLocalChat: enqueueFirstChat,
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             onRemoteChat: (link, chat) => projectNotifier.onRemoteThreadChat({
                 projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,
