@@ -14,13 +14,14 @@ use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limi
 use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode};
-use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::client::legacy::Client;
 use hyper_util::rt::{TokioExecutor, TokioIo};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::live_config::LiveConfig;
+use crate::node_connections::{self, NodeConnector};
 use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
 use crate::services::{Caller, Route};
@@ -71,7 +72,7 @@ pub const FRONT_HEADER: &str = "x-coc-front";
 
 struct Shared {
     secret: HeaderValue,
-    client: Client<HttpConnector, UpstreamBody>,
+    client: Client<NodeConnector, UpstreamBody>,
     ready: watch::Receiver<Readiness>,
     local: Arc<OnceLock<services::Registry>>,
     settings: Option<LiveConfig>,
@@ -110,10 +111,8 @@ impl Front {
         local: Arc<OnceLock<services::Registry>>,
         gate: Option<Gate>,
     ) -> Self {
-        let mut connector = HttpConnector::new();
-        connector.set_nodelay(true);
         let client =
-            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
+            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(NodeConnector);
         Self(Arc::new(Shared { secret, client, ready, local, gate, settings: None }))
     }
 
@@ -125,10 +124,8 @@ impl Front {
         gate: Option<Gate>,
         settings: Option<LiveConfig>,
     ) -> Self {
-        let mut connector = HttpConnector::new();
-        connector.set_nodelay(true);
         let client =
-            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
+            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(NodeConnector);
         Self(Arc::new(Shared { secret, client, ready, local, gate, settings }))
     }
 
@@ -429,16 +426,14 @@ async fn upgrade(
     };
     let request = Request::from_parts(parts, http_body_util::Empty::<Bytes>::new());
 
-    let stream = match TcpStream::connect(upstream).await {
+    let stream = match node_connections::connect(upstream).await {
         Ok(stream) => stream,
         Err(error) => {
             eprintln!("[coc-server] upstream connect failed: {error}");
             return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable");
         }
     };
-    let _ = stream.set_nodelay(true);
-    let (mut sender, conn) = match hyper::client::conn::http1::handshake(TokioIo::new(stream)).await
-    {
+    let (mut sender, conn) = match hyper::client::conn::http1::handshake(stream).await {
         Ok(pair) => pair,
         Err(_) => return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable"),
     };
