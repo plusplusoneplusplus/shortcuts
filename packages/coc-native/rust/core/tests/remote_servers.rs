@@ -1,9 +1,7 @@
 //! Replays `fixtures/remote_servers/golden.json` (what coc's pre-port
 //! TypeScript answered) against `core::remote_servers`.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::runtime::RemoteServerRuntime;
 use coc_native_core::remote_servers::store::{RemoteServerStore, StoreError};

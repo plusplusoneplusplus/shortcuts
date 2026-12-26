@@ -1,9 +1,7 @@
 //! Chats found by the words of their title (or last message preview), in
 //! SQL, whatever their age and workspace.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
+use crate::chat_database;
 use coc_native_core::sqlite::process_search::{like_contains, search_titles, ChatText};
 use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::store::schema;

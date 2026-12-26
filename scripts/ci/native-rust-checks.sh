@@ -55,11 +55,7 @@ env -u COC_TEST_POSTGRES cargo test --no-fail-fast --manifest-path "$manifest" -
 # Again on Postgres, with COC_TEST_POSTGRES set to an empty database's address:
 # the tests that open their chat database through tests/support.
 if [ -n "${COC_TEST_POSTGRES:-}" ]; then
-    on_postgres=()
-    for file in $(grep -l '^mod chat_database;' packages/coc-native/rust/core/tests/*.rs); do
-        on_postgres+=(--test "$(basename "$file" .rs)")
-    done
-    cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core "${on_postgres[@]}" -- --test-threads=4
+    cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core --test on_chat_database -- --test-threads=4
 fi
 # The Rust front's lifecycle tests run a node fixture; they skip without node.
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-server

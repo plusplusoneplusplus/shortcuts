@@ -2,11 +2,9 @@
 //! TypeScript: the cron, wakeup and schedule-run stores, repo schedule
 //! overrides, the `on:` block parser and the repo schedule loader.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::path::Path;
 
+use crate::chat_database;
 use coc_native_core::schedules::repo_file::{repo_schedule_from_file, RepoScheduleFile};
 use coc_native_core::schedules::repo_on::{parse_on_block, repo_on_block_error, to_on_block};
 use coc_native_core::schedules::{cron_policy, repo_overrides};

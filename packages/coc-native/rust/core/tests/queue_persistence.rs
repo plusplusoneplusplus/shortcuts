@@ -6,11 +6,9 @@
 //! through a queue manager) and refusals must match. coc's
 //! `queue-persistence-golden.test.ts` replays every scenario end to end.
 
-#[path = "support/chat_database.rs"]
-mod chat_database;
-
 use std::collections::{HashMap, HashSet};
 
+use crate::chat_database;
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::queue::{self, QueueControlState};
 use coc_native_core::store::queue_domain;

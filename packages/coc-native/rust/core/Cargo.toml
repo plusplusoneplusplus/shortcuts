@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+# The test programs are listed below: most test files share one (tests/suite.rs).
+autotests = false
 description = "Native primitives for CoC file-path and Notes content indexes"
 
 [dependencies]
@@ -140,3 +142,46 @@ dbus-secret-service = { version = "4.2", default-features = false, features = ["
 
 [features]
 napi = ["dep:napi", "dep:napi-derive"]
+
+# Test programs. A file that is not here belongs in one of the first two.
+[[test]]
+name = "suite"
+
+[[test]]
+name = "on_chat_database"
+
+[[test]]
+name = "artifacts_folder"
+
+[[test]]
+name = "branch_service"
+
+[[test]]
+name = "devtunnel_process"
+
+[[test]]
+name = "forge_git_repo"
+
+[[test]]
+name = "forge_git_services"
+
+[[test]]
+name = "git_diff"
+
+[[test]]
+name = "git_patch_store"
+
+[[test]]
+name = "js_yaml_load"
+
+[[test]]
+name = "notes_git"
+
+[[test]]
+name = "ralph_session_store"
+
+[[test]]
+name = "sync_run"
+
+[[test]]
+name = "two_processes"
