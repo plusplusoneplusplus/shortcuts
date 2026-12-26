@@ -63,6 +63,8 @@ export interface CanvasPanelProps {
     onSelectCanvas?: (canvasId: string) => void;
     /** Host-provided control shown right after the title (e.g. the unified panel's canvas switcher). */
     titleAccessory?: ReactNode;
+    /** The host names the artifact itself on a phone, so a narrow panel's header hides its title there. */
+    hostShowsTitleWhenNarrow?: boolean;
     /** Notifies the host that a new canvas was created here so it can refresh its list. */
     onCanvasCreated?: (canvasId: string) => void;
     /** Bumping this value forces a reload from the server (used by the pop-out window on focus). */
@@ -94,7 +96,7 @@ export function CanvasPanel(props: CanvasPanelProps) {
 
 function CanvasPanelBody({
     workspaceId, routingRef, canvasId, liveEvent, onClose, onAskAi, onAttachToChat, onSendToAi, onFullscreenChange,
-    onPopOut, availableCanvases = [], onSelectCanvas, titleAccessory, onCanvasCreated, reloadNonce, onTitleChange,
+    onPopOut, availableCanvases = [], onSelectCanvas, titleAccessory, hostShowsTitleWhenNarrow, onCanvasCreated, reloadNonce, onTitleChange,
     onDirtyChange, onRegisterSave, allowDesktopGuest = false,
 }: CanvasPanelProps) {
     // Canvas get/save/versions/comments + save-to-notes target the clone.
@@ -255,6 +257,7 @@ function CanvasPanelBody({
                 availableCanvases={availableCanvases}
                 onSelectCanvas={onSelectCanvas}
                 titleAccessory={titleAccessory}
+                hostShowsTitleWhenNarrow={hostShowsTitleWhenNarrow}
                 versions={versions}
                 exporter={exporter}
                 saveState={record.saveState}
@@ -268,7 +271,7 @@ function CanvasPanelBody({
                 reloadExtensionDisabled={extensionReload?.disabled}
                 onPopOut={onPopOut}
                 share={canvas?.document?.kind === DocumentKind.ARTIFACT
-                    ? <ShareMenu key={canvas.path} client={client} documentId={canvas.path} revision={canvas.revision} /> : undefined}
+                    ? inMenu => <ShareMenu key={canvas.path} client={client} documentId={canvas.path} revision={canvas.revision} inMenu={inMenu} /> : undefined}
                 comments={commentsEnabled ? {
                     open: commentsOpen,
                     unresolved: comments.comments.filter(c => c.status !== 'resolved').length,

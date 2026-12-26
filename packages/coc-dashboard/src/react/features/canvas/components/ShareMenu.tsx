@@ -26,9 +26,11 @@ export interface ShareMenuProps {
     documentId: string;
     /** The saved revision; a new one can make the shared copy out of date. */
     revision: string;
+    /** Inside the header's "…" menu: a menu row that opens the form below it, not a button with a popover. */
+    inMenu?: boolean;
 }
 
-export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
+export function ShareMenu({ client, documentId, revision, inMenu }: ShareMenuProps) {
     const rpc = useMemo(() => sharesRpc(client), [client]);
     const [available, setAvailable] = useState(false);
     const [share, setShare] = useState<Share | null>(null);
@@ -155,12 +157,32 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
         </>;
     }
 
+    const label = share?.url ? tr('canvas.shared') : tr('canvas.share');
+    if (inMenu) {
+        return (
+            <div className="flex flex-col">
+                <button ref={button} type="button" role="menuitem" aria-expanded={open} data-testid="canvas-panel-share"
+                    className="flex w-full min-h-[30px] max-sm:min-h-[40px] items-center rounded px-1 text-left text-[13px] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]"
+                    onClick={() => setOpen(now => !now)}>
+                    {label}
+                </button>
+                {open && (
+                    <div ref={menu} role="group" aria-label={tr('canvas.share')} data-testid="canvas-panel-share-menu"
+                        className="flex flex-col gap-2 px-1 pb-1 pt-1 text-[12px] text-[#1e1e1e] dark:text-[#cccccc]">
+                        {body}
+                        {error && <div role="alert" className="text-red-500" data-testid="share-error">{error}</div>}
+                    </div>
+                )}
+            </div>
+        );
+    }
+
     return (
         <div className="relative shrink-0">
             <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} data-testid="canvas-panel-share"
                 className="px-2 py-0.5 text-[11px] rounded text-[#616161] dark:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors"
                 onClick={() => setOpen(now => !now)}>
-                {share?.url ? tr('canvas.shared') : tr('canvas.share')}
+                {label}
             </button>
             {open && (
                 <div ref={menu} role="dialog" aria-label={tr('canvas.share')} data-testid="canvas-panel-share-menu"
