@@ -2005,7 +2005,7 @@ describe('remote project chats', () => {
             expect(reportRun).toHaveBeenCalledTimes(2);
             expect(reportRun.mock.calls[1][0]).toMatchObject({
                 initial: false, outcome: 'completed', summary: '',
-                reason: expect.stringContaining('Could not verify the final reply'),
+                reason: "The thread finished, but its reply couldn't be read. Open the thread to see it.",
             });
         });
 
@@ -2176,7 +2176,7 @@ describe('remote project chats', () => {
             });
         });
 
-        it.each(['precision mismatch', 'read failure'])('falls back once after three reads across a restart: %s', async failure => {
+        it.each(['precision mismatch', 'read failure'])('says once, after three reads across a restart, that the reply could not be read: %s', async failure => {
             const { sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Listed result', '2026-12-14T01:00:00.123Z');
             const getHistory = hostStore.getProcessHistory;
@@ -2194,8 +2194,8 @@ describe('remote project chats', () => {
             await reporting.report();
             expect(reportRun).toHaveBeenCalledTimes(1);
             expect(reportRun.mock.calls[0][0]).toMatchObject({
-                outcome: 'completed', summary: 'Listed result', key: 'run:completed:2026-12-14T01:00:00.123Z',
-                reason: expect.stringContaining('listed run preview'),
+                outcome: 'completed', summary: '', key: 'run:completed:2026-12-14T01:00:00.123Z',
+                reason: "The thread finished, but its reply couldn't be read. Open the thread to see it.",
             });
             await reporting.report();
             expect(reportRun).toHaveBeenCalledTimes(1);
@@ -2216,7 +2216,7 @@ describe('remote project chats', () => {
             expect(reportRun).toHaveBeenCalledTimes(1);
             expect(reportRun.mock.calls[0][0]).toMatchObject({
                 outcome: 'failed', key: 'run:failed:2026-12-14T02:00:00.000Z',
-                reason: expect.stringContaining('Could not verify'),
+                reason: "The thread finished, but its reply couldn't be read. Open the thread to see it.",
             });
         });
 
