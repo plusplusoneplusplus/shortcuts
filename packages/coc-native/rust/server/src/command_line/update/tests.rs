@@ -1,5 +1,3 @@
-use std::os::unix::fs::PermissionsExt;
-
 use super::*;
 
 const OLD: &str = "coc-server-1.0.0-old";
@@ -19,8 +17,7 @@ fn write_coc(folder: &Path, script: &str) {
     let coc = folder.join("coc");
     // Another program than the one it may replace: that one can be running.
     let _ = fs::remove_file(&coc);
-    fs::write(&coc, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&coc, fs::Permissions::from_mode(0o755)).unwrap();
+    coc_base::programs::write_program(&coc, format!("#!/bin/sh\n{script}\n")).unwrap();
 }
 
 fn in_use(install: &Install) -> PathBuf {

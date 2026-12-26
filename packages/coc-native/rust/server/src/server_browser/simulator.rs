@@ -162,7 +162,6 @@ impl Simulator {
 
 #[cfg(all(test, unix))]
 pub(super) mod tests {
-    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
     use super::*;
@@ -184,8 +183,7 @@ esac
 
     pub fn mac(folder: &Path) -> Simulators {
         let xcrun = folder.join("xcrun");
-        std::fs::write(&xcrun, XCRUN).unwrap();
-        std::fs::set_permissions(&xcrun, std::fs::Permissions::from_mode(0o755)).unwrap();
+        coc_base::programs::write_program(&xcrun, XCRUN).unwrap();
         devices(folder, r#"{"devices":{}}"#);
         let runtimes = r#"{"runtimes":[
             {"platform":"iOS","version":"26.0.1","isAvailable":true,"identifier":"ios-26","supportedDeviceTypes":[

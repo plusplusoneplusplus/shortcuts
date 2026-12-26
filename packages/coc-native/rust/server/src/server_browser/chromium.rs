@@ -431,7 +431,6 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_browser_that_ends_says_why_and_leaves_no_profile() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = make_profile().unwrap();
         let (program, mark) = (dir.join("chromium"), dir.join("profile"));
         let script = "#!/bin/sh
@@ -439,8 +438,11 @@ for a in \"$@\"; do case $a in --user-data-dir=*) printf %s \"${a#*=}\" > 'MARK'
 echo broken >&2
 exit 7
 ";
-        std::fs::write(&program, script.replace("MARK", &mark.to_string_lossy())).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+        coc_base::programs::write_program(
+            &program,
+            script.replace("MARK", &mark.to_string_lossy()),
+        )
+        .unwrap();
         let program = program.to_string_lossy().into_owned();
         let (told, heard) = std::sync::mpsc::channel();
         let exited: Exited = Box::new(move |_, why| told.send(why.to_owned()).unwrap());

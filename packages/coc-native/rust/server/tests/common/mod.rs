@@ -527,7 +527,6 @@ pub struct AzureCli(tempfile::TempDir);
 impl AzureCli {
     /// Signed out. It changes this process's `PATH`.
     pub fn on_path() -> Self {
-        use std::os::unix::fs::PermissionsExt;
         let tools = tempfile::tempdir().unwrap();
         let (sub, tenant) =
             ("bbbbbbbb-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000001");
@@ -542,9 +541,7 @@ fi
 "#,
             tools.path().display()
         );
-        std::fs::write(tools.path().join("az"), script).unwrap();
-        std::fs::set_permissions(tools.path().join("az"), PermissionsExt::from_mode(0o755))
-            .unwrap();
+        coc_base::programs::write_program(&tools.path().join("az"), script).unwrap();
         let path = std::env::var("PATH").unwrap_or_default();
         std::env::set_var("PATH", format!("{}:{path}", tools.path().display()));
         Self(tools)

@@ -2,7 +2,6 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -24,8 +23,7 @@ fn begin(
     for (name, body) in tools {
         let file = bin.join(name);
         if !file.exists() {
-            fs::write(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            coc_base::programs::write_program(&file, format!("#!/bin/sh\n{body}\n")).unwrap();
         }
     }
     let facts = HostFacts { node_path: "node".into(), ..HostFacts::default() };

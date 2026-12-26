@@ -14,6 +14,7 @@
 //! - [`service_owner`]: which process answers each Connect service's RPCs.
 //! - [`turn_owner`]: which process runs each agent provider's chat turns.
 //! - [`claude_proxy`]: the `claude.baseUrl` and `codex.baseUrl` address rules.
+//! - [`programs`]: writing a program that is started at once (no ETXTBSY).
 //!
 //! Nothing here touches N-API; binding crates depend on this one, not the
 //! other way round.
@@ -25,6 +26,7 @@ pub mod exec;
 pub mod lines;
 pub mod logging;
 pub mod paths;
+pub mod programs;
 pub mod service_owner;
 pub mod store_owner;
 pub mod turn_owner;
