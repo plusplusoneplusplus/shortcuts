@@ -1,6 +1,6 @@
 //! The connected accounts served by the front: the `accounts` store over the
 //! internal channel, and the `SettingService` account methods through the
-//! proxy. The answers' bytes are compared with Node's in coc's
+//! proxy. The answers are kept in the snapshots of coc's
 //! `rust-front-accounts.conformance.test.ts`.
 
 mod common;
@@ -54,8 +54,6 @@ async fn the_list_is_answered_here_and_node_hears_of_changes() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("accounts.json");
     let front = Front::start("SETTING_SERVICE").await;
-    // Until Node says where the store is, Node answers.
-    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
     front.store("accounts/open", json!({ "dataDir": dir.path() })).await;
     front.node_got();
     assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, json!({}));
@@ -128,10 +126,18 @@ async fn a_damaged_file_is_an_error_here_and_node_hears_of_damage_and_repair() {
     assert_eq!(front.node_got(), [changed]);
 }
 
-/// `SettingService` can be answered here while Node owns the account list:
-/// every account method then stays Node's.
 #[tokio::test]
-async fn node_answers_the_account_methods_while_it_owns_the_store() {
+async fn an_entry_that_cannot_be_read_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let front = start(&dir).await;
+    let file = json!({ "accounts": [], "rules": [{ "pattern": 5 }] });
+    std::fs::write(dir.path().join("accounts.json"), file.to_string()).unwrap();
+    let refused = front.rpc("SettingService/ListAccounts", json!({})).await;
+    assert_eq!(refused["message"], "accounts.json has an entry that can't be read", "{refused}");
+}
+
+#[tokio::test]
+async fn account_methods_say_when_the_store_is_not_open() {
     let front = Front::start("SETTING_SERVICE").await;
     for (method, request) in [
         ("ListAccounts", json!({})),
@@ -139,8 +145,6 @@ async fn node_answers_the_account_methods_while_it_owns_the_store() {
         ("CreateAccount", json!({ "githubSignIn": {} })),
         ("CreateAccount", json!({ "githubCliImport": {} })),
         ("CheckAccountAccess", json!({ "id": "me" })),
-        ("GetAccountSignIn", json!({ "id": "s" })),
-        ("DeleteAccountSignIn", json!({ "id": "s" })),
         (
             "UpdateAccount",
             json!({ "account": { "id": "me", "isDefault": true }, "updateMask": "isDefault" }),
@@ -148,6 +152,6 @@ async fn node_answers_the_account_methods_while_it_owns_the_store() {
         ("DeleteAccount", json!({ "id": "me" })),
     ] {
         let answer = front.rpc(&format!("SettingService/{method}"), request).await;
-        assert_eq!(answer, "node", "{method}");
+        assert_eq!(answer["code"], "unavailable", "{method}: {answer}");
     }
 }

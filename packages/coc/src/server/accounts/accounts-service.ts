@@ -1,54 +1,19 @@
 /**
- * Connected GitHub and Azure DevOps accounts on this server: sign-in, the
- * registry, and the credential each remote should use.
- *
- * GitHub: auth-sdk's OAuth device flow (REST only, no gh CLI) or a pasted
- * token; auth-sdk keeps and renews the tokens. Azure DevOps: accounts the
- * Azure CLI already holds; CoC keeps only which one to use and asks `az` for
- * tokens.
+ * The credential each remote should use: the connected GitHub and Azure DevOps
+ * accounts, which coc-server connects and changes
+ * (`rust/server/src/accounts.rs` in coc-native).
  */
 
-import * as childProcess from 'child_process';
-import { randomUUID } from 'crypto';
-import { promisify } from 'util';
 import {
-    accountId,
-    fetchGitHubUser,
-    findAzureCliAccount,
     findGitHubAccount,
-    gitHubClientId,
-    listAzureCliAccounts,
-    listConnectedAccounts,
-    parseAccountRemote,
-    parseAzDeviceCodeMessage,
     resolveAccount,
-    signedInAzureCliAccount,
-    ADO_HOST,
-    AuthError,
-    DEFAULT_GITHUB_SCOPES,
-    GitHubAuthError,
-    GitHubDeviceSignIn,
     type AccountContext,
-    type AccountsFetch,
-    type AccountsFile,
     type AdoCliAccount,
-    type AzRunner,
-    type AzureCliAccount,
     type ConnectedAccount,
-    type GitHubDeviceSignInOptions,
-    type GitHubTokenAccess,
     type PullRequestsServiceOptions,
 } from '@plusplusoneplusplus/coc-native';
-import { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import { AccountsStore } from './accounts-store';
-import { inspectGitHubToken } from './github-token-access';
-import { listGhCliAccounts, type GhCliAccount } from './gh-cli-import';
 import { readProvidersConfig } from '../providers/providers-config';
-
-/** Client id of the GitHub OAuth App to sign in with, if there is one. */
-export function githubClientId(env: NodeJS.ProcessEnv = process.env): string | undefined {
-    return gitHubClientId(env.COC_GITHUB_CLIENT_ID);
-}
 
 export class AccountNotSignedInError extends Error {
     constructor(readonly host: string, readonly login: string, reason: string) {
@@ -57,329 +22,15 @@ export class AccountNotSignedInError extends Error {
     }
 }
 
-export class LegacyTokenUnavailableError extends Error {
-    constructor() {
-        super('There is no old GitHub token to import, or a GitHub account is already connected.');
-        this.name = 'LegacyTokenUnavailableError';
-    }
-}
-
-export type SignInState =
-    | { state: 'starting' }
-    | { state: 'waiting'; userCode: string; verificationUri: string; expiresAt: number }
-    | { state: 'done'; account: ConnectedAccount }
-    | { state: 'failed'; error: string };
-
-export interface SignInSession { id: string; provider: 'github' | 'ado'; host: string; status: SignInState }
-
-/** Runs `az login --use-device-code`; reports output as it arrives and resolves on exit. */
-export type AzLoginRunner = (onOutput: (text: string) => void) => { done: Promise<void>; cancel(): void };
-
-export type GitHubSignInFlow = Pick<GitHubDeviceSignIn, 'begin' | 'wait' | 'saveTo' | 'cancel'>;
-
-export interface AccountsServiceDeps {
-    fetch?: AccountsFetch;
-    githubSignIn?: (options: GitHubDeviceSignInOptions) => GitHubSignInFlow;
-    runAz?: AzRunner;
-    azLogin?: AzLoginRunner;
-    clientId?: () => string | undefined;
-    /** Accounts the local GitHub CLI is signed in to (gh-cli import). */
-    listGhAccounts?: () => Promise<GhCliAccount[]>;
-    /** The token gh stored for one account (gh-cli import). */
-    readGhToken?: (account: GhCliAccount) => Promise<string>;
-    now?: () => number;
-}
-
 /** A GitHub token and the login it belongs to (unknown for the legacy token). */
 export interface GitHubCredential { host: string; login?: string; token: string }
 
-/** Account as the API returns it: never the token. */
-export type PublicAccount = ConnectedAccount & { isDefault: boolean };
-
-function azCommand(args: string[]): [string, string[]] {
-    return process.platform === 'win32'
-        ? [process.env.ComSpec?.trim() || 'cmd.exe', ['/d', '/s', '/c', 'az', ...args]]
-        : ['az', args];
-}
-
-export const defaultAzRunner: AzRunner = async args => {
-    const [file, fileArgs] = azCommand(args);
-    const { stdout } = await promisify(childProcess.execFile)(file, fileArgs, {
-        encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 60_000,
-    });
-    return stdout ?? '';
-};
-
-export const defaultAzLogin: AzLoginRunner = onOutput => {
-    const [file, args] = azCommand(['login', '--use-device-code', '--allow-no-subscriptions', '--output', 'none']);
-    const child = childProcess.spawn(file, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    child.stdout?.on('data', chunk => onOutput(String(chunk)));
-    child.stderr?.on('data', chunk => onOutput(String(chunk)));
-    const done = new Promise<void>((resolve, reject) => {
-        child.on('error', reject);
-        child.on('close', code => code === 0 ? resolve() : reject(new Error(`az login exited with code ${code}`)));
-    });
-    return { done, cancel: () => child.kill() };
-};
-
-const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
-
-const SIGN_IN_ENDED: Partial<Record<AuthError['code'], string>> = {
-    TokenExpired: 'The code expired. Start again.',
-    AccessDenied: 'Sign-in was denied on GitHub.',
-    Cancelled: 'Sign-in was cancelled.',
-};
-
-const SESSION_TTL_MS = 30 * 60_000;
-
 export class AccountsService {
     readonly store: AccountsStore;
-    private readonly sessions = new Map<string, SignInSession & { cancel?: () => void; endedAt?: number }>();
-    private readonly fetch: AccountsFetch;
-    private readonly githubSignIn: (options: GitHubDeviceSignInOptions) => GitHubSignInFlow;
-    private readonly runAz: AzRunner;
-    private readonly azLogin: AzLoginRunner;
-    private readonly clientId: () => string | undefined;
-    private readonly listGhAccounts: () => Promise<GhCliAccount[]>;
-    private readonly readGhToken: (account: GhCliAccount) => Promise<string>;
-    private readonly now: () => number;
 
-    constructor(dataDir: string, deps: AccountsServiceDeps = {}) {
+    constructor(dataDir: string) {
         this.store = new AccountsStore(dataDir);
-        this.fetch = deps.fetch ?? (fetch as unknown as AccountsFetch);
-        this.githubSignIn = deps.githubSignIn ?? (options => new GitHubDeviceSignIn(options));
-        this.runAz = deps.runAz ?? defaultAzRunner;
-        this.azLogin = deps.azLogin ?? defaultAzLogin;
-        this.clientId = deps.clientId ?? (() => githubClientId());
-        this.listGhAccounts = deps.listGhAccounts ?? (() => listGhCliAccounts());
-        this.readGhToken = deps.readGhToken
-            ?? (async account => (await readGitHubCredential({ source: 'gh-cli', account, timeoutMs: 10_000 })).token);
-        this.now = deps.now ?? Date.now;
     }
-
-    // -- Registry --------------------------------------------------------------
-
-    async list(): Promise<{ accounts: PublicAccount[]; rules: AccountsFile['rules']; bindings: AccountsFile['bindings']; githubSignIn: boolean }> {
-        const file = await this.store.read();
-        return {
-            accounts: listConnectedAccounts(file),
-            rules: file.rules,
-            bindings: file.bindings,
-            githubSignIn: !!this.clientId(),
-        };
-    }
-
-    /** Add or refresh an account; the first account on a host becomes its default. */
-    private save(account: ConnectedAccount): Promise<ConnectedAccount> {
-        return this.store.change('save', { account });
-    }
-
-    async remove(id: string): Promise<boolean> {
-        // The token first: if it can't be deleted, the account stays listed.
-        if ((await this.store.read()).accounts.some(a => a.id === id && a.provider === 'github')) await this.store.tokens.delete(id);
-        return this.store.change('remove', { id });
-    }
-
-    async setDefault(id: string): Promise<boolean> {
-        return this.store.change('setDefault', { id });
-    }
-
-    /** Replace the rule list. Returns the bad patterns instead when any is invalid. */
-    async setRules(rules: Array<{ pattern: string; login: string }>): Promise<{ invalid: string[] }> {
-        return { invalid: await this.store.change('setRules', { rules }) };
-    }
-
-    /** Set (login) or clear (null) the account a repo or project uses on a host. */
-    async setBinding(scope: 'repo' | 'project', key: string, host: string, login: string | null): Promise<void> {
-        await this.store.change('setBinding', { scope, key, host, login });
-    }
-
-    /**
-     * Whether the old single GitHub token (providers.json) can be offered for
-     * import: a token exists and no GitHub account is connected. Changes nothing.
-     */
-    async legacyGitHubTokenOffered(read: () => Promise<string | undefined>): Promise<boolean> {
-        if ((await this.store.read()).accounts.some(a => a.provider === 'github')) return false;
-        return Boolean(await read().catch(() => undefined));
-    }
-
-    /**
-     * Turn the old providers.json GitHub token into a connected account, on the
-     * user's click only. GitHub rejecting the token throws; the token stays
-     * where it was and keeps working as the no-account fallback.
-     */
-    async importLegacyGitHubToken(read: () => Promise<string | undefined>): Promise<{ account: ConnectedAccount; token: string }> {
-        if (!await this.legacyGitHubTokenOffered(read)) {
-            throw new LegacyTokenUnavailableError();
-        }
-        const token = (await read())!;
-        return { account: await this.addGitHubToken(token), token };
-    }
-
-    /** What a GitHub token can do, from read-only GitHub calls. Never blocks, never throws. */
-    inspectGitHubToken(token: string, account: ConnectedAccount, repos: string[]): Promise<GitHubTokenAccess> {
-        return inspectGitHubToken({ token, host: account.host, scopes: account.scopes ?? [], repos, fetch: this.fetch });
-    }
-
-    /**
-     * What a connected account's token can do now: GitHub is asked again for the
-     * token's scopes (they may have changed since it was added). Saves nothing.
-     * `undefined` when `id` is no GitHub account. Throws {@link AccountNotSignedInError}
-     * without a token, and GitHubAuthError (status 401: the token is refused).
-     */
-    async checkGitHubAccount(id: string, repos: string[]): Promise<GitHubTokenAccess | undefined> {
-        const account = (await this.store.read()).accounts.find(a => a.id === id && a.provider === 'github');
-        if (!account) return undefined;
-        const token = await this.store.secret(account.id);
-        if (!token) throw new AccountNotSignedInError(account.host, account.login, 'its token is missing or has ended');
-        const user = await fetchGitHubUser({ token, host: account.host, fetch: this.fetch });
-        return this.inspectGitHubToken(token, { ...account, scopes: user.scopes }, repos);
-    }
-
-    // -- GitHub ------------------------------------------------------------------
-
-    /** Add a pasted token: checks it with GitHub first. */
-    async addGitHubToken(token: string, host = 'github.com'): Promise<ConnectedAccount> {
-        return this.connectGitHub(host, token, 'pat');
-    }
-
-    /** Check a token with GitHub, keep it, and save the account it belongs to. */
-    private async connectGitHub(
-        host: string,
-        token: string,
-        source: ConnectedAccount['source'],
-        grantedScopes: string[] = [],
-        keep: (id: string) => Promise<void> = id => this.store.tokens.save(id, host, token),
-    ): Promise<ConnectedAccount> {
-        const user = await fetchGitHubUser({ token, host, fetch: this.fetch });
-        const id = accountId({ provider: 'github', host, login: user.login });
-        await keep(id);
-        return this.save({
-            id, provider: 'github', host, login: user.login, displayName: user.name, avatarUrl: user.avatarUrl,
-            source, scopes: grantedScopes.length ? grantedScopes : user.scopes, addedAt: new Date(this.now()).toISOString(),
-        });
-    }
-
-    /**
-     * Copy every GitHub CLI sign-in into CoC as a connected account: lists
-     * gh's accounts, reads each token once, and checks it with GitHub. Re-run
-     * it to refresh tokens. CoC never runs `gh` afterwards.
-     */
-    async importGitHubCliAccounts(): Promise<{ imported: ConnectedAccount[]; failed: Array<GhCliAccount & { error: string }> }> {
-        const imported: ConnectedAccount[] = [];
-        const failed: Array<GhCliAccount & { error: string }> = [];
-        for (const account of await this.listGhAccounts()) {
-            try {
-                imported.push(await this.connectGitHub(account.host, await this.readGhToken(account), 'gh-cli'));
-            } catch (error) {
-                failed.push({ ...account, error: error instanceof GitHubAuthError ? error.message : 'Could not read its token from the GitHub CLI sign-in.' });
-            }
-        }
-        return { imported, failed };
-    }
-
-    /** Start a device-flow sign-in; it completes in the background. */
-    async startGitHubSignIn(host = 'github.com'): Promise<SignInSession> {
-        const clientId = this.clientId();
-        if (!clientId) {
-            throw new GitHubAuthError('GitHub sign-in is not set up: CoC has no GitHub OAuth App client id (set COC_GITHUB_CLIENT_ID).');
-        }
-        this.prune();
-        const flow = this.githubSignIn({ host, clientId, scopes: DEFAULT_GITHUB_SCOPES });
-        const code = await flow.begin().catch(error => {
-            throw new GitHubAuthError(`Could not start the GitHub sign-in on ${host}. Check that this server can reach it, and that the OAuth App's client id is right and has device flow on. (${messageOf(error)})`);
-        });
-        const session: SignInSession & { cancel?: () => void } = {
-            id: randomUUID(), provider: 'github', host,
-            status: { state: 'waiting', userCode: code.userCode, verificationUri: code.verificationUri, expiresAt: code.expiresAt },
-            cancel: () => flow.cancel(),
-        };
-        this.sessions.set(session.id, session);
-        void flow.wait()
-            .then(({ token, scopes }) => this.connectGitHub(host, token, 'oauth', scopes, id => flow.saveTo(this.store.tokens, id)))
-            .then<SignInState, SignInState>(
-                account => ({ state: 'done', account }),
-                error => ({ state: 'failed', error: SIGN_IN_ENDED[(error as AuthError).code] ?? messageOf(error) }),
-            )
-            .then(status => { session.status = status; this.ended(session.id); });
-        return this.publicSession(session);
-    }
-
-    // -- Azure DevOps --------------------------------------------------------------
-
-    listAzureCliAccounts(): Promise<AzureCliAccount[]> {
-        return listAzureCliAccounts(this.runAz);
-    }
-
-    /** Connect an account the Azure CLI already holds. */
-    async addAzureCliAccount(upn: string, tenant: string): Promise<ConnectedAccount> {
-        const match = findAzureCliAccount(await this.listAzureCliAccounts(), upn, tenant);
-        if (!match) throw new Error(`The Azure CLI has no account ${upn} in tenant ${tenant}. Run az login first.`);
-        return this.save({
-            id: accountId({ provider: 'ado', host: ADO_HOST, login: match.upn, tenant: match.tenant }),
-            provider: 'ado', host: ADO_HOST, login: match.upn, tenant: match.tenant, subscription: match.subscription,
-            displayName: match.upn, source: 'azure-cli', addedAt: new Date(this.now()).toISOString(),
-        });
-    }
-
-    /** Run `az login --use-device-code`; the UI shows the code. The new account is picked with addAzureCliAccount. */
-    startAzureCliSignIn(): SignInSession {
-        this.prune();
-        const session: SignInSession & { cancel?: () => void } = {
-            id: randomUUID(), provider: 'ado', host: ADO_HOST,
-            status: { state: 'starting' },
-        };
-        let output = '';
-        const run = this.azLogin(text => {
-            output += text;
-            const code = parseAzDeviceCodeMessage(output);
-            if (code && session.status.state !== 'waiting') {
-                session.status = { state: 'waiting', ...code, expiresAt: this.now() + 15 * 60_000 };
-            }
-        });
-        session.cancel = run.cancel;
-        this.sessions.set(session.id, session);
-        const before = this.listAzureCliAccounts().catch(() => []);
-        run.done.then(async () => {
-            const added = signedInAzureCliAccount(await before, await this.listAzureCliAccounts());
-            session.status = added
-                ? { state: 'done', account: await this.addAzureCliAccount(added.upn, added.tenant) }
-                : { state: 'failed', error: 'az login finished but listed no account.' };
-        }).catch(error => {
-            session.status = { state: 'failed', error: error instanceof Error ? error.message : String(error) };
-        }).finally(() => this.ended(session.id));
-        return this.publicSession(session);
-    }
-
-    // -- Sessions ----------------------------------------------------------------
-
-    getSignIn(id: string): SignInSession | undefined {
-        const session = this.sessions.get(id);
-        return session && this.publicSession(session);
-    }
-
-    cancelSignIn(id: string): boolean {
-        const session = this.sessions.get(id);
-        session?.cancel?.();
-        return !!session;
-    }
-
-    private publicSession(session: SignInSession): SignInSession {
-        return { id: session.id, provider: session.provider, host: session.host, status: session.status };
-    }
-
-    private ended(id: string): void {
-        const session = this.sessions.get(id);
-        if (session) session.endedAt = this.now();
-    }
-
-    private prune(): void {
-        for (const [id, session] of this.sessions) {
-            if (session.endedAt !== undefined && this.now() - session.endedAt > SESSION_TTL_MS) this.sessions.delete(id);
-        }
-    }
-
-    // -- Credentials -------------------------------------------------------------
 
     /**
      * Credentials for a remote, as options for ProviderFactory. Empty when no
@@ -422,28 +73,6 @@ export class AccountsService {
         const { account, githubToken } = await this.credentialsFor(context);
         return account && githubToken ? { host, login: account.login, token: githubToken } : undefined;
     }
-
-    /** Re-check every GitHub account with GitHub; marks revoked ones. */
-    async verifyGitHubAccounts(): Promise<void> {
-        const { accounts } = await this.store.read();
-        for (const account of accounts.filter(a => a.provider === 'github')) {
-            let token: string | undefined;
-            // A locked keychain says nothing about the sign-in: leave the account as it is.
-            try { token = await this.store.secret(account.id); } catch { continue; }
-            let needsSignIn = !token;
-            if (token) {
-                try { await fetchGitHubUser({ token, host: account.host, fetch: this.fetch }); } catch (error) {
-                    needsSignIn = error instanceof GitHubAuthError && error.status === 401;
-                }
-            }
-            await this.store.change('setNeedsSignIn', { id: account.id, value: needsSignIn });
-        }
-    }
-}
-
-/** Remote host for the accounts UI ("which host does this repo need"). */
-export function accountHostFor(remoteUrl: string): string | null {
-    return parseAccountRemote(remoteUrl)?.host ?? null;
 }
 
 const services = new Map<string, AccountsService>();

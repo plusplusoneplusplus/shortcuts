@@ -17,13 +17,13 @@ describe.each(conformanceTargets())('Accounts and MCP sign-ins ($name)', (factor
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    it('lists no accounts on a fresh data directory', async () => {
+    itUnlessGap(factory, 'settings')('lists no accounts on a fresh data directory', async () => {
         const answer = await t.client(SettingService).listAccounts({});
         if (t.isolated) {expect(answer.accounts).toEqual([]);}
         else {expect(Array.isArray(answer.accounts)).toBe(true);}
     });
 
-    it('validates account writes before touching anything', async () => {
+    itUnlessGap(factory, 'settings')('validates account writes before touching anything', async () => {
         const settings = t.client(SettingService);
         await expectCode(settings.createAccount({}), Code.InvalidArgument);
         await expectCode(settings.createAccount({ source: { case: 'githubToken', value: { token: ' ', host: '' } } }), Code.InvalidArgument);
@@ -34,7 +34,7 @@ describe.each(conformanceTargets())('Accounts and MCP sign-ins ($name)', (factor
         await expectCode(settings.updateSettings({ scope: { kind: SettingScopeKind.WORKSPACE }, values: { 'accounts.bindings.github.com': fromJson(ValueSchema, 'me') } }), Code.InvalidArgument);
     });
 
-    it('answers not_found for unknown accounts and sign-ins', async () => {
+    itUnlessGap(factory, 'settings')('answers not_found for unknown accounts and sign-ins', async () => {
         const settings = t.client(SettingService);
         await expectCode(settings.deleteAccount({ id: 'github:github.com:nobody-here' }), Code.NotFound);
         await expectCode(settings.updateAccount({ account: { id: 'github:github.com:nobody-here', isDefault: true }, updateMask: { paths: ['is_default'] } }), Code.NotFound);

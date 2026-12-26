@@ -1077,7 +1077,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
-        runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
     };
     const handleRpc = createRpcHandler(router => {

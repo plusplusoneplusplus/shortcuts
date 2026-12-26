@@ -55,6 +55,7 @@ impl Front {
         let needed = [
             "SQLITE",
             "SETTINGS",
+            "ACCOUNTS",
             "QUEUE",
             "CHAT_TIMERS",
             "AGENT_CATALOG",
@@ -257,15 +258,26 @@ fn a_server_owned_service_is_answered_by_the_front() {
     let switched: Vec<_> = line.split(", ").filter(|method| !always(method)).collect();
     assert_eq!(
         switched,
-        ["CheckClaudeProxy", "GetSettings", "UpdateSettings"]
-            .map(|method| format!("coc.v1.SettingService/{method}"))
+        [
+            "CheckAccountAccess",
+            "CheckClaudeProxy",
+            "CreateAccount",
+            "DeleteAccount",
+            "DeleteAccountSignIn",
+            "GetAccountSignIn",
+            "GetSettings",
+            "ListAccounts",
+            "UpdateAccount",
+            "UpdateSettings"
+        ]
+        .map(|method| format!("coc.v1.SettingService/{method}"))
     );
     front.line("[coc-server] ready");
     let loopback = IpAddr::from([127, 0, 0, 1]);
     let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");
     assert_eq!(status, 400, "{body}");
     assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
-    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 404);
+    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/ListAccounts", "{}").0, 503);
     assert_eq!(get(port, "/argv").0, 200);
     if let Some(ip) = non_loopback_ip() {
         assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");
@@ -278,10 +290,12 @@ fn a_server_owned_service_is_answered_by_the_front() {
 #[test]
 fn a_service_kept_in_node_is_answered_by_the_child() {
     let Some(node) = node() else { return };
-    let mut front = Front::start(&node, &[], &[]);
+    let kept = [("COC_SERVICE_OWNER_GIT_SERVICE", "node")];
+    let mut front = Front::start_with_env(&node, &[], &[], &kept);
     let port = front.port();
     front.line("[coc-server] ready");
-    assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, CHECK_CLAUDE_PROXY, "{}").0, 404);
+    let get_commit = "/rpc/coc.v1.GitService/GetCommit";
+    assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, get_commit, "{}").0, 404);
     assert_eq!(get(port, "/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }

@@ -3,16 +3,15 @@
  * the GitHub tokens by account id (`github-tokens.ts`).
  * Azure DevOps tokens are never written: the Azure CLI cache keeps them.
  *
- * Only a missing file means "no accounts". While it is damaged every read and
- * change throws `AccountsFileError`, and the file is left as it is.
+ * Only a missing file means "no accounts". While it is damaged every read
+ * throws `AccountsFileError`.
  *
- * Changes run in the `accounts` store's owner (this process or coc-server); every
- * process reads the file itself.
+ * coc-server makes the changes; every process reads the file itself.
  */
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { changeAccounts, emptyAccountsFile, GitHubTokenError, openAccounts, parseAccountsFile, type AccountsChanges, type AccountsFile, type GitHubTokenStore } from '@plusplusoneplusplus/coc-native';
+import { emptyAccountsFile, GitHubTokenError, openAccounts, parseAccountsFile, type AccountsFile, type GitHubTokenStore } from '@plusplusoneplusplus/coc-native';
 import { openGitHubTokenStore } from './github-tokens';
 
 const ACCOUNTS_FILE = 'accounts.json';
@@ -41,7 +40,7 @@ export function onAccountsChanged(dataDir: string, listener: () => void): () => 
     return () => { listeners.get(key)?.delete(listener); };
 }
 
-/** Run `dataDir`'s listeners: also for a change coc-server made. */
+/** Run `dataDir`'s listeners. */
 export function notifyAccountsChanged(dataDir: string): void {
     for (const listener of listeners.get(path.resolve(dataDir)) ?? []) {
         try { listener(); } catch { /* a listener never fails a read or write */ }
@@ -49,9 +48,6 @@ export function notifyAccountsChanged(dataDir: string): void {
 }
 
 export class AccountsStore {
-    /** Runs this process's changes in the order they were made. */
-    private queue: Promise<unknown> = Promise.resolve();
-
     private tokenStore?: GitHubTokenStore;
 
     /** Whether the last read failed. */
@@ -77,28 +73,12 @@ export class AccountsStore {
     private setDamaged(damaged: boolean): void {
         if (this.damaged === damaged) return;
         this.damaged = damaged;
-        this.notify();
-    }
-
-    private notify(): void {
         notifyAccountsChanged(this.dataDir);
     }
 
     /** Tell coc-server the data dir, when it owns the account list. Called once at start. */
     open(): Promise<void> {
         return openAccounts(path.resolve(this.dataDir));
-    }
-
-    /** Runs one change on the account list and gives back its result. */
-    change<K extends keyof AccountsChanges>(op: K, input: AccountsChanges[K]['input']): Promise<AccountsChanges[K]['result']> {
-        const run = this.queue.then(async () => {
-            await this.read(); // a damaged file fails here, with its own error
-            const result = await changeAccounts(path.resolve(this.dataDir), op, input);
-            this.notify();
-            return result;
-        });
-        this.queue = run.catch(() => undefined);
-        return run;
     }
 
     /** The account's token, renewed when due. `undefined` when there is none, or it ended and only signing in again helps. */

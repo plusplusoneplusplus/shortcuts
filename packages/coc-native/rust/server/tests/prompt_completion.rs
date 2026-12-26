@@ -16,7 +16,6 @@ use serde_json::{json, Value};
 
 struct Server {
     registry: Registry,
-    channel: coc_server::internal::Registry,
     data: tempfile::TempDir,
     asked: common::Seen,
 }
@@ -24,10 +23,6 @@ struct Server {
 impl Server {
     /// With one earlier prompt, beside a Node that gives `agent`.
     async fn start(agent: Value) -> Server {
-        Self::with_owners(agent, true).await
-    }
-
-    async fn with_owners(agent: Value, settings_owned: bool) -> Server {
         let data = tempfile::tempdir().unwrap();
         let context = json!({
             "dataDir": data.path(), "configPath": data.path().join("config.yaml"),
@@ -39,39 +34,34 @@ impl Server {
         ])
         .await;
         let owned = |key: &str| {
-            ["SQLITE", "QUEUE", "AGENT_CATALOG"]
+            ["SQLITE", "SETTINGS", "ACCOUNTS", "QUEUE", "AGENT_CATALOG"]
                 .contains(&key.trim_start_matches("COC_STORE_OWNER_"))
                 .then(|| "server".to_owned())
         };
         let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
         let owners = [
             ("COC_SERVICE_OWNER_CHAT_SERVICE".to_owned(), "server".to_owned()),
-            (
-                "COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(),
-                if settings_owned { "server" } else { "node" }.to_owned(),
-            ),
+            ("COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(), "server".to_owned()),
         ];
         let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
         let registry = Registry::for_owners(&owners, &node, &stores);
 
         let open = json!({ "dataDir": data.path() });
         stores.channel().get("sqlite", "open").unwrap()(open).await.unwrap();
+        let config = json!({ "configPath": data.path().join("config.yaml") });
+        stores.channel().get("settings", "open-config").unwrap()(config).await.unwrap();
         let database = Database::open(data.path().join("processes.db"), false).unwrap();
         let chat = json!({
             "id": "c", "type": "chat", "promptPreview": "Fix it", "fullPrompt": "Fix the login",
             "status": "completed", "startTime": "2026-01-01T00:00:00.000Z", "metadata": { "workspaceId": "w" },
         });
         insert_process_json(&database, &chat.to_string(), "[]").unwrap();
-        Server { registry, channel: stores.channel(), data, asked }
+        Server { registry, data, asked }
     }
 
     fn prefer(&self, preference: Value) {
         let saved = json!({ "global": { "promptAutocomplete": preference } });
         std::fs::write(self.data.path().join("preferences.json"), saved.to_string()).unwrap();
-    }
-
-    async fn complete(&self, mode: &str) -> Answer {
-        self.complete_at("fix the", mode).await
     }
 
     async fn complete_at(&self, prefix: &str, mode: &str) -> Answer {
@@ -110,10 +100,6 @@ impl Server {
         };
         let answer: Value = serde_json::from_slice(&answer).unwrap();
         answer["values"]["promptAutocomplete.status"].clone()
-    }
-
-    async fn internal_status(&self) -> Value {
-        self.channel.get("prompt_completion", "status").unwrap()(Value::Null).await.unwrap()
     }
 }
 
@@ -161,7 +147,6 @@ async fn settings_keep_a_model_failure_that_the_catalog_did_not_predict() {
     let error = status["error"].as_str().unwrap();
     assert!(error.contains("fake-large"), "{error}");
     assert!(error.contains("not available"), "{error}");
-    assert_eq!(server.internal_status().await, json!({ "status": status }));
 }
 
 #[tokio::test]
@@ -252,26 +237,6 @@ async fn explicit_models_are_not_replaced_and_usable_replies_reset_the_streak() 
 }
 
 #[tokio::test]
-async fn diagnostics_are_here_while_node_has_the_settings() {
-    let cli = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../core/tests/fixtures/copilot/fake-cli.cjs");
-    let server_chat = Server::with_owners(
-        json!({
-            "provider": "copilot", "launch": { "command": "node", "args": [cli] }
-        }),
-        false,
-    )
-    .await;
-    server_chat.prefer(json!({ "enabled": true, "ai": { "model": "retired-model" } }));
-    assert_eq!(
-        server_chat.internal_status().await,
-        json!({ "status": {
-        "model": "retired-model", "error": "Model \"retired-model\" is not available."
-    } })
-    );
-}
-
-#[tokio::test]
 async fn nobody_is_asked_unless_the_user_turned_it_on() {
     let server = Server::start(json!({ "provider": "copilot" })).await;
     assert_eq!(server.found("hybrid").await, pair("", ""));
@@ -292,11 +257,12 @@ async fn a_tool_that_does_not_start_leaves_history() {
 }
 
 #[tokio::test]
-async fn node_asks_the_model_of_an_agent_that_only_it_runs() {
+async fn an_agent_that_completes_nothing_leaves_history() {
     let server = Server::start(json!({})).await;
     server.prefer(json!({ "enabled": true }));
-    assert_eq!(server.complete("hybrid").await, Answer::Decline);
-    assert_eq!(server.found("history").await, pair(" login", "history"));
+    assert_eq!(server.found("ai").await, pair("", ""));
+    assert_eq!(server.found("hybrid").await, pair(" login", "history"));
+    assert_eq!(server.status().await, json!({}));
 }
 
 #[tokio::test]

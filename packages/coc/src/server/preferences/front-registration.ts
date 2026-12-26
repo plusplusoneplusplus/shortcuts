@@ -34,7 +34,7 @@ export function repoPreferencesFrontRegistration(deps: SettingsFrontDeps): Front
                     const preferences = readRepoPreferences(dataDir, workspaceId);
                     applyRepoPreferencesLiveEffects({
                         ...deps, workspaceId, preferences,
-                        kind: 'patch', patch: sync === 'changed' ? { sync: preferences.sync } : {},
+                        syncChanged: sync === 'changed',
                     });
                 },
             },

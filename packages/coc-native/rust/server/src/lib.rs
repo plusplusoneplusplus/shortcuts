@@ -1241,6 +1241,9 @@ mod tests {
             needs(services::server_service::SERVICE),
             Some(vec![StoreId::Sqlite, StoreId::Settings, StoreId::RemoteServers])
         );
-        assert_eq!(needs(services::setting_service::SERVICE), None);
+        assert_eq!(
+            needs(services::setting_service::SERVICE),
+            Some(vec![StoreId::Settings, StoreId::Accounts])
+        );
     }
 }
