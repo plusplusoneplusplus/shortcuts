@@ -11,7 +11,7 @@
 
 import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, SandboxService, ServerService, WorkItemService } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, CommentService, createEventService, EventService, ExtensionService, FileService, ProjectService, PullRequestService, SandboxService, ServerService, WorkItemService } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RpcRouteDeps } from '../routes';
 import { createBatchReads } from './batch-reads';
@@ -27,7 +27,6 @@ import { openExtensionCanvas } from './open-extension-canvas';
 import { registerPeerService } from './peer-service';
 import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
 import type { PeerChannel } from '../peers/peer-channel';
-import { registerPullRequestService } from './pull-request-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { watchFrontLogs } from '../logging/front-logs';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
@@ -91,9 +90,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerInCocServer(router, ProjectService, 'Projects need');
 
-    registerPullRequestService(router, {
-        actions: deps.pullRequestActions,
-    });
+    registerInCocServer(router, PullRequestService, 'Pull requests need');
 
     registerInCocServer(router, SandboxService, 'Sandboxes need');
 

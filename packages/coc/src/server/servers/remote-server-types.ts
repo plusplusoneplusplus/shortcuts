@@ -18,12 +18,12 @@ export interface UrlRemoteServer extends BaseRemoteServer {
     url: string;
 }
 
-export interface DevTunnelRemoteServer extends BaseRemoteServer {
+interface DevTunnelRemoteServer extends BaseRemoteServer {
     kind: 'devtunnel';
     tunnelId: string;
 }
 
-export interface SshRemoteServer extends BaseRemoteServer {
+interface SshRemoteServer extends BaseRemoteServer {
     kind: 'ssh';
     host: string;
     localPort: number;

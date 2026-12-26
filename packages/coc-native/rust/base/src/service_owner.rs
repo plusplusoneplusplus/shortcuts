@@ -37,6 +37,7 @@ pub const ONLY_IN_SERVER: &[&str] = &[
     "ExtensionService",
     "FileService",
     "ProjectService",
+    "PullRequestService",
     "SandboxService",
     "ServerService",
     "WorkItemService",

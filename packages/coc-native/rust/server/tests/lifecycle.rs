@@ -243,6 +243,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
                 "File",
                 "Peer",
                 "Project",
+                "PullRequest",
                 "Sandbox",
                 "Server",
                 "WorkItem",
