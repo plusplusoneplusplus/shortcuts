@@ -1093,8 +1093,11 @@ mod tests {
         );
     }
 
-    /// Unix stands in for the distribution, with the scripts that run in one.
-    #[cfg(unix)]
+    /// Linux stands in for the distribution, with the scripts that run in
+    /// one. They use GNU tools (`realpath -e`, `stat --printf`), as every WSL
+    /// distribution has; macOS's BSD tools take other options, so a Mac can't
+    /// stand in.
+    #[cfg(target_os = "linux")]
     #[test]
     fn keeps_bytes_modes_and_links_of_files_in_wsl() {
         let sandbox = Fixture::new();
