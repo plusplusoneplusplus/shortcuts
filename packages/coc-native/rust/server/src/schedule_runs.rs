@@ -74,7 +74,7 @@ use crate::rpc::{self, Upstream};
 use crate::schedule_folders::ScheduleFolders;
 use crate::services::project_service::registered_repos;
 use crate::services::pull_request_cache::now_ms;
-use crate::services::schedule_fires::answer as answer_fire;
+use crate::services::schedule_fires::{answer as answer_fire, named};
 use crate::services::Answer;
 use crate::task_queues::{Ended, TaskQueues};
 
@@ -312,8 +312,14 @@ impl ScheduleRuns {
             let runs = runs.clone();
             async move {
                 let Fired { path, authorization, body } = argument(body)?;
-                let (status, body) =
-                    answer_fire(&runs, &runs.0.chats, &path, authorization.as_deref(), &body).await;
+                let (status, body) = answer_fire(
+                    &runs,
+                    &runs.0.chats,
+                    named(&path),
+                    authorization.as_deref(),
+                    &body,
+                )
+                .await;
                 Ok(json!({ "status": status.as_u16(), "body": body }))
             }
         });
