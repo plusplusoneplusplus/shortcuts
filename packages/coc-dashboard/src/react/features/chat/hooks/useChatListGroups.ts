@@ -457,3 +457,5 @@ export function useChatListGroups({
         chatRangeRows, activityRangeRows, visibleHistorySelectionIds,
     };
 }
+
+export type ChatListGroups = ReturnType<typeof useChatListGroups>;

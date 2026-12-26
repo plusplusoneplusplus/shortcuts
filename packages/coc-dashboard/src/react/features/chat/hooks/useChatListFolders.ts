@@ -289,3 +289,5 @@ export function useChatListFolders({ workspaceId, pinnedChatIds, archivedChatIds
         buildMoveToFolderItems, buildGroupMoveToFolderItems,
     };
 }
+
+export type ChatListFolders = ReturnType<typeof useChatListFolders>;

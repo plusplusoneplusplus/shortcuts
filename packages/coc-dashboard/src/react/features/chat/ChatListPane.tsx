@@ -1,8 +1,7 @@
 /** ChatListPane — shared queue-style left rail for Activity and Queue tabs. */
 
-import React, { useState, useMemo, useCallback, useEffect, useRef, useContext } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Button, cn } from '../../ui';
-import { formatRelativeTime, statusLabel } from '../../utils/format';
 import { ensureQueueProcessId, isQueueProcessId, toQueueProcessId } from '../../utils/queue-process-id';
 import { useQueueDragDrop } from '../../queue/hooks/useQueueDragDrop';
 import { useQueueTouchDragDrop } from '../../queue/hooks/useQueueTouchDragDrop';
@@ -10,66 +9,51 @@ import { ContextMenu, type ContextMenuItem } from '../../tasks/comments/ContextM
 import { RenameDialog } from '../../ui/RenameDialog';
 import { useCocClient } from '../../repos/cloneRouting';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
-import { BotManagementBadge } from './BotManagementBadge';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
 import { useContainerWidth } from './hooks/useContainerWidth';
 import type { BotControlPresentation, QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
 import { ScheduledSlideSchedules } from '../schedules/ScheduledSlideSchedules';
-import { getDraft } from './hooks/useDraftStore';
-import { useLongPress } from '../../hooks/ui/useLongPress';
 import { useChatPrefs } from '../../contexts/ChatPreferencesContext';
-import { usePopOut } from '../../contexts/PopOutContext';
-import { ToastContext } from '../../contexts/ToastContext';
-import { isDesktopShell } from '../../hooks/ui/useDesktopShell';
-import { openChatPopOut } from './hooks/useChatWindowActions';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
 import { useScopedFindShortcut, isWithinDetailPane } from '../../hooks/useScopedFindShortcut';
-import { SwipeableHistoryItem } from './SwipeableHistoryItem';
 import { SummarizeChatDialog } from './SummarizeChatDialog';
 import { CopilotCliSessionsSection } from './CopilotCliSessionsSection';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { HistoryGroupHeader, computeAggregateMode } from '../git/commits/HistoryGroupHeader';
 import { type RalphHistoryEntry, type RalphSession } from './ralph-session-grouping';
-import { RalphSessionRow } from './RalphSessionRow';
 import { isSpawnedTreeEntry, type SpawnedTreeEntry } from './spawned-tree-grouping';
-import { SpawnedTreeRow } from './SpawnedTreeRow';
-import { getGroupPinKey, isPinnedGroupEntry, type PinnedListEntry } from './group-pinning';
+import { getGroupPinKey, type PinnedListEntry } from './group-pinning';
 import { isCronEnabled } from '../../utils/config';
 import { SchedulerDelayHint, schedulerDelayLabel } from './SchedulerDelayHint';
-import { ChatFolderSection, ChatFolderChip } from './ChatFolderSection';
 import { ChatFolderArchiveDialog } from './ChatFolderArchiveDialog';
 import { ChatFolderDeleteDialog } from './ChatFolderDeleteDialog';
 import { ChatFolderUndoToast } from './ChatFolderUndoToast';
 import { useChatFolderDragDrop } from './hooks/useChatFolderDragDrop';
 import { usePinnedReorderDragDrop } from './hooks/usePinnedReorderDragDrop';
-import { buildPinnedFullOrder, pinnedEntryKey } from './pinned-reorder-drag';
+import { buildPinnedFullOrder } from './pinned-reorder-drag';
 import { useChatListDragAutoScroll } from './hooks/useChatListDragAutoScroll';
 import { buildArchiveUndoMessage } from './chat-folder-archive';
-import { resolveEntryFolderId, type ChatFolderRow } from './chat-folder-tree';
-import { type GroupFolderTarget } from './group-folder-key';
 import { useAllCrons } from './hooks/useAllCrons';
-import { CronIcon } from './icons/CronIcon';
-import { getTaskChatProvider } from './ProviderBadge';
-import { CHAT_ROW_LAYOUT_CLASSES, CHAT_ROW_SELECTED_CLASSES, getChatRowDotClasses, getChatRowModeBadgeClasses } from './chat-row-style';
-import { normalizeChatMode } from '../../repos/modeConfig';
 import { getSessionCategory, isChatTask, taskMatchesFilter } from './task-type-filter';
-import { getChatRowTitle } from './chatRowHelpers';
-import { createRalphSessionContextDragPayload, createSessionContextDragPayload, writeSessionContextDragBundle, writeSessionContextDragData, type SessionContextDragPayload } from './sessionContextDrag';
 import type { PinOrderEntry, ProcessGroupFolderType, ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { getMostConstrainedProviderQuota, getQuotaRiskClass } from '../../shared/quotaUtils';
 import { PauseDurationMenu, PauseInsertZone, PauseMarkerRow, type PauseMenuScope, type QueuePauseOptions } from './ChatListPauseMenus';
-import { type ActivityScope, CHAT_MODE_LABELS, SESSION_CATEGORY_LABELS, formatFrozenRemaining, getChatTitle, getTaskModeKey, getTaskModeLabel, isRalphTask } from './chat-list-task-utils';
-import { type HistoryRangeInput, entryHasUnseen, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, resolveHistoryRangeSelection } from './chat-list-history-range';
+import { type ActivityScope } from './chat-list-task-utils';
+import { entryHasUnseen } from './chat-list-history-range';
 import { RepoGateBanner } from './RepoGateBanner';
 import { useNewChatSessionDrop } from './hooks/useNewChatSessionDrop';
 import { useActivityScope } from './hooks/useActivityScope';
 import { useChatListFolders } from './hooks/useChatListFolders';
 import { useChatListGroups } from './hooks/useChatListGroups';
 import { useChatListQueueControls } from './hooks/useChatListQueueControls';
+import { useChatListRow } from './hooks/useChatListRow';
+import { useChatListRowDrag } from './hooks/useChatListRowDrag';
+import { useChatListRowGroups } from './hooks/useChatListRowGroups';
+import { useChatListSelection } from './hooks/useChatListSelection';
 import { useChatListTasks } from './hooks/useChatListTasks';
-import { buildChatListContextMenuItems, type ChatListContextMenuState, type GroupPinMenuTarget } from './chat-list-context-menu';
+import { buildChatListContextMenuItems, type ChatListContextMenuState } from './chat-list-context-menu';
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
 import { SnippetText } from '../../layout/quick-switcher/SnippetText';
 import { summarizeChats } from '../../queue/queueRpc';
@@ -88,37 +72,6 @@ const EMPTY_GROUP_PINS: ProcessGroupPin[] = [];
 export { FROZEN_SECTION_EXPANDED_KEY } from './hooks/useChatListSectionVisibility';
 
 export { getSessionCategory, isChatTask, taskMatchesFilter };
-
-/** Get a display title for a chat task, falling back to a truncated prompt preview. */
-/**
- * The drag image for a multi-selection drag: the primary row's title plus a count chip. The node must be in the
- * document when `setDragImage` snapshots it, so it is parked off-screen and the caller removes it on `dragend` — no
- * timer is involved, because a timer outliving component teardown is exactly the failure shape this feature has to
- * avoid.
- */
-function createMultiSelectDragImage(
-    dataTransfer: DataTransfer,
-    label: string,
-    count: number,
-): HTMLElement | null {
-    if (typeof document === 'undefined' || typeof (dataTransfer as any)?.setDragImage !== 'function') {return null;}
-    const node = document.createElement('div');
-    node.setAttribute('data-testid', 'chat-folder-drag-image');
-    node.style.cssText = [
-        'position:fixed', 'top:-1000px', 'left:-1000px', 'pointer-events:none',
-        'padding:4px 8px', 'border-radius:4px', 'font:12px/1 sans-serif',
-        'background:#1e1e1e', 'color:#cccccc', 'white-space:nowrap',
-    ].join(';');
-    node.textContent = count > 1 ? `${label}  (${count})` : label;
-    document.body.appendChild(node);
-    try {
-        (dataTransfer as any).setDragImage(node, 12, 12);
-    } catch {
-        node.remove();
-        return null;
-    }
-    return node;
-}
 
 /**
  * Whether an event target sits inside the right conversation panel — the detail pane, marked with
@@ -305,12 +258,6 @@ export function ChatListPane({
     const pillRemainingPercent = pillMostConstrained?.remainingPercent ?? 100;
     const pillRiskClass = getQuotaRiskClass(pillRemainingPercent);
 
-    // Desktop-only left-panel double-click → pop-out (see onDoubleClick below). The per-row useChatWindowActions hook
-    // can't be called inside the render loop, so grab markPoppedOut + addToast once here and call the shared
-    // openChatPopOut helper directly.
-    const { markPoppedOut } = usePopOut();
-    const toastCtx = useContext(ToastContext);
-
     // Per-clone client: list-row queue/history/summarize/rename actions target this clone's server. workspaceId may
     // be undefined (e.g. floating panes) → default origin client, unchanged.
     const cloneClient = useCocClient(workspaceId);
@@ -367,17 +314,16 @@ export function ChatListPane({
 
     // Pin / archive state. Read before the folder block below, which needs the archived set to keep an all-archived
     // folder on screen at count 0.
-    const { pinnedChatIds, archivedChatIds, pinChat: onPinChat, unpinChat: onUnpinChat, archiveChat: onArchiveChat, unarchiveChat: onUnarchiveChat, archiveChats: onArchiveChats, unarchiveChats: onUnarchiveChats } = useChatPrefs();
+    const prefs = useChatPrefs();
+    const { pinnedChatIds, archivedChatIds, pinChat: onPinChat, unpinChat: onUnpinChat, archiveChat: onArchiveChat, unarchiveChat: onUnarchiveChat, archiveChats: onArchiveChats, unarchiveChats: onUnarchiveChats } = prefs;
 
     // ── Chat folders (AC-04) ───────────────────────────────────────────────
+    const folders = useChatListFolders({ workspaceId, pinnedChatIds, archivedChatIds, onArchiveChats, onUnarchiveChats });
     const {
-        chatFolders, foldersById, folderIdByProcess, groupFolderMap,
-        collapsedFolderIds, toggleFolderCollapsed, collapseAllFolders, showFolders, setShowFolders,
+        chatFolders, foldersById, folderIdByProcess, groupFolderMap, collapsedFolderIds,
         chatFolderMutations, chatFolderArchive, moveToFolder, moveGroupToFolder,
-        handleCommitFolderCreate, handleCancelFolderCreate, isDuplicateFolderName,
-        folderMenu, openFolderMenu, closeFolderMenu, folderMenuItems,
-        buildMoveToFolderItems, buildGroupMoveToFolderItems,
-    } = useChatListFolders({ workspaceId, pinnedChatIds, archivedChatIds, onArchiveChats, onUnarchiveChats });
+        folderMenu, closeFolderMenu, folderMenuItems, buildMoveToFolderItems, buildGroupMoveToFolderItems,
+    } = folders;
 
     // The desktop "+ New chat" button is a drop target for session-context drags.
     const {
@@ -558,122 +504,7 @@ export function ChatListPane({
         return () => document.removeEventListener('keydown', handler);
     }, [searchVisible, onNewChat, onOpenDialog, selectedHistoryIds.size, selectedTaskId]);
 
-    const allTasks = useMemo(
-        () => [...running, ...queued.filter((t: any) => t.kind !== 'pause-marker'), ...history],
-        [running, queued, history],
-    );
-
-    /** The off-screen node handed to `setDragImage`, removed on `dragend`. */
-    const chatDragImageRef = useRef<HTMLElement | null>(null);
-
-    // Lookups used to bundle a multi-selection into a single drag payload.
-    const taskById = useMemo(() => {
-        const map = new Map<string, any>();
-        for (const t of allTasks) {
-            if (t && typeof t.id === 'string') map.set(t.id, t);
-        }
-        return map;
-    }, [allTasks]);
-    const runningIdSet = useMemo(() => new Set<string>(running.map((t: any) => t.id)), [running]);
-    const queuedIdSet = useMemo(() => new Set<string>(queued.map((t: any) => t.id)), [queued]);
-
-    // Build a chat drag payload for an arbitrary selected task, mirroring the per-row idSource logic (a
-    // queued/running row without a processId resolves its queue-task id; everything else uses its process id).
-    const buildChatSessionContextPayload = useCallback((task: any): SessionContextDragPayload | null => {
-        const isRunningTask = runningIdSet.has(task.id);
-        const isQueuedTask = queuedIdSet.has(task.id);
-        return createSessionContextDragPayload(task, {
-            activeWorkspaceId: workspaceId,
-            idSource: task.processId || (!isRunningTask && !isQueuedTask) ? 'process' : 'queue-task',
-        });
-    }, [runningIdSet, queuedIdSet, workspaceId]);
-
-    // Bundle every selected chat when a drag starts inside an active multi-selection; an unselected row carries just
-    // itself. The dragged item stays first so singular readers see it as the primary.
-    const handleChatRowDragStart = useCallback((
-        e: React.DragEvent,
-        task: any,
-        primaryPayload: SessionContextDragPayload | null,
-        folderFilable: boolean,
-        groupFolder?: GroupFolderTarget,
-    ) => {
-        const draggedId = task.id as string;
-        const inSelection = selectedHistoryIds.size > 1 && selectedHistoryIds.has(draggedId);
-        // The dragged row stays first so singular readers see it as the primary.
-        const selectionIds = inSelection
-            ? [draggedId, ...[...selectedHistoryIds].filter(id => id !== draggedId)]
-            : [draggedId];
-
-        if (primaryPayload) {
-            if (inSelection) {
-                const selectedPayloads: SessionContextDragPayload[] = [];
-                for (const id of selectionIds) {
-                    if (id === draggedId) continue;
-                    const selectedTask = taskById.get(id);
-                    if (!selectedTask) continue;
-                    const payload = buildChatSessionContextPayload(selectedTask);
-                    if (payload) selectedPayloads.push(payload);
-                }
-                writeSessionContextDragBundle(e.dataTransfer, [primaryPayload, ...selectedPayloads]);
-            } else {
-                writeSessionContextDragData(e.dataTransfer, primaryPayload);
-            }
-        }
-
-        // The folder-move flavour rides the SAME gesture, written last so its `effectAllowed = 'copyMove'` supersedes
-        // the session-context writer's `'copy'`. A folder target then answers 'move' and a composer still answers
-        // 'copy', so the cursor tells the truth either way. A row that ROOTS a filable group (today: a spawned tree's
-        // root chat) writes the group flavour instead of its own id, so the drop files the whole tree — matching what
-        // its context menu already does.
-        const wroteMove = folderFilable && (groupFolder
-            ? folderDnd.writeGroupRowMoveData(e.dataTransfer, groupFolder, selectionIds)
-            : folderDnd.writeChatRowMoveData(e.dataTransfer, selectionIds));
-        if (wroteMove) {
-            if (selectionIds.length > 1) {
-                chatDragImageRef.current = createMultiSelectDragImage(
-                    e.dataTransfer,
-                    getChatTitle(task),
-                    selectionIds.length,
-                );
-            }
-        }
-        // `writeChatRowMoveData` is a stable callback, so this handler's identity tracks the selection only — a
-        // folder highlight changing mid-drag must not re-create the row renderer that depends on it.
-    }, [selectedHistoryIds, taskById, buildChatSessionContextPayload, folderDnd.writeChatRowMoveData, folderDnd.writeGroupRowMoveData]);
-
-    /**
-     * One end for every drag this list starts: drops the off-screen drag image, clears folder highlights, and stops
-     * the edge auto-scroll — including a drag cancelled with Esc or released outside the window, both of which still
-     * fire `dragend` on the source row.
-     */
-    const handleChatRowDragEnd = useCallback(() => {
-        chatDragImageRef.current?.remove();
-        chatDragImageRef.current = null;
-        folderDnd.handleDragEnd();
-    }, [folderDnd.handleDragEnd]);
-
-    /**
-     * Drag props for a whole-group row (a ralph session) so it can be dropped on a folder. The payload is tagged with
-     * the group, so the drop issues one write against the group key rather than a batch over `memberIds` — the ids
-     * ride along only so the "already in this folder" check has something to look at.
-     *
-     * Empty when folders are off or there is no workspace to file into, which leaves the row exactly as draggable as
-     * it was before (Ralph rows still carry their session-context drag; the run rows stay undraggable).
-     */
-    const buildGroupRowDragProps = useCallback((target: GroupFolderTarget, memberIds: readonly string[]): {
-        draggable?: boolean;
-        onDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
-        onDragEnd?: () => void;
-    } => {
-        if (!workspaceId) {return {};}
-        return {
-            draggable: true,
-            onDragStart: (e: React.DragEvent<HTMLDivElement>) => {
-                folderDnd.writeGroupRowMoveData(e.dataTransfer, target, memberIds);
-            },
-            onDragEnd: handleChatRowDragEnd,
-        };
-    }, [workspaceId, folderDnd.writeGroupRowMoveData, handleChatRowDragEnd]);
+    const rowDrag = useChatListRowDrag({ running, queued, history, workspaceId, selectedHistoryIds, folderDnd });
     const tasks = useChatListTasks({
         running, queued, history, activeTab, unseenProcessIds,
         excludedTypes, searchQuery, activeScope, processIdsWithCrons, pinnedChatIds, archivedChatIds,
@@ -726,18 +557,18 @@ export function ChatListPane({
     const kbdLabel = useMemo(() => platformShortcutLabel('F'), []);
     const newChatKbdLabel = useMemo(() => platformShortcutLabel('N'), []);
 
+    const groups = useChatListGroups({
+        running, history, activeTab, workspaceId, unseenProcessIds,
+        tasks, groupPins, excludedTypes, searchQuery, chatFilter, pinnedChatIds, archivedChatIds,
+        chatFolders, folderIdByProcess, groupFolderMap, collapsedFolderIds,
+    });
     const {
         folderSearchQuery, groupFolderIndex, activityFolderRows, chatFolderRows,
         activityRunningEntries, pinnedActivityEntries, pinnedActivityMarkReadTasks,
         dateBucketedHistory, activityCompletedEntries, activityCompletedMarkReadTasks,
         chatGroups, todayGrouped, weekGrouped, olderGrouped,
-        expandedRalphSessionIds, toggleRalphSession, collapsedSpawnedIds, toggleSpawnedCollapsed,
         chatRangeRows, activityRangeRows, visibleHistorySelectionIds,
-    } = useChatListGroups({
-        running, history, activeTab, workspaceId, unseenProcessIds,
-        tasks, groupPins, excludedTypes, searchQuery, chatFilter, pinnedChatIds, archivedChatIds,
-        chatFolders, folderIdByProcess, groupFolderMap, collapsedFolderIds,
-    });
+    } = groups;
 
     const {
         draggedTaskId,
@@ -758,124 +589,10 @@ export function ChatListPane({
     const activeDropTargetIndex = dropTargetIndex ?? touchDrag.dropTargetIndex;
     const activeDropPosition = dropPosition || touchDrag.dropPosition;
 
-    // ── History/archived long-press via shared useLongPress hook ──
-    const historyLongPressTaskRef = useRef<string>('');
-
-    const historyLongPress = useLongPress(
-        (x: number, y: number) => {
-            const taskId = historyLongPressTaskRef.current;
-            const bulkIds =
-                selectedHistoryIds.size >= 2 && selectedHistoryIds.has(taskId)
-                    ? Array.from(selectedHistoryIds)
-                    : undefined;
-            setContextMenu({ x, y, taskId, taskStatus: 'completed', bulkIds });
-        },
-    );
-    const groupLongPressTargetRef = useRef<{
-        taskId: string;
-        bulkIds?: string[];
-        ralphSession?: RalphSession;
-        groupPin: GroupPinMenuTarget;
-        groupFolder?: GroupFolderTarget;
-    } | null>(null);
-    const groupLongPress = useLongPress(
-        (x: number, y: number) => {
-            const target = groupLongPressTargetRef.current;
-            if (!target) return;
-            if (target.bulkIds) setSelectedHistoryIds(new Set(target.bulkIds));
-            else setSelectedHistoryIds(new Set());
-            setContextMenu({
-                x,
-                y,
-                taskId: target.taskId,
-                taskStatus: 'completed',
-                bulkIds: target.bulkIds,
-                ralphSession: target.ralphSession,
-                groupPin: target.groupPin,
-                groupFolder: target.groupFolder,
-            });
-        },
-    );
-
-    // Clean up stale selection when the filtered list changes
-    useEffect(() => {
-        if (selectedHistoryIds.size === 0) return;
-        const cleaned = new Set([...selectedHistoryIds].filter(id => visibleHistorySelectionIds.has(id)));
-        if (cleaned.size !== selectedHistoryIds.size) {
-            setSelectedHistoryIds(cleaned);
-        }
-    }, [visibleHistorySelectionIds, selectedHistoryIds]);
-
-    const handleHistoryItemClick = useCallback(
-        (e: React.MouseEvent, task: any, listForRange: HistoryRangeInput[]) => {
-            const id = task.id as string;
-
-            if (e.shiftKey && anchorHistoryId) {
-                const selection = resolveHistoryRangeSelection(listForRange, anchorHistoryId, id);
-                if (selection) {
-                    setSelectedHistoryIds(selection);
-                    return;
-                }
-            }
-
-            if (e.ctrlKey || e.metaKey) {
-                setSelectedHistoryIds(prev => {
-                    const next = new Set(prev);
-                    next.has(id) ? next.delete(id) : next.add(id);
-                    return next;
-                });
-                setAnchorHistoryId(id);
-                return;
-            }
-
-            // Plain click: clear multi-selection, open detail
-            setSelectedHistoryIds(new Set());
-            setAnchorHistoryId(id);
-            onSelectTask(id, task);
-        },
-        [anchorHistoryId, onSelectTask],
-    );
-
-    const handleHistoryGroupClick = useCallback((
-        e: React.MouseEvent,
-        groupRangeId: string,
-        listForRange: HistoryRangeInput[],
-        onPlainClick: () => void,
-    ) => {
-        if (!isMobile && e.shiftKey && anchorHistoryId) {
-            const selection = resolveHistoryRangeSelection(listForRange, anchorHistoryId, groupRangeId);
-            if (selection) {
-                setSelectedHistoryIds(selection);
-                return;
-            }
-        }
-
-        setSelectedHistoryIds(new Set());
-        setAnchorHistoryId(groupRangeId);
-        onPlainClick();
-    }, [anchorHistoryId, isMobile]);
-
-    const handleTaskContextMenu= useCallback((e: React.MouseEvent, taskId: string, taskStatus: 'running' | 'queued' | 'completed', groupFolder?: GroupFolderTarget) => {
-        if (e.shiftKey) return; // Allow native browser context menu on shift+right-click
-        e.preventDefault();
-        e.stopPropagation();
-
-        const bulkIds =
-            taskStatus === 'completed' &&
-            selectedHistoryIds.size >= 1 &&
-            selectedHistoryIds.has(taskId)
-                ? Array.from(selectedHistoryIds)
-                : taskStatus === 'completed'
-                    ? [taskId]
-                    : undefined;
-
-        // A multi-row selection is about those rows, not about the group the
-        // right-clicked row happens to root, so the group affordance drops out.
-        const groupTarget = bulkIds && bulkIds.length > 1 ? undefined : groupFolder;
-        setContextMenu({ x: e.clientX, y: e.clientY, taskId, taskStatus, bulkIds, groupFolder: groupTarget });
-    }, [selectedHistoryIds]);
-
-    const closeContextMenu = useCallback(() => setContextMenu(null), []);
+    const selection = useChatListSelection({
+        onSelectTask, isMobile, selectedHistoryIds, setSelectedHistoryIds, anchorHistoryId, setAnchorHistoryId, setContextMenu, visibleHistorySelectionIds,
+    });
+    const { closeContextMenu } = selection;
 
     const handleRenameConfirm = useCallback(async (newTitle: string) => {
         if (!renameTarget) return;
@@ -924,575 +641,17 @@ export function ChatListPane({
         setSummarizeDialogOpen,
     }), [contextMenu, queued, running, history, unseenProcessIds, pinnedChatIds, archivedChatIds, onMarkRead, onMarkUnread, onPinChat, onUnpinChat, onArchiveChat, onUnarchiveChat, onArchiveChats, onUnarchiveChats, onSetGroupPin, setGroupPinned, closeContextMenu, deleteChatDirect, workspaceId, onSelectTask, fetchQueue, isAutopilotPaused, buildMoveToFolderItems, buildGroupMoveToFolderItems]);
 
-    /** Render a single history card (shared between flat and grouped layouts). */
-    /**
-     * Render a single compact row, used for ALL task types (chat, workflow, script)
-     * across both the chats and activity branches.
-     *
-     * Layout (CSS grid): [status-dot 10px] [MODE pill 20px] [title 1fr] [right auto]
-     * - The right column holds the optional folder chip *and* the timestamp in a
-     *   single child, so the four-column template is never overflowed.
-     * - Mode pill: ASK / AUTO (chat) or AUTO / SCRP (non-chat).
-     * - Status dot encodes runtime state independently of the mode pill.
-     * - On hover the timestamp swaps to inline pin/archive/more buttons.
-     * - Queue states (held / scheduled / frozen) are surfaced via inline indicator badges.
-     */
-    const renderChatListRow = useCallback((task: any, listForRange: HistoryRangeInput[], options?: {
-        dataTestid?: string;
-        /** Override status derivation when caller knows the section the row is rendered in. */
-        taskStatus?: 'running' | 'queued' | 'completed';
-        /** True when the row is rendered as a child under an expanded HistoryGroupHeader.
-         *  Enables muted mode-pill variant + a `data-group-child` marker so the row
-         *  reads as nested rather than a sibling top-level chat. */
-        isGroupChild?: boolean;
-        /** Replaces the status dot in the first grid column when provided (e.g. a
-         *  spawned-tree expand/collapse chevron) so the mode pill/avatar stays aligned. */
-        leadingElement?: React.ReactNode;
-        /** Files a whole group instead of this one chat when the row roots a
-         *  filable group — today the root of a spawned tree (AC-03). */
-        groupFolder?: GroupFolderTarget;
-        /** True when the row is rendered underneath its own folder in the Folders
-         *  section. Suppresses the folder-name chip, which would only repeat the
-         *  name of the folder the row already sits in. `isGroupChild` is not a
-         *  substitute: a spawned-tree root renders at depth 0 inside a folder and
-         *  is therefore not a group child. */
-        insideFolder?: boolean;
-    }) => {
-        const isUnseen = unseenProcessIds?.has(task.id) ?? false;
-        const hasDraft = !!getDraft(task.id);
-        const isInRunning = running.some((r: any) => r.id === task.id);
-        const taskStatus: 'running' | 'queued' | 'completed' = options?.taskStatus
-            ?? (isInRunning ? 'running' : 'completed');
-        const isRunning = taskStatus === 'running';
-        const isQueued = taskStatus === 'queued';
-        const isFailed = !isRunning && task.status === 'failed';
-        const isPinned = pinnedChatIds?.has(task.id) ?? false;
-        const isArchived = archivedChatIds?.has(task.id) ?? false;
-        const isHistorySelected = selectedHistoryIds.has(task.id);
-        const isRowSelected = isSelected(task.id);
-        const isFrozen = !!task.frozen;
-        const frozenRemaining = isFrozen ? formatFrozenRemaining(task.frozenUntil) : undefined;
-        const isHeld = isAutopilotPaused === true && isQueued && task.payload?.mode === 'autopilot' && !task.admitted;
-        const isAdmitted = isAutopilotPaused === true && isQueued && task.payload?.mode === 'autopilot' && !!task.admitted;
-        const askUserCountOnTask = typeof task?.pendingAskUserCount === 'number' ? task.pendingAskUserCount : 0;
-        const isAwaitingInput = isRunning && (
-            (!!task.processId && (awaitingInputProcessIds?.has(task.processId) ?? false))
-            || (awaitingInputProcessIds?.has(task.id) ?? false)
-            || askUserCountOnTask > 0
-        );
-        const taskProvider = getTaskChatProvider(task);
-        // A filed row still appears in Running / Queued when it is active — it is never hidden from those sections —
-        // so it carries a folder-name chip to say where it lives. Search results carry one for the same reason: the
-        // tree flattens while a query is active, so the chip is the only thing left saying where a result lives. Rows
-        // rendered *inside* a folder need no chip, and an unfiled row gets none rather than one reading "Unfiled".
-        const rowFolder = !options?.isGroupChild && !options?.insideFolder && (isRunning || isQueued || !!folderSearchQuery)
-            ? foldersById.get(resolveEntryFolderId(task, folderIdByProcess, groupFolderIndex) ?? '')
-            : undefined;
-        const controlSnapshot = botControlSnapshots.scope === botControlScope
-            ? botControlSnapshots.controls.get(task.id)
-            : undefined;
-        const botControl = controlSnapshot && controlSnapshot.original === task.botControl
-            ? controlSnapshot.current
-            : task.botControl;
+    const renderChatListRow = useChatListRow({
+        running, unseenProcessIds, awaitingInputProcessIds, isAutopilotPaused, workspaceId, quotaRoutingTarget, isMobile, onSelectTask,
+        drag: rowDrag, selection, prefs, selectedHistoryIds, isSelected, folderSearchQuery, foldersById, folderIdByProcess, groupFolderIndex,
+        botControlSnapshots, botControlScope, showFullBotBadge, cronEnabled, cronStateByProcess, setRenameTarget,
+    });
 
-        const modeKey = getTaskModeKey(task);
-        const modeLabel = getTaskModeLabel(task);
-        const taskModeLabel = task.type === 'chat'
-            ? CHAT_MODE_LABELS[normalizeChatMode(task.payload?.mode ?? task.mode) ?? 'autopilot']
-            : undefined;
-        const modeTitle = task.type === 'chat'
-            ? (isRalphTask(task)
-                ? 'Ralph'
-                : (taskModeLabel || 'Autopilot'))
-            : task.type === 'run-script' ? tr('chat.script') : tr('chat.workflow');
-
-        // Display title for the sidebar row. Priority (per rename feature):
-        //   1) User-set custom title (rename UI)
-        //   2) Latest message preview (denormalized snapshot of newest turn)
-        //   3) Prompt-based fallback (truncated)
-        //   4) Task type / 'Task'
-        const titleText = getChatRowTitle(task);
-
-        const ts = task.completedAt ?? task.endTime ?? task.startedAt ?? task.startTime ?? task.createdAt;
-        const timeText = isRunning
-            ? statusLabel('running', task.type)
-            : (ts ? formatRelativeTime(new Date(ts).toISOString()) : '');
-
-        const isGroupChild = !!options?.isGroupChild;
-        const modeBadgeClasses = getChatRowModeBadgeClasses(modeKey, isGroupChild);
-        const dotClasses = getChatRowDotClasses({ isRunning, isQueued, isFailed, isAwaitingInput, provider: taskProvider });
-
-        const stopAndCall = (cb: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); cb(); };
-
-        const contextMenuKind: 'running' | 'queued' | 'completed' = taskStatus;
-        const defaultTestid = isRunning ? 'running-task-row' : isQueued ? 'queued-task-row' : 'history-task-row';
-        const rowTitle = isAwaitingInput ? tr('chat.titleTextWaitingForYourInput', { titleText }) : titleText;
-        const sessionContextPayload = createSessionContextDragPayload(task, {
-            activeWorkspaceId: workspaceId,
-            idSource: task.processId || (!isRunning && !isQueued) ? 'process' : 'queue-task',
-        });
-        /** Whether this row may also carry a folder-move payload. */
-        const folderFilable = !isQueued && !!workspaceId;
-        const rowDraggable = !!sessionContextPayload || folderFilable;
-
-        return (
-            <SwipeableHistoryItem
-                key={task.id}
-                isMobile={isMobile}
-                onArchive={() => onArchiveChat(task.id)}
-                onUnarchive={() => onUnarchiveChat(task.id)}
-            >
-                <div
-                    className={cn(
-                        CHAT_ROW_LAYOUT_CLASSES,
-                        isFrozen && 'opacity-70 task-frozen',
-                        isArchived && 'opacity-70',
-                        isAwaitingInput && 'bg-amber-50/70 dark:bg-amber-500/[0.08] border-l-2 border-l-amber-400 dark:border-l-amber-500',
-                        !isAwaitingInput && isPinned && !isQueued && 'border-l-2 border-l-amber-400 dark:border-l-amber-500',
-                        isHistorySelected && 'bg-accent/10 dark:bg-accent-dark/10 outline outline-1 outline-accent/40 dark:outline-accent-dark/40',
-                        !isHistorySelected && isRowSelected && CHAT_ROW_SELECTED_CLASSES,
-                        selectedHistoryIds.size > 0 && 'select-none',
-                    )}
-                    onClick={(e) => {
-                        if (historyLongPress.didLongPress()) return;
-                        if (isQueued || isMobile) {
-                            // Queue rows and mobile taps don't participate in shift-range
-                            // selection — go straight to detail on a single tap.
-                            onSelectTask(task.id, task);
-                            return;
-                        }
-                        handleHistoryItemClick(e, task, listForRange);
-                    }}
-                    onContextMenu={(e) => handleTaskContextMenu(e, task.id, contextMenuKind, options?.groupFolder)}
-                    draggable={rowDraggable}
-                    onDragStart={rowDraggable ? (e) => handleChatRowDragStart(e, task, sessionContextPayload, folderFilable, options?.groupFolder) : undefined}
-                    onDragEnd={rowDraggable ? handleChatRowDragEnd : undefined}
-                    onTouchStart={(e) => {
-                        historyLongPressTaskRef.current = task.id;
-                        historyLongPress.onTouchStart(e);
-                    }}
-                    onTouchEnd={historyLongPress.onTouchEnd}
-                    onTouchMove={historyLongPress.onTouchMove}
-                    data-task-id={task.id}
-                    data-testid={options?.dataTestid ?? defaultTestid}
-                    data-unseen={isUnseen || undefined}
-                    data-selected={isHistorySelected || undefined}
-                    data-pinned={isPinned ? 'true' : undefined}
-                    data-archived={isArchived ? 'true' : undefined}
-                    data-group-child={isGroupChild ? 'true' : undefined}
-                    data-awaiting-input={isAwaitingInput ? 'true' : undefined}
-                    data-session-context-source={sessionContextPayload ? 'true' : undefined}
-                    data-session-context-status={sessionContextPayload?.status}
-                    title={sessionContextPayload ? tr('chat.rowTitleDragToAttachAsSession', { rowTitle }) : rowTitle}
-                >
-                    {options?.leadingElement ?? (
-                        <span className={dotClasses} aria-label={tr('chat.statusValue', { value: isAwaitingInput ? tr('chat.awaitingInput') : isRunning ? tr('chat.running') : isFailed ? tr('chat.failed') : isQueued ? tr('chat.queued') : tr('chat.done') })} />
-                    )}
-                    <span className={modeBadgeClasses} title={modeTitle}>{modeLabel}</span>
-                    <span className="min-w-0 flex items-center gap-1 overflow-hidden">
-                        {isHistorySelected && (
-                            <span className="shrink-0 text-accent dark:text-accent-dark text-[10px]" data-testid="selection-checkbox">☑</span>
-                        )}
-                        {isUnseen && (
-                            <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark" data-testid="unseen-dot" />
-                        )}
-                        {isPinned && !isQueued && (
-                            <span className="shrink-0 text-[10px] text-amber-500 dark:text-amber-400" title={tr('chat.pinned')} aria-hidden="true">📌</span>
-                        )}
-                        {isFrozen && (
-                            frozenRemaining
-                                ? <span className="shrink-0 text-[10px] text-ink-faint" title={tr('chat.frozenFrozenRemaining', { frozenRemaining })}>❄️ {frozenRemaining}</span>
-                                : <span className="shrink-0 text-[10px] text-ink-faint" title={tr('chat.frozen')} aria-hidden="true">❄️</span>
-                        )}
-                        <span
-                            className={cn('chat-title truncate text-ink dark:text-ink-dark cursor-text select-none', isUnseen && 'font-semibold', isFailed && 'text-red-700 dark:text-red-400', isFrozen && 'text-ink-faint')}
-                            title={isDesktopShell() ? tr('chat.doubleClickToOpenInA') : tr('chat.doubleClickToRename')}
-                            onDoubleClick={(e) => {
-                                e.stopPropagation();
-                                if (isDesktopShell()) {
-                                    openChatPopOut({ taskId: task.id, workspaceId, sourceSelectionId: quotaRoutingTarget, markPoppedOut, addToast: toastCtx?.addToast });
-                                    return;
-                                }
-                                setRenameTarget({ taskId: task.id, title: (task as any).customTitle || '' });
-                            }}
-                        >
-                            {titleText}
-                        </span>
-                        <BotManagementBadge control={botControl} compact={isMobile || !showFullBotBadge} />
-                        {isHeld && (
-                            <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400 font-medium" data-testid="held-badge">{tr('chat.held')}</span>
-                        )}
-                        {isAdmitted && (
-                            <span className="shrink-0 text-[10px] text-green-600 dark:text-green-400 font-medium" data-testid="admitted-badge">{tr('chat.scheduled')}</span>
-                        )}
-                        {hasDraft && (
-                            <span className="shrink-0 text-[10px] text-ink-faint" title={tr('chat.unsentDraft')} data-testid="draft-badge">✏️</span>
-                        )}
-                        {(() => {
-                            const cat = getSessionCategory(task);
-                            const m = cat ? SESSION_CATEGORY_LABELS[cat] : undefined;
-                            return m ? (
-                                <span className={cn('shrink-0 text-[10px] font-medium', m.color)} data-testid="session-category-badge">{m.icon}</span>
-                            ) : null;
-                        })()}
-                        {(() => {
-                            if (!cronEnabled) return null;
-                            const taskProcessId = task.processId || task.id;
-                            const state = cronStateByProcess.get(task.id) ?? cronStateByProcess.get(taskProcessId);
-                            if (!state) return null;
-                            return (
-                                <span
-                                    className={cn(
-                                        'shrink-0 text-[10px]',
-                                        state === 'active'
-                                            ? 'text-[#15703a] dark:text-[#4ade80]'
-                                            : 'text-[#8a5a00] dark:text-[#fbbf24]',
-                                    )}
-                                    title={state === 'active' ? tr('chat.hasActiveCrons') : tr('chat.hasPausedCrons')}
-                                    data-testid="cron-indicator"
-                                >
-                                    <CronIcon className="w-3.5 h-3.5" />
-                                </span>
-                            );
-                        })()}
-                    </span>
-                    {/* The folder chip and the time/hover-actions share ONE grid child: the row template has exactly
-                        four columns, so rendering the chip as a fifth direct child would auto-place the time span onto
-                        an implicit second grid row at column 1 — outside the fixed-height row box. */}
-                    <span className="flex items-center gap-2">
-                        {rowFolder && <ChatFolderChip name={rowFolder.name} color={rowFolder.color} />}
-                        <span className={cn('flex items-center gap-1', isAwaitingInput ? 'text-amber-700 dark:text-amber-300 font-medium' : 'text-ink-faint dark:text-ink-dark-faint')}>
-                            <span className="chat-row-when text-[10.5px] font-mono tabular-nums whitespace-nowrap group-hover:hidden">
-                                {isRunning ? (
-                                    isAwaitingInput ? (
-                                        <span className="inline-flex items-center gap-1" data-testid="awaiting-input-indicator">
-                                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
-                                            {tr('chat.needsInput')}
-                                        </span>
-                                    ) : (
-                                        <span className="inline-flex items-center gap-1" data-testid="thinking-indicator">
-                                            <span className="inline-block w-1.5 h-1.5 rounded-full bg-accent dark:bg-accent-dark animate-pulse" />
-                                            {statusLabel('running', task.type)}
-                                        </span>
-                                    )
-                                ) : timeText}
-                            </span>
-                            <span className="chat-row-actions hidden group-hover:flex items-center gap-0">
-                                {!isQueued && (
-                                    <button
-                                        type="button"
-                                        className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                        title={isPinned ? tr('chat.unpin') : tr('chat.pin')}
-                                        aria-label={isPinned ? tr('chat.unpinChat') : tr('chat.pinChat')}
-                                        data-testid="chat-row-pin"
-                                        onClick={stopAndCall(() => (isPinned ? onUnpinChat?.(task.id) : onPinChat?.(task.id)))}
-                                    >
-                                        <svg width="12" height="12" viewBox="0 0 14 14" fill={isPinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
-                                            <path d="M9 1.5l3.5 3.5-2 1-1.5 4-2-2-3 3-.5-.5 3-3-2-2 4-1.5 1-1z"/>
-                                        </svg>
-                                    </button>
-                                )}
-                                {!isRunning && !isQueued && (
-                                    <button
-                                        type="button"
-                                        className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                        title={isArchived ? tr('chat.unarchive') : tr('common.archive')}
-                                        aria-label={isArchived ? tr('chat.unarchiveChat') : tr('chat.archiveChat')}
-                                        data-testid="chat-row-archive"
-                                        onClick={stopAndCall(() => (isArchived ? onUnarchiveChat?.(task.id) : onArchiveChat?.(task.id)))}
-                                    >
-                                        <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-                                            <rect x="2" y="2.5" width="10" height="2.5" rx=".5"/>
-                                            <path d="M3 5v6.5h8V5M5.5 7.5h3"/>
-                                        </svg>
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    className="h-5 w-5 grid place-items-center rounded text-ink-faint hover:text-ink dark:hover:text-ink-dark hover:bg-[#ececec] dark:hover:bg-[#2f2f30]"
-                                    title={tr('common.more')}
-                                    aria-label={tr('chat.moreActions')}
-                                    data-testid="chat-row-more"
-                                    onClick={(e) => { e.stopPropagation(); handleTaskContextMenu(e, task.id, contextMenuKind); }}
-                                >
-                                    <svg width="12" height="12" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-                                        <circle cx="3.5" cy="7" r="1"/>
-                                        <circle cx="7" cy="7" r="1"/>
-                                        <circle cx="10.5" cy="7" r="1"/>
-                                    </svg>
-                                </button>
-                            </span>
-                        </span>
-                    </span>
-                </div>
-            </SwipeableHistoryItem>
-        );
-    }, [
-        unseenProcessIds,
-        awaitingInputProcessIds,
-        running,
-        folderSearchQuery,
-        foldersById,
-        folderIdByProcess,
-        pinnedChatIds,
-        archivedChatIds,
-        selectedHistoryIds,
-        isAutopilotPaused,
-        isMobile,
-        isSelected,
-        handleHistoryItemClick,
-        handleTaskContextMenu,
-        onArchiveChat,
-        onUnarchiveChat,
-        onPinChat,
-        onUnpinChat,
-        cronStateByProcess,
-        cronEnabled,
-        handleChatRowDragStart,
-        handleChatRowDragEnd,
-        onSelectTask,
-        historyLongPress,
-        workspaceId,
-        botControlSnapshots,
-        botControlScope,
-        showFullBotBadge,
-    ]);
-
-    const getGroupedChildTaskStatus = useCallback((task: any): 'running' | 'queued' | 'completed' => {
-        if (tabFilteredRunning.some(candidate => candidate.id === task.id || candidate.processId === task.id || candidate.id === task.processId || candidate.processId === task.processId)) {
-            return 'running';
-        }
-        if (tabFilteredQueued.some((candidate: any) => candidate.id === task.id || candidate.processId === task.id || candidate.id === task.processId || candidate.processId === task.processId)) {
-            return 'queued';
-        }
-        return 'completed';
-    }, [tabFilteredRunning, tabFilteredQueued]);
-
-    const renderRalphSessionGroup = useCallback((session: RalphSession, listForRange: HistoryRangeInput[], insideFolder = false) => {
-        const ralphSubIds = getRalphSessionSubIds(session);
-        const { isFullySelected: isRalphRangeSelected, isPartiallySelected: isRalphPartiallySelected } =
-            resolveGroupSelectionState(ralphSubIds, selectedHistoryIds);
-        const isPinned = isPinnedGroupEntry(session) || isGroupPinned('ralph-session', session.sessionId);
-        const groupPin: GroupPinMenuTarget = {
-            type: 'ralph-session',
-            groupId: session.sessionId,
-            isPinned,
-            label: tr('chat.ralphSession'),
-        };
-        const ralphSessionContextPayload = createRalphSessionContextDragPayload(session, { activeWorkspaceId: workspaceId });
-        // Rides the SAME gesture as the session-context drag, written second so its wider `effectAllowed` wins — a
-        // composer still gets 'copy', a folder row gets 'move'.
-        const ralphDragProps = buildGroupRowDragProps({ type: 'ralph-session', groupId: session.sessionId }, ralphSubIds);
-        const openContextMenu = (x: number, y: number) => {
-            const ids = [session.grillingProcess?.id, ...session.iterations.map((i: any) => i.id)].filter(Boolean) as string[];
-            setSelectedHistoryIds(new Set(ids));
-            setContextMenu({
-                x,
-                y,
-                taskId: ids[0] ?? session.sessionId,
-                taskStatus: 'completed',
-                bulkIds: ids,
-                ralphSession: session,
-                groupPin,
-                groupFolder: { type: 'ralph-session', groupId: session.sessionId },
-            });
-        };
-        return (
-            <RalphSessionRow
-                key={`${workspaceId ?? '__all'}:${session.sessionId}`}
-                session={session}
-                selectedTaskId={selectedTaskId}
-                selectedSessionId={selectedRalphSessionId}
-                isRangeSelected={isRalphRangeSelected}
-                isPartiallySelected={isRalphPartiallySelected}
-                expanded={expandedRalphSessionIds.has(session.sessionId)}
-                onToggleExpanded={() => toggleRalphSession(session.sessionId)}
-                now={now}
-                unseenProcessIds={unseenProcessIds}
-                onSelectTask={onSelectTask}
-                onSelectSession={(_sessionId, e) => handleHistoryGroupClick(
-                    e,
-                    getRalphSessionRangeId(session.sessionId),
-                    listForRange,
-                    () => {
-                        if (onSelectRalphSession) onSelectRalphSession(session.sessionId);
-                        else toggleRalphSession(session.sessionId);
-                    },
-                )}
-                isPinned={isPinned}
-                onTogglePin={onSetGroupPin ? () => setGroupPinned('ralph-session', session.sessionId, !isPinned) : undefined}
-                onMoreActions={onSetGroupPin ? e => openContextMenu(e.clientX, e.clientY) : undefined}
-                sessionContextPayload={ralphSessionContextPayload}
-                onFolderMoveDragStart={ralphDragProps.onDragStart}
-                onDragEnd={ralphDragProps.onDragEnd}
-                onContextMenu={e => {
-                    if (e.shiftKey) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openContextMenu(e.clientX, e.clientY);
-                }}
-                onTouchStart={e => {
-                    groupLongPressTargetRef.current = {
-                        taskId: ralphSubIds[0] ?? session.sessionId,
-                        bulkIds: ralphSubIds,
-                        ralphSession: session,
-                        groupPin,
-                        groupFolder: { type: 'ralph-session', groupId: session.sessionId },
-                    };
-                    groupLongPress.onTouchStart(e);
-                }}
-                onTouchEnd={groupLongPress.onTouchEnd}
-                onTouchMove={groupLongPress.onTouchMove}
-                renderTaskCard={(task) => renderChatListRow(task, listForRange, { isGroupChild: true, insideFolder })}
-            />
-        );
-    }, [
-        buildGroupRowDragProps,
-        expandedRalphSessionIds,
-        groupLongPress,
-        isGroupPinned,
-        now,
-        onSetGroupPin,
-        onSelectRalphSession,
-        onSelectTask,
-        renderChatListRow,
-        selectedHistoryIds,
-        selectedRalphSessionId,
-        selectedTaskId,
-        handleHistoryGroupClick,
-        toggleRalphSession,
-        unseenProcessIds,
-        workspaceId,
-        setGroupPinned,
-    ]);
-
-    const renderSpawnedTreeEntry = useCallback((entry: SpawnedTreeEntry, listForRange: HistoryRangeInput[], insideFolder = false) => {
-        return (
-            <SpawnedTreeRow
-                key={`${workspaceId ?? '__all'}:spawned-tree:${entry.rootProcessId}`}
-                entry={entry}
-                collapsedIds={collapsedSpawnedIds}
-                onToggleCollapsed={toggleSpawnedCollapsed}
-                renderTaskCard={(task, opts) => renderChatListRow(task, listForRange, {
-                    taskStatus: getGroupedChildTaskStatus(task),
-                    isGroupChild: opts.isGroupChild,
-                    insideFolder,
-                    leadingElement: opts.leadingElement,
-                    // Only the root row files the tree; a descendant keeps its own single-chat "Move to folder".
-                    groupFolder: opts.isGroupChild
-                        ? undefined
-                        : { type: 'spawned-tree', groupId: entry.rootProcessId },
-                })}
-            />
-        );
-    }, [collapsedSpawnedIds, toggleSpawnedCollapsed, renderChatListRow, getGroupedChildTaskStatus, workspaceId]);
-
-    /**
-     * One row inside a folder. A filed *group* — a ralph session or a spawned tree — renders with its own group
-     * renderer so it keeps its children nested and its header affordances, exactly as it would in a date bucket; only
-     * a plain chat falls through to the flat row.
-     *
-     * Every branch passes `insideFolder` so no row here repeats the name of the folder it is already sitting under —
-     * including a spawned-tree root, which renders at depth 0 and so is not flagged as a group child.
-     */
-    const renderFolderMember = useCallback((entry: any, listForRange: HistoryRangeInput[]): React.ReactNode => {
-        if (entry?.kind === 'ralph-session') {return renderRalphSessionGroup(entry, listForRange, true);}
-        if (entry?.kind === 'spawned-tree') {return renderSpawnedTreeEntry(entry, listForRange, true);}
-        return renderChatListRow(entry, listForRange, { isGroupChild: true, insideFolder: true });
-    }, [renderRalphSessionGroup, renderSpawnedTreeEntry, renderChatListRow]);
-
-    /**
-     * The Folders section, rendered from a single place for every list surface. Activity, Chats, Tasks and a repo
-     * group's Workspace tab all go through this component — one renderer, not four copies of the JSX.
-     */
-    const renderFoldersSection = useCallback((
-        rows: ChatFolderRow[],
-        listForRange: HistoryRangeInput[],
-    ): React.ReactNode => {
-        return (
-            <ChatFolderSection
-                rows={rows}
-                expanded={showFolders}
-                onToggleSection={() => setShowFolders(prev => !prev)}
-                onToggleFolder={toggleFolderCollapsed}
-                renderMember={entry => renderFolderMember(entry, listForRange)}
-                onOpenFolderMenu={openFolderMenu}
-                creating={chatFolderMutations.creating}
-                onCommitCreate={(name, color) => { void handleCommitFolderCreate(name, color); }}
-                onCancelCreate={handleCancelFolderCreate}
-                renamingFolderId={chatFolderMutations.renamingFolderId}
-                onStartRename={chatFolderMutations.startRename}
-                onCommitRename={(folderId, name) => { void chatFolderMutations.commitRename(folderId, name); }}
-                onCancelRename={chatFolderMutations.cancelRename}
-                isDuplicateName={isDuplicateFolderName}
-                dropTarget={folderDnd.dropTarget}
-                draggingFolderId={folderDnd.draggingFolderId}
-                onFolderDragStart={folderDnd.handleFolderDragStart}
-                onFolderDragEnd={folderDnd.handleDragEnd}
-                onFolderDragOver={folderDnd.handleFolderDragOver}
-                onFolderDragLeave={folderDnd.handleFolderDragLeave}
-                onFolderDrop={folderDnd.handleFolderDrop}
-                onNewFolder={() => { setShowFolders(true); chatFolderMutations.startCreate(); }}
-                onCollapseAll={collapseAllFolders}
-                collapseAllDisabled={chatFolders.length === 0}
-                showWhenEmpty={!folderSearchQuery}
-            />
-        );
-    }, [showFolders, toggleFolderCollapsed, renderFolderMember, openFolderMenu, chatFolderMutations, isDuplicateFolderName, handleCommitFolderCreate, handleCancelFolderCreate, folderDnd, collapseAllFolders, chatFolders.length, folderSearchQuery]);
-
-    /**
-     * Wrap an entry rendered in a Pinned section so it can be dragged to a new slot: the wrapper is the drag source
-     * (the row's own drag bubbles into it) and the drop target, and draws the drop line and the mobile grip.
-     */
-    const renderPinnedReorderable = useCallback((entry: PinnedListEntry, node: React.ReactNode) => {
-        const key = pinnedEntryKey(entry);
-        const multiSelected = !isPinnedGroupEntry(entry) && selectedHistoryIds.size > 1 && selectedHistoryIds.has(key);
-        const props = pinnedDnd.entryProps(key, { multiSelected });
-        if (!props) return node;
-        const dropPosition = props['data-pinned-drop'];
-        return (
-            <div
-                key={`pinned-reorder:${key}`}
-                {...props}
-                className={cn('relative', props['data-pinned-dragging'] && 'opacity-50')}
-            >
-                {node}
-                {dropPosition && (
-                    <div
-                        aria-hidden="true"
-                        className={cn(
-                            'absolute left-0 right-0 h-[2px] bg-accent dark:bg-accent-dark pointer-events-none z-[3]',
-                            dropPosition === 'above' ? 'top-0' : 'bottom-0',
-                        )}
-                    />
-                )}
-                {isMobile && (
-                    <span
-                        role="button"
-                        aria-label={tr('chat.dragToReorder')}
-                        data-testid="pinned-reorder-grip"
-                        className="absolute left-0 top-0 bottom-0 w-4 flex items-center justify-center text-[10px] text-[#a0a0a0] touch-none select-none z-[3]"
-                        onTouchStart={pinnedDnd.gripTouchStart(key)}
-                    >
-                        ⋮⋮
-                    </span>
-                )}
-            </div>
-        );
-    }, [pinnedDnd, selectedHistoryIds, isMobile]);
-
-    /** One entry of a Pinned section (Chats tab or Activity). Running pins render under Running. */
-    const renderPinnedEntry = useCallback((entry: PinnedListEntry, listForRange: HistoryRangeInput[]) => {
-        if (isPinnedGroupEntry(entry) && entry.kind === 'ralph-session') {
-            return renderPinnedReorderable(entry, renderRalphSessionGroup(entry, listForRange));
-        }
-        return renderPinnedReorderable(entry, renderChatListRow(entry, listForRange, { taskStatus: 'completed' }));
-    }, [renderChatListRow, renderRalphSessionGroup, renderPinnedReorderable]);
-
-    const renderPinnedActivityEntry = useCallback(
-        (entry: PinnedListEntry) => renderPinnedEntry(entry, activityRangeRows),
-        [renderPinnedEntry, activityRangeRows],
-    );
+    const { renderRalphSessionGroup, renderSpawnedTreeEntry, renderFoldersSection, renderPinnedEntry, renderPinnedActivityEntry } = useChatListRowGroups({
+        workspaceId, selectedTaskId, selectedRalphSessionId, now, unseenProcessIds, isMobile, onSelectTask, onSelectRalphSession, onSetGroupPin,
+        renderChatListRow, tasks, groups, folders, folderDnd, pinnedDnd, drag: rowDrag, selection,
+        selectedHistoryIds, setSelectedHistoryIds, setContextMenu, isGroupPinned, setGroupPinned,
+    });
 
     // When a server-side search is active, always render the main body so FTS5 results
     // can be displayed even when the locally-loaded history page is empty.
