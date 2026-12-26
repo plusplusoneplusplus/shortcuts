@@ -198,7 +198,7 @@ async fn the_providers_are_listed_and_their_install_is_followed() {
     assert!(why.starts_with("Claude Code is not installed"), "{why}");
     assert_eq!(agent(2)["installStatus"], "not-installed");
     let why = agent(3)["unavailableReason"].as_str().unwrap();
-    assert!(why.contains("runs without Node, which Freehand still needs"), "{why}");
+    assert!(why.contains("Freehand can't run in this version of CoC"), "{why}");
 
     let plan = setup.ask("provider-install", json!({ "provider": "claude" })).await;
     assert!(plan["spec"].as_str().unwrap().starts_with("@anthropic-ai/claude-agent-sdk-"));
