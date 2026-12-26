@@ -1096,6 +1096,7 @@ impl LiveTurn {
                 if let Some((updates, keys)) = &updates {
                     process_ops::update_process_json(&database, &process, updates, keys)?;
                 }
+                crate::thread_runs::capture(&database, &process)?;
                 let all_turns = process_ops::get_turns_json(&database, &process)?;
                 Ok(Finish::Stored(Finished { turn_index: index, all_turns }))
             })

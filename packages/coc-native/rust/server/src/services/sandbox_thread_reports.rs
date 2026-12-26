@@ -614,6 +614,16 @@ impl ThreadReports {
     /// back. False when it can't be placed yet: the thread is still starting,
     /// or its server has not identified itself since this one started.
     pub async fn run_ended(&self, project: &str, run: Js, from: &str) -> Result<bool, String> {
+        self.record_run(project, run, from, false).await
+    }
+
+    /// The same durable ledger for a thread on this computer. Only the local
+    /// sender uses this entry point; a peer cannot name itself as local.
+    pub async fn local_run_ended(&self, project: &str, run: Js) -> Result<bool, String> {
+        self.record_run(project, run, &self.own_identity()?, true).await
+    }
+
+    async fn record_run(&self, project: &str, run: Js, from: &str, local: bool) -> Result<bool, String> {
         let sandbox = run.prop("sandbox");
         let first = match sandbox.prop("chats") {
             Js::Arr(chats) => chats.first().map(|chat| chat.prop("processId")).unwrap_or(Js::Undef),
@@ -622,15 +632,15 @@ impl ThreadReports {
         let (threads, of) = (self.threads()?, project.to_owned());
         let servers = self.0.parts.servers.list();
         let from = from.to_owned();
-        let placed = blocking(move || {
+        let (placed, changed) = blocking(move || {
             write(&threads, || {
                 let mut ours = vec![];
                 for (id, link) in threads.list(&of)? {
                     let link = parse_link(&id, &link)?;
-                    let there = text(&link.prop("serverId")) != LOCAL;
+                    let same_host_kind = (text(&link.prop("serverId")) == LOCAL) == local;
                     let named = link.prop("sandboxId") == sandbox.prop("id")
                         || link.prop("id") == sandbox.prop("requestId");
-                    if there && named {
+                    if same_host_kind && named {
                         ours.push(link);
                     }
                 }
@@ -639,18 +649,22 @@ impl ThreadReports {
                     state(link, "started") && first.truthy() && link.prop("processId") == first
                 });
                 let Some(link) = started else {
-                    return Ok(!ours.iter().any(|link| state(link, "preparing")));
+                    return Ok((!ours.iter().any(|link| state(link, "preparing")), false));
                 };
                 let server = text(&link.prop("serverId"));
                 let host = servers.iter().find(|row| text(&row.prop("id")) == server);
-                let identity = host.map(|host| text(&host.prop("serverIdentity")));
+                let identity = if local { Some(from.clone()) } else {
+                    host.map(|host| text(&host.prop("serverIdentity")))
+                };
                 let Some(identity) = identity.filter(|identity| !identity.is_empty()) else {
-                    return Ok(host.is_none());
+                    return Ok((host.is_none(), false));
                 };
                 if identity != from {
-                    return Ok(true);
+                    return Ok((true, false));
                 }
-                let label = host.map_or(Js::Undef, |host| host.prop("label"));
+                let label = if server == LOCAL { Js::str(LOCAL_LABEL) } else {
+                    host.map_or(Js::Undef, |host| host.prop("label"))
+                };
                 let args = Js::obj(vec![
                     ("link", link.clone()),
                     ("sandbox", sandbox),
@@ -660,11 +674,11 @@ impl ThreadReports {
                 ]);
                 let put = rule_at("threads.runEnded", args, &now())?;
                 store(&threads, &of, link, &put)?;
-                Ok(true)
+                Ok((true, put.truthy()))
             })
         })
         .await?;
-        if placed {
+        if placed && (changed || !self.state().reporting) {
             self.0.wake.notify_one();
         }
         Ok(placed)
@@ -895,6 +909,14 @@ impl ThreadReports {
             }
         }
         let mut sandbox = live.as_ref().and_then(|listing| listing.sandbox(&link.prop("sandboxId")).cloned());
+        if server == LOCAL {
+            let database = self.0.parts.chats.get().ok_or("the chat database is not open yet")?;
+            let (project_id, process) = (project.to_owned(), text(&link.prop("processId")));
+            let runs = blocking(move || crate::thread_runs::local_pending(&database, &project_id, &process)).await?;
+            for run in runs {
+                self.local_run_ended(project, run).await?;
+            }
+        }
         let own = self.own_identity()?;
         let described = host.as_ref().map_or(Js::Undef, |host| {
             Js::obj(vec![

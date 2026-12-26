@@ -933,7 +933,10 @@ impl Ending {
         let (json, keys) = ordered(fields);
         let id = self.process.clone();
         blocking(&self.database, "store the chat", move |db| {
-            process_ops::update_process_json(db, &id, &json, &keys).map(|_| ())
+            db.transaction(|| {
+                process_ops::update_process_json(db, &id, &json, &keys)?;
+                crate::thread_runs::capture(db, &id)
+            })
         })
         .await
     }
