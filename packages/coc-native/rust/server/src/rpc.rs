@@ -14,8 +14,7 @@ use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use coc_api::v1::{
-    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, ListReposRequest,
-    ListReposResponse, Repo, Server,
+    GetServerRequest, GetServerResponse, ListReposRequest, ListReposResponse, Repo, Server,
 };
 use coc_api::{Message, Name};
 use coc_base::errors::error_cause_message;
@@ -427,47 +426,6 @@ fn refusal(body: &str) -> Option<ConnectError> {
     let error: serde_json::Value = serde_json::from_str(body).ok()?;
     let code = Code::named(error["code"].as_str()?);
     Some(ConnectError::new(code, error["message"].as_str().unwrap_or_default()))
-}
-
-/// The folder of a repo or sandbox checkout, as the Node server resolves
-/// `repo_id` now. Ask on every request and never keep the answer: Node owns
-/// the workspaces, and a repo can move or go away at any time.
-///
-/// `Err` is the answer the asking handler gives: Node's own refusal of the id;
-/// `Unavailable` when Node does not answer; `Internal` when the lookup fails.
-/// `Decline` when Node answers without a folder.
-pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer> {
-    Ok(repo_status(addr, repo_id).await?.root_path)
-}
-
-/// What Node knows of a repo without its branch and changes: its folder, the
-/// auto-pull schedule and the stopped operation. As [`repo_root`] otherwise.
-pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusResponse, Answer> {
-    let request = GetStatusRequest {
-        repo_id: repo_id.to_owned(),
-        skip_branch: true,
-        skip_changes: true,
-        ..Default::default()
-    };
-    match unary::<_, GetStatusResponse>(addr, "GitService", "GetStatus", &request).await {
-        Ok(status) if !status.root_path.is_empty() => Ok(status),
-        Ok(_) => Err(Answer::Decline),
-        Err(RpcError::Status(status, body)) if status.is_client_error() => {
-            Err(refusal(&body).map_or(Answer::Decline, Answer::Error))
-        }
-        Err(RpcError::Transport(_)) => Err(Answer::Error(ConnectError::new(
-            Code::Unavailable,
-            "the CoC server is not reachable",
-        ))),
-        Err(error @ RpcError::Timeout(_)) => {
-            Err(node_query_failed("asking Node for the repo's folder", error))
-        }
-        Err(error) => {
-            eprintln!("[coc-server] asking Node for the repo's folder failed: {error}");
-            let message = "the CoC server could not say where the repo is";
-            Err(Answer::Error(ConnectError::new(Code::Internal, message)))
-        }
-    }
 }
 
 /// The folder of registered repo `id`, or `None` for an id the Node server's

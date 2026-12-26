@@ -1,9 +1,8 @@
 /**
- * Tests for preferences storage, validation and merge policy, and the
- * live effects of a change of a workspace's preferences.
+ * Tests for preferences storage, validation and merge policy.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -21,9 +20,6 @@ import {
 } from '../../src/server/preferences-handler';
 import { getRepoDataPath } from '../../src/server/paths';
 import type { PreferencesFile } from '../../src/server/preferences-handler';
-import type { PerRepoPreferences } from '../../src/server/preferences-handler';
-import { applyRepoPreferencesLiveEffects } from '../../src/server/preferences/live-effects';
-import type { SyncEngine } from '../../src/server/sync/sync-engine';
 
 // ============================================================================
 // Unit Tests — readPreferences / writePreferences / validatePreferences
@@ -129,38 +125,6 @@ describe('validateGlobalPreferences', () => {
     it('silently drops statusFilter and typeFilter from global activityFilters', () => {
         const result = validateGlobalPreferences({ activityFilters: { statusFilter: 'running', workspace: 'ws-1', typeFilter: 'chat' } });
         expect(result.activityFilters).toEqual({ workspace: 'ws-1' });
-    });
-});
-
-// ============================================================================
-// What a change of a repo's preferences starts here
-// ============================================================================
-
-describe('applyRepoPreferencesLiveEffects', () => {
-    const apply = (preferences: PerRepoPreferences, syncChanged: boolean) => {
-        const start = vi.fn().mockResolvedValue(undefined);
-        const onRepoPreferencesChanged = vi.fn();
-        applyRepoPreferencesLiveEffects({
-            workspaceId: 'my_life', preferences, syncChanged, onRepoPreferencesChanged,
-            getSyncEngine: id => (id === 'my_life' ? { start } as unknown as SyncEngine : undefined),
-        });
-        expect(onRepoPreferencesChanged).toHaveBeenCalledWith('my_life', preferences);
-        return start.mock.calls;
-    };
-
-    it('starts the sync engine with the remote and interval, 30 minutes when none is set', () => {
-        expect(apply({ sync: { gitRemote: 'git@github.com:u/notes.git', intervalMinutes: 10 } }, true)).toEqual([['git@github.com:u/notes.git', 10]]);
-        expect(apply({ sync: { gitRemote: 'git@github.com:u/notes.git' } }, true)).toEqual([['git@github.com:u/notes.git', 30]]);
-        expect(apply({ sync: { gitRemote: '' } }, true)).toEqual([['', 30]]);
-    });
-
-    it('leaves the sync engine alone when its settings are the same, or none', () => {
-        expect(apply({ sync: { gitRemote: 'r' }, autoPull: { enabled: true, intervalMinutes: 15 } }, false)).toEqual([]);
-        expect(apply({}, true)).toEqual([]);
-    });
-
-    it('needs no sync engine', () => {
-        expect(() => applyRepoPreferencesLiveEffects({ workspaceId: 'x', preferences: { sync: { gitRemote: 'r' } }, syncChanged: true })).not.toThrow();
     });
 });
 

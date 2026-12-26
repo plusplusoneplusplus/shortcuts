@@ -1,11 +1,8 @@
 //! `coc.v1.GitService/Run`: the working tree, commits, branches, merge, stash,
-//! reset, cherry-pick, fetch, push and, while this front owns the git operation
-//! jobs, pull and the background history rewrites.
+//! reset, cherry-pick, fetch, push, pull and the background history rewrites.
 //!
-//! The operations are `coc_native_core::forge_git`'s, which Node runs through
-//! the addon; the answers follow coc's `server/rpc/git-service.ts`. After a
-//! change Node is told `git-changed`, so it drops what it cached of the repo
-//! and tells the open pages.
+//! The operations are `coc_native_core::forge_git`'s. After a change Node is told
+//! `git-changed`, so it drops what it cached of the repo and tells the open pages.
 //!
 //! Fetch, pull and push use the repo's connected account (`credentials`). When
 //! that account can't be used the operation fails: Git never runs with other
@@ -18,14 +15,10 @@
 //!
 //! Removing a worktree is `git_worktrees`', and a commit's chat `commit_chats`'.
 //!
-//! Switching a branch asks the chat database whether a chat runs in the repo;
-//! without that database or the jobs here it is Node's.
+//! Switching a branch asks the chat database whether a chat runs in the repo.
 //!
 //! Commits as patches are in [`patches`], what a model or a chat does in
-//! [`by_agents`], and a project's pull in [`pull_all`]. Each stays Node's while
-//! that has the jobs, the agents' tools or the queue it needs. A request goes to
-//! Node only before anything ran: once an operation started, its failure is
-//! answered here, so it never runs twice.
+//! [`by_agents`], and a project's pull in [`pull_all`].
 
 #[path = "git_run/by_agents.rs"]
 mod by_agents;
@@ -60,14 +53,14 @@ use coc_native_core::store::process::count_processes;
 use coc_native_core::transcripts::json::Json;
 
 use super::git_notes::Notes;
-use super::git_service::{count, flag, invalid, required, s, string, text};
+use super::git_service::{count, flag, invalid, required, s, string, text, Repos};
 use super::{
     commit_chats, failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry,
 };
 use crate::chat_database::ChatDatabase;
 use crate::credentials::{with_no_other_sign_in, Credentials};
-use crate::rpc::{repo_root, send_event, Upstream};
-use crate::stores::{GitOps, Stores};
+use crate::rpc::{send_event, Upstream};
+use crate::stores::GitOps;
 use crate::task_queues::TaskQueues;
 use crate::transforms::Transforms;
 
@@ -78,36 +71,34 @@ const RESET_TIMEOUT_MS: u64 = 5000;
 const NETWORK_OPS: [&str; 6] =
     ["push", "pushUpTo", "pull", "pullCurrentBranch", "fetch", "fetchCurrentBranch"];
 
-pub fn register(registry: &mut Registry, stores: &Stores, node: &Upstream, notes: Option<Notes>) {
-    let runs = Runs {
-        node: node.clone(),
-        notes,
-        git_ops: stores.git_ops.clone(),
-        chats: stores.chats.clone(),
-        credentials: Credentials::default(),
-        transforms: stores.transforms.clone(),
-        queues: stores.queue.clone(),
-    };
+pub fn register(registry: &mut Registry, runs: Runs) {
     registry.register_unary("coc.v1.GitService/Run", move |req| run(runs.clone(), req));
 }
 
-/// What the operations work with; `None` for what is Node's.
+/// What the operations work with.
 #[derive(Clone)]
-struct Runs {
-    node: Upstream,
-    notes: Option<Notes>,
-    git_ops: Option<Arc<GitOps>>,
-    chats: Option<ChatDatabase>,
-    credentials: Credentials,
-    transforms: Option<Transforms>,
-    queues: Option<TaskQueues>,
+pub struct Runs {
+    pub node: Upstream,
+    pub repos: Repos,
+    pub notes: Notes,
+    pub git_ops: Arc<GitOps>,
+    pub chats: ChatDatabase,
+    pub credentials: Credentials,
+    pub transforms: Transforms,
+    pub queues: TaskQueues,
+}
+
+/// The chat database, once it is open.
+pub(super) fn open(chats: &ChatDatabase) -> Result<Database, Answer> {
+    chats.get().ok_or_else(|| {
+        ConnectError::new(Code::Unavailable, "the chat database is not open yet").into()
+    })
 }
 
 async fn run(runs: Runs, req: RunRequest) -> Result<RunResponse, Answer> {
-    let Runs { node, notes, git_ops, chats, credentials, transforms, queues } = runs;
+    let Runs { node, repos, notes, git_ops, chats, credentials, transforms, queues } = runs;
     let of_mirror = matches!(req.op, Some(Op::SyncNotesMirror(_)));
     if req.notes || of_mirror {
-        let notes = notes.ok_or(Answer::Decline)?;
         // On its own task: a client that goes away must not stop it halfway.
         let run = tokio::spawn(async move {
             match req.notes {
@@ -118,7 +109,7 @@ async fn run(runs: Runs, req: RunRequest) -> Result<RunResponse, Answer> {
         return run.await.map_err(|error| failed_to("the notes operation", error))?;
     }
     let Some(op) = req.op else {
-        repo_root(node.addr, &req.repo_id).await?;
+        repos.root(&req.repo_id).await?;
         return Err(invalid("op is required"));
     };
     if is_of_notes(&op) {
@@ -128,48 +119,36 @@ async fn run(runs: Runs, req: RunRequest) -> Result<RunResponse, Answer> {
         return tokio::spawn(clone(op)).await.map_err(|error| failed_to("the clone", error))?;
     }
     if let Op::RemoveWorktree(id) = op {
-        let chats = chats.ok_or(Answer::Decline)?;
-        return git_worktrees::remove(&chats, &node, req.repo_id, id).await;
+        return git_worktrees::remove(&repos, &node, req.repo_id, id).await;
     }
     if commit_chats::is_of_chat(&op) {
-        let database = chats.and_then(|chats| chats.get()).ok_or(Answer::Decline)?;
-        repo_root(node.addr, &req.repo_id).await?;
+        let database = open(&chats)?;
+        repos.root(&req.repo_id).await?;
         return commit_chats::run(database, &node, req.repo_id, op).await;
     }
-    let jobs = git_ops.and_then(|git_ops| git_ops.store());
-    if jobs.is_none() && in_background(&op) {
-        return Err(Answer::Decline);
-    }
-    let data_dir = chats.as_ref().and_then(|chats| chats.data_dir());
-    let data_dir = data_dir.map(|data_dir| data_dir.to_string_lossy().into_owned());
+    let jobs = git_ops.opened()?;
+    let database = open(&chats)?;
+    let data_dir = chats.data_dir().unwrap_or_default().to_string_lossy().into_owned();
     if matches!(op, Op::PullAll(_)) {
-        let (jobs, data_dir) = jobs.zip(data_dir).ok_or(Answer::Decline)?;
         let pull = async move {
             pull_all::pull_all(&node, jobs, credentials, &data_dir, &req.repo_id).await
         };
         return tokio::spawn(pull).await.map_err(|_| failed())?;
     }
-    let database = chats.and_then(|chats| chats.get());
-    // Its answer depends on the jobs and the chats that run.
-    if matches!(op, Op::BranchSwitch(_)) && (jobs.is_none() || database.is_none()) {
-        return Err(Answer::Decline);
-    }
-    let root = repo_root(node.addr, &req.repo_id).await?;
+    let root = repos.root(&req.repo_id).await?;
     let safe_directory = safe_directory::entry_for(&root).await;
     let repo = Repo { id: req.repo_id, root, safe_directory, node, jobs, credentials };
     match op {
         Op::GenerateMessage(op) => {
-            let (transforms, data_dir) = transforms.zip(data_dir).ok_or(Answer::Decline)?;
             return repo.generate_message(op, &transforms, &data_dir).await;
         }
         Op::RebaseReorder(shas) => {
-            let queues = queues.ok_or(Answer::Decline)?;
             let reorder = async move { repo.reorder(shas.shas, &queues).await };
             return tokio::spawn(reorder).await.map_err(|_| failed())?;
         }
         _ => {}
     }
-    if let (Op::BranchSwitch(name), Some(database)) = (&op, database) {
+    if let Op::BranchSwitch(name) = &op {
         let name = name.clone();
         let switch = async move { repo.switch_branch(&name, database).await };
         return tokio::spawn(switch).await.map_err(|_| failed())?;
@@ -189,7 +168,7 @@ pub(super) async fn pull_unattended(
     root: String,
 ) -> Result<PullResult, Answer> {
     let safe_directory = safe_directory::entry_for(&root).await;
-    let repo = Repo { id, root, safe_directory, node: node.clone(), jobs: Some(jobs), credentials };
+    let repo = Repo { id, root, safe_directory, node: node.clone(), jobs, credentials };
     let in_flight = || PullResult { outcome: "skipped-in-flight", message: None, updated: None };
     if repo.is_running("pull").await? {
         return Ok(in_flight());
@@ -252,23 +231,6 @@ pub(super) fn op_name(op: &Op) -> String {
     let request = RunRequest { op: Some(op.clone()), ..Default::default() };
     let json = crate::json::encode(&request);
     json.split('"').nth(1).unwrap_or_default().to_owned()
-}
-
-/// The operations that record a job (`abort_operation` records none, but pairs
-/// with `continue_operation`).
-fn in_background(op: &Op) -> bool {
-    matches!(
-        op,
-        Op::Pull(_)
-            | Op::RebaseAutosquash(_)
-            | Op::Reword(_)
-            | Op::DropCommit(_)
-            | Op::ContinueOperation(_)
-            | Op::AbortOperation(_)
-            | Op::ApplyPatch(_)
-            | Op::PullAll(_)
-            | Op::RebaseReorder(_)
-    )
 }
 
 /// connect-node's answer when a handler throws something unexpected.
@@ -343,7 +305,7 @@ pub(super) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |now| now.as_millis() as i64)
 }
 
-/// `<op>-<epochMillis>-<suffix>`, as Node names its jobs.
+/// `<op>-<epochMillis>-<suffix>`.
 fn job_id(op: &str) -> String {
     let mut random = [0u8; 6];
     // Without randomness the time still tells two jobs apart.
@@ -361,14 +323,14 @@ pub(super) fn branch_service(
     BranchService::new(root, route, &ProcessSpawner, safe_directory, network_env, now_ms() / 1000)
 }
 
-/// The repo a request is about, as Node resolved its id.
+/// The repo a request is about, with its folder.
 #[derive(Clone)]
 struct Repo {
     id: String,
     root: String,
     safe_directory: Option<String>,
     node: Upstream,
-    jobs: Option<Arc<GitOpsStore>>,
+    jobs: Arc<GitOpsStore>,
     credentials: Credentials,
 }
 
@@ -855,7 +817,7 @@ impl Repo {
         &self,
         work: impl FnOnce(&GitOpsStore, &mut Vec<String>) -> Result<T, String> + Send + 'static,
     ) -> Result<T, Answer> {
-        let store = self.jobs.clone().ok_or_else(failed)?;
+        let store = Arc::clone(&self.jobs);
         let done = tokio::task::spawn_blocking(move || {
             let mut warnings = Vec::new();
             let result = work(&store, &mut warnings);

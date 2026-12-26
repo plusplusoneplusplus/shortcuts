@@ -122,11 +122,8 @@ import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
-import { createNotesAutoCommits, type NotesAutoCommits } from './notes/git/notes-git-timer-manager';
 import { FrontRemoteServers, type RemoteServerTopologyAction } from './servers/front-remote-servers';
 import { installRemoteProxy } from './servers/remote-proxy';
-import { FrontSyncEngine, SyncEngine, type NotesMirrorEngine } from './sync/sync-engine';
-import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
@@ -158,7 +155,6 @@ interface CloseHandlerDeps {
     notesWatcher: { closeAll(): void };
     watchService: NativeWatchServiceLike;
     schedules: { dispose(): void };
-    notesGitTimerManager: NotesAutoCommits;
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
     queueLink?: { close(): Promise<void> };
@@ -184,8 +180,6 @@ interface CloseHandlerDeps {
     teamsChannels?: { dispose(): void };
     accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
-    syncEngines?: Map<string, NotesMirrorEngine>;
-    autoPullManager?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
@@ -230,13 +224,10 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.teamsMessagingManager?.dispose?.();
         await (deps.whatsappMessagingManager?.disconnectForShutdown?.() ?? deps.whatsappMessagingManager?.disconnect());
         deps.whatsappMessagingManager?.dispose();
-        deps.syncEngines?.forEach(e => e.stop());
-        deps.autoPullManager?.dispose();
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.dreamIdleScheduler?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
-        deps.notesGitTimerManager.dispose();
 
         let drainOutcome: 'completed' | 'timeout' | undefined;
         if (closeOptions?.drain) {
@@ -915,23 +906,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
     cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
     const { outputPruner, staleDetector } = cleanupInfra;
-    const notesGitTimerManager = createNotesAutoCommits();
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
         type: 'server-topology-changed', serverId, action, timestamp: Date.now(),
     });
     const remoteServers = new FrontRemoteServers();
     await remoteServers.open();
-
-    // Sync engines — one per virtual workspace, only active when gitRemote is configured.
-    const notesSyncInFront = storeOwner('notes_sync') === 'server';
-    const syncEngines = new Map<string, NotesMirrorEngine>();
-    for (const workspaceId of ['my_work']) {
-        syncEngines.set(workspaceId, notesSyncInFront ? new FrontSyncEngine(workspaceId) : new SyncEngine({
-            dataDir,
-            workspaceId,
-            aiInvoker,
-        }));
-    }
 
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
@@ -946,9 +925,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, schedules, backgroundScheduler, changeFeed, peerChannel, prWatches: triggerInfra.frontWatches,
-        notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
         resolvedAiService, getWsServer: () => wsServer,
@@ -972,7 +950,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         mcpOauthManager: mcpOauthInfra?.manager,
         resolveAiServiceForProvider,
         hostname: os.hostname(),
-        syncEngines,
         toolInventoryStore,
         setEnqueueChat: (fn) => { enqueueChatCapability = fn; },
         setSendMessage: (fn) => { sendMessageCapability = fn; },
@@ -988,12 +965,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         setSendToConversationRuntime: (runtime) => { sendToConversationRuntime = runtime; },
     });
     await startupReady;
-    // Restore auto-commit timers for all workspaces that had it enabled
-    notesGitTimerManager.startAll(store, dataDir).catch(() => { /* best-effort */ });
-    // Arm server-side git auto-pull for every repo whose preference enables it.
-    // Anchored on each repo's persisted last run, so a restart mid-interval does
-    // not reset the countdown.
-    autoPullManager.startAll().catch(() => { /* best-effort */ });
 
     const rawHostname = os.hostname();
     const handler = createRequestHandler({
@@ -1074,9 +1045,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         teamsChats,
         teamsChannels,
         accountChats,
-        getWsServer: () => wsServer,
-        notesGitTimerManager,
-        autoPullManager,
         deps: rpcDeps,
     };
     const handleRpc = createRpcHandler(router => {
@@ -1335,19 +1303,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     remoteServers.list();
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
 
-    // Start sync engines after server is listening (fire-and-forget — never blocks startup).
-    // coc-server starts its own.
-    for (const [workspaceId, engine] of notesSyncInFront ? [] : syncEngines) {
-        try {
-            const prefsPath = path.join(dataDir, 'repos', workspaceId, 'preferences.json');
-            if (fs.existsSync(prefsPath)) {
-                const prefs = JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
-                if (prefs?.sync?.gitRemote) {
-                    engine.start(prefs.sync.gitRemote, prefs.sync.intervalMinutes ?? DEFAULT_SYNC_INTERVAL_MINUTES).catch(() => {});
-                }
-            }
-        } catch { /* best-effort */ }
-    }
     activeWorkspaceBackgroundRefresher.start();
     dreamIdleScheduler?.start();
 
@@ -1377,7 +1332,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); stopGitRoots(); },
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             watchService,
-            schedules, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
+            schedules, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalWs,
             rpcWsServer,
             serverBrowser: serverBrowser instanceof ServerBrowser ? serverBrowser : undefined,
@@ -1393,7 +1348,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             teamsMessagingManager,
             teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats: [accountChats].flat(),
             whatsappMessagingManager,
-            syncEngines,
             activeWorkspaceBackgroundRefresher,
             dreamIdleScheduler,
             agentProvidersQuotaCache,

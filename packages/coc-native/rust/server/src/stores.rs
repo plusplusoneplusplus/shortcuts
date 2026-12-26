@@ -54,6 +54,7 @@ use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
 use crate::services::sandbox_thread_asks::{Parts, ThreadStarts};
 use crate::services::thread_moves::{self, ThreadMoves};
+use crate::services::{Code, ConnectError};
 use crate::shell_scripts::ShellScripts;
 use crate::storage_accounts;
 use crate::storage_accounts::provider::StorageApp;
@@ -580,6 +581,12 @@ impl GitOps {
     pub fn store(&self) -> Option<Arc<GitOpsStore>> {
         let open = self.open.lock().unwrap_or_else(|p| p.into_inner());
         open.as_ref().map(|(_, store)| Arc::clone(store))
+    }
+
+    /// [`Self::store`], or the refusal of a call that came before it.
+    pub fn opened(&self) -> Result<Arc<GitOpsStore>, ConnectError> {
+        let early = || ConnectError::new(Code::Unavailable, "the Git operations are not open yet");
+        self.store().ok_or_else(early)
     }
 
     /// Open the store without Node, with as many jobs as Node keeps (coc-native's

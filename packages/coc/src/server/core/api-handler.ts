@@ -245,11 +245,6 @@ export function registerApiRoutes(
 // Utility helpers (exported for use by other modules)
 // ============================================================================
 
-/** Run a git command asynchronously using an args array (WSL-aware via forge execGitAsync, non-blocking). */
-export async function execGitArgsAsync(args: string[], cwd: string): Promise<string> {
-    return (await execGitAsync(args, cwd, { timeout: 5000, maxBuffer: GIT_MAX_BUFFER })).trim();
-}
-
 /**
  * @deprecated Use `detectRemoteUrl` imported from `@plusplusoneplusplus/coc-native`.
  */

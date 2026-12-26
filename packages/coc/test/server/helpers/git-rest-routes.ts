@@ -1,6 +1,6 @@
 /**
  * The old git REST routes (`/api/workspaces/:id/git/*`, `commit-chat-bindings`,
- * `worktrees`) as test-only routes that answer through an in-process
+ * `worktrees`) as test-only routes that answer through coc-server's
  * GitService, in the old wire's statuses and shapes (via the test-only
  * `createGitFacade` in git-rest-facade.ts).
  *
@@ -8,15 +8,13 @@
  * end to end over the RPC.
  */
 
-import { createClient, createRouterTransport, Code, ConnectError } from '@connectrpc/connect';
-import { CompareBase, GitService } from '@plusplusoneplusplus/coc-api';
+import { createClient, Code, ConnectError, type Transport } from '@connectrpc/connect';
+import { CompareBase, createCocTransport, GitService } from '@plusplusoneplusplus/coc-api';
+import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { GitRunError, createGitFacade, type GitRangeBase } from './git-rest-facade';
 import { sendJSON } from '../../../src/server/core/api-handler';
 import { parseBodyOrReject } from '../../../src/server/shared/handler-utils';
-import { registerGitService, type GitServiceDeps } from '../../../src/server/rpc/git-service';
-import { createCommitChatOps } from '../../../src/server/git/commit-chat-ops';
-import { gitRead } from '../../../src/server/git/git-read-ops';
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { gitServer, type GitServerDeps } from './git-server';
 import type { Route } from '../../../src/server/types';
 
 const STATUS: Partial<Record<Code, number>> = {
@@ -30,7 +28,7 @@ const STATUS: Partial<Record<Code, number>> = {
 };
 
 type Rpc = ReturnType<typeof createClient<typeof GitService>>;
-interface Ctx { git: ReturnType<typeof createGitFacade>; rpc: Rpc; store: GitServiceDeps['store'] }
+interface Ctx { git: ReturnType<typeof createGitFacade>; rpc: Rpc }
 type Answer = [number, unknown?];
 interface Wire { method: string; pattern: RegExp; run: (c: Ctx, m: RegExpMatchArray, body: any, q: URLSearchParams) => Promise<Answer> }
 
@@ -86,15 +84,6 @@ const WIRE: Wire[] = [
             type: (q.get('type') ?? 'all') as 'local' | 'remote' | 'all', limit: Math.min(int(q, 'limit') ?? 100, 500), offset: int(q, 'offset') ?? 0, search: q.get('search') ?? undefined,
         })),
     },
-    {
-        // GetStatus folds this read into a larger answer; the old branch-status
-        // scenarios drive the shared read (git-read-ops) directly.
-        method: 'GET', pattern: re('/git/branch-status'),
-        run: async ({ store }, m) => {
-            const ws = (await store.getWorkspaces()).find(w => w.id === id(m));
-            return ws ? ok(await gitRead(ws, 'branchStatus', {})) : [404, { error: 'Workspace not found' }];
-        },
-    },
     { method: 'GET', pattern: re('/git/ops/latest'), run: async ({ git }, m, _b, q) => ok(await git.getLatestOperation(id(m), { op: q.get('op') ?? undefined })) },
     { method: 'GET', pattern: re('/git/ops/([^/]+)'), run: async ({ git }, m) => ok(await git.getOperation(id(m), id(m, 2))) },
     { method: 'GET', pattern: re('/git/repo-state'), run: async ({ git }, m) => ok(await git.getRepoState(id(m))) },
@@ -138,48 +127,49 @@ async function answer(ctx: Ctx, wire: Wire, m: RegExpMatchArray, body: any, q: U
     }
 }
 
-/** An in-process GitService and its REST-shaped facade. */
-export function gitRpcContext(deps: GitServiceDeps): Ctx {
-    const transport = createRouterTransport(router => registerGitService(router, deps));
+/** coc-server's GitService and its REST-shaped facade. */
+export function gitRpcContext(deps: GitServerDeps): Ctx {
+    const connect = async () => createCocTransport({ baseUrl: (await gitServer(deps)).url });
+    const transport: Transport = {
+        unary: async (...call) => (await connect()).unary(...call),
+        stream: async (...call) => (await connect()).stream(...call),
+    };
     const rpc = createClient(GitService, transport);
-    return { rpc, git: createGitFacade(rpc), store: deps.store };
+    return { rpc, git: createGitFacade(rpc) };
 }
 
 /**
- * Binding reads for suites that bind fake commit hashes: GitService shows a
+ * Binding reads for suites that bind made-up commit hashes: GitService shows a
  * binding only as `Commit.chat_id` on a commit it can read, so these two old
- * reads go to the shared commit-chat ops on the same database.
+ * reads go to coc-server's database.
  */
-function bindingReads(store: GitServiceDeps['store'], db: NativeDatabase): Wire[] {
-    const ops = createCommitChatOps({ store, db });
-    const known = async (wsId: string) => (await store.getWorkspaces()).some(w => w.id === wsId);
+function bindingReads(deps: GitServerDeps): Wire[] {
+    const known = async (repo: string) => (await deps.store.getWorkspaces()).some(w => w.id === repo);
+    const bindings = async () => new CommitChatBindingStore((await gitServer(deps)).store.getDatabase());
     return [
         {
             method: 'GET', pattern: re(`/commit-chat-bindings/${HASH}`),
             run: async (_c, m) => {
                 if (!await known(id(m))) {return [404, { error: 'Workspace not found' }];}
-                const taskId = ops.get(id(m), m[2]);
+                const taskId = (await bindings()).get(id(m), m[2])?.taskId;
                 return taskId ? ok({ commitHash: m[2], taskId }) : [404, { error: 'Binding not found' }];
             },
         },
         {
             method: 'GET', pattern: re('/commit-chat-bindings'),
-            run: async (_c, m) => await known(id(m)) ? ok({ bindings: ops.list(id(m)) }) : [404, { error: 'Workspace not found' }],
+            run: async (_c, m) => await known(id(m)) ? ok({ bindings: (await bindings()).load(id(m)) }) : [404, { error: 'Workspace not found' }],
         },
     ];
 }
 
 /**
- * Push the old git REST routes onto `routes`, answered by an in-process
- * GitService. With `db`, GitService keeps commit-chat bindings there, and the
- * binding reads come from it directly (see `bindingReads`).
+ * Push the old git REST routes onto `routes`, answered by coc-server. With
+ * `madeUpCommits`, the commit-chat bindings are read from its database.
  */
-export function registerGitRestRoutes(routes: Route[], deps: GitServiceDeps & { db?: NativeDatabase }): void {
-    const { db, ...rest } = deps;
-    const store = db ? new Proxy(rest.store, { get: (t, k) => k === 'getDatabase' ? () => db : Reflect.get(t, k) }) : rest.store;
-    const ctx = gitRpcContext({ ...rest, store });
-    const wires = db ? [...bindingReads(store, db), ...WIRE.filter(w => !(w.method === 'GET' && w.pattern.source.includes('commit-chat-bindings')))] : WIRE;
-    for (const wire of wires) {
+export function registerGitRestRoutes(routes: Route[], { madeUpCommits, ...deps }: GitServerDeps & { madeUpCommits?: boolean }): void {
+    const ctx = gitRpcContext(deps);
+    const reads = madeUpCommits ? bindingReads(deps) : [];
+    for (const wire of [...reads, ...WIRE]) {
         routes.push({
             method: wire.method, pattern: wire.pattern,
             handler: async (req, res, match) => {

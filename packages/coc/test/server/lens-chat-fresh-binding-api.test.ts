@@ -1,33 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import * as http from 'http';
-import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
-import { initializeDatabase } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import type { MockProcessStore } from './helpers/mock-process-store';
-
-vi.mock('child_process', function () { return ({
-    execSync: vi.fn(() => ''),
-    execFileSync: vi.fn(() => ''),
-}); });
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
-        GitRangeService: vi.fn().mockImplementation(function () { return ({
-            getCurrentBranch: vi.fn(),
-            detectCommitRange: vi.fn(),
-        }); }),
-        BranchService: vi.fn().mockImplementation(function () { return ({
-            getBranchStatus: vi.fn(),
-            hasUncommittedChanges: vi.fn(),
-        }); }),
-    };
-});
+import { gitServer } from './helpers/git-server';
 
 async function request(
     url: string,
@@ -67,26 +45,22 @@ async function request(
 describe('Lens chat fresh binding API endpoints', () => {
     let server: http.Server;
     let port: number;
-    let store: MockProcessStore;
-    let db: Database;
+    let chats: ProcessStore;
 
     const WORKSPACE_A = 'ws-lens-a';
     const WORKSPACE_B = 'ws-lens-b';
 
     beforeAll(async () => {
-        db = new Database(':memory:');
-        initializeDatabase(db);
-
-        store = createMockProcessStore();
+        const store = createMockProcessStore();
         vi.mocked(store.getWorkspaces).mockResolvedValue([
             { id: WORKSPACE_A, name: 'Lens Repo A', rootPath: '/test/repo-a' },
             { id: WORKSPACE_B, name: 'Lens Repo B', rootPath: '/test/repo-b' },
         ]);
 
         const routes: Route[] = [];
-        registerApiRoutes(routes, store, undefined, undefined, undefined, db);
         // Commit chat bindings are served only by GitService; the helper answers the old URLs over it.
-        registerGitRestRoutes(routes, { store, db });
+        registerGitRestRoutes(routes, { store, madeUpCommits: true });
+        chats = (await gitServer({ store })).store;
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -99,15 +73,11 @@ describe('Lens chat fresh binding API endpoints', () => {
 
     afterAll(async () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
-        db.close();
     });
 
-    beforeEach(() => {
-        db.prepare('DELETE FROM commit_chat_bindings').run();
-        db.prepare('DELETE FROM pull_request_chat_bindings').run();
-        db.prepare('DELETE FROM work_item_chat_bindings').run();
-        store.processes.clear();
-        vi.mocked(store.archiveProcess).mockClear();
+    beforeEach(async () => {
+        chats.getDatabase().prepare('DELETE FROM commit_chat_bindings').run();
+        await chats.clearProcesses();
     });
 
     const base = () => `http://127.0.0.1:${port}`;
@@ -119,7 +89,7 @@ describe('Lens chat fresh binding API endpoints', () => {
     };
 
     async function seedProcess(workspaceId: string, taskId: string): Promise<void> {
-        await store.addProcess({
+        await chats.addProcess({
             id: taskId,
             type: 'chat',
             status: 'completed',
@@ -155,9 +125,10 @@ describe('Lens chat fresh binding API endpoints', () => {
 
         expect(res.status).toBe(200);
         expect(res.json()).toEqual(lens.archivedResponse);
-        expect(store.processes.get(lens.taskId)?.archived).toBe(true);
-        expect(store.processes.get(lens.taskId)?.conversationTurns).toHaveLength(2);
-        expect(store.processes).toHaveLength(1);
+        const kept = await chats.getProcess(lens.taskId);
+        expect(kept?.archived).toBe(true);
+        expect(kept?.conversationTurns).toHaveLength(2);
+        expect((await chats.getAllProcesses()).map(chat => chat.id)).toEqual([lens.taskId]);
 
         const bindingRes = await request(bindingApi(WORKSPACE_A, lens, lens.targetPath));
         expect(bindingRes.status).toBe(404);
@@ -187,8 +158,8 @@ describe('Lens chat fresh binding API endpoints', () => {
         const res = await request(bindingApi(WORKSPACE_A, lens, `${lens.targetPath}/fresh`), { method: 'POST', body: '{}' });
 
         expect(res.status).toBe(200);
-        expect(store.processes.get('task-a')?.archived).toBe(true);
-        expect(store.processes.get('task-b')?.archived).toBeUndefined();
+        expect((await chats.getProcess('task-a'))?.archived).toBe(true);
+        expect((await chats.getProcess('task-b'))?.archived).toBeFalsy();
 
         const bindingA = await request(bindingApi(WORKSPACE_A, lens, lens.targetPath));
         const bindingB = await request(bindingApi(WORKSPACE_B, lens, lens.targetPath));
@@ -218,7 +189,6 @@ describe('Lens chat fresh binding API endpoints', () => {
 
         expect(res.status).toBe(200);
         expect(res.json()).toEqual(lens.freshResponse);
-        expect(store.archiveProcess).not.toHaveBeenCalled();
 
         const clearedBinding = await request(bindingApi(WORKSPACE_A, lens, lens.targetPath));
         expect(clearedBinding.status).toBe(404);

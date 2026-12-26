@@ -58,8 +58,8 @@ fn js(value: &Json) -> Js {
 }
 
 /// Commits as one format-patch mailbox, with what identifies their repo.
-pub async fn export(node: &Upstream, id: String, shas: Shas) -> Result<DiffResponse, Answer> {
-    let root = repo_root(node.addr, &id).await?;
+pub async fn export(node: &Upstream, repos: &Repos, id: String, shas: Shas) -> Result<DiffResponse, Answer> {
+    let root = repos.root(&id).await?;
     if shas.shas.is_empty() {
         return Err(invalid("format_patch.shas is required"));
     }

@@ -242,6 +242,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
                 "Event",
                 "Extension",
                 "File",
+                "Git",
                 "Peer",
                 "Project",
                 "PullRequest",
@@ -290,12 +291,12 @@ fn a_server_owned_service_is_answered_by_the_front() {
 #[test]
 fn a_service_kept_in_node_is_answered_by_the_child() {
     let Some(node) = node() else { return };
-    let kept = [("COC_SERVICE_OWNER_GIT_SERVICE", "node")];
+    let kept = [("COC_SERVICE_OWNER_PEER_SERVICE", "node")];
     let mut front = Front::start_with_env(&node, &[], &[], &kept);
     let port = front.port();
     front.line("[coc-server] ready");
-    let get_commit = "/rpc/coc.v1.GitService/GetCommit";
-    assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, get_commit, "{}").0, 404);
+    let peer = "/rpc/coc.v1.PeerService/Exchange";
+    assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, peer, "{}").0, 404);
     assert_eq!(get(port, "/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }
@@ -576,6 +577,10 @@ fn opens_its_data_folder_without_node() {
             ("COC_SERVICE_OWNER_SETTING_SERVICE", "server"),
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
             ("COC_SERVICE_OWNER_FILE_SERVICE", "server"),
+            ("COC_STORE_OWNER_GIT_OPS", "server"),
+            ("COC_STORE_OWNER_NOTES_SYNC", "server"),
+            ("COC_STORE_OWNER_AGENT_CATALOG", "server"),
+            ("COC_STORE_OWNER_QUEUE", "server"),
             ("COC_SERVICE_OWNER_GIT_SERVICE", "server"),
             ("COC_SERVICE_OWNER_EVENT_SERVICE", "server"),
         ],

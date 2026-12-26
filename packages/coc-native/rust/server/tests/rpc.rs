@@ -6,12 +6,9 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use coc_api::v1::{
-    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, Server,
-};
+use coc_api::v1::{GetServerRequest, GetServerResponse, Server};
 use coc_api::Message;
-use coc_server::rpc::{get_server, repo_root, RpcError};
-use coc_server::services::{Answer, Code, ConnectError};
+use coc_server::rpc::{get_server, RpcError};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::service::service_fn;
@@ -113,61 +110,6 @@ async fn an_answer_without_a_server_is_rejected() {
 async fn garbage_is_a_decode_error() {
     let (addr, _) = fake_node(StatusCode::OK, vec![0xff, 0xff, 0xff]).await;
     assert!(matches!(get_server(addr).await, Err(RpcError::Decode(_))));
-}
-
-#[tokio::test]
-async fn asks_node_for_a_repo_root_without_reading_its_changes() {
-    let reply = GetStatusResponse { root_path: "/work/repo".into(), ..Default::default() };
-    let (addr, seen) = fake_node(StatusCode::OK, reply.encode_to_vec()).await;
-
-    assert_eq!(repo_root(addr, "ws-1").await, Ok("/work/repo".to_owned()));
-
-    let seen = seen.lock().unwrap();
-    assert_eq!(seen.path, "/rpc/coc.v1.GitService/GetStatus");
-    assert_eq!(
-        GetStatusRequest::decode(seen.request.clone()),
-        Ok(GetStatusRequest {
-            repo_id: "ws-1".into(),
-            skip_branch: true,
-            skip_changes: true,
-            ..Default::default()
-        })
-    );
-}
-
-#[tokio::test]
-async fn a_repo_node_refuses_is_refused_in_its_words() {
-    let refusal = br#"{"code":"not_found","message":"no such repo"}"#.to_vec();
-    let (addr, _) = fake_node(StatusCode::NOT_FOUND, refusal).await;
-    let error = ConnectError::new(Code::NotFound, "no such repo");
-    assert_eq!(repo_root(addr, "gone").await, Err(Answer::Error(error)));
-    let (addr, _) = fake_node(StatusCode::OK, Vec::new()).await;
-    assert_eq!(repo_root(addr, "no-folder").await, Err(Answer::Decline));
-}
-
-#[tokio::test]
-async fn a_failed_repo_lookup_is_an_error_and_not_left_to_node() {
-    for (status, body) in [
-        (StatusCode::OK, vec![0xff, 0xff, 0xff]),
-        (StatusCode::INTERNAL_SERVER_ERROR, br#"{"code":"internal"}"#.to_vec()),
-    ] {
-        let (addr, _) = fake_node(status, body).await;
-        match repo_root(addr, "ws-1").await {
-            Err(Answer::Error(error)) => assert_eq!(error.code, Code::Internal),
-            other => panic!("expected Internal, got {other:?}"),
-        }
-    }
-}
-
-#[tokio::test]
-async fn a_repo_root_is_unavailable_when_node_is_down() {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    drop(listener);
-    match repo_root(addr, "ws-1").await {
-        Err(Answer::Error(error)) => assert_eq!(error.code, Code::Unavailable),
-        other => panic!("expected Unavailable, got {other:?}"),
-    }
 }
 
 #[tokio::test]

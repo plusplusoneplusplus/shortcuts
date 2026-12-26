@@ -83,7 +83,8 @@ function makeTempRepo(): TempRepo {
 
 describe.each(conformanceTargets())('GitService ($name)', (factory) => {
     const realGit = gapReason(factory, 'realGit');
-    const itGit = itUnlessGap(factory, 'realGit');
+    const onServer = itUnlessGap(factory, 'git');
+    const itGit = itUnlessGap(factory, 'git', 'realGit');
     let t: ConformanceTarget;
     let temp: TempRepo | undefined;
     let added: AddedRepo | undefined;
@@ -114,7 +115,7 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
     const client = () => t.client(GitService);
 
     describe('on any repo', () => {
-        it('reads status with every change listed once per stage', async () => {
+        onServer('reads status with every change listed once per stage', async () => {
             const status = await client().getStatus({ repoId });
             expect(status.branch !== '' || SHA.test(status.detachedSha)).toBe(true);
             expect(status.ahead).toBeGreaterThanOrEqual(0);
@@ -130,7 +131,7 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             }
         });
 
-        it('pages history with an opaque token until it runs out', async () => {
+        onServer('pages history with an opaque token until it runs out', async () => {
             const all = await client().listCommits({ repoId, pageSize: 200 });
             expect(all.commits.length).toBeGreaterThan(0);
             expect(all.unpushedCount).toBeGreaterThanOrEqual(0);
@@ -153,7 +154,7 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             expect(paged).toEqual(all.commits.map(c => c.sha));
         });
 
-        it('reads the newest commit by its sha and by its short sha', async () => {
+        onServer('reads the newest commit by its sha and by its short sha', async () => {
             const [head] = (await client().listCommits({ repoId, pageSize: 1 })).commits;
             const full = await client().getCommit({ repoId, sha: head.sha });
             expect(full.commit?.sha).toBe(head.sha);
@@ -162,7 +163,7 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             expect((await client().getCommit({ repoId, sha: head.shortSha })).commit?.sha).toBe(head.sha);
         });
 
-        it('lists local branches with exactly one current, and remote ones apart', async () => {
+        onServer('lists local branches with exactly one current, and remote ones apart', async () => {
             const local = (await client().listBranches({ repoId })).branches;
             expect(local.length).toBeGreaterThan(0);
             expect(local.every(b => !b.remote)).toBe(true);
@@ -173,7 +174,7 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
     });
 
     describe('errors', () => {
-        it('answers not_found for an unknown repo on every call', async () => {
+        onServer('answers not_found for an unknown repo on every call', async () => {
             const c = client();
             await expectCode(c.getStatus({ repoId: UNKNOWN_REPO }), Code.NotFound);
             await expectCode(c.diff({ repoId: UNKNOWN_REPO, path: 'a', source: { case: 'stage', value: ChangeStage.UNSTAGED } }), Code.NotFound);
@@ -183,7 +184,7 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             await expectCode(c.run({ repoId: UNKNOWN_REPO, op: { case: 'fetch', value: {} } }), Code.NotFound);
         });
 
-        itUnlessGap(factory, 'gitEmptyRepoId')('answers invalid_argument for an empty repo_id', async () => {
+        itUnlessGap(factory, 'git', 'gitEmptyRepoId')('answers invalid_argument for an empty repo_id', async () => {
             const c = client();
             await expectCode(c.getStatus({ repoId: '' }), Code.InvalidArgument);
             await expectCode(c.listCommits({ repoId: '' }), Code.InvalidArgument);
@@ -191,26 +192,26 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             await expectCode(c.run({ repoId: '', op: { case: 'fetch', value: {} } }), Code.InvalidArgument);
         });
 
-        it('answers invalid_argument for a clone without a url or parent_dir', async () => {
+        onServer('answers invalid_argument for a clone without a url or parent_dir', async () => {
             const c = client();
             await expectCode(c.run({ repoId: '', op: { case: 'clone', value: { url: '', parentDir: '/tmp', dirName: '' } } }), Code.InvalidArgument);
             await expectCode(c.run({ repoId: '', op: { case: 'clone', value: { url: 'https://example.com/a.git', parentDir: ' ', dirName: '' } } }), Code.InvalidArgument);
         });
 
-        it('answers not_found for a commit that is not a sha', async () => {
+        onServer('answers not_found for a commit that is not a sha', async () => {
             await expectCode(client().getCommit({ repoId, sha: '../x' }), Code.NotFound);
             await expectCode(client().getCommit({ repoId, sha: '' }), Code.NotFound);
         });
 
-        it('answers not_found for a well-formed sha that is not in the repo', async () => {
+        onServer('answers not_found for a well-formed sha that is not in the repo', async () => {
             await expectCode(client().getCommit({ repoId, sha: 'f'.repeat(40) }), Code.NotFound);
         });
 
-        itUnlessGap(factory, 'gitDiffEmptyPath')('answers invalid_argument for a diff with no path', async () => {
+        itUnlessGap(factory, 'git', 'gitDiffEmptyPath')('answers invalid_argument for a diff with no path', async () => {
             await expectCode(client().diff({ repoId, path: '', source: { case: 'stage', value: ChangeStage.UNSTAGED } }), Code.InvalidArgument);
         });
 
-        it('answers invalid_argument for a Run with no op or missing fields, before changing anything', async () => {
+        onServer('answers invalid_argument for a Run with no op or missing fields, before changing anything', async () => {
             const c = client();
             const before = await c.getStatus({ repoId });
             await expectCode(c.run({ repoId }), Code.InvalidArgument);
@@ -228,26 +229,26 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
             expect(after.branch).toBe(before.branch);
         });
 
-        itUnlessGap(factory, 'gitRunEmptyPaths')('answers invalid_argument for path ops with no paths', async () => {
+        itUnlessGap(factory, 'git', 'gitRunEmptyPaths')('answers invalid_argument for path ops with no paths', async () => {
             const c = client();
             await expectCode(c.run({ repoId, op: { case: 'discard', value: { paths: [] } } }), Code.InvalidArgument);
             await expectCode(c.run({ repoId, op: { case: 'deleteUntracked', value: { paths: [] } } }), Code.InvalidArgument);
             await expectCode(c.run({ repoId, op: { case: 'stage', value: { paths: [' '] } } }), Code.InvalidArgument);
         });
 
-        itUnlessGap(factory, 'gitPathOutsideRepo')('answers invalid_argument for a path outside the repo', async () => {
+        itUnlessGap(factory, 'git', 'gitPathOutsideRepo')('answers invalid_argument for a path outside the repo', async () => {
             const c = client();
             await expectCode(c.run({ repoId, op: { case: 'deleteUntracked', value: { paths: ['../outside.txt'] } } }), Code.InvalidArgument);
             await expectCode(c.run({ repoId, op: { case: 'discard', value: { paths: ['../outside.txt'] } } }), Code.InvalidArgument);
             await expectCode(c.run({ repoId, op: { case: 'stage', value: { paths: ['../outside.txt'] } } }), Code.InvalidArgument);
         });
 
-        itUnlessGap(factory, 'gitNoOperation')('answers failed_precondition to continue or abort with no merge or rebase stopped', async () => {
+        itUnlessGap(factory, 'git', 'gitNoOperation')('answers failed_precondition to continue or abort with no merge or rebase stopped', async () => {
             await expectCode(client().run({ repoId, op: { case: 'continueOperation', value: {} } }), Code.FailedPrecondition);
             await expectCode(client().run({ repoId, op: { case: 'abortOperation', value: {} } }), Code.FailedPrecondition);
         });
 
-        it('refuses to switch branches while the tree is dirty', async () => {
+        onServer('refuses to switch branches while the tree is dirty', async () => {
             const status = await client().getStatus({ repoId });
             const other = (await client().listBranches({ repoId })).branches.find(b => !b.current);
             if (!other || !status.changes.some(c => c.stage !== ChangeStage.UNTRACKED)) {return;}
@@ -486,17 +487,18 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
 });
 
 describe.each(conformanceTargets())('GitService notes mirror ($name)', (factory) => {
+    const onServer = itUnlessGap(factory, 'git');
     let t: ConformanceTarget;
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    it('answers My Work\'s notes mirror state', async () => {
+    onServer('answers My Work\'s notes mirror state', async () => {
         const { notesMirror: mirror } = await t.client(GitService).getStatus({ repoId: 'my_work', notesMirror: true });
         expect(mirror).toBeDefined();
         expect(typeof mirror?.enabled).toBe('boolean');
     });
 
-    it('has no notes mirror for other repos and needs a repo id', async () => {
+    onServer('has no notes mirror for other repos and needs a repo id', async () => {
         const git = t.client(GitService);
         await expectCode(git.getStatus({ repoId: uniqueLabel('no-such-repo'), notesMirror: true }), Code.NotFound);
         await expectCode(git.run({ repoId: uniqueLabel('no-such-repo'), op: { case: 'syncNotesMirror', value: {} } }), Code.NotFound);

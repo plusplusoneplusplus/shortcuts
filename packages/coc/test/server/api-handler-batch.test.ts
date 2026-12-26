@@ -1,86 +1,18 @@
 /** GitService.Run stage / unstage with several paths. */
 
-import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
 import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitRun, withGitRpc } from './helpers/git-rpc';
-
-// ============================================================================
-// Test Constants
-// ============================================================================
-
-const WORKSPACE_1 = {
-    id: 'ws-1',
-    name: 'project-a',
-    rootPath: process.platform === 'win32' ? 'C:\\projects\\a' : '/projects/a',
-    remoteUrl: 'https://github.com/user/a',
-    isGitRepo: true,
-};
-
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
-function request(
-    url: string,
-    options: { method?: string; body?: string; headers?: Record<string, string> } = {},
-): Promise<{ status: number; body: string; json: () => any }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: options.method || 'GET',
-                headers: { 'Content-Type': 'application/json', ...options.headers },
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', (chunk) => chunks.push(chunk));
-                res.on('end', () => {
-                    const bodyStr = Buffer.concat(chunks).toString('utf-8');
-                    resolve({
-                        status: res.statusCode || 0,
-                        body: bodyStr,
-                        json: () => JSON.parse(bodyStr),
-                    });
-                });
-            },
-        );
-        req.on('error', reject);
-        if (options.body) { req.write(options.body); }
-        req.end();
-    });
-}
-
-// ============================================================================
-// Mock git services to avoid actual git CLI calls
-// ============================================================================
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
-        GitRangeService: vi.fn().mockImplementation(function () { return ({
-            getCurrentBranch: vi.fn(async () => 'main'),
-        }); }),
-        WorkingTreeService: vi.fn().mockImplementation(function () { return ({
-            getAllChanges: vi.fn(async () => []),
-            stageFile: vi.fn(async function () { return ({ success: true }); }),
-            unstageFile: vi.fn(async function () { return ({ success: true }); }),
-            stageFiles: vi.fn(async function () { return ({ success: true, staged: 2, errors: [] }); }),
-            unstageFiles: vi.fn(async function () { return ({ success: true, unstaged: 2, errors: [] }); }),
-            discardChanges: vi.fn(async function () { return ({ success: true }); }),
-            getFileDiff: vi.fn(async () => ''),
-            deleteUntrackedFile: vi.fn(async function () { return ({ success: true }); }),
-        }); }),
-    };
-});
+import { safeRm } from '../helpers/safe-rm';
 
 // ============================================================================
 // Tests
@@ -90,10 +22,15 @@ describe('GitService.Run stage/unstage with several paths', () => {
     let server: http.Server;
     let baseUrl: string;
     let store: MockProcessStore;
+    let repo: string;
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf-8' });
 
     beforeAll(async () => {
-        store = createMockProcessStore();
-        (store.getWorkspaces as any).mockResolvedValue([WORKSPACE_1]);
+        repo = fs.mkdtempSync(path.join(os.tmpdir(), 'git-batch-'));
+        git('init', '-q');
+        fs.mkdirSync(path.join(repo, 'src'));
+        for (const file of ['a.ts', 'b.ts']) { fs.writeFileSync(path.join(repo, 'src', file), 'one\n'); }
+        store = createMockProcessStore({ initialWorkspaces: [{ id: 'ws-1', name: 'project-a', rootPath: repo }] });
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
@@ -108,6 +45,7 @@ describe('GitService.Run stage/unstage with several paths', () => {
 
     afterAll(async () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
+        await safeRm(repo);
     });
 
     it('stages multiple files and returns result', async () => {
@@ -115,6 +53,7 @@ describe('GitService.Run stage/unstage with several paths', () => {
 
         expect(res.status).toBe(200);
         expect(res.run).toMatchObject({ success: true, fileCount: 2, errors: [] });
+        expect(git('diff', '--cached', '--name-only')).toBe('src/a.ts\nsrc/b.ts\n');
     });
 
     it('unstages multiple files and returns result', async () => {
@@ -122,6 +61,7 @@ describe('GitService.Run stage/unstage with several paths', () => {
 
         expect(res.status).toBe(200);
         expect(res.run).toMatchObject({ success: true, fileCount: 2, errors: [] });
+        expect(git('diff', '--cached', '--name-only')).toBe('');
     });
 
     it.each([['stage'], ['unstage']])('answers NotFound for an unknown repo (%s)', async (op) => {
