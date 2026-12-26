@@ -195,6 +195,7 @@ fn signals(name: &str, body: &Value) -> Vec<Signal> {
                 serde_json::from_str(body["run"].as_str().unwrap_or_default()).unwrap_or_default();
             vec![signal("schedules", run["repoId"].as_str().map(str::to_owned), None)]
         }
+        "file-comment-resolved" => of(&["comments"], one("filePath")),
         "diff-comment-changed" => of(&["comments"], None),
         "page-comments-changed" => of(&["comments"], one("processId")),
         "artifact-saved" | "canvas-extension-saved" => of(&["canvases"], one("artifactId")),
@@ -329,6 +330,10 @@ mod tests {
         assert_eq!(
             told("chat-timer-changed", json!({ "type": "cron-created", "id": "t" })).await,
             [row("crons", None, None)]
+        );
+        assert_eq!(
+            told("file-comment-resolved", json!({ "filePath": "a.md", "commentId": "c" })).await,
+            [row("comments", None, Some(&["a.md"]))]
         );
         assert_eq!(
             told("repo-changed", json!({ "repoId": "r", "action": "added" })).await.len(),

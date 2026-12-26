@@ -24,6 +24,7 @@ use tokio::time::timeout;
 use super::prepare::{self, content, ready, Asker, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
+use crate::agent_git;
 use crate::chat_turns::{
     CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Rewind, Steer,
 };
@@ -149,10 +150,15 @@ impl ClaudeProvider {
         let (cli, wsl) = self.cli(&turn.settings.working_directory).await?;
         let reply = turn_writes::Reply::of(&turn.ask.turn.process_id, self.runs.chats.as_ref())?;
         let mut turn = turn.clone();
+        let chats = self.runs.chats.clone();
         tokio::task::spawn_blocking(move || {
             let settings = &mut turn.settings;
             settings.attachments = host_images(&settings.working_directory, &settings.attachments)?;
-            ready(&turn, &cli, &Host::this(), wsl, Some(reply))
+            let mut host = Host::this();
+            if let Some(chats) = chats.filter(|_| wsl.is_none()) {
+                host.add(agent_git::env_of(&chats));
+            }
+            ready(&turn, &cli, &host, wsl, Some(reply))
         })
         .await
         .map_err(|error| error.to_string())?

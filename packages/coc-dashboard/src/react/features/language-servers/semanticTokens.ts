@@ -54,13 +54,6 @@ export const COC_SEMANTIC_TOKENS_LEGEND: SemanticTokensLegend = {
 const STYLED_TYPE_INDEX = new Map<string, number>(STYLED_TOKEN_TYPES.map((type, index) => [type, index]));
 const STYLED_MODIFIER_INDEX = new Map<string, number>(STYLED_TOKEN_MODIFIERS.map((modifier, index) => [modifier, index]));
 
-/** Client capability values: every type and modifier the LSP specification names. */
-export const LSP_SEMANTIC_TOKEN_TYPES = [
-    'namespace', 'type', 'class', 'enum', 'interface', 'struct', 'typeParameter', 'parameter',
-    'variable', 'property', 'enumMember', 'event', 'function', 'method', 'macro', 'keyword',
-    'modifier', 'comment', 'string', 'number', 'regexp', 'operator', 'decorator',
-];
-
 // ── Capability ──
 
 export interface SemanticTokensSupport {

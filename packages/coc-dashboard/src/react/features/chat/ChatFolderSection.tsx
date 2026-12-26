@@ -15,9 +15,6 @@ import type { ChatFolderDropTarget, ChatFolderDropZone } from './chat-folder-dra
 import { CHAT_FOLDER_COLORS, clampChatFolderNameInput, normalizeChatFolderName, type ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 import { tr } from '../../../i18n';
 
-/** Per-depth indent, in px. v1 renders folders at depth 0 and members at depth 1. */
-export const CHAT_FOLDER_INDENT_PX = 14;
-
 interface FolderGlyphProps {
     color: string;
     open: boolean;

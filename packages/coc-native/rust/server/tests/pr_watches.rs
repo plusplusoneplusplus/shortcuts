@@ -4,11 +4,12 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bytes::Bytes;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, Method, Uri};
+use axum::Router;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::Database;
@@ -24,10 +25,6 @@ use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::watch_checks::{evaluation_input, outcome_json, NotRead};
 use common::{node_answering, Answers, Front, NodeAnswer};
-use http_body_util::Full;
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 
 /// 2026-01-01T00:00:00.000Z, when every recorded look happened.
@@ -481,51 +478,36 @@ fn logs(logs: &Js) -> Option<CiFailureLogs> {
 /// A GitHub with one open pull request whose build failed, and what it was
 /// asked for.
 async fn github() -> (String, Arc<Mutex<Vec<String>>>) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let calls = Arc::<Mutex<Vec<String>>>::default();
     let record = Arc::clone(&calls);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let record = Arc::clone(&record);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                assert!(req.headers()["authorization"].to_str().unwrap().ends_with(" fake-token"));
-                let path = req.uri().path().to_owned();
-                let link = "https://github.com/acme/app/actions/runs/7/job/70";
-                let job = json!({
-                    "id": 70, "name": "build", "status": "completed", "conclusion": "failure",
-                    "details_url": link, "html_url": link, "run_attempt": 1, "steps": [],
-                });
-                let body = match path.trim_start_matches("/repos/acme/app") {
-                    "/pulls/7" => json!({
-                        "id": 1, "number": 7, "title": "Seven", "state": "open", "mergeable": true,
-                        "user": { "id": 1, "login": "me" }, "html_url": "https://github.com/acme/app/pull/7",
-                        "head": { "sha": "bbb", "ref": "topic" }, "base": { "sha": "aaa", "ref": "main" },
-                        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
-                    })
-                    .to_string(),
-                    "/commits/bbb/check-runs" => {
-                        json!({ "total_count": 1, "check_runs": [job] }).to_string()
-                    }
-                    "/commits/bbb/status" => json!({ "statuses": [] }).to_string(),
-                    "/actions/runs/7/jobs" => json!({ "jobs": [job] }).to_string(),
-                    "/actions/jobs/70/logs" => "npm error code ECONNRESET".to_owned(),
-                    _ => "{}".to_owned(),
-                };
-                record.lock().unwrap().push(format!("{} {path}", req.method()));
-                async move {
-                    let response = Response::builder().header("content-type", "application/json");
-                    Ok::<_, Infallible>(response.body(Full::new(Bytes::from(body))).unwrap())
-                }
-            });
-            tokio::spawn(async move {
-                let io = TokioIo::new(stream);
-                let _ =
-                    hyper::server::conn::http1::Builder::new().serve_connection(io, service).await;
-            });
-        }
+    let app = Router::new().fallback(move |method: Method, uri: Uri, headers: HeaderMap| async move {
+        assert!(headers["authorization"].to_str().unwrap().ends_with(" fake-token"));
+        let path = uri.path().to_owned();
+        let link = "https://github.com/acme/app/actions/runs/7/job/70";
+        let job = json!({
+            "id": 70, "name": "build", "status": "completed", "conclusion": "failure",
+            "details_url": link, "html_url": link, "run_attempt": 1, "steps": [],
+        });
+        let body = match path.trim_start_matches("/repos/acme/app") {
+            "/pulls/7" => json!({
+                "id": 1, "number": 7, "title": "Seven", "state": "open", "mergeable": true,
+                "user": { "id": 1, "login": "me" }, "html_url": "https://github.com/acme/app/pull/7",
+                "head": { "sha": "bbb", "ref": "topic" }, "base": { "sha": "aaa", "ref": "main" },
+                "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+            })
+            .to_string(),
+            "/commits/bbb/check-runs" => {
+                json!({ "total_count": 1, "check_runs": [job] }).to_string()
+            }
+            "/commits/bbb/status" => json!({ "statuses": [] }).to_string(),
+            "/actions/runs/7/jobs" => json!({ "jobs": [job] }).to_string(),
+            "/actions/jobs/70/logs" => "npm error code ECONNRESET".to_owned(),
+            _ => "{}".to_owned(),
+        };
+        record.lock().unwrap().push(format!("{method} {path}"));
+        ([(CONTENT_TYPE, "application/json")], body)
     });
+    let url = format!("http://{}", common::serve(app).await);
     (url, calls)
 }
 

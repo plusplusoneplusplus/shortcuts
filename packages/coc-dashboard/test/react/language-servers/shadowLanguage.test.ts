@@ -9,15 +9,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-    SHADOW_LANGUAGE_PREFIX,
-    applyShadowLanguage,
-    baseLanguageId,
-    registerShadowLanguages,
-    resetShadowLanguagesForTests,
-    shadowLanguageId,
-    type ShadowMonaco,
-} from '../../../src/react/features/language-servers/shadowLanguage';
+import { SHADOW_LANGUAGE_PREFIX, applyShadowLanguage, registerShadowLanguages, resetShadowLanguagesForTests, shadowLanguageId, type ShadowMonaco } from '../../../src/react/features/language-servers/shadowLanguage';
 
 interface Recorded {
     registered: string[];
@@ -79,11 +71,6 @@ describe('shadow language ids', () => {
         expect(shadowLanguageId(null)).toBeNull();
     });
 
-    it('maps a shadow id back to its base language', () => {
-        expect(baseLanguageId(`${SHADOW_LANGUAGE_PREFIX}typescript`)).toBe('typescript');
-        expect(baseLanguageId('typescript')).toBeNull();
-        expect(baseLanguageId(undefined)).toBeNull();
-    });
 });
 
 describe('registerShadowLanguages', () => {

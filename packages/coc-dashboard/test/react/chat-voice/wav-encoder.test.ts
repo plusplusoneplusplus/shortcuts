@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { appendDictation, downsample, encodeWav16, mergeChunks } from '../../../src/react/features/chat/voice/wav-encoder';
+import { downsample, encodeWav16, mergeChunks } from '../../../src/react/features/chat/voice/wav-encoder';
 
 describe('wav-encoder', () => {
     it('merges chunks in order', () => {
@@ -30,10 +30,4 @@ describe('wav-encoder', () => {
         expect(view.getInt16(50, true)).toBe(0x7fff);
     });
 
-    it('appends dictation with one separating space', () => {
-        expect(appendDictation('', ' hi ')).toBe('hi');
-        expect(appendDictation('Fix', 'the bug')).toBe('Fix the bug');
-        expect(appendDictation('Fix ', 'it')).toBe('Fix it');
-        expect(appendDictation('keep', '  ')).toBe('keep');
-    });
 });

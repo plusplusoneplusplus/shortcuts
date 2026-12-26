@@ -482,7 +482,7 @@ export function shouldSkipHighlight(fileName: string | undefined, lineCount: num
  * Precompute per-line highlighted HTML for every content line of a unified diff.
  *
  * Highlighting runs ONCE per contiguous same-language run of content lines via `highlightBlock` (a single hljs pass
- * that also fixes multi-line tokens such as block comments), instead of calling `highlightLine` per-line inside the
+ * that also fixes multi-line tokens such as block comments), instead of line by line inside the
  * render body on every re-render. Returns an array indexed by diff-line index; entries for meta / hunk-header / empty
  * lines are '' and are ignored by the row renderer. When `skipHighlight` is set the content falls back to escaped
  * plain text with no hljs pass at all.
@@ -1070,8 +1070,8 @@ export const UnifiedDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedDiff
                     // In-diff Ctrl+F find ranges for this line (empty/undefined for most).
                     const matchRanges = matchRangesByLine?.get(i);
                     const hasMatches = !!matchRanges && matchRanges.length > 0;
-                    // Highlighting is precomputed once (computeHighlightedHtml) instead of calling
-                    // highlightLine(content, languages[i]) per-line on every render. Find matches are overlaid as
+                    // Highlighting is precomputed once (computeHighlightedHtml) instead of highlighting
+                    // each line on every render. Find matches are overlaid as
                     // <mark> on top of the hljs HTML without breaking its syntax spans (applyMatchHighlights).
                     const html = intraParts
                         ? null

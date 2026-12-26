@@ -6,65 +6,45 @@
 
 mod common;
 
-use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bytes::Bytes;
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::{Json, Router};
 use coc_native_core::store::documents::Documents;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::stores::Stores;
 use common::{Answers, Front, NodeAnswer};
-use http_body_util::Full;
-use hyper::body::Incoming;
-use hyper::{Request, Response};
-use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
-use tokio::net::TcpListener;
 
 type Calls = Arc<Mutex<Vec<String>>>;
 
 /// GitHub, where pull request 7 is merged and 8 can't be read.
 async fn github() -> (String, Calls) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     let calls = Calls::default();
     let record = Arc::clone(&calls);
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let record = Arc::clone(&record);
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let token = req.headers()["authorization"].to_str().unwrap().to_owned();
-                assert!(token.ends_with("fake-token"), "signed in as the connected account");
-                let call = format!("{} {}", req.method(), req.uri().path());
-                let at = "2026-01-01T00:00:00Z";
-                let (status, answer) = if call.ends_with("/pulls/7") {
-                    let pull = json!({
-                        "id": 1, "number": 7, "title": "T", "state": "closed", "merged": true,
-                        "merged_at": at, "html_url": "https://github.com/acme/app/pull/7",
-                        "user": { "id": 1, "login": "me" }, "head": { "sha": "b", "ref": "topic" },
-                        "base": { "sha": "a", "ref": "main" }, "created_at": at, "updated_at": at,
-                    });
-                    (200, pull)
-                } else {
-                    (404, json!({ "message": "Not Found" }))
-                };
-                record.lock().unwrap().push(call);
-                let response = Response::builder()
-                    .status(status)
-                    .header("content-type", "application/json")
-                    .body(Full::new(Bytes::from(answer.to_string())));
-                async { Ok::<_, Infallible>(response.unwrap()) }
-            });
-            tokio::spawn(async move {
-                let io = TokioIo::new(stream);
-                let _ =
-                    hyper::server::conn::http1::Builder::new().serve_connection(io, service).await;
-            });
-        }
-    });
+    let app =
+        Router::new().fallback(move |method: Method, uri: Uri, headers: HeaderMap| async move {
+            let token = headers["authorization"].to_str().unwrap().to_owned();
+            assert!(token.ends_with("fake-token"), "signed in as the connected account");
+            let call = format!("{method} {}", uri.path());
+            let at = "2026-01-01T00:00:00Z";
+            let (status, answer) = if call.ends_with("/pulls/7") {
+                let pull = json!({
+                    "id": 1, "number": 7, "title": "T", "state": "closed", "merged": true,
+                    "merged_at": at, "html_url": "https://github.com/acme/app/pull/7",
+                    "user": { "id": 1, "login": "me" }, "head": { "sha": "b", "ref": "topic" },
+                    "base": { "sha": "a", "ref": "main" }, "created_at": at, "updated_at": at,
+                });
+                (StatusCode::OK, pull)
+            } else {
+                (StatusCode::NOT_FOUND, json!({ "message": "Not Found" }))
+            };
+            record.lock().unwrap().push(call);
+            (status, Json(answer))
+        });
+    let url = format!("http://{}", common::serve(app).await);
     (url, calls)
 }
 

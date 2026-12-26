@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import type { GitInfoResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    buildCrossCloneCherryPickTargetGroups,
     buildCrossCloneCherryPickTargetGroupsFromSources,
     LOCAL_COC_SERVER_ID,
     normalizeWorkspaceRemoteUrl,
 } from '../../src/react/features/git/crossCloneCherryPickTargets';
+
+/** Targets when every workspace is on this computer. */
+function buildLocalTargetGroups(
+    sourceWorkspaceId: string,
+    remoteUrl: string | null | undefined,
+    workspaces: WorkspaceInfo[],
+    gitInfoResults: Record<string, GitInfoResponse | null | undefined>,
+) {
+    const source = workspaces.find(candidate => candidate.id === sourceWorkspaceId);
+    return buildCrossCloneCherryPickTargetGroupsFromSources(
+        { serverId: LOCAL_COC_SERVER_ID, workspaceId: sourceWorkspaceId, remoteUrl, name: source?.name, rootPath: source?.rootPath },
+        [{ server: { id: LOCAL_COC_SERVER_ID, label: 'Local', local: true }, workspaces, gitInfoResults }],
+    );
+}
 
 function workspace(id: string, name: string, remoteUrl?: string): WorkspaceInfo {
     return {
@@ -28,9 +41,9 @@ function gitInfo(overrides: Partial<GitInfoResponse> = {}): GitInfoResponse {
     };
 }
 
-describe('buildCrossCloneCherryPickTargetGroups', () => {
+describe('buildLocalTargetGroups', () => {
     it('excludes the source workspace and puts same-remote clone groups first', () => {
-        const groups = buildCrossCloneCherryPickTargetGroups(
+        const groups = buildLocalTargetGroups(
             'source',
             'git@github.com:org/repo.git',
             [
@@ -56,7 +69,7 @@ describe('buildCrossCloneCherryPickTargetGroups', () => {
     });
 
     it('hides workspaces whose origin differs from the source origin', () => {
-        const groups = buildCrossCloneCherryPickTargetGroups(
+        const groups = buildLocalTargetGroups(
             'source',
             'https://github.com/org/source.git',
             [
@@ -69,7 +82,7 @@ describe('buildCrossCloneCherryPickTargetGroups', () => {
     });
 
     it('hides same-named workspaces when the origins differ', () => {
-        const groups = buildCrossCloneCherryPickTargetGroups(
+        const groups = buildLocalTargetGroups(
             'source',
             'https://github.com/org/repo.git',
             [
@@ -82,7 +95,7 @@ describe('buildCrossCloneCherryPickTargetGroups', () => {
     });
 
     it('groups clones whose origins differ only by case as the same remote', () => {
-        const groups = buildCrossCloneCherryPickTargetGroups(
+        const groups = buildLocalTargetGroups(
             'source',
             'https://github.com/AI-Dynamo/nixl.git',
             [
@@ -99,7 +112,7 @@ describe('buildCrossCloneCherryPickTargetGroups', () => {
     });
 
     it('falls back to repo-name matching when the source has no detectable remote', () => {
-        const groups = buildCrossCloneCherryPickTargetGroups(
+        const groups = buildLocalTargetGroups(
             'source',
             null,
             [
@@ -129,7 +142,7 @@ describe('buildCrossCloneCherryPickTargetGroups', () => {
     });
 
     it('keeps dirty git targets selectable but disables non-git workspaces', () => {
-        const groups = buildCrossCloneCherryPickTargetGroups(
+        const groups = buildLocalTargetGroups(
             'source',
             'https://github.com/org/repo.git',
             [
@@ -190,7 +203,7 @@ describe('buildCrossCloneCherryPickTargetGroups', () => {
         expect(targets.every(target => target.remoteStatus === 'same-remote')).toBe(true);
     });
     it('reports only same-remote or unknown status, never cross-remote', () => {
-        const groups = buildCrossCloneCherryPickTargetGroups(
+        const groups = buildLocalTargetGroups(
             'source',
             null,
             [

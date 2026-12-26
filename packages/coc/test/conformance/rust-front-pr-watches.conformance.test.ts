@@ -17,6 +17,7 @@ import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import type { Trigger } from '../../src/server/triggers/trigger-types';
 import { GITHUB_TOKEN, startFakeGitHub, type FakePull } from '../helpers/fake-github';
+import { everythingInRust } from '../helpers/rust-switches';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();

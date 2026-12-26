@@ -1,5 +1,12 @@
-// What the scripted CLIs answer in the loops CoC runs: `/goal` checks and Ralph runs.
+// What the scripted CLIs share. Their answers in the loops CoC runs: `/goal`
+// checks and Ralph runs. FAKE_GIT_LOG names a file that gets, from every CLI
+// that starts, the settings its Git has from the environment, as a JSON line.
 'use strict';
+
+if (process.env.FAKE_GIT_LOG) {
+    const settings = Array.from({ length: Number(process.env.GIT_CONFIG_COUNT ?? 0) }, (_, at) => [process.env[`GIT_CONFIG_KEY_${at}`], process.env[`GIT_CONFIG_VALUE_${at}`]]);
+    require('fs').appendFileSync(process.env.FAKE_GIT_LOG, `${JSON.stringify(settings)}\n`);
+}
 
 /**
  * What a `/goal` check is answered (undefined for any other prompt), by its

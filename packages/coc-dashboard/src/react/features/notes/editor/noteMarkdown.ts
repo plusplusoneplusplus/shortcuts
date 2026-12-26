@@ -217,58 +217,6 @@ export function htmlToMarkdown(html: string): string {
     return codec.htmlToMarkdown(html);
 }
 
-/** Thread shape expected by the export function. */
-export interface ExportCommentThread {
-    id: string;
-    status: 'open' | 'resolved';
-    anchor: { quotedText: string };
-    comments: { author: string; content: string; createdAt: string }[];
-}
-
-/**
- * Convert Tiptap HTML to markdown with comment threads appended as a footnote-style "Comments" section.
- *
- * - Open threads render as blockquotes under `## Comments`
- * - Resolved threads render under `### Resolved` with strikethrough
- * - If no threads exist, output is identical to `htmlToMarkdown`.
- */
-export function htmlToMarkdownWithComments(
-    html: string,
-    threads: Record<string, ExportCommentThread>,
-): string {
-    const md = htmlToMarkdown(html);
-    if (!threads || Object.keys(threads).length === 0) return md;
-
-    const open = Object.values(threads).filter(t => t.status === 'open');
-    const resolved = Object.values(threads).filter(t => t.status === 'resolved');
-
-    let result = md.trimEnd() + '\n';
-
-    if (open.length > 0) {
-        result += '\n---\n\n## Comments\n\n';
-        for (const thread of open) {
-            result += `> **On:** "${thread.anchor.quotedText}"\n`;
-            for (const c of thread.comments) {
-                result += `> ${c.content}\n`;
-            }
-            result += '\n';
-        }
-    }
-
-    if (resolved.length > 0) {
-        result += '\n### Resolved\n\n';
-        for (const thread of resolved) {
-            result += `> ~~"${thread.anchor.quotedText}"~~\n`;
-            for (const c of thread.comments) {
-                result += `> ${c.content}\n`;
-            }
-            result += '\n';
-        }
-    }
-
-    return result;
-}
-
 // ── Image URL rewriting ─────────────────────────────────────────────────────
 
 /**

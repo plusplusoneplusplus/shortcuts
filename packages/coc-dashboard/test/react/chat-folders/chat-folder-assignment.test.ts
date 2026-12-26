@@ -6,14 +6,7 @@
  * asserted here rather than through a render.
  */
 import { describe, it, expect } from 'vitest';
-import {
-    CHAT_FOLDER_FILTER_THRESHOLD,
-    anySelectionFiled,
-    buildMoveToFolderLabel,
-    filterFoldersByQuery,
-    resolveMoveTargets,
-    shouldShowFolderFilter,
-} from '../../../src/react/features/chat/chat-folder-assignment';
+import { CHAT_FOLDER_FILTER_THRESHOLD, anySelectionFiled, buildMoveToFolderLabel, resolveMoveTargets, shouldShowFolderFilter } from '../../../src/react/features/chat/chat-folder-assignment';
 import { filterSubmenuItems } from '../../../src/react/tasks/comments/ContextMenu';
 
 function folder(id: string, name = id): any {
@@ -44,24 +37,6 @@ describe('shouldShowFolderFilter', () => {
 
     it('appears past the threshold', () => {
         expect(shouldShowFolderFilter(11)).toBe(true);
-    });
-});
-
-describe('filterFoldersByQuery', () => {
-    const folders = [folder('a', 'Auth rewrite'), folder('b', 'Perf: chat list'), folder('c', 'Release 1.9')];
-
-    it('is the identity for a blank query', () => {
-        expect(filterFoldersByQuery(folders, '   ').map(f => f.id)).toEqual(['a', 'b', 'c']);
-    });
-
-    it('matches case-insensitively on a substring and keeps order', () => {
-        expect(filterFoldersByQuery(folders, 'e').map(f => f.id)).toEqual(['a', 'b', 'c']);
-        expect(filterFoldersByQuery(folders, 'AUTH').map(f => f.id)).toEqual(['a']);
-        expect(filterFoldersByQuery(folders, 'chat list').map(f => f.id)).toEqual(['b']);
-    });
-
-    it('returns nothing when nothing matches', () => {
-        expect(filterFoldersByQuery(folders, 'zzz')).toEqual([]);
     });
 });
 

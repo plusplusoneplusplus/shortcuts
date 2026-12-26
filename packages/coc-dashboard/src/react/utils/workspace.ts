@@ -15,16 +15,3 @@ export function resolveWorkspaceName(
     if (workspaceName) return workspaceName;
     return workspaceId;
 }
-
-/** Extract workspace ID from a process object, checking both top-level and metadata fields. */
-export function getProcessWorkspaceId(process: any): string | null {
-    return process?.workspaceId
-        || process?.metadata?.workspaceId
-        || null;
-}
-
-export function getProcessWorkspaceName(process: any): string | null {
-    return process?.workspaceName
-        || process?.metadata?.workspaceName
-        || null;
-}

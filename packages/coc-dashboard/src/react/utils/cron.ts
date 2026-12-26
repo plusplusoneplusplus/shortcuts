@@ -1,29 +1,5 @@
 import { language, tr } from '../../i18n';
 
-/** Try to reverse-parse a cron expression into a simple interval. */
-export function parseCronToInterval(cron: string): { mode: 'interval'; value: string; unit: string } | { mode: 'cron' } {
-    const parts = cron.trim().split(/\s+/);
-    if (parts.length !== 5) return { mode: 'cron' };
-    const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
-
-    const minMatch = minute.match(/^\*\/(\d+)$/);
-    if (minMatch && hour === '*' && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
-        return { mode: 'interval', value: minMatch[1], unit: 'minutes' };
-    }
-
-    const hrMatch = hour.match(/^\*\/(\d+)$/);
-    if (minute === '0' && hrMatch && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') {
-        return { mode: 'interval', value: hrMatch[1], unit: 'hours' };
-    }
-
-    const dayMatch = dayOfMonth.match(/^\*\/(\d+)$/);
-    if (minute === '0' && hour === '0' && dayMatch && month === '*' && dayOfWeek === '*') {
-        return { mode: 'interval', value: dayMatch[1], unit: 'days' };
-    }
-
-    return { mode: 'cron' };
-}
-
 export const WEEKDAY_NAMES: Record<string, string> = {
     '0': tr('ui.sunday'), '1': tr('ui.monday'), '2': tr('ui.tuesday'), '3': tr('ui.wednesday'),
     '4': tr('ui.thursday'), '5': tr('ui.friday'), '6': tr('ui.saturday'), '7': tr('ui.sunday'),
@@ -69,17 +45,6 @@ export function describeCron(expr: string): string {
     }
 
     return '';
-}
-
-/** Convert an interval (value + unit) to a cron expression. */
-export function intervalToCron(value: string, unit: string): string {
-    const val = parseInt(value, 10) || 1;
-    switch (unit) {
-        case 'minutes': return `*/${val} * * * *`;
-        case 'hours': return `0 */${val} * * *`;
-        case 'days': return `0 0 */${val} * *`;
-        default: return `0 */${val} * * *`;
-    }
 }
 
 export const CRON_EXAMPLES: { label: string; expr: string }[] = [

@@ -1,12 +1,15 @@
 //! The front answers `GitService`; a (fake) Node server hears what changed.
 
-use std::convert::Infallible;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::common;
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
+use axum::Router;
 use bytes::Bytes;
 use coc_api::v1::{AutoPullStatus, GetStatusRequest, GetStatusResponse};
 use coc_api::Message;
@@ -24,13 +27,7 @@ use coc_server::internal::ErrorCode;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Codec, Registry, Route};
 use coc_server::stores::Stores;
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
-use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use serde_json::json;
-use tokio::net::TcpListener;
 
 /// The path of each request the fake Node server got; an event's trigger.
 type Seen = Arc<Mutex<Vec<String>>>;
@@ -45,63 +42,47 @@ fn upstream(addr: SocketAddr) -> Upstream {
 
 /// A Node server that knows one repo, `r`, at `root`.
 async fn fake_node(root: String) -> (SocketAddr, Seen) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
     let record = seen.clone();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let (record, root) = (record.clone(), root.clone());
-            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                let (record, root) = (record.clone(), root.clone());
-                async move {
-                    let path = req.uri().path().to_owned();
-                    let secret = req.headers().get("x-coc-front").cloned();
-                    let body = req.into_body().collect().await.unwrap().to_bytes();
-                    if path == EVENT {
-                        assert_eq!(secret.unwrap(), "s");
-                        let event: serde_json::Value = serde_json::from_slice(&body).unwrap();
-                        assert_eq!(event["repoId"], "r");
-                        record.lock().unwrap().push(event["trigger"].as_str().unwrap().to_owned());
-                        return Ok(Response::new(Full::new(Bytes::from_static(b"{}"))));
-                    }
-                    if path.ends_with("/event/chat-changed") {
-                        record.lock().unwrap().push(path);
-                        return Ok(Response::new(Full::new(Bytes::from_static(b"{}"))));
-                    }
-                    if path == WORKTREES {
-                        let git = std::path::Path::new(&root).join(".git");
-                        // On until the test turns the setting off.
-                        let enabled = !git.join("worktrees-off").exists();
-                        let answer = json!({"result": {"enabled": enabled, "dataDir": git}});
-                        return Ok(Response::new(Full::new(Bytes::from(answer.to_string()))));
-                    }
-                    if path == ACCOUNT {
-                        // What the test left there, or no account.
-                        let file = std::path::Path::new(&root).join(".git/account-context.json");
-                        let none = || {
-                            json!({"result": {"dataDir": "", "tokenStore": {"namespace": "", "file": "", "coordinationDirectory": "", "osStore": false}, "context": null}}).to_string()
-                        };
-                        let answer = std::fs::read_to_string(file).unwrap_or_else(|_| none());
-                        return Ok(Response::new(Full::new(Bytes::from(answer))));
-                    }
-                    record.lock().unwrap().push(path);
-                    let known = GetStatusRequest::decode(body).unwrap().repo_id == "r";
-                    let status = if known { StatusCode::OK } else { StatusCode::NOT_FOUND };
-                    let auto_pull = Some(AutoPullStatus { enabled: true, ..Default::default() });
-                    let reply =
-                        GetStatusResponse { root_path: root, auto_pull, ..Default::default() };
-                    let body = Full::new(Bytes::from(reply.encode_to_vec()));
-                    Ok::<_, Infallible>(Response::builder().status(status).body(body).unwrap())
-                }
-            });
-            tokio::spawn(
-                hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service),
-            );
+    let app = Router::new().fallback(move |uri: Uri, headers: HeaderMap, body: Bytes| async move {
+        let path = uri.path().to_owned();
+        let secret = headers.get("x-coc-front").cloned();
+        if path == EVENT {
+            assert_eq!(secret.unwrap(), "s");
+            let event: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(event["repoId"], "r");
+            record.lock().unwrap().push(event["trigger"].as_str().unwrap().to_owned());
+            return (StatusCode::OK, b"{}".to_vec());
         }
+        if path.ends_with("/event/chat-changed") {
+            record.lock().unwrap().push(path);
+            return (StatusCode::OK, b"{}".to_vec());
+        }
+        if path == WORKTREES {
+            let git = std::path::Path::new(&root).join(".git");
+            // On until the test turns the setting off.
+            let enabled = !git.join("worktrees-off").exists();
+            let answer = json!({"result": {"enabled": enabled, "dataDir": git}});
+            return (StatusCode::OK, answer.to_string().into_bytes());
+        }
+        if path == ACCOUNT {
+            // What the test left there, or no account.
+            let file = std::path::Path::new(&root).join(".git/account-context.json");
+            let none = || {
+                json!({"result": {"dataDir": "", "tokenStore": {"namespace": "", "file": "", "coordinationDirectory": "", "osStore": false}, "context": null}}).to_string()
+            };
+            let answer = std::fs::read_to_string(file).unwrap_or_else(|_| none());
+            return (StatusCode::OK, answer.into_bytes());
+        }
+        record.lock().unwrap().push(path);
+        let known = GetStatusRequest::decode(body).unwrap().repo_id == "r";
+        let status = if known { StatusCode::OK } else { StatusCode::NOT_FOUND };
+        let auto_pull = Some(AutoPullStatus { enabled: true, ..Default::default() });
+        let reply =
+            GetStatusResponse { root_path: root, auto_pull, ..Default::default() };
+        (status, reply.encode_to_vec())
     });
+    let addr = common::serve(app).await;
     (addr, seen)
 }
 

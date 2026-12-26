@@ -15,9 +15,6 @@ export function isArtifactCanvasType(type: string | undefined): boolean {
     return type !== undefined && ARTIFACT_CANVAS_TYPES.has(type);
 }
 
-/** Matches either link scheme at the start of text; group 1 is the scheme, group 2 the id. */
-export const CANVAS_LINK_PATTERN = /^(canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})/i;
-
 /**
  * Parse a `canvas://<id>` or `artifact://<id>` reference marker. Both name the same record id; the scheme only picks
  * the page it opens on.

@@ -434,6 +434,10 @@ fn runs_without_node_and_says_what_is_missing() {
     assert!(body.contains("runs without Node, which POST /some/page still needs"), "{body}");
     assert_eq!(front.line("[coc-server] missing without Node: POST /some/page"), "");
 
+    // Connect's answer to a method that no server has.
+    let unknown = post_json(localhost, port, "/rpc/coc.v1.ServerService/NoSuchMethod", "{}");
+    assert_eq!(unknown, (404, String::new()));
+
     let method = "coc.v1.ServerService/ListDevices";
     let (status, body) = post_json(localhost, port, &format!("/rpc/{method}?node"), "{}");
     assert_eq!(status, 501);

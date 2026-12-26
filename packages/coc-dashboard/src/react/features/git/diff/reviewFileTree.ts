@@ -48,19 +48,6 @@ export function buildFileTree(files: FileChange[]): FileTreeNode[] {
     return root.children;
 }
 
-/** Recursively collect every folder path in the tree (post-collapse). */
-export function collectFolderPaths(nodes: FileTreeNode[]): string[] {
-    const out: string[] = [];
-    function walk(node: FileTreeNode) {
-        if (node.kind === 'folder') {
-            out.push(node.path);
-            for (const child of node.children) walk(child);
-        }
-    }
-    for (const n of nodes) walk(n);
-    return out;
-}
-
 /** Split a path into `{ dirname, basename }` (POSIX-style). The
  *  dirname does NOT include a trailing slash; basename is never empty
  *  unless the path itself was empty. */

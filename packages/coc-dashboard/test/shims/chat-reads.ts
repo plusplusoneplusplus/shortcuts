@@ -28,6 +28,8 @@ class TestProcessesClient {
         list(this: ProcessesInternals, q?: Rec) { return this.transport.request('/processes', { query: query(q) }); },
         summaries(this: ProcessesInternals, q?: Rec, o?: Opts) { return this.transport.request('/processes/summaries', { query: query(q), ...opts(o) }); },
         search(this: ProcessesInternals, q: Rec, o?: Opts) { return this.transport.request('/processes/search', { query: query(q), ...opts(o) }); },
+        // The REST API had no title search: no title matches, and no request, unless a test fakes it.
+        searchTitles() { return Promise.resolve([]); },
         streamUrl(this: ProcessesInternals, processId: string, q?: { workspace?: string }) {
             return buildApiUrl(this.options.baseUrl, this.options.apiBasePath, `${id(processId)}/stream`, q);
         },

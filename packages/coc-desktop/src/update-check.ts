@@ -9,10 +9,6 @@ import * as path from 'path';
 import { isInAppUpdateSupported } from './update-install';
 import { tr } from './i18n';
 
-/** GitHub "latest published release" endpoint (stable only — ignores prereleases). */
-export const LATEST_RELEASE_API =
-    'https://api.github.com/repos/plusplusoneplusplus/shortcuts/releases/latest';
-
 /** GitHub "list releases" endpoint — includes both stable and prerelease builds. */
 export const RELEASES_LIST_API =
     'https://api.github.com/repos/plusplusoneplusplus/shortcuts/releases?per_page=20';

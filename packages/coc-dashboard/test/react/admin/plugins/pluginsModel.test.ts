@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { catalogCategories, componentGroups, componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, SUGGESTED_MARKETPLACES, suggestedMarketplaces, updateLabel, versionLabel } from '../../../../src/react/admin/plugins/pluginsModel';
-import type { CatalogEntryView, InstalledPluginView, MarketplaceView, PluginComponentsView } from '../../../../src/react/admin/plugins/pluginsApi';
+import { catalogCategories, componentGroups, componentSummary, filterCatalog, isGloballyOn, runsCode, SUGGESTED_MARKETPLACES, suggestedMarketplaces, updateLabel, versionLabel } from '../../../../src/react/admin/plugins/pluginsModel';
+import type { CatalogEntryView, InstalledPluginView, PluginComponentsView } from '../../../../src/react/admin/plugins/pluginsApi';
 
 const none: PluginComponentsView = { skills: [], agents: [], commands: [], mcpServers: [], hooks: false, lspServers: false, bin: false };
 
@@ -18,10 +18,6 @@ describe('pluginsModel', () => {
     it('treats plugins without a global override as on', () => {
         expect(isGloballyOn({ global: {} }, 'a@m')).toBe(true);
         expect(isGloballyOn({ global: { 'a@m': false } }, 'a@m')).toBe(false);
-    });
-
-    it('labels marketplace sources as the server reports them', () => {
-        expect(marketplaceSourceLabel({ name: 'm', plugins: 0, source: 'o/r#v2' } as MarketplaceView)).toBe('o/r#v2');
     });
 
     it('shows a version, a short commit, else local, and update targets', () => {

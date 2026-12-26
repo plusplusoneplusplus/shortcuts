@@ -345,6 +345,28 @@ fn has_drive_letter_prefix(requested_path: &str) -> bool {
 
 // ── The resolver ─────────────────────────────────────────────────────────────
 
+/// Where a client path is under a selected Notes root by its spelling alone:
+/// the `absolute_path` [`resolve_safe_notes_path`] answers once its checks
+/// pass. Writers lock this path, and anyone who runs the check on a file that
+/// writers replace runs it under that lock: on Windows a check that has the
+/// file open while a writer renames over it is told the file is in
+/// `C:\$Extend\$Deleted`, outside the collection.
+pub fn spelled_notes_path(
+    notes_root: &Path,
+    requested_path: &str,
+) -> Result<PathBuf, PathSafetyError> {
+    let normalized = normalize_relative_notes_path(requested_path)?;
+    Ok(spelled_path(&resolve_lexically(notes_root), &normalized))
+}
+
+fn spelled_path(lexical_root: &Path, normalized: &str) -> PathBuf {
+    if normalized.is_empty() {
+        lexical_root.to_path_buf()
+    } else {
+        normalize_lexically(&lexical_root.join(normalized))
+    }
+}
+
 /// Resolve a client path under one selected non-default Notes root.
 ///
 /// Existing symlinks are resolved for the containment check, including symlinks
@@ -362,11 +384,7 @@ pub fn resolve_safe_notes_path(
     }
 
     let lexical_root = resolve_lexically(notes_root);
-    let absolute_path = if normalized.is_empty() {
-        lexical_root.clone()
-    } else {
-        normalize_lexically(&lexical_root.join(&normalized))
-    };
+    let absolute_path = spelled_path(&lexical_root, &normalized);
 
     if !is_same_or_within_directory(&absolute_path, &lexical_root) {
         return Err(PathSafetyError::new(

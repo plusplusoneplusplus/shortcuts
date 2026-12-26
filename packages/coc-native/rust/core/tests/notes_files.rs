@@ -350,6 +350,52 @@ mod on_disk {
         }
     }
 
+    /// The note's path check follows its links, so it runs under the note's
+    /// lock: while a save holds it, the note may be mid-replace, and Windows
+    /// then names the replaced file outside the collection.
+    #[test]
+    fn a_note_is_checked_for_its_comments_under_its_lock() {
+        let temp = tempfile::tempdir().unwrap();
+        let temp = std::fs::canonicalize(temp.path()).unwrap();
+        let home = temp.to_str().unwrap();
+        let root = temp.join("repo/docs");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(temp.join("data/repos/ws")).unwrap();
+        let outside = temp.join("outside.md");
+        std::fs::write(&outside, "outside\n").unwrap();
+        let note = root.join("note.md");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, &note);
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file(&outside, &note);
+        if linked.is_err() {
+            return;
+        }
+        let request = RootRequest {
+            data_dir: temp.join("data").to_str().unwrap().to_owned(),
+            workspace_id: "ws".into(),
+            workspace_root: Some(temp.join("repo").to_str().unwrap().to_owned()),
+            root: Some("docs".into()),
+            additional_roots: Some(vec!["docs".into()]),
+        };
+        let lock = coc_native_core::notes_fs::lock_note_paths(&[note.as_path()]);
+        let read = std::thread::scope(|scope| {
+            let running = scope.spawn(|| read_note_comments(&request, home, "note.md"));
+            // Time for a check that doesn't wait for the lock to run and refuse.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            assert!(!running.is_finished(), "it did not wait for the note's lock");
+            std::fs::remove_file(&note).unwrap();
+            std::fs::write(&note, "inside\n").unwrap();
+            drop(lock);
+            running.join().unwrap()
+        });
+        assert!(
+            matches!(read, Ok(CommentsText::Comments(ref comments)) if comments.is_empty()),
+            "{:?}",
+            read.err()
+        );
+    }
+
     #[test]
     fn comments_added_at_once_are_all_kept() {
         let temp = tempfile::tempdir().unwrap();

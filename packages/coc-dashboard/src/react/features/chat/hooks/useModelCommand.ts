@@ -114,10 +114,4 @@ export function useModelCommand(
     };
 }
 
-/** Check if a prefix could match the `/model` command (for menu filtering). */
-export function isModelCommandPrefix(prefix: string): boolean {
-    if (!prefix) return true; // empty prefix → show all commands including /model
-    return 'model'.startsWith(prefix.toLowerCase());
-}
-
 export { isMetaCommand };

@@ -21,12 +21,6 @@ export function isVirtualWorkspaceId(id: string | null | undefined): boolean {
     return typeof id === 'string' && VIRTUAL_WORKSPACE_IDS.has(id);
 }
 
-/**
- * The server mints `group-<slug>` ids; remote selections wrap that id in a
- * server-qualified clone key. Both are recognized without a registry lookup.
- */
-export const REPO_GROUP_WORKSPACE_ID_PREFIX = 'group-';
-
 const REPO_GROUP_ID_PATTERN = /^group-[a-z0-9][a-z0-9-]*$/;
 
 /** True when the id names a repo-group virtual workspace. */

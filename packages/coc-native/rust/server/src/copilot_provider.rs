@@ -16,6 +16,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
+use crate::agent_git;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
     send_options, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Provider,
@@ -295,8 +296,13 @@ impl CopilotProvider {
             request.set("managedMcpAuthServers", managed);
         }
         let mut cli = cli_request(&request);
-        if let Some(wsl) = &wsl {
-            move_to_wsl(&mut request, wsl)?;
+        match &wsl {
+            Some(wsl) => move_to_wsl(&mut request, wsl)?,
+            None => {
+                let own = std::mem::take(&mut cli.env);
+                cli.env.extend(agent_git::env_of(&self.chats));
+                cli.env.extend(own);
+            }
         }
         cli.wsl = wsl;
         Ok((request, cli))

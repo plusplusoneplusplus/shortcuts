@@ -3,8 +3,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import { resolve } from 'path';
-import { isChatMode, latestUserTurnMode, resolveLoadedTaskMode } from '../../../../src/react/features/chat/chatMode';
-import { cycleMode, getVisibleChatModes } from '../../../../src/react/repos/modeConfig';
+import { latestUserTurnMode, resolveLoadedTaskMode } from '../../../../src/react/features/chat/chatMode';
+import { cycleMode } from '../../../../src/react/repos/modeConfig';
 
 const FOLLOW_UP_INPUT_SOURCE = resolve(
     __dirname,
@@ -63,12 +63,6 @@ describe('ChatDetail mode resolution', () => {
         })).toBeUndefined();
     });
 
-    it('recognizes valid draft modes for draft priority', () => {
-        expect(isChatMode('plan')).toBe(false);
-        expect(isChatMode('autopilot')).toBe(true);
-        expect(isChatMode('ask')).toBe(true);
-        expect(isChatMode('unknown')).toBe(false);
-    });
 });
 
 describe('restricted mode sets', () => {

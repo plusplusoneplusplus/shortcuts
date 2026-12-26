@@ -70,17 +70,6 @@ export function effectiveKind(item: SkillItem): 'builtin' | 'skill' {
 }
 
 /**
- * Order menu items built-in-first, stable within each bucket. Pure and idempotent (a stable re-sort of an
- * already-ordered list is a no-op), so the menu renderer and `useSlashCommands` both apply it and stay in lockstep —
- * that alignment keeps the keyboard-highlighted row matching the item that Enter/Tab inserts.
- */
-export function orderSkillItems(items: SkillItem[]): SkillItem[] {
-    return [...items].sort(
-        (a, b) => (effectiveKind(a) === 'builtin' ? 0 : 1) - (effectiveKind(b) === 'builtin' ? 0 : 1),
-    );
-}
-
-/**
  * Match slash commands anywhere in their name while ranking exact and prefix matches ahead of substring matches.
  * Built-in commands stay ahead of skills within the same match tier, and source order is otherwise preserved.
  */

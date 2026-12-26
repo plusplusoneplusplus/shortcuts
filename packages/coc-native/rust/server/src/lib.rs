@@ -1011,6 +1011,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         }
     };
     startup_stop.cancel();
+    rpc::stop_following();
     // Last, so that whoever started this process shows the reason.
     let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
         Some(reason) => {

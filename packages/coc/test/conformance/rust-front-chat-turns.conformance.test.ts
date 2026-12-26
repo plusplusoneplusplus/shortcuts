@@ -771,7 +771,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 const before = [host.sent().length, host.claude().length];
                 const id = await start();
                 await until(() => {
-                    if (provider === 'claude') {expect(host.claude().slice(before[1]).map(({ method }) => method)).toContain('user');} else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
+                    if (provider === 'claude') {
+                        expect(host.claude().slice(before[1]).map(({ method }) => method)).toContain('user');
+                        // The CLI names its session right after it gets the message; a stop
+                        // before the server stored it leaves no session to resume, and the
+                        // follow-up starts a new one with the transcript instead.
+                        expect(host.chat(id).active_provider_session).toBeTruthy();
+                    } else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
                 });
                 return id;
             };
@@ -1661,6 +1667,27 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages a
         expect(said.filter(text => !text.startsWith('Continue where you left off')), [...steps].join('; ')).toEqual(['hello', ...texts]);
         expect(steps.size).toBeGreaterThan(1);
     }, 240_000);
+});
+
+/** Without Node, coc-server gives the agents what Node had in its own environment. */
+describe.skipIf(why !== undefined)(`the Git of agents without a Node server${why ? ` [skipped: ${why}]` : ''}`, () => {
+    it.each(['copilot', 'claude', 'codex'])('uses the connected GitHub account in a %s chat', async provider => {
+        const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-agents-git-')), 'git.log');
+        const host = new Host('server', { ...everythingInRust(true), COC_SERVER_WITHOUT_NODE: '1', FAKE_GIT_LOG: log });
+        try {
+            await host.start();
+            fs.writeFileSync(path.join(host.dir, 'data/accounts.json'), JSON.stringify({ version: 1, accounts: [{ id: 'github:github.com/me', provider: 'github', host: 'github.com', login: 'me', source: 'pat', addedAt: '2026-01-01T00:00:00.000Z' }] }));
+            fs.rmSync(log, { force: true });
+            const id = await host.create('hello', ChatMode.UNSPECIFIED, provider);
+            await host.settled(id, 'completed', 2);
+            // A CLI that only names the chat runs no Git.
+            const settings = fs.readFileSync(log, 'utf8').trim().split('\n').flatMap(line => JSON.parse(line) as [string, string][]);
+            expect(settings).toContainEqual(['credential.https://github.com.helper', expect.stringContaining('git-credential --data-dir')]);
+        } finally {
+            await host.close();
+            fs.rmSync(path.dirname(log), { recursive: true, force: true });
+        }
+    }, 180_000);
 });
 
 describe.skipIf(why !== undefined).each([

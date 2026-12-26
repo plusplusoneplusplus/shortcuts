@@ -40,10 +40,6 @@ export function resolveRepoTabOrder(repos: readonly RepoData[], savedOrder?: rea
     return orderedRepos;
 }
 
-export function materializeRepoTabOrder(repos: readonly RepoData[]): string[] {
-    return repos.map(getRepoId);
-}
-
 export function moveRepoTabOrder(
     repoIds: readonly string[],
     draggedId: string,

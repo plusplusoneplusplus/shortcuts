@@ -140,8 +140,8 @@ impl ShellScripts {
         for (name, _) in std::env::vars_os().filter(|(name, _)| is_switch(name)) {
             command.env_remove(name);
         }
-        if let Some(data_dir) = self.0.chats.as_ref().and_then(ChatDatabase::data_dir) {
-            command.envs(agent_git::env(&data_dir));
+        if let Some(chats) = &self.0.chats {
+            command.envs(agent_git::env_of(chats));
         }
         let mut child = tokio::process::Command::from(command)
             .spawn()

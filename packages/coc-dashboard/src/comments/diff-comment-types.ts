@@ -4,15 +4,13 @@
 export type { DiffCommentSelection, DiffCommentContext } from '@plusplusoneplusplus/coc-shared/editor/types';
 
 import type { CommentCategory } from './comment-constants';
-import { ALL_COMMENT_CATEGORIES, resolveCommentCategory } from './comment-constants';
+import { resolveCommentCategory } from './comment-constants';
 
 // ── Diff Comment Types ──
 
 export type DiffCommentStatus = 'open' | 'resolved' | 'orphaned';
 
 export type DiffCommentCategory = CommentCategory;
-
-export const ALL_DIFF_CATEGORIES: DiffCommentCategory[] = [...ALL_COMMENT_CATEGORIES];
 
 /** Get category from a DiffComment (field first, then text prefix fallback). */
 export function getDiffCommentCategory(comment: DiffComment): DiffCommentCategory {

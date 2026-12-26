@@ -1,19 +1,16 @@
 //! The front's calls (`rpc`) against a stand-in Node server: `coc.v1` messages
 //! on the Connect path in, the matching response out.
 
-use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
+use crate::common;
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::Router;
 use bytes::Bytes;
 use coc_api::v1::{GetServerRequest, GetServerResponse, Server};
 use coc_api::Message;
 use coc_server::rpc::{get_server, RpcError};
-use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
-use hyper::service::service_fn;
-use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 
@@ -25,42 +22,20 @@ struct Seen {
 }
 
 async fn fake_node(status: StatusCode, body: Vec<u8>) -> (SocketAddr, Arc<Mutex<Seen>>) {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-    let addr = listener.local_addr().unwrap();
     let seen = Arc::new(Mutex::new(Seen::default()));
     let record = seen.clone();
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let record = record.clone();
-            let body = body.clone();
-            let service = service_fn(move |req: Request<Incoming>| {
-                let record = record.clone();
-                let body = body.clone();
-                async move {
-                    let path = req.uri().path().to_owned();
-                    let content_type = req
-                        .headers()
-                        .get("content-type")
-                        .and_then(|v| v.to_str().ok())
-                        .unwrap_or_default()
-                        .to_owned();
-                    let bytes = req.into_body().collect().await.unwrap().to_bytes();
-                    *record.lock().unwrap() = Seen { path, content_type, request: bytes };
-                    Ok::<_, Infallible>(
-                        Response::builder()
-                            .status(status)
-                            .body(Full::new(Bytes::from(body)))
-                            .unwrap(),
-                    )
-                }
-            });
-            tokio::spawn(
-                hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service),
-            );
-        }
-    });
+    let app =
+        Router::new().fallback(move |uri: Uri, headers: HeaderMap, request: Bytes| async move {
+            let path = uri.path().to_owned();
+            let content_type = headers
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
+            *record.lock().unwrap() = Seen { path, content_type, request };
+            (status, body)
+        });
+    let addr = common::serve(app).await;
     (addr, seen)
 }
 

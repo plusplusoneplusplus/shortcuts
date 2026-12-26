@@ -86,19 +86,6 @@ export function getLanguageFromFileName(fileName: string | null | undefined): st
 }
 
 /**
- * Highlight a single line of code content, returning HTML safe for dangerouslySetInnerHTML.
- * Falls back to HTML-escaped plain text for unknown languages or on error.
- */
-export function highlightLine(content: string, language: string | null): string {
-    if (!language || content === '') return escapeHtml(content);
-    try {
-        return hljs.highlight(content, { language, ignoreIllegals: true }).value;
-    } catch {
-        return escapeHtml(content);
-    }
-}
-
-/**
  * Highlight a block of code (multi-line), returning an array of HTML strings (one per line). Falls back to
  * HTML-escaped plain text on error.
  */

@@ -10,26 +10,8 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ preferences: { patchGlobal: vi.fn().mockResolvedValue({}) } }),
 }));
 
-import {
-    PopOutDevToolsShell,
-    isPopOutDevToolsRoute,
-    devToolsPopOutUrl,
-} from '../../../src/react/layout/PopOutDevToolsShell';
+import { PopOutDevToolsShell, devToolsPopOutUrl } from '../../../src/react/layout/PopOutDevToolsShell';
 import { DEV_TOOLS } from '../../../src/react/features/dev-tools/registry';
-
-describe('isPopOutDevToolsRoute', () => {
-    it('matches the dev-tools hash with or without the leading #', () => {
-        expect(isPopOutDevToolsRoute('#popout/dev-tools')).toBe(true);
-        expect(isPopOutDevToolsRoute('popout/dev-tools')).toBe(true);
-    });
-
-    it('ignores other routes', () => {
-        expect(isPopOutDevToolsRoute('')).toBe(false);
-        expect(isPopOutDevToolsRoute('#popout/canvas')).toBe(false);
-        expect(isPopOutDevToolsRoute('#admin')).toBe(false);
-        expect(isPopOutDevToolsRoute('#dev-tools')).toBe(false);
-    });
-});
 
 describe('devToolsPopOutUrl', () => {
     it('builds an absolute same-origin URL carrying the dev-tools hash', () => {

@@ -34,8 +34,9 @@ pub use order::{
 pub use path_safety::{
     canonicalize_potential_path, contained_path, has_symlink_below_root, is_absolute_request,
     is_same_or_within_directory, lexical_relative, normalize_relative_notes_path,
-    resolve_lexically, resolve_safe_notes_path, CanonicalizeError, PathSafetyError,
-    PathSafetyResult, ResolvedSafeNotesPath, SafePathOptions, PATH_SAFETY_STATUS_CODE,
+    resolve_lexically, resolve_safe_notes_path, spelled_notes_path, CanonicalizeError,
+    PathSafetyError, PathSafetyResult, ResolvedSafeNotesPath, SafePathOptions,
+    PATH_SAFETY_STATUS_CODE,
 };
 pub use sorted::{apply_order, sort_tree, SortedEntry};
 pub use timestamp::{format_iso_instant, js_round, unix_millis, unix_millis_f64};

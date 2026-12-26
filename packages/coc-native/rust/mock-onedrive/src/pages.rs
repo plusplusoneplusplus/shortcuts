@@ -1,7 +1,7 @@
 //! What a person sees: the start page, the page for a sign-in code, and what
 //! a shared link shows.
 
-use hyper::{header, Method};
+use axum::http::{header, Method};
 
 use super::login::CODE_PAGE;
 use super::{Call, Item, Reply, State, PEOPLE};

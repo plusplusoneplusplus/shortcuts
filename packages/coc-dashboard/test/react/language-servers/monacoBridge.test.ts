@@ -16,7 +16,6 @@ import {
     toMarkerData,
     toMarkerSeverity,
     toMarkers,
-    toMonacoPosition,
     toMonacoRange,
 } from '../../../src/react/features/language-servers/monacoBridge';
 import type { LspDiagnostic } from '../../../src/react/features/language-servers/documentStore';
@@ -26,11 +25,9 @@ function monacoRange(startLineNumber: number, startColumn: number, endLineNumber
 }
 
 describe('position conversion', () => {
-    it('shifts both axes by one in each direction', () => {
+    it('shifts both axes by one', () => {
         expect(toLspPosition({ lineNumber: 1, column: 1 })).toEqual({ line: 0, character: 0 });
-        expect(toMonacoPosition({ line: 0, character: 0 })).toEqual({ lineNumber: 1, column: 1 });
         expect(toLspPosition({ lineNumber: 12, column: 7 })).toEqual({ line: 11, character: 6 });
-        expect(toMonacoPosition({ line: 11, character: 6 })).toEqual({ lineNumber: 12, column: 7 });
     });
 
     it('round-trips a range', () => {

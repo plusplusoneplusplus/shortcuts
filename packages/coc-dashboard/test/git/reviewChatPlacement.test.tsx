@@ -5,7 +5,6 @@ import {
     getReviewChatMinimizedStorageKey,
     getReviewChatOpenStorageKey,
     getReviewChatPlacementStorageKey,
-    isCommitChatPinned,
     isReviewChatPinned,
     pinReviewChat,
     readReviewChatMinimized,
@@ -111,7 +110,7 @@ describe('review chat placement storage', () => {
         expect(isReviewChatPinned(commit)).toBe(false);
 
         localStorage.setItem('coc.commitChat.placement.ws-a.abc123', 'side-panel');
-        expect(isCommitChatPinned('ws-a', 'abc123')).toBe(true);
+        expect(isReviewChatPinned({ type: 'commit', workspaceId: 'ws-a', commitHash: 'abc123' })).toBe(true);
     });
 
     it('clears minimized state when a target is pinned', () => {

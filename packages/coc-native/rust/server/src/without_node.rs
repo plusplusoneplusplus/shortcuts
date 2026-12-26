@@ -92,7 +92,7 @@ fn refuse(
     answers: &OwnAnswers,
     req: &Request<()>,
 ) -> Response<Full<Bytes>> {
-    if let Some(answer) = no_such_route(answers, req) {
+    if let Some(answer) = no_such_route(answers, req).or_else(|| no_such_call(answers, req)) {
         return answer;
     }
     let what = asked_for(answers, req);
@@ -114,6 +114,25 @@ fn no_such_route(answers: &OwnAnswers, req: &Request<()>) -> Option<Response<Ful
     let mut answer = answered(StatusCode::NOT_FOUND, kind, error.to_string().into());
     add_http_cors(answer.headers_mut(), req.headers());
     Some(answer)
+}
+
+/// Connect's answer to a call of a method that the API does not have, or that
+/// answers once and is called as a stream.
+fn no_such_call(answers: &OwnAnswers, req: &Request<()>) -> Option<Response<Full<Bytes>>> {
+    let method = req.uri().path().strip_prefix("/rpc/")?;
+    let mut answer = Response::new(Full::default());
+    *answer.status_mut() = match answers.serves(method) {
+        false => StatusCode::NOT_FOUND,
+        true if is_stream(req) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        true => return None,
+    };
+    Some(answer)
+}
+
+/// Whether the request calls its method as a stream.
+fn is_stream(req: &Request<()>) -> bool {
+    let kind = req.headers().get(header::CONTENT_TYPE).and_then(|kind| kind.to_str().ok());
+    kind.is_some_and(|kind| kind.starts_with("application/connect+"))
 }
 
 /// The name of a stream this process has. Only this process may follow it, as
@@ -245,9 +264,7 @@ fn asked_for(answers: &OwnAnswers, req: &Request<()>) -> String {
 fn refusal(req: &Request<()>, message: &str) -> Response<Full<Bytes>> {
     let error = ConnectError::new(Code::Unimplemented, message);
     let content_type = req.headers().get(header::CONTENT_TYPE).cloned();
-    let stream = content_type
-        .filter(|kind| kind.to_str().is_ok_and(|kind| kind.starts_with("application/connect+")));
-    if let Some(kind) = stream {
+    if let Some(kind) = content_type.filter(|_| is_stream(req)) {
         let mut body = BytesMut::new();
         streams::put_envelope(&mut body, streams::END_STREAM, &streams::end_with(&error));
         let mut answer = Response::new(Full::new(body.freeze()));

@@ -1,13 +1,9 @@
 /**
- * Covers resolveWorkspaceName, getProcessWorkspaceId, getProcessWorkspaceName.
+ * Covers resolveWorkspaceName.
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    resolveWorkspaceName,
-    getProcessWorkspaceId,
-    getProcessWorkspaceName,
-} from '../../src/react/utils/workspace';
+import { resolveWorkspaceName } from '../../src/react/utils/workspace';
 
 describe('resolveWorkspaceName', () => {
     const workspaces = [
@@ -57,64 +53,3 @@ describe('resolveWorkspaceName', () => {
     });
 });
 
-describe('getProcessWorkspaceId', () => {
-    it('returns top-level workspaceId', () => {
-        expect(getProcessWorkspaceId({ workspaceId: 'ws-123' })).toBe('ws-123');
-    });
-
-    it('returns metadata.workspaceId when top-level is absent', () => {
-        expect(getProcessWorkspaceId({ metadata: { workspaceId: 'ws-meta' } })).toBe('ws-meta');
-    });
-
-    it('prefers top-level workspaceId over metadata', () => {
-        expect(getProcessWorkspaceId({
-            workspaceId: 'ws-top',
-            metadata: { workspaceId: 'ws-meta' },
-        })).toBe('ws-top');
-    });
-
-    it('returns null when no workspaceId present', () => {
-        expect(getProcessWorkspaceId({ id: 'proc-1', status: 'running' })).toBeNull();
-    });
-
-    it('returns null for null process', () => {
-        expect(getProcessWorkspaceId(null)).toBeNull();
-    });
-
-    it('returns null for undefined process', () => {
-        expect(getProcessWorkspaceId(undefined)).toBeNull();
-    });
-
-    it('returns null when metadata exists but has no workspaceId', () => {
-        expect(getProcessWorkspaceId({ metadata: { type: 'test' } })).toBeNull();
-    });
-});
-
-describe('getProcessWorkspaceName', () => {
-    it('returns top-level workspaceName', () => {
-        expect(getProcessWorkspaceName({ workspaceName: 'my-project' })).toBe('my-project');
-    });
-
-    it('returns metadata.workspaceName when top-level is absent', () => {
-        expect(getProcessWorkspaceName({ metadata: { workspaceName: 'meta-project' } })).toBe('meta-project');
-    });
-
-    it('prefers top-level workspaceName over metadata', () => {
-        expect(getProcessWorkspaceName({
-            workspaceName: 'top-name',
-            metadata: { workspaceName: 'meta-name' },
-        })).toBe('top-name');
-    });
-
-    it('returns null when no workspaceName present', () => {
-        expect(getProcessWorkspaceName({ id: 'proc-1' })).toBeNull();
-    });
-
-    it('returns null for null process', () => {
-        expect(getProcessWorkspaceName(null)).toBeNull();
-    });
-
-    it('returns null for undefined process', () => {
-        expect(getProcessWorkspaceName(undefined)).toBeNull();
-    });
-});

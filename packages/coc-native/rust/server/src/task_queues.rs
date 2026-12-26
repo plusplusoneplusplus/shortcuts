@@ -1240,60 +1240,46 @@ pub(crate) mod tests {
 
     /// Answers the queue's questions as Node does. Any runner of its own refuses.
     pub(crate) async fn serve(node: Arc<Mutex<Node>>) -> Upstream {
-        use http_body_util::BodyExt;
+        use std::future::IntoFuture;
+
+        use axum::http::{StatusCode, Uri};
+        use axum::Router;
+        use bytes::Bytes;
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let node = Arc::clone(&node);
-                let service = hyper::service::service_fn(
-                    move |request: hyper::Request<hyper::body::Incoming>| {
-                        let node = Arc::clone(&node);
-                        async move {
-                            let path = request.uri().path().to_owned();
-                            let body = request.into_body().collect().await.unwrap().to_bytes();
-                            let body: Value = serde_json::from_slice(&body).unwrap();
-                            let mut node = node.lock().unwrap();
-                            let result = match path.rsplit('/').next().unwrap() {
-                                "queue-start" if body["seen"] == node.seq => {
-                                    node.send("markStarted", json!([body["item"]]));
-                                    json!({ "started": true })
-                                }
-                                "queue-start" => json!({ "started": false }),
-                                "queue-change" => {
-                                    let args = body["args"].as_str().unwrap();
-                                    let args: Value = serde_json::from_str(args).unwrap();
-                                    let op = body["op"].as_str().unwrap();
-                                    node.asked.push((op.to_owned(), args.clone()));
-                                    node.send(op, args);
-                                    json!({ "results": [null] })
-                                }
-                                name @ ("chat-changed"
-                                | "background-commands"
-                                | "queue-stop-work") => {
-                                    node.asked.push((name.to_owned(), body));
-                                    json!({})
-                                }
-                                _ => Value::Null,
-                            };
-                            let mut answer = json!({ "result": result });
-                            if result.is_null() {
-                                answer = json!({ "error": "refused" });
-                            }
-                            let status = if result.is_null() { 400 } else { 200 };
-                            let answer =
-                                http_body_util::Full::new(bytes::Bytes::from(answer.to_string()));
-                            hyper::Response::builder().status(status).body(answer)
-                        }
-                    },
-                );
-                let stream = hyper_util::rt::TokioIo::new(stream);
-                tokio::spawn(
-                    hyper::server::conn::http1::Builder::new().serve_connection(stream, service),
-                );
+        let app = Router::new().fallback(move |uri: Uri, body: Bytes| async move {
+            let path = uri.path();
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            let mut node = node.lock().unwrap();
+            let result = match path.rsplit('/').next().unwrap() {
+                "queue-start" if body["seen"] == node.seq => {
+                    node.send("markStarted", json!([body["item"]]));
+                    json!({ "started": true })
+                }
+                "queue-start" => json!({ "started": false }),
+                "queue-change" => {
+                    let args = body["args"].as_str().unwrap();
+                    let args: Value = serde_json::from_str(args).unwrap();
+                    let op = body["op"].as_str().unwrap();
+                    node.asked.push((op.to_owned(), args.clone()));
+                    node.send(op, args);
+                    json!({ "results": [null] })
+                }
+                name @ ("chat-changed" | "background-commands" | "queue-stop-work") => {
+                    node.asked.push((name.to_owned(), body));
+                    json!({})
+                }
+                _ => Value::Null,
+            };
+            let mut answer = json!({ "result": result });
+            if result.is_null() {
+                answer = json!({ "error": "refused" });
             }
+            let status = if result.is_null() { StatusCode::BAD_REQUEST } else { StatusCode::OK };
+            (status, answer.to_string())
         });
+        tokio::spawn(axum::serve(listener, app).into_future());
         Upstream { addr, secret: hyper::header::HeaderValue::from_static("secret") }
     }
 
