@@ -15,6 +15,7 @@
 
 use std::sync::LazyLock;
 
+use coc_base::js_text::utf16_len;
 use regex::Regex;
 
 use crate::transcripts::json::{write_js_number, Json};
@@ -32,10 +33,6 @@ pub fn dump(value: &Json, line_width: i64) -> String {
 
 struct State {
     line_width: i64,
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 fn next_line(level: usize) -> String {

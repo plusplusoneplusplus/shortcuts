@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use crate::js_value::truthy;
 use regress::Regex;
 use serde_json::{json, Value};
 use url::Url;
@@ -209,16 +210,6 @@ fn parse_detected(url: &str, tool_id: &str) -> Option<DetectedPullRequest> {
         });
     }
     None
-}
-
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(value) => value.as_f64().is_some_and(|value| value != 0.0),
-        Value::String(value) => !value.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
 }
 
 pub fn decode_tool_call(call: &mut Value) -> Result<(), &'static str> {

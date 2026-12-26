@@ -11,11 +11,10 @@ import * as path from 'path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { runInWsl, runInWslOrThrow, wslFolder } from '../../../src/agents';
-import type { SandboxEngine } from '../../../src/server/sandboxes/sandbox-manager';
-import { ENGINES } from './manager/engines';
+import type { SandboxManager } from '../../../src/server/sandboxes/sandbox-manager';
+import { openManager } from './manager/open-manager';
 import { WslSandboxLocation } from '../../../src/server/sandboxes/sandbox-wsl';
 
-const [, openManager] = ENGINES.find(([name]) => name === 'rust')!;
 const DISTRO = process.env.COC_WSL_DISTRO ?? '';
 const TEST_MS = 180_000;
 const HOST = 'https://git.wsl-sandbox.test';
@@ -26,7 +25,7 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
     let base: string;
     let hostDir: string;
     let records: Map<string, SandboxInfo>;
-    let manager: SandboxEngine;
+    let manager: SandboxManager;
     let now: string;
     let prewarm = false;
 
@@ -74,7 +73,7 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         fs.rmSync(hostDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }, TEST_MS);
 
-    async function ready(request: Parameters<SandboxEngine['acquire']>[0], options?: Parameters<SandboxEngine['acquire']>[1]): Promise<SandboxInfo> {
+    async function ready(request: Parameters<SandboxManager['acquire']>[0], options?: Parameters<SandboxManager['acquire']>[1]): Promise<SandboxInfo> {
         const { id } = await manager.acquire(request, options);
         await manager.waitForPrepared(id);
         const sandbox = manager.get(id)!;

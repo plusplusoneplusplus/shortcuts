@@ -51,6 +51,17 @@ impl Json {
         }
     }
 
+    /// `Boolean(value)`.
+    pub fn truthy(&self) -> bool {
+        match self {
+            Json::Null => false,
+            Json::Bool(b) => *b,
+            Json::Num(n) => *n != 0.0 && !n.is_nan(),
+            Json::Str(s) => !s.is_empty(),
+            Json::Arr(_) | Json::Obj(_) => true,
+        }
+    }
+
     pub fn is_object(&self) -> bool {
         matches!(self, Json::Obj(_))
     }
@@ -105,8 +116,13 @@ pub fn as_record(value: Option<&Json>) -> Option<&Json> {
     value.filter(|v| v.is_object())
 }
 
-/// A JavaScript-truthy string: present and non-empty.
-pub fn truthy(value: Option<&str>) -> Option<&str> {
+/// `Boolean(value)`, with `None` for `undefined`.
+pub fn truthy(value: Option<&Json>) -> bool {
+    value.is_some_and(Json::truthy)
+}
+
+/// A string that is there and not empty.
+pub fn non_empty(value: Option<&str>) -> Option<&str> {
     value.filter(|v| !v.is_empty())
 }
 

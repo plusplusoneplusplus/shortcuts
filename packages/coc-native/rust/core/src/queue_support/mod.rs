@@ -11,11 +11,8 @@
 //! `rust/core/tests/fixtures/queue_support/golden.json` pins the TypeScript
 //! this replaced.
 
+pub(crate) use coc_base::js_text::js_trim;
+
 pub mod image_blobs;
 pub mod pr_submit;
 pub mod task_prompt;
-
-/// `String.prototype.trim`: JavaScript white space and line terminators.
-pub(crate) fn js_trim(text: &str) -> &str {
-    crate::schedules::js_trim(text)
-}

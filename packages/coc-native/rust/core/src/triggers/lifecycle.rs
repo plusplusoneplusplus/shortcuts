@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::transcripts::json::non_empty;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::Value;
@@ -217,10 +218,6 @@ fn date_parse(value: &str) -> f64 {
     crate::providers::util::millis(value).map_or(f64::NAN, |ms| ms as f64)
 }
 
-fn truthy(value: Option<&str>) -> Option<&str> {
-    value.filter(|text| !text.is_empty())
-}
-
 // ---------------------------------------------------------------------------
 // Watching
 // ---------------------------------------------------------------------------
@@ -342,7 +339,7 @@ pub fn tick_route(
                 return (TickRoute::DeliverPending, Some(REPAIR_IN_FLIGHT));
             }
             if let (Some(pending), Some(seen)) =
-                (truthy(receipt.head_sha.as_deref()), truthy(seen_head))
+                (non_empty(receipt.head_sha.as_deref()), non_empty(seen_head))
             {
                 if seen != pending {
                     return (
@@ -396,7 +393,7 @@ pub fn new_repair_delivery(
         state: "pending",
         attempts: 0,
         pr_auto_fix,
-        head_sha: truthy(attempt_sha),
+        head_sha: non_empty(attempt_sha),
     })
     .expect("serializable receipt")
 }
@@ -435,7 +432,7 @@ pub fn claim_writer(
     if !event.is_ci() {
         return Ok(());
     }
-    let pr_key = truthy(event.pr_key.as_deref());
+    let pr_key = non_empty(event.pr_key.as_deref());
     let peers: Vec<&Trigger> = all
         .iter()
         .filter(|t| {
@@ -449,7 +446,7 @@ pub fn claim_writer(
         return Err(DEFAULT_CLAIM_BLOCKER);
     }
     if let (Some("conflict"), Some(key)) =
-        (repair_kind, truthy(event.conflict_attempt_key.as_deref()))
+        (repair_kind, non_empty(event.conflict_attempt_key.as_deref()))
     {
         let previous = peers.iter().any(|t| {
             t.event
@@ -588,7 +585,7 @@ pub fn complete_action(
         };
         patch.push(unset(&RECEIPT));
         patch.push(set(&["event", "repairStatus"], &status));
-        if !success && truthy(trigger.event.conflict_awaiting_head.as_deref()).is_some() {
+        if !success && non_empty(trigger.event.conflict_awaiting_head.as_deref()).is_some() {
             patch.push(set(&["event", "conflictBlocked"], &status));
         }
     }
@@ -636,7 +633,7 @@ pub fn stale_repair_check(
         return StaleCheck::Stale(format!("the PR is {}", pr.pr_status));
     }
     if let (Some(pending), Some(head)) =
-        (truthy(receipt.head_sha.as_deref()), truthy(pr.head_sha.as_deref()))
+        (non_empty(receipt.head_sha.as_deref()), non_empty(pr.head_sha.as_deref()))
     {
         if head != pending {
             return StaleCheck::Stale(newer_commit(head));
@@ -664,7 +661,7 @@ pub fn terminate(
     outcome: Option<&str>,
 ) -> (Patch, &'static str) {
     let mut patch = vec![set(&["status"], &status), set(&["nextTickAt"], &Value::Null)];
-    if let Some(outcome) = truthy(outcome) {
+    if let Some(outcome) = non_empty(outcome) {
         patch.push(set(&["outcome"], &outcome));
         patch.push(set(&["outcomeReason"], &reason));
         patch.push(set(&["revision"], &js_number(trigger.revision + 1.0)));
@@ -696,7 +693,7 @@ pub fn settled_rechecks(
                 && event_allowed(sibling)
         })
         .filter(|sibling| {
-            let due = truthy(sibling.next_tick_at.as_deref()).map_or(f64::NAN, date_parse);
+            let due = non_empty(sibling.next_tick_at.as_deref()).map_or(f64::NAN, date_parse);
             due.is_nan() || due > soon
         })
         .map(|sibling| (sibling.id.clone(), at.clone()))

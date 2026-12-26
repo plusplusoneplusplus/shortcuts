@@ -19,16 +19,6 @@ fn present(value: Option<&Json>) -> Option<&Json> {
     value.filter(|v| !matches!(v, Json::Null))
 }
 
-fn truthy(value: Option<&Json>) -> Option<&Json> {
-    value.filter(|v| match v {
-        Json::Null => false,
-        Json::Bool(b) => *b,
-        Json::Num(n) => *n != 0.0 && !n.is_nan(),
-        Json::Str(s) => !s.is_empty(),
-        Json::Arr(_) | Json::Obj(_) => true,
-    })
-}
-
 /// The row `resolveTaskPrompt(taskId, { type, payload })` returned, keys in
 /// its order. `payload` is the task payload (any non-object reads as `{}`).
 pub fn resolve_task_prompt(task_id: &str, task_type: Option<&str>, payload: Option<&Json>) -> Json {
@@ -46,7 +36,7 @@ pub fn resolve_task_prompt(task_id: &str, task_type: Option<&str>, payload: Opti
         }
     });
     let mut plan_content: Option<String> = None;
-    if let Some(path) = truthy(plan_file_path.as_ref()) {
+    if let Some(path) = plan_file_path.as_ref().filter(|v| v.truthy()) {
         row.push(("planFilePath".into(), path.clone()));
         if let Json::Str(path) = path {
             if let Some(content) = read_if_exists(path) {
@@ -55,7 +45,7 @@ pub fn resolve_task_prompt(task_id: &str, task_type: Option<&str>, payload: Opti
             }
         }
     }
-    if let Some(path) = truthy(field("promptFilePath")) {
+    if let Some(path) = field("promptFilePath").filter(|v| v.truthy()) {
         row.push(("promptFilePath".into(), path.clone()));
         if let Json::Str(path) = path {
             if let Some(content) = read_if_exists(path) {
@@ -68,14 +58,14 @@ pub fn resolve_task_prompt(task_id: &str, task_type: Option<&str>, payload: Opti
     if let Some(content) = plan_content.filter(|c| !c.is_empty()) {
         parts.push(format!("=== Plan File ===\n{content}"));
     }
-    if let Some(extra) = truthy(field("additionalContext")) {
+    if let Some(extra) = field("additionalContext").filter(|v| v.truthy()) {
         parts.push(format!("=== Additional Context ===\n{}", to_js_string(extra)));
     }
-    if let Some(content) = truthy(field("promptContent")) {
+    if let Some(content) = field("promptContent").filter(|v| v.truthy()) {
         parts.push(format!("=== Prompt Content ===\n{}", to_js_string(content)));
-    } else if let Some(prompt) = truthy(field("prompt")) {
+    } else if let Some(prompt) = field("prompt").filter(|v| v.truthy()) {
         parts.push(format!("=== Prompt ===\n{}", to_js_string(prompt)));
-    } else if let Some(template) = truthy(field("promptTemplate")) {
+    } else if let Some(template) = field("promptTemplate").filter(|v| v.truthy()) {
         parts.push(format!("=== Prompt ===\n{}", to_js_string(template)));
     }
     if !parts.is_empty() {

@@ -2,6 +2,7 @@
 //! (through `regress`), `Number(value)`, `Math.round`, `String.prototype.trim`
 //! and UTF-16 string lengths.
 
+pub use coc_base::js_text::utf16_len;
 use regress::Regex;
 
 use crate::transcripts::json::{write_js_number, Json};
@@ -134,11 +135,6 @@ pub fn to_number(value: &Json) -> f64 {
         Json::Str(text) => string_to_number(text),
         Json::Arr(_) | Json::Obj(_) => string_to_number(&to_js_string(value)),
     }
-}
-
-/// The length of `text` in UTF-16 code units, as JavaScript counts it.
-pub fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// The first `count` UTF-16 code units of `text`. A surrogate pair cut in

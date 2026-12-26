@@ -12,19 +12,10 @@
 //! - [`pretty_json`] is `JSON.stringify(body, null, 2)`, typed-rest-client's
 //!   request body.
 
+pub use crate::transcripts::json::truthy;
+
 use crate::github::request::{encode_uri_component, js_to_string};
 use crate::transcripts::json::{write_js_number, write_js_string, Json};
-
-/// JavaScript truthiness of a JSON value (`undefined` is `None`).
-pub fn truthy(value: Option<&Json>) -> bool {
-    match value {
-        None | Some(Json::Null) => false,
-        Some(Json::Bool(b)) => *b,
-        Some(Json::Num(n)) => *n != 0.0 && !n.is_nan(),
-        Some(Json::Str(s)) => !s.is_empty(),
-        Some(Json::Arr(_)) | Some(Json::Obj(_)) => true,
-    }
-}
 
 /// `+value` (unary plus) for a JSON value; `undefined` is `None`.
 pub fn js_to_number(value: Option<&Json>) -> f64 {

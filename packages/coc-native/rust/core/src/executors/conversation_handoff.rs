@@ -16,6 +16,7 @@
 //! place (a Rust string cannot hold the lone half the TypeScript produced);
 //! the length is unchanged.
 
+use coc_base::js_text::utf16_len;
 use serde_json::Value as Json;
 
 use super::truthy;
@@ -61,10 +62,6 @@ pub fn extended_token_budget(context_window: Option<f64>) -> f64 {
         None => EXTENDED_UNKNOWN_WINDOW_HANDOFF_TOKENS,
         Some(w) => (w * EXTENDED_HANDOFF_CONTEXT_WINDOW_FRACTION).floor().max(1.0),
     }
-}
-
-fn utf16_len(text: &str) -> usize {
-    text.encode_utf16().count()
 }
 
 /// `estimateHandoffTokens`: `ceil(text.length / 4)`.

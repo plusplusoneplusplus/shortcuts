@@ -1,11 +1,12 @@
 //! rust-analyzer: the toolchain rustup picks for the project, else PATH; and
 //! the outermost Cargo workspace as the project root.
 
+use coc_base::js_text::js_trim_start;
+
 use super::find_executable::find_executable_on_path;
 use super::native::{self, native_is_executable};
 use super::{truthy, DefinitionView, Probe, Runtime, RuntimeContext, RuntimeHost};
 use crate::language_servers::normalize_relative_path;
-use crate::transcripts::js_trim;
 
 pub const RUSTUP_RESOLUTION_TIMEOUT_MS: u64 = 3_000;
 pub const RUST_ANALYZER_INSTALL_GUIDANCE: &str = "Install with: rustup component add rust-analyzer";
@@ -165,11 +166,6 @@ fn is_workspace_header(line: &str) -> bool {
         Some(comment) => !comment.contains(['\n', '\r', '\u{2028}', '\u{2029}']),
         None => rest.is_empty(),
     }
-}
-
-/// `text` without its leading `\s` (JavaScript whitespace and line terminators).
-fn js_trim_start(text: &str) -> &str {
-    text.trim_start_matches(|c: char| js_trim(c.encode_utf8(&mut [0; 4])).is_empty())
 }
 
 /// `Server: rustup (<channel>)` for a toolchain path, without the path.

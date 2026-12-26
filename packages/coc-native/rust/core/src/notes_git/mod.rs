@@ -23,6 +23,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
+use coc_base::js_text::utf16_len;
 use coc_base::workspace::{node_path_resolve_from, Host};
 
 use crate::forge_git::repo::{ExecOptions, RepoGit};
@@ -298,10 +299,6 @@ pub fn is_missing_revision(raw: &str) -> bool {
     ]
     .iter()
     .any(|needle| message.contains(needle))
-}
-
-fn utf16_len(s: &str) -> usize {
-    s.encode_utf16().count()
 }
 
 /// Node's `stat.mtimeMs`.

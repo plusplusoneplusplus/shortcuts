@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use crate::js_value::truthy;
 use regress::Regex;
 use serde_json::{Map, Value};
 
@@ -23,16 +24,6 @@ const CATEGORIES: [&str; 9] = [
     "general",
 ];
 const FINDING_KEYS: [&str; 5] = ["findings", "comments", "issues", "results", "violations"];
-
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
 
 /// Present and neither `null` nor `undefined`, like `??`.
 fn defined<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
