@@ -2,7 +2,7 @@
  * ProcessLifecycleRunner — cron-tick completion wiring.
  *
  * Regression tests for the bug where cron-originated follow-ups completed
- * through the queue but never invoked `CronExecutor.onTickComplete()`,
+ * through the queue but never invoked `CronTimers.onTickComplete()`,
  * leaving crons "stranded" (active but with stale tickCount/lastTickAt/
  * nextTickAt and no re-armed timer).
  *
@@ -11,24 +11,13 @@
  *   - on follow-up failure → onCronTickComplete(cronId, false)
  *   - non-cron follow-ups (manual, wakeup, normal chat) → not invoked
  *   - errors from the callback do not mask the follow-up's outcome
- *
- * Also includes an end-to-end test against the real CronExecutor that
- * exercises the full timer-fire → enqueue → succeed → re-arm cycle.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import type { LifecycleRunnerOptions } from '../../../src/server/executors/process-lifecycle-runner';
-import { NativeCronStore as CronStore } from '@plusplusoneplusplus/coc-native';
-import { CronExecutor } from '../../../src/server/cron/cron-executor';
-import type { CronExecutorDeps } from '../../../src/server/cron/cron-executor';
-import type { CronEntry, CronChangeEvent } from '../../../src/server/cron/cron-types';
-/** coc-native pauses a cron after 3 failed ticks in a row. */
-const MAX_CONSECUTIVE_FAILURES = 3;
 import { createMockProcessStore } from '../helpers/mock-process-store';
-import { createSchedulerStub } from '../../helpers/background-scheduler-stub';
 
 // ============================================================================
 // Mocks
@@ -167,162 +156,5 @@ describe('ProcessLifecycleRunner — onCronTickComplete wiring', () => {
         await runner.run(task, opts);
 
         expect(order).toEqual(['drain', 'cron-complete']);
-    });
-});
-
-// ============================================================================
-// End-to-end: real CronExecutor reacts to onTickComplete from the runner
-// ============================================================================
-
-function makeCron(overrides: Partial<CronEntry> = {}): CronEntry {
-    return {
-        id: overrides.id ?? 'cron_e2e',
-        processId: overrides.processId ?? 'queue_proc_abc',
-        description: overrides.description ?? 'E2E test cron',
-        intervalMs: overrides.intervalMs ?? 60_000,
-        status: overrides.status ?? 'active',
-        createdAt: overrides.createdAt ?? '2026-01-01T00:00:00.000Z',
-        lastTickAt: 'lastTickAt' in overrides ? overrides.lastTickAt! : null,
-        nextTickAt: 'nextTickAt' in overrides ? overrides.nextTickAt! : '2026-01-01T00:01:00.000Z',
-        tickCount: overrides.tickCount ?? 0,
-        consecutiveFailures: overrides.consecutiveFailures ?? 0,
-        expiresAt: overrides.expiresAt ?? '2099-01-04T00:00:00.000Z',
-        pausedReason: 'pausedReason' in overrides ? overrides.pausedReason! : null,
-        prompt: overrides.prompt ?? 'check status',
-        model: 'model' in overrides ? overrides.model! : null,
-    };
-}
-
-function createCronHarness() {
-    const db = new Database(':memory:');
-    const cronStore = new CronStore(db);
-
-    const jobs = createSchedulerStub('cron:');
-    const timers = jobs._timers;
-
-    const queueManager = {
-        getTask: vi.fn(() => undefined),
-        updateTask: vi.fn(() => true),
-        requeueFromHistory: vi.fn(() => true),
-        enqueue: vi.fn(() => 'task-enq-1'),
-    } as any;
-
-    const processStore = {
-        getProcess: vi.fn(async (id: string) => ({ id, status: 'completed', workingDirectory: '/tmp' })),
-    } as any;
-
-    const events: CronChangeEvent[] = [];
-
-    const deps: CronExecutorDeps = {
-        store: cronStore,
-        processStore,
-        scheduler: jobs.scheduler,
-        queueManager,
-        emit: (event: CronChangeEvent) => events.push(event),
-        resolveWorkspaceId: async () => 'ws-e2e',
-    };
-
-    const executor = new CronExecutor(deps);
-
-    return { cronStore, jobs, queueManager, executor, events, timers, db };
-}
-
-describe('CronExecutor + ProcessLifecycleRunner — successful tick re-arms the cron', () => {
-    let harness: ReturnType<typeof createCronHarness>;
-    let store: ReturnType<typeof createMockProcessStore>;
-    let runner: ProcessLifecycleRunner;
-
-    beforeEach(() => {
-        vi.clearAllMocks();
-        harness = createCronHarness();
-        store = createMockProcessStore();
-        runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn());
-    });
-
-    afterEach(() => {
-        harness.db.close();
-    });
-
-    it('advances tickCount, sets lastTickAt, and re-arms the timer after a successful cron follow-up', async () => {
-        const cron = makeCron({ id: 'cron_e2e', processId: 'queue_proc_abc', tickCount: 5 });
-        harness.cronStore.insert(cron);
-        harness.executor.armTimer(cron);
-        expect(harness.jobs.set).toHaveBeenCalledTimes(1);
-
-        // Fire the timer — this enqueues a follow-up and marks the cron in-flight.
-        const fire = harness.timers.get('cron_e2e')?.callback;
-        expect(fire).toBeDefined();
-        await fire!();
-        expect(harness.executor.isInflight('queue_proc_abc')).toBe(true);
-        expect(harness.queueManager.enqueue).toHaveBeenCalledOnce();
-
-        // Now run a cron-originated follow-up through the lifecycle runner.
-        // The runner's onCronTickComplete wiring should re-arm the timer.
-        const task = makeFollowUpTask({ source: 'cron', cronId: 'cron_e2e' });
-        const beforeTick = Date.now();
-        const result = await runner.run(task, makeOpts({
-            onCronTickComplete: (cronId, success) => harness.executor.onTickComplete(cronId, success),
-        }));
-
-        expect(result.success).toBe(true);
-        expect(harness.executor.isInflight('queue_proc_abc')).toBe(false);
-
-        const updated = harness.cronStore.getById('cron_e2e')!;
-        expect(updated.status).toBe('active');
-        expect(updated.tickCount).toBe(6);
-        expect(updated.consecutiveFailures).toBe(0);
-        expect(updated.lastTickAt).toBeTruthy();
-        expect(new Date(updated.lastTickAt!).getTime()).toBeGreaterThanOrEqual(beforeTick);
-        expect(updated.nextTickAt).toBeTruthy();
-        // Timer was set once for the initial arm + once after completion
-        expect(harness.jobs.set).toHaveBeenCalledTimes(2);
-        expect(harness.timers.has('cron_e2e')).toBe(true);
-    });
-
-    it('increments consecutiveFailures and re-arms when a cron follow-up fails (below threshold)', async () => {
-        const cron = makeCron({ id: 'cron_e2e_fail', processId: 'queue_proc_abc', consecutiveFailures: 0 });
-        harness.cronStore.insert(cron);
-        harness.executor.armTimer(cron);
-        const fire = harness.timers.get('cron_e2e_fail')?.callback;
-        await fire!();
-
-        const task = makeFollowUpTask({ source: 'cron', cronId: 'cron_e2e_fail' });
-        const result = await runner.run(task, makeOpts({
-            executeFollowUpFn: vi.fn().mockRejectedValue(new Error('SDK failure')),
-            onCronTickComplete: (cronId, success) => harness.executor.onTickComplete(cronId, success),
-        }));
-
-        expect(result.success).toBe(false);
-        const updated = harness.cronStore.getById('cron_e2e_fail')!;
-        expect(updated.status).toBe('active');
-        expect(updated.consecutiveFailures).toBe(1);
-        expect(updated.tickCount).toBe(0);
-        // Still re-armed because we're below the circuit-breaker threshold.
-        expect(harness.timers.has('cron_e2e_fail')).toBe(true);
-    });
-
-    it('auto-pauses the cron when consecutive failures reach the threshold', async () => {
-        const cron = makeCron({
-            id: 'cron_e2e_pause',
-            processId: 'queue_proc_abc',
-            consecutiveFailures: MAX_CONSECUTIVE_FAILURES - 1,
-        });
-        harness.cronStore.insert(cron);
-        harness.executor.armTimer(cron);
-        const fire = harness.timers.get('cron_e2e_pause')?.callback;
-        await fire!();
-
-        const task = makeFollowUpTask({ source: 'cron', cronId: 'cron_e2e_pause' });
-        await runner.run(task, makeOpts({
-            executeFollowUpFn: vi.fn().mockRejectedValue(new Error('final straw')),
-            onCronTickComplete: (cronId, success) => harness.executor.onTickComplete(cronId, success),
-        }));
-
-        const updated = harness.cronStore.getById('cron_e2e_pause')!;
-        expect(updated.status).toBe('paused');
-        expect(updated.pausedReason).toMatch(/auto-paused/);
-        expect(updated.nextTickAt).toBeNull();
-        // Timer must be cancelled when the cron is auto-paused.
-        expect(harness.timers.has('cron_e2e_pause')).toBe(false);
     });
 });

@@ -1,9 +1,7 @@
-//! The server's own headless Chromium (`COC_STORE_OWNER_SERVER_BROWSER=server`):
-//! its process, every chat's pages, the frames and input of whoever watches
+//! The server's own headless Chromium: its process, every chat's pages, the frames and input of whoever watches
 //! them (`/ws/browser`), comments on pages, the agent's `browser` tool
 //! commands, and the app each chat previews ([`apps`]). What needs no process is decided by
-//! `coc_native_core::server_browser`, which the addon runs when Node owns the
-//! browser.
+//! `coc_native_core::server_browser`.
 //!
 //! The agents' commands come from `agent_tools/browser.rs`, or from Node, which
 //! calls `execute`: a stream of one line that

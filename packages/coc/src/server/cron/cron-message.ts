@@ -55,7 +55,7 @@ export async function sendCronMessage(deps: CronMessageDeps, cron: CronEntry): P
     } else {
         // Task exists but is queued/running — shouldn't happen due to guards,
         // but handle gracefully
-        getLogger().warn(LogCategory.AI, `[CronExecutor] Unexpected task status for cron ${cron.id}: ${existingTask.status}`);
+        getLogger().warn(LogCategory.AI, `[Cron] Unexpected task status for cron ${cron.id}: ${existingTask.status}`);
         throw new Error(`Process task in unexpected state: ${existingTask.status}`);
     }
 }

@@ -180,7 +180,7 @@ export interface LifecycleRunnerOptions {
     onRalphNext?: (processId: string, task: QueuedTask, responseText: string) => void | Promise<void>;
     /**
      * Called after a cron-originated follow-up task finishes (success or failure).
-     * The bridge uses this to invoke `CronExecutor.onTickComplete()` so the
+     * The bridge uses this to invoke `CronTimers.onTickComplete()` so the
      * cron's tickCount/lastTickAt advance and the next timer is armed.
      *
      * Only invoked when the follow-up's payload context identifies a cron

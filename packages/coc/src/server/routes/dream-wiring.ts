@@ -1,20 +1,20 @@
 /**
  * Dreams wiring for the route composition root: the dream store, the run
- * executor the queue bridge hands dream tasks to, and the idle scheduler. Extracted from `routes/index.ts` with no behavior change.
+ * executor the queue bridge hands dream tasks to, and what coc-server asks
+ * here when a dream is due.
  */
 
-import type { CreateTaskInput, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RegisterRoutesOptions } from './index';
 import { serializeTask } from './queue-shared';
 import { readRepoPreferences } from '../preferences-handler';
 import { syncDreamRunToTaskGroup } from '../task-groups/feature-sync';
 import type { TaskGroupService } from '../task-groups/task-group-service';
 import { type ChatProvider } from '../tasks/task-types';
-import { DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS, DreamStore, TaskDefs, storeOwner, type DreamRunRecord } from '@plusplusoneplusplus/coc-native';
+import { DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS, DreamStore, TaskDefs, type DreamRunRecord } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
 import { dreamsFrontRegistration } from '../dreams/front-registration';
 import { DreamRunExecutor, type DreamRunRequestOptions } from '../dreams/dream-runner';
-import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import { resolveDreamSystemPrompt } from '../dreams/dream-prompt-resolver';
 import { DreamInternalProcessExecutor } from '../executors/dream-internal-process-executor';
 
@@ -23,7 +23,6 @@ export interface DreamAreaDeps {
     config: Pick<RegisterRoutesOptions, 'runtimeConfigService' | 'resolvedConfig'>;
     store: ProcessStore;
     bridge: RegisterRoutesOptions['bridge'];
-    queueFacade: TaskQueueManager;
     dataDir: string;
     aiService: RegisterRoutesOptions['resolvedAiService'];
     /** Concrete provider for the internal analysis steps. */
@@ -31,15 +30,10 @@ export interface DreamAreaDeps {
     resolveAiServiceForProvider?: RegisterRoutesOptions['resolveAiServiceForProvider'];
     taskGroupService: TaskGroupService;
     prepareEnqueueTask: (input: CreateTaskInput) => Promise<void>;
-    backgroundScheduler: RegisterRoutesOptions['backgroundScheduler'];
     queueStored: RegisterRoutesOptions['queueStored'];
 }
 
-export function registerDreamArea({ config, store, bridge, queueFacade, dataDir, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask, backgroundScheduler, queueStored }: DreamAreaDeps): {
-    /** Undefined when coc-server decides when a dream is due (`COC_STORE_OWNER_DREAMS=server`). */
-    dreamIdleScheduler: DreamIdleScheduler | undefined;
-    dreamsFront: FrontRegistration;
-} {
+export function registerDreamArea({ config, store, bridge, dataDir, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask, queueStored }: DreamAreaDeps): FrontRegistration {
     const onRunChanged = (run: DreamRunRecord) => syncDreamRunToTaskGroup(taskGroupService, run);
     const dreamStore = new DreamStore({
         db: store.getDatabase(),
@@ -64,7 +58,6 @@ export function registerDreamArea({ config, store, bridge, queueFacade, dataDir,
         resolveSystemPrompt: section => resolveDreamSystemPrompt(section, { dataDir }),
         getDreamsEnabled,
         getWorkspaceDreamsEnabled,
-        listWorkspaceTasks: () => queueFacade.getAll(),
     });
     bridge.setDreamRunExecutor(dreamRunExecutor);
     const getDefaultDreamRunOptions = (): DreamRunRequestOptions => {
@@ -129,17 +122,7 @@ export function registerDreamArea({ config, store, bridge, queueFacade, dataDir,
         return task ? serializeTask(task) : { id: taskId };
     };
     const getWorkspaceIds = async () => (await store.getWorkspaces()).map(workspace => workspace.id);
-    const dreamIdleScheduler = storeOwner('dreams') === 'server' ? undefined : new DreamIdleScheduler({
-        getWorkspaceIds,
-        getDreamsEnabled,
-        getWorkspaceDreamsEnabled,
-        checkIdleReadiness: (workspaceId, options) => dreamRunExecutor.checkIdleReadiness(workspaceId, options),
-        enqueueIdleRun: (workspaceId, options) => enqueueDreamRun(workspaceId, 'idle', options),
-        getRunOptions: getDefaultDreamRunOptions,
-        intervalMs: (config.runtimeConfigService?.config ?? config.resolvedConfig)?.dreams?.idleCheckIntervalMs,
-        scheduler: backgroundScheduler,
-    });
-    const dreamsFront = dreamsFrontRegistration({
+    return dreamsFrontRegistration({
         enabled: getDreamsEnabled,
         settings: () => (config.runtimeConfigService?.config ?? config.resolvedConfig)?.dreams,
         repos: async () => (await getWorkspaceIds()).filter(getWorkspaceDreamsEnabled),
@@ -147,6 +130,4 @@ export function registerDreamArea({ config, store, bridge, queueFacade, dataDir,
         onRunChanged,
         queueStored,
     });
-
-    return { dreamIdleScheduler, dreamsFront };
 }

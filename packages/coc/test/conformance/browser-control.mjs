@@ -8,18 +8,15 @@
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import { FrontServerBrowser } from '../../dist/server/server-browser/front-server-browser.js';
-import { ServerBrowser } from '../../dist/server/server-browser/server-browser.js';
 import { ServerBrowserRuntime } from '../../dist/server/server-browser/server-browser-runtime.js';
 import { ProcessWebSocketServer } from '../../dist/server/streaming/websocket.js';
 
 let browser;
-for (const [type, call] of [[ServerBrowser, 'onChange'], [FrontServerBrowser, 'follow']]) {
-    const original = type.prototype[call];
-    type.prototype[call] = function (...args) {
-        browser = this;
-        return original.apply(this, args);
-    };
-}
+const { follow } = FrontServerBrowser.prototype;
+FrontServerBrowser.prototype.follow = function (...args) {
+    browser = this;
+    return follow.apply(this, args);
+};
 
 const { attachConnectionHandler } = ProcessWebSocketServer.prototype;
 ProcessWebSocketServer.prototype.attachConnectionHandler = function () {
@@ -29,7 +26,7 @@ ProcessWebSocketServer.prototype.attachConnectionHandler = function () {
         for await (const chunk of req) {body += chunk;}
         const { args, stopAfter, closeChat, app } = JSON.parse(body);
         const run = async () => {
-            if (closeChat) {return browser instanceof FrontServerBrowser ? browser.closeChat(...closeChat) : browser.closeChat(JSON.stringify(closeChat));}
+            if (closeChat) {return browser.closeChat(...closeChat);}
             if (app) {return new ServerBrowserRuntime(this.browserControl, browser, () => true).runApp(...app);}
             if (stopAfter !== undefined) {
                 const stop = new AbortController();

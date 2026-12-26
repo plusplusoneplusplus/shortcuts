@@ -5,10 +5,8 @@
  * supplied here.
  */
 
-import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    checkDreamIdleReadiness,
-    type DreamIdleCheckResult,
     type DreamRunJob,
     type DreamRunResult,
     type DreamRunTrigger,
@@ -28,8 +26,6 @@ export interface DreamRunExecutorOptions {
     resolveSystemPrompt: (section: DreamStepPurpose) => string;
     getDreamsEnabled: () => boolean | Promise<boolean>;
     getWorkspaceDreamsEnabled: (workspaceId: string) => boolean | Promise<boolean>;
-    listWorkspaceTasks: (workspaceId: string) => readonly QueuedTask[] | Promise<readonly QueuedTask[]>;
-    now?: () => Date;
 }
 
 export interface DreamRunRequestOptions extends Omit<DreamRunJob, 'workspaceId' | 'trigger'> {
@@ -65,30 +61,6 @@ export class DreamRunExecutor {
                 ...(signal ? { signal } : {}),
                 onProcessStarted,
             }),
-        });
-    }
-
-    async checkIdleReadiness(workspaceId: string, { minIdleMs }: Pick<DreamRunRequestOptions, 'minIdleMs'> = {}): Promise<DreamIdleCheckResult> {
-        const { processStore, listWorkspaceTasks, now } = this.options;
-        const normalizedWorkspaceId = normalizeWorkspaceId(workspaceId);
-        const nowMs = (now?.() ?? new Date()).getTime();
-        const tasks = await listWorkspaceTasks(normalizedWorkspaceId);
-        const running = await processStore.getProcessSummaries!({ workspaceId: normalizedWorkspaceId, status: 'running', type: 'chat', limit: 100 });
-        const runningChats = await Promise.all(running.entries.map(async ({ id }) => ({
-            processId: id,
-            turns: (await processStore.getConversationTurns!(id)).map(turn => ({ role: turn.role, streaming: !!turn.streaming })),
-        })));
-        const { entries: [latest] } = await processStore.getProcessSummaries!({ workspaceId: normalizedWorkspaceId, limit: 1 });
-        if (!latest) {
-            throw new Error(`Workspace '${normalizedWorkspaceId}' has no chats to dream about`);
-        }
-        return checkDreamIdleReadiness({
-            workspaceId: normalizedWorkspaceId,
-            ...(minIdleMs !== undefined ? { minIdleMs } : {}),
-            nowMs,
-            tasks: tasks.map(task => ({ status: task.status, repoId: task.repoId, payloadWorkspaceId: task.payload?.workspaceId })),
-            runningChats,
-            latestActivityAt: latest.activityAt ?? latest.lastEventAt ?? latest.endTime ?? latest.startTime,
         });
     }
 

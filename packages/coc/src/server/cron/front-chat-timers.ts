@@ -1,6 +1,5 @@
 /**
- * Crons and wake-ups when coc-server owns their timers
- * (`COC_STORE_OWNER_CHAT_TIMERS=server`, `rust/server/src/chat_timers.rs`).
+ * Crons and wake-ups: coc-server keeps their timers (`rust/server/src/chat_timers.rs`).
  *
  * Here the rows are still added and changed, and each change is then named to
  * coc-server, which reads the row and sets the clock. When one is due it asks
@@ -10,11 +9,10 @@
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { FrontRegistration } from '../front-events';
-import type { CronEventEmit, CronTimers } from './cron-executor';
 import { sendCronMessage, type CronMessageDeps } from './cron-message';
-import type { CronChangeEvent, CronStore } from './cron-types';
-import { sendWakeupMessage, type WakeupEventEmit, type WakeupMessageDeps, type WakeupTimers } from './wakeup-executor';
-import type { WakeupChangeEvent, WakeupStore } from './wakeup-types';
+import type { CronChangeEvent, CronEventEmit, CronStore, CronTimers } from './cron-types';
+import { sendWakeupMessage, type WakeupMessageDeps } from './wakeup-message';
+import type { WakeupChangeEvent, WakeupEventEmit, WakeupStore, WakeupTimers } from './wakeup-types';
 
 export interface FrontChatTimersDeps extends CronMessageDeps, WakeupMessageDeps {
     crons: CronStore;
@@ -97,7 +95,7 @@ export class FrontChatTimers {
 export function chatTimersFrontRegistration({ chatTimers }: { chatTimers: FrontChatTimers | undefined }): FrontRegistration {
     const text = (value: unknown) => typeof value === 'string' && value !== '' ? value : undefined;
     const timers = () => {
-        if (!chatTimers) {throw new Error('coc-server does not own the chat timers');}
+        if (!chatTimers) {throw new Error('crons are off');}
         return chatTimers;
     };
     return {

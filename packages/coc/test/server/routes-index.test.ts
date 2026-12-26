@@ -229,7 +229,6 @@ describe('registerAllRoutes', () => {
             composition.whatsappMessagingManager.dispose();
             composition.teamsMessagingManager.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
-            composition.dreamIdleScheduler.dispose();
             composition.agentProvidersQuotaCache?.dispose();
             composition.quotaPauseWatcher?.dispose();
         }
@@ -288,7 +287,6 @@ describe('registerAllRoutes', () => {
             composition.whatsappMessagingManager.dispose();
             composition.teamsMessagingManager.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
-            composition.dreamIdleScheduler.dispose();
             composition.agentProvidersQuotaCache?.dispose();
             composition.quotaPauseWatcher?.dispose();
             composition = undefined;
@@ -685,7 +683,6 @@ describe('registerAllRoutes', () => {
             } as any,
         }));
 
-        expect(result.dreamIdleScheduler).toBeDefined();
         await result.dreamsFront.queries!['dreams-enqueue']({ repo: 'ws-dream', manual: true });
 
         expect(bridge.enqueue).toHaveBeenCalledOnce();

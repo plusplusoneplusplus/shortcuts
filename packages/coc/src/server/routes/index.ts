@@ -98,7 +98,6 @@ import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credential
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
-import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-types';
 import type { WakeupStore } from '../cron/wakeup-types';
 import type { FrontPrWatches } from '../triggers/front-pr-watches';
@@ -264,7 +263,6 @@ export interface RegisteredRoutes {
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
     activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher;
-    dreamIdleScheduler: DreamIdleScheduler | undefined;
     /** What coc-server asks and tells about dreams. */
     dreamsFront: FrontRegistration;
     repoTreeService: RepoTreeService;
@@ -1308,18 +1306,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
-    const { dreamIdleScheduler, dreamsFront } = registerDreamArea({
+    const dreamsFront = registerDreamArea({
         config: opts,
         store,
         bridge,
-        queueFacade,
         dataDir,
         aiService: resolvedAiService,
         defaultProvider: concreteDefaultProvider(),
         resolveAiServiceForProvider: opts.resolveAiServiceForProvider,
         taskGroupService,
         prepareEnqueueTask,
-        backgroundScheduler: opts.backgroundScheduler,
         queueStored: opts.queueStored,
     });
 
@@ -1329,7 +1325,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
 
     const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
-    return { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, dreamsFront, repoTreeService,
+    return { teamsMessagingManager, whatsappMessagingManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamsFront, repoTreeService,
         startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasSaves, handOffs, mcpConfig, projectUpkeep, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.

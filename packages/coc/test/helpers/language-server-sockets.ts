@@ -1,5 +1,7 @@
 /**
- * The WebSocket end of `/ws/language-server`.
+ * A WebSocket end of `/ws/language-server` around coc-native's language server
+ * host, for suites that try its rules in this process. coc-server has its own
+ * (`rust/server/src/language_servers.rs`).
  *
  * One socket belongs to exactly one workspace and one browser editing session,
  * both taken from the upgrade URL and validated before any process is touched.
@@ -12,8 +14,8 @@ import * as crypto from 'crypto';
 import type { Duplex } from 'stream';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { LanguageServerClient, LanguageServerHost } from '@plusplusoneplusplus/coc-native';
-import { getServerLogger } from '../logging/server-logger';
-import { protectWebSocketMessage } from '../shared/websocket-message';
+import { getServerLogger } from '../../src/server/logging/server-logger';
+import { protectWebSocketMessage } from '../../src/server/shared/websocket-message';
 
 /** Exported so a teardown test can identify this interval among all timers. */
 export const HEARTBEAT_INTERVAL_MS = 60_000;

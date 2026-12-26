@@ -152,7 +152,7 @@ export interface FrontRegistrationDeps {
     /** The pull request watches when `coc-server` owns them. */
     prWatches: FrontPrWatches | undefined;
     /** The server's own browser when `coc-server` runs it. */
-    serverBrowser: FrontServerBrowser | undefined;
+    serverBrowser: FrontServerBrowser;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasSaves, 'announceSaved' | 'kustoOwnerRefusal'>;
     /** The canvas extensions of the chats. */
