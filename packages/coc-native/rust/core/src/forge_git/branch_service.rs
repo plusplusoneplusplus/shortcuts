@@ -18,7 +18,7 @@ use crate::forge_git::safe_directory;
 use crate::forge_git::submodules;
 use crate::forge_git::transport::{git_invocation, merge_env, shell_invocation, Route, Spawner};
 use crate::forge_git::{
-    check_commit, check_git_argument, check_ref, check_remote, is_am_conflict,
+    check_commit, check_git_argument, check_location, check_ref, is_am_conflict,
     is_cherry_pick_conflict, is_valid_commit_hash, parse_behind_ahead, parse_config_values,
 };
 use crate::forge_utils::js_trim;
@@ -1512,13 +1512,11 @@ impl<'a> BranchService<'a> {
                 commits.extend(items.iter().filter_map(Json::as_str).map(str::to_owned));
             }
         }
-        for commit in commits.iter().filter(|commit| !commit.is_empty()) {
-            check_commit(commit.trim())?;
+        for commit in commits.iter().map(|commit| commit.trim()).filter(|c| !c.is_empty()) {
+            check_commit(commit)?;
         }
-        if let Some(remote) = str_field(input, "remote").filter(|remote| !remote.is_empty()) {
-            let listed = self.git(&["remote"])?;
-            let known: Vec<String> = listed.lines().map(|line| line.trim().to_owned()).collect();
-            check_remote(&known, remote.trim())?;
+        if let Some(remote) = str_field(input, "remote").filter(|r| !js_trim(r).is_empty()) {
+            check_location("remote", &remote)?;
         }
         let new_name = match op {
             "createBranch" => str_field(input, "branchName"),
@@ -1527,9 +1525,6 @@ impl<'a> BranchService<'a> {
         };
         if let Some(name) = new_name {
             check_ref("branch name", &name)?;
-            if self.git(&["check-ref-format", "--branch", &name]).is_err() {
-                return Err(format!("{name} is not a valid branch name"));
-            }
         }
         if op == "renameBranch" {
             check_ref("branch name", &str_field(input, "oldName").unwrap_or_default())?;

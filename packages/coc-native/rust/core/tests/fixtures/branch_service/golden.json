@@ -915,7 +915,7 @@
    "expected": {
     "ok": {
      "success": false,
-     "error": "The remote name nowhere is not a remote of this repository"
+     "error": "git fetch nowhere failed: fatal: 'nowhere' does not appear to be a git repository"
     }
    }
   },

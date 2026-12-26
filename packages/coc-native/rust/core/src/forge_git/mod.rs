@@ -53,10 +53,11 @@ pub fn check_commit(value: &str) -> Result<(), String> {
     if is_valid_commit_hash(value) {
         return Ok(());
     }
+    check_ref("commit", value)?;
     if value.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("A commit can't contain spaces, line breaks or control characters".to_owned());
     }
-    check_ref("commit", value)
+    Ok(())
 }
 
 /// A commit id as text for a prompt: 4 to 40 hex digits and nothing else.
@@ -67,24 +68,20 @@ pub fn check_commit_id(value: &str) -> Result<(), String> {
     }
 }
 
-/// A remote must be one the repo has; the name then can't be an option.
-pub fn check_remote(known: &[String], value: &str) -> Result<(), String> {
-    check_ref("remote name", value)?;
-    if known.iter().any(|remote| remote == value) {
-        return Ok(());
-    }
-    Err(format!("The remote name {value} is not a remote of this repository"))
-}
-
 /// A clone URL that is not an option and not a transport that runs a program.
 pub fn check_clone_url(value: &str) -> Result<(), String> {
+    check_location("clone URL", value)
+}
+
+/// A remote name, path or URL: not an option and not a transport that runs a program.
+pub fn check_location(kind: &str, value: &str) -> Result<(), String> {
     let value = js_trim(value);
     if value.starts_with('-') {
-        return Err("A clone URL can't start with -".to_owned());
+        return Err(format!("A {kind} can't start with -"));
     }
     let lower = value.to_ascii_lowercase();
     if lower.starts_with("ext::") || lower.starts_with("fd::") {
-        return Err("A clone URL can't use the ext:: or fd:: transport".to_owned());
+        return Err(format!("A {kind} can't use the ext:: or fd:: transport"));
     }
     Ok(())
 }

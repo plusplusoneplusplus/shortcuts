@@ -303,8 +303,6 @@ impl<'a> PullRequestGit<'a> {
     /// Refuse a ref, commit or branch name that git would read as an option,
     /// and a new branch name git would refuse, before git runs.
     fn check_values(
-        &self,
-        op: &str,
         arg: &dyn Fn(&str) -> String,
         list: &dyn Fn(&str) -> Vec<String>,
     ) -> RepoResult<()> {
@@ -317,22 +315,14 @@ impl<'a> PullRequestGit<'a> {
             ("filePath", "worktree path"),
         ] {
             let value = arg(key);
-            if !value.is_empty() {
+            if !value.trim().is_empty() {
                 check_ref(kind, value.trim()).map_err(refuse)?;
             }
         }
         let sha = arg("sha");
-        if !sha.is_empty() {
+        let shas = list("shas").into_iter().chain(list("commits"));
+        for sha in std::iter::once(sha).chain(shas).filter(|sha| !sha.trim().is_empty()) {
             check_commit(sha.trim()).map_err(refuse)?;
-        }
-        for sha in list("shas").iter().chain(list("commits").iter()) {
-            check_commit(sha.trim()).map_err(refuse)?;
-        }
-        if matches!(op, "addWorktree" | "createBranch") {
-            let branch = arg("branch");
-            if self.run(&["check-ref-format", "--branch", &branch]).is_err() {
-                return Err(refuse(format!("{branch} is not a valid branch name")));
-            }
         }
         Ok(())
     }
@@ -352,7 +342,7 @@ impl<'a> PullRequestGit<'a> {
         };
         let text = |value: RepoResult<String>| value.map(Json::Str);
         let strs = |values: Vec<String>| Json::Arr(values.into_iter().map(Json::Str).collect());
-        self.check_values(op, &arg, &list)?;
+        Self::check_values(&arg, &list)?;
         match op {
             "remoteUrl" => text(self.remote_url()),
             "defaultBranch" => Ok(Json::Str(self.default_branch())),
