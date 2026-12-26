@@ -14,7 +14,8 @@
 //
 // Changed by hand since: results of remote sends (`remoteResults`,
 // `resultOrigin`) are gone, and a message to a remote project goes through
-// `projects.sendRemote`.
+// `projects.sendRemote`; a notice that fails after the work is done
+// (`canvas.updated`) no longer fails the call.
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';

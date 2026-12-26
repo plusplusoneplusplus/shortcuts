@@ -192,6 +192,15 @@ pub fn run_ready(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> Option<To
     }
 }
 
+/// Tells the pages of a change that is already stored (`canvas.updated`,
+/// `pad.updated`, ...). Its failure is logged, never the call's: the agent
+/// would do the work twice.
+async fn notify(host: &impl Host, op: &str, args: Vec<Js>) {
+    if let Err(err) = host.call(op, args).await {
+        eprintln!("[coc-server] {op} failed after its change was saved: {}", err.message);
+    }
+}
+
 fn error_result(message: impl Into<String>) -> Js {
     Js::obj(vec![("error", Js::str(message))])
 }
