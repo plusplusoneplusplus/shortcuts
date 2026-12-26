@@ -216,6 +216,7 @@ enum StreamResult {
 /// returns in 10 ms rather than at the next poll tick.
 fn drain_with_timeout(
     child: &mut Child,
+    started: &Started,
     rx: mpsc::Receiver<StreamResult>,
     timeout: Option<Duration>,
     cancellation: &[Arc<AtomicBool>],
@@ -233,7 +234,7 @@ fn drain_with_timeout(
             None
         };
         if stopped.is_some() {
-            let _ = child.kill();
+            started.stop(child);
             break stopped;
         }
         if stdout.is_some() && stderr.is_some() {
@@ -260,7 +261,7 @@ fn drain_with_timeout(
                 let overflowed = captured.overflowed;
                 stdout = Some(captured);
                 if stop_on_overflow && overflowed {
-                    let _ = child.kill();
+                    started.stop(child);
                     break Some(GitErrorKind::BlobTooLarge);
                 }
             }
@@ -273,6 +274,58 @@ fn drain_with_timeout(
     let empty = || Captured { bytes: Vec::new(), overflowed: false };
     (stdout.unwrap_or_else(empty), stderr.unwrap_or_else(empty), stopped)
 }
+
+/// What a call's child starts, so that stopping the call ends all of it and
+/// nothing else. On Windows `git.exe` is a launcher that starts the real Git,
+/// which starts helpers and shells, so ending the launcher alone leaves the
+/// work running. The processes are held, never found again by PID or name.
+struct Started {
+    /// Windows: a job holding the child and all it starts from then on.
+    #[cfg(windows)]
+    job: Option<crate::process_job::Job>,
+}
+
+impl Started {
+    #[cfg(windows)]
+    fn of(child: &Child) -> Self {
+        use std::os::windows::io::AsRawHandle;
+        let job = crate::process_job::Job::of(child.as_raw_handle());
+        let job = job
+            .inspect_err(|error| eprintln!("[git] a Git call has no job to stop it by: {error}"))
+            .ok();
+        Self { job }
+    }
+
+    #[cfg(not(windows))]
+    fn of(_child: &Child) -> Self {
+        Self {}
+    }
+
+    /// End the child and what it started. Unix: its process group (the child
+    /// leads its own, see [`own_group`]). Windows: its job, or else its process
+    /// tree when the job could not be made.
+    fn stop(&self, child: &mut Child) {
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            match job.end() {
+                Ok(()) => return,
+                Err(error) => eprintln!("[git] could not end a Git call's job: {error}"),
+            }
+        }
+        crate::child_process::kill_tree(child, crate::child_process::SIGKILL);
+    }
+}
+
+/// Start the child in a process group of its own, so a stop reaches the
+/// processes it starts (hooks, helpers, `sh` for aliases) and only those.
+#[cfg(unix)]
+fn own_group(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
+}
+
+#[cfg(not(unix))]
+fn own_group(_command: &mut Command) {}
 
 #[cfg(windows)]
 fn hide_window(command: &mut Command) {
@@ -432,11 +485,13 @@ fn run_command_bytes(
         command.env(key, value);
     }
     hide_window(&mut command);
+    own_group(&mut command);
 
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(_) => return Err(GitError::new(GitErrorKind::Spawn, args, "")),
     };
+    let started = Started::of(&child);
 
     let (tx, rx) = mpsc::channel();
     let cap = options.max_buffer_bytes;
@@ -459,8 +514,14 @@ fn run_command_bytes(
     drop(tx);
 
     let timeout = (options.timeout_ms > 0).then(|| Duration::from_millis(options.timeout_ms));
-    let (stdout, stderr, stopped) =
-        drain_with_timeout(&mut child, rx, timeout, &options.cancellation, stop_on_overflow);
+    let (stdout, stderr, stopped) = drain_with_timeout(
+        &mut child,
+        &started,
+        rx,
+        timeout,
+        &options.cancellation,
+        stop_on_overflow,
+    );
     let status = child.wait();
 
     let stderr_text = String::from_utf8_lossy(&stderr.bytes).into_owned();

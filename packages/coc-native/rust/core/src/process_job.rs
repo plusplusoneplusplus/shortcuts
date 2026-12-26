@@ -1,6 +1,7 @@
-//! The Windows job that holds a script's processes. A process tree is not
-//! enough to end them: Git's shell starts a program through a process that
-//! ends at once, so the program has no parent that still runs.
+//! The Windows job that holds what a child process starts, so a stop ends all
+//! of it. A process tree is not enough: Git's shell starts a program through a
+//! process that ends at once, so the program has no parent that still runs.
+//! Used by scripts (coc-server) and Git calls (`git`).
 
 use std::ffi::c_void;
 use std::io;
