@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { RepoQueueRegistry, type SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { canvasAgent, installExtension, startCanvasExtensions, type RunningCanvasExtensions } from '../../helpers/canvas-extensions';
+import { behindCocServer } from '../../helpers/coc-server-channel';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';
@@ -22,6 +23,8 @@ import type { Tool } from '../../../src/agents';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 
 describe('unmodified standard SDK extensions use owner tools transparently', () => {
+    behindCocServer();
+
     let root: string;
     let store: SqliteProcessStore;
     let router: MultiRepoQueueRouter;

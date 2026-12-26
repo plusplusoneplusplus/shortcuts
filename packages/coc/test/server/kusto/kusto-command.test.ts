@@ -14,6 +14,9 @@ import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { isExtensionScriptTool, validateExtensionScriptTools } from '@plusplusoneplusplus/coc-native';
 import { llmToolParameterSchemas, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
 import type { AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
+import { behindCocServer } from '../../helpers/coc-server-channel';
+
+behindCocServer();
 
 const args = { clusterUrl: 'https://fixture.kusto.windows.net', database: 'DB', command: '.show tables' };
 const response = { primaryResults: [{ columns: [{ name: 'n', type: 'long' }], rows: () => [{ getValueAt: () => 1n }] }] };

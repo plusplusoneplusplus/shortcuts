@@ -1,15 +1,13 @@
 /**
- * Tests for the run_tool_script MCP scope with the connections in this
- * process, and for its SDK sessions and tool filter.
+ * Tests for the run_tool_script MCP scope's SDK sessions, tool filter and
+ * tools; its connections are tested in
+ * `conformance/rust-front-mcp-client.conformance.test.ts`.
  */
 import { describe, it, expect, vi } from 'vitest';
 import * as os from 'os';
 import { createExcludedMcpToolFilter, createMcpScriptTools, McpScriptScope } from '../../../src/server/llm-tools/mcp-script-tools';
 import { servedToolOf } from '../../../src/agents/types';
 import * as sdkMcp from '../../../src/server/llm-tools/sdk-mcp-client';
-import { mcpScriptScopeSuite } from './mcp-script-scope-suite';
-
-mcpScriptScopeSuite('McpScriptScope');
 
 describe('SDK-backed extension HTTP MCP dispatch', () => {
     it.each(['success', 'failure', 'denied'] as const)(
@@ -52,14 +50,13 @@ describe('SDK-backed extension HTTP MCP dispatch', () => {
 });
 
 describe('createMcpScriptTools', () => {
-    it('lets coc-server answer them only when it holds the connections', async () => {
+    it('lets coc-server answer them unless the results must be complete', async () => {
         const stream = vi.fn(async (_store: string, _op: string, _body: object, line: (line: unknown) => void) => {
             line({ kind: 'started' });
             await new Promise(() => {});
         });
         const servers = { s: { command: 'x', args: [], tools: ['*'] } };
         const marks = (options: object) => createMcpScriptTools(new McpScriptScope({ servers, ...options })).map(servedToolOf);
-        expect(marks({})).toEqual([undefined, undefined]);
         expect(marks({ front: { stream }, completeResults: true })).toEqual([undefined, undefined]);
 
         const [list, call] = marks({ front: { stream }, excludedTools: ['s-y'] });

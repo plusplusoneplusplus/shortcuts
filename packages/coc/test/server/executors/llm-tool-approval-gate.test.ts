@@ -19,6 +19,9 @@ import {
     createAskUserTool,
     type AskUserSSEPayload,
 } from '../../../src/server/llm-tools/ask-user-tool';
+import { behindCocServer } from '../../helpers/coc-server-channel';
+
+behindCocServer();
 
 const {
     LLM_TOOL_APPROVAL_ARGS_CAP,

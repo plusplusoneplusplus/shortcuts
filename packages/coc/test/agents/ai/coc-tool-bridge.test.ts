@@ -14,6 +14,9 @@ import {
 } from '../../../src/agents/llm-tools/mcp-config';
 import { runToolScript, toModelPayload } from '../../../src/agents/llm-tools/tool-script-runner';
 import type { Tool, ToolInvocation } from '../../../src/agents/types';
+import { behindCocServer } from '../../helpers/coc-server-channel';
+
+behindCocServer();
 
 function tool(name: string, handler: Tool<any>['handler']): Tool<any> {
     return {
