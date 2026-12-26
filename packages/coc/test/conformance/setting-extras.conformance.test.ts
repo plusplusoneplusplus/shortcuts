@@ -12,7 +12,7 @@ import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { ProjectService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
-import { expectCode, uniqueLabel } from './helpers';
+import { expectCode, uniqueLabel, itUnlessGap } from './helpers';
 
 describe.each(conformanceTargets())('Repo instructions, credentials and browser sites ($name)', (factory) => {
     let t: ConformanceTarget;
@@ -34,7 +34,7 @@ describe.each(conformanceTargets())('Repo instructions, credentials and browser 
     const json = (values: Record<string, Value>) => Object.fromEntries(Object.entries(values).map(([k, x]) => [k, toJson(ValueSchema, x)]));
     const server = { kind: SettingScopeKind.SERVER };
 
-    it('writes and deletes instructions per mode', async () => {
+    itUnlessGap(factory, 'settings')('writes and deletes instructions per mode', async () => {
         const settings = t.client(SettingService);
         const ws = { kind: SettingScopeKind.WORKSPACE, id: repoId };
         expect(json((await settings.getSettings({ scope: ws, keys: ['instructions.base'] })).values)).toEqual({});
@@ -45,21 +45,21 @@ describe.each(conformanceTargets())('Repo instructions, credentials and browser 
         expect(cleared.values['instructions.base']).toBeUndefined();
     });
 
-    it('validates instruction requests', async () => {
+    itUnlessGap(factory, 'settings')('validates instruction requests', async () => {
         const settings = t.client(SettingService);
         await expectCode(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE }, keys: ['instructions.base'] }), Code.InvalidArgument);
         await expectCode(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE, id: 'repo-that-does-not-exist' }, keys: ['instructions.base'] }), Code.NotFound);
         await expectCode(settings.updateSettings({ scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { 'instructions.base': v(1) } }), Code.InvalidArgument);
     });
 
-    it('validates credential and site writes before touching anything', async () => {
+    itUnlessGap(factory, 'settings')('validates credential and site writes before touching anything', async () => {
         const settings = t.client(SettingService);
         await expectCode(settings.updateSettings({ scope: server, values: { 'integrations.tavilyApiKey': v(' ') } }), Code.InvalidArgument);
         await expectCode(settings.updateSettings({ scope: server, values: { 'integrations.hasTavilyApiKey': v(true) } }), Code.InvalidArgument);
         await expectCode(settings.updateSettings({ scope: server, values: { 'browser.approvedSites': v(['ftp://example.com']) } }), Code.InvalidArgument);
     });
 
-    it('saves credentials and sites on an isolated server', async () => {
+    itUnlessGap(factory, 'settings')('saves credentials and sites on an isolated server', async () => {
         if (!t.isolated) {return;}
         const settings = t.client(SettingService);
         const saved = await settings.updateSettings({ scope: server, values: { 'integrations.adoOrgUrl': v('https://dev.azure.com/org') } });

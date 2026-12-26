@@ -3,8 +3,10 @@
  * `rust-front-settings.conformance.test.ts` has what goes through the Node server.
  */
 import * as fs from 'fs';
+import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
+import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
@@ -84,7 +86,7 @@ describe('SettingService in coc-server', () => {
         const proxy = http.createServer((req, res) => { seen.push(req); res.writeHead(status).end('ok'); });
         await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve));
         const url = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
-        const client = createCocClient(SettingService, createCocTransport({ baseUrl }));
+        const client = createCocClient(SettingService, createCocTransport({ baseUrl: server!.url }));
         await client.checkClaudeProxy({ baseUrl: `${url}/` });
         expect(seen.map(req => req.url)).toEqual(['/health']);
         expect(seen[0].headers).not.toHaveProperty('authorization');

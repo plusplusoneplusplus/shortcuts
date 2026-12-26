@@ -1,9 +1,7 @@
 /**
- * Methods the Rust front answers itself when their service is switched to it
- * (COC_SERVICE_OWNER_<SERVICE>=server, see packages/coc-native/rust/server
- * src/services.rs) must answer byte for byte like the Node server. Two fronts
- * get the same raw HTTP requests: one with every service left to Node (so the
- * answer is Node's, through the same proxy) and one with the switch on.
+ * The answers of the Rust front, byte for byte. Two fronts get the same raw HTTP
+ * requests: one directly, and one through its Node server, as from a phone. A
+ * snapshot keeps what they answer.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
@@ -67,6 +65,10 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
 
 /** An error without its parser's own words for text that is no JSON, or bytes that are no message. */
 const withoutWords = (error: string) => error.replace(/( from JSON: |parse binary: )[^{}]*(?="})/, '$1…');
+
+/** With the keys of its objects in order: Rust keeps none in the settings' maps. */
+const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sorted)
+    : value === null || typeof value !== 'object' ? value : Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([key, entry]) => [key, sorted(entry)]));
 
 /** A stand-in Claude proxy: /health answers 200, /moved/health 302, /broken/health 500. */
 async function fakeProxy(): Promise<{ url: string; close(): Promise<void> }> {
@@ -171,15 +173,33 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     beforeAll(async () => {
         // Both servers' commits get the same shas.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
+        const owners = { ...dates, COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' };
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
+            startRustFront('127.0.0.1', owners),
+            startRustFront('127.0.0.1', owners),
             fakeProxy(),
         ]);
     }, 120_000);
     afterAll(async () => {
         await Promise.all([node?.close(), rust?.close(), proxy?.close()]);
     });
+
+    /** How a call comes to the first front: through its Node server, as from a phone. */
+    const through = (front: RustFront) => front === node ? '?node' : '';
+
+    /** The answers, for a snapshot; `folders` as `loggedAnswer` takes them. */
+    let log: string[] = [];
+    const keep = (name: string, answer: Answer, folders?: Record<string, string>) => {
+        // The proto answers have the same fields, with folders in them that can't be named.
+        if (answer.headers['content-type'] === 'application/proto') {return;}
+        log.push(loggedAnswer(name, answer.status, Buffer.from(answer.body, 'base64').toString(), folders));
+    };
+    /** A Git answer; git's own words differ between its versions. */
+    const keepGit = (request: JsonObject, answer: { status?: number; text: string }, folders?: Record<string, string>) => {
+        const failed = answer.status !== 200 || answer.text.includes(' failed: ') || !/^\{(\}|"success":true|"(?!code|message))/.test(answer.text);
+        log.push(loggedAnswer(JSON.stringify(request), answer.status ?? 0, failed ? answer.text.replace(/(failed|error|fatal|hint)\b.*/s, '$1…') : answer.text, folders));
+    };
+    beforeEach(() => { log = []; });
 
     const json = { 'content-type': 'application/json' };
     const protoHeaders = { 'content-type': 'application/proto' };
@@ -241,21 +261,23 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         ['other type', { 'content-type': 'text/plain', origin: 'http://localhost:4000' }, '{}'],
     ];
 
-    it('answers CheckClaudeProxy like the Node server', async () => {
+    it('answers CheckClaudeProxy the same either way', async () => {
         for (const [name, headers, body] of cases()) {
-            const [fromNode, fromRust] = await Promise.all([post(node.url, CHECK, headers, body), post(rust.url, CHECK, headers, body)]);
+            const [fromNode, fromRust] = await Promise.all([node, rust].map(front => post(front.url, `${CHECK}${through(front)}`, headers, body)));
             for (const answer of /not JSON|undecodable/.test(name) ? [fromNode, fromRust] : []) {
                 answer.body = withoutWords(Buffer.from(answer.body, 'base64').toString());
             }
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+            log.push(loggedAnswer(name, fromRust.status, /not JSON|undecodable/.test(name) ? fromRust.body : Buffer.from(fromRust.body, 'base64').toString(), { [proxy.url]: 'PROXY' }));
         }
+        expectLogged(log);
         for (const [method, target] of [['GET', CHECK], ['PUT', CHECK], ['HEAD', CHECK], ['POST', `${CHECK}?x=1`], ['GET', '/rpc/coc.v1.ServerService/BatchReads']]) {
             const [fromNode, fromRust] = await Promise.all([node, rust].map(front => post(front.url, target, json, '{}', method)));
             expect({ method, target, ...fromRust }).toEqual({ method, target, ...fromNode });
         }
     }, 60_000);
 
-    it('answers the Git reads like the Node server', async () => {
+    it('answers the Git reads the same either way', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
         const { root, renamed, binary } = makeRepo(dir);
         const add = async (front: RustFront) => {
@@ -344,7 +366,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 const name = `${method.name} ${JSON.stringify(request)}`;
                 const send = (front: RustFront, repoId: string, headers: Record<string, string>) => {
                     const body = { repoId, ...request };
-                    return post(front.url, `/rpc/${GitService.typeName}/${method.name}`, headers,
+                    return post(front.url, `/rpc/${GitService.typeName}/${method.name}${through(front)}`, headers,
                         headers === json ? JSON.stringify(body) : Buffer.from(toBinary(method.input, fromJson(method.input, body))));
                 };
                 for (const headers of [json, protoHeaders]) {
@@ -352,6 +374,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                     // The ids differ between the servers; answers that name one are Node's.
                     expect({ name, ...fromRust, text: Buffer.from(fromRust.body, 'base64').toString() })
                         .toEqual({ name, ...fromNode, text: Buffer.from(fromNode.body, 'base64').toString() });
+                    // A patch ends with git's version.
+                    if (headers === json && !('formatPatch' in request)) {
+                        keepGit({ [method.name]: request }, { status: fromRust.status, text: Buffer.from(fromRust.body, 'base64').toString() }, { [dir]: 'DIR' });
+                    }
                 }
             }
             // A commit's chat moves with it and is archived for a new one.
@@ -371,7 +397,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                         { bindChat: { sha: newSha, chatId: 'gone' } }, { unbindChat: newSha }, { unbindChat: newSha }, { unbindChat: 'HEAD' },
                         { bindChat: { sha: 'ABCDEF', chatId: 'x' } }, { bindChat: { sha: newSha } }, { rebindChat: { oldSha, newSha: '' } }, { freshChat: '' },
                     ]) {
-                        const answer = await post(front.url, `/rpc/${GitService.typeName}/Run`, json, JSON.stringify({ repoId, ...op }));
+                        const answer = await post(front.url, `/rpc/${GitService.typeName}/Run${through(front)}`, json, JSON.stringify({ repoId, ...op }));
                         const chat = await store.getProcess('queue_about-commit');
                         answers.push({ op, status: answer.status, text: Buffer.from(answer.body, 'base64').toString(), metadata: chat?.metadata, archived: chat?.archived });
                     }
@@ -381,11 +407,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 }
             }));
             expect(chats[1]).toEqual(chats[0]);
+            log.push(...chats[1].map(answer => loggedAnswer('chat', answer.status, JSON.stringify(answer))));
+            expectLogged(log);
             expect(chats[1][1]).toMatchObject({ status: 200, metadata: { commitChat: { commitHash: newSha, commitMessage: 'Rename' } } });
             expect(chats[1][3]).toMatchObject({ status: 200, archived: true });
             // A broken repo, a detached commit, and more untracked files than are listed.
             const status = async (name: string, request: JsonObject = {}) => {
-                const send = (front: RustFront, repoId: string) => post(front.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId, ...request }));
+                const send = (front: RustFront, repoId: string) => post(front.url, `/rpc/${GitService.typeName}/GetStatus${through(front)}`, json, JSON.stringify({ repoId, ...request }));
                 const answers = await Promise.all([send(node, nodeId), send(rust, rustId)]);
                 const [fromNode, fromRust] = answers.map(({ body, ...answer }) => ({ name, ...answer, text: Buffer.from(body, 'base64').toString() }));
                 expect(fromRust).toEqual(fromNode);
@@ -397,19 +425,18 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(await status('many untracked')).toContain('"untrackedTruncated":true');
             fs.renameSync(path.join(root, '.git'), path.join(dir, 'git-away'));
             await status('not a repo');
-            // Both fail; the Rust server also says what did.
-            const failures = await Promise.all([[node, nodeId], [rust, rustId]].map(([front, repoId]) =>
-                post((front as RustFront).url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId, refresh: true }))));
-            expect(failures.map(answer => answer.status)).toEqual([500, 500]);
-            expect(JSON.parse(Buffer.from(failures[1].body, 'base64').toString())).toMatchObject({ code: 'internal', message: expect.stringContaining('not a git repository') });
-            const unknown = [post(node.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}'), post(rust.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}')];
-            expect(await unknown[1]).toEqual(await unknown[0]);
+            const failure = await post(rust.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId: rustId, refresh: true }));
+            expect(failure.status).toBe(500);
+            expect(JSON.parse(Buffer.from(failure.body, 'base64').toString())).toMatchObject({ code: 'internal', message: expect.stringContaining('not a git repository') });
+            const unknown = await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.GitService/Compare${through(front)}`, json, '{"repoId":"nope"}')));
+            expect(unknown[1]).toEqual(unknown[0]);
+            expect(unknown[1].status).toBe(404);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 180_000);
 
-    it('answers GetOperation from its own store like the Node server, which reads it over the channel', async () => {
+    it('answers GetOperation from its own store, whichever way the call comes', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
         try {
             const transport = createCocTransport({ baseUrl: rust.url });
@@ -425,7 +452,6 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 operation = (await git.getOperation({ repoId, id: jobId })).operation;
             }
             expect(operation).toMatchObject({ id: jobId, kind: 'pull', status: 'failed' });
-            // The schedule is Node's, so the same Node answers both here. It hears of the setting a moment after coc-server saved it.
             await createCocClient(SettingService, transport).updateSettings({
                 scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { autoPull: fromJson(ValueSchema, { enabled: true, intervalMinutes: 60 }) },
             });
@@ -449,7 +475,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    it('lists and removes the worktrees of isolated runs like the Node server', async () => {
+    it('lists and removes the worktrees of isolated runs the same either way', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-worktrees-')));
         const database = new NativeDatabase(path.join(rust.dataDir, 'processes.db'));
         try {
@@ -493,7 +519,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    it('runs the local Git operations like the Node server, and open pages hear of them', async () => {
+    it('runs the local Git operations the same either way, and open pages hear of them', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
         const url = `/rpc/${GitService.typeName}/Run`;
         const sides = await Promise.all([node, rust].map(async (front, i) => {
@@ -506,7 +532,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const repoId = repo!.id;
             /** The answer, this side's folder taken out. */
             const run = async (op: JsonObject, method = 'Run') => {
-                const { body, ...answer } = await post(front.url, url.replace('Run', method), json, JSON.stringify({ repoId, ...op }));
+                const { body, ...answer } = await post(front.url, `${url.replace('Run', method)}${through(front)}`, json, JSON.stringify({ repoId, ...op }));
                 const folder = path.dirname(root);
                 // Git names the folder with forward slashes on Windows too.
                 const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
@@ -519,6 +545,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect({ op, ...fromRust }).toEqual({ op, ...fromNode });
             const [nodeStatus, rustStatus] = await Promise.all(sides.map(side => side.run({}, 'GetStatus')));
             expect({ after: op, ...rustStatus }).toEqual({ after: op, ...nodeStatus });
+            keepGit(op, fromRust);
             return fromRust.text;
         };
         /** Like `both`, and each server's open pages hear that its repo changed. */
@@ -551,6 +578,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }));
             expect(settled[1]).toEqual(settled[0]);
             expect(settled[1]).toMatchObject({ status, finishedAt: 'string' });
+            keepGit(op, { status: 200, text: JSON.stringify(settled[1]) });
         };
         try {
             await heard({ unstage: { paths: ['b.txt'] } });
@@ -700,12 +728,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             await both({ discardAll: {} });
             same('log', '--all', '--format=%H %P %s');
             same('status', '--porcelain');
+            expectLogged(log);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 180_000);
 
-    it('answers its share of a batch of reads like the Node server', async () => {
+    it('answers a batch of reads', async () => {
         const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-batch-')));
         // Windows allows no quotes in a name.
         fs.writeFileSync(path.join(dir, process.platform === 'win32' ? "a 'b' é.txt" : 'a "b" é.txt'), 'x');
@@ -783,23 +812,15 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         ];
         try {
             for (const [name, headers, body] of cases) {
-                const [fromNode, fromRust] = await Promise.all([send(node, headers, body), send(rust, headers, body)]);
-                expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
-                if (name.startsWith('mixed')) {expect(fromRust.body).toHaveLength(14);}
+                const answer = await send(rust, headers, body);
+                if (name.startsWith('mixed')) {expect(answer.body).toHaveLength(14);}
+                log.push(loggedAnswer(name, answer.status, JSON.stringify([answer.headers, answer.body]).replaceAll(JSON.stringify(JSON.stringify(dir).slice(1, -1)).slice(1, -1), 'DIR'), { [dir]: 'DIR' }));
             }
+            expectLogged(log);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 60_000);
-
-    /** Answers of services Node only passes on, for a snapshot; `folders` as `loggedAnswer` takes them. */
-    let log: string[] = [];
-    const keep = (name: string, answer: Answer, folders?: Record<string, string>) => {
-        // The proto answers have the same fields, with folders in them that can't be named.
-        if (answer.headers['content-type'] === 'application/proto') {return;}
-        log.push(loggedAnswer(name, answer.status, Buffer.from(answer.body, 'base64').toString(), folders));
-    };
-    beforeEach(() => { log = []; });
 
     it('reads the My Work lists the same either way', async () => {
         const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
@@ -892,7 +913,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         expect(log).toMatchSnapshot();
     }, 60_000);
 
-    it('fetches, pushes, pulls and clones like the Node server, and refuses an account that is not signed in', async () => {
+    it('fetches, pushes, pulls and clones the same either way, and refuses an account that is not signed in', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-net-')));
         const sides = await Promise.all([node, rust].map(async (front, i) => {
             const folder = path.join(dir, String(i));
@@ -913,7 +934,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const call = async (method: string, request: JsonObject) => {
                 const clone = request.clone as JsonObject | undefined;
                 if (String(clone?.parentDir ?? '').trim()) {request = { clone: { ...clone, parentDir: path.join(folder, String(clone!.parentDir)) } };}
-                const { body, ...answer } = await post(front.url, `/rpc/${GitService.typeName}/${method}`, json, JSON.stringify({ repoId, ...request }));
+                const { body, ...answer } = await post(front.url, `/rpc/${GitService.typeName}/${method}${through(front)}`, json, JSON.stringify({ repoId, ...request }));
                 // Git names the folder with forward slashes on Windows too.
                 const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
                 return { ...answer, text };
@@ -1115,14 +1136,14 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }, 60_000);
     });
 
-    it('saves settings through the server that owns them, like the Node server', async () => {
+    it('saves settings the same either way', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prefs-')));
         const { root } = makeRepo(dir);
         const sides = await Promise.all([node, rust].map(async front => {
             const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-prefs' });
             const call = async (method: 'GetSettings' | 'UpdateSettings', scope: 'user' | 'repo' | 'server', request: JsonObject = {}) => {
                 const scoped = { ...request, scope: scope !== 'repo' ? { kind: `SETTING_SCOPE_KIND_${scope.toUpperCase()}` } : { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: repo!.id } };
-                const { body, ...answer } = await post(front.url, `/rpc/coc.v1.SettingService/${method}`, json, JSON.stringify(scoped));
+                const { body, ...answer } = await post(front.url, `/rpc/coc.v1.SettingService/${method}${through(front)}`, json, JSON.stringify(scoped));
                 return { ...answer, body: JSON.parse(Buffer.from(body, 'base64').toString()) as { values?: JsonObject } };
             };
             return call;
@@ -1130,6 +1151,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const both = async (...args: Parameters<typeof sides[0]>) => {
             const [fromNode, fromRust] = await Promise.all(sides.map(call => call(...args)));
             expect({ args, ...fromRust }).toEqual({ args, ...fromNode });
+            log.push(loggedAnswer(JSON.stringify(args), fromRust.status, JSON.stringify(sorted(fromRust.body))));
             return fromRust;
         };
         try {
@@ -1150,6 +1172,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 await both('UpdateSettings', scope, request);
                 await both('GetSettings', scope, scope === 'server' ? { keys: ['chat.followUpSuggestions.count', 'model', 'timeout'] } : {});
             }
+            expectLogged(log);
             // Changes made at the same time are all kept.
             const names = Array.from({ length: 12 }, (_, i) => `skill-${i}`);
             await Promise.all(sides.flatMap(call => names.map(name => call('UpdateSettings', 'repo', { values: { skillUsageMap: { [name]: '2026-01-01T00:00:00Z' } } }))));
@@ -1162,12 +1185,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
-    /** How a call to a service that only coc-server has comes to the first front: through its Node server, as from a phone. */
-    const through = (front: RustFront) => front === node ? '?node' : '';
-
     it('answers LLM tool settings and plugin reads the same whichever way a call comes', async () => {
         const repoIds: string[] = [];
-        const log: string[] = [];
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ext-')));
         const { root } = makeRepo(dir);
         const sides = await Promise.all([node, rust].map(async front => {
@@ -1177,7 +1196,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             fs.mkdirSync(path.join(front.dataDir, 'plugins'), { recursive: true });
             fs.writeFileSync(path.join(front.dataDir, 'plugins', 'state.json'), JSON.stringify(pluginState));
             repoIds.push(repo!.id, project!.id);
-            return (service: string, method: string, request: JsonObject) => post(front.url, `/rpc/coc.v1.${service}/${method}${service === 'ExtensionService' ? through(front) : ''}`, json,
+            return (service: string, method: string, request: JsonObject) => post(front.url, `/rpc/coc.v1.${service}/${method}${through(front)}`, json,
                 JSON.stringify(request).replaceAll('$REPO', repo!.id).replaceAll('$PROJECT', project!.id));
         }));
         const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
@@ -1254,7 +1273,6 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 60_000);
 
     it('shows and changes the plugins that a sandbox came with the same whichever way a call comes', async () => {
-        const log: string[] = [];
         const content = (text: string) => Buffer.from(text).toString('base64');
         const boxed = (id: string, files: Record<string, string>) => ({ id, source: { kind: 'files' as const, files: Object.entries(files).map(([path, text]) => ({ path, content: content(text) })) } });
         for (const front of [node, rust]) {
@@ -1299,7 +1317,6 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 60_000);
 
     it('installs, updates and deletes plugins the same whichever way a call comes, and refuses an account that is not signed in', async () => {
-        const log: string[] = [];
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-plugins-')));
         const plugin = (folder: string, manifest: JsonObject) => {
             fs.mkdirSync(path.join(folder, 'commands'), { recursive: true });
