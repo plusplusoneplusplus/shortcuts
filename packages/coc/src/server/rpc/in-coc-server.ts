@@ -8,6 +8,7 @@ import { fromJsonString, toJsonString, type DescMethodUnary, type DescService, t
 import { Code, ConnectError, type ConnectRouter, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import { errorFromJson } from '@connectrpc/connect/protocol-connect';
 import { internalChannel, InternalChannelError } from '@plusplusoneplusplus/coc-native';
+import { EventService, type WatchRequest, type WatchResponse } from '@plusplusoneplusplus/coc-api';
 import { needsRustServer } from '../shared/needs-rust-server';
 
 /** Longer than coc-server lets any call run: it ends them, not this server. */
@@ -15,14 +16,18 @@ const TIMEOUT_MS = 30 * 60_000;
 
 type Answer = { message: string } | { error: string; headers: Record<string, string> };
 
+function asConnectError(err: unknown): unknown {
+    if (!(err instanceof InternalChannelError)) {return err;}
+    return new ConnectError(err.message, err.code === 'unavailable' ? Code.Unavailable : err.code === 'not_found' ? Code.Unimplemented : Code.Internal);
+}
+
 async function call(method: DescMethodUnary, request: Parameters<typeof toJsonString>[1]): Promise<unknown> {
     const name = `${method.parent.typeName}/${method.name}`;
     let answer: Answer;
     try {
         answer = await internalChannel().call<Answer>('rpc', 'call', { method: name, message: toJsonString(method.input, request) }, TIMEOUT_MS);
     } catch (err) {
-        if (!(err instanceof InternalChannelError)) {throw err;}
-        throw new ConnectError(err.message, err.code === 'unavailable' ? Code.Unavailable : err.code === 'not_found' ? Code.Unimplemented : Code.Internal);
+        throw asConnectError(err);
     }
     if ('error' in answer) {
         const error = errorFromJson(JSON.parse(answer.error) as JsonValue, undefined, new ConnectError(answer.error, Code.Internal));
@@ -32,6 +37,43 @@ async function call(method: DescMethodUnary, request: Parameters<typeof toJsonSt
         throw own;
     }
     return fromJsonString(method.output, answer.message);
+}
+
+/** `EventService.Watch` as coc-server answers it, heartbeats and its end included. */
+export async function* watchInCocServer(request: WatchRequest, signal: AbortSignal): AsyncGenerator<WatchResponse> {
+    if (!internalChannel().configured) {throw needsRustServer('Live updates need');}
+    const { input, output } = EventService.method.watch;
+    const lines: ({ message: string } | { end: string })[] = [];
+    let wake = () => {};
+    let closed = false;
+    let failure: unknown;
+    const reading = new AbortController();
+    const stop = () => { reading.abort(); };
+    signal.addEventListener('abort', stop);
+    if (signal.aborted) {stop();}
+    void internalChannel().stream('rpc', 'watch', { method: `${EventService.typeName}/Watch`, message: toJsonString(input, request) }, line => {
+        lines.push(line as (typeof lines)[number]);
+        wake();
+    }, reading.signal).catch(err => { failure = asConnectError(err); }).finally(() => { closed = true; wake(); });
+    try {
+        while (!signal.aborted) {
+            const line = lines.shift();
+            if (!line) {
+                if (closed) {throw failure ?? new ConnectError('coc-server ended the live updates early', Code.Unavailable);}
+                await new Promise<void>(resolve => { wake = resolve; });
+                continue;
+            }
+            if ('end' in line) {
+                const { error } = JSON.parse(line.end) as { error?: JsonValue };
+                if (error) {throw errorFromJson(error, undefined, new ConnectError(line.end, Code.Internal));}
+                return;
+            }
+            yield fromJsonString(output, line.message);
+        }
+    } finally {
+        signal.removeEventListener('abort', stop);
+        stop();
+    }
 }
 
 /** Methods this server still answers itself, by local name; a call one answers `undefined` to is passed on. */

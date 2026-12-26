@@ -2,18 +2,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { PassThrough } from 'node:stream';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ProcessOutputEvent, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createPadSetTool } from '../../../src/server/llm-tools/pad-tools';
 import { ChatPadStore } from '@plusplusoneplusplus/coc-native';
 import { getEffectiveLlmToolRegistry, isScriptableLlmTool, LLM_TOOL_REGISTRY } from '../../../src/server/llm-tools/llm-tool-registry';
 import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
 import { CONFIG_FILE_NAME } from '../../../src/config';
-import { handleProcessStream } from '../../helpers/sse-chat-stream';
-import { parseSSEFrames } from '../../helpers/sse-test-utils';
 import { createTestDatabase } from '../../helpers/test-database';
-import { createMockProcessStore, createProcessFixture } from '../helpers/mock-process-store';
 
 const WS = 'ws-pad';
 const PID = 'proc-pad';
@@ -82,24 +77,5 @@ describe('pad_set registry and gating', () => {
         expect(build({ padToolEnabled: true })).toContain('pad_set');
         expect(build({ padToolEnabled: true, includePadTool: false })).not.toContain('pad_set');
         expect(build({ padToolEnabled: true, processId: undefined })).not.toContain('pad_set');
-    });
-});
-
-describe('pad-updated SSE relay', () => {
-    it('relays the payload as a pad-updated frame', async () => {
-        const store = createMockProcessStore();
-        let outputCallback: ((event: ProcessOutputEvent) => void) | undefined;
-        store.onProcessOutput = vi.fn((_id: string, cb: (event: ProcessOutputEvent) => void) => {
-            outputCallback = cb;
-            return () => { outputCallback = undefined; };
-        });
-        store.processes.set('p-pad', createProcessFixture({ id: 'p-pad', status: 'running' }));
-        const chunks: string[] = [];
-        const res = { writeHead: vi.fn(), flushHeaders: vi.fn(), write: vi.fn((c: string) => { chunks.push(c); }), end: vi.fn() };
-        await handleProcessStream(new PassThrough() as unknown as IncomingMessage, res as unknown as ServerResponse, 'p-pad', store);
-        const padUpdate = { rows: [], note: 'n', revision: 3, editor: 'user', changedRowIds: [] };
-        outputCallback!({ type: 'pad-updated', padUpdate } as unknown as ProcessOutputEvent);
-        const frames = parseSSEFrames(chunks).filter(f => f.event === 'pad-updated');
-        expect(frames.map(f => f.data)).toEqual([padUpdate]);
     });
 });

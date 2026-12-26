@@ -4,7 +4,6 @@
  */
 
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
-import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
 import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
@@ -259,7 +258,6 @@ export interface RegisterRoutesOptions {
 export interface RpcRouteDeps {
     admin: AdminDataOps;
     chatActions: ChatActions;
-    chatActivity: ChatActivityWatch;
     chatGroups: TaskGroupService;
     /** Follow-up message and note retarget ops (rpc/chat-service.ts). */
     chatMessages: ChatMessageOps;
@@ -721,24 +719,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         }
     });
     const chatLayout = new ChatLayout(store.getDatabase());
-    // Project notifications (a chat needs the user, a turn finished), filtered by each project's switches.
-    const projectNotifier = createProjectNotifier({
-        resolveProject: workspaceId => {
-            const projectId = !workspaceId ? undefined
-                : isRepoGroupWorkspaceId(workspaceId) ? workspaceId
-                    : isSandboxWorkspaceId(workspaceId) ? (() => { const r = readSandboxRecordByWorkspace(store, workspaceId); return r?.local ? r.origin?.project : undefined; })()
-                        : undefined;
-            const file = projectId ? readRepoGroup(dataDir, projectId) : undefined;
-            return projectId && file ? { id: projectId, file } : undefined;
-        },
-        threadIdOf: async (projectId, workspaceId, chatId) => {
-            const link = (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
-                .find(l => l.serverId === LOCAL_SANDBOX_SERVER_ID && l.workspaceId === workspaceId);
-            return link ? (link.processId === chatId ? `sandbox:${link.id}` : `sandbox:${link.id}:${chatId}`) : undefined;
-        },
-        getProcess: id => store.getProcessInfo ? store.getProcessInfo(id) : store.getProcess(id),
-        log: line => process.stderr.write(`${line}\n`),
-    });
+    // coc-server makes the project notifications of what this passes on.
+    const projectNotifier = createProjectNotifier();
     const previousNotifyProcessChange = store.onProcessChange;
     store.onProcessChange = event => {
         previousNotifyProcessChange?.(event);
@@ -1469,7 +1451,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
-            chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             messagingFront: frontMessaging?.front({
                 controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),

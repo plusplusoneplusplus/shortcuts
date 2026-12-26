@@ -1,7 +1,7 @@
 /**
- * The `files` and `projects` targets of EventService.Watch, followed by
- * coc-server, must send what Node sends, byte for byte and in the same order.
- * The project list needs the chat database there too.
+ * The `files` and `projects` targets of EventService.Watch, which coc-server
+ * follows, are the same directly and through Node, byte for byte and in the
+ * same order.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -9,6 +9,7 @@ import * as path from 'path';
 import type { JsonValue } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { expectLogged, loggedUpdates } from './answer-log';
 import { openBoth, until, type Stream, type Transport } from './front-streams';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -67,6 +68,7 @@ describe.skipIf(rustFrontUnavailable())('files and projects watched in the Rust 
             fs.writeFileSync(at('out', round), '');
             await nextRound();
             expect(watched.streams.map(s => events(s).length), 'ignored files').toEqual(before);
+            if (transport === 'json') {expectLogged(loggedUpdates(events(watched.streams[0])));}
             watched.close();
         }
         expect(front.log()).toContain('first files watched here');
@@ -81,7 +83,7 @@ describe.skipIf(rustFrontUnavailable())('files and projects watched in the Rust 
         }
     }, 30_000);
 
-    it('waits for the folder of a repo that is gone, as Node does', async () => {
+    it('waits for the folder of a repo that is gone', async () => {
         const gone = fs.mkdtempSync(path.join(front.dataDir, 'gone-'));
         const { repo } = await projects().createRepo({ rootPath: gone, name: 'Gone' });
         fs.rmSync(gone, { recursive: true });
@@ -103,6 +105,7 @@ describe.skipIf(rustFrontUnavailable())('files and projects watched in the Rust 
             await listed.change('an archived project, which leaves', () => archive({ seconds: 1_700_000_000n }));
             await listed.change('one that comes back', () => archive());
             expect(events(all.streams[0]), 'with the archived ones').toEqual(events(all.streams[1]));
+            if (transport === 'json') {expectLogged([listed, all].map(({ streams }) => loggedUpdates(events(streams[0]))));}
             listed.close();
             all.close();
         }

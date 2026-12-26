@@ -1,8 +1,6 @@
 /**
- * Project notifications on EventService.Watch, made by coc-server when it also
- * owns the chat database, are the ones Node makes. One thing differs: Node is
- * told of a finished turn without its reply and says `Finished`; coc-server
- * reads the reply and shows its first line.
+ * Project notifications on EventService.Watch, which coc-server makes of the
+ * chats' changes, follow each project's switches and are the same through Node.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -74,10 +72,13 @@ describe.skipIf(why)('project notifications in the Rust front', () => {
             await new Promise(resolve => setTimeout(resolve, 150));
         }
         const [ours, node] = streams.map(told);
-        expect(ours.at(-1)).toContain('"body":"Opened PR 12.');
-        const replies = /"body":"(Opened PR 12\.|# Done)[^"]*"/;
-        expect(ours.map(message => message.replace(replies, '"body":"Finished"'))).toEqual(node);
-        expect(ours).toHaveLength(notifications === undefined ? 4 : 'threads' in notifications ? 5 : 1);
+        expect(ours).toEqual(node);
+        const heard = ours.map(message => (JSON.parse(message.slice(message.indexOf('{'))) as { notification: Record<'chatId' | 'kind' | 'title' | 'body', string> }).notification)
+            .map(({ chatId, kind, title, body }) => [chatId, kind, title, body]);
+        const title = 'Zoë\'s <thread>';
+        const asked = [[thread, 'needs_input', title, 'Which branch?'], [thread, 'needs_input', title, 'Keep SQLite?'], [thread, 'needs_input', title, 'Usage limit reached']];
+        expect(heard.slice(0, -1)).toEqual(notifications === undefined ? asked : 'threads' in notifications ? [...asked, [thread, 'thread', title, '# Done']] : []);
+        expect(heard.at(-1)).toEqual([main, 'project_chat', 'Main', expect.stringMatching(/^Opened PR 12\. long /)]);
         expect(front.log()).toContain('first project notification made here');
         streams.forEach(s => s.close());
     }, 60_000);

@@ -1,18 +1,13 @@
 /**
- * Change signals for the RPC watch streams (EventService.Watch chats and
- * projects subscriptions). The streams used to re-list every 1-2 s per open
- * stream whether or not anything changed; with a feed they re-list only after
- * a change on their topic (no more often than their old interval), plus a slow
- * safety resync.
+ * Change signals for live updates (EventService.Watch), which coc-server makes:
+ * `changes-front.ts` passes each signal on to it.
  *
  * The server feeds it from its process, queue, schedule, comment and other
  * store events, see {@link signalServerMessage}.
- * The feed itself is coc-api's `ServerChangeFeed`, which also drives the
- * EventService `changes` target.
+ * The feed itself is coc-api's `ServerChangeFeed`.
  */
 
 import type { ChangeFeed, ChangeTopic } from '@plusplusoneplusplus/coc-api';
-import { watchStep } from '@plusplusoneplusplus/coc-native';
 
 export { ServerChangeFeed, notifyOnWrites, type ChangeFeed, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 
@@ -103,80 +98,4 @@ export function signalServerMessage(feed: ChangeFeed, message: { type: string },
             feed.notifyIn(workspaceId, topic);
         }
     }
-}
-
-export interface WatchPacing {
-    /** Least time between two reads (the stream's old poll interval). */
-    minIntervalMs: number;
-    /** Most time between two reads even when nothing was signalled. */
-    resyncMs: number;
-    /** Most time to wait before returning, so the stream can send heartbeats. */
-    idleMs: number;
-}
-
-/** Default safety resync for feed-driven watches. */
-export const WATCH_RESYNC_MS = 60_000;
-
-/**
- * State of one watch stream between reads: the topic version it last read
- * at and when. Call {@link WatchReads.read} right before each read.
- */
-export class WatchReads {
-    private seen = 0;
-    private readAt = Date.now();
-
-    constructor(
-        private readonly feed: ChangeFeed | undefined,
-        private readonly topic: ChangeTopic,
-        private readonly pacing: WatchPacing,
-    ) {
-        this.seen = feed?.version(topic) ?? 0;
-    }
-
-    /** Note a read starting now; changes from here on trigger the next one. */
-    read(): void {
-        this.seen = this.feed?.version(this.topic) ?? 0;
-        this.readAt = Date.now();
-    }
-
-    /**
-     * Wait for the next read. Without a feed: the old fixed interval, always
-     * true. With one: true once the topic changed (no sooner than
-     * minIntervalMs after the last read) or the resync is due; false when it
-     * returns for a heartbeat check or on abort.
-     */
-    async next(signal: AbortSignal): Promise<boolean> {
-        let waited = false;
-        while (!signal.aborted) {
-            const step = watchStep({
-                ...this.pacing,
-                now: Date.now(),
-                readAt: this.readAt,
-                hasFeed: !!this.feed,
-                moved: !!this.feed && this.feed.version(this.topic) > this.seen,
-            });
-            if (step.kind === 'read') return true;
-            // One wait per call, so the stream can send a heartbeat in between.
-            if (step.kind === 'wait' && waited) return false;
-            if (step.kind === 'delay') await delay(step.ms, signal);
-            else {
-                waited = true;
-                await this.feed!.wait(this.topic, this.seen, signal, step.ms);
-            }
-        }
-        return false;
-    }
-}
-
-function delay(ms: number, signal: AbortSignal): Promise<void> {
-    return new Promise(resolve => {
-        if (signal.aborted) return resolve();
-        const timer = setTimeout(done, ms);
-        function done() {
-            clearTimeout(timer);
-            signal.removeEventListener('abort', done);
-            resolve();
-        }
-        signal.addEventListener('abort', done, { once: true });
-    });
 }

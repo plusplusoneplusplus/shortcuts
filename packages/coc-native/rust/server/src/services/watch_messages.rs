@@ -4,8 +4,7 @@
 //!
 //! The chat is read here once a second. Between two reads the newest text of
 //! a reply that streams in Node comes from Node's `chat-reply` stream (coc's
-//! `streaming/front-chat-activity.ts`). The Node implementation is `watchChat`
-//! in coc's `server/rpc/chat-service.ts`.
+//! `streaming/front-chat-activity.ts`).
 //!
 //! A turn this process writes itself (`crate::turn_writes`) is followed from
 //! its live turn instead, by the same rules: its row is stored before the chat
@@ -149,7 +148,7 @@ impl WatchedMessages {
         chats: Arc<ChatReads>,
         request: WatchChatRequest,
     ) -> Result<(Self, Vec<Event>), Stopped> {
-        // Refused before anything is asked of Node when the database is Node's.
+        // Nothing is asked of Node before the database is open.
         chats.store()?;
         let state = State::Waiting(None);
         let mut watched = Self { chats, request, state, read_at: Instant::now() };

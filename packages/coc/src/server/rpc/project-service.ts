@@ -1,14 +1,14 @@
-import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
+import { notifyOnWrites, type ChangeFeed } from './change-feed';
 import * as fs from 'fs';
 import * as path from 'path';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import {
-    ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema, ThreadPinSchema,
+    ModelChoiceSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema, ThreadPinSchema,
     sortProjectsByOrder,
     type Repo,
-    type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
+    type GetProjectUsageResponse, type ModelChoice, type Project, type TokenUsage as TokenUsageMessage,
 } from '@plusplusoneplusplus/coc-api';
 // Proved with Verus in coc-native's rust/api-core.
 import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
@@ -24,7 +24,7 @@ import { createSavedEnvironmentMethods } from './saved-environments';
 import { MAX_BADGE_SCOPES, createChatListMethods, readBadgeCounts } from './chat-list-service';
 import type { ChatListOps } from '../processes/chat-list-ops';
 import type { ProjectPauseOps } from '../workspaces/project-pause';
-import { notificationStream, type ProjectNotifier } from '../workspaces/project-notifications';
+import type { ProjectNotifier } from '../workspaces/project-notifications';
 import { PROJECT_USAGE_MAX_CHAT_IDS, type ProjectUsage, type ProjectUsageOps } from '../workspaces/project-usage';
 import { toTokenUsageMessage } from './server-service';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
@@ -68,12 +68,8 @@ export interface ProjectServiceDeps {
     exclusiveWriter?: () => boolean;
     /** Registered remote CoC servers: where a project's chats may run (run_server_id). */
     remoteServers?: RemoteServerSource;
-    /** Least time between two WatchProjects re-reads, ms. Default 2000. */
-    watchIntervalMs?: number;
-    /** Change signals: WatchProjects re-reads only after a projects change (plus a slow resync). Without it, it re-reads every watchIntervalMs. */
+    /** Told of what the calls here change. */
     changes?: ChangeFeed;
-    /** Idle time before WatchProjects sends a heartbeat, ms. Default 15000. */
-    heartbeatMs?: number;
     /** Tell open dashboards a repo was registered, edited or forgotten (CreateRepo / UpdateRepo / DeleteRepo). */
     onRepoChanged?: (repoId: string, action: 'added' | 'updated' | 'removed') => void;
     /** Account fetch overrides for ListRemoteRepos (tests). */
@@ -84,7 +80,7 @@ export interface ProjectServiceDeps {
     pause?: ProjectPauseOps;
     /** GetProjectUsage; absent = Unimplemented. */
     usage?: ProjectUsageOps;
-    /** EventService "notifications"; absent = Unimplemented. */
+    /** Passes the chats' changes on to coc-server, which makes the notifications. */
     notifier?: ProjectNotifier;
     /** Task trees for ListRepos `tasks` (Repo.task_count); absent = counts stay 0. */
     tasks?: Pick<TasksFileOps, 'tree'>;
@@ -105,20 +101,6 @@ export function countPlans(folder: TaskFolder | undefined): number {
     return count;
 }
 
-/** EventService "notifications" events from the project notifier. */
-export async function* watchProjectNotifications(notifier: ProjectNotifier, signal: AbortSignal): AsyncIterable<{ event: { case: 'notification'; value: MessageInitShape<typeof ProjectNotificationSchema> } }> {
-    for await (const n of notificationStream(notifier, signal)) {
-        yield {
-            event: {
-                case: 'notification',
-                value: {
-                    projectId: n.projectId, projectName: n.projectName, chatId: n.chatId, kind: n.kind, title: n.title, body: n.body,
-                    projectChat: n.projectChat, threadId: n.threadId, at: timestampFromDate(n.at),
-                },
-            },
-        };
-    }
-}
 
 /** UpdateProject "notifications": the switches that are set; none = defaults. */
 function notificationSwitches(n: Project['notifications']): { needsInput?: boolean; projectChat?: boolean; threads?: boolean } | null {
@@ -283,7 +265,7 @@ export async function countRalphAwaitingInput(dataDir: string, repoId: string): 
  * members are its repos. Pins live in the group file so they follow the user
  * to every client.
  */
-export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): NodeProjectMethods & ProjectWatches {
+export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): NodeProjectMethods {
     const { dataDir, store } = deps;
 
     /** Every project (archived too) as the order sorts it: id, name, pinned. */
@@ -346,16 +328,6 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         return toProject(id, file, workspaces);
     }
 
-    /** Projects in the user's order (pinned first), each with its sort_order. */
-    async function listAll(includeArchived: boolean): Promise<Project[]> {
-        const workspaces = new Map((await store.getWorkspaces()).map(w => [w.id, w]));
-        const ordered = orderEntries(workspaces.keys());
-        return Promise.all(ordered
-            .map((e, i) => ({ ...e, sortOrder: i }))
-            .filter(e => includeArchived || !e.file.archivedAt)
-            .map(e => toProject(e.id, e.file, workspaces, e.sortOrder)));
-    }
-
     /** Save the full order after `change` rewrote it, and tell dashboards. */
     async function saveOrder(change: (current: string[]) => string[]): Promise<void> {
         await withRepoGroupMutation(dataDir, async () => {
@@ -370,7 +342,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         return id === '' || id === LOCAL_SANDBOX_SERVER_ID || (deps.remoteServers?.list() ?? []).some(server => server.id === id);
     }
 
-    const impl: NodeProjectMethods & ProjectWatches = {
+    const impl: NodeProjectMethods = {
         ...createArtifactsFolderMethods(deps),
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList),
@@ -515,44 +487,6 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             if (has('sort_order')) {await saveOrder(current => moveProjectToPlace(current, input.id, input.sortOrder));}
             deps.onProjectChanged?.(input.id, 'updated');
             return { project: await load(input.id) };
-        },
-
-        async *watchProjects(req, context): AsyncGenerator<WatchProjectsResponse> {
-            const interval = deps.watchIntervalMs ?? 2000;
-            const heartbeatMs = deps.heartbeatMs ?? 15_000;
-            const sent = new Map<string, Project>();
-            const event = (e: WatchProjectsResponse['event']) => ({ event: e }) as WatchProjectsResponse;
-            const reads = new WatchReads(deps.changes, 'projects', { minIntervalMs: interval, resyncMs: WATCH_RESYNC_MS, idleMs: heartbeatMs });
-            reads.read();
-            for (const project of await listAll(req.includeArchived)) {
-                sent.set(project.id, project);
-                yield event({ case: 'project', value: project });
-            }
-            yield event({ case: 'synced', value: true });
-            let lastSent = Date.now();
-            while (!context.signal.aborted) {
-                const due = await reads.next(context.signal);
-                if (context.signal.aborted) {break;}
-                const current = due ? (reads.read(), await listAll(req.includeArchived)) : undefined;
-                const ids = new Set(current?.map(p => p.id) ?? sent.keys());
-                for (const project of current ?? []) {
-                    const before = sent.get(project.id);
-                    if (!before || !equals(ProjectSchema, before, project)) {
-                        sent.set(project.id, project);
-                        lastSent = Date.now();
-                        yield event({ case: 'project', value: project });
-                    }
-                }
-                for (const id of [...sent.keys()].filter(id => !ids.has(id))) {
-                    sent.delete(id);
-                    lastSent = Date.now();
-                    yield event({ case: 'removedProjectId', value: id });
-                }
-                if (Date.now() - lastSent >= heartbeatMs) {
-                    lastSent = Date.now();
-                    yield event({ case: 'heartbeat', value: true });
-                }
-            }
         },
 
         async listRepos(req) {

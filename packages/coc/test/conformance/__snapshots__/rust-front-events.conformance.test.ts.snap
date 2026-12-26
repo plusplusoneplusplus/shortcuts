@@ -1,0 +1,183 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`EventService.Watch in the Rust front > carries every other target (json) 1`] = `
+{
+  "c": [
+    "0 {"subscriptionId":"c","synced":true}",
+  ],
+  "chats": [
+    "0 {"subscriptionId":"chats","synced":true}",
+  ],
+  "empty": [
+    "0 {"subscriptionId":"empty","ended":{"code":"invalid_argument","message":"subscription has no target"}}",
+  ],
+  "files": [
+    "0 {"subscriptionId":"files","ended":{"code":"unavailable","message":"cannot watch the files of none"}}",
+  ],
+  "gone": [
+    "0 {"subscriptionId":"gone","ended":{"code":"not_found","message":"chat none not found"}}",
+  ],
+  "odd": [
+    "0 {"subscriptionId":"odd","ended":{}}",
+  ],
+}
+`;
+
+exports[`EventService.Watch in the Rust front > refuses and ends like Node (gzip) 1`] = `
+[
+  [
+    "2 {"error":{"code":"invalid_argument","message":"at least one subscription is required"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"every subscription needs an id"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"duplicate subscription id a"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"at most 32 subscriptions per stream"}}",
+  ],
+  [
+    "0 {"heartbeat":true}",
+    "0 {"subscriptionId":"é \\"x\\"","ended":{}}",
+    "2 {}",
+  ],
+  [
+    "0 {"heartbeat":true}",
+    "0 {"subscriptionId":"a","ended":{"code":"not_found","message":"chat none not found"}}",
+    "2 {}",
+  ],
+]
+`;
+
+exports[`EventService.Watch in the Rust front > refuses and ends like Node (json) 1`] = `
+[
+  [
+    "2 {"error":{"code":"invalid_argument","message":"at least one subscription is required"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"every subscription needs an id"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"duplicate subscription id a"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"at most 32 subscriptions per stream"}}",
+  ],
+  [
+    "0 {"heartbeat":true}",
+    "0 {"subscriptionId":"é \\"x\\"","ended":{}}",
+    "2 {}",
+  ],
+  [
+    "0 {"heartbeat":true}",
+    "0 {"subscriptionId":"a","ended":{"code":"not_found","message":"chat none not found"}}",
+    "2 {}",
+  ],
+]
+`;
+
+exports[`EventService.Watch in the Rust front > refuses and ends like Node (proto) 1`] = `
+[
+  [
+    "2 {"error":{"code":"invalid_argument","message":"at least one subscription is required"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"every subscription needs an id"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"duplicate subscription id a"}}",
+  ],
+  [
+    "2 {"error":{"code":"invalid_argument","message":"at most 32 subscriptions per stream"}}",
+  ],
+  [
+    "0 5801",
+    "0 0a06c3a9202278226200",
+    "2 {}",
+  ],
+  [
+    "0 5801",
+    "0 0a016162200a096e6f745f666f756e64121363686174206e6f6e65206e6f7420666f756e64",
+    "2 {}",
+  ],
+]
+`;
+
+exports[`EventService.Watch in the Rust front > refuses and ends like Node (socket) 1`] = `
+[
+  [
+    "e{"error":{"code":"invalid_argument","message":"at least one subscription is required"}}",
+    "close 1000 ",
+  ],
+  [
+    "e{"error":{"code":"invalid_argument","message":"every subscription needs an id"}}",
+    "close 1000 ",
+  ],
+  [
+    "e{"error":{"code":"invalid_argument","message":"duplicate subscription id a"}}",
+    "close 1000 ",
+  ],
+  [
+    "e{"error":{"code":"invalid_argument","message":"at most 32 subscriptions per stream"}}",
+    "close 1000 ",
+  ],
+  [
+    "m{"heartbeat":true}",
+    "m{"subscriptionId":"é \\"x\\"","ended":{}}",
+    "e{}",
+    "close 1000 ",
+  ],
+  [
+    "m{"heartbeat":true}",
+    "m{"subscriptionId":"a","ended":{"code":"not_found","message":"chat none not found"}}",
+    "e{}",
+    "close 1000 ",
+  ],
+]
+`;
+
+exports[`EventService.Watch in the Rust front > treats what the socket is asked like Node 1`] = `
+{
+  "[]": [
+    "e{"error":{"code":"unimplemented","message":"the method is not served here"}}",
+    "close 1000 ",
+  ],
+  "{": [
+    "e{"error":{"code":"invalid_argument","message":"the first message must be JSON"}}",
+    "close 1000 ",
+  ],
+  "{"method":"/coc.v1.EventService/Watch"}": [
+    "e{"error":{"code":"invalid_argument","message":"at least one subscription is required"}}",
+    "close 1000 ",
+  ],
+  "{"method":"coc.v1.EventService/Watch","request":"x"}": [
+    "e{"error":{"code":"invalid_argument","message":"cannot decode message coc.v1.WatchRequest from JSON: \\"x\\""}}",
+    "close 1000 ",
+  ],
+  "{"method":"coc.v1.EventService/Watch","request":{"subscriptions":7}}": [
+    "e{"error":{"code":"invalid_argument","message":"cannot decode field coc.v1.WatchRequest.subscriptions from JSON: expected Array, got 7"}}",
+    "close 1000 ",
+  ],
+  "{"method":"coc.v1.ServerService/BatchReads","request":{"reads":[]}}": [
+    "e{}",
+    "close 1000 ",
+  ],
+  "{"method":"coc.v1.ServerService/GetServer","request":{}}": [
+    "e{"error":{"code":"invalid_argument","message":"coc.v1.ServerService/GetServer is not a server stream"}}",
+    "close 1000 ",
+  ],
+  "{"method":"no.Such/Method"}": [
+    "e{"error":{"code":"unimplemented","message":"no.Such/Method is not served here"}}",
+    "close 1000 ",
+  ],
+  "{"method":7}": [
+    "e{"error":{"code":"unimplemented","message":"the method is not served here"}}",
+    "close 1000 ",
+  ],
+  "{}": [
+    "e{"error":{"code":"unimplemented","message":"the method is not served here"}}",
+    "close 1000 ",
+  ],
+}
+`;

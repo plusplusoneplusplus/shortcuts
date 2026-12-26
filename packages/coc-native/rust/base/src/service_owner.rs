@@ -32,6 +32,7 @@ pub const ENV_PREFIX: &str = "COC_SERVICE_OWNER_";
 pub const ONLY_IN_SERVER: &[&str] = &[
     "AutomationService",
     "CommentService",
+    "EventService",
     "ExtensionService",
     "FileService",
     "SandboxService",

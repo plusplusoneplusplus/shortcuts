@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { ServerChangeFeed, WatchReads, notifyOnWrites, signalServerMessage, signalsOfServerMessage } from '../../src/server/rpc/change-feed';
+import { ServerChangeFeed, notifyOnWrites, signalServerMessage, signalsOfServerMessage } from '../../src/server/rpc/change-feed';
 
 afterEach(() => { vi.useRealTimers(); });
-
-const pacing = { minIntervalMs: 1_000, resyncMs: 60_000, idleMs: 15_000 };
 
 describe('ServerChangeFeed', () => {
     it('wakes a waiter on its topic only', async () => {
@@ -77,60 +75,6 @@ describe('signalServerMessage', () => {
             ['queue', 'r1', undefined],
             ['schedules', 'r2', undefined],
         ]);
-    });
-});
-
-describe('WatchReads', () => {
-    it('without a feed, re-reads every min interval like the old poll loop', async () => {
-        vi.useFakeTimers();
-        const reads = new WatchReads(undefined, 'chats', pacing);
-        reads.read();
-        const next = reads.next(new AbortController().signal);
-        await vi.advanceTimersByTimeAsync(1_000);
-        await expect(next).resolves.toBe(true);
-    });
-
-    it('with a feed, waits for a change, no sooner than the min interval', async () => {
-        vi.useFakeTimers();
-        const feed = new ServerChangeFeed();
-        const reads = new WatchReads(feed, 'chats', pacing);
-        reads.read();
-        let result: boolean | undefined;
-        void reads.next(new AbortController().signal).then(r => { result = r; });
-        feed.notify('chats');
-        await vi.advanceTimersByTimeAsync(999);
-        expect(result).toBeUndefined();
-        await vi.advanceTimersByTimeAsync(1);
-        expect(result).toBe(true);
-    });
-
-    it('with a feed and no change, returns false at the idle time and true at the resync', async () => {
-        vi.useFakeTimers();
-        const feed = new ServerChangeFeed();
-        const reads = new WatchReads(feed, 'chats', pacing);
-        reads.read();
-        const signal = new AbortController().signal;
-        // The min interval passes first, then the idle wait.
-        const idle = reads.next(signal);
-        await vi.advanceTimersByTimeAsync(16_000);
-        await expect(idle).resolves.toBe(false);
-        let resync: boolean | undefined;
-        const loop = (async () => { while (!(resync = await reads.next(signal))) { /* heartbeat */ } })();
-        await vi.advanceTimersByTimeAsync(44_000);
-        await loop;
-        expect(resync).toBe(true);
-    });
-
-    it('ignores changes on another topic and changes seen before the read', async () => {
-        vi.useFakeTimers();
-        const feed = new ServerChangeFeed();
-        const reads = new WatchReads(feed, 'chats', pacing);
-        feed.notify('chats');
-        reads.read();
-        feed.notify('projects');
-        const next = reads.next(new AbortController().signal);
-        await vi.advanceTimersByTimeAsync(16_000);
-        await expect(next).resolves.toBe(false);
     });
 });
 
