@@ -526,8 +526,9 @@ impl OwnTurnTools {
         };
         // A secret is pasted in the desktop app only: a turn nobody watches and
         // one that a chat app owns have no one to give it.
-        let nobody =
-            |question: &Js| !turn.attended || (is_secret(question) && self.in_chat_app(turn));
+        let batch = questions.first().and_then(|first| string(first, "batchId"));
+        let in_chat_app = self.in_chat_app(turn, batch);
+        let nobody = |question: &Js| !turn.attended || (is_secret(question) && in_chat_app);
         let (idle, shown): (Vec<Js>, Vec<Js>) = questions.iter().cloned().partition(nobody);
         let mut said = Vec::new();
         for question in &idle {
@@ -561,9 +562,13 @@ impl OwnTurnTools {
         Ok(Js::Arr(said))
     }
 
-    /// Whether a chat app owns the turn's questions.
-    fn in_chat_app(&self, turn: &Turn) -> bool {
-        self.stores.messaging.is_some() && (turn.asks.is_some() || turn.origin.is_some())
+    /// Whether a chat app started the request of the turn, as Node asks its
+    /// relay. It does not wait for messaging: if that is off, not started or
+    /// failed to start, no chat app owns the turn.
+    fn in_chat_app(&self, turn: &Turn, batch: Option<&str>) -> bool {
+        let request = request_of(turn, batch);
+        let started = self.stores.messaging.as_ref().zip(request);
+        started.is_some_and(|(messaging, request)| messaging.started(&request))
     }
 
     /// What `system_one` may be asked about.
@@ -583,8 +588,7 @@ impl OwnTurnTools {
     fn ask_in_chat_app(&self, turn: &Turn, mut questions: Vec<Js>) {
         let Some(messaging) = self.stores.messaging.clone() else { return };
         let batch = questions.first().and_then(|first| string(first, "batchId"));
-        let batch = batch.filter(|_| turn.origin.is_some()).map(str::to_owned);
-        let Some(request_id) = turn.asks.clone().or(batch) else { return };
+        let Some(request) = request_of(turn, batch) else { return };
         questions.retain(|question| {
             !question.prop("approval").truthy()
                 && question.prop("type") != Js::str("sensitive-input")
@@ -592,9 +596,7 @@ impl OwnTurnTools {
         if questions.is_empty() {
             return;
         }
-        let (chat_id, origin) = (turn.chat.clone(), turn.origin.clone());
         tokio::spawn(async move {
-            let request = Request { chat_id, request_id, origin };
             if let Err(error) = messaging.ask(request, questions).await {
                 eprintln!("[coc-server] a chat app does not ask a chat's questions: {error}");
             }
@@ -733,6 +735,14 @@ fn tool_request(name: &str, arguments: &Value) -> Value {
 fn ended(tool: &str) -> Value {
     let text = format!("The turn has ended; cannot call tool \"{tool}\"");
     json!({ "content": [{ "type": "text", "text": text }], "isError": true })
+}
+
+/// The request that a chat app may know: the turn's own, or the questions'
+/// batch for a job with an origin.
+fn request_of(turn: &Turn, batch: Option<&str>) -> Option<Request> {
+    let batch = batch.filter(|_| turn.origin.is_some()).map(str::to_owned);
+    let request_id = turn.asks.clone().or(batch)?;
+    Some(Request { chat_id: turn.chat.clone(), request_id, origin: turn.origin.clone() })
 }
 
 /// Whether `origin` names the chat of a chat app that the job came from.

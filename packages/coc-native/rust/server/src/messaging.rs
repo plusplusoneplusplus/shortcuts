@@ -388,6 +388,13 @@ impl Messaging {
         Ok(())
     }
 
+    /// Whether a chat app started `request`. It does not wait for messaging to
+    /// start: before that, none did.
+    pub(crate) fn started(&self, request: &Request) -> bool {
+        let started = self.0.started.borrow();
+        started.as_ref().is_some_and(|parts| parts.questions.origin(request).is_some())
+    }
+
     async fn past(&self) -> Result<Past, String> {
         let mut past = self.0.past.subscribe();
         let past = past.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
