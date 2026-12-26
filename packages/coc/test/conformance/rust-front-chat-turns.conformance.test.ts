@@ -1441,6 +1441,8 @@ describe.skipIf(why).each([
         for (const id of chats) {
             // What the agent had said stays before the restart's own message.
             await until(() => {
+                const now = host.chat(id);
+                if (now.status === 'failed') {fs.appendFileSync('failed-chats.log', `${how} ${JSON.stringify({ id, now, turns: host.turns(id) })}\n--- log\n${host.front.log().split('\n').slice(-60).join('\n')}\n`);}
                 expect(host.chat(id).status).toBe('completed');
                 expect(host.turns(id).at(-2)?.content).toContain('Continue where you left off');
             });

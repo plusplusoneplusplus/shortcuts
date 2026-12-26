@@ -11,6 +11,10 @@ env:
 jobs:
   before:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -44,70 +48,16 @@ jobs:
           bin=$(ls packages/coc-native/coc-server.*.exe)
           COC_SERVER_BIN=$(cygpath -wa "$bin")
           export COC_SERVER_BIN
-          bash scripts/ci/tmp-ports.sh
+          cd packages/coc
+          (for w in 1 2; do (while [ ! -f stop ]; do node -e "for(let i=0;i<2e9;i++);"; done) & done; wait) &
+          for i in $(seq 1 10); do echo "round $i"; npx vitest run test/conformance/rust-front-chat-turns.conformance.test.ts -t 'ended during replies' > ../../tests.log 2>&1 || { grep -E 'FAIL|Error' ../../tests.log | head -5; }; done
+          touch stop
+          echo "== failed"; cut -c1-6000 failed-chats.log | awk '!seen[$0]++' | head -150 || true
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ports-${{ github.job }}
+          name: ports-${{ matrix.n }}
           path: |
             ports.log
             tests.log
-            packages/coc/front-*.log
-  after:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-      - uses: ./.github/actions/node-deps
-      - uses: actions/download-artifact@v4
-        with:
-          name: server-build
-          run-id: 51864676487
-          github-token: ${{ github.token }}
-      - shell: bash
-        run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
-      - uses: actions/download-artifact@v4
-        with:
-          name: coc-native-windows-latest
-          path: packages/coc-native
-          run-id: 51864676487
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: coc-server-windows-latest
-          path: packages/coc-native
-          run-id: 51864676487
-          github-token: ${{ github.token }}
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            packages/coc-native/rust
-            packages/coc-native/sdks/addon
-          shared-key: coc-native-release
-          save-if: false
-      - name: Build
-        shell: bash
-        working-directory: packages/coc-native/rust
-        run: cargo build --release -p coc-server --target x86_64-pc-windows-msvc
-      - name: Measure
-        shell: bash
-        env:
-          COC_CONFORMANCE_TARGET: rust-front
-        run: |
-          bin=packages/coc-native/rust/target/x86_64-pc-windows-msvc/release/coc-server.exe; ls "$bin"
-          COC_SERVER_BIN=$(cygpath -wa "$bin")
-          export COC_SERVER_BIN
-          bash scripts/ci/tmp-ports.sh
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ports-${{ github.job }}
-          path: |
-            ports.log
-            tests.log
-            packages/coc/front-*.log
+            packages/coc/failed-chats.log
