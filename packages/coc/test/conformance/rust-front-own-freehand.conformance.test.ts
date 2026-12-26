@@ -33,6 +33,10 @@ describe.skipIf(why !== undefined)(`Freehand without Node${why ? ` [skipped: ${w
     const ends = (id: string, status: string) =>
         vi.waitFor(() => { expect(stored(id)).toMatchObject({ status }); return stored(id); }, { timeout: 30_000, interval: 100 });
 
+    /** The words of each message. */
+    const said = async (id: string) => (await chats().listMessages({ chatId: id })).messages
+        .map(({ parts }) => parts.flatMap(({ kind }) => kind.case === 'text' ? [kind.value] : []));
+
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-own-freehand-')));
         front = await startWithoutNode(dir, REPO, {}, 'freehand:\n  enabled: true\n');
@@ -47,25 +51,26 @@ describe.skipIf(why !== undefined)(`Freehand without Node${why ? ` [skipped: ${w
     it('fails a new chat with the reason, and keeps it', async () => {
         const { chat } = await chats().createChat({ repoId: REPO, text: 'hello', title: 'New', model: { provider: 'freehand' } });
         expect((await ends(chat!.id, 'failed')).error).toBe(CANNOT);
-        const { messages } = await chats().listMessages({ chatId: chat!.id });
-        expect(messages.map(message => message.text)).toContain('hello');
+        expect(await said(chat!.id)).toEqual([['hello']]);
     }, 60_000);
 
     it('shows a chat of before, and says so when it is to go on', async () => {
         const { chat } = await chats().createChat({ repoId: REPO, text: 'hello', title: 'Old', model: { provider: 'copilot' } });
         const id = chat!.id;
         const { metadata } = await ends(id, 'completed');
-        const said = (await chats().listMessages({ chatId: id })).messages.map(message => message.text);
+        const before = await said(id);
+        expect(before).toHaveLength(2);
         const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
-        db.prepare('UPDATE processes SET metadata = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(metadata), provider: 'freehand' }), id);
+        db.prepare("UPDATE processes SET metadata = ?, active_provider_session = json_set(active_provider_session, '$.provider', 'freehand') WHERE id = ?")
+            .run(JSON.stringify({ ...JSON.parse(metadata), provider: 'freehand' }), id);
         db.close();
 
         const read = await chats().getChat({ id, view: ChatView.FULL });
         expect(read.chat).toMatchObject({ title: 'Old', model: { provider: 'freehand' } });
-        expect((await chats().listMessages({ chatId: id })).messages.map(message => message.text)).toEqual(said);
+        expect(await said(id)).toEqual(before);
 
         await chats().sendMessage({ chatId: id, text: 'and now?' });
         expect((await ends(id, 'failed')).error).toBe(CANNOT);
-        expect((await chats().listMessages({ chatId: id })).messages.map(message => message.text)).toEqual(expect.arrayContaining([...said, 'and now?']));
+        expect((await said(id)).slice(0, 3)).toEqual([...before, ['and now?']]);
     }, 60_000);
 });
