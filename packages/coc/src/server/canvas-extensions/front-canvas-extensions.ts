@@ -122,14 +122,14 @@ export class FrontCanvasExtensions {
         return removed;
     }
 
-    /** No extension starts until the answer is called. */
-    async prepareDataWipe(): Promise<() => void> {
+    /** No extension starts until the answer is called and has settled. */
+    async prepareDataWipe(): Promise<() => Promise<void>> {
         await this.call('prepare-wipe', null);
         let released = false;
-        return () => {
+        return async () => {
             if (released) {return;}
             released = true;
-            void this.call('wiped', null).catch(error => this.deps.log(`Canvas extensions stay off after the wipe: ${error}`));
+            await this.call('wiped', null).catch(error => this.deps.log(`Canvas extensions stay off after the wipe: ${error}`));
         };
     }
 

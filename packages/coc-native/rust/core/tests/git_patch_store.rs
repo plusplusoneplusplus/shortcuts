@@ -573,6 +573,17 @@ impl BlockingGit {
         Self { root, command }
     }
 
+    /// The helper Git started was stopped with Git: told to finish, it
+    /// never does. It writes `finished` within milliseconds while it runs.
+    fn assert_stopped_with_git(&self) {
+        std::fs::write(self.root.path().join("release"), "").unwrap();
+        thread::sleep(Duration::from_secs(2));
+        assert!(
+            !self.root.path().join("finished").exists(),
+            "the process Git started still ran after Git was stopped"
+        );
+    }
+
     fn wait_for(&self, name: &str) {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while !self.root.path().join(name).exists() {
@@ -584,10 +595,9 @@ impl BlockingGit {
 
 impl Drop for BlockingGit {
     fn drop(&mut self) {
+        // A helper still running (a test that failed before it was stopped)
+        // ends now, before its folder is deleted.
         std::fs::write(self.root.path().join("release"), "").unwrap();
-        if self.root.path().join("started").exists() {
-            self.wait_for("finished");
-        }
     }
 }
 
@@ -617,6 +627,7 @@ fn runner_cancellation_rejects_before_spawn_and_kills_running_git_without_a_time
     assert_eq!(error.kind, GitErrorKind::Cancelled);
     assert_eq!(error.stderr, "patch scope cancelled");
     worker.join().unwrap();
+    fixture.assert_stopped_with_git();
 }
 
 #[test]
@@ -683,6 +694,7 @@ fn host_patch_revocation_stops_git_and_old_dispatches_cannot_enter_a_new_generat
             expected
         );
         worker.join().unwrap();
+        fixture.assert_stopped_with_git();
         // Includes invalid-ref fallback, which must not bypass lifecycle checks.
         assert_eq!(
             store

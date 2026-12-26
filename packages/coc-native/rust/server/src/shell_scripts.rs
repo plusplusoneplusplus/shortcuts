@@ -6,7 +6,7 @@
 //! A script runs as in Node (`spawn` with `shell: true`) and is over once it
 //! and all that hold its output have ended. Unlike there, it has no stdin to
 //! wait for, and its time limit ends everything it started, not only the shell.
-//! On Windows a job object holds what it started (`shell_scripts/job.rs`), since
+//! On Windows a job object holds what it started (`coc_native_core::process_job`), since
 //! Git's shell leaves programs there without a parent to find them by.
 //!
 //! Operations Node calls, as `shell_scripts/<op>`:
@@ -35,7 +35,7 @@ use crate::chat_database::ChatDatabase;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 
 #[cfg(windows)]
-mod job;
+use coc_native_core::process_job as job;
 
 const AREA: &str = "shell_scripts";
 /// How long the scripts get to end when this process does.
@@ -243,7 +243,8 @@ impl Started {
             // One that has ended has no job, and nothing to end.
             #[cfg(windows)]
             job: child.raw_handle().and_then(|handle| {
-                let job = job::Job::of(handle);
+                // SAFETY: the child is not yet waited on, so its handle is open.
+                let job = unsafe { job::Job::of(handle) };
                 job.inspect_err(|error| eprintln!("[coc-server] a script has no job: {error}")).ok()
             }),
         }

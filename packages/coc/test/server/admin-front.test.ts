@@ -12,7 +12,7 @@ function setup() {
             broadcast: event => { steps.push(String(event.type)); },
             restart: () => { steps.push('restart'); },
             importSteps: {
-                closeCanvases: async () => { steps.push('close'); return () => { steps.push('open'); }; },
+                closeCanvases: async () => { steps.push('close'); return async () => { steps.push('open'); }; },
                 resetQueue: vi.fn(async () => { steps.push('reset'); }),
                 restoreQueue: vi.fn(),
             },

@@ -1,6 +1,7 @@
-//! The Windows job that holds a script's processes. A process tree is not
-//! enough to end them: Git's shell starts a program through a process that
-//! ends at once, so the program has no parent that still runs.
+//! The Windows job that holds what a child process starts, so a stop ends all
+//! of it. A process tree is not enough: Git's shell starts a program through a
+//! process that ends at once, so the program has no parent that still runs.
+//! Used by scripts (coc-server) and Git calls (`git`).
 
 use std::ffi::c_void;
 use std::io;
@@ -32,7 +33,10 @@ impl Job {
     /// A job with the process of `handle`, and all that it starts from now on.
     /// No process may leave it: Git's shell takes what it starts out of a job
     /// that allows that.
-    pub fn of(handle: Handle) -> io::Result<Self> {
+    ///
+    /// # Safety
+    /// `handle` must be an open handle to a process, valid for this call.
+    pub unsafe fn of(handle: Handle) -> io::Result<Self> {
         // SAFETY: both arguments may be null.
         let job = Self(unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) });
         if job.0.is_null() {

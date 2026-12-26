@@ -311,8 +311,8 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             await expect(fetch(other.url)).rejects.toThrow();
             expect(fs.existsSync(sessionWorkspacePath(data, third))).toBe(false);
             expect((await open({}, third)).error.message).toBe('Canvas extension data is being wiped');
-            release();
-            await vi.waitFor(async () => expect(await open({}, third)).toMatchObject({ success: true }), 10_000);
+            await release();
+            expect(await open({}, third)).toMatchObject({ success: true });
 
             await store.removeProcess('chat/three');
             hosts.onProcessChange({ type: 'processes-cleared' } as never);

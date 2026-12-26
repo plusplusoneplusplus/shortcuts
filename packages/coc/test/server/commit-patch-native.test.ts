@@ -58,21 +58,19 @@ describe('production commit routes with real Rust/Git processing', () => {
         git(repo.root, 'add', '.');
         fs.writeFileSync(path.join(repo.root, '[ab].txt'), 'disk\n');
         const started = path.join(repo.root, 'started');
-        const [stopped, release] = ['stopped', 'release'].map(name => path.join(repo.root, name));
+        const [finished, release] = ['finished', 'release'].map(name => path.join(repo.root, name));
         const helper = path.join(repo.root, 'blocking.cjs');
-        // Git reads what this says until it is stopped; then nobody does.
+        // Git reads what this says until it is released; stopped with Git, it never finishes.
         fs.writeFileSync(helper, `
 const fs = require('node:fs'), path = require('node:path');
 const root = process.argv[2];
 fs.writeFileSync(path.join(root, 'started'), 'ready');
 const deadline = Date.now() + 10000;
 const timer = setInterval(() => {
-    try {
-        fs.writeSync(1, 'x');
-        if (fs.existsSync(path.join(root, 'release')) || Date.now() >= deadline) { clearInterval(timer); }
-    } catch {
+    try { fs.writeSync(1, 'x'); } catch { /* Git stopped reading */ }
+    if (fs.existsSync(path.join(root, 'release')) || Date.now() >= deadline) {
         clearInterval(timer);
-        fs.writeFileSync(path.join(root, 'stopped'), 'done');
+        fs.writeFileSync(path.join(root, 'finished'), 'done');
     }
 }, 5);
 `);
@@ -95,9 +93,13 @@ const timer = setInterval(() => {
         try {
             await vi.waitFor(() => expect(fs.existsSync(started)).toBe(true), { timeout: 10000 });
             client.destroy();
-            // On Windows `git.exe` can be a launcher: stopping it leaves the Git it started to end by itself.
-            if (process.platform === 'win32') {fs.writeFileSync(release, '');}
-            else {await vi.waitFor(() => expect(fs.existsSync(stopped)).toBe(true), { timeout: 9000 });}
+            // Cancelling the call stops Git with what it started (on Windows `git.exe` is a
+            // launcher of the real Git): told to finish, the helper never does.
+            // The disconnect reaches the call within this.
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            fs.writeFileSync(release, '');
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            expect(fs.existsSync(finished), 'the helper Git started still ran after the call was cancelled').toBe(false);
             // Stopping the call must not dispose the shared native store.
             fs.rmSync(path.join(repo.root, '.gitattributes'));
             expect((await loadCommitShowPatch(repo.root, repo.head)).files).toHaveLength(2);

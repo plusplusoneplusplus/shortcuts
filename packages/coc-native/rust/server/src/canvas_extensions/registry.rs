@@ -367,22 +367,29 @@ impl CanvasExtensions {
     /// The runtime of an extension for one call, started if need be, once the
     /// calls before it are done.
     async fn hold(&self, owner: &Owner, extension: &Extension) -> Done<Held> {
-        let (entry, used) = {
-            let mut state = self.state();
-            state.check_enabled()?;
-            let key = (owner.clone(), extension.key.clone());
-            let entry = state.entries.entry(key).or_insert_with(|| {
-                Arc::new(Entry {
-                    owner: owner.clone(),
-                    extension: Mutex::new(extension.clone()),
-                    queue: Arc::default(),
-                    uses: Mutex::default(),
-                    host: Mutex::default(),
-                    instances: Mutex::default(),
-                    retired: CancellationToken::new(),
-                })
-            });
-            (Arc::clone(entry), Use::begin(self, entry))
+        let key = (owner.clone(), extension.key.clone());
+        let (entry, used) = loop {
+            let ending = {
+                let mut state = self.state();
+                state.check_enabled()?;
+                let entry = state.entries.entry(key.clone()).or_insert_with(|| {
+                    Arc::new(Entry {
+                        owner: owner.clone(),
+                        extension: Mutex::new(extension.clone()),
+                        queue: Arc::default(),
+                        uses: Mutex::default(),
+                        host: Mutex::default(),
+                        instances: Mutex::default(),
+                        retired: CancellationToken::new(),
+                    })
+                });
+                if !entry.retired.is_cancelled() {
+                    break (Arc::clone(entry), Use::begin(self, entry));
+                }
+                Arc::clone(entry)
+            };
+            // The one before is still stopping: this call starts after it.
+            self.retire(&ending).await;
         };
         let queue = Arc::clone(&entry.queue).lock_owned().await;
         self.check_entry(&entry)?;
@@ -761,7 +768,7 @@ impl CanvasExtensions {
     }
 
     /// Stops a runtime for good; answers once its process ended. Until then it
-    /// stays listed, so a later call can't overlap it.
+    /// stays listed, so a later call waits for it.
     async fn retire(&self, entry: &Arc<Entry>) {
         entry.retired.cancel();
         entry.dispose().await;
