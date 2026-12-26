@@ -1,16 +1,21 @@
 name: Build release native binaries
-description: Set up and build the native binaries with the release toolchain and cache.
+description: >-
+  Set up the release toolchain and build one part of the native binaries:
+  `tests` runs the in-repo Rust suites, `addon` builds the CoC and SDK addons
+  and the browser helpers, `server` builds coc-server and the symbols language
+  server. release.yml runs the three side by side.
 inputs:
-  triple:
-    description: Native platform triple used for the Rust cache.
+  part:
+    description: tests, addon or server.
     required: true
-  run-tests:
-    description: Run the release Rust unit tests before building.
-    required: false
-    default: 'false'
 runs:
   using: composite
   steps:
+    - name: Check the part
+      shell: bash
+      run: |
+        case "${{ inputs.part }}" in tests|addon|server) ;; *) echo "::error::Unknown part '${{ inputs.part }}': use tests, addon or server"; exit 1 ;; esac
+
     - name: Setup Node.js
       uses: actions/setup-node@v5
       with:
@@ -22,23 +27,25 @@ runs:
       with:
         toolchain: 1.100.1 # = rust-toolchain.toml
 
-    - name: Cache Rust build
-      uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: |
-          packages/coc-native/rust
-          packages/coc-native/sdks/addon
-        key: ${{ inputs.triple }}
-
     - name: Install dependencies
       shell: bash
       run: npm ci
 
     - name: Run Rust unit tests
-      if: inputs.run-tests == 'true'
+      if: inputs.part == 'tests'
       shell: bash
       run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core -p coc-server
 
-    - name: Build the addon
+    - name: Build the addons
+      if: inputs.part == 'addon'
       shell: bash
-      run: npm run build:native -w packages/coc-native
+      run: npm run build:native:addon -w packages/coc-native && npm run build:native:sdks -w packages/coc-native
+
+    # For the host triple, as napi builds the addon.
+    - name: Build coc-server and the symbols language server
+      if: inputs.part == 'server'
+      shell: bash
+      run: |
+        CARGO_BUILD_TARGET=$(rustc -vV | sed -n 's/^host: //p')
+        export CARGO_BUILD_TARGET
+        npm run build:coc-server -w packages/coc-native
