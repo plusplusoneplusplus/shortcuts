@@ -7,14 +7,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { MessagingProvider, MessagingService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
-import { expectCode } from './helpers';
+import { expectCode, itUnlessGap } from './helpers';
 
 describe.each(conformanceTargets())('Messaging connections ($name)', (factory) => {
+    const onServer = itUnlessGap(factory, 'chatApps');
     let t: ConformanceTarget;
     beforeAll(async () => { t = await factory.start(); });
     afterAll(async () => { await t?.close(); });
 
-    it('reads both connections, off on a fresh data directory', async () => {
+    onServer('reads both connections, off on a fresh data directory', async () => {
         const messaging = t.client(MessagingService);
         for (const provider of [MessagingProvider.TEAMS, MessagingProvider.WHATSAPP]) {
             const { status } = await messaging.getMessagingConnection({ provider });
@@ -23,14 +24,14 @@ describe.each(conformanceTargets())('Messaging connections ($name)', (factory) =
         }
     });
 
-    it('validates requests before touching anything', async () => {
+    onServer('validates requests before touching anything', async () => {
         const messaging = t.client(MessagingService);
         await expectCode(messaging.getMessagingConnection({}), Code.InvalidArgument);
         await expectCode(messaging.updateMessagingConnection({ provider: MessagingProvider.WHATSAPP }), Code.InvalidArgument);
         await expectCode(messaging.listMessagingGroups({ provider: MessagingProvider.TEAMS }), Code.InvalidArgument);
     });
 
-    it('refuses WhatsApp groups while WhatsApp is off', async () => {
+    onServer('refuses WhatsApp groups while WhatsApp is off', async () => {
         if (!t.isolated) {return;}
         await expectCode(t.client(MessagingService).listMessagingGroups({ provider: MessagingProvider.WHATSAPP }), Code.FailedPrecondition);
     });

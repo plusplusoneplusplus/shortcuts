@@ -16,8 +16,9 @@ use coc_base::workspace::Host;
 use coc_native_core::dreams::now_millis;
 use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
+use coc_native_core::notes_fs::NOTE_TEMP_SUFFIX;
 use coc_native_core::notes_sync::files::{copy_tree, Deletes, DiskCall};
-use coc_native_core::notes_sync::git::MirrorRunner;
+use coc_native_core::notes_sync::git::{MirrorRunner, SyncGit, SyncGitRunner};
 use coc_native_core::notes_sync::run::{run_sync, AiAnswer, LogLevel, SyncHost, SyncJob};
 use coc_native_core::transcripts::json::Json;
 use regex::Regex;
@@ -395,6 +396,226 @@ fn syncs_like_the_typescript_did() {
     });
 
     conflicts_in_names_git_quotes_are_resolved(home.path());
+    notes_saved_during_a_sync_are_kept(home.path());
+    notes_saved_during_a_reconcile_are_kept(home.path());
+    remote_changes_arrive_while_a_note_is_saved_here(home.path());
+    a_push_right_before_the_pull_arrives(home.path());
+    a_base_that_cannot_be_read_stops_the_sync(home.path());
+    the_same_line_changed_on_both_sides_keeps_both(home.path());
+}
+
+/// The mirror's git, with `during` run once just before the first `command`
+/// (with `fails`, that command then fails): a person saving, creating and
+/// deleting notes, or another device pushing, while the sync is under way.
+struct During<'a, R: SyncGitRunner> {
+    git: R,
+    command: &'static str,
+    fails: bool,
+    during: Option<Box<dyn FnOnce() + 'a>>,
+}
+
+impl<R: SyncGitRunner> SyncGitRunner for During<'_, R> {
+    fn run(&mut self, args: &[String]) -> Result<String, String> {
+        if args.first().is_some_and(|command| command == self.command) {
+            if let Some(during) = self.during.take() {
+                during();
+                if self.fails {
+                    return Err(format!(
+                        "git {} failed: unable to access the remote",
+                        self.command
+                    ));
+                }
+            }
+        }
+        self.git.run(args)
+    }
+
+    fn file_bytes(&mut self, rev: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
+        self.git.file_bytes(rev, path)
+    }
+}
+
+/// A notes folder, its mirror and a bare remote under `root`, synced by
+/// [`SyncWorld::sync`].
+struct SyncWorld {
+    root: PathBuf,
+    remote: PathBuf,
+    notes: PathBuf,
+    mirror: PathBuf,
+    normal: Normal,
+    status: Map<String, Value>,
+}
+
+impl SyncWorld {
+    fn new(home: &Path, name: &str) -> Self {
+        let root = home.join(name);
+        fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        let remote = root.join("remote.git");
+        git(&root, &["init", "--bare", "-q", remote.to_str().unwrap()]);
+        let status = json!({
+            "inProgress": false, "lastSyncTime": null, "lastError": null, "enabled": false,
+            "reconcileInProgress": false, "reconcileReport": null, "pushPending": false,
+            "lastPushError": null, "lastResolution": null,
+        });
+        SyncWorld {
+            normal: Normal::new(&root),
+            notes: root.join("notes"),
+            mirror: root.join("mirror"),
+            remote,
+            root,
+            status: status.as_object().unwrap().clone(),
+        }
+    }
+
+    /// One sync that ends without an error; `during` runs just before its
+    /// first push. Answers the log.
+    fn sync(&mut self, during: Option<Box<dyn FnOnce() + '_>>) -> Vec<String> {
+        let logs = self.sync_with("push", false, during);
+        assert_eq!(self.status["lastError"], Value::Null, "{logs:?}");
+        logs
+    }
+
+    /// One sync, with `during` run just before its first `command`, which
+    /// then fails with `fails`. Answers the log.
+    fn sync_with(
+        &mut self,
+        command: &'static str,
+        fails: bool,
+        during: Option<Box<dyn FnOnce() + '_>>,
+    ) -> Vec<String> {
+        let job = SyncJob {
+            sync_repo_dir: self.mirror.clone(),
+            local_dir: self.notes.clone(),
+            lock_path: self.root.join("mirror.lock"),
+            git_remote: self.remote.to_str().unwrap().to_owned(),
+            hostname: HOST_NAME.into(),
+            push_pending: false,
+        };
+        let mut host = TestHost {
+            normal: &self.normal,
+            ai: None,
+            status: &mut self.status,
+            logs: vec![],
+            prompts: vec![],
+        };
+        let dir = self.mirror.to_str().unwrap();
+        let machine = Host::current();
+        let route = Route::from_context(machine.resolve_context(Some(dir)), None);
+        let repo = RepoGit::new(dir, route, &ProcessSpawner, None, machine);
+        let mut runner = During { git: MirrorRunner::new(&repo), command, fails, during };
+        run_sync(&mut runner, &mut host, &job);
+        host.logs
+    }
+
+    fn push_from_another_device(&self, files: &Value) {
+        push_from_another_device(&self.root, &self.remote, files);
+    }
+
+    fn last_error(&self) -> String {
+        self.status["lastError"].as_str().unwrap_or_default().to_owned()
+    }
+
+    /// The notes folder: every file and its text.
+    fn notes(&self) -> Value {
+        let mut files = Map::new();
+        read_folder(&self.notes, "", &mut files);
+        Value::Object(files)
+    }
+
+    /// The remote's notes at its HEAD: every file and its text.
+    fn remote_notes(&self) -> Value {
+        let names = git_text(&self.remote, &["ls-tree", "-r", "--name-only", "HEAD"]);
+        let files = names.lines().map(|name| {
+            let text = git_text(&self.remote, &["show", &format!("HEAD:{name}")]);
+            (name.to_owned(), Value::String(text))
+        });
+        Value::Object(files.collect())
+    }
+}
+
+/// Another device commits `files` to `remote`, from a clone under `root`.
+fn push_from_another_device(root: &Path, remote: &Path, files: &Value) {
+    let other = root.join("other");
+    let _ = fs::remove_dir_all(&other);
+    git(root, &["clone", "-q", remote.to_str().unwrap(), other.to_str().unwrap()]);
+    write_files(&other, files);
+    git(&other, &["add", "-A"]);
+    git(&other, &["commit", "-q", "-m", "from another device"]);
+    git(&other, &["push", "-q", "origin", "HEAD"]);
+}
+
+/// A note saved, created or deleted while a sync runs (between its copy out
+/// and its copy back) is neither overwritten nor brought back. A note changed
+/// here and by the pull holds both changes, merged from the copied-out text.
+/// The next sync sends all of it to the remote.
+fn notes_saved_during_a_sync_are_kept(home: &Path) {
+    let mut world = SyncWorld::new(home, "saved-during-sync");
+    let base = "one\ntwo\nthree\nfour\nfive\n";
+    write_files(
+        &world.notes,
+        &json!({
+            "unchanged.md": "as it was\n", "changed-here.md": base, "both.md": base,
+            "deleted-here.md": "deleted here\n",
+        }),
+    );
+    world.sync(None);
+    world.push_from_another_device(&json!({ "both.md": "ONE\ntwo\nthree\nfour\nfive\n" }));
+
+    let notes = world.notes.clone();
+    let logs = world.sync(Some(Box::new(move || {
+        write_files(
+            &notes,
+            &json!({
+                "changed-here.md": "one\ntwo\nthree\nfour\nfive\nsaved during the sync\n",
+                "both.md": "one\ntwo\nthree\nfour\nFIVE here\n",
+                "deleted-here.md": null,
+                "new-here.md": "new here\n",
+            }),
+        );
+    })));
+
+    let expected = json!({
+        "unchanged.md": "as it was\n",
+        "changed-here.md": "one\ntwo\nthree\nfour\nfive\nsaved during the sync\n",
+        "both.md": "ONE\ntwo\nthree\nfour\nFIVE here\n",
+        "new-here.md": "new here\n",
+    });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    assert!(logs.iter().any(|line| line.contains("Combined both.md")), "{logs:?}");
+
+    // Nothing changed meanwhile: the next sync takes nothing back.
+    world.sync(None);
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// The same for the first sync with a remote that already has notes: a note
+/// saved or created while the merge is pushed stays as saved, and the next
+/// sync sends it.
+fn notes_saved_during_a_reconcile_are_kept(home: &Path) {
+    let mut world = SyncWorld::new(home, "saved-during-reconcile");
+    world.push_from_another_device(&json!({ "remote.md": "from the remote\n" }));
+    write_files(&world.notes, &json!({ "local.md": "from here\n" }));
+
+    let notes = world.notes.clone();
+    let logs = world.sync(Some(Box::new(move || {
+        write_files(
+            &notes,
+            &json!({ "local.md": "saved during the merge\n", "new-here.md": "new here\n" }),
+        );
+    })));
+
+    let expected = json!({
+        "local.md": "saved during the merge\n",
+        "new-here.md": "new here\n",
+        "remote.md": "from the remote\n",
+    });
+    assert!(logs.iter().any(|line| line.contains("Initial reconcile")), "{logs:?}");
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    world.sync(None);
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
 }
 
 /// Git prints `"My not\303\251.md"` for such a name. The TypeScript took the
@@ -535,4 +756,142 @@ fn a_copy_never_touches_ignored_names() {
     assert!(!repo.join("b.md").exists());
     copy_tree(&repo, &notes, &ignore, all, &mut |_| {}).unwrap();
     assert!(!notes.join(".git").exists() && !notes.join(".lock").exists());
+}
+
+/// A note writer's temporary file, still being written or left by a crash, is
+/// not a note: a copy neither brings it across nor deletes it, the reconcile
+/// scan skips it, and staging the mirror leaves it out. The names come from
+/// `notes_fs::note_temp_path`.
+#[test]
+fn note_temporary_files_are_never_copied_or_committed() {
+    let home = tempfile::tempdir().unwrap();
+    let (notes, repo): (PathBuf, PathBuf) = (home.path().join("notes"), home.path().join("repo"));
+    let notes_temp = format!("sub/.a.md.1{NOTE_TEMP_SUFFIX}");
+    let repo_temp = format!("sub/.b.md.2{NOTE_TEMP_SUFFIX}");
+    write_files(&notes, &json!({ "sub/a.md": "a", (notes_temp.clone()): "half of a" }));
+    write_files(&repo, &json!({ "sub/b.md": "b", (repo_temp.clone()): "half of b" }));
+    let all = Deletes::Mirror { preserve_newer_than_ms: None };
+    let ignore = coc_native_core::notes_sync::files::ignore_names();
+
+    copy_tree(&notes, &repo, &ignore, all, &mut |_| {}).unwrap();
+    assert!(repo.join("sub/a.md").exists() && !repo.join("sub/b.md").exists());
+    assert!(!repo.join(&notes_temp).exists() && repo.join(&repo_temp).exists());
+
+    copy_tree(&repo, &notes, &ignore, all, &mut |_| {}).unwrap();
+    assert!(notes.join(&notes_temp).exists(), "a save in progress lost its file");
+    assert!(!notes.join(&repo_temp).exists());
+
+    let scanned = coc_native_core::notes_sync::reconcile::scan_tree(&notes, &ignore).unwrap();
+    let scanned: Vec<&str> = scanned.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(scanned, ["sub/a.md"]);
+
+    git(&repo, &["init", "-q"]);
+    let dir = repo.to_str().unwrap();
+    let machine = Host::current();
+    let route = Route::from_context(machine.resolve_context(Some(dir)), None);
+    let mirror = RepoGit::new(dir, route, &ProcessSpawner, None, machine);
+    let mut runner = MirrorRunner::new(&mirror);
+    assert!(SyncGit::new(&mut runner).stage_all(&ignore).unwrap());
+    assert_eq!(git_text(&repo, &["diff", "--cached", "--name-only"]), "sub/a.md\n");
+}
+
+/// A note changed only on the remote arrives here and one deleted there
+/// disappears here, while an unrelated note is saved here during the sync;
+/// after the next sync the remote holds all of it.
+fn remote_changes_arrive_while_a_note_is_saved_here(home: &Path) {
+    let mut world = SyncWorld::new(home, "remote-changes-arrive");
+    write_files(
+        &world.notes,
+        &json!({ "changed-there.md": "old\n", "deleted-there.md": "doomed\n", "mine.md": "mine\n" }),
+    );
+    world.sync(None);
+    world.push_from_another_device(
+        &json!({ "changed-there.md": "new from there\n", "deleted-there.md": null }),
+    );
+
+    let notes = world.notes.clone();
+    let logs = world.sync(Some(Box::new(move || {
+        write_files(&notes, &json!({ "mine.md": "mine, saved during the sync\n" }));
+    })));
+
+    let expected = json!({
+        "changed-there.md": "new from there\n",
+        "mine.md": "mine, saved during the sync\n",
+    });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    world.sync(None);
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// Another device pushes right before the pull runs, after the local commit:
+/// the pull takes its change, it arrives here, and it is still on the remote
+/// after the next sync.
+fn a_push_right_before_the_pull_arrives(home: &Path) {
+    let mut world = SyncWorld::new(home, "push-before-pull");
+    write_files(&world.notes, &json!({ "a.md": "a\n", "b.md": "b\n" }));
+    world.sync(None);
+    write_files(&world.notes, &json!({ "a.md": "a, changed here\n" }));
+
+    let (root, remote) = (world.root.clone(), world.remote.clone());
+    let logs = world.sync_with(
+        "pull",
+        false,
+        Some(Box::new(move || {
+            push_from_another_device(&root, &remote, &json!({ "b.md": "b, changed there\n" }));
+        })),
+    );
+
+    assert_eq!(world.status["lastError"], Value::Null, "{logs:?}");
+    let expected = json!({ "a.md": "a, changed here\n", "b.md": "b, changed there\n" });
+    assert_eq!(world.notes(), expected, "{logs:?}");
+    world.sync(None);
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// Reading a base fails: the sync ends with an error before any note here
+/// changes, and the next sync takes the remote's change and keeps the one
+/// saved here.
+fn a_base_that_cannot_be_read_stops_the_sync(home: &Path) {
+    let mut world = SyncWorld::new(home, "base-unreadable");
+    write_files(&world.notes, &json!({ "a.md": "a\n", "b.md": "b\n" }));
+    world.sync(None);
+    world.push_from_another_device(&json!({ "a.md": "a, changed there\n" }));
+    write_files(&world.notes, &json!({ "b.md": "b, changed here\n" }));
+
+    let logs = world.sync_with("hash-object", true, Some(Box::new(|| {})));
+
+    let error = world.last_error();
+    assert!(error.starts_with("Could not read what this sync copied out"), "{error} {logs:?}");
+    let before = json!({ "a.md": "a\n", "b.md": "b, changed here\n" });
+    assert_eq!(world.notes(), before);
+
+    world.sync(None);
+    let expected = json!({ "a.md": "a, changed there\n", "b.md": "b, changed here\n" });
+    assert_eq!(world.notes(), expected);
+    assert_eq!(world.remote_notes(), expected);
+}
+
+/// The same line changed here during the sync and on the remote: the note
+/// holds both lines afterwards, and no conflict markers.
+fn the_same_line_changed_on_both_sides_keeps_both(home: &Path) {
+    let mut world = SyncWorld::new(home, "same-line");
+    write_files(&world.notes, &json!({ "note.md": "one\ntwo\nthree\nfour\n" }));
+    world.sync(None);
+    world.push_from_another_device(&json!({ "note.md": "one\ntwo\nthree (there)\nfour\n" }));
+
+    let notes = world.notes.clone();
+    let logs = world.sync(Some(Box::new(move || {
+        write_files(&notes, &json!({ "note.md": "one\ntwo\nthree (here)\nfour\n" }));
+    })));
+
+    let note = fs::read_to_string(world.notes.join("note.md")).unwrap();
+    assert!(note.contains("three (here)") && note.contains("three (there)"), "{note} {logs:?}");
+    for marker in ["<<<<<<<", "=======", ">>>>>>>", "|||||||"] {
+        assert!(!note.contains(marker), "{note}");
+    }
+    assert!(note.starts_with("one\ntwo\n") && note.ends_with("four\n"), "{note}");
+    world.sync(None);
+    assert_eq!(world.remote_notes(), json!({ "note.md": note }));
 }

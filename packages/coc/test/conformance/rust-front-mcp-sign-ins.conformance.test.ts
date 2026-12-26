@@ -50,8 +50,6 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
     const did: unknown[] = [];
     /** The answers of one test, for its snapshot. */
     const log: string[] = [];
-    /** The Teams messaging sign-ins that still run. */
-    const messaging = new Set<string>();
     let up = false;
     let declined = 0;
     const saved = { ...process.env };
@@ -72,8 +70,6 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
 
     const context: McpOauthOpsContext = {
         aiService: copilot,
-        cancelTeamsOAuth: id => { if (messaging.delete(id)) {did.push(['cancel', id]);} },
-        isTeamsOAuthPending: id => messaging.has(id),
         store: { emitProcessEvent: (id: string, event: unknown) => { did.push([id, event]); } } as unknown as McpOauthOpsContext['store'],
         executeFollowUp: async (id, message) => {
             did.push(['send', id, message]);
@@ -171,7 +167,6 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
         fs.rmSync(toolLog(), { force: true });
         did.length = log.length = 0;
         fs.rmSync(signedInFile());
-        messaging.clear();
     }, 40_000);
 
     afterAll(async () => {
@@ -296,14 +291,9 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
         await add({ requestId: 'messaging', serverName: 'Teams messaging', serverUrl: 'teams-messaging' });
         expect((await finish('messaging', COMPLETED))).toBe(waits);
         await signIns.resolve('messaging', 'completed');
-        // Its account is not saved yet.
-        messaging.add('messaging');
-        expect((await finish('messaging', COMPLETED, true))).toBe(waits);
-        messaging.clear();
         expect((await finish('messaging', COMPLETED, true))).toMatchObject({ request: { status: COMPLETED } });
-        messaging.add('messaging');
         await client.updateMcpAuthRequest({ id: 'messaging', status: FAILED });
-        expect(did).toEqual([['cancel', 'messaging']]);
+        expect(did).toEqual([]);
         expect(told()).toEqual([]);
         expectSnapshot();
     }, 40_000);
