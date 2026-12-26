@@ -51,6 +51,8 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
             const once = JSON.stringify(folder).slice(1, -1);
             text = text.replaceAll(JSON.stringify(once).slice(1, -1), as).replaceAll(once, as);
         }
+        // How curl says why it can't connect differs by version.
+        text = text.replace(/(Failed to connect to) .*? connect to server/g, '$1 <server>');
         log.push(JSON.parse(text.replace(/"20(?!25-|26-0[12]-)\d\d-[^"]*Z"/g, '"<now>"')));
         return answer;
     };

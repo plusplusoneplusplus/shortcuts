@@ -1440,7 +1440,7 @@ exports[`Rust front projects > lists the same context, clones that run or failed
         {
           "checkout": "CHECKOUT_STATE_FAILED",
           "checkoutError": "git clone -- https://127.0.0.1:1/some/repo.git <data>/clones/127.0.0.1/some/repo failed: Cloning into '<data>/clones/127.0.0.1/some/repo'...
-fatal: unable to access 'https://127.0.0.1:1/some/repo.git/': Failed to connect to 127.0.0.1 port 1 after 0 ms: Couldn't connect to server",
+fatal: unable to access 'https://127.0.0.1:1/some/repo.git/': Failed to connect to <server>",
           "id": "repo:127.0.0.1/some/repo",
           "kind": "CONTEXT_KIND_GIT",
           "name": "some/repo",

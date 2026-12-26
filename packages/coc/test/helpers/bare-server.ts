@@ -4,6 +4,7 @@
  * `workspaceRequest` of this file takes the old `/api/workspaces` requests
  * straight to that server's store.
  */
+import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { createExecutionServer as create } from '../../src/server/index';
 import { disposeLanguageServersForWorkspace } from '../../src/server/language-servers/active';
@@ -37,8 +38,9 @@ export async function workspaceRequest(url: string, options: { method?: string; 
         const { id, name, rootPath } = body;
         if (!name || !rootPath) {throw new Error('A repo needs a name and a rootPath');}
         if (!id) {return reply(201, await registerRepoFolder(store, { name, rootPath }));}
-        await store.registerWorkspace({ ...body, id, name, rootPath });
-        return reply(201, body);
+        const repo = { ...body, id, name, rootPath: path.resolve(rootPath) };
+        await store.registerWorkspace(repo);
+        return reply(201, repo);
     }
     const id = decodeURIComponent(pathname.slice('/api/workspaces/'.length));
     if (method === 'DELETE') {
